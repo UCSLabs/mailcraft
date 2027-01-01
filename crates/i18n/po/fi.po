@@ -29583,7 +29583,7 @@ msgid "copy it to {folder} - {who}"
 msgstr "kopioi se kansioon {folder} – {who}"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't make a secure connection to {host}: {reason}"
 msgstr "suojattua yhteyttä palvelimeen {host} ei voitu muodostaa: {reason}"
@@ -29595,7 +29595,7 @@ msgid "couldn't open a port on this computer for the sign-in to come back to"
 msgstr "tähän tietokoneeseen ei voitu avata porttia, johon kirjautuminen palaisi"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't reach {host}: {reason}"
 msgstr "palvelimeen {host} ei saatu yhteyttä: {reason}"
@@ -30193,7 +30193,7 @@ msgid "its account"
 msgstr "sen tili"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its address is on this computer or a private network"
 msgstr "sen osoite on tällä tietokoneella tai yksityisessä verkossa"
@@ -30211,7 +30211,7 @@ msgid "its folder couldn't be made"
 msgstr "sen kansiota ei voitu luoda"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "sen nimeä ei voi verrata varmenteeseen"
@@ -30489,7 +30489,7 @@ msgid "no account with id {id}"
 msgstr "ei tiliä tunnuksella {id}"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "no address was found for the name"
 msgstr "nimelle ei löytynyt osoitetta"
@@ -31588,7 +31588,7 @@ msgid "the account's server doesn't download pictures, and this build can't"
 msgstr "tilin palvelin ei lataa kuvia, eikä tämä versio pysty siihen"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "tilin palvelimella ei ole käyttökelpoista nimeä"
@@ -31774,7 +31774,7 @@ msgid "the command was refused"
 msgstr "komento hylättiin"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "yhteyttä ei voitu muodostaa"
@@ -32314,7 +32314,7 @@ msgid "the messages to forward are larger than {mb} MB together"
 msgstr "välitettävät viestit ovat yhteensä yli {mb} Mt"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the name couldn't be looked up"
 msgstr "nimeä ei voitu selvittää"
@@ -32326,7 +32326,7 @@ msgid "the names of some sign-ins and private keys kept there couldn't be read, 
 msgstr "joidenkin siellä säilytettyjen kirjautumisten ja yksityisten avainten nimiä ei voitu lukea, joten ne voivat yhä olla siellä: etsi MailCraft-nimiset merkinnät, mutta säilytä ne, joiden nimessä on ”mailbox-key”, ellei tässä luettelossa sanota, ettei niitä voitu poistaa: postilaatikko voi yhä tarvita niitä"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the network couldn't get there"
 msgstr "verkko ei saanut yhteyttä kohteeseen"
@@ -32518,7 +32518,7 @@ msgid "the server accepted a password that was not sent"
 msgstr "palvelin hyväksyi salasanan, jota ei lähetetty"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
 msgstr "palvelimella ja MailCraftilla ei ole yhteistä salausta; usein palvelin tarjoaa vain vanhempaa salausta (CBC-salausjoukot), jota MailCraft ei käytä, ja sen ylläpitäjä voi ottaa käyttöön AES-GCM-salausjoukot"
@@ -32614,7 +32614,7 @@ msgid "the server changed its password authentication methods; try again later"
 msgstr "palvelin muutti salasanatodennuksen tapojaan; yritä myöhemmin uudelleen"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs crates/proto/src/line.rs
+#: crates/net-base/src/transport.rs crates/proto/src/line.rs
 #, fuzzy
 msgid "the server closed the connection"
 msgstr "palvelin katkaisi yhteyden"
@@ -32632,7 +32632,7 @@ msgid "the server couldn't be reached"
 msgstr "palvelimeen ei saatu yhteyttä"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server didn't answer"
 msgstr "palvelin ei vastannut"
@@ -32752,19 +32752,19 @@ msgid "the server offers no way to sign in with an access token (neither OAUTHBE
 msgstr "palvelin ei tarjoa tapaa kirjautua käyttöoikeustunnuksella (ei OAUTHBEARER eikä XOAUTH2)"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
 msgstr "palvelin tarjoaa vain vanhempaa salausta (CBC-salausjoukot), jota MailCraft ei käytä; sen ylläpitäjä voi ottaa käyttöön AES-GCM-salausjoukot"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server refused the connection"
 msgstr "palvelin torjui yhteyden"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "the server refused the {protocol} command {command}: {reason}"
 msgstr "palvelin hylkäsi {protocol}-komennon {command}: {reason}"
@@ -32848,7 +32848,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "palvelin lähetti kerralla {n} tavua, enemmän kuin MailCraft hyväksyy"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "palvelimelta kesti liian kauan"
@@ -34154,7 +34154,7 @@ msgid "{host} is in your address's own domain, but it isn't the Autodiscover ser
 msgstr "{host} on osoitteesi omassa toimialueessa, mutta se ei ole toimialueesi ilmoittama Autodiscover-palvelin. Se voi olla verkkosivusto eikä organisaatiosi sähköpostipalvelin."
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
 msgstr "{host} on asetettu käyttämään yhteyttä ilman salausta, jolloin salasana näkyisi kaikille verkossa; valitse TLS tai STARTTLS"

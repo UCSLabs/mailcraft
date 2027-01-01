@@ -86,7 +86,7 @@ crates/ui-egui/src/mail_view.rs 8  # inline tests making bodies; test messages m
 crates/ui-egui/src/platform.rs 1  # a notification's body (not a message's)
 crates/ui-egui/src/reading/select.rs 1  # a selection zone named Body (not a message body)
 crates/ui-egui/src/signatures.rs 2  # signature preview bodies, including embedded HTML-signature pictures
-crates/net/src/fake.rs 5  # the fake IMAP server's stored bytes; its messages compared and sent
+crates/net-base/src/fake.rs 5  # the fake IMAP server's stored bytes; its messages compared and sent
 crates/net/src/gmail/standin.rs 2  # the fake Gmail server's request body; its error reply
 crates/net/src/graph/standin/drafts.rs 5  # the fake Graph server's draft; its drafts made and quoted
 crates/ui-egui/src/compose/editor.rs 2  # a draft's or signature's rich body lent
@@ -107,9 +107,9 @@ crates/ews/src/http.rs 2  # an HTTP request's or reply's bytes, not a message's
 crates/html/src/quote.rs 1  # a quote's own flag named body
 crates/jmap/src/http.rs 3  # an HTTP request's or reply's bytes, not a message's
 crates/model/src/search/advanced.rs 2  # the Advanced Find form's body field (the words asked for)
-crates/net/src/autoconfig.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
-crates/net/src/dns.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
-crates/net/src/dns_srv.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
+crates/net-base/src/autoconfig.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
+crates/net-base/src/dns.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
+crates/net-base/src/dns_srv.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/net/src/graph.rs 13  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/auto_replies.rs 1  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/categories.rs 1  # a Graph request's or reply's body (JSON), not a message's
@@ -130,17 +130,17 @@ crates/net/src/graph/sessions.rs 1  # a Graph request's or reply's body (JSON), 
 crates/net/src/graph/settings.rs 2  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/standin/todo.rs 1  # a stand-in server's own bodies (a test server)
 crates/net/src/graph/tasks.rs 3  # a Graph request's or reply's body (JSON), not a message's
-crates/net/src/http.rs 5  # an HTTP request's or reply's bytes, not a message's
-crates/net/src/https.rs 5  # an HTTP request's or reply's bytes, not a message's
+crates/net-base/src/http.rs 5  # an HTTP request's or reply's bytes, not a message's
+crates/net-base/src/https.rs 5  # an HTTP request's or reply's bytes, not a message's
 crates/net/src/oauth.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/net/src/oauth/google.rs 2  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/net/src/oauth/custom.rs 2  # an identity provider's reply (JSON), not a message's
 crates/net/src/oauth/discovery.rs 4  # an identity provider's description fetched over HTTP, not a message's
 crates/net/src/gmail.rs 1  # a Gmail API reply's body (JSON), not a message's
-crates/net/src/pictures.rs 3  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
-crates/net/src/report.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
-crates/net/src/subscription.rs 2  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
-crates/net/src/update.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
+crates/net-base/src/pictures.rs 3  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
+crates/net-base/src/report.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
+crates/net-base/src/subscription.rs 2  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
+crates/net-base/src/update.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/ui-egui/src/advanced_search.rs 1  # the Advanced Find form's body field (the words asked for)
 crates/ui-egui/src/alerts.rs 1  # a desktop alert's body text
 crates/net/src/dav.rs 1  # an HTTP request's or reply's bytes, not a message's

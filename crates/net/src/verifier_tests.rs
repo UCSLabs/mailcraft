@@ -84,11 +84,3 @@ fn a_certificate_for_another_name_is_refused() {
     // webpki names the name it was given; the Windows and macOS verifiers only say it doesn't match.
     assert!(reason.contains("not valid for name") || reason.contains("NotValidForName"), "{reason}");
 }
-
-#[test]
-fn the_settings_for_mail_and_pictures_build_from_the_system() {
-    for purpose in [crate::tls::Purpose::Mail, crate::tls::Purpose::Picture] {
-        let config = crate::tls::client_config(purpose).unwrap();
-        assert_eq!(config.alpn_protocols.is_empty(), purpose == crate::tls::Purpose::Mail);
-    }
-}

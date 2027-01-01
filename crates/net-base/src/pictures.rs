@@ -203,7 +203,7 @@ const SLICE: Duration = Duration::from_millis(100);
 
 /// How much one picture may cost.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Limits {
+pub struct Limits {
     pub(crate) max_bytes: usize,
     pub(crate) patience: Duration,
     pub(crate) connect: Duration,
@@ -225,6 +225,12 @@ pub(crate) struct Limits {
 }
 
 impl Limits {
+    /// The usual limits with a size and a time of the caller's, for a crate above this one, which
+    /// can't change the others.
+    pub fn within(max_bytes: usize, patience: Duration) -> Self {
+        Limits { max_bytes, patience, ..Limits::default() }
+    }
+
     /// What a message's pictures are fetched with: nothing goes unencrypted.
     pub(crate) fn encrypted() -> Self {
         Limits { upgrade: true, ..Limits::default() }
@@ -259,7 +265,7 @@ pub(crate) fn scheme_allowed(limits: &Limits, at: &Url) -> Result<(), PictureErr
 }
 
 /// A way of connecting that stands in for the system's, for the tests.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) type Dial = Arc<dyn Fn(SocketAddr, Duration) -> std::io::Result<TcpStream> + Send + Sync>;
 
 /// Where names lead, and where connections may go.
@@ -269,30 +275,39 @@ pub(crate) type Dial = Arc<dyn Fn(SocketAddr, Duration) -> std::io::Result<TcpSt
 /// addresses of this machine that stand in for it (`stand_ins` does not exist in any other
 /// build, and nothing at run time, no setting and no variable, can add to it), and they alone
 /// can say how an address answers (`dial`: one that never does, without a network that has one).
-pub(crate) struct Reach<'a> {
+pub struct Reach<'a> {
     /// The addresses of a host by its name, found in the time given; none when it has none.
     pub(crate) lookup: &'a dyn Fn(&str, u16, Duration, &Cancel) -> Vec<SocketAddr>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) stand_ins: &'a [SocketAddr],
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) dial: Option<Dial>,
 }
 
 impl Reach<'static> {
-    pub(crate) fn web() -> Reach<'static> {
+    pub fn web() -> Reach<'static> {
         Reach {
             lookup: &system_lookup,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             stand_ins: &[],
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             dial: None,
         }
     }
 }
 
+#[cfg(feature = "test-support")]
+impl<'a> Reach<'a> {
+    /// For the tests of the crate above this one: `lookup` says where names lead, and `stand_ins`
+    /// are addresses of this machine that stand in for the internet.
+    pub fn standing_in(lookup: &'a dyn Fn(&str, u16, Duration, &Cancel) -> Vec<SocketAddr>, stand_ins: &'a [SocketAddr]) -> Self {
+        Reach { lookup, stand_ins, dial: None }
+    }
+}
+
 impl Reach<'_> {
     fn allows(&self, address: &SocketAddr) -> bool {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         if self.stand_ins.contains(address) {
             return true;
         }
@@ -512,12 +527,12 @@ pub(crate) fn follow(from: &Url, location: &str) -> Result<Url, PictureError> {
 
 /// What the headers of an answer say that matters here.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Said {
+pub struct Said {
     /// Where a redirect says it leads (`Location`).
-    pub(crate) location: Option<String>,
+    pub location: Option<String>,
     /// How the body is packed (`Content-Encoding`), in lower case; all of them when it says so
     /// more than once, in the order they were applied.
-    pub(crate) coding: Option<String>,
+    pub coding: Option<String>,
     /// How many seconds the server asks to be left alone for (`Retry-After`, when it is a number).
     pub(crate) retry_after: Option<u64>,
     /// The server's marks of what it sent (`ETag`, `Last-Modified`): the first of each.
@@ -578,7 +593,7 @@ fn said(head: &[u8]) -> Said {
 
 /// A body as it was before it was packed: `coding` is what its `Content-Encoding` says. No more
 /// than `max` bytes come out, however little went in.
-pub(crate) fn unpack(body: Vec<u8>, coding: &str, max: usize) -> Result<Vec<u8>, PictureError> {
+pub fn unpack(body: Vec<u8>, coding: &str, max: usize) -> Result<Vec<u8>, PictureError> {
     // Applied in the order they are written, so undone from the last.
     let codings: Vec<&str> = coding.split(',').map(str::trim).filter(|c| !c.is_empty() && *c != "identity").collect();
     if codings.len() > MAX_CODINGS {
@@ -664,7 +679,7 @@ fn connect(
     deadline: Instant,
     cancel: &Cancel,
 ) -> Result<TcpStream, PictureError> {
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     let _ = reach;
     let mut reason = "no address was found for the name";
     let (tx, rx) = mpsc::channel::<std::io::Result<TcpStream>>();
@@ -682,16 +697,16 @@ fn connect(
         let mut more = waiting.len() > 0;
         if more && let Some(address) = waiting.next() {
             let (tx, patience) = (tx.clone(), left.min(limits.connect));
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             let stand_in = reach.dial.clone();
             let attempt = move || {
                 // The system's way of connecting (or, in the tests, the way they say).
-                #[cfg(test)]
+                #[cfg(any(test, feature = "test-support"))]
                 let made = match &stand_in {
                     Some(stand_in) => stand_in(address, patience),
                     None => TcpStream::connect_timeout(&address, patience),
                 };
-                #[cfg(not(test))]
+                #[cfg(not(any(test, feature = "test-support")))]
                 let made = TcpStream::connect_timeout(&address, patience);
                 // Nobody may be listening any more: then what was opened is closed here.
                 let _ = tx.send(made);
@@ -909,22 +924,29 @@ impl<R: Read> Read for Kept<'_, R> {
 }
 
 /// What one address answered.
-pub(crate) struct Answer {
-    pub(crate) status: u16,
+pub struct Answer {
+    pub status: u16,
     /// As it came, packed or not.
-    pub(crate) body: Vec<u8>,
-    pub(crate) said: Said,
+    pub body: Vec<u8>,
+    pub said: Said,
 }
 
 /// What a GET says besides where it goes and who is asking (nothing).
 #[derive(Clone, Copy)]
-pub(crate) struct Sent<'a> {
+pub struct Sent<'a> {
     /// The kinds of answer asked for (`Accept`).
     pub(crate) accept: &'a str,
     /// More header lines, each ending in CRLF: made by the caller from values it has checked.
     pub(crate) extra: &'a str,
     /// The address was an `http://` one, asked for over `https` instead ([`over_https`]).
     pub(crate) upgraded: bool,
+}
+
+impl<'a> Sent<'a> {
+    /// A GET that asks for `accept` and says nothing else, for a crate above this one.
+    pub fn asking(accept: &'a str) -> Self {
+        Sent { accept, extra: "", upgraded: false }
+    }
 }
 
 const PICTURE: Sent<'static> = Sent { accept: ACCEPT, extra: "", upgraded: false };
@@ -943,9 +965,10 @@ fn ask(
     ask_with(url, reach, limits, max_bytes, deadline, form, &PICTURE, cancel)
 }
 
-/// [`ask`], saying what is asked for besides.
+/// [`ask`], saying what is asked for besides. `reach` holds it to the public internet; whether the
+/// host of `url` may have what `form` says is for the caller to judge first.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn ask_with(
+pub fn ask_with(
     url: &Url,
     reach: &Reach<'_>,
     limits: &Limits,

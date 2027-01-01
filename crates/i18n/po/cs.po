@@ -29653,7 +29653,7 @@ msgid "copy it to {folder} - {who}"
 msgstr "zkopírovat do {folder} - {who}"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't make a secure connection to {host}: {reason}"
 msgstr "nepodařilo se navázat zabezpečené připojení k {host}: {reason}"
@@ -29665,7 +29665,7 @@ msgid "couldn't open a port on this computer for the sign-in to come back to"
 msgstr "na tomto počítači nelze otevřít port, na který by se přihlášení vrátilo"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't reach {host}: {reason}"
 msgstr "nepodařilo se spojit s {host}: {reason}"
@@ -30264,7 +30264,7 @@ msgid "its account"
 msgstr "jeho účet"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its address is on this computer or a private network"
 msgstr "jeho adresa je na tomto počítači nebo v soukromé síti"
@@ -30282,7 +30282,7 @@ msgid "its folder couldn't be made"
 msgstr "složku se nepodařilo vytvořit"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "jeho název není takový, vůči kterému lze certifikát ověřit"
@@ -30561,7 +30561,7 @@ msgid "no account with id {id}"
 msgstr "žádný účet s id {id}"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "no address was found for the name"
 msgstr "pro tento název nebyla nalezena žádná adresa"
@@ -31661,7 +31661,7 @@ msgid "the account's server doesn't download pictures, and this build can't"
 msgstr "server účtu obrázky nestahuje a toto sestavení to neumí"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "server účtu nemá použitelný název"
@@ -31847,7 +31847,7 @@ msgid "the command was refused"
 msgstr "příkaz byl odmítnut"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "připojení se nepodařilo navázat"
@@ -32387,7 +32387,7 @@ msgid "the messages to forward are larger than {mb} MB together"
 msgstr "zprávy k přeposlání jsou dohromady větší než {mb} MB"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the name couldn't be looked up"
 msgstr "název se nepodařilo vyhledat"
@@ -32399,7 +32399,7 @@ msgid "the names of some sign-ins and private keys kept there couldn't be read, 
 msgstr "názvy některých přihlášení a soukromých klíčů, které tam jsou uložené, nešlo přečíst, takže tam možná stále jsou: hledejte položky s názvem MailCraft, ale ponechte ty, které mají v názvu „mailbox-key“, pokud tento seznam neříká, že je nešlo odebrat: některá schránka je možná stále potřebuje"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the network couldn't get there"
 msgstr "síť se tam nedostala"
@@ -32591,7 +32591,7 @@ msgid "the server accepted a password that was not sent"
 msgstr "server přijal heslo, které nebylo odesláno"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
 msgstr "server a MailCraft nenašly žádné společné šifrování; server často nabízí jen starší šifrování (sady CBC), které MailCraft nepoužívá, a jeho správce může zapnout sady AES-GCM"
@@ -32687,7 +32687,7 @@ msgid "the server changed its password authentication methods; try again later"
 msgstr "server změnil metody ověřování hesla; zkuste to znovu později"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs crates/proto/src/line.rs
+#: crates/net-base/src/transport.rs crates/proto/src/line.rs
 #, fuzzy
 msgid "the server closed the connection"
 msgstr "server ukončil připojení"
@@ -32705,7 +32705,7 @@ msgid "the server couldn't be reached"
 msgstr "server nelze zastihnout"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server didn't answer"
 msgstr "server neodpověděl"
@@ -32825,19 +32825,19 @@ msgid "the server offers no way to sign in with an access token (neither OAUTHBE
 msgstr "server nenabízí žádný způsob přihlášení přístupovým tokenem (ani OAUTHBEARER, ani XOAUTH2)"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
 msgstr "server nabízí jen starší šifrování (sady CBC), které MailCraft nepoužívá; jeho správce může zapnout sady AES-GCM"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server refused the connection"
 msgstr "server odmítl připojení"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "the server refused the {protocol} command {command}: {reason}"
 msgstr "server odmítl příkaz {command} protokolu {protocol}: {reason}"
@@ -32921,7 +32921,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "server poslal {n} bajtů najednou, víc, než MailCraft přijímá"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "server to zdržoval příliš dlouho"
@@ -34230,7 +34230,7 @@ msgid "{host} is in your address's own domain, but it isn't the Autodiscover ser
 msgstr "{host} je ve vlastní doméně vaší adresy, ale není to server Autodiscover, který uvádí vaše doména. Může jít spíš o web než o poštovní server vaší organizace."
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
 msgstr "{host} je nastaven bez šifrování, což by heslo ukázalo komukoli v síti; zvolte TLS nebo STARTTLS"

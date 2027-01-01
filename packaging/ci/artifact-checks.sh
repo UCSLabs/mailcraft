@@ -109,7 +109,7 @@ sums() {
   (cd "$dir" && sha256sum --quiet --strict ${part:+--ignore-missing} -c SHA256SUMS.txt) >&2 || return 1
   openssl base64 -d -A -in "$(one SHA256SUMS.txt.sig)" -out "$work/sig" || return 1
   # shellcheck disable=SC2013 # one key a word, no spaces in base64
-  for key in $(grep -E '^pub const RELEASE_KEYS' "$root/crates/net/src/update.rs" | grep -oE '[A-Za-z0-9+/]{43}='); do
+  for key in $(grep -E '^pub const RELEASE_KEYS' "$root/crates/net-base/src/update.rs" | grep -oE '[A-Za-z0-9+/]{43}='); do
     raw="$work/key.der"
     # An ed25519 public key as DER: this header, then the 32 bytes.
     { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; printf '%s' "$key" | openssl base64 -d -A; } >"$raw"

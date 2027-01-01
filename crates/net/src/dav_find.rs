@@ -18,7 +18,7 @@ use mailcraft_dav::request::Kind;
 use mailcraft_model::{DavFindFailure, DavFindQuestion, DavFound};
 
 use crate::dav::Wire;
-use crate::dns_srv::{DavRecords, DavService, lookup_dav};
+use crate::{DavRecords, DavService, lookup_dav};
 
 /// The most rounds a search is driven: each is a request, a look-up or a question, and the
 /// machine bounds its own requests well below this.

@@ -3,7 +3,7 @@
 use super::*;
 
 fn c(name: &str, deps: &[(&str, DepKind, bool)]) -> Crate {
-    Crate { name: name.into(), deps: deps.iter().map(|(n, k, w)| Dep { name: (*n).into(), kind: *k, workspace: *w }).collect() }
+    Crate { name: name.into(), deps: deps.iter().map(|(n, k, w)| Dep { name: (*n).into(), kind: *k, workspace: *w, features: Vec::new() }).collect() }
 }
 use DepKind::*;
 
@@ -169,4 +169,26 @@ fn the_mailbox_adapter_uses_the_reader_and_not_the_other_way() {
     // `ber` stands on its own.
     let v = check(&[c("mailcraft-ber", &[("mailcraft-time", Normal, true)])]);
     assert!(matches!(&v[..], [Violation::StandaloneHasWorkspaceDep { .. }]), "{v:?}");
+}
+
+#[test]
+fn only_net_stands_on_net_base() {
+    let on_it = |krate: &str, kind: DepKind| check(&[c(krate, &[("mailcraft-net-base", kind, true)])]);
+    assert!(on_it("mailcraft-net", Normal).is_empty());
+    // Neither a crate above it, nor an app, nor a test of theirs.
+    for (krate, kind) in [("mailcraft-host", Normal), ("mailcraft-engine", Normal), ("mailcraft-cli", Normal), ("mailcraft", Dev)] {
+        let v = on_it(krate, kind);
+        assert!(matches!(&v[..], [Violation::KeptFor { dep, .. }] if dep == "mailcraft-net-base"), "{krate}: {v:?}");
+    }
+}
+
+#[test]
+fn a_feature_for_tests_is_a_dev_dependencys_alone() {
+    let with = |kind: DepKind| {
+        let mut net = c("mailcraft-net", &[("mailcraft-net-base", kind, true)]);
+        net.deps[0].features = vec!["stand-in".into(), "test-support".into()];
+        check(&[net])
+    };
+    assert!(with(Dev).is_empty());
+    assert!(matches!(with(Normal)[..], [Violation::TestOnlyFeature { .. }]));
 }

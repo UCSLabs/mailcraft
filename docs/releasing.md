@@ -307,7 +307,7 @@ Besides the operating systems' signatures, every release is signed by MailCraft 
 that makes the draft signs `SHA256SUMS.txt` with an ed25519 key and puts the signature beside it
 as `SHA256SUMS.txt.sig` (64 bytes in base64, one line). A copy of MailCraft that updates itself
 takes a downloaded file only when that signature verifies by one of the two public keys it carries
-(`RELEASE_KEYS` in `crates/net/src/update.rs`: the key in use and a spare), the file's SHA-256 is
+(`RELEASE_KEYS` in `crates/net-base/src/update.rs`: the key in use and a spare), the file's SHA-256 is
 the one the signed list gives for its name, and its version is newer than the running one. Until
 the program carries real keys, it downloads nothing.
 

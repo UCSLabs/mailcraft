@@ -10,7 +10,7 @@
 #![cfg(not(target_arch = "wasm32"))]
 #![allow(dead_code)]
 
-#[path = "../../../crates/net/src/fake.rs"]
+#[path = "../../../crates/net-base/src/fake.rs"]
 mod fake;
 
 use std::sync::atomic::AtomicBool;

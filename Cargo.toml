@@ -42,6 +42,8 @@ mailcraft-dav = { path = "crates/dav" }
 mailcraft-ews = { path = "crates/ews" }
 mailcraft-zimbra = { path = "crates/zimbra" }
 mailcraft-net = { path = "crates/net" }
+# Of `mailcraft-net` alone (`cargo xtask layers`).
+mailcraft-net-base = { path = "crates/net-base" }
 mailcraft-engine = { path = "crates/engine" }
 mailcraft-mcp = { path = "crates/mcp" }
 mailcraft-control-key = { path = "crates/control-key" }
@@ -85,7 +87,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rustls-platform-verifier = { version = "0.7.1", default-features = false }
 # The certification authorities Windows trusts for secure mail, read from its certificate store
 # with the uses Windows keeps for each, for checking S/MIME Digital signatures (#30,
-# `mailcraft-net`'s `system_trust_anchors`). MIT; already in the tree on Windows (rustls's).
+# `mailcraft-net-base`'s `system_trust_anchors`). MIT; already in the tree on Windows (rustls's).
 schannel = "0.1.30"
 # SHA-256 and random bytes for the OAuth sign-in (already in the tree: rustls runs on it).
 ring = "0.17"

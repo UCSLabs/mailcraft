@@ -29585,7 +29585,7 @@ msgid "copy it to {folder} - {who}"
 msgstr "კოპირება: {folder} - {who}"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't make a secure connection to {host}: {reason}"
 msgstr "სერვერთან {host} უსაფრთხო კავშირი ვერ დამყარდა: {reason}"
@@ -29597,7 +29597,7 @@ msgid "couldn't open a port on this computer for the sign-in to come back to"
 msgstr "ამ კომპიუტერზე ვერ გაიხსნა პორტი, რომელზეც შესვლა დაბრუნდება"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't reach {host}: {reason}"
 msgstr "სერვერთან {host} დაკავშირება ვერ მოხერხდა: {reason}"
@@ -30195,7 +30195,7 @@ msgid "its account"
 msgstr "მისი ანგარიში"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its address is on this computer or a private network"
 msgstr "მისი მისამართი ამ კომპიუტერზე ან კერძო ქსელშია"
@@ -30213,7 +30213,7 @@ msgid "its folder couldn't be made"
 msgstr "მისი საქაღალდე ვერ შეიქმნა"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "მისი სახელი ისეთი არ არის, რომლითაც სერტიფიკატის შემოწმება შეიძლება"
@@ -30491,7 +30491,7 @@ msgid "no account with id {id}"
 msgstr "ანგარიში id-ით {id} არ არსებობს"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "no address was found for the name"
 msgstr "ამ სახელისთვის მისამართი ვერ მოიძებნა"
@@ -31590,7 +31590,7 @@ msgid "the account's server doesn't download pictures, and this build can't"
 msgstr "ანგარიშის სერვერი სურათებს არ ჩამოტვირთავს და ამ ვერსიასაც არ შეუძლია"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "ანგარიშის სერვერს გამოსადეგი სახელი არ აქვს"
@@ -31776,7 +31776,7 @@ msgid "the command was refused"
 msgstr "ბრძანება უარყოფილია"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "კავშირის დამყარება ვერ მოხერხდა"
@@ -32316,7 +32316,7 @@ msgid "the messages to forward are larger than {mb} MB together"
 msgstr "გადასაგზავნი წერილები ერთად {mb} მბ-ზე დიდია"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the name couldn't be looked up"
 msgstr "სახელის მოძიება ვერ მოხერხდა"
@@ -32328,7 +32328,7 @@ msgid "the names of some sign-ins and private keys kept there couldn't be read, 
 msgstr "იქ შენახული ზოგიერთი შესვლის მონაცემისა და პირადი გასაღების სახელის წაკითხვა ვერ მოხერხდა, ამიტომ ისინი შეიძლება ჯერ კიდევ იქ იყოს: მოძებნეთ ჩანაწერები სახელით MailCraft, მაგრამ დატოვეთ ისინი, რომელთა სახელშიც „mailbox-key“ წერია, თუ ეს სია არ ამბობს, რომ მათი წაშლა ვერ მოხერხდა: შეიძლება საფოსტო ყუთს ისინი ჯერ კიდევ სჭირდებოდეს"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the network couldn't get there"
 msgstr "ქსელმა იქამდე ვერ მიაღწია"
@@ -32520,7 +32520,7 @@ msgid "the server accepted a password that was not sent"
 msgstr "სერვერმა მიიღო პაროლი, რომელიც არ გაგზავნილა"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
 msgstr "სერვერს და MailCraft-ს საერთო დაშიფვრა ვერ ეპოვათ; ხშირად სერვერი მხოლოდ ძველ დაშიფვრას (CBC ნაკრებებს) გვთავაზობს, რომელსაც MailCraft არ იყენებს, მისმა ადმინისტრატორმა კი შეუძლია AES-GCM ნაკრებების ჩართვა"
@@ -32616,7 +32616,7 @@ msgid "the server changed its password authentication methods; try again later"
 msgstr "სერვერმა პაროლის ავთენტიფიკაციის მეთოდები შეცვალა; მოგვიანებით სცადეთ ხელახლა"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs crates/proto/src/line.rs
+#: crates/net-base/src/transport.rs crates/proto/src/line.rs
 #, fuzzy
 msgid "the server closed the connection"
 msgstr "სერვერმა კავშირი დახურა"
@@ -32634,7 +32634,7 @@ msgid "the server couldn't be reached"
 msgstr "სერვერთან დაკავშირება ვერ მოხერხდა"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server didn't answer"
 msgstr "სერვერმა არ უპასუხა"
@@ -32754,19 +32754,19 @@ msgid "the server offers no way to sign in with an access token (neither OAUTHBE
 msgstr "სერვერი არ გვთავაზობს წვდომის ტოკენით შესვლის საშუალებას (არც OAUTHBEARER, არც XOAUTH2)"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
 msgstr "სერვერი მხოლოდ ძველ დაშიფვრას (CBC ნაკრებებს) გვთავაზობს, რომელსაც MailCraft არ იყენებს; მის ადმინისტრატორს შეუძლია AES-GCM ნაკრებების ჩართვა"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server refused the connection"
 msgstr "სერვერმა კავშირი უარყო"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "the server refused the {protocol} command {command}: {reason}"
 msgstr "სერვერმა უარყო {protocol} ბრძანება {command}: {reason}"
@@ -32850,7 +32850,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "სერვერმა ერთ ნაწილად {n} ბაიტი გამოგზავნა, იმაზე მეტი, რასაც MailCraft იღებს"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "სერვერმა ზედმეტად დიდხანს დააყოვნა"
@@ -34156,7 +34156,7 @@ msgid "{host} is in your address's own domain, but it isn't the Autodiscover ser
 msgstr "{host} თქვენი მისამართის საკუთარ დომენშია, მაგრამ ეს არ არის Autodiscover სერვერი, რომელსაც თქვენი დომენი ასახელებს. შესაძლოა, ეს ვებსაიტია და არა თქვენი ორგანიზაციის საფოსტო სერვერი."
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
 msgstr "{host} დაყენებულია დაშიფვრის გარეშე, რაც პაროლს ქსელში ყველას დაანახებდა; აირჩიეთ TLS ან STARTTLS"

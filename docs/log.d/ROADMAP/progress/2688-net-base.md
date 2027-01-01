@@ -1,0 +1,1 @@
+| 2026-12-31 | #2688: connections, TLS and certificates, HTTP, DNS lookups, pictures and updates are a crate of their own, `mailcraft-net-base`, under `mailcraft-net` and for it alone; nothing changes in how anything is fetched or checked |

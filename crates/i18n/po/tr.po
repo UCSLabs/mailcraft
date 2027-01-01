@@ -29587,7 +29587,7 @@ msgid "copy it to {folder} - {who}"
 msgstr "{folder} - {who} klasörüne kopyala"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't make a secure connection to {host}: {reason}"
 msgstr "{host} ile güvenli bağlantı kurulamadı: {reason}"
@@ -29599,7 +29599,7 @@ msgid "couldn't open a port on this computer for the sign-in to come back to"
 msgstr "bu bilgisayarda oturum açmanın geri dönebileceği bir bağlantı noktası açılamadı"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't reach {host}: {reason}"
 msgstr "{host} adresine ulaşılamadı: {reason}"
@@ -30197,7 +30197,7 @@ msgid "its account"
 msgstr "kendi hesabı"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its address is on this computer or a private network"
 msgstr "adresi bu bilgisayarda veya özel bir ağda"
@@ -30215,7 +30215,7 @@ msgid "its folder couldn't be made"
 msgstr "klasörü oluşturulamadı"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "adı, sertifika ile doğrulanabilecek bir ad değil"
@@ -30493,7 +30493,7 @@ msgid "no account with id {id}"
 msgstr "{id} kimlikli hesap yok"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "no address was found for the name"
 msgstr "ad için adres bulunamadı"
@@ -31592,7 +31592,7 @@ msgid "the account's server doesn't download pictures, and this build can't"
 msgstr "hesabın sunucusu resim indirmiyor ve bu sürüm de indiremiyor"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "hesabın sunucusunun kullanılabilir bir adı yok"
@@ -31778,7 +31778,7 @@ msgid "the command was refused"
 msgstr "komut reddedildi"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "bağlantı kurulamadı"
@@ -32318,7 +32318,7 @@ msgid "the messages to forward are larger than {mb} MB together"
 msgstr "iletilecek iletiler toplamda {mb} MB'tan büyük"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the name couldn't be looked up"
 msgstr "ad çözümlenemedi"
@@ -32330,7 +32330,7 @@ msgid "the names of some sign-ins and private keys kept there couldn't be read, 
 msgstr "orada saklanan bazı oturum açma bilgilerinin ve özel anahtarların adları okunamadı, bu yüzden hâlâ orada olabilirler: MailCraft adlı girdileri arayın, ancak bu liste kaldırılamadıklarını söylemiyorsa adında “mailbox-key” olanları tutun: bir posta kutusunun bunlara hâlâ ihtiyacı olabilir"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the network couldn't get there"
 msgstr "ağ üzerinden hedefe ulaşılamadı"
@@ -32522,7 +32522,7 @@ msgid "the server accepted a password that was not sent"
 msgstr "sunucu gönderilmemiş bir parolayı kabul etti"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
 msgstr "sunucu ve MailCraft ortak bir şifreleme yöntemi bulamadı; genellikle sunucu yalnızca MailCraft'ın kullanmadığı eski şifreleme yöntemlerini (CBC paketleri) sunar ve yöneticisi AES-GCM paketlerini etkinleştirebilir"
@@ -32618,7 +32618,7 @@ msgid "the server changed its password authentication methods; try again later"
 msgstr "sunucu parola kimlik doğrulama yöntemlerini değiştirdi; daha sonra yeniden deneyin"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs crates/proto/src/line.rs
+#: crates/net-base/src/transport.rs crates/proto/src/line.rs
 #, fuzzy
 msgid "the server closed the connection"
 msgstr "sunucu bağlantıyı kapattı"
@@ -32636,7 +32636,7 @@ msgid "the server couldn't be reached"
 msgstr "sunucuya ulaşılamadı"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server didn't answer"
 msgstr "sunucu yanıt vermedi"
@@ -32756,19 +32756,19 @@ msgid "the server offers no way to sign in with an access token (neither OAUTHBE
 msgstr "sunucu erişim belirteciyle oturum açmanın hiçbir yolunu sunmuyor (ne OAUTHBEARER ne XOAUTH2)"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
 msgstr "sunucu yalnızca MailCraft'ın kullanmadığı eski şifreleme yöntemlerini (CBC paketleri) sunuyor; yöneticisi AES-GCM paketlerini etkinleştirebilir"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server refused the connection"
 msgstr "sunucu bağlantıyı reddetti"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "the server refused the {protocol} command {command}: {reason}"
 msgstr "sunucu {protocol} komutunu ({command}) reddetti: {reason}"
@@ -32852,7 +32852,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "sunucu tek parçada {n} bayt gönderdi; bu, MailCraft'ın kabul ettiğinden fazla"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "sunucu çok uzun süre yanıt vermedi"
@@ -34158,7 +34158,7 @@ msgid "{host} is in your address's own domain, but it isn't the Autodiscover ser
 msgstr "{host}, adresinizin kendi etki alanında ancak etki alanınızın belirttiği Autodiscover sunucusu değil. Kuruluşunuzun posta sunucusu yerine bir web sitesi olabilir."
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
 msgstr "{host} şifreleme kullanmayacak şekilde ayarlanmış; bu durum parolayı ağdaki herkese görünür kılar; TLS veya STARTTLS seçin"

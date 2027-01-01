@@ -203,7 +203,7 @@ fn gather(root: &Path) -> Result<Texts, String> {
     }
     // What the hosts say of a mail server they couldn't use (#872): their texts alone, for these
     // crates also hold stand-ins for servers, whose words are the servers'.
-    for dir in ["crates/proto/src", "crates/net/src"] {
+    for dir in ["crates/proto/src", "crates/net-base/src", "crates/net/src"] {
         let files = sources(root, dir)?;
         let mut consts = BTreeMap::new();
         for (_, toks) in &files {

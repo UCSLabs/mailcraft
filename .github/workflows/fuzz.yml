@@ -13,7 +13,7 @@ name: Fuzz
 
 on:
   pull_request:
-    paths: [fuzz/**, crates/assuan/**, crates/ber/**, crates/dav/**, crates/charset/**, crates/engine/**, crates/ews/**, crates/html/**, crates/i18n/src/**, .github/workflows/fuzz.yml, crates/ical/**, crates/jmap/**, crates/link/**, crates/mime/**, crates/mime-model/**, crates/model/**, crates/net/**, crates/proto/**, crates/oab/**, crates/openpgp/**, crates/keylock/**, crates/pst/**, crates/smime/**, crates/spell/**, crates/tnef/**, crates/ui-egui/src/reading/svg.rs, crates/vcard/**, crates/zimbra/**]
+    paths: [fuzz/**, crates/assuan/**, crates/ber/**, crates/dav/**, crates/charset/**, crates/engine/**, crates/ews/**, crates/html/**, crates/i18n/src/**, .github/workflows/fuzz.yml, crates/ical/**, crates/jmap/**, crates/link/**, crates/mime/**, crates/mime-model/**, crates/model/**, crates/net/**, crates/net-base/**, crates/proto/**, crates/oab/**, crates/openpgp/**, crates/keylock/**, crates/pst/**, crates/smime/**, crates/spell/**, crates/tnef/**, crates/ui-egui/src/reading/svg.rs, crates/vcard/**, crates/zimbra/**]
   schedule:
     - cron: '17 4 * * 1'
   workflow_dispatch:
@@ -50,7 +50,7 @@ jobs:
             case "$1" in
               assuan) echo crates/assuan/ ;;
               attext) echo crates/engine/ crates/charset/ ;;
-              autoconfig) echo crates/net/ ;;
+              autoconfig) echo crates/net-base/ ;;
               charset) echo crates/charset/ ;;
               dav_discovery) echo crates/dav/ crates/model/ ;;
               dav_apply) echo crates/engine/ crates/model/ crates/ical/ ;;

@@ -11,7 +11,7 @@ use mailcraft_dav::standin::StandIn;
 use mailcraft_model::{DavFindFailure, DavFindQuestion};
 
 use super::*;
-use crate::dns_srv::SrvTarget;
+use crate::SrvTarget;
 
 const USER: &str = "owner@example.org";
 const PASSWORD: &str = "test-only-not-a-secret";

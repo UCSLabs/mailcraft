@@ -29724,7 +29724,7 @@ msgid "copy it to {folder} - {who}"
 msgstr "kopiraj jo v {folder} - {who}"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't make a secure connection to {host}: {reason}"
 msgstr "varne povezave z {host} ni bilo mogoče vzpostaviti: {reason}"
@@ -29736,7 +29736,7 @@ msgid "couldn't open a port on this computer for the sign-in to come back to"
 msgstr "na tem računalniku ni bilo mogoče odpreti vrat, na katera bi se vrnila prijava"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't reach {host}: {reason}"
 msgstr "{host} ni bilo mogoče doseči: {reason}"
@@ -30336,7 +30336,7 @@ msgid "its account"
 msgstr "njegov račun"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its address is on this computer or a private network"
 msgstr "njegov naslov je na tem računalniku ali v zasebnem omrežju"
@@ -30354,7 +30354,7 @@ msgid "its folder couldn't be made"
 msgstr "njegove mape ni bilo mogoče ustvariti"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "njegovo ime ni takšno, da bi bilo mogoče preveriti potrdilo"
@@ -30634,7 +30634,7 @@ msgid "no account with id {id}"
 msgstr "ni računa z identifikatorjem {id}"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "no address was found for the name"
 msgstr "za ime ni bil najden naslov"
@@ -31735,7 +31735,7 @@ msgid "the account's server doesn't download pictures, and this build can't"
 msgstr "strežnik računa ne prenaša slik, ta različica pa tega ne zmore"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "strežnik računa nima uporabnega imena"
@@ -31921,7 +31921,7 @@ msgid "the command was refused"
 msgstr "ukaz je bil zavrnjen"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "povezave ni bilo mogoče vzpostaviti"
@@ -32461,7 +32461,7 @@ msgid "the messages to forward are larger than {mb} MB together"
 msgstr "sporočila za posredovanje so skupaj večja od {mb} MB"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the name couldn't be looked up"
 msgstr "imena ni bilo mogoče poiskati"
@@ -32473,7 +32473,7 @@ msgid "the names of some sign-ins and private keys kept there couldn't be read, 
 msgstr "imen nekaterih tam shranjenih prijav in zasebnih ključev ni bilo mogoče prebrati, zato so morda še vedno tam: poiščite vnose z imenom MailCraft, vendar obdržite tiste z »mailbox-key« v imenu, razen če ta seznam pravi, da jih ni bilo mogoče odstraniti: poštni predal jih morda še potrebuje"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the network couldn't get there"
 msgstr "omrežje tja ni moglo priti"
@@ -32665,7 +32665,7 @@ msgid "the server accepted a password that was not sent"
 msgstr "strežnik je sprejel geslo, ki ni bilo poslano"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
 msgstr "strežnik in MailCraft nista našla skupnega šifriranja; pogosto strežnik ponuja samo starejše šifriranje (nabori CBC), ki ga MailCraft ne uporablja, njegov skrbnik pa lahko vklopi nabore AES-GCM"
@@ -32761,7 +32761,7 @@ msgid "the server changed its password authentication methods; try again later"
 msgstr "strežnik je spremenil načine overjanja z geslom; poskusite znova pozneje"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs crates/proto/src/line.rs
+#: crates/net-base/src/transport.rs crates/proto/src/line.rs
 #, fuzzy
 msgid "the server closed the connection"
 msgstr "strežnik je zaprl povezavo"
@@ -32779,7 +32779,7 @@ msgid "the server couldn't be reached"
 msgstr "strežnika ni bilo mogoče doseči"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server didn't answer"
 msgstr "strežnik ni odgovoril"
@@ -32899,19 +32899,19 @@ msgid "the server offers no way to sign in with an access token (neither OAUTHBE
 msgstr "strežnik ne ponuja prijave z žetonom za dostop (niti OAUTHBEARER niti XOAUTH2)"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
 msgstr "strežnik ponuja samo starejše šifriranje (nabori CBC), ki ga MailCraft ne uporablja; njegov skrbnik lahko vklopi nabore AES-GCM"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server refused the connection"
 msgstr "strežnik je zavrnil povezavo"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "the server refused the {protocol} command {command}: {reason}"
 msgstr "strežnik je zavrnil ukaz {command} protokola {protocol}: {reason}"
@@ -32995,7 +32995,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "strežnik je v enem kosu poslal {n} bajtov, več, kot jih sprejme MailCraft"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "strežnik je potreboval predolgo"
@@ -34307,7 +34307,7 @@ msgid "{host} is in your address's own domain, but it isn't the Autodiscover ser
 msgstr "{host} je v domeni vašega naslova, vendar ni strežnik Autodiscover, ki ga imenuje vaša domena. Morda je spletno mesto in ne poštni strežnik vaše organizacije."
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
 msgstr "{host} je nastavljen brez šifriranja, kar bi geslo razkrilo vsakomur v omrežju; izberite TLS ali STARTTLS"

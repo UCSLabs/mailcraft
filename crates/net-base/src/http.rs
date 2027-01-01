@@ -21,17 +21,17 @@ use crate::NetError;
 use crate::transport::{self, Service};
 
 /// Largest answer body taken, unless the one who asks says otherwise ([`Request::max_body`]).
-pub(crate) const MAX_BODY: usize = 64 * 1024;
+pub const MAX_BODY: usize = 64 * 1024;
 /// Largest answer body anyone may ask for: a whole message of a Microsoft account (Microsoft's
 /// own limit is 150 MB). Each caller asks for no more than its own answers need (#175).
-pub(crate) const MAX_LARGE_BODY: usize = 160 * 1024 * 1024;
+pub const MAX_LARGE_BODY: usize = 160 * 1024 * 1024;
 /// Most bytes the answer's status line and headers may take, and most lines.
 const MAX_HEAD: usize = 48 * 1024;
 const MAX_HEAD_LINES: usize = 200;
 /// Longest address spoken to, and the longest that is followed when a server names the address
 /// of what comes next ([`Url::parse_within`]).
 const MAX_URL: usize = 2_000;
-pub(crate) const MAX_LONG_URL: usize = 8_000;
+pub const MAX_LONG_URL: usize = 8_000;
 /// The slowest a request's body may go up, in bytes a second: a large body is given more time
 /// by this measure, a small one none.
 const MIN_UPLOAD_RATE: usize = 16 * 1024;
@@ -48,25 +48,25 @@ const MAX_SHOWN: usize = 300;
 
 /// Where a request goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Url {
+pub struct Url {
     /// Without the brackets of an IPv6 address.
-    pub(crate) host: String,
+    pub host: String,
     /// 0 for the usual one.
-    pub(crate) port: u16,
-    pub(crate) secure: bool,
+    pub port: u16,
+    pub secure: bool,
     /// The path and the query: `/common/oauth2/v2.0/token`.
-    pub(crate) path: String,
+    pub path: String,
 }
 
 impl Url {
     /// Read `https://host[:port][/path]`. Anything else is refused, `http://` too unless the host is this machine.
-    pub(crate) fn parse(text: &str) -> Result<Url, NetError> {
+    pub fn parse(text: &str) -> Result<Url, NetError> {
         Url::parse_within(text, MAX_URL)
     }
 
     /// [`Url::parse`] for an address of up to `max` bytes: one a server sent to be followed (the
     /// next page of a list) carries more than one written here.
-    pub(crate) fn parse_within(text: &str, max: usize) -> Result<Url, NetError> {
+    pub fn parse_within(text: &str, max: usize) -> Result<Url, NetError> {
         let bad = |why: &str| NetError::Config(format!("the server's address {why}").into());
         let text = text.trim();
         if text.is_empty() || text.len() > max || !text.bytes().all(|b| b.is_ascii_graphic()) {
@@ -120,7 +120,7 @@ impl Url {
 
     /// Whether `other` is the same server spoken to in the same way: the same host, the same
     /// port, encrypted or not alike. What is sent to the one (a token) may then go to the other.
-    pub(crate) fn same_server(&self, other: &Url) -> bool {
+    pub fn same_server(&self, other: &Url) -> bool {
         let port = |url: &Url| match (url.port, url.secure) {
             (0, true) => 443,
             (0, false) => 80,
@@ -132,35 +132,35 @@ impl Url {
 
 /// What a server answered.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Answer {
-    pub(crate) status: u16,
-    pub(crate) body: Vec<u8>,
+pub struct Answer {
+    pub status: u16,
+    pub body: Vec<u8>,
 }
 
 /// One request, with everything there is to say about it.
 #[derive(Clone, Copy)]
-pub(crate) struct Request<'a> {
+pub struct Request<'a> {
     /// `GET`, `POST`, `PATCH`, `DELETE`.
-    pub(crate) method: &'a str,
-    pub(crate) headers: &'a [(&'a str, &'a str)],
+    pub method: &'a str,
+    pub headers: &'a [(&'a str, &'a str)],
     /// Text (JSON, base64) or bytes (a piece of an upload), with the `Content-Type` among the
     /// headers.
-    pub(crate) body: Option<&'a [u8]>,
+    pub body: Option<&'a [u8]>,
     /// How long connecting may take, and the answer. A large body is given more for going up.
-    pub(crate) patience: Duration,
+    pub patience: Duration,
     /// Largest answer body taken (never more than [`MAX_LARGE_BODY`]).
-    pub(crate) max_body: usize,
+    pub max_body: usize,
 }
 
 /// What a server answered to a [`Request`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Reply {
-    pub(crate) status: u16,
-    pub(crate) body: Vec<u8>,
+pub struct Reply {
+    pub status: u16,
+    pub body: Vec<u8>,
     /// What its `Retry-After` header says, when it has one.
-    pub(crate) retry_after: Option<String>,
+    pub retry_after: Option<String>,
     /// Its `Location` header (where a redirect leads), as the server wrote it.
-    pub(crate) location: Option<String>,
+    pub location: Option<String>,
     /// Its `WWW-Authenticate` headers (how it offers to be signed in to), as the server wrote them.
     pub(crate) challenges: Vec<String>,
     /// Its `X-EWS-Policy-Reason` header (why an organisation shuts Exchange Web Services).
@@ -174,7 +174,7 @@ pub(crate) struct Reply {
     pub(crate) etag: Option<String>,
     /// Its `Date` header (the server's clock), as Unix seconds; none when it has none or it isn't
     /// an IMF-fixdate.
-    pub(crate) date: Option<i64>,
+    pub date: Option<i64>,
 }
 
 /// Most `WWW-Authenticate` headers kept of one answer, and the longest. An NTLM challenge (#252)
@@ -209,12 +209,12 @@ const MAX_REASON: usize = 1_024;
 /// token or a `<URL>`; a longer one is dropped, never cut); and the longest `ETag`. The cap is on
 /// the classes, not on the header: Nextcloud sends one header of some forty classes.
 // Must match `mailcraft_dav::status::MAX_DAV_CLASSES` (64): `dav_tests::the_class_cap_is_the_same_on_both_sides` holds the two together.
-pub(crate) const MAX_DAV: usize = 64;
+pub const MAX_DAV: usize = 64;
 const MAX_DAV_VALUE: usize = 96;
 const MAX_ETAG: usize = 1_024;
 
 /// `text` as one piece of a URL or a form: everything but letters, digits and `-._~` as `%XX`.
-pub(crate) fn encode(text: &str) -> String {
+pub fn encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for b in text.bytes() {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
@@ -227,7 +227,7 @@ pub(crate) fn encode(text: &str) -> String {
 }
 
 /// [`encode`] undone, and `+` read as a space. What isn't an escape stays as it is; what isn't UTF-8 becomes U+FFFD.
-pub(crate) fn decode(text: &str) -> String {
+pub fn decode(text: &str) -> String {
     let hex = |b: Option<&u8>| b.and_then(|b| char::from(*b).to_digit(16)).and_then(|d| u8::try_from(d).ok());
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -252,12 +252,12 @@ pub(crate) fn decode(text: &str) -> String {
 }
 
 /// `name=value&name=value`, for a form body or a query.
-pub(crate) fn form(pairs: &[(&str, &str)]) -> String {
+pub fn form(pairs: &[(&str, &str)]) -> String {
     pairs.iter().map(|(name, value)| format!("{}={}", encode(name), encode(value))).collect::<Vec<_>>().join("&")
 }
 
 /// The names and values of a query or a form.
-pub(crate) fn pairs(query: &str) -> Vec<(String, String)> {
+pub fn pairs(query: &str) -> Vec<(String, String)> {
     let pair = |piece: &str| {
         let (name, value) = piece.split_once('=').unwrap_or((piece, ""));
         (decode(name), decode(value))
@@ -266,7 +266,7 @@ pub(crate) fn pairs(query: &str) -> Vec<(String, String)> {
 }
 
 /// Server text made fit for an error message: one line, no control characters, not too long.
-pub(crate) fn tidy(text: &str) -> String {
+pub fn tidy(text: &str) -> String {
     let words: Vec<&str> = text.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect();
     let line = words.join(" ");
     if line.chars().count() <= MAX_SHOWN { line } else { line.chars().take(MAX_SHOWN).chain(['…']).collect() }
@@ -307,7 +307,7 @@ pub(crate) fn is_too_slow(error: &NetError) -> bool {
 }
 
 /// Whether an error of [`read_reply`] says that the answer is longer than was asked for.
-pub(crate) fn is_too_long(error: &NetError) -> bool {
+pub fn is_too_long(error: &NetError) -> bool {
     matches!(error, NetError::Proto(ProtoError::Protocol(why)) if why.to_string().starts_with(TOO_LONG))
 }
 
@@ -341,13 +341,17 @@ pub(crate) fn get_public(url: &Url, headers: &[(&str, &str)], patience: Duration
 
 /// POST `fields` as a form to `url`, asking for JSON, and read the answer, whatever its status.
 /// Connecting may take `patience`, and so may the answer.
-pub(crate) fn post_form(url: &Url, fields: &[(&str, &str)], patience: Duration) -> Result<Answer, NetError> {
+///
+/// It goes to the host `url` names: whether that host may have what `fields` holds (a refresh
+/// token, a client's secret) is for the caller to judge first.
+pub fn post_form(url: &Url, fields: &[(&str, &str)], patience: Duration) -> Result<Answer, NetError> {
     post_form_as(url, fields, None, patience)
 }
 
 /// [`post_form`] with an `Authorization` header when `authorization` is one (a client's
-/// credentials, RFC 6749 §2.3.1). The caller keeps it out of errors and logs, as the form's secrets.
-pub(crate) fn post_form_as(url: &Url, fields: &[(&str, &str)], authorization: Option<&str>, patience: Duration) -> Result<Answer, NetError> {
+/// credentials, RFC 6749 §2.3.1). The caller keeps it out of errors and logs, as the form's secrets,
+/// and judges first whether the host of `url` may have them.
+pub fn post_form_as(url: &Url, fields: &[(&str, &str)], authorization: Option<&str>, patience: Duration) -> Result<Answer, NetError> {
     let mut headers = vec![("Accept", "application/json"), ("Content-Type", "application/x-www-form-urlencoded")];
     if let Some(authorization) = authorization {
         headers.push(("Authorization", authorization));
@@ -366,7 +370,10 @@ fn send(url: &Url, method: &str, headers: &[(&str, &str)], body: Option<&str>, p
 /// Connecting may take [`Request::patience`], and so may everything after it together: the
 /// request going out and the answer coming back. Only a body too large to go up in that time
 /// at the slowest speed that is put up with gets more.
-pub(crate) fn request(url: &Url, request: &Request<'_>) -> Result<Reply, NetError> {
+///
+/// It goes to the host `url` names, with the headers as given: whether that host may have the
+/// token or the password in them is for the caller to judge first.
+pub fn request(url: &Url, request: &Request<'_>) -> Result<Reply, NetError> {
     request_with(url, request, None)
 }
 
@@ -695,7 +702,7 @@ pub(crate) struct StreamPatience {
 /// What a [`stream`]ed answer said of itself, and how much of its body was written.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Streamed {
-    pub(crate) status: u16,
+    pub status: u16,
     /// Its `Location` header (where a redirect leads), as the server wrote it.
     pub(crate) location: Option<String>,
     /// Its `Content-Range` header (`bytes 100-199/200`), as the server wrote it.

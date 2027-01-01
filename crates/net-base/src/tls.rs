@@ -30,7 +30,7 @@ pub(crate) enum Purpose {
 
 /// The TLS settings for `purpose`: the `ring` provider, TLS 1.2 and 1.3, and the system's verifier.
 pub(crate) fn client_config(purpose: Purpose) -> Result<Arc<ClientConfig>, String> {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Some(roots) = crate::tls_test_support::trusted_roots() {
         // A test's own certificate authority, trusted beside the system's through the same verifier.
         let provider = provider();
@@ -55,7 +55,7 @@ pub(crate) fn client_config(purpose: Purpose) -> Result<Arc<ClientConfig>, Strin
 
 /// The system's verifier, as `client_config` builds it (and with a test's own roots in a test).
 fn system_verifier(provider: &Arc<CryptoProvider>) -> Result<Arc<dyn ServerCertVerifier>, String> {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Some(roots) = crate::tls_test_support::trusted_roots() {
         let verifier = Verifier::new_with_extra_roots(roots, provider.clone()).map_err(|e| e.to_string())?;
         return Ok(Arc::new(verifier));

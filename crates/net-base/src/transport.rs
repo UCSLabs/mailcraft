@@ -50,10 +50,10 @@ const FAREWELL_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_ADDRESSES: usize = 8;
 
 /// What a read or a write fails with once the flag its connection [watches](Stream::watch) is set.
-pub(crate) const STOPPED: &str = "Send/Receive was stopped";
+pub const STOPPED: &str = "Send/Receive was stopped";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Service {
+pub enum Service {
     Imap,
     Smtp,
     /// A web server: the token endpoint of an OAuth sign-in, a name server that answers over HTTPS.
@@ -62,17 +62,17 @@ pub(crate) enum Service {
 
 /// How long a connection waits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Patience {
+pub struct Patience {
     /// For connecting, over all of the server's addresses.
-    pub(crate) connect: Duration,
+    pub connect: Duration,
     /// For one read or write.
-    pub(crate) io: Duration,
+    pub io: Duration,
     /// For a command and its answer, before the bytes that moved are counted in.
-    pub(crate) command: Duration,
+    pub command: Duration,
     /// For the TLS handshake.
-    pub(crate) handshake: Duration,
+    pub handshake: Duration,
     /// When connecting and the handshake together are to be over, if they have one time between them.
-    pub(crate) until: Option<Instant>,
+    pub until: Option<Instant>,
 }
 
 /// Which of the addresses a name has may be connected to.
@@ -98,7 +98,7 @@ enum Io {
 }
 
 /// A connection, encrypted or (to this machine, or before STARTTLS) not.
-pub(crate) struct Stream<'a> {
+pub struct Stream<'a> {
     io: Io,
     /// Looked at before every read and write: once it is set, the connection is done for.
     cancel: Option<&'a AtomicBool>,
@@ -119,12 +119,12 @@ impl<'a> Stream<'a> {
     /// Stop at the next read or write once `cancel` is set (`None`: go on whatever happens, for
     /// a command that must not be left half done). A connection that stopped this way can't be
     /// used any more; its error says [`STOPPED`].
-    pub(crate) fn watch(&mut self, cancel: Option<&'a AtomicBool>) {
+    pub fn watch(&mut self, cancel: Option<&'a AtomicBool>) {
         self.cancel = cancel;
     }
 
     /// Only a goodbye is still to be said, and it is not waited for long.
-    pub(crate) fn leave(&mut self) {
+    pub fn leave(&mut self) {
         self.cancel = None;
         self.patience = FAREWELL_TIMEOUT;
         let tcp = match &self.io {
@@ -136,7 +136,7 @@ impl<'a> Stream<'a> {
     }
 
     /// Close the connection now (both ways), so a server that counts sessions stops counting it.
-    pub(crate) fn close(&mut self) {
+    pub fn close(&mut self) {
         let tcp = match &self.io {
             Io::Plain(tcp) => tcp,
             Io::Tls(tls) => &tls.sock,
@@ -160,7 +160,7 @@ impl<'a> Stream<'a> {
     /// of silence, so that its owner can look at the clock and at whether it was told to stop,
     /// and the connection is good for `patience` after the last command was sent, not for the
     /// few minutes a command and its answer are.
-    pub(crate) fn wait_for_news(&mut self, poll: Duration, patience: Duration) -> std::io::Result<()> {
+    pub fn wait_for_news(&mut self, poll: Duration, patience: Duration) -> std::io::Result<()> {
         self.patience = patience;
         let tcp = match &self.io {
             Io::Plain(tcp) => tcp,
@@ -170,7 +170,7 @@ impl<'a> Stream<'a> {
     }
 
     /// The waits of an ordinary command and its answer again, after [`Stream::wait_for_news`].
-    pub(crate) fn answer_normally(&mut self) -> std::io::Result<()> {
+    pub fn answer_normally(&mut self) -> std::io::Result<()> {
         self.patience = COMMAND_TIMEOUT;
         let tcp = match &self.io {
             Io::Plain(tcp) => tcp,
@@ -328,7 +328,7 @@ fn bare(host: &str) -> &str {
 }
 
 /// Whether `host` is this machine: `localhost`, or a loopback address (`127.0.0.1`, `::1`).
-pub(crate) fn is_loopback(host: &str) -> bool {
+pub fn is_loopback(host: &str) -> bool {
     let host = bare(host);
     host.trim_end_matches('.').eq_ignore_ascii_case("localhost") || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
@@ -352,7 +352,10 @@ pub(crate) fn checked_host(server: &Server) -> Result<String, NetError> {
 /// caller then does STARTTLS and [`upgrade`]s, or the server is on this machine). Also returns
 /// the host, for error messages and the certificate check. It waits as `patience` says, and for
 /// nothing longer than a mail server is given.
-pub(crate) fn open<'a>(server: &Server, service: Service, patience: &Patience) -> Result<(Stream<'a>, String), NetError> {
+///
+/// It connects to the host it is told, on whatever network that is: whether that host may have the
+/// password or the token that is sent next is for the caller to judge first.
+pub fn open<'a>(server: &Server, service: Service, patience: &Patience) -> Result<(Stream<'a>, String), NetError> {
     open_with(server, service, patience, None)
 }
 
@@ -399,7 +402,8 @@ pub(crate) fn open_within<'a>(server: &Server, service: Service, connect: Durati
 }
 
 /// Wrap a connection in TLS after the server agreed to STARTTLS. It goes on as it was set up.
-pub(crate) fn upgrade<'a>(stream: Stream<'a>, host: &str) -> Result<Stream<'a>, NetError> {
+/// The certificate is checked for `host`, which the caller has from [`open`], never from the server.
+pub fn upgrade<'a>(stream: Stream<'a>, host: &str) -> Result<Stream<'a>, NetError> {
     let Stream { io, cancel, patience, .. } = stream;
     let mut secured = match io {
         Io::Plain(tcp) => secure(tcp, host, None, HANDSHAKE_TIMEOUT, None)?,

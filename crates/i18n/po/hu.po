@@ -29545,7 +29545,7 @@ msgid "copy it to {folder} - {who}"
 msgstr "másolás ide: {folder} - {who}"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't make a secure connection to {host}: {reason}"
 msgstr "nem sikerült biztonságos kapcsolatot létesíteni ezzel a kiszolgálóval: {host}. Ok: {reason}"
@@ -29557,7 +29557,7 @@ msgid "couldn't open a port on this computer for the sign-in to come back to"
 msgstr "nem sikerült portot nyitni ezen a számítógépen, amelyre a bejelentkezés visszatérhet"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't reach {host}: {reason}"
 msgstr "nem érhető el ez a kiszolgáló: {host}. Ok: {reason}"
@@ -30155,7 +30155,7 @@ msgid "its account"
 msgstr "a saját fiókja"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its address is on this computer or a private network"
 msgstr "a címe ezen a számítógépen vagy egy magánhálózaton van"
@@ -30173,7 +30173,7 @@ msgid "its folder couldn't be made"
 msgstr "a mappáját nem sikerült létrehozni"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "A neve nem olyan, amivel egy tanúsítvány ellen lehet ellenőrizni"
@@ -30451,7 +30451,7 @@ msgid "no account with id {id}"
 msgstr "nincs ilyen azonosítójú fiók: {id}"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "no address was found for the name"
 msgstr "Nem találtuk meg a nevet."
@@ -31550,7 +31550,7 @@ msgid "the account's server doesn't download pictures, and this build can't"
 msgstr "a fiók kiszolgálója nem tölt le képeket, és ez a változat sem tud"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "a fiók kiszolgálójának nincs használható neve"
@@ -31736,7 +31736,7 @@ msgid "the command was refused"
 msgstr "a parancsot elutasították"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "A kapcsolat nem volt beépítve."
@@ -32276,7 +32276,7 @@ msgid "the messages to forward are larger than {mb} MB together"
 msgstr "a továbbítandó üzenetek együttes mérete meghaladja a(z) {mb} MB-ot"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the name couldn't be looked up"
 msgstr "A nevet nem lehetett felnézni."
@@ -32288,7 +32288,7 @@ msgid "the names of some sign-ins and private keys kept there couldn't be read, 
 msgstr "néhány ott tárolt bejelentkezés és magánkulcs nevét nem lehetett elolvasni, ezért lehet, hogy még ott vannak: keressen MailCraft nevű bejegyzéseket, de tartsa meg azokat, amelyek nevében „mailbox-key” szerepel, hacsak ez a lista nem mondja, hogy nem sikerült eltávolítani őket: egy postafióknak még szüksége lehet rájuk"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the network couldn't get there"
 msgstr "A csatorna nem tudott odaérni."
@@ -32480,7 +32480,7 @@ msgid "the server accepted a password that was not sent"
 msgstr "a kiszolgáló elfogadott egy jelszót, amit nem küldtek el"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
 msgstr "a szerver és a MailCraft nem talált titkosítás közös; gyakran a szerver csak régebbi titkosítást (CBC-s lakosztályok), amit MailCraft nem használ, és az adminisztrátor bekapcsolhatja az AES-GCM-es lakosztályokat"
@@ -32576,7 +32576,7 @@ msgid "the server changed its password authentication methods; try again later"
 msgstr "a kiszolgáló megváltoztatta a jelszavas hitelesítési módszereit; próbálja újra később"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs crates/proto/src/line.rs
+#: crates/net-base/src/transport.rs crates/proto/src/line.rs
 #, fuzzy
 msgid "the server closed the connection"
 msgstr "a kiszolgáló lezárta a kapcsolatot"
@@ -32594,7 +32594,7 @@ msgid "the server couldn't be reached"
 msgstr "A szervert nem sikerült elérni."
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server didn't answer"
 msgstr "A szerver nem válaszolt."
@@ -32714,19 +32714,19 @@ msgid "the server offers no way to sign in with an access token (neither OAUTHBE
 msgstr "a kiszolgáló nem kínál bejelentkezést hozzáférési tokennel (sem OAUTHBEARER, sem XOAUTH2)"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
 msgstr "a szerver csak régebbi titkosítást (CBC suites) kínál, amit a MailCraft nem használ; a rendszergazda bekapcsolhatja az AES-GCM suites-t"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server refused the connection"
 msgstr "a kiszolgáló elutasította a kapcsolatot"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "the server refused the {protocol} command {command}: {reason}"
 msgstr "A kiszolgáló elutasította a(z) {protocol} {command} parancsot: {reason}"
@@ -32810,7 +32810,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "a szerver egy darabban küldte a {n} bájtokat, többet, mint amennyit MailCraft elfogad"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "a szerver túl sokáig tartott"
@@ -34116,7 +34116,7 @@ msgid "{host} is in your address's own domain, but it isn't the Autodiscover ser
 msgstr "A {host} a saját címed alatt van, de nem az Autodiscover szervered, hanem egy weboldal, nem pedig a szervezeted levelező szervere."
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
 msgstr "A {host} nem használ titkosítást, ami a jelszót mutatja bárkinek a hálózaton; válassza a TLS vagy a STARTTLS lehetőséget"

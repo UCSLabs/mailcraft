@@ -6,7 +6,7 @@
 //! permission. Nothing here leaves this machine; every name, token and message is invented.
 #![allow(dead_code)]
 
-#[path = "../../../crates/net/src/fake.rs"]
+#[path = "../../../crates/net-base/src/fake.rs"]
 mod fake;
 
 use std::cell::{Cell, RefCell};

@@ -11,7 +11,7 @@ use quick_xml::events::BytesRef;
 
 /// Add `text` to the field being read, when its element is the one `depth` deep. Past `max`
 /// bytes the field is spoiled instead.
-pub(crate) fn push(field: &mut Option<(String, usize)>, spoiled: &mut bool, depth: usize, text: &str, max: usize) {
+pub fn push(field: &mut Option<(String, usize)>, spoiled: &mut bool, depth: usize, text: &str, max: usize) {
     if let Some((field, _)) = field.as_mut().filter(|(_, at)| *at == depth) {
         if field.len().saturating_add(text.len()) > max {
             *spoiled = true;
@@ -23,7 +23,7 @@ pub(crate) fn push(field: &mut Option<(String, usize)>, spoiled: &mut bool, dept
 
 /// Add what `reference` stands for: a character by its number, or one of XML's own five
 /// entities. Any other spoils the field.
-pub(crate) fn push_reference(field: &mut Option<(String, usize)>, spoiled: &mut bool, depth: usize, reference: &BytesRef<'_>, max: usize) {
+pub fn push_reference(field: &mut Option<(String, usize)>, spoiled: &mut bool, depth: usize, reference: &BytesRef<'_>, max: usize) {
     if field.is_none() {
         return;
     }

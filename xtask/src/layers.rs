@@ -78,6 +78,8 @@ pub const TABLE: &[(&str, Class)] = &[
     // A Zimbra server's web service over any HTTP, the same: no sockets, no browser APIs.
     ("zimbra", Class::Layer(3)),
     ("net", Class::Layer(3)),
+    // Connections, TLS, HTTP and DNS under `net` (#2688), and of `net` alone (`KEPT_FOR`).
+    ("net-base", Class::Layer(3)),
     ("engine", Class::Layer(4)),
     ("mcp", Class::Layer(5)),
     // Host services (credential store, platform entries) below the window, over engine and net.
@@ -100,11 +102,26 @@ pub const TABLE: &[(&str, Class)] = &[
 /// and written by the reader that knows nothing of a mailbox (`mime`), and that reader opens the
 /// TNEF streams (`tnef`) Outlook wraps files in, read with the code pages and rich text of `.pst`
 /// files (`pst`), the socket transport (`net`) runs the calendar server requests that `dav`
-/// builds without any (#209), the mailbox (`model`) asks the HTML reader (`html`) which of a
+/// builds without any (#209), and stands on the connections of `net-base`, which reads a server's
+/// date as `dav` does, the mailbox (`model`) asks the HTML reader (`html`) which of a
 /// message's bodies the reading pane shows, the text everything else reads of it, and the Zimbra
 /// protocol crate (`zimbra`) shares the web-service transport (`ews`).
-pub const INTRA_LAYER_ORDER: &[&[&str]] =
-    &[&["proto", "net"], &["dav", "net"], &["names", "link"], &["pst", "tnef", "mime", "mime-model"], &["html", "model"], &["ews", "zimbra"]];
+pub const INTRA_LAYER_ORDER: &[&[&str]] = &[
+    &["proto", "net-base", "net"],
+    &["dav", "net-base", "net"],
+    &["names", "link"],
+    &["pst", "tnef", "mime", "mime-model"],
+    &["html", "model"],
+    &["ews", "zimbra"],
+];
+
+/// Crates that only the crates named with them may depend on: `net-base` connects where it is told
+/// and sends what it is given, and `net` is what says where a password or a token may go.
+pub const KEPT_FOR: &[(&str, &[&str])] = &[("net-base", &["net"])];
+
+/// Features that only a dev-dependency may turn on, by crate: `net-base`'s has a test's own
+/// certificate authority trusted, and addresses of this machine stand in for the internet.
+pub const TEST_ONLY_FEATURES: &[(&str, &str)] = &[("net-base", "test-support")];
 
 fn intra_layer_allowed(from: &str, to: &str) -> bool {
     let (from, to) = (short_name(from), short_name(to));
@@ -155,6 +172,8 @@ pub struct Dep {
     pub kind: DepKind,
     /// `true` if the dependency is a workspace member.
     pub workspace: bool,
+    /// The features asked for.
+    pub features: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -171,6 +190,8 @@ pub enum Violation {
     TestkitAsNormalDep { krate: String },
     UiBelowL6 { krate: String, dep: String, layer: u8 },
     AppOnly { krate: String, dep: String },
+    KeptFor { krate: String, dep: String },
+    TestOnlyFeature { krate: String, dep: String },
 }
 
 impl std::fmt::Display for Violation {
@@ -194,6 +215,12 @@ impl std::fmt::Display for Violation {
             Violation::AppOnly { krate, dep } => {
                 write!(f, "{krate} depends on `{dep}`, which only the apps may use")
             }
+            Violation::KeptFor { krate, dep } => {
+                write!(f, "{krate} depends on {dep}, which only the crates KEPT_FOR names in xtask/src/layers.rs may use")
+            }
+            Violation::TestOnlyFeature { krate, dep } => {
+                write!(f, "{krate} turns on a feature of {dep} that is for tests: only a dev-dependency may")
+            }
         }
     }
 }
@@ -206,6 +233,16 @@ pub fn check(crates: &[Crate]) -> Vec<Violation> {
             out.push(Violation::Unregistered { krate: c.name.clone() });
             continue;
         };
+        // (The apps too.)
+        for d in c.deps.iter().filter(|d| d.name != c.name) {
+            let (from, to) = (short_name(&c.name), short_name(&d.name));
+            if KEPT_FOR.iter().any(|(kept, users)| *kept == to && !users.contains(&from)) {
+                out.push(Violation::KeptFor { krate: c.name.clone(), dep: d.name.clone() });
+            }
+            if d.kind != DepKind::Dev && TEST_ONLY_FEATURES.iter().any(|(of, feature)| *of == to && d.features.iter().any(|f| f == feature)) {
+                out.push(Violation::TestOnlyFeature { krate: c.name.clone(), dep: d.name.clone() });
+            }
+        }
         if class == Class::Exempt {
             continue;
         }
@@ -269,7 +306,8 @@ pub fn from_metadata(meta: &Value) -> Result<Vec<Crate>, String> {
                 _ => DepKind::Normal,
             };
             let workspace = members.contains(&dname.as_str()) || d["path"].is_string();
-            deps.push(Dep { name: dname, kind, workspace });
+            let features = d["features"].as_array().into_iter().flatten().filter_map(|f| f.as_str().map(str::to_owned)).collect();
+            deps.push(Dep { name: dname, kind, workspace, features });
         }
         out.push(Crate { name, deps });
     }

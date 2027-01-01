@@ -29649,7 +29649,7 @@ msgid "copy it to {folder} - {who}"
 msgstr "copiază în {folder} - {who}"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't make a secure connection to {host}: {reason}"
 msgstr "nu s-a putut stabili o conexiune securizată cu {host}: {reason}"
@@ -29661,7 +29661,7 @@ msgid "couldn't open a port on this computer for the sign-in to come back to"
 msgstr "nu s-a putut deschide un port pe acest computer la care să revină conectarea"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't reach {host}: {reason}"
 msgstr "{host} nu a putut fi contactat: {reason}"
@@ -30259,7 +30259,7 @@ msgid "its account"
 msgstr "contul său"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its address is on this computer or a private network"
 msgstr "adresa sa este pe acest computer sau într-o rețea privată"
@@ -30277,7 +30277,7 @@ msgid "its folder couldn't be made"
 msgstr "dosarul lui nu a putut fi creat"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "numele lui nu este unul cu care se poate verifica un certificat"
@@ -30556,7 +30556,7 @@ msgid "no account with id {id}"
 msgstr "nu există cont cu ID-ul {id}"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "no address was found for the name"
 msgstr "nu s-a găsit nicio adresă pentru nume"
@@ -31656,7 +31656,7 @@ msgid "the account's server doesn't download pictures, and this build can't"
 msgstr "serverul contului nu descarcă imagini, iar această versiune nu poate"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "serverul contului nu are un nume utilizabil"
@@ -31842,7 +31842,7 @@ msgid "the command was refused"
 msgstr "comanda a fost refuzată"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "conexiunea nu a putut fi stabilită"
@@ -32381,7 +32381,7 @@ msgid "the messages to forward are larger than {mb} MB together"
 msgstr "mesajele de redirecționat depășesc împreună {mb} MB"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the name couldn't be looked up"
 msgstr "numele nu a putut fi căutat"
@@ -32393,7 +32393,7 @@ msgid "the names of some sign-ins and private keys kept there couldn't be read, 
 msgstr "numele unor conectări și chei private păstrate acolo nu au putut fi citite, deci este posibil ca acestea să fie încă acolo: căutați intrări cu numele MailCraft, dar păstrați-le pe cele cu „mailbox-key” în nume, dacă această listă nu spune că nu au putut fi eliminate: o cutie poștală poate avea încă nevoie de ele"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the network couldn't get there"
 msgstr "rețeaua nu a putut ajunge acolo"
@@ -32585,7 +32585,7 @@ msgid "the server accepted a password that was not sent"
 msgstr "serverul a acceptat o parolă care nu a fost trimisă"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
 msgstr "serverul și MailCraft nu au găsit nicio criptare comună; adesea serverul oferă doar criptare mai veche (suite CBC) pe care MailCraft nu o folosește, iar administratorul lui poate activa suitele AES-GCM"
@@ -32681,7 +32681,7 @@ msgid "the server changed its password authentication methods; try again later"
 msgstr "serverul a schimbat metodele de autentificare prin parolă; încercați din nou mai târziu"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs crates/proto/src/line.rs
+#: crates/net-base/src/transport.rs crates/proto/src/line.rs
 #, fuzzy
 msgid "the server closed the connection"
 msgstr "serverul a închis conexiunea"
@@ -32699,7 +32699,7 @@ msgid "the server couldn't be reached"
 msgstr "serverul nu a putut fi contactat"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server didn't answer"
 msgstr "serverul nu a răspuns"
@@ -32819,19 +32819,19 @@ msgid "the server offers no way to sign in with an access token (neither OAUTHBE
 msgstr "serverul nu oferă nicio modalitate de conectare cu un token de acces (nici OAUTHBEARER, nici XOAUTH2)"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
 msgstr "serverul oferă doar criptare mai veche (suite CBC) pe care MailCraft nu o folosește; administratorul lui poate activa suitele AES-GCM"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server refused the connection"
 msgstr "serverul a refuzat conexiunea"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "the server refused the {protocol} command {command}: {reason}"
 msgstr "serverul a refuzat comanda {protocol} {command}: {reason}"
@@ -32915,7 +32915,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "serverul a trimis {n} octeți dintr-o bucată, mai mult decât acceptă MailCraft"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "serverul a durat prea mult"
@@ -34224,7 +34224,7 @@ msgid "{host} is in your address's own domain, but it isn't the Autodiscover ser
 msgstr "{host} este în domeniul adresei dvs., dar nu este serverul Autodiscover pe care îl numește domeniul. Poate fi un site web, nu serverul de e-mail al organizației."
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
 msgstr "{host} este setat să nu folosească criptare, ceea ce ar arăta parola oricui din rețea; alegeți TLS sau STARTTLS"

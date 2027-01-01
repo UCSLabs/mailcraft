@@ -29506,7 +29506,7 @@ msgid "copy it to {folder} - {who}"
 msgstr "复制到 {folder} - {who}"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't make a secure connection to {host}: {reason}"
 msgstr "无法与 {host} 建立安全连接：{reason}"
@@ -29518,7 +29518,7 @@ msgid "couldn't open a port on this computer for the sign-in to come back to"
 msgstr "无法在此计算机上打开供登录返回的端口"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't reach {host}: {reason}"
 msgstr "无法连接到 {host}：{reason}"
@@ -30115,7 +30115,7 @@ msgid "its account"
 msgstr "其账户"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its address is on this computer or a private network"
 msgstr "其地址位于本计算机或专用网络上"
@@ -30133,7 +30133,7 @@ msgid "its folder couldn't be made"
 msgstr "无法创建其文件夹"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "其名称无法用于证书验证"
@@ -30410,7 +30410,7 @@ msgid "no account with id {id}"
 msgstr "没有 ID 为 {id} 的账户"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "no address was found for the name"
 msgstr "未找到与此名称对应的地址"
@@ -31508,7 +31508,7 @@ msgid "the account's server doesn't download pictures, and this build can't"
 msgstr "账户服务器不下载图片，而此版本也无法下载"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "此账户的服务器没有可用名称"
@@ -31694,7 +31694,7 @@ msgid "the command was refused"
 msgstr "命令被拒绝"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "无法建立连接"
@@ -32234,7 +32234,7 @@ msgid "the messages to forward are larger than {mb} MB together"
 msgstr "要转发的邮件总大小超过 {mb} MB"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the name couldn't be looked up"
 msgstr "无法查询该名字"
@@ -32246,7 +32246,7 @@ msgid "the names of some sign-ins and private keys kept there couldn't be read, 
 msgstr "无法读取保存在那里的某些登录信息和私钥的名称，因此它们可能仍然存在：请查找名为 MailCraft 的条目，但请保留名称中含有“mailbox-key”的条目，除非此列表说明它们无法删除：邮箱可能仍需要它们"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the network couldn't get there"
 msgstr "无法通过网络连接"
@@ -32438,7 +32438,7 @@ msgid "the server accepted a password that was not sent"
 msgstr "服务器接受了未发送的密码"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
 msgstr "服务器与 MailCraft 没有共同支持的加密方式；服务器可能只提供 MailCraft 不使用的旧加密方式（CBC 套件），其管理员可以启用 AES-GCM 套件"
@@ -32534,7 +32534,7 @@ msgid "the server changed its password authentication methods; try again later"
 msgstr "服务器更改了密码验证方式；请稍后重试"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs crates/proto/src/line.rs
+#: crates/net-base/src/transport.rs crates/proto/src/line.rs
 #, fuzzy
 msgid "the server closed the connection"
 msgstr "服务器关闭了连接"
@@ -32552,7 +32552,7 @@ msgid "the server couldn't be reached"
 msgstr "无法访问服务器"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server didn't answer"
 msgstr "服务器没有应答"
@@ -32672,19 +32672,19 @@ msgid "the server offers no way to sign in with an access token (neither OAUTHBE
 msgstr "服务器不提供使用访问令牌登录的方式（既不支持 OAUTHBEARER，也不支持 XOAUTH2）"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
 msgstr "服务器只提供 MailCraft 不使用的旧加密方式（CBC 套件）；其管理员可以启用 AES-GCM 套件"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server refused the connection"
 msgstr "服务器拒绝连接"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "the server refused the {protocol} command {command}: {reason}"
 msgstr "服务器拒绝了 {protocol} 命令 {command}：{reason}"
@@ -32768,7 +32768,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "服务器一次发送了 {n} 字节，超过 MailCraft 允许的大小"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "服务器响应超时"
@@ -34071,7 +34071,7 @@ msgid "{host} is in your address's own domain, but it isn't the Autodiscover ser
 msgstr "{host} 位于您地址所在的域中，但它不是该域指定的自动发现服务器。它可能是一个网站，而不是您组织的邮件服务器。"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
 msgstr "{host} 未启用加密，网络上的任何人都可能看到密码；请选择 TLS 或 STARTTLS"

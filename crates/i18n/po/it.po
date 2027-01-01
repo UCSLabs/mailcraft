@@ -29526,7 +29526,7 @@ msgid "copy it to {folder} - {who}"
 msgstr "copialo in {folder} - {who}"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't make a secure connection to {host}: {reason}"
 msgstr "impossibile stabilire una connessione sicura con {host}: {reason}"
@@ -29538,7 +29538,7 @@ msgid "couldn't open a port on this computer for the sign-in to come back to"
 msgstr "impossibile aprire una porta su questo computer per il ritorno dell'accesso"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "couldn't reach {host}: {reason}"
 msgstr "impossibile raggiungere {host}: {reason}"
@@ -30135,7 +30135,7 @@ msgid "its account"
 msgstr "il suo account"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its address is on this computer or a private network"
 msgstr "il suo indirizzo è su questo computer o su una rete privata"
@@ -30153,7 +30153,7 @@ msgid "its folder couldn't be made"
 msgstr "non è stato possibile creare la sua cartella"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "il suo nome non è uno con cui si possa verificare un certificato"
@@ -30431,7 +30431,7 @@ msgid "no account with id {id}"
 msgstr "nessun account con id {id}"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "no address was found for the name"
 msgstr "non è stato trovato alcun indirizzo per il nome"
@@ -31530,7 +31530,7 @@ msgid "the account's server doesn't download pictures, and this build can't"
 msgstr "il server dell'account non scarica immagini e questa versione non può farlo"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "il server dell'account non ha un nome utilizzabile"
@@ -31716,7 +31716,7 @@ msgid "the command was refused"
 msgstr "il comando è stato rifiutato"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "non è stato possibile impostare la connessione"
@@ -32255,7 +32255,7 @@ msgid "the messages to forward are larger than {mb} MB together"
 msgstr "i messaggi da inoltrare superano insieme {mb} MB"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the name couldn't be looked up"
 msgstr "non è stato possibile risolvere il nome"
@@ -32267,7 +32267,7 @@ msgid "the names of some sign-ins and private keys kept there couldn't be read, 
 msgstr "non è stato possibile leggere i nomi di alcuni accessi e chiavi private conservati lì, quindi potrebbero essere ancora presenti: cerca le voci denominate MailCraft, ma conserva quelle con “mailbox-key” nel nome, a meno che questo elenco non dica che non è stato possibile rimuoverle: una cassetta postale potrebbe averne ancora bisogno"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the network couldn't get there"
 msgstr "la rete non è riuscita a raggiungerlo"
@@ -32459,7 +32459,7 @@ msgid "the server accepted a password that was not sent"
 msgstr "il server ha accettato una password che non è stata inviata"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
 msgstr "il server e MailCraft non hanno trovato una cifratura in comune; spesso il server offre solo cifrature meno recenti (suite CBC) che MailCraft non usa e il suo amministratore può attivare le suite AES-GCM"
@@ -32555,7 +32555,7 @@ msgid "the server changed its password authentication methods; try again later"
 msgstr "il server ha cambiato i metodi di autenticazione della password; riprova più tardi"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs crates/proto/src/line.rs
+#: crates/net-base/src/transport.rs crates/proto/src/line.rs
 #, fuzzy
 msgid "the server closed the connection"
 msgstr "il server ha chiuso la connessione"
@@ -32573,7 +32573,7 @@ msgid "the server couldn't be reached"
 msgstr "il server non è raggiungibile"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server didn't answer"
 msgstr "il server non ha risposto"
@@ -32693,19 +32693,19 @@ msgid "the server offers no way to sign in with an access token (neither OAUTHBE
 msgstr "il server non offre alcun modo di accedere con un token di accesso (né OAUTHBEARER né XOAUTH2)"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
 msgstr "il server offre solo cifrature meno recenti (suite CBC) che MailCraft non usa; il suo amministratore può attivare le suite AES-GCM"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server refused the connection"
 msgstr "il server ha rifiutato la connessione"
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 #, fuzzy
 msgid "the server refused the {protocol} command {command}: {reason}"
 msgstr "il server ha rifiutato il comando {protocol} {command}: {reason}"
@@ -32789,7 +32789,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "il server ha inviato {n} byte in un unico blocco, più di quanto MailCraft accetti"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "il server ha impiegato troppo tempo"
@@ -34095,7 +34095,7 @@ msgid "{host} is in your address's own domain, but it isn't the Autodiscover ser
 msgstr "{host} appartiene al dominio del tuo indirizzo, ma non è il server Autodiscover indicato dal dominio. Potrebbe essere un sito web anziché il server di posta della tua organizzazione."
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 #, fuzzy
 msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
 msgstr "{host} è impostato senza crittografia, il che mostrerebbe la password a chiunque sulla rete; scegliere TLS o STARTTLS"

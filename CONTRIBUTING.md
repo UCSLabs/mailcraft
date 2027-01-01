@@ -97,7 +97,7 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
   you move one out, take its line off the list (the check says so), and never add one.
 - **New source files start with the two SPDX lines** (copyright and licence): Rust, Kotlin, and
   shell, Python and PowerShell scripts, there after the `#!` line. `cargo xtask spdx --fix` adds them.
-- **Tests never touch a real mailbox.** Use the fake servers in `crates/net/src/fake.rs` and the
+- **Tests never touch a real mailbox.** Use the fake servers in `crates/net-base/src/fake.rs` and the
   Graph stand-ins, with `example.org` addresses.
 - **Changes to sync, the store, sign-in and secrets** (the paths in
   [`CODEOWNERS`](.github/CODEOWNERS), which asks a maintainer for review) are read by a maintainer
@@ -179,7 +179,7 @@ A build from this repository sends Help › Report a Problem › Send report to 
 report relay (`MAILCRAFT_REPORT_URL` in `.cargo/config.toml`), where every report becomes an
 issue the maintainers read. Don't press it to try the window out: build with
 `MAILCRAFT_REPORT_URL=` (empty) to have Open on GitHub alone, and use the tests' stand-in relay
-(`crates/net/src/report_tests.rs`) for the sending.
+(`crates/net-base/src/report_tests.rs`) for the sending.
 
 ## Revision history
 

@@ -396,7 +396,7 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   lower-cased.
 - **Parsers never crash.** No `unwrap`, `expect`, `panic!` or `unsafe` in production code
   (`unsafe_code = "forbid"` in the workspace `Cargo.toml`, the clippy denials at every crate root);
-  every format and protocol crate (`mime`, `html`, `ical`, `vcard`, `proto`, `net`, `model`,
+  every format and protocol crate (`mime`, `html`, `ical`, `vcard`, `proto`, `net-base`, `net`, `model`,
   `engine`, `time`) has property tests that feed arbitrary input. `Session::run` turns an escaped
   panic into an error and leaves the mailbox as it was (`crates/engine/src/session.rs`).
 - **Header injection.** A value that reaches a header loses CR, LF and NUL
@@ -438,7 +438,7 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
 
 Gets the request for a picture the owner asked for.
 
-- `mailcraft_net::pictures::fetch` (`crates/net/src/pictures.rs`) is the only way a picture is
+- `mailcraft_net::pictures::fetch` (`crates/net-base/src/pictures.rs`) is the only way a picture is
   fetched by MailCraft itself. It sends the address and nothing else: no cookies, no referrer, no credentials.
 - **No pivot into the owner's network:** public hosts only. Loopback, private, link-local,
   unique-local and similar addresses are refused, checked on every redirect and against the
@@ -483,11 +483,11 @@ reaction` is written, never taken from mail that comes in.
 Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
 
 - Server responses are parsed as hostile input under the same never-crash rules and property tests
-  (`crates/proto`, `crates/net`); sizes are clamped and allocations capped.
+  (`crates/proto`, `crates/net-base`, `crates/net`); sizes are clamped and allocations capped.
 - **One command can't grow memory without bound.** An IMAP command's answer is read up to 32 MB of
   text outside literals and 250,000 responses (a FETCH of a folder, twice its EXISTS plus 1,000 if more), and a command with its answer gets its time plus at
   most 30 more minutes however much moves (`crates/proto/src/imap/mod.rs`,
-  `crates/net/src/transport.rs`). A LIST keeps 4,000 mailboxes (the rest are read and dropped),
+  `crates/net-base/src/transport.rs`). A LIST keeps 4,000 mailboxes (the rest are read and dropped),
   none with a name over 1,024 bytes; a flag is cut at 256 bytes. A FETCH of a set keeps only UIDs
   in that set and below the mailbox's UIDNEXT, at most twice its EXISTS plus 1,000 distinct ones;
   more is the command's error and nothing of it is taken in.
@@ -558,7 +558,7 @@ Watches or changes traffic between MailCraft and its servers.
 
 - **Encrypt or refuse.** Every connection that carries mail or a sign-in is TLS (rustls) or STARTTLS,
   with the server's certificate checked by the operating system's own verifier
-  (`rustls-platform-verifier`; `crates/net/src/tls.rs`, the one check for mail, sign-ins and
+  (`rustls-platform-verifier`; `crates/net-base/src/tls.rs`, the one check for mail, sign-ins and
   pictures alike) and its name matched. On Windows and macOS what the system trusts is trusted,
   and the system may fetch an intermediate certificate a server left out from the address its
   certificate names (it may also ask whether the certificate was revoked); on Linux and FreeBSD
@@ -947,7 +947,7 @@ the file that holds it.
 
 **Trust boundaries.** Everything from outside is hostile and checked where it crosses in:
 messages and attachments (`crates/mime`, `crates/html`, `crates/ical`, `crates/vcard`,
-`crates/charset`); mail servers and Microsoft Graph (`crates/proto`, `crates/net`); the web, for
+`crates/charset`); mail servers and Microsoft Graph (`crates/proto`, `crates/net-base`, `crates/net`); the web, for
 pictures the owner asked for (`mailcraft_net::pictures::fetch`, the only way out but for the account's own server, `crates/jmap/src/pictures.rs`); mailbox and
 settings files (`crates/engine/src/store.rs`); commands from the control channel and MCP
 (`crates/engine`, the agent gate in `docs/mcp.md`).
@@ -981,7 +981,7 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 
 - Tests: 2,286, including a test that runs every command with junk parameters
   (`crates/engine/src/tests.rs::hostile_params_never_panic`), property tests that feed arbitrary
-  bytes to every reader, and in-process fake servers (`crates/net/src/fake.rs`).
+  bytes to every reader, and in-process fake servers (`crates/net-base/src/fake.rs`).
 - Fuzzing: a cargo-fuzz target for each reader (`fuzz/`), run in CI weekly and when a reader changes.
 - Static analysis on every pull request: clippy with warnings as errors, CodeQL, `cargo deny`
   (advisories, licences, sources), zizmor for the workflows; OpenSSF Scorecard.

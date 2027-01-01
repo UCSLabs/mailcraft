@@ -1995,8 +1995,6 @@ dependencies = [
 name = "mailcraft-net"
 version = "0.20.0-rc.1"
 dependencies = [
- "cryptoki",
- "flate2",
  "log",
  "mailcraft-charset",
  "mailcraft-dav",
@@ -2005,9 +2003,28 @@ dependencies = [
  "mailcraft-mime-model",
  "mailcraft-model",
  "mailcraft-names",
+ "mailcraft-net-base",
  "mailcraft-proto",
  "mailcraft-time",
  "mailcraft-vcard",
+ "quick-xml",
+ "ring",
+ "serde_json",
+]
+
+[[package]]
+name = "mailcraft-net-base"
+version = "0.20.0-rc.1"
+dependencies = [
+ "cryptoki",
+ "flate2",
+ "log",
+ "mailcraft-charset",
+ "mailcraft-dav",
+ "mailcraft-i18n",
+ "mailcraft-model",
+ "mailcraft-proto",
+ "mailcraft-time",
  "quick-xml",
  "ring",
  "rustls",
