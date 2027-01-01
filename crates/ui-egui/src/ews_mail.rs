@@ -642,6 +642,22 @@ impl MailApp {
                         // CodeRabbit on #1270.)
                         self.ews_browse_settled = None;
                     }
+                    // (Called off by the program to be started again, it goes back in line, and the
+                    // browse it failed is asked again, as at a run's end (CodeRabbit on #3184).)
+                    if kept
+                        && !refused
+                        && !self.sync_stopped
+                        && let Some((whose, _, true, quiet)) = self.sync_run
+                        && whose == account
+                    {
+                        let settled = self.ews_browse_settled.take().filter(|(whose, _, at)| (*whose, *at) == (account, opening));
+                        if let Some(token) = browse.or(settled.map(|(_, token, _)| token)) {
+                            mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token);
+                        }
+                        self.sync_run = None;
+                        self.session.driver.round.queue.push_front((account, quiet));
+                        self.put_run_marks_back(account);
+                    }
                     if current && refused && self.runs_sign_in(self.ews_credential_account(account)) {
                         let used = self.sync_password.clone();
                         let counts = self.ews_password_refused(account, used.as_deref());

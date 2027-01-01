@@ -130,7 +130,8 @@ struct SignIn {
     /// of its body, to a request that carried the sign-in itself. (One on a connection signed in
     /// before says nothing of the password now, and one that isn't 200 may not be the server's.)
     taken: bool,
-    /// A required request took the sign-in, and no required refusal has taken it away.
+    /// A required request took the sign-in, or the service answered the run with a word of its own
+    /// ([`HttpExchange::sign_in_answered`]), and no required refusal has taken it away.
     accepted: bool,
     /// The certificate shown on the connection the sign-in last went out on ([`Transport::shown`]).
     certificate: Option<Vec<u8>>,
@@ -994,6 +995,10 @@ impl Transport {
 }
 
 impl HttpExchange for Transport {
+    fn sign_in_answered(&self) {
+        self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).accepted = true;
+    }
+
     fn isolate_sign_in(&self, isolate: bool) {
         self.listing_isolated.store(isolate, Ordering::Relaxed);
     }

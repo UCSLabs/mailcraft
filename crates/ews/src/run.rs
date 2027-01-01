@@ -343,6 +343,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // returns, CodeRabbit on #1270.)
             if heard {
                 self.answered = true;
+                self.exchange.sign_in_answered();
             }
             let outcome = match called {
                 Ok(reply) => read(&reply),

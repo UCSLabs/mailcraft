@@ -646,27 +646,43 @@ fn no_other_server_is_told_of_a_contacts_servers_address_books() {
 }
 
 /// An appointment made here and not sent yet, in a calendar server's calendar whose number a copy of
-/// a calendar on the web has too (a damaged file): when the server goes, it stays in a calendar of the
-/// mailbox's own, not under the copy's number alone (CodeRabbit on #3184).
+/// a calendar on the web has too (a damaged file): when the server goes, or no longer lists the
+/// calendar, it stays in a calendar that is the mailbox's alone, one made for it where there are as many
+/// as there may be. The copy is read again as before, and takes nothing of the owner's along, whichever
+/// of the two came first (CodeRabbit on #3184).
 #[test]
-fn an_unsent_appointment_is_not_left_to_a_subscription_when_the_calendar_server_goes() {
-    for full in [false, true] {
+fn an_unsent_appointment_is_not_left_to_a_subscription_when_its_calendar_goes() {
+    for (full, copy_first, unlisted) in
+        [false, true].into_iter().flat_map(|a| [false, true].map(|b| (a, b))).flat_map(|(a, b)| [false, true].map(|c| (a, b, c)))
+    {
+        let case = format!("full: {full}, copy first: {copy_first}, no longer listed: {unlisted}");
         let (mut s, id) = session(AccountKind::Exchange);
-        let number = beside_a_subscription(&mut s, full);
+        let number = beside_a_subscription(&mut s, full, copy_first);
         let origin = mailcraft_model::Origin { account: id, ..Default::default() };
         let unsent = s.mailbox.add_event(Event { calendar: number, title: "Trip".into(), origin, ..Default::default() }).unwrap();
-        s.run("account.davOff", &json!({"id": id})).unwrap();
+        if unlisted {
+            apply(&mut s, id, Some(mailcraft_model::DavListing { complete: true, ..Default::default() }), Vec::new());
+            assert_eq!(of_dav(&s).0, 0, "{case}: the calendar is the server's no longer");
+        } else {
+            s.run("account.davOff", &json!({"id": id})).unwrap();
+        }
         let kept = s.mailbox.event(unsent).expect("what was made here stays").calendar;
-        assert!(s.mailbox.calendars.iter().any(|c| c.id == kept && c.origin.is_local() && !c.is_subscribed()), "full: {full}");
-        assert_eq!(s.mailbox.calendars.iter().any(|c| c.id == kept && c.is_subscribed()), full, "whose number is its alone");
+        let rows: Vec<&Calendar> = s.mailbox.calendars.iter().filter(|c| c.id == kept).collect();
+        assert!(!rows.is_empty() && rows.iter().all(|c| c.origin.is_local() && !c.is_subscribed()), "{case}: {rows:?}");
+
+        let text = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u-1\r\nSUMMARY:Fair\r\nDTSTART:20261015T190000Z\r\nDTEND:20261015T220000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let read = s.run("sync.applySubscription", &json!({"calendar": number, "outcome": {"kind": "changed", "text": text}}));
+        assert!(read.is_ok_and(|read| read["added"] == 1), "{case}: the copy is read");
+        assert!(s.mailbox.event(unsent).is_some_and(|e| e.calendar == kept), "{case}: the read took it along");
     }
 }
 
 /// Give a copy of a calendar on the web the number of the calendar server's calendar, which this
-/// answers; `full`: with no calendar of the mailbox's own, and no room for one.
-fn beside_a_subscription(s: &mut Session, full: bool) -> Id {
+/// answers; `full`: with no calendar of the mailbox's own, and no room for one; `first`: before it.
+fn beside_a_subscription(s: &mut Session, full: bool, first: bool) -> Id {
     let number = s.mailbox.calendars.iter().find(|c| c.origin.id.starts_with(COLLECTION)).unwrap().id;
-    s.mailbox.calendars.push(Calendar { id: number, name: "Web".into(), subscription: Some(Default::default()), ..Default::default() });
+    let at = if first { 0 } else { s.mailbox.calendars.len() };
+    s.mailbox.calendars.insert(at, Calendar { id: number, name: "Web".into(), subscription: Some(Default::default()), ..Default::default() });
     if full {
         s.mailbox.calendars.retain(|c| c.id != 900);
         while s.mailbox.calendars.len() < remote::MAX_CALENDARS {
@@ -675,21 +691,4 @@ fn beside_a_subscription(s: &mut Session, full: bool) -> Id {
         }
     }
     number
-}
-
-/// So too when the server no longer lists the calendar, and with no room for another calendar it stays
-/// in that one, which is the mailbox's own then.
-#[test]
-fn an_unsent_appointment_of_a_calendar_gone_from_the_server_is_not_left_to_a_subscription() {
-    for full in [false, true] {
-        let (mut s, id) = session(AccountKind::Exchange);
-        let number = beside_a_subscription(&mut s, full);
-        let origin = mailcraft_model::Origin { account: id, ..Default::default() };
-        let unsent = s.mailbox.add_event(Event { calendar: number, title: "Trip".into(), origin, ..Default::default() }).unwrap();
-        apply(&mut s, id, Some(mailcraft_model::DavListing { complete: true, ..Default::default() }), Vec::new());
-        assert_eq!(of_dav(&s).0, 0, "full: {full}: the calendar is the server's no longer");
-        let kept = s.mailbox.event(unsent).expect("what was made here stays").calendar;
-        assert!(s.mailbox.calendars.iter().any(|c| c.id == kept && c.origin.is_local() && !c.is_subscribed()), "full: {full}");
-        assert_eq!(s.mailbox.calendars.iter().any(|c| c.id == kept && c.is_subscribed()), full, "full: {full}");
-    }
 }

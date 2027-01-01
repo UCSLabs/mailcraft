@@ -4507,22 +4507,24 @@ fn a_bogus_public_descriptor_does_not_take_the_deduplication_slot() {
 fn an_open_or_over_the_limit_folder_reaches_no_approval() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    apply_browse(&mut s, result(account, Some(listing()), false));
+    let another = PublicFolder { id: "pf-rooms".into(), name: "Rooms".into(), kind: PublicFolderKind::Calendar };
+    apply_browse(&mut s, result(account, Some([listing(), vec![another]].concat()), false));
     let ask = json!({"account": account, "id": "pf-holidays"});
     assert!(crate::cmd::public_folders::target(&s, "publicFolders.open", &ask).is_some(), "a listed, unshown folder is asked about");
+    let other = json!({"account": account, "id": "pf-rooms"});
     // A listed address book is no folder to show yet: no agent is asked about it, under the limit
     // as over it.
     let book = json!({"account": account, "id": "pf-phones"});
     assert!(crate::cmd::public_folders::target(&s, "publicFolders.open", &book).is_none(), "an address book isn't asked about");
     s.run("publicFolders.open", &ask).unwrap();
     assert!(crate::cmd::public_folders::target(&s, "publicFolders.open", &ask).is_none(), "a folder already shown isn't");
+    assert!(crate::cmd::public_folders::target(&s, "publicFolders.open", &other).is_some(), "another calendar is, below the limit");
     // (An account at its limit: every further folder would be turned down.)
     let owner = s.mailbox.account_mut(account).unwrap();
     while owner.opened_public.len() < mailcraft_model::MAX_PUBLIC_FOLDERS {
         let n = owner.opened_public.len();
         owner.opened_public.push(PublicFolder { id: format!("pf-fill-{n}"), name: format!("Fill {n}"), kind: PublicFolderKind::Calendar });
     }
-    let other = json!({"account": account, "id": "pf-phones"});
     assert!(crate::cmd::public_folders::target(&s, "publicFolders.open", &other).is_none(), "nor is one over the limit");
 }
 
