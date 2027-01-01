@@ -487,6 +487,10 @@ impl Walk {
                     a.content_id = file.content_id;
                 }
             }
+            // A `cid:` of this HTML is a picture's, never the stream's own, listed or not.
+            if let Some(a) = self.attachments.get_mut(at) {
+                a.content_id.clear();
+            }
             self.html = Some(html);
             shown = true;
         }

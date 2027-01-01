@@ -317,3 +317,17 @@ fn a_picture_with_the_content_id_of_its_stream_is_found() {
     let m = parse(m.replace("Content-Disposition", "Content-ID: <logo.png@01DA>\r\nContent-Disposition").as_bytes());
     assert_eq!(m.attachments[0].content_id, "logo.png@01DA");
 }
+
+#[test]
+fn a_stream_that_stays_listed_gives_up_its_content_id_to_the_picture() {
+    let inner = Writer::new().file("deep.txt", "text/plain", b"deep").finish();
+    let stream = Writer::new()
+        .message_props(&[Prop::Binary(0x1013, HTML.as_bytes().to_vec())])
+        .attachment(1, &[Prop::Unicode(0x3707, "logo.png".into()), Prop::Unicode(0x3712, "LOGO.png@01DA".into()), Prop::Binary(0x3701, PNG.to_vec())])
+        .attachment(1, &[Prop::Int32(0x3705, 5), Prop::Object(0x3701, mailcraft_tnef::test_writer::IID_MESSAGE, inner)])
+        .finish();
+    let m = String::from_utf8(message(Some("t"), "application/ms-tnef", "winmail.dat", &stream)).unwrap();
+    let m = parse(m.replace("Content-Disposition", "Content-ID: <logo.png@01DA>\r\nContent-Disposition").as_bytes());
+    let ids: Vec<_> = m.attachments.iter().map(|a| (a.name.as_str(), a.content_id.as_str(), a.inline)).collect();
+    assert_eq!(ids, [("logo.png", "LOGO.png@01DA", false), ("winmail.dat", "", false)]);
+}

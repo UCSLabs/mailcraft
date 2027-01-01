@@ -83,6 +83,19 @@ fn a_file_the_owner_removed_is_not_put_back_and_the_stream_stays_listed() {
 }
 
 #[test]
+fn a_picture_is_drawn_and_not_a_stream_with_its_content_id_that_stays_listed() {
+    let mut files = as_it_came();
+    files.remove(1);
+    files.rotate_right(1);
+    files[0].content_id = "logo@01DA".into();
+    let (mut s, id) = stored(files);
+    show(&mut s, id);
+    let m = s.mailbox.message(id).unwrap();
+    assert_eq!(mailcraft_model::shown::PartIndex::new(&m.attachments).find("cid:logo@01DA").map(|(_, a)| a.name.as_str()), Some("logo.png"));
+    assert_eq!(listed(&s, id), ["winmail.dat"]);
+}
+
+#[test]
 fn a_stream_with_no_formatted_text_or_in_a_draft_is_let_be() {
     let (mut s, id) = stored(vec![file("winmail.dat", "application/ms-tnef", &stream(false))]);
     show(&mut s, id);
