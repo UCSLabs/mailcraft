@@ -146,6 +146,9 @@ fn the_remembered_sign_ins_of_every_account_go_and_nothing_is_remembered_again()
     // Someone else's entry in the same store is none of ours.
     store.set("password:other", "x").ok();
     a.passwords.insert(7, "in memory".into());
+    a.outgoing_passwords.insert(7, "in memory".into());
+    a.older_passwords.insert((7, false), crate::OlderPassword { key: Default::default(), password: "in memory".into(), waits: Vec::new() });
+    a.fetching.with.insert(mailcraft_engine::sync_driver::SignInFor::Owner, "in memory".into());
     a.ui.remember_sign_in = true;
 
     a.execute("ui.removeAllData", json!({})).unwrap();
@@ -153,6 +156,7 @@ fn the_remembered_sign_ins_of_every_account_go_and_nothing_is_remembered_again()
     let left: Vec<String> = store.0.lock().unwrap().keys().filter(|k| k.contains("mail.example")).cloned().collect();
     assert!(left.is_empty(), "{left:?}");
     assert!(a.passwords.is_empty() && a.tokens.is_empty());
+    assert!(a.outgoing_passwords.is_empty() && a.older_passwords.is_empty() && a.fetching.with.is_empty());
     // A Send/Receive that was still under way can't put one back.
     a.remember("password", a.account_at("avery@mail.example").map_or(0, |x| x.id), "late");
     assert!(store.get("password:avery@mail.example|imap=imap.mail.example:0|smtp=none").is_none());
@@ -834,4 +838,47 @@ fn a_name_the_settings_noted_is_told_when_the_store_says_nothing() {
     let entries = forget_in_store(Some(&HalfLocked(store)), Vec::new(), Vec::new(), std::slice::from_ref(&sealed), MailboxKeys::default());
     let name = "password:kit@elsewhere.example".to_string();
     assert!(entries.keys_left.names.contains(&name) && entries.keys_left.there.contains(&name));
+}
+
+/// An account with a password and a refresh token remembered, and the password held.
+fn remembered(a: &mut MailApp, store: &Store) -> mailcraft_model::Id {
+    let add = json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}});
+    let id = a.execute("account.add", add).unwrap()["id"].as_u64().unwrap();
+    store.set("password:avery@mail.example|imap=imap.mail.example:0|smtp=none", "pw").unwrap();
+    store.set("refresh:avery@mail.example|imap=imap.mail.example:0|smtp=none", "ref").unwrap();
+    a.passwords.insert(id, "pw".into());
+    id
+}
+
+#[test]
+fn an_account_named_by_a_decimal_number_has_its_sign_in_forgotten_when_removed_or_changed() {
+    // (`12.0`, which the engine takes for 12.)
+    for (command, more) in [("account.remove", json!({})), ("account.edit", json!({"incoming": {"host": "imap.other.example", "port": 993}}))] {
+        let (host, store) = (Host::default(), Store::default());
+        let mut a = app(&host, &store);
+        let id = remembered(&mut a, &store);
+        let mut params = more;
+        params["id"] = json!(id as f64);
+        a.execute(command, params).unwrap();
+        assert!(store.0.lock().unwrap().is_empty(), "{command}");
+        assert!(!a.passwords.contains_key(&id), "{command}");
+    }
+}
+
+#[test]
+fn an_account_or_message_named_by_a_decimal_number_is_the_one_asked_about() {
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    let id = remembered(&mut a, &store);
+    assert_eq!(a.run("account.remove", json!({"id": id as f64})).unwrap()["pending"], "confirm");
+    a.dialog = None;
+    assert!(a.session.mailbox.account(id).is_some());
+    // The names a file is offered under are the message's named, not the one being read.
+    let mut ids = a.session.mailbox.messages.values().filter(|m| !m.subject.is_empty()).map(|m| m.id);
+    let (one, other) = (ids.next().unwrap(), ids.next().unwrap());
+    drop(ids);
+    a.execute("mail.select", json!({"id": one})).unwrap();
+    let name = |a: &MailApp, id: serde_json::Value| crate::files::export_name(a, "file.exportMessage", &json!({"id": id}));
+    assert_ne!(name(&a, json!(one)), name(&a, json!(other)));
+    assert_eq!(name(&a, json!(other as f64)), name(&a, json!(other)));
 }

@@ -48,6 +48,9 @@ pub(crate) use help::Help;
 pub const WIDTH: f32 = 520.0;
 /// The most characters an address, a name or a user name takes.
 const LINE: usize = 254;
+/// Longest Always Cc line: the addresses it takes, each as long as it may be with a name as long as
+/// it is kept (escaped, a letter of it takes two), and `"" <>; ` round them.
+const ALWAYS_CC: usize = mailcraft_engine::cmd::account::MAX_ALWAYS_CC * (LINE + 2 * mailcraft_model::MAX_NAME + 7);
 /// The most characters a host name takes.
 const HOST: usize = 253;
 /// The most characters a password takes.
@@ -312,14 +315,46 @@ pub struct ServerFields {
     /// Digits; empty for the usual port.
     port: String,
     security: Security,
+    /// The encryption there was before a port typed chose another ([`ServerFields::port_typed`]):
+    /// it is back when the port goes on to be another one. None once the owner chose.
+    before_port: Option<Security>,
 }
 
 impl ServerFields {
+    /// The port was typed: one that goes with one way of encryption alone chooses that way
+    /// (`ports`: with TLS from the first byte, and with STARTTLS). While it is being typed on (143
+    /// on the way to 1430) the choice there was before comes back. A choice made after the port
+    /// stands until the port is typed again; a server on this computer set to use no encryption
+    /// is left as it is.
+    fn port_typed(&mut self, ports: (u16, u16)) {
+        if self.security == Security::None {
+            return;
+        }
+        let goes_with = match self.port() {
+            Some(port) if port == ports.0 => Some(Security::Tls),
+            Some(port) if port == ports.1 => Some(Security::StartTls),
+            _ => None,
+        };
+        match goes_with {
+            Some(security) => {
+                self.before_port.get_or_insert(self.security);
+                self.security = security;
+            }
+            None => self.security = self.before_port.take().unwrap_or(self.security),
+        }
+    }
+
+    /// The owner chose how the connection is encrypted.
+    fn encryption_chosen(&mut self, security: Security) {
+        (self.security, self.before_port) = (security, None);
+    }
+
     /// The fields for an account's server.
     fn of(server: Option<&Server>) -> ServerFields {
         match server {
             Some(s) => {
-                ServerFields { host: line(&s.host, HOST), port: if s.port == 0 { String::new() } else { s.port.to_string() }, security: s.security }
+                let port = if s.port == 0 { String::new() } else { s.port.to_string() };
+                ServerFields { host: line(&s.host, HOST), port, security: s.security, before_port: None }
             }
             None => ServerFields::default(),
         }
@@ -332,6 +367,7 @@ impl ServerFields {
             host: line(v.get("host").and_then(Value::as_str).unwrap_or_default(), HOST),
             port: v.get("port").and_then(Value::as_u64).filter(|p| (1..=65_535).contains(p)).map(|p| p.to_string()).unwrap_or_default(),
             security: v.get("security").and_then(Value::as_str).and_then(Security::parse).unwrap_or_default(),
+            before_port: None,
         }
     }
 
@@ -467,6 +503,8 @@ pub struct AccountSetup {
     /// For the settings of an account: the name the folder pane calls it by, empty while that is
     /// its address (#1017).
     account_name: String,
+    /// **Always Cc** (#1996), as typed; `account.edit` checks it.
+    always_cc: String,
     /// Advanced options are shown.
     advanced: bool,
     /// Skip detection and ask for the kind of account.
@@ -527,6 +565,9 @@ pub struct AccountSetup {
     /// What the lookup found when it named no provider this program knows: kept while the
     /// Autodiscover answer is awaited, and for IMAP when the owner says it isn't Exchange.
     discovered: Option<Discovered>,
+    /// The hosts an Exchange server's Autodiscover is at, when the domain names its own IMAP
+    /// servers too and the owner wasn't asked: the IMAP page offers Exchange. Empty otherwise.
+    exchange_too: Vec<String>,
     /// Whether the servers took the password, once the host knows.
     check: Option<Receiver<Result<(), mailcraft_i18n::Text>>>,
     /// The owner is in the browser, signing in for this wizard.
@@ -565,6 +606,8 @@ pub struct AccountSetup {
     ask_conversation: Option<(bool, bool)>,
     /// (was, now): the window asks to keep a Microsoft sign-in's account in step with Outlook (#1129).
     ask_sync: Option<(bool, bool)>,
+    /// (was, now): the categories given to an IMAP account's mail go to its server (#3355).
+    categories: Option<(bool, bool)>,
     /// For the settings of an IMAP account: the other addresses it sends from (#797).
     senders: Option<senders::Senders>,
     /// For the settings of an account: its colour as it was and as the swatch has it now (#893).
@@ -679,6 +722,7 @@ impl AccountSetup {
             email: String::new(),
             name: String::new(),
             account_name: String::new(),
+            always_cc: String::new(),
             advanced: false,
             manual: false,
             picked: false,
@@ -711,6 +755,7 @@ impl AccountSetup {
             lookup: None,
             autodiscover: None,
             discovered: None,
+            exchange_too: Vec::new(),
             check: None,
             waiting: false,
             reconnecting_google: false,
@@ -729,6 +774,7 @@ impl AccountSetup {
             desktop_mail_alerts: None,
             ask_conversation: None,
             ask_sync: None,
+            categories: None,
             senders: None,
             color: None,
             zone: None,
@@ -801,6 +847,7 @@ impl AccountSetup {
         if !a.named_by_address() {
             w.account_name = line(&a.name, LINE);
         }
+        w.always_cc = line(&mailcraft_model::format_list(&a.always_cc), ALWAYS_CC);
         w.username = line(&a.username, LINE);
         w.incoming = ServerFields::of(a.incoming.as_ref());
         w.outgoing = ServerFields::of(a.outgoing.as_ref());
@@ -832,6 +879,10 @@ impl AccountSetup {
             && (a.kind == AccountKind::Microsoft || a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft))
         {
             w.ask_sync = Some((!a.skip_sync_question, !a.skip_sync_question));
+        }
+        if a.kind == AccountKind::Imap && a.incoming.is_some() {
+            let keep = a.categories_on_server() == Some(true);
+            w.categories = Some((keep, keep));
         }
         if a.kind.has_server() && !a.is_shared() {
             w.desktop_mail_alerts = Some((!a.mute_desktop_mail, !a.mute_desktop_mail));
@@ -874,26 +925,7 @@ impl AccountSetup {
     /// service the owner picked. `None` while the text isn't an address.
     pub fn preset_command(&self, found: Option<&Discovered>, service: Option<&str>) -> Option<(&'static str, Value)> {
         let (email, _) = address(&self.email)?;
-        let mut m = object(json!({"email": email}));
-        if let Some(found) = found {
-            m.insert("mx".into(), json!(found.exchangers.iter().take(20).map(|host| line(host, 255)).collect::<Vec<_>>()));
-            let server = |server: &provider::FoundServer| json!({"host": line(&server.server.host, HOST), "port": server.server.port, "security": server.server.security.code(), "via": server.via.code()});
-            let mut records = Map::new();
-            if let Some(incoming) = &found.incoming {
-                records.insert("incoming".into(), server(incoming));
-            }
-            if let Some(outgoing) = &found.outgoing {
-                records.insert("outgoing".into(), server(outgoing));
-            }
-            if !records.is_empty() {
-                records.insert("username".into(), json!(line(&found.username, LINE)));
-                if !found.oauth_issuer.is_empty() {
-                    // (Whole, up to the longest address taken: a cut one would name another.)
-                    records.insert("oauthIssuer".into(), json!(line(&found.oauth_issuer, mailcraft_model::oauth::MAX_ENDPOINT)));
-                }
-                m.insert("found".into(), Value::Object(records));
-            }
-        }
+        let mut m = mailcraft_engine::cmd::account::preset_request(email, found);
         if let Some(service) = service {
             m.insert("service".into(), json!(service));
         }
@@ -1022,6 +1054,7 @@ impl AccountSetup {
         let mut m = object(json!({
             "name": self.account_name.trim(),
             "displayName": self.name.trim(),
+            "alwaysCc": self.always_cc.trim(),
             "username": self.username.trim(),
             "incoming": self.incoming.value(),
             "outgoing": self.outgoing.value(),
@@ -1392,6 +1425,7 @@ impl AccountSetup {
 
     /// Connect on the first page: find out whose the address is, or ask, and move on.
     fn connect(&mut self, app: &mut MailApp) {
+        self.exchange_too.clear();
         if let Some((_, kind)) = self.imported_kind.take().filter(|(email, _)| !self.manual && email.eq_ignore_ascii_case(self.email.trim())) {
             self.pick(app, kind);
             return;
@@ -1421,7 +1455,8 @@ impl AccountSetup {
         }
         // A domain nobody here has heard of: the servers are a guess for the owner to check,
         // unless the domain's mail exchangers say whose it is, or its Autodiscover records name
-        // a host: Microsoft 365's, or one the owner is asked about (an Exchange server or IMAP).
+        // a host: Microsoft 365's, or one the owner is asked about (an Exchange server or IMAP),
+        // unless the domain names its IMAP server itself.
         // Only the domain is asked about.
         (self.guessed, self.settings_open) = (true, true);
         let Some(domain) = address(&self.email).map(|(_, domain)| domain.to_ascii_lowercase()) else {
@@ -1729,7 +1764,7 @@ impl AccountSetup {
 
     /// Add the account the owner just signed in to, with the tokens that brought back. One that
     /// signed in as somebody other than the address typed is not added: the owner is asked
-    /// whether to sign in again, set up that account, or confirm a personal custom-domain alias.
+    /// whether to sign in again, set up that account, or confirm a personal account's alias.
     fn add_signed_in(&mut self, app: &mut MailApp, tokens: mailcraft_model::sync::Tokens) {
         // (An own identity provider's names needn't be the address: its mail servers judge the token.)
         let own = self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Custom);
@@ -1771,12 +1806,15 @@ impl AccountSetup {
         }
     }
 
-    /// Offer alias confirmation only for custom-domain Outlook.com setup and a personal Microsoft identity.
+    /// Offer alias confirmation only for Outlook.com setup and a personal Microsoft identity, of
+    /// which the address typed can be another name: one at a custom domain, or one of Microsoft's
+    /// own consumer addresses (#1890). An address of another provider's never is.
     fn can_keep_alias(&self) -> bool {
         self.edit.is_none()
             && self.service == "Outlook.com"
             && self.oauth.as_ref().is_some_and(|oauth| oauth.provider == OAuthProvider::Microsoft)
-            && address(&self.email).is_some_and(|(_, domain)| provider::by_domain(domain).is_none())
+            && address(&self.email)
+                .is_some_and(|(_, domain)| provider::by_domain(domain).is_none_or(|preset| preset.oauth == Some(OAuthProvider::Microsoft)))
             && self.someone_else.as_ref().is_some_and(|tokens| {
                 Directory::of_tenant(&tokens.tenant) == Directory::Personal
                     && address(tokens.email.trim()).is_some()
@@ -1853,6 +1891,7 @@ impl AccountSetup {
             && self.zone.as_ref().is_none_or(|(was, zone)| was == zone)
             && self.ask_conversation.is_none_or(|(was, ask)| was == ask)
             && self.ask_sync.is_none_or(|(was, ask)| was == ask)
+            && self.categories.is_none_or(|(was, keep)| was == keep)
             && self.keep_offline.is_none_or(|(was, keep)| was == keep)
             && self.gmail.is_none_or(|g| !g.changed())
             && self.desktop_mail_alerts.is_none_or(|(was, on)| was == on)
@@ -1916,6 +1955,13 @@ impl AccountSetup {
                 app.sync_question_back_on(id);
             }
             self.ask_sync = Some((ask, ask));
+        }
+        if let Some((_, keep)) = self.categories.filter(|(was, keep)| was != keep) {
+            if let Err(e) = app.answer_categories(id, keep) {
+                self.error = e;
+                return false;
+            }
+            self.categories = Some((keep, keep));
         }
         if let Some((command, params)) = self.senders.as_ref().and_then(|x| x.command(id)) {
             if let Err(e) = app.execute(command, params) {
@@ -1993,8 +2039,9 @@ impl AccountSetup {
     }
 
     /// The exchangers first: a provider they name is the answer. Else the Autodiscover records:
-    /// Microsoft 365, or an Exchange server the owner is asked about; else the servers the
-    /// domain's own records name (#1063), or the guess.
+    /// Microsoft 365, or an Exchange server the owner is asked about, unless the domain names its
+    /// IMAP server itself (#3231); else the servers the domain's own records name (#1063), or the
+    /// guess.
     fn poll_lookup(&mut self, app: &mut MailApp) {
         if self.lookup.is_some() {
             let answer = match self.lookup.as_ref().map(Receiver::try_recv) {
@@ -2028,10 +2075,24 @@ impl AccountSetup {
         self.autodiscover = None;
         match provider::by_autodiscover(&hosts) {
             provider::Autodiscover::Microsoft => self.microsoft_by_autodiscover(app),
+            // The domain names its IMAP server itself: nothing to ask the owner (#3231). That page
+            // offers the Exchange server.
+            provider::Autodiscover::Exchange if self.domain_names_imap() => {
+                self.exchange_too = hosts;
+                self.imap_from_discovered(app);
+            }
             provider::Autodiscover::Exchange => self.exchange_or_imap(hosts),
             // What the domain's own records name (#1063), else the guess made from the domain.
             provider::Autodiscover::Nothing => self.imap_from_discovered(app),
         }
+    }
+
+    /// Whether the domain itself says where its mail is read over IMAP: in its SRV records
+    /// (RFC 6186) or in the document it publishes for mail programs. A database's word isn't the
+    /// domain's, and an outgoing server says nothing of where the mail is.
+    fn domain_names_imap(&self) -> bool {
+        let incoming = self.discovered.as_ref().and_then(|found| found.incoming.as_ref());
+        incoming.is_some_and(|found| matches!(found.via, Via::Srv | Via::Autoconfig))
     }
 
     /// IMAP at a domain whose exchangers name no provider this program knows: the servers its
@@ -2541,22 +2602,49 @@ impl AccountSetup {
                         change_method = Some(Action::PasswordInstead);
                     }
                 } else if asks {
+                    // Above the password: a domain that names an Exchange server too (#3231).
+                    if !self.exchange_too.is_empty() {
+                        crate::reading::remote::notice(t.accent, &t).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            note(
+                                ui,
+                                tl!(
+                                    "Your domain names a server for Exchange's automatic setup too. With Exchange, your calendar and contacts come along with your mail."
+                                ),
+                                t.text,
+                            );
+                            if button(ui, tl!("Use Exchange instead"), false, true).clicked() {
+                                change_method = Some(Action::Pick(Kind::Exchange));
+                            }
+                        });
+                        ui.add_space(4.0);
+                    }
                     self.password_field(ui, pass, app.secret_watch(), "");
                     note(ui, kept_where(app), t.text_dim);
                 } else {
                     note(ui, tl!("This build can't connect to mail servers. The account can still be added."), t.text_dim);
                 }
-                if can_own && !own && app.services.sign_in.is_some() {
-                    if !self.own.offered.is_empty() {
-                        note(
-                            ui,
-                            &fmt(tl!("{domain} says its mail signs in with an identity provider (OAuth 2.0)."), &[("domain", &domain)]),
-                            t.text_dim,
-                        );
+                // An IMAP account with a password has no sign-in to take the owner's name from
+                // (#1628). Below the password: the page opens with the keyboard in the first field.
+                if self.edit.is_none() && self.oauth.is_none() {
+                    let name = field(ui, pass, "name", tl!("Your name"), &mut self.name, tl!("The name people you write to will see"), LINE);
+                    // In a short window it can be out of view when Tab reaches it.
+                    if name.gained_focus() {
+                        name.scroll_to_me(None);
                     }
-                    if button(ui, tl!("Sign in with your identity provider (OAuth 2.0) instead"), false, true).clicked() {
-                        change_method = Some(Action::OwnProvider);
-                    }
+                }
+                let own_provider = can_own && !own && app.services.sign_in.is_some();
+                if own_provider && !self.own.offered.is_empty() {
+                    note(ui, &fmt(tl!("{domain} says its mail signs in with an identity provider (OAuth 2.0)."), &[("domain", &domain)]), t.text_dim);
+                }
+                // The other way in, on one line (a language with longer words takes a second).
+                if own_provider {
+                    ui.horizontal_wrapped(|ui| {
+                        let why = tl!("Sign in with your identity provider (OAuth 2.0) instead");
+                        if button(ui, tl!("Sign in with OAuth 2.0 instead"), false, true).on_hover_text(why).clicked() {
+                            change_method = Some(Action::OwnProvider);
+                        }
+                    });
                 }
             }
             ui.add_space(2.0);
@@ -2625,7 +2713,7 @@ impl AccountSetup {
             note(ui, &next, t.text_dim);
             if can_keep_alias {
                 ui.add_space(4.0);
-                note(ui, tl!("Only keep your custom-domain address if both addresses are aliases of the same Microsoft mailbox."), t.text_dim);
+                note(ui, tl!("Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."), t.text_dim);
                 let label = fmt(tl!("Keep {address}"), &[("address", &shown(typed, 40))]);
                 keep_alias = button(ui, &label, false, true).clicked();
             }
@@ -2795,6 +2883,7 @@ impl AccountSetup {
             field(ui, pass, "accountName", tl!("Account name"), &mut self.account_name, &address, LINE);
             note(ui, tl!("Shown in the folder pane, such as Work or Home. Leave it empty to show the address."), t.text_dim);
             field(ui, pass, "name", tl!("Your name"), &mut self.name, tl!("The name people you write to will see"), LINE);
+            self.always_cc_field(ui, pass);
             if let Some(account) = managed_account {
                 caption(ui, tl!("Signatures"), &t);
                 let fields = [(tl!("New messages"), account.signature.as_str()), (tl!("Replies and forwards"), account.reply_signature())];
@@ -2857,6 +2946,16 @@ impl AccountSetup {
                 ui.checkbox(ask, tl!("Ask to keep tasks, rules and settings in step with Outlook"))
                     .on_hover_text(tl!("When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."));
             }
+            if let Some((_, keep)) = self.categories.as_mut() {
+                caption(ui, tl!("Categories"), &t);
+                let mut ticked = *keep;
+                ui.checkbox(&mut ticked, tl!("Keep categories on the mail server"))
+                    .on_hover_text(tl!("They then show on your other computers, and to anyone else who opens this mailbox."));
+                // (The owner's click only: never input the control channel injected.)
+                if crate::mailbox_encryption::by_owner(app) {
+                    *keep = ticked;
+                }
+            }
             if let Some(senders) = self.senders.as_mut() {
                 senders.show(ui, &t, &signatures);
             }
@@ -2916,6 +3015,16 @@ impl AccountSetup {
         }
     }
 
+    /// Always Cc (#1996): who is put on the Cc line of what is written from the account.
+    fn always_cc_field(&mut self, ui: &mut Ui, pass: &mut Pass) {
+        field(ui, pass, "alwaysCc", tl!("Always Cc"), &mut self.always_cc, tl!("(none)"), ALWAYS_CC);
+        note(
+            ui,
+            tl!("Put on the Cc line of each new message, reply and forward from this account. You can take them out before sending."),
+            pass.t.text_dim,
+        );
+    }
+
     /// The time zone the times of the account's mail are shown in (#1903): ticked, the one picked
     /// here; unticked, the one in File › Options, this computer's unless another is chosen there.
     fn zone_row(&mut self, ui: &mut Ui, session: &mailcraft_engine::Session, t: &Tokens) {
@@ -2934,8 +3043,8 @@ impl AccountSetup {
         note(ui, tl!("For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."), t.text_dim);
     }
 
-    /// The settings of a shared mailbox (#1385): what the folder pane calls it and its colour,
-    /// kept on this computer. Its sign-in, servers and mail to keep offline are the account's it
+    /// The settings of a shared mailbox (#1385): what the folder pane calls it, its Always Cc
+    /// and its colour, kept on this computer. Its sign-in, servers and mail to keep offline are the account's it
     /// is opened through (`owner`).
     fn shared_page(&mut self, app: &MailApp, ui: &mut Ui, pass: &mut Pass, owner: &str) -> Option<Action> {
         let t = pass.t;
@@ -2954,6 +3063,7 @@ impl AccountSetup {
                 tl!("Shown in the folder pane, such as Team or Support. Leave it empty to show the address. Kept on this computer only."),
                 t.text_dim,
             );
+            self.always_cc_field(ui, pass);
             if let Some((_, color)) = self.color.as_mut() {
                 caption(ui, tl!("Colour"), &t);
                 if let Some(picked) = crate::widgets::color_swatch(ui, 24.0, *color, Some(tl!("No colour"))) {
@@ -3166,6 +3276,7 @@ fn server_row(ui: &mut Ui, pass: &mut Pass, label: &str, key: &'static str, serv
         let usual = if server.security == Security::Tls { ports.0 } else { ports.1 };
         // (What is pasted into it is its digits, or nothing: `text_menu::digits_only`.)
         crate::text_menu::digits_only(ui.ctx(), field_id(("account", key, "port")));
+        let was = server.port.clone();
         let port = TextEdit::singleline(&mut server.port)
             .id(field_id(("account", key, "port")))
             .desired_width(64.0)
@@ -3178,18 +3289,24 @@ fn server_row(ui: &mut Ui, pass: &mut Pass, label: &str, key: &'static str, serv
         if server.port.chars().any(|c| !c.is_ascii_digit()) || server.port.chars().count() > 5 {
             server.port = server.port.chars().filter(char::is_ascii_digit).take(5).collect();
         }
-        encryption(ui, key, &mut server.security, &choices, resp.rect.height(), &pass.t);
+        if server.port != was {
+            server.port_typed(ports);
+        }
+        if let Some(chosen) = encryption(ui, key, server.security, &choices, resp.rect.height(), &pass.t) {
+            server.encryption_chosen(chosen);
+        }
     });
 }
 
 /// How the connection to a server is encrypted: a choice as buttons joined in a row, as tall as
-/// the fields beside them.
-fn encryption(ui: &mut Ui, key: &'static str, value: &mut Security, choices: &[(Security, &str)], height: f32, t: &Tokens) {
+/// the fields beside them. The one clicked, if one was.
+fn encryption(ui: &mut Ui, key: &'static str, value: Security, choices: &[(Security, &str)], height: f32, t: &Tokens) -> Option<Security> {
+    let mut clicked = None;
     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 0.0);
     for (i, (choice, label)) in choices.iter().enumerate() {
         let (_, r) = ui.allocate_space(vec2(78.0, height));
         let resp = ui.interact(r, ui.scope_id().with((key, choice.code())), Sense::click());
-        let on = *value == *choice;
+        let on = value == *choice;
         resp.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, on, *label));
         let (left, right) = (if i == 0 { 4 } else { 0 }, if i + 1 == choices.len() { 4 } else { 0 });
         let corners = egui::CornerRadius { nw: left, sw: left, ne: right, se: right };
@@ -3203,10 +3320,11 @@ fn encryption(ui: &mut Ui, key: &'static str, value: &mut Security, choices: &[(
         ui.painter().rect(r, corners, fill, Stroke::new(1.0, if on || resp.has_focus() { t.accent } else { t.input_border }), StrokeKind::Inside);
         ui.painter().text(r.center(), Align2::CENTER_CENTER, *label, regular(12.0), if on { t.text } else { t.text_dim });
         if resp.clicked() {
-            *value = *choice;
+            clicked = Some(*choice);
         }
     }
     ui.spacing_mut().item_spacing.x = gap;
+    clicked
 }
 
 /// What sits under a disclosure, set in from it.
@@ -3402,6 +3520,8 @@ mod exchange_tests;
 #[cfg(test)]
 mod pop_tests;
 #[cfg(test)]
+mod port_tests;
+#[cfg(test)]
 mod senders_tests;
 
 #[cfg(test)]
@@ -3423,6 +3543,8 @@ mod tests {
 
     /// The account's name in the folder pane (#1017).
     mod account_name;
+    /// Always Cc, for an account and a shared mailbox (#1996).
+    mod always_cc;
     /// The per-provider app-password table, steps and refusal.
     mod app_password_pages_tests;
     /// An Exchange server found from the domain's Autodiscover records.
@@ -3445,13 +3567,17 @@ mod tests {
     mod google_signin_outcome_tests;
     /// What the wizard says about a sign-in on Microsoft's page, and the approval help (M4.4).
     mod help;
-    /// Explicit confirmation of personal Outlook.com custom-domain aliases.
+    /// Explicit confirmation of a personal Outlook.com mailbox's aliases, either way round.
     mod legacy_alias;
     /// An outgoing server with sign-in details of its own (#1089).
     mod outgoing_own_sign_in;
     /// An account with its own identity provider: the OAuth settings, Discover, the client
     /// secret, and a Microsoft or Google account set up for an own provider.
     mod own_provider;
+    /// "Your name" on the password page of a new account (#1628).
+    mod owners_name_tests;
+    /// The encryption that follows the port typed.
+    mod port_encryption;
     /// An outgoing server that needs no sign-in (#836).
     mod relay_without_sign_in;
     /// The password's eye (#438).
@@ -3769,7 +3895,7 @@ mod tests {
         w.take(Preset::read(&s.run(guess.0, &guess.1).unwrap()));
         assert_eq!((w.service.as_str(), w.oauth.is_none(), w.incoming.host.as_str()), ("", true, "imap.lumen.example"));
         w.username = " ada ".into();
-        w.incoming = ServerFields { host: " mail.lumen.example ".into(), port: String::new(), security: Security::StartTls };
+        w.incoming = ServerFields { host: " mail.lumen.example ".into(), port: String::new(), security: Security::StartTls, ..Default::default() };
         w.outgoing.host.clear();
         let add = w.add_command("").unwrap();
         assert_eq!(
@@ -3824,7 +3950,7 @@ mod tests {
 
         // A good address, and servers that can't be.
         w.email = "noor@example.org".into();
-        w.incoming = ServerFields { host: "imap.example.org".into(), port: "993".into(), security: Security::Tls };
+        w.incoming = ServerFields { host: "imap.example.org".into(), port: "993".into(), security: Security::Tls, ..Default::default() };
         assert!(w.add_command("").is_some() && w.account().is_some());
         for port in ["0", "65536", "99999", "-1", "12a", "\u{ff11}\u{ff12}", "9 9", junk.as_str()] {
             w.incoming.port = port.into();
@@ -3864,7 +3990,10 @@ mod tests {
         let p = Preset::read(&odd);
         assert!(p.service.chars().count() <= 60 && p.note.chars().count() <= 300 && p.username.chars().count() <= LINE);
         assert!(p.incoming.host.chars().count() <= HOST && p.incoming.port.is_empty() && p.incoming.security == Security::Tls);
-        assert_eq!(p.outgoing, ServerFields { host: "smtp.example.org".into(), port: String::new(), security: Security::StartTls });
+        assert_eq!(
+            p.outgoing,
+            ServerFields { host: "smtp.example.org".into(), port: String::new(), security: Security::StartTls, ..Default::default() }
+        );
         assert_eq!(p.oauth, Some(OAuthProvider::Microsoft));
 
         // What a hostile name server answers is cut down before it is passed on.
@@ -4663,6 +4792,8 @@ mod tests {
         // session's Send/Receive, and neither into the other's place.
         wizard_mut(&mut h).name = "Noor Haddad".into();
         assert_eq!(wizard(&h).unwrap().skip_sent_append, Some(false));
+        h.get_by_role_and_label(Role::CheckBox, "Skip uploading sent copies").scroll_to_me();
+        h.run_steps(3);
         h.get_by_role_and_label(Role::CheckBox, "Skip uploading sent copies").click();
         h.run_steps(3);
         type_password(&mut h);

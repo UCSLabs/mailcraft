@@ -107,13 +107,37 @@ fn a_wrong_password_is_an_auth_error_that_never_shows_it() {
     assert_eq!(smtp.auth("ada", "hunter2"), Err(ProtoError::Auth("535 bad *** / ***".into())));
 }
 
+/// #2804: whatever comes back once the password went out, it was shown.
+#[test]
+fn the_password_is_known_to_have_been_sent_and_what_follows_is_a_sign_in_turned_away() {
+    for (offers, sent) in [("PLAIN", true), ("LOGIN", true)] {
+        let mut s = Script::new(format!("250-x\r\n250 AUTH {offers}\r\n334 VXNlcm5hbWU6\r\n334 UGFzc3dvcmQ6\r\n"));
+        let mut smtp = Smtp::resume(&mut s);
+        smtp.hello("localhost").unwrap();
+        assert!(smtp.auth("ada", "hunter2").is_err());
+        assert_eq!(smtp.password_was_sent(), sent, "{offers}");
+        assert!(smtp.auth("ada", "nul\0").is_err() && !smtp.password_was_sent(), "the one after it never went out");
+    }
+    let mut s = Script::new("250-x\r\n250 AUTH LOGIN\r\n334 VXNlcm5hbWU6\r\n");
+    let mut smtp = Smtp::resume(&mut s);
+    smtp.hello("localhost").unwrap();
+    assert!(smtp.auth("ada", "hunter2").is_err() && !smtp.password_was_sent(), "cut off before it");
+
+    let cut = || ProtoError::Io(said!("the server closed the connection"));
+    assert!(matches!(cut().after_password(true), ProtoError::SignInBusy(_)));
+    assert!(matches!(ProtoError::Rejected("what".into()).after_password(true), ProtoError::NotSignedIn(_)));
+    assert!(matches!(ProtoError::Protocol(said!("junk")).after_password(true), ProtoError::NotSignedIn(_)));
+    assert!(matches!(ProtoError::Auth("no".into()).after_password(true), ProtoError::Auth(_)));
+    assert!(matches!(cut().after_password(false), ProtoError::Io(_)));
+}
+
 #[test]
 fn sign_in_needs_a_method_and_sendable_text() {
     let mut s = Script::new("250-x\r\n250 AUTH XOAUTH2\r\n");
     let mut smtp = Smtp::resume(&mut s);
     smtp.hello("localhost").unwrap();
-    assert!(matches!(smtp.auth("ada", "hunter2"), Err(ProtoError::Auth(_))));
-    assert!(matches!(smtp.auth("ada", "hun\0ter2"), Err(ProtoError::Auth(_))));
+    assert!(matches!(smtp.auth("ada", "hunter2"), Err(ProtoError::SignInBusy(_))));
+    assert!(matches!(smtp.auth("ada", "hun\0ter2"), Err(ProtoError::Unsent(_))));
     // Neither attempt put anything on the wire.
     assert_eq!(s.sent(), "EHLO localhost\r\n");
 }
@@ -223,7 +247,7 @@ fn a_token_needs_a_server_that_takes_one_and_sendable_text() {
     let mut s = Script::new("250-x\r\n250 AUTH PLAIN LOGIN\r\n");
     let mut smtp = Smtp::resume(&mut s);
     smtp.hello("localhost").unwrap();
-    assert_eq!(smtp.auth_xoauth2("ada", "tok.en-123"), Err(ProtoError::Auth(said!("the server offers no way to sign in with an access token"))));
+    assert_eq!(smtp.auth_xoauth2("ada", "tok.en-123"), Err(ProtoError::Unsent(said!("the server offers no way to sign in with an access token"))));
     assert_eq!(s.sent(), "EHLO localhost\r\n");
 
     let mut s = Script::new("250-x\r\n250 AUTH XOAUTH2\r\n235 ok\r\n");
@@ -232,7 +256,7 @@ fn a_token_needs_a_server_that_takes_one_and_sendable_text() {
     for (user, token) in
         [("ada", ""), ("ada", "tok\r\nQUIT"), ("ada", "tok\x01"), ("ada\x01auth=Bearer x", "tok"), ("a\0da", "tok"), ("ada\n", "tok")]
     {
-        assert!(matches!(smtp.auth_xoauth2(user, token), Err(ProtoError::Auth(_))), "{user:?} {token:?}");
+        assert!(matches!(smtp.auth_xoauth2(user, token), Err(ProtoError::Unsent(_))), "{user:?} {token:?}");
     }
     assert_eq!(s.sent(), "EHLO localhost\r\n");
 }
@@ -242,7 +266,7 @@ fn an_unexpected_second_question_cancels_the_sign_in() {
     let mut s = Script::new("250-x\r\n250 AUTH PLAIN\r\n334 more?\r\n501 cancelled\r\n");
     let mut smtp = Smtp::resume(&mut s);
     smtp.hello("localhost").unwrap();
-    assert!(matches!(smtp.auth("ada", "hunter2"), Err(ProtoError::Auth(_))));
+    assert!(matches!(smtp.auth("ada", "hunter2"), Err(ProtoError::SignInBusy(_))));
     assert!(s.sent().ends_with("\r\n*\r\n"));
 }
 
@@ -262,7 +286,7 @@ fn only_a_permanent_refusal_of_sign_in_is_an_auth_error() {
         let mut smtp = Smtp::resume(&mut s);
         smtp.hello("localhost").unwrap();
         let err = smtp.auth("ada", "hunter2").unwrap_err();
-        assert!(matches!(err, ProtoError::Rejected(_)), "{offer} {replies:?}: {err:?}");
+        assert!(matches!(err, ProtoError::SignInBusy(_)), "{offer} {replies:?}: {err:?}");
         assert!(!format!("{err} {err:?}").contains("hunter2"));
     }
     // The same for an access token.
@@ -276,7 +300,31 @@ fn only_a_permanent_refusal_of_sign_in_is_an_auth_error() {
     smtp.hello("localhost").unwrap();
     assert!(matches!(smtp.auth_xoauth2("ada", "tok.en-123"), Err(ProtoError::Rejected(_))));
 
-    // A permanent refusal (5xx) is still a refused sign-in.
+    // Of the permanent ones only 535 is about the password (RFC 4954 §6): a good one is refused
+    // with the others too (#2804).
+    for refusal in
+        ["504 5.5.4 Unrecognized authentication type", "530 5.7.0 Must issue STARTTLS first", "534 5.7.9 Use the web", "550 5.7.1 Too many tries"]
+    {
+        for offer in ["AUTH PLAIN", "AUTH LOGIN"] {
+            let mut s = Script::new(format!("250-x\r\n250 {offer}\r\n{refusal}\r\n"));
+            let mut smtp = Smtp::resume(&mut s);
+            smtp.hello("localhost").unwrap();
+            let err = smtp.auth("ada", "hunter2").unwrap_err();
+            // (A mechanism it doesn't know and encryption it wants aren't the password; the others may be.)
+            let other_reason = refusal.starts_with("504") || refusal.starts_with("530");
+            assert_eq!(matches!(err, ProtoError::SignInBusy(_)), other_reason, "{offer} {refusal}");
+            assert_eq!(matches!(err, ProtoError::NotSignedIn(_)), !other_reason, "{offer} {refusal}");
+        }
+    }
+
+    // A 535 before the password went out isn't about it.
+    let mut s = Script::new("250-x\r\n250 AUTH LOGIN\r\n535 5.7.139 Switched off\r\n");
+    let mut smtp = Smtp::resume(&mut s);
+    smtp.hello("localhost").unwrap();
+    assert!(matches!(smtp.auth("ada", "hunter2"), Err(ProtoError::NotSignedIn(_))));
+    assert!(!smtp.password_was_sent());
+
+    // A refused password is still a refused sign-in.
     let mut s = Script::new("250-x\r\n250 AUTH PLAIN\r\n535 5.7.8 Authentication credentials invalid\r\n");
     let mut smtp = Smtp::resume(&mut s);
     smtp.hello("localhost").unwrap();

@@ -16,6 +16,8 @@
 //!   closing the mailbox stops the watch.
 //! - A server that can't do IDLE, one that refuses the sign-in, and one whose connection keeps
 //!   dropping are left alone for a while ([`retry_after`]); the timer brings their mail as ever.
+//!   One that turned a mail password away isn't watched until a run is let in, and one that turned
+//!   the watch alone away is left alone longer each time (`sync_driver::sign_in` in the engine).
 //! - Nothing of a message passes through here: the watch hears a count and says "more mail".
 //!
 //! JMAP accounts are watched the same way where the host listens to their server's event source
@@ -35,6 +37,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
+use mailcraft_engine::sync_driver::SignInFor;
 use mailcraft_model::sync::{IdleEnd, IdleNote, JmapMailRequest, SyncRequest};
 use mailcraft_model::{AccountKind, Id};
 
@@ -54,6 +57,9 @@ pub(crate) struct IdleWatches {
     /// What each running watch was started with ([`MailApp::idle_key`]): when it changes, the
     /// watch is stopped and made anew.
     keys: HashMap<Id, u64>,
+    /// The JMAP secret each running watch signed in with (memory only), so that a refusal forgets
+    /// that one and keeps one typed since (#2555 review).
+    used: HashMap<Id, mailcraft_model::secret::Secret>,
     /// When (the session's clock, seconds) an account may be watched again, and, for a JMAP account,
     /// what its watch was started with: once its server, its address or its secret change, the wait
     /// is over.
@@ -67,6 +73,7 @@ impl IdleWatches {
             watch.stop.store(true, Ordering::Relaxed);
         }
         self.keys.clear();
+        self.used.clear();
         self.retry.clear();
     }
 
@@ -92,7 +99,7 @@ pub(crate) fn retry_after(end: IdleEnd) -> Option<i64> {
         IdleEnd::NoIdle => Some(24 * 3600),
         // The same credentials would be refused again; a run renews or asks, and a new token
         // is a new request.
-        IdleEnd::Refused => Some(10 * 60),
+        IdleEnd::Refused | IdleEnd::Busy => Some(10 * 60),
         IdleEnd::TooOften => Some(3600),
     }
 }
@@ -115,6 +122,7 @@ impl MailApp {
                 watch.stop.store(true, Ordering::Relaxed);
             }
             self.idle.keys.remove(&id);
+            self.idle.used.remove(&id);
         }
         // What the running ones say.
         let mut arrived = Vec::new();
@@ -143,6 +151,7 @@ impl MailApp {
         for (id, end) in ended {
             self.idle.running.remove(&id);
             let key = self.idle.keys.remove(&id);
+            let used = self.idle.used.remove(&id);
             let kind = self.session.mailbox.account(id).map(|a| a.kind);
             let jmap = kind == Some(AccountKind::Jmap);
             // A JMAP or Exchange server account whose server turned its secret down is treated as a
@@ -155,15 +164,23 @@ impl MailApp {
             if (jmap || exchange) && end == Some(IdleEnd::Refused) {
                 self.idle.retry.remove(&id);
                 if jmap {
-                    self.jmap_secret_refused(id);
+                    // (Without a secret of its own to name, fail closed: the one in memory goes.)
+                    self.jmap_secret_refused(id, used.as_deref());
                 } else if key.is_some() && key == self.idle_key(id) {
                     // (The password the watch went with: one typed meanwhile is kept.)
-                    self.ews_password_refused(id);
+                    self.ews_password_refused(id, used.as_deref());
                 } else {
                     // (A guard only: the `gone` filter above has already stopped a watch whose key changed.)
                     continue;
                 }
                 self.say_turned_down(id);
+                continue;
+            }
+            // A mail server that wouldn't have the password for the watch may have it for a run, which
+            // goes on in its turn: the watch alone waits (#2804).
+            let password = self.session.mailbox.account(id).is_some_and(|a| a.signs_in_with_password());
+            if kind == Some(AccountKind::Imap) && password && matches!(end, Some(IdleEnd::Refused | IdleEnd::Busy)) {
+                self.session.note_watch_no(id, end == Some(IdleEnd::Refused));
                 continue;
             }
             if let Some(wait) = end.map_or(Some(600), retry_after) {
@@ -173,9 +190,19 @@ impl MailApp {
         // New mail: the account's run is queued, once.
         for id in arrived {
             // A run already waiting for this account must fetch, not only send what changed here.
-            self.session.driver.round.push_only_next.remove(&id);
+            let was_push_only = self.session.driver.round.push_only_next.remove(&id);
+            // An Exchange server account's reads the Inbox and the folder on screen, as a light
+            // look does: not every folder, the calendar and the contacts again, for each message
+            // that arrives (#2594). A whole run already waiting stays whole.
+            let exchange = self.session.mailbox.account(id).is_some_and(|a| a.kind == AccountKind::Exchange);
             if self.session.driver.round.is_queued(id) || !self.can_sync_quietly(id) {
+                if exchange && was_push_only {
+                    self.session.driver.round.light_next.insert(id);
+                }
                 continue;
+            }
+            if exchange {
+                self.session.driver.round.light_next.insert(id);
             }
             // A round that is under way keeps its rows: the account waits its turn in the queue.
             let begin = !self.session.sync_progress.running();
@@ -202,6 +229,9 @@ impl MailApp {
                 self.idle_request(id).zip(self.services.idle.as_ref()).map(|(request, start)| start(request))
             };
             if let Some(watch) = watch {
+                if jmap && let Some(secret) = self.jmap_secret(id).filter(|s| !s.is_empty()) {
+                    self.idle.used.insert(id, secret.into());
+                }
                 self.idle.running.insert(id, watch);
                 self.idle.keys.insert(id, key);
             }
@@ -219,7 +249,9 @@ impl MailApp {
             return Vec::new();
         }
         let watched = |a: &&mailcraft_model::Account| match a.kind {
-            AccountKind::Imap => self.services.idle.is_some() && a.incoming.is_some(),
+            // (Not while its server turns the sign-in away: only rounds try that, and once one is let
+            // in the account is watched again, #2804.)
+            AccountKind::Imap => self.services.idle.is_some() && a.incoming.is_some() && self.session.may_sign_in(a.id, SignInFor::Watch),
             // (One whose server turned its secret down waits for the owner, as its runs do.)
             AccountKind::Jmap => self.services.jmap_push.is_some() && a.jmap.is_some() && !self.jmap_refused.contains(&a.id),
             // An Exchange server account (its server's notifications, `mailcraft_ews::events`): not one
@@ -289,7 +321,7 @@ impl MailApp {
             let token = self.tokens.get(&account).filter(|t| t.fresh_for(mailcraft_time::now(), 600))?;
             request.access_token = token.access.clone();
         } else {
-            request.password = self.passwords.get(&account).filter(|p| !p.is_empty())?.clone();
+            request.password = self.mail_password(account, SignInFor::Watch).filter(|p| !p.is_empty())?;
         }
         Some(request)
     }

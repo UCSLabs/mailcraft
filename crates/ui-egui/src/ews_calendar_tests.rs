@@ -191,6 +191,21 @@ fn a_password_turned_down_is_forgotten_and_a_failed_read_waits() {
     assert!(a.passwords.contains_key(&account));
 }
 
+/// The owner saved a new password in Account Settings while the read went with the one before: only
+/// the one the read went with was turned down, so the new one stays and the account isn't held back.
+#[test]
+fn a_password_typed_meanwhile_is_kept_when_the_one_before_is_turned_down() {
+    let (mut a, account, _) = app(|request| EwsDirectoryResult { account: request.account, auth_refused: true, ..Default::default() });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.adopt_password(account, "a newer password".into());
+    a.poll_ews_calendar(1.0);
+    assert_eq!(a.passwords.get(&account).map(|p| p.to_string()).as_deref(), Some("a newer password"));
+    assert!(!a.jmap_refused.contains(&account) && !a.ews_refused.contains(&account), "the new one wasn't tried");
+    assert!(!a.session.mailbox.account(account).unwrap().sign_in_needed);
+    // The next read goes with it.
+    assert!(a.ews_calendar_tick_at(2.0));
+}
+
 /// What another mailbox's read brings is nobody's.
 #[test]
 fn an_answer_for_a_mailbox_no_longer_open_is_dropped() {
@@ -243,6 +258,17 @@ fn an_answer_for_the_user_name_the_account_had_before_is_dropped() {
     assert!(a.ews_calendar_tick_at(0.0));
     a.poll_ews_calendar(1.0);
     assert!(a.passwords.contains_key(&account));
+}
+
+/// Nor what a read that began with another trusted certificate says of the sign-in (#1556 review).
+#[test]
+fn a_password_turned_down_with_another_certificate_is_kept() {
+    let (mut a, account, _) = app(|request| EwsDirectoryResult { account: request.account, auth_refused: true, ..Default::default() });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.session.mailbox.account_mut(account).unwrap().ews.as_mut().unwrap().trusted = "ab".repeat(32);
+    a.poll_ews_calendar(1.0);
+    assert!(a.passwords.contains_key(&account));
+    assert!(!a.session.mailbox.account(account).unwrap().sign_in_needed);
 }
 
 /// A result dropped as another server's or user's is a read that failed: it waits as one does, and
@@ -318,4 +344,29 @@ fn a_stretch_that_came_in_part_is_not_read() {
     let mut list = whole;
     list.calendars.iter_mut().for_each(|calendars| calendars.complete = false);
     assert_eq!(read_stretch(&list), None);
+}
+
+/// A question about the certificate of a server the account no longer names goes with it, when Undo
+/// or Redo changed the server as when an edit did: the calendar is read again.
+#[test]
+fn a_certificate_question_goes_when_undo_or_redo_puts_another_server_back() {
+    let (mut a, account, asked) = app(found);
+    let other = "https://mail.elsewhere.example/EWS/Exchange.asmx";
+    a.execute("account.edit", json!({"id": account, "ews": {"url": other}})).unwrap();
+    for (command, server, now) in [("edit.undo", "https://mail.example.org/EWS/Exchange.asmx", 0.0), ("edit.redo", other, 60.0 * MINUTE)] {
+        // The run with the server named now stopped at its certificate.
+        a.ews_certificate.insert(account, "ab".repeat(32));
+        a.jmap_refused.insert(account);
+        a.ews_signed_in.insert(account, "ntlm".into());
+        a.execute(command, json!({})).unwrap();
+        assert_eq!(a.session.mailbox.account(account).and_then(|x| x.ews.as_ref()).map(|e| e.url.as_str()), Some(server), "{command}");
+        assert!(!a.ews_certificate.contains_key(&account), "{command}: the question was the other server's");
+        assert!(!a.ews_signed_in.contains_key(&account), "{command}: how it signed in was too");
+        a.passwords.insert(account, "not-a-real-password".into());
+        a.session.view.module = Module::Calendar;
+        let before = asked.borrow().len();
+        assert!(a.ews_calendar_tick_at(now), "{command}: the calendar is read");
+        assert_eq!(asked.borrow().len(), before + 1);
+        a.poll_ews_calendar(now);
+    }
 }

@@ -595,6 +595,10 @@ impl MailApp {
             ));
         }
         self.passwords.clear();
+        self.outgoing_passwords.clear();
+        self.older_passwords.clear();
+        self.fetching.with.clear();
+        self.fetching.agents.iter_mut().for_each(crate::graph_fetch::agents::AgentRead::forget_secret);
         self.dav_passwords.clear();
         self.subscribed.forget_addresses();
         self.tokens.clear();
@@ -811,7 +815,8 @@ pub(crate) fn question(in_browser: bool) -> Question {
             ),
             tl!("Remove Everything"),
             Value::Null,
-        );
+        )
+        .permanent();
     }
     Question::new(
         tl!("Remove MailCraft's Data"),
@@ -826,6 +831,7 @@ pub(crate) fn question(in_browser: bool) -> Question {
         tl!("Remove Everything"),
         Value::Null,
     )
+    .permanent()
 }
 
 /// File › Info: the section with the button.

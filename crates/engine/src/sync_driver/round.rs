@@ -16,7 +16,6 @@ pub const RUN_LOOK_MS: f64 = 3_000.0;
 pub const PUSH_LOOK_MS: f64 = 1_500.0;
 /// How long what a server didn't take is left alone before it is tried again.
 pub const PUSH_RETRY_MS: f64 = 300_000.0;
-
 /// What a front end does next with the line of accounts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Next {
@@ -50,8 +49,13 @@ pub struct RoundDriver {
     pub push_checked: f64,
     /// Accounts whose next run that nobody asked for only tells the server what changed here.
     pub push_only_next: HashSet<Id>,
+    /// Exchange server accounts whose next run that nobody asked for reads only the Inbox and the
+    /// folder on screen: their server said there is new mail (#2594).
+    pub light_next: HashSet<Id>,
     /// Per account: how much was still waiting after its last run, and when that was.
     pub push_seen: HashMap<Id, (usize, f64)>,
+    /// Per account with a run under way: what waited to go as it began ([`run_began`]).
+    pub run_had: HashMap<Id, HashSet<String>>,
 }
 
 impl RoundDriver {
@@ -66,13 +70,17 @@ impl RoundDriver {
         self.queue.retain(|(a, _)| !gone.contains(a));
         self.inbox_queue.retain(|(a, _)| !gone.contains(a));
         self.push_only_next.retain(|a| !gone.contains(a));
+        self.light_next.retain(|a| !gone.contains(a));
         self.push_seen.retain(|a, _| !gone.contains(a));
+        self.run_had.retain(|a, _| !gone.contains(a));
     }
 
     /// Everything that waits its turn is let go of (a run stopped, a mailbox replaced).
     pub fn clear_lines(&mut self) {
         self.queue.clear();
         self.inbox_queue.clear();
+        self.push_only_next.clear();
+        self.light_next.clear();
     }
 
     /// Whether `account` waits its turn in the round.
@@ -152,14 +160,21 @@ impl RoundDriver {
         auto_sync && minutes != 0.0 && (self.last_auto == 0.0 || now - self.last_auto >= minutes * 60_000.0)
     }
 
-    /// A round of `accounts`, in this order, begins at `now`, nobody having asked for it.
+    /// A round of `accounts`, in this order, begins at `now`, nobody having asked for it. It reads
+    /// each of them whole ([`RoundDriver::begin_round`]).
     pub fn begin_auto_round(&mut self, accounts: &[Id], now: f64) {
         self.last_auto = now;
-        self.queue = accounts.iter().map(|a| (*a, true)).collect();
+        self.begin_round(accounts, true);
     }
 
-    /// A round the owner asked for: `accounts` in this order, `quiet` as the caller says.
+    /// A round the owner asked for: `accounts` in this order, `quiet` as the caller says. It reads
+    /// each of them whole: a mark that a run of theirs that didn't start left, to only go up or to
+    /// read the Inbox and the folder on screen, goes (#3027 review).
     pub fn begin_round(&mut self, accounts: &[Id], quiet: bool) {
+        for account in accounts {
+            self.push_only_next.remove(account);
+            self.light_next.remove(account);
+        }
         self.queue = accounts.iter().map(|a| (*a, quiet)).collect();
     }
 
@@ -186,7 +201,40 @@ impl RoundDriver {
         let was = self.is_queued(account);
         self.queue.retain(|(a, _)| *a != account);
         self.push_only_next.remove(&account);
+        self.light_next.remove(&account);
         was
+    }
+}
+
+/// A run of `account` begins: what waits to go now is what it takes up. What is done here until
+/// it ends isn't, and [`run_ended`] tells the two apart.
+pub fn run_began(s: &mut crate::Session, account: Id) {
+    // (Mostly nothing waits, and no change is looked at by itself.)
+    let had = if waiting_to_go_looked(s, account) == 0 { HashSet::new() } else { crate::cmd::account::waiting_changes(s, account) };
+    s.driver.round.run_had.insert(account, had);
+}
+
+/// The run of `account` that [`run_began`] was told of is over ([`note_left`]). After one the
+/// owner stopped, all that waits is left for later: what it had is forgotten then. One called off
+/// for what was done meanwhile is first in line again, and takes that up itself.
+pub fn run_ended(s: &mut crate::Session, account: Id, now: f64) {
+    let had = s.driver.round.run_had.remove(&account);
+    let goes_on = s.driver.round.queue.front().is_some_and(|(next, _)| *next == account);
+    if let Some(had) = had.filter(|_| !goes_on) {
+        return note_left(s, account, &had, now);
+    }
+    let waiting = waiting_to_go(s, account);
+    s.driver.round.note_pushed(account, waiting, now);
+}
+
+/// Note what of `account` still waits as its run ends. What waited already when the run was planned
+/// (`had`) is what the server won't have, or can't take now: it doesn't start a run every few
+/// seconds. Anything else was done while it ran, and goes with one at the next look.
+pub fn note_left(s: &mut crate::Session, account: Id, had: &HashSet<String>, now: f64) {
+    let waiting = waiting_to_go(s, account);
+    s.driver.round.note_pushed(account, waiting, now);
+    if waiting > 0 && !crate::cmd::account::waiting_changes(s, account).is_subset(had) {
+        s.driver.round.push_again_soon(account, waiting, now);
     }
 }
 
@@ -220,20 +268,24 @@ pub fn waiting_to_go_at(s: &crate::Session, account: Id, now: i64) -> usize {
 /// `mailbox_changed`. Without either, a change to what was done here is seen within half a
 /// minute; one to what lies in the Outbox only once the folders' lists are made again.
 pub fn waiting_to_go_looked(s: &crate::Session, account: Id) -> usize {
-    let mb = &s.mailbox;
-    let now = s.now();
-    let outbox = if s.shared_send_waits(account) {
-        0
-    } else {
-        mb.folder_of_kind(account, mailcraft_model::FolderKind::Outbox).map_or(0, |f| {
-            let goes = |m: &mailcraft_model::Message| m.held.is_empty() && !m.waits_until(now);
-            match s.fresh_counts() {
-                Some(counts) => counts.ids(f).iter().filter_map(|id| mb.message(*id)).filter(|m| goes(m)).count(),
-                None => mb.messages_in(f).filter(|m| goes(m)).count(),
-            }
-        })
+    outbox_goes(s, account) + s.unpushed_kept(account, || crate::cmd::account::unpushed(s, account))
+}
+
+/// How many messages in `account`'s Outbox go with its next run.
+pub(crate) fn outbox_goes(s: &crate::Session, account: Id) -> usize {
+    if s.shared_send_waits(account) { 0 } else { outbox(s, account).count() }
+}
+
+/// The messages in `account`'s Outbox that wait for a run, neither held nor for their Send time.
+pub(crate) fn outbox(s: &crate::Session, account: Id) -> impl Iterator<Item = &mailcraft_model::Message> {
+    let (mb, now) = (&s.mailbox, s.now());
+    let folder = mb.folder_of_kind(account, mailcraft_model::FolderKind::Outbox);
+    let here: Vec<&mailcraft_model::Message> = match (folder, s.fresh_counts()) {
+        (Some(f), Some(counts)) => counts.ids(f).iter().filter_map(|id| mb.message(*id)).collect(),
+        (Some(f), None) => mb.messages_in(f).map(std::sync::Arc::as_ref).collect(),
+        (None, _) => Vec::new(),
     };
-    outbox + s.unpushed_kept(account, || crate::cmd::account::unpushed(s, account))
+    here.into_iter().filter(move |m| m.held.is_empty() && !m.waits_until(now))
 }
 
 /// The accounts that have a server to be sent and received with, in the mailbox's order.

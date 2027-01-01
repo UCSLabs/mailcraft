@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use mailcraft_model::shown::{PartIndex, is_picture_part};
 use mailcraft_model::{Address, Attachment, Body, FlagStatus, Importance, Message, Original};
 
-pub use mailcraft_mime::{NOT_ENCRYPTED, NOT_SIGNED, WriteOptions, is_encrypted, multipart_encrypted, smime_enveloped};
+pub use mailcraft_mime::{MboxItem, MboxReader, NOT_ENCRYPTED, NOT_SIGNED, WriteOptions, is_encrypted, multipart_encrypted, smime_enveloped};
 
 /// Read an Internet message (an `.eml` file, or what a server hands over) as a message of the
 /// mailbox: [`mailcraft_mime::parse`], with `received` the `Date` as well. Never fails.
@@ -148,6 +148,7 @@ fn unmarked(m: mime::Message) -> Message {
         read_header,
         read_header_cut,
         headers_cut,
+        parts_cut,
         fresh_stamps,
         results_end_dropped,
         results_aside_end_dropped,
@@ -194,6 +195,7 @@ fn unmarked(m: mime::Message) -> Message {
         read_header,
         read_header_cut,
         headers_cut,
+        parts_cut,
         fresh_stamps,
         hops_kept: true,
         // (Not when a field read into the message ended a run of them: where it ended is lost.)
@@ -309,6 +311,7 @@ pub fn from_model(m: &Message) -> mime::Message {
         read_header: m.read_header.clone(),
         read_header_cut: m.read_header_cut,
         headers_cut: m.headers_cut,
+        parts_cut: m.parts_cut,
         fresh_stamps: m.fresh_stamps,
         results_end_dropped: !m.results_ends_kept,
         results_aside_end_dropped: !m.results_asides_kept,
