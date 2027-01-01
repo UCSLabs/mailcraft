@@ -163,7 +163,7 @@ pub fn with_credential<T>(
     };
     let provider = signer.oauth.as_ref().map_or("the provider", |oauth| oauth.provider.label());
     let mut renewal = Renewal::default();
-    let Some(token) = crate::fetch::token_of(access, renew, provider, &mut renewal) else { return (None, renewal) };
+    let Some(token) = crate::fetch::token_of(access, renew, provider, crate::fetch::FOR_MAIL, &mut renewal) else { return (None, renewal) };
     if crate::job_sign_in::foreign_sign_in(signer, renewal.tokens.as_ref()).is_some() {
         return (None, renewal);
     }

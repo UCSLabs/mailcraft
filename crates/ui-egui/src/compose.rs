@@ -112,6 +112,20 @@ pub(crate) fn suggestion_row(insert: String, who: mailcraft_engine::cmd::compose
     row.content((name, Atom::grow(), address))
 }
 
+/// A suggestion's row for somebody of the owner's organisation (#2886): as [`suggestion_row`], and
+/// marked as the organisation's at the far side.
+pub(crate) fn org_suggestion_row(insert: String, who: mailcraft_engine::cmd::compose::Suggestion) -> egui::Suggestion {
+    use egui::{Atom, AtomExt as _, RichText};
+    let address = Atom::from(RichText::new(who.email).weak()).atom_shrink(true).atom_max_size(vec2(100_000.0, f32::INFINITY));
+    let mark = Atom::from(RichText::new(tl!("Organisation")).weak().small());
+    let row = egui::Suggestion::new(insert);
+    if who.name.is_empty() {
+        return row.content((address, Atom::grow(), mark));
+    }
+    let name = Atom::from(who.name).atom_max_size(vec2(SUGGESTED_NAME_WIDTH, f32::INFINITY));
+    row.content((name, Atom::grow(), address, mark))
+}
+
 pub(crate) fn completed(first: bool, who: &mailcraft_engine::cmd::compose::Suggestion) -> String {
     let name: String = who.name.chars().filter(|c| !c.is_control() && !"\"<>".contains(*c)).collect();
     let name = name.trim();
@@ -130,16 +144,22 @@ pub(crate) fn completed(first: bool, who: &mailcraft_engine::cmd::compose::Sugge
 /// id `id`: as a name is typed in it, egui's list under it suggests who it could be (contacts,
 /// then whoever mail was exchanged with). The arrow keys choose; Enter, Tab or a click takes one,
 /// and the keyboard stays in the line, after it; Escape closes the list until something else is
-/// typed. `offer`: whether anything is suggested now.
+/// typed. `offer`: whether anything is suggested now. `org`: the organisation whose people are
+/// suggested after them, when the owner has that on ([`crate::org_people`]); it is asked only by
+/// the line that has the keyboard, and only once the owner has typed in it.
 pub(crate) fn recipient_line(
     ui: &mut Ui,
     s: &mailcraft_engine::Session,
     id: egui::Id,
     edit: egui::TextEdit<'_>,
     offer: bool,
+    org: Option<crate::org_people::Org<'_>>,
 ) -> egui::CompletionOutput {
     let ctx = ui.ctx().clone();
     let shown = id.with("suggestions_shown");
+    // Whether the owner has typed in the line since it got the keyboard (said below, each frame).
+    let typed_in = id.with("typed_in");
+    let was_typed_in = ctx.data(|d| d.get_temp::<bool>(typed_in)).unwrap_or(false);
     // The line keeps Tab while the list shows, for the list (below); Shift+Tab still goes back.
     if ctx.data(|d| d.get_temp::<bool>(shown)).unwrap_or(false)
         && ctx.memory(|m| m.has_focus(id))
@@ -148,13 +168,46 @@ pub(crate) fn recipient_line(
         ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::Previous));
     }
     let filter = edit.get_event_filter();
+    let mut rows = 0;
     let mut out = egui::CompletionPopup::new(id).word_boundary(|c| c == ';' || c == ',').align(egui::RectAlign::BOTTOM_START).show(ui, edit, |q| {
         let typed = q.word.trim_start();
         if !offer || typed.trim().is_empty() {
             return Vec::new();
         }
-        suggestions(&ctx, s, id, typed).into_iter().map(|who| suggestion_row(completed(q.is_at_start(), &who), who)).collect()
+        let local = suggestions(&ctx, s, id, typed);
+        let Some(org) = &org else {
+            rows = local.len();
+            return local.into_iter().map(|who| suggestion_row(completed(q.is_at_start(), &who), who)).collect();
+        };
+        // The organisation's people, after this computer's: asked for once the typing pauses, and
+        // only by the line the owner is typing in. egui asks every line for its suggestions each
+        // frame, with the last name on it as the word, whether it has the keyboard or not: a Cc
+        // that Reply All filled in was looked up though nobody typed it, and took the place of
+        // what To asked for (#2886 review). Nor is a name that stood there when the line got the
+        // keyboard looked up before the owner types: a click at its end puts it under the cursor.
+        // (What was found already is shown all the same: showing it asks nobody.)
+        if was_typed_in && ctx.memory(|m| m.has_focus(id)) {
+            crate::org_people::want(&ctx, org.account, typed);
+        }
+        let (all, local) = crate::org_people::merged(local, &org.people.found_for(org.account, typed));
+        rows = all.len();
+        all.into_iter()
+            .enumerate()
+            .map(|(i, who)| {
+                let insert = completed(q.is_at_start(), &who);
+                if i < local { suggestion_row(insert, who) } else { org_suggestion_row(insert, who) }
+            })
+            .collect()
     });
+    fit_more_rows(&ctx, id, if out.is_open { rows } else { 0 });
+    // Typed in, for as long as it keeps the keyboard (a suggestion taken is the owner's doing too).
+    let response = &out.text_edit.response.response;
+    let now_typed_in = response.has_focus() && (was_typed_in || response.changed() || out.accepted.is_some());
+    ctx.data_mut(|d| d.insert_temp(typed_in, now_typed_in));
+    if now_typed_in && !was_typed_in {
+        // (The frame after this one asks: it is drawn though nothing else moves.)
+        ctx.request_repaint();
+    }
     // The line keeps the keyboard on Escape and Tab while the list is open, for the list, and only
     // then. egui's list asks for it as the list was in the pass before, a pass late both ways: an
     // Escape right after the list came up would go to the window as well, and a Tab right after it
@@ -165,6 +218,27 @@ pub(crate) fn recipient_line(
     ctx.memory_mut(|m| m.set_focus_lock_filter(id, egui::EventFilter { tab: filter.tab || open, escape: filter.escape || open, ..filter }));
     ctx.data_mut(|d| d.insert_temp(shown, out.is_open));
     out
+}
+
+/// The list under the line `id` shows `rows` suggestions now (0: none, or it is closed). egui lays
+/// a list out in the room it had the frame before, and a list that scrolls never asks for more:
+/// one that gets more rows while it is open (the organisation's people come after the pause,
+/// #2886; a name typed shorter matches more) would stay as short as it was. When it does, the
+/// room it had is forgotten, and the next frame measures it afresh.
+fn fit_more_rows(ctx: &egui::Context, id: egui::Id, rows: usize) {
+    let shown = id.with("suggestion_rows");
+    let before = ctx.data(|d| d.get_temp::<usize>(shown)).unwrap_or(0);
+    ctx.data_mut(|d| d.insert_temp(shown, rows));
+    if rows <= before || before == 0 {
+        return;
+    }
+    // (egui's own name for the list's layer: `CompletionPopup` shows it as a popup of `id`.)
+    let popup = id.with("completion_popup");
+    if let Some(mut state) = egui::AreaState::load(ctx, popup) {
+        state.size = None;
+        ctx.memory_mut(|m| m.areas_mut().set_state(egui::LayerId::new(egui::Order::Foreground, popup), state));
+        ctx.request_repaint();
+    }
 }
 
 /// The recipients suggested for `typed` on the line `id`. They are asked for again only when what is
@@ -198,7 +272,10 @@ fn recipient_field(app: &mut MailApp, ui: &mut Ui, key: &str, label: &str, text:
     // Nothing is suggested while a dialog is open (Check Names' choice): one list of people at a
     // time.
     let offer = app.dialog.is_none();
-    let out = ui.scope_builder(egui::UiBuilder::new().max_rect(at).layout(layout), |ui| recipient_line(ui, &app.session, id, edit, offer)).inner;
+    // (Reply To names where answers go, not who is written to: only this computer suggests there.)
+    let from = app.session.compose.as_ref().map(|c| c.account).filter(|_| key != "replyTo");
+    let org = from.and_then(|account| app.org_account(account)).map(|account| crate::org_people::Org { account, people: &app.org_people });
+    let out = ui.scope_builder(egui::UiBuilder::new().max_rect(at).layout(layout), |ui| recipient_line(ui, &app.session, id, edit, offer, org)).inner;
     if focus {
         out.text_edit.response.request_focus();
     }

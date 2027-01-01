@@ -592,6 +592,7 @@ fn add_shared_mailbox_waits_for_a_sign_in_being_renewed() {
         refresh_refused: Default::default(),
         graph: false,
         favorites: false,
+        people: false,
         quiet: true,
         account: owner,
         snapshot,

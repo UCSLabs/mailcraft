@@ -2049,6 +2049,18 @@ msgstr "다른 사람의 캘린더 읽기 허용"
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "공유 사서함에서 보내기 허용"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Allow Suggestions from Your Organisation"
+msgstr "조직의 제안 허용"
+
+#. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "Allow for {account}"
+msgstr "{account}에 허용"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -8093,6 +8105,12 @@ msgstr "글꼴 크기"
 #, fuzzy
 msgid "For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."
 msgstr "IMAP 계정의 경우. Microsoft 및 Exchange 서버 계정은 메일을 메일로 보관하여 파일에서 오프라인으로 유지합니다. › 정보."
+
+#. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "For a Microsoft 365 work or school account: as you type a name in To, Cc or Bcc, what you have typed is looked up in your organisation's directory through Microsoft Graph, after the suggestions from this computer. Nothing is looked up while this is off."
+msgstr "Microsoft 365 회사 또는 학교 계정의 경우: 받는 사람, 참조 또는 숨은 참조에 이름을 입력하면 이 컴퓨터의 제안 다음으로 입력한 내용을 Microsoft Graph를 통해 조직의 디렉터리에서 찾습니다. 이 옵션이 꺼져 있으면 아무것도 찾지 않습니다."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -14144,6 +14162,12 @@ msgid "No window shows a message file"
 msgstr "창에 메시지 파일이 표시되지 않습니다."
 
 #. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "No work or school account signs in with Microsoft"
+msgstr "Microsoft로 로그인하는 회사 또는 학교 계정이 없습니다"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "No, Don't Ask Again"
@@ -15769,7 +15793,7 @@ msgid "Orange category"
 msgstr "오렌지 범주"
 
 #. interface
-#: crates/ui-egui/src/signatures.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Organisation"
 msgstr "조직"
@@ -16187,6 +16211,12 @@ msgstr "개발 대기 중"
 #, fuzzy
 msgid "People"
 msgstr "사람"
+
+#. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "People from your organisation will be suggested while you address a message."
+msgstr "메시지의 받는 사람을 입력하는 동안 조직의 사람들이 제안됩니다."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -20469,6 +20499,12 @@ msgid "Sign in with Microsoft"
 msgstr "Microsoft로 로그인"
 
 #. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "Sign in with Microsoft once more to let MailCraft look up people in your organisation. Nothing else changes."
+msgstr "MailCraft가 조직의 사람들을 찾을 수 있도록 Microsoft로 한 번 더 로그인하세요. 다른 것은 바뀌지 않습니다."
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Sign in with Microsoft once more to let MailCraft read the folders you keep under Favorites in Outlook. They are only read, never changed, and everything else stays as it is."
@@ -21364,10 +21400,22 @@ msgid "Suggest Account Settings"
 msgstr "계정 설정 제안"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Suggest People from Your Organisation While Addressing"
+msgstr "받는 사람을 입력할 때 조직의 사람 제안"
+
+#. command label
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "Suggest Recipients"
 msgstr "수신자 추천"
+
+#. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "Suggest people from your organisation while addressing"
+msgstr "받는 사람을 입력할 때 조직의 사람 제안"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
@@ -25165,7 +25213,7 @@ msgid "This account doesn't sign in on a page of its provider."
 msgstr "이 계정은 공급자의 페이지에서 로그인하지 않습니다."
 
 #. interface
-#: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/org_people.rs
 #, fuzzy
 msgid "This account doesn't sign in with Microsoft"
 msgstr "이 계정은 Microsoft로 로그인하지 않습니다."
@@ -26598,6 +26646,12 @@ msgstr ""
 #, fuzzy
 msgid "To sign in with your own identity provider, first change the incoming and outgoing servers to your own: a sign-in from it is never sent to {provider}'s servers."
 msgstr "자체 ID 공급자로 로그인하려면 먼저 받는 서버와 보내는 서버를 자신의 서버로 변경하세요. 여기에서 받은 로그인 정보는 {provider}의 서버로 전송되지 않습니다."
+
+#. interface
+#: crates/ui-egui/src/org_people.rs
+#, fuzzy
+msgid "To suggest people from your organisation, allow it in File › Options › Mail."
+msgstr "조직의 사람을 제안받으려면 파일 › 옵션 › 메일에서 허용하세요."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

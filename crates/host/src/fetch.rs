@@ -97,9 +97,22 @@ pub fn with_access_renewing<T>(
     renew: &dyn Fn(&mailcraft_model::OAuth, &str) -> Result<mailcraft_net::oauth::GraphTokens, mailcraft_net::NetError>,
     work: impl FnOnce(&str) -> T,
 ) -> (Option<T>, Renewal) {
+    with_access_for(access, renew, FOR_MAIL, work)
+}
+
+/// [`with_access_renewing`] for a token that is had for something else than the mail: `what`
+/// says for what, where a failure to have one is said and logged (#2886 review: a lookup of
+/// people that couldn't have its token said it was "for the mail").
+#[cfg(not(target_arch = "wasm32"))]
+pub fn with_access_for<T>(
+    access: Access,
+    renew: &dyn Fn(&mailcraft_model::OAuth, &str) -> Result<mailcraft_net::oauth::GraphTokens, mailcraft_net::NetError>,
+    what: TokenFor,
+    work: impl FnOnce(&str) -> T,
+) -> (Option<T>, Renewal) {
     let mut renewal = Renewal::default();
     let renew = |oauth: &mailcraft_model::OAuth, refresh: &str| renew(oauth, refresh).map(|got| got.tokens);
-    match token_of(access, &renew, "Microsoft", &mut renewal) {
+    match token_of(access, &renew, "Microsoft", what, &mut renewal) {
         Some(token) => (Some(work(&token)), renewal),
         None => (None, renewal),
     }
@@ -109,10 +122,25 @@ pub fn with_access_renewing<T>(
 #[cfg(not(target_arch = "wasm32"))]
 pub type Renew<'a> = &'a dyn Fn(&mailcraft_model::OAuth, &str) -> Result<Tokens, mailcraft_net::NetError>;
 
-/// The token `access` stands for: the one held, or one renewed with `renew`, whose tokens (or why
-/// none came, `provider` being who was asked) go into `renewal`.
+/// What a token is had for, as a failure to have one says it: each job's own words, so that
+/// nobody reading a log or a report is sent to the wrong job.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn token_of(access: Access, renew: Renew, provider: &str, renewal: &mut Renewal) -> Option<String> {
+#[derive(Clone, Copy)]
+pub struct TokenFor {
+    /// After "Couldn't reach Microsoft for" and "Microsoft gave no token for": `the mail`.
+    pub what: &'static str,
+    /// The log line for a sign-in that doesn't cover it.
+    pub not_covered: &'static str,
+}
+
+/// A token for the account's mail.
+#[cfg(not(target_arch = "wasm32"))]
+pub const FOR_MAIL: TokenFor = TokenFor { what: "the mail", not_covered: "sign-in: it doesn't cover the mail; the owner's permission is needed" };
+
+/// The token `access` stands for: the one held, or one renewed with `renew`, whose tokens (or why
+/// none came, `provider` being who was asked and `what` what the token is for) go into `renewal`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn token_of(access: Access, renew: Renew, provider: &str, what: TokenFor, renewal: &mut Renewal) -> Option<String> {
     let token = match access {
         Access::Held(token) => token,
         Access::Renew { oauth, refresh } => match renew(&oauth, &refresh) {
@@ -122,7 +150,7 @@ pub(crate) fn token_of(access: Access, renew: Renew, provider: &str, renewal: &m
                 token
             }
             Err(e) if e.is_consent_needed() => {
-                log::info!("sign-in: it doesn't cover the mail; the owner's permission is needed");
+                log::info!("{}", what.not_covered);
                 renewal.consent_needed = true;
                 return None;
             }
@@ -134,13 +162,13 @@ pub(crate) fn token_of(access: Access, renew: Renew, provider: &str, renewal: &m
             Err(e) => {
                 log::warn!("sign-in: it couldn't be renewed: {e}");
                 renewal.offline = e.is_unreachable();
-                renewal.error = Some(format!("Couldn't reach {provider} for the mail: {e}"));
+                renewal.error = Some(format!("Couldn't reach {provider} for {}: {e}", what.what));
                 return None;
             }
         },
     };
     if token.is_empty() {
-        renewal.error = Some(format!("{provider} gave no token for the mail."));
+        renewal.error = Some(format!("{provider} gave no token for {}.", what.what));
         return None;
     }
     Some(token)
