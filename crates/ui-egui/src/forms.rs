@@ -3840,7 +3840,8 @@ mod contact {
             }
         };
         let title = ui.label(tl!("Custom label"));
-        let resp = ui.add(egui::TextEdit::singleline(&mut text).id(id).desired_width(120.0).char_limit(40)).labelled_by(title.id);
+        let resp =
+            crate::text_menu::field(ui.add(egui::TextEdit::singleline(&mut text).id(id).desired_width(120.0).char_limit(40)).labelled_by(title.id));
         if resp.changed() {
             text.retain(|c| !c.is_control());
             let own = text.trim();
