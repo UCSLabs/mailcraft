@@ -7,8 +7,7 @@
 //!   folder written out: [`Session::reads_in_background`]) runs on a thread of its own, one at a
 //!   time, over a copy of the session made when its turn comes ([`mailcraft_engine::Reader`]).
 //!   What an agent may do is judged before it runs, and again when it is answered, on the window
-//!   as it is then. A file it was asked to write is written then too, here, and for no request
-//!   that isn't answered with it.
+//!   as it is then. A file it was asked to write is written then too, here, and only then.
 //! - Everything else (a search made in the window, `view.search`, too) runs on the window's
 //!   thread as before, for [`SLICE_MS`] a frame, always at least one and that one to its end; and
 //!   not in a moment when the owner is clicking or typing ([`OWNER_QUIET_MS`]), for
@@ -18,8 +17,11 @@
 //! - At most [`MOST_WAITING`] wait; more are refused at once. Those of a client that has gone are
 //!   dropped, and what is being read for it stops; so is a request whose caller's time was up.
 //! - A request is taken in ([`control::Ticket::take`]) where it begins to do something: run on the
-//!   window's thread, or, what was read apart, answered and its file written. Until then its caller
-//!   that stops waiting is told that nothing was done, and nothing is.
+//!   window's thread, or, what was read apart, answered. Until then its caller that stops waiting
+//!   is told that nothing was done, and nothing is.
+//! - One that is to write a file ([`writes_a_file`]) is taken in when its reading begins: it may
+//!   take longer than its caller waits, who is told that it may still be done, and it is. Only a
+//!   client that goes while it waits stops it, or another mailbox.
 //! - When another mailbox is opened, what was asked by then is answered with an error, what the
 //!   window hadn't taken in yet too: the folders and messages it names are those of the one before
 //!   ([`Queue::follow_mailbox`]).
@@ -30,6 +32,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::time::Duration;
 
+use mailcraft_engine::agent::{FileUse, file_param};
 use mailcraft_engine::cmd::ToWrite;
 use mailcraft_engine::{Bodies, Finished, Found, IN_BACKGROUND, ReadFrom, Reader, Session};
 use mailcraft_model::Id;
@@ -53,11 +56,11 @@ const SLICE_MS: f64 = 6.0;
 
 /// After the owner clicked or typed, requests wait this long, in milliseconds: what they do next
 /// comes first.
-const OWNER_QUIET_MS: f64 = 250.0;
+pub(crate) const OWNER_QUIET_MS: f64 = 250.0;
 
 /// But for no longer than this in all, in milliseconds: an owner who writes without a pause
 /// doesn't hold agents up for good.
-const HELD_MOST_MS: f64 = 1_000.0;
+pub(crate) const HELD_MOST_MS: f64 = 1_000.0;
 
 /// How often what is being read is read again when the mailbox changed under it (an account or a
 /// message it lists has gone), before the client is told to ask again.
@@ -98,6 +101,12 @@ impl Asker {
     pub fn gone(&self) -> bool {
         self.0.gone.load(Ordering::Relaxed)
     }
+
+    /// Whether what is being read for it is to stop: one that `writes` a file goes on when its time
+    /// is up, as its client was told that it might.
+    fn stops(&self, writes: bool) -> bool {
+        if writes { self.gone() } else { self.unwanted() }
+    }
 }
 
 /// A number for a client of the control channel: one connection is one client.
@@ -137,6 +146,8 @@ pub(crate) struct Queue {
     pub(crate) slice_ms: f64,
     pub(crate) quiet_ms: f64,
     pub(crate) held_most_ms: f64,
+    /// The clock the owner's quiet is told by, in milliseconds.
+    pub(crate) clock: Box<dyn Fn() -> f64>,
 }
 
 impl Default for Queue {
@@ -152,6 +163,7 @@ impl Default for Queue {
             // (A test that says nothing of it doesn't wait for a clock.)
             quiet_ms: if cfg!(test) { 0.0 } else { OWNER_QUIET_MS },
             held_most_ms: HELD_MOST_MS,
+            clock: Box::new(now_ms),
         }
     }
 }
@@ -239,7 +251,7 @@ impl Queue {
 
     /// Whether requests wait for the owner now, and for how long yet (in milliseconds).
     fn owner_first(&mut self, ctx: &egui::Context, driven: bool) -> Option<f64> {
-        let now = now_ms();
+        let now = (self.clock)();
         let frame = ctx.cumulative_pass_nr();
         // (A window out of sight draws no frame, and its last input stays where it was.)
         if !driven && self.owner.is_none_or(|(seen, _)| seen != frame) && owner_acts(ctx) {
@@ -371,11 +383,24 @@ fn serve_now(app: &mut MailApp, queue: &mut Queue, ctx: &egui::Context, request:
     here(app, queue, ctx, &request);
 }
 
+/// Take `request` in, if its caller still waits: one that stopped just now was told that it wasn't
+/// carried out. (One taken in before stays so.)
+fn taken_in(request: &ControlRequest) -> bool {
+    let taken = request.ticket().take();
+    if !taken {
+        log::info!("control: a request whose caller stopped waiting is left alone");
+    }
+    taken
+}
+
+/// Whether command `id` with `params` is to write a file.
+fn writes_a_file(id: &str, params: &Value) -> bool {
+    matches!(file_param(id), Some((key, FileUse::Writes { .. })) if mailcraft_engine::p::str(params, key).is_some())
+}
+
 /// Run `request` on the window's thread, if its caller still waits.
 fn here(app: &mut MailApp, queue: &mut Queue, ctx: &egui::Context, request: &ControlRequest) {
-    // It stopped just now, and was told that it wasn't carried out.
-    if !request.ticket().take() {
-        log::info!("control: a request whose caller stopped waiting is left alone");
+    if !taken_in(request) {
         return;
     }
     let before = app.session.last_begun();
@@ -419,6 +444,8 @@ struct Running {
     account_ids: Vec<Id>,
     /// How often it was begun again.
     again: u32,
+    /// Whether it writes a file ([`writes_a_file`]).
+    writes: bool,
 }
 
 struct Job {
@@ -519,7 +546,8 @@ fn work(jobs: &Receiver<Job>, finished: &Sender<Done>) {
 
 /// Begin `request`, command `id` with `params`, in the background. The request again when it is
 /// for the window's own thread after all: one that would be refused or asked about is answered
-/// there as ever.
+/// there as ever. One that writes a file is taken in here, and left alone when its caller stopped
+/// waiting.
 fn begin(
     app: &mut MailApp,
     queue: &mut Queue,
@@ -535,18 +563,23 @@ fn begin(
     if !may_run(app, &request, id, &params) {
         return Some(request);
     }
+    let writes = writes_a_file(id, &params);
+    if writes && !taken_in(&request) {
+        return None;
+    }
     let mut reader = app.session.reader(&params);
     if let Some(allow) = &request.agent {
         reader.for_agent(allow.clone());
     }
     let (asker, halted) = (request.asker.clone(), queue.reads.halted.clone());
-    reader.stop_when(move || asker.unwanted() || halted.load(Ordering::Relaxed));
+    reader.stop_when(move || asker.stops(writes) || halted.load(Ordering::Relaxed));
     let running = Running {
         id,
         params: params.clone(),
         rev: app.session.rev(),
         account_ids: app.session.mailbox.account_rows().iter().map(|a| a.id).collect(),
         again,
+        writes,
         request,
     };
     if queue.reads.give(Job { reader, id, params, wake: ctx.clone() }).is_err() {
@@ -580,7 +613,7 @@ fn take_in(app: &mut MailApp, queue: &mut Queue, ctx: &egui::Context) {
     };
     let Some(running) = queue.reads.running.take() else { return };
     app.session.take_from_reader(done.found);
-    if running.request.asker.unwanted() {
+    if running.request.asker.stops(running.writes) {
         return;
     }
     // What an agent may read is judged as the window is now, not as it was when it asked: one
@@ -589,8 +622,8 @@ fn take_in(app: &mut MailApp, queue: &mut Queue, ctx: &egui::Context) {
         return here(app, queue, ctx, &running.request);
     }
     if still_there(app, &running, &done.read_from) {
-        // (As `here` does: its caller may have been told just now that nothing was done.)
-        if !running.request.ticket().take() {
+        // (Its caller may have been told just now that nothing was done.)
+        if !taken_in(&running.request) {
             return;
         }
         // (A file is written only now, when it is certain that this is the answer.)

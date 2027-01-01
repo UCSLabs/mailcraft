@@ -27,7 +27,7 @@ pub const IN_BACKGROUND: &[&str] =
 const SMALL_TEXT: u64 = 1024 * 1024;
 
 /// What a command says that wrote nothing because nobody waits for it any more ([`Session::stopped`]).
-/// No one is there to read it, so it isn't one for the translators.
+/// As a rule no one is there to read it, but it is an error like any other, so the catalogues have it.
 pub(crate) const NOBODY_WAITS: &str = "nobody waits for this any more; nothing was written";
 
 /// Whether what a reader works out is still wanted ([`Reader::stop_when`]).

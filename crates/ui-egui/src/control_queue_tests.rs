@@ -4,15 +4,18 @@
 //! in turns between them, the owner first, a limit to how many wait, and what an agent may do
 //! judged on the window as it is when it is answered. A frame here is one run of the queue.
 
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::time::Duration;
 
 use mailcraft_engine::Session;
 use mailcraft_engine::agent::Class;
+use mailcraft_model::sync::ServerMessage;
 use mailcraft_model::{Id, Message};
 use serde_json::{Value, json};
 
-use crate::control_queue::{ANOTHER_MAILBOX, Asker, FULL, MOST_WAITING, new_client};
+use crate::control_queue::{ANOTHER_MAILBOX, Asker, FULL, HELD_MOST_MS, MOST_WAITING, OWNER_QUIET_MS, new_client};
 use crate::{ControlRequest, MailApp, Services};
 
 /// Wednesday 2026-10-14 16:00 UTC.
@@ -183,7 +186,7 @@ fn changes_in_a_row_let_frames_through() {
 }
 
 #[test]
-fn the_owner_comes_first_but_not_for_ever() {
+fn the_owner_comes_first() {
     let mut w = window();
     (w.app.control_queue.quiet_ms, w.app.control_queue.held_most_ms) = (f64::INFINITY, f64::INFINITY);
     let reply = w.ask(new_client(), "app.status", json!({}));
@@ -203,11 +206,45 @@ fn the_owner_comes_first_but_not_for_ever() {
     w.frame_with(typed());
     assert!(reply.try_recv().is_ok());
     w.app.driven = false;
-    // An owner who never stops holds a request up for a while only.
-    w.app.control_queue.held_most_ms = 0.0;
-    let reply = w.ask(new_client(), "app.status", json!({}));
+}
+
+/// How long, by a clock of the test's own: a quarter of a second after the owner last did something,
+/// and a second at most of an owner who never stops.
+#[test]
+fn the_owner_holds_a_request_up_for_a_moment_and_at_most_a_second() {
+    let mut w = window();
+    let time = Rc::new(Cell::new(NOW as f64 * 1000.0));
+    let clock = time.clone();
+    w.app.control_queue.clock = Box::new(move || clock.get());
+    w.app.control_queue.quiet_ms = OWNER_QUIET_MS;
+    let later = |ms: f64| time.set(time.get() + ms);
+    let ask = |w: &Window| w.ask(new_client(), "app.status", json!({}));
+
+    let reply = ask(&w);
     w.frame_with(typed());
-    assert!(reply.try_recv().is_ok());
+    later(OWNER_QUIET_MS - 1.0);
+    w.frame_with(Vec::new());
+    assert_eq!(reply.try_recv(), Err(TryRecvError::Empty), "the owner may go on");
+    later(1.0);
+    w.frame_with(Vec::new());
+    assert!(reply.try_recv().is_ok(), "the owner is done");
+
+    // They type on, a key every tenth of a second; twice, as the next request waits anew.
+    for _ in 0..2 {
+        let reply = ask(&w);
+        w.frame_with(typed());
+        let mut held = 0.0;
+        while held + 100.0 < HELD_MOST_MS {
+            later(100.0);
+            held += 100.0;
+            w.frame_with(typed());
+            assert_eq!(reply.try_recv(), Err(TryRecvError::Empty), "after {held} ms");
+        }
+        later(HELD_MOST_MS - held);
+        w.frame_with(typed());
+        assert!(reply.try_recv().is_ok(), "not for ever");
+        later(100.0);
+    }
 }
 
 #[test]
@@ -255,14 +292,12 @@ fn a_client_that_has_gone_is_not_worked_for() {
 }
 
 /// A caller that stops waiting while its request is read apart is told that nothing was done, and
-/// nothing is: no file is written, though the reading thread had it ready.
+/// nothing is, though the reading thread had it ready.
 #[test]
 fn what_is_read_apart_is_taken_in_only_when_it_is_answered() {
     let mut w = window();
     let (folder, _) = w.reports();
-    let path = std::env::temp_dir().join(format!("mailcraft-queue-late-{}.mbox", std::process::id()));
-    let _ = std::fs::remove_file(&path);
-    let export = json!({"id": folder, "path": path.to_string_lossy()});
+    let export = json!({"id": folder});
     let (request, reply) = ControlRequest::new("file.exportFolder", export.clone());
     let ticket = request.ticket().clone();
     w.tx.send(request).unwrap();
@@ -272,15 +307,55 @@ fn what_is_read_apart_is_taken_in_only_when_it_is_answered() {
     assert_eq!(said["reason"], "notTakenIn", "{said}");
     let next = w.ask(new_client(), "mail.list", json!({"folder": "inbox"}));
     assert_eq!(w.answer(&next)["ok"], true);
-    assert_eq!(reply.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected));
-    assert!(!path.exists());
+    assert_eq!(reply.try_recv(), Err(TryRecvError::Disconnected));
     // Answered, it was taken in.
     let (request, reply) = ControlRequest::new("file.exportFolder", export);
     let ticket = request.ticket().clone();
     w.tx.send(request).unwrap();
     assert_eq!(w.answer(&reply)["ok"], true);
-    assert!(!ticket.give_up() && path.exists());
-    std::fs::remove_file(&path).unwrap();
+    assert!(!ticket.give_up());
+}
+
+/// But a file takes as long as it takes: an export is taken in when its reading begins, and goes on
+/// when its caller's time is up, also when it has to be read again. Its caller is told that it may
+/// still be done. One whose reading hadn't begun by then never is.
+#[test]
+fn a_file_is_written_though_its_caller_stopped_waiting() {
+    let mut w = window();
+    let (folder, ids) = w.reports();
+    let dir = std::env::temp_dir().join(format!("mailcraft-queue-slow-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let export = |w: &Window, client: u64, name: &str| {
+        let path = dir.join(name);
+        let (request, _) = ControlRequest::new("file.exportFolder", json!({"id": folder, "path": path.to_string_lossy()}));
+        let (ticket, asker) = (request.ticket().clone(), request.asker.clone());
+        w.tx.send(request.from_client(client)).unwrap();
+        // As the connection does once it has waited long enough.
+        let time_up = move || {
+            let said = crate::control::unanswered(&ticket, false);
+            asker.timed_out();
+            said["reason"].clone()
+        };
+        (path, time_up)
+    };
+    let me = new_client();
+    let (begun, begun_time_up) = export(&w, me, "begun.mbox");
+    let (waiting, waiting_time_up) = export(&w, new_client(), "waiting.mbox");
+    w.frame();
+    assert_eq!((begun_time_up(), waiting_time_up()), (json!("maybeDone"), json!("notTakenIn")));
+    // (A message deleted for good meanwhile: it is read again, its caller long gone.)
+    w.app.session.run("mail.deletePermanently", &json!({"id": ids[0]})).unwrap();
+    // What its client asks next is answered once it is done.
+    let next = w.ask_own(me, "app.status", json!({}));
+    assert_eq!(w.answer(&next)["ok"], true);
+    let text = std::fs::read_to_string(&begun).unwrap();
+    let holds = |i: usize| text.contains(&format!("The text of report {i}."));
+    assert_eq!([holds(0), holds(1), holds(2)], [false, true, true], "{text}");
+    let list = w.ask(new_client(), "mail.list", json!({"folder": "inbox"}));
+    assert_eq!(w.answer(&list)["ok"], true);
+    assert!(!waiting.exists());
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// MailCraft closes: what is being read, what waits in line and what is still in the channel is
@@ -456,10 +531,10 @@ fn what_is_written_out_holds_nothing_deleted_meanwhile() {
     assert_eq!(w.answer(&cards)["result"]["contacts"], count - 1);
 }
 
-/// A script's file is written once its request is answered, and for no other: not when its time was
-/// up, its client left or another mailbox was opened.
+/// A script's file is written once it has been read, also when its caller's time was up by then; not
+/// when its client left or another mailbox was opened.
 #[test]
-fn a_file_is_written_only_for_what_is_answered() {
+fn a_file_is_written_unless_its_client_left_or_another_mailbox_was_opened() {
     let dir = std::env::temp_dir().join(format!("mailcraft-queue-files-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -496,7 +571,7 @@ fn a_file_is_written_only_for_what_is_answered() {
             // (The next one is read once the thread is done with that.)
             let next = w.ask(new_client(), "mail.list", json!({"folder": "inbox"}));
             assert_eq!(w.answer(&next)["ok"], true);
-            assert!(!path.exists(), "{command}, {name}");
+            assert_eq!(path.exists(), !left, "{command}, {name}");
         }
     }
     // Where it can't be written, that is said.
@@ -539,14 +614,17 @@ fn the_selected_message_is_the_windows() {
 }
 
 /// The gate stands before what is read in the background as before anything else: what it
-/// refuses or asks the owner about never starts there.
+/// refuses or asks the owner about never starts there. And it stands before the answer: what it
+/// wouldn't let run any more by then is not given.
 #[test]
 fn the_gate_is_asked_before_and_after() {
     let mut w = window();
     let file = std::env::temp_dir().join(format!("mailcraft-queue-{}.mbox", std::process::id()));
     let export = json!({"id": w.app.session.view.folder, "path": file.to_string_lossy()});
     let reply = w.ask(new_client(), "file.exportFolder", export.clone());
-    let refused = w.answer(&reply);
+    // (In the frame it came up in: what is read apart is answered in a later one.)
+    w.frame();
+    let refused = reply.try_recv().unwrap();
     assert_eq!(refused["ok"], false, "agents don't name files: {refused}");
     assert!(!file.exists());
     assert!(!crate::agent_gate::runs_now(&w.app, "file.exportFolder", &export, &[]));
@@ -562,4 +640,23 @@ fn the_gate_is_asked_before_and_after() {
     crate::agent_gate::answer(&mut w.app, false);
     assert_eq!(w.answer(&delete)["ok"], false);
     assert!(w.app.session.mailbox.message(id).is_some());
+    // Allowed when it begins, and not when it is answered: by then only the server's preview of the
+    // message is here, which an agent isn't given as the message.
+    let mut m = w.app.session.mailbox.message(id).unwrap().clone();
+    (m.id, m.message_id, m.original) = (0, "<long@example.org>".into(), None);
+    m.server = Some(ServerMessage { id: "AALONG".into(), folder: "inbox".into(), ..Default::default() });
+    m.body.text = "A line of the long report.\n".repeat(60_000);
+    let long = w.app.session.mailbox.add_message(m).unwrap();
+    w.app.session.mailbox_changed();
+    let get = json!({"id": long});
+    assert!(crate::agent_gate::runs_now(&w.app, "mail.get", &get, &[]));
+    let reply = w.ask(new_client(), "mail.get", get.clone());
+    w.frame();
+    assert_eq!(reply.try_recv(), Err(TryRecvError::Empty), "it is being read");
+    let m = w.app.session.mailbox.message_mut(long).unwrap();
+    (m.unfetched, m.body.text) = (true, "A preview".into());
+    assert!(!crate::agent_gate::runs_now(&w.app, "mail.get", &get, &[]));
+    let answer = w.answer(&reply);
+    assert!(answer["result"]["notDownloaded"].is_string(), "{answer:.300}");
+    assert!(!answer.to_string().contains("A line of the long report"));
 }

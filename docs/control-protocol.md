@@ -76,7 +76,8 @@ an `error` that says so. The `reason` is a code, for a program to go by rather t
   background ([Many requests at once](#many-requests-at-once)) wasn't done. It was not carried out,
   and never will be, so it can be asked again;
 - `maybeDone`: the window took it in and hasn't answered. It may have been carried out, or still
-  be. Look before you ask again;
+  be. Look before you ask again. An export or a print to a file (`path`) is taken in when its reading
+  begins, and goes on: the file is there once it is done;
 - `ownerSilent`: an agent's request the owner was asked about and didn't answer in time, or before
   MailCraft closed ([Agents](#agents)). It was not carried out.
 
@@ -158,9 +159,14 @@ their requests. One connection is one client.
   request comes up and again when it is answered; when an account was removed meanwhile, or
   something the answer was made from deleted (a message listed, exported or printed, a contact),
   it is read again, and after three times the answer is an error that says to ask again.
-- A file such a command is asked to write (`path`) is written on the window's own thread just before
-  it is answered. None is written for a request that is refused, whose time was up or whose client
-  has gone.
+- A file such a command is asked to write (`path`) is written on the window's own thread once all of
+  it has been read. It may take longer than the 60 s a request is waited for: the reply is then
+  `timeout` with the `reason` `maybeDone`, and the file is written all the same, also when the client
+  closes its connection after that reply. What the client asks next on the same connection is done
+  after it, so once that is answered the export has ended (look whether the file is there: an error
+  of it is not told any more). None is written for a request that is refused, whose reading hadn't
+  begun when its time was up (`notTakenIn`), whose client goes while it still waits for the reply, or
+  when another mailbox is opened or MailCraft closes first.
 - When another mailbox is opened, everything asked by then, what waits, what is being read and what
   the window hadn't taken in yet, is answered with an error that says so and to ask again (all but
   `app.status` and `app.quit`): the folders and messages it names are those of the mailbox before.
@@ -175,7 +181,7 @@ their requests. One connection is one client.
   with `{"ok": false, "error": "too many requests are waiting: ask again in a moment"}`.
 - A request not answered in 60 s gets an error that starts with `timeout`
   ([Requests the window doesn't answer](#requests-the-window-doesnt-answer)); one that still waits
-  then is dropped, and what is being read for it stops. When a client's connection closes, what it asked and that hasn't
+  then is dropped, and what is being read for it stops, but for a file it is to write. When a client's connection closes, what it asked and that hasn't
   begun is dropped, and what is being read for it stops (also when it had sent more by then, up to
   1 MB). A client may close its sending side and
   read on (`nc` does): only such a client, while it waits, is sent a space about once a second,

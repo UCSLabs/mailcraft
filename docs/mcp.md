@@ -62,7 +62,12 @@ only (never over an existing file, never through a link), never hidden, with the
 command writes (`.eml`, `.mbox`, `.ics`, `.vcf`; for an attachment, any but the kinds the
 attachment opener refuses or asks about first: programs and scripts, web pages (`.html`, `.svg`,
 `.xml`), Office files that can carry macros, `.docm` and legacy `.doc`, `.xls`, `.ppt`, Markdown
-(`.md`), and keys, certificates and signatures (`.asc`, `.pem`, `.p7m`, `.p12` and the like)). The mailbox file itself is never named by an agent: `save_mailbox` saves in place
+(`.md`), and keys, certificates and signatures (`.asc`, `.pem`, `.p7m`, `.p12` and the like)). Bridged,
+the window hands the server the bytes within the 60 s it has to answer: an export or a print that
+takes longer is given up with an error that starts with `timeout`, no file is written, and asking
+again begins it anew (ask for less: fewer messages, a smaller folder). Only the owner's own script,
+which names the file to the window itself, has it written however long it takes
+([control-protocol.md](control-protocol.md#many-requests-at-once)). The mailbox file itself is never named by an agent: `save_mailbox` saves in place
 (class `mailbox`). `screenshot` comes back in the answer; nothing is written.
 
 **`--allow`.** `--allow send`, `delete`, `accounts`, `mailbox`, `settings` or `input`, repeated
