@@ -16,6 +16,7 @@ mod hostile_tests;
 mod invitation;
 #[cfg(test)]
 mod invitation_tests;
+pub(in crate::cmd) use invitation::{answered_on, answers_event, other_copies};
 pub(crate) use invitation::{merge_answered_copies, same_organizer, tidy_imported};
 mod meeting;
 #[cfg(test)]
@@ -62,7 +63,7 @@ fn own_specs() -> Vec<CommandSpec> {
             .pure()
             .params(r#"{"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD", "calendars"?: [id, …]} (default range: the one in view; "calendars" are 1 to 64 ids from calendar.calendars, listed shown or not; left out, the calendars shown; null, an id as text, zero, a fraction, an unknown calendar or more than 64 is refused). Each event says "calendar", "uid" (from the invitation: untrusted text), "private", "cancelled" and "response" (the owner's own answer when among the people invited, else null)"#),
         CommandSpec::new("calendar.respond", "Respond", "Meeting › Respond", respond)
-            .params(r#"{"response": "accept"|"tentative"|"decline", "id"?: number, "send"?: bool (tell the organizer by mail; default false: the answer is kept in the calendar and nobody is written to), "comment"?: string (goes with the answer when it is sent), "scope"?: "series" | "occurrence", "occurrence"?: "YYYY-MM-DD"} — a declined meeting is taken out of the calendar; the answer says {"id", "response", "sent": bool}"#)
+            .params(r#"{"response": "accept"|"tentative"|"decline", "id"?: number, "send"?: bool (tell the organizer by mail; default false: the answer is kept in the calendar and nobody is written to), "comment"?: string (goes with the answer when it is sent), "scope"?: "series" | "occurrence", "occurrence"?: "YYYY-MM-DD"} — a declined meeting is taken out of the calendar; the answer says {"id", "response", "sent": bool}. A meeting on a calendar server (CalDAV) is answered there and its server tells the organizer by itself: `send` must be true, `comment` and one day of a series are refused, a declined meeting stays in the calendar, and "sent" is false, with "already": true, when the server has that answer already (refused when it also says that it couldn't tell the organizer, unless another answer still waited here: that one is taken back, and "undelivered" names the meeting). At most one answer to a meeting waits or is on its way: one by mail that still lies in the Outbox goes to Deleted Items and "takenBack": [title] names it ("mayHaveGone": [title] instead when it was held because it may have been sent, so that the organizer may have it), refused while it is being sent; nothing before that can be undone"#)
             .selection(needs_event),
         CommandSpec::new("calendar.showAs", "Show As", "Appointment › Options", show_as)
             .params(r#"{"value": "free"|"tentative"|"busy"|"outOfOffice"|"workingElsewhere", "id"?: number}"#)
@@ -128,9 +129,18 @@ fn changing(s: &Session, v: &Value) -> Result<Event, CmdError> {
 /// document kept here (no mailbox file, too large, let go of for room, or cleared), a change could
 /// never go up, so it is refused, and the document asked for with the next read. One just made here, waiting for the read that brings its document
 /// and its ETag, is not: its change waits for that read. Nor is it deleted (`deleting`): only the
-/// document tells whether it holds more than the event shows ([`remote::dav_shown`]).
+/// document tells whether it holds more than the event shows ([`remote::dav_shown`]). Nor is one
+/// whose server doesn't say which version of it it has ([`super::dav_sync::untagged`]).
 pub(super) fn document_kept(s: &Session, e: &Event, deleting: bool) -> Result<(), CmdError> {
-    if e.origin.id.is_empty() || e.origin.change_key.is_empty() || !remote::dav_addable(&s.mailbox, e.calendar) {
+    if e.origin.id.is_empty() || !remote::dav_addable(&s.mailbox, e.calendar) {
+        return Ok(());
+    }
+    if super::dav_sync::untagged(s, e) {
+        return Err(fail(
+            "The calendar server doesn't say which version of this appointment it has, so changing or deleting it from here could undo somebody else's change: do that on the server.",
+        ));
+    }
+    if e.origin.change_key.is_empty() {
         return Ok(());
     }
     if s.path.as_deref().is_some_and(|file| super::dav_sync::raw::has(file, e.origin.account, &e.origin.id, &e.origin.change_key)) {
@@ -167,10 +177,11 @@ pub fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
 /// D6): a whole event or series, or one day of a series (which the series then skips: a change of
 /// it, as `changed` notes it), not a day changed on its own, and not a meeting (its server could
 /// send the cancellations by itself). `None` for any other event, and while nothing goes up
-/// ([`Session::dav_writes_on`]): [`changing`] looks at those.
+/// ([`Session::sends_calendar_changes`]): [`changing`] looks at those.
 fn dav_deleting(s: &Session, v: &Value) -> Result<Option<Event>, CmdError> {
     let id = target(s, v)?;
-    let Some(e) = s.mailbox.event(id).filter(|e| s.dav_writes_on() && remote::dav_addable(&s.mailbox, e.calendar)).cloned() else {
+    let Some(e) = s.mailbox.event(id).filter(|e| s.sends_calendar_changes(e.origin.account) && remote::dav_addable(&s.mailbox, e.calendar)).cloned()
+    else {
         return Ok(None);
     };
     // (The day may be the selected one: `"scope": "occurrence"` alone means that.)
@@ -364,7 +375,7 @@ pub(crate) fn resolve_target(s: &Session, e: &Event, v: &Value) -> Result<Target
 }
 
 /// What of an event a command is about, as the command reads it.
-fn part(s: &Session, e: &Event, v: &Value) -> Result<Part, CmdError> {
+pub(super) fn part(s: &Session, e: &Event, v: &Value) -> Result<Part, CmdError> {
     resolve_target(s, e, v).map(|resolved| resolved.part)
 }
 
@@ -425,7 +436,7 @@ fn may_send(v: &Value, people: usize, doing: &str) -> Result<bool, CmdError> {
 }
 
 /// The note that goes with a cancellation or an answer: lines of text, not too long.
-fn comment(v: &Value) -> String {
+pub(super) fn comment(v: &Value) -> String {
     let words = p::str(v, "comment").unwrap_or("");
     words.chars().filter(|c| *c == '\n' || !c.is_control()).take(mailcraft_model::remote::MAX_COMMENT).collect::<String>().trim().to_string()
 }
@@ -491,7 +502,7 @@ pub(crate) fn next_color(mailbox: &mailcraft_model::Mailbox) -> Rgb {
 
 /// The rule `v` says. How the rule that was there (`before`) counts its days, which most callers
 /// know nothing of and don't say, stays as it was while the event repeats as often.
-fn parse_recurrence(v: &Value, before: Option<&Recurrence>) -> Result<Recurrence, CmdError> {
+pub(super) fn parse_recurrence(v: &Value, before: Option<&Recurrence>) -> Result<Recurrence, CmdError> {
     let freq = Freq::parse(p::req_str(v, "freq")?).ok_or_else(|| bad("`freq` is daily, weekly, monthly or yearly"))?;
     let mut by_day = Vec::new();
     for d in p::strings(v, "byDay").unwrap_or_default() {
@@ -1257,6 +1268,10 @@ fn respond(s: &mut Session, v: &Value) -> CmdResult {
     // (Named wrongly, it is refused there, never taken for the selected appointment, #553.)
     if v.get("message").is_some() {
         return invitation::respond(s, v);
+    }
+    // One on a calendar server is answered in its document there, and its server tells the organizer.
+    if let Some(theirs) = super::dav_answers::meeting(s, target(s, v)?) {
+        return super::dav_answers::respond(s, v, &theirs);
     }
     let before = changing(s, v)?;
     let id = before.id;
