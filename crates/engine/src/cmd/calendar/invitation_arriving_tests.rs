@@ -602,12 +602,50 @@ fn a_yes_to_an_answer_is_not_one_to_a_later_update() {
 /// An update whose `UID` is in capitals is about the same meeting, and answered through.
 #[test]
 fn an_update_with_its_uid_in_capitals_is_of_the_same_meeting() {
+    let capitals = |mut m: Message| {
+        let ics = String::from_utf8(m.attachments[0].data.to_vec()).unwrap().replace("UID:m-1", "UID:M-1");
+        m.attachments = vec![Attachment::new("invite.ics", "text/calendar", ics.into_bytes())];
+        m
+    };
     let mut a = Arriving::new();
     a.one(sent(mail("REQUEST", 15, ""), 0));
-    let mut update = mail("REQUEST", 16, "SEQUENCE:1\r\n");
-    let ics = String::from_utf8(update.attachments[0].data.to_vec()).unwrap().replace("UID:m-1", "UID:M-1");
-    update.attachments = vec![Attachment::new("invite.ics", "text/calendar", ics.into_bytes())];
-    let update = a.one(sent(update, 60));
+    let update = a.one(sent(capitals(mail("REQUEST", 16, "SEQUENCE:1\r\n")), 60));
     assert_eq!(days(&a), [16]);
+    assert_eq!(a.events()[0].uid, "m-1", "written as it was");
     assert_eq!(invitation_to_answer(&a.s, a.events()[0].id), Some(update));
+    // Called off in capitals before the invitation came.
+    let mut a = Arriving::new();
+    a.one(sent(capitals(mail("CANCEL", 15, "SEQUENCE:1\r\n")), 60));
+    a.one(sent(mail("REQUEST", 15, ""), 0));
+    assert!(a.events().is_empty());
+    // A day of a series is its series' by its name too.
+    let mut a = Arriving::new();
+    a.one(sent(mail("REQUEST", 15, "RRULE:FREQ=DAILY;COUNT=3\r\n"), 0));
+    a.one(sent(capitals(mail("REQUEST", 20, "RECURRENCE-ID:20261016T140000Z\r\n")), 60));
+    assert!(a.events().iter().any(|event| event.uid.starts_with("m-1#")), "{:?}", a.events().iter().map(|e| &e.uid).collect::<Vec<_>>());
+}
+
+#[test]
+fn an_update_of_a_declined_meeting_stays_in_the_mail() {
+    let mut a = Arriving::new();
+    let first = a.one(sent(mail("REQUEST", 15, ""), 0));
+    a.run("calendar.respond", json!({"message": first, "response": "decline"}));
+    let update = a.one(sent(mail("REQUEST", 16, "SEQUENCE:1\r\n"), 60));
+    assert!(a.events().is_empty());
+    // Said yes to in the mail, it is there, and another update is the owner's to answer again.
+    a.run("calendar.respond", json!({"message": update, "response": "accept"}));
+    assert_eq!(days(&a), [16]);
+}
+
+#[test]
+fn a_declined_day_of_a_series_says_nothing_of_the_others() {
+    let mut a = Arriving::new();
+    a.one(sent(mail("REQUEST", 15, "RRULE:FREQ=DAILY;COUNT=5\r\n"), 0));
+    let day = a.one(sent(mail("REQUEST", 20, "RECURRENCE-ID:20261016T140000Z\r\n"), 60));
+    a.run("calendar.respond", json!({"message": day, "response": "decline"}));
+    let before = days(&a);
+    a.one(sent(mail("REQUEST", 21, "RECURRENCE-ID:20261016T140000Z\r\nSEQUENCE:1\r\n"), 120));
+    assert_eq!(days(&a), before, "the day that was declined");
+    a.one(sent(mail("REQUEST", 22, "RECURRENCE-ID:20261017T140000Z\r\nSEQUENCE:1\r\n"), 180));
+    assert!(days(&a).contains(&22), "{:?}", days(&a));
 }

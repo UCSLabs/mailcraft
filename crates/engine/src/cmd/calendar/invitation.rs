@@ -1470,7 +1470,15 @@ fn put(s: &mut Session, invitation: &Invitation, about: About, owner: &Account, 
         _ => invitation.event.origin.original,
     };
     let origin = Origin { original, ..Origin::default() };
-    let mut event = Event { id: found.unwrap_or(0), calendar, origin, uid: invitation.own_uid(), ..invitation.event.clone() };
+    // (The `UID` stays written as it is here, a day's as its series': a message may have it in capitals.)
+    let mut uid = invitation.own_uid();
+    if let Some(have) = &have
+        && uid.get(..have.uid.len()).is_some_and(|start| start.eq_ignore_ascii_case(&have.uid))
+        && uid.get(have.uid.len()..).is_some_and(|rest| rest.is_empty() || rest.starts_with('#'))
+    {
+        uid.replace_range(..have.uid.len(), &have.uid);
+    }
+    let mut event = Event { id: found.unwrap_or(0), calendar, origin, uid, ..invitation.event.clone() };
     // The owner's answer, in the list of people (where the owner is, or is added).
     let me = |who: &Attendee| who.address.email.trim().eq_ignore_ascii_case(owner.email.trim());
     let invited = event.attendees.len();

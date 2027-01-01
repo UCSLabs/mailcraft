@@ -47,6 +47,12 @@ pub(crate) fn take_in_arriving(s: &mut Session, account: Id, ids: &[Id]) {
     known.sort_by_key(|(sent, invitation)| (*sent, invitation.message));
     let later = |(at, other): &(Timestamp, Invitation), (sent, than): &(Timestamp, Invitation)| (other.sequence, *at) > (than.sequence, *sent);
     let latest = |one: &&(Timestamp, Invitation)| !known.iter().any(|other| later(other, one) && overrides(&other.1, &one.1));
+    // What the owner said no to, by the last answer given: an update of it waits in the mail.
+    let answer = |invitation: &Invitation| noted_answer(s, s.mailbox.message(invitation.message)?);
+    let answers: Vec<(&Invitation, Response, Timestamp)> =
+        known.iter().filter_map(|(_, invitation)| answer(invitation).map(|(response, at)| (invitation, response, at))).collect();
+    let last = |no: &&(&Invitation, Response, Timestamp)| !answers.iter().any(|other| other.2 > no.2 && is_of(other.0, no.0));
+    let declined: Vec<&Invitation> = answers.iter().filter(|(_, response, _)| *response == Response::Declined).filter(last).map(|no| no.0).collect();
     let mut changed = false;
     let mut take = |invitation: &Invitation| {
         let did = take_in(s, &owner, invitation).unwrap_or_else(|e| {
@@ -57,6 +63,9 @@ pub(crate) fn take_in_arriving(s: &mut Session, account: Id, ids: &[Id]) {
         did
     };
     for one in known.iter().filter(|(_, invitation)| new.contains(&invitation.message)).filter(latest) {
+        if one.1.method == "REQUEST" && declined.iter().any(|no| is_of(no, &one.1)) {
+            continue;
+        }
         if !take(&one.1) || one.1.method != "REQUEST" || one.1.instance.is_some() {
             continue;
         }
@@ -97,6 +106,13 @@ fn overrides(later: &Invitation, earlier: &Invitation) -> bool {
         && later.event.origin.original.is_some()
         && later.event.origin.original == earlier.event.origin.original;
     says && (whole || same_day || same_uid(&later.own_uid(), &earlier.own_uid())) && same_organizer(&later.event, &earlier.event)
+}
+
+/// Whether `one` is about the meeting of `invitation`, or the same day of it, or a day of the
+/// series it is about.
+fn is_of(invitation: &Invitation, one: &Invitation) -> bool {
+    let whole = invitation.instance.is_none() && same_uid(&invitation.event.uid, &one.event.uid);
+    (whole || same_uid(&invitation.own_uid(), &one.own_uid())) && same_organizer(&invitation.event, &one.event)
 }
 
 /// Take one message into the calendar; whether that changed it.
