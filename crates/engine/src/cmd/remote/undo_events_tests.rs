@@ -608,7 +608,7 @@ fn an_undo_that_a_zone_move_after_the_gate_makes_take_an_event_is_refused_to_an_
         let why = refused.unwrap_err().to_string();
         assert!(
             why.contains("`edit.undo` needs the owner")
-                && why.contains("take away contacts, events, tasks, calendars or categories made since, for good"),
+                && why.contains("take away contacts, contact groups, events, tasks, calendars or categories made since, for good"),
             "{allow:?}: {why}"
         );
         // Nothing was done: the event, the step and the change are as they were.

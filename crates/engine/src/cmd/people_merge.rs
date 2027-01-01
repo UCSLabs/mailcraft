@@ -662,6 +662,7 @@ fn merge(s: &mut Session, v: &Value) -> CmdResult {
     *s.mailbox.contact_mut(keep)? = contact;
     for id in &others {
         s.mailbox.remove_contact(*id)?;
+        s.mailbox.regroup_contact(*id, keep);
     }
     if s.sel.contact.is_none_or(|c| others.contains(&c) || c == keep) {
         s.sel.contact = Some(keep);

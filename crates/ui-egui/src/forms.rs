@@ -12,6 +12,7 @@ use serde_json::Value;
 use crate::MailApp;
 
 pub(crate) use event::Page;
+pub(crate) use event::check_names;
 
 /// A form the dialog window hosts, with what was typed into it so far.
 pub enum Form {
@@ -1559,29 +1560,41 @@ mod event {
     }
 
     /// An attendee line with the names on it that stand for exactly one contact replaced by
-    /// that contact (as the composer's Check Names does it), and what on it is neither an
+    /// that contact, and a contact group's name by everybody in it (as the composer's Check Names
+    /// does it), and what on it is neither an
     /// address nor anybody's name. An address is left as it was typed.
     pub fn check_names(s: &Session, line: &str) -> (String, Vec<String>) {
         let mut unresolved = Vec::new();
-        let list: Vec<Address> = Address::parse_list(line)
+        let line = Address::parse_list(line);
+        // (Who is on the line already isn't put in again by a group.)
+        let key = |a: &Address| mailcraft_model::search::address_key(&a.email);
+        let mut on_line: std::collections::HashSet<String> = line.iter().filter(|a| a.is_valid()).map(key).collect();
+        // (No more than 500 names are looked up; more people than that are refused as it is saved.)
+        let list: Vec<Address> = line
             .into_iter()
-            .take(500)
-            .map(|a| {
-                if a.is_valid() {
-                    return a;
+            .enumerate()
+            .flat_map(|(n, a)| {
+                if a.is_valid() || n >= 500 {
+                    return vec![a];
                 }
                 let typed = a.email.clone();
+                let group = mailcraft_engine::cmd::people_groups::named(s, &typed);
+                let unclear = group.as_ref().is_some_and(Vec::is_empty);
+                if let Some(group) = group.filter(|_| !unclear) {
+                    return group.into_iter().filter(|a| on_line.insert(key(a))).collect();
+                }
                 let mut hits = s.mailbox.contacts.values().filter(|k| k.matches(&typed)).filter_map(|k| k.address()).filter(Address::is_valid);
                 match (hits.next(), hits.next()) {
-                    (Some(one), None) => one,
+                    (Some(one), None) if !unclear => vec![one],
                     _ => {
                         unresolved.push(typed.chars().filter(|c| !c.is_control()).take(80).collect());
-                        a
+                        vec![a]
                     }
                 }
             })
             .collect();
-        (format_list(&list), unresolved)
+        // (A name nobody has stays one name: `"Smith, John"` keeps its quotes.)
+        (list.iter().map(mailcraft_engine::cmd::compose::as_typed).collect::<Vec<_>>().join("; "), unresolved)
     }
 
     /// The people an attendee line names, as it reads while nobody is typing in it: each by

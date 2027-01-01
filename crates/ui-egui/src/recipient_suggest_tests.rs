@@ -106,6 +106,31 @@ fn an_attendee_line_asks_once_for_what_is_typed() {
     }
 }
 
+/// #3687: a contact group is offered by its name, and taking it puts everybody in it on the line,
+/// in a new message and in a meeting alike.
+#[test]
+fn a_contact_group_puts_everybody_in_it_on_the_line() {
+    let group = |h: &mut Harness<'static, MailApp>| {
+        let members = json!(["\"Li, Bo\" <bo@example.org>", "cy@example.org"]);
+        h.state_mut().execute("people.newGroup", json!({"name": "Zither Club", "members": members})).unwrap();
+        typed(h, "zith");
+        press(h, egui::Key::Enter);
+    };
+    const LINE: &str = "\"Li, Bo\" <bo@example.org>; cy@example.org; ";
+    let mut h = window("mail.new", json!({}));
+    group(&mut h);
+    assert_eq!(h.state().session.compose.as_ref().map(|c| c.to.as_str()), Some(LINE));
+
+    let mut h = window("ui.dialog", json!({"name": "meeting"}));
+    press(&mut h, egui::Key::Tab);
+    group(&mut h);
+    let Some(Dialog::Form(Form::Event(form))) = &h.state().dialog else { panic!("the meeting's form is open") };
+    assert_eq!(form.command().1["attendees"], json!(LINE));
+    // Typed in full instead, the name becomes the same people when the names are checked.
+    let (line, left) = crate::forms::check_names(&h.state().session, "zither club; nobody at all");
+    assert!(line.starts_with("\"Li, Bo\" <bo@example.org>; cy@example.org; ") && left == ["nobody at all"], "{line} {left:?}");
+}
+
 /// Shift+Tab, with the list showing, goes back from the line as it does without the list: it
 /// takes nobody, in a new message's To line and in a meeting's Required line alike.
 #[test]

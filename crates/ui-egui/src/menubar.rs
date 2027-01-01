@@ -146,6 +146,7 @@ const FILE: &[Row] = &[
     Cmd("calendar.new"),
     Cmd("calendar.newMeeting"),
     Cmd("people.new"),
+    Cmd("people.newGroup"),
     Cmd("tasks.new"),
     Sep,
     Cmd("file.new"),

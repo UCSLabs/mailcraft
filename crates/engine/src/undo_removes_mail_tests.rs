@@ -375,7 +375,10 @@ fn a_step_that_reverts_the_accounts_and_removes_a_contact_needs_delete_too() {
     assert!(matches!(check(&s, "edit.undo", &json!({}), &[]), Verdict::Ask(Class::Accounts, _)));
     assert_eq!(also(&s, "edit.undo", &json!({}), Class::Accounts), vec![Class::Delete]);
     let d = describe(&s, "edit.undo", &json!({}));
-    assert!(d.contains("the accounts") && d.contains("takes away contacts, events, tasks, calendars or categories made since, for good"), "{d}");
+    assert!(
+        d.contains("the accounts") && d.contains("takes away contacts, contact groups, events, tasks, calendars or categories made since, for good"),
+        "{d}"
+    );
     // Not a restore: nothing says the contact comes back.
     assert!(!d.contains("deleted back"), "{d}");
     assert!(matches!(check(&s, "edit.undo", &json!({}), &[Class::Accounts]), Verdict::Ask(Class::Delete, _)));

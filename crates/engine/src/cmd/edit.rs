@@ -77,7 +77,7 @@ fn refuse_taking(s: &Session, id: &str, redo: bool) -> Result<(), CmdError> {
     } else if !s.undo_deletes_categories(redo).is_empty() {
         refuse("delete categories in Outlook; nothing was changed")
     } else if !items.is_empty() {
-        refuse("take away contacts, events, tasks, calendars or categories made since, for good; nothing was changed")
+        refuse("take away contacts, contact groups, events, tasks, calendars or categories made since, for good; nothing was changed")
     } else {
         Ok(())
     }

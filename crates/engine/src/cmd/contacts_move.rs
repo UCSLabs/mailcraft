@@ -141,6 +141,7 @@ fn move_one(mailbox: &mut Mailbox, id: Id, to: Id) -> Result<Option<Id>, CmdErro
     moved.addresses.iter_mut().for_each(|a| *a = a.text());
     let new = mailbox.add_contact(moved);
     mailbox.remove_contact(id)?;
+    mailbox.regroup_contact(id, new);
     // (Made from the card its contacts server has: more is in it than is kept here, perhaps.)
     let from_dav = server.as_ref().and_then(|s| mailbox.account(s.origin.account)).is_some_and(mailcraft_model::Account::contacts_in_dav);
     note_contact(mailbox, id, server)?;

@@ -20,6 +20,7 @@ pub mod chunk_follower;
 mod chunk_follower_tests;
 pub mod confusables;
 mod contact;
+mod contact_group;
 pub mod contact_sync;
 #[cfg(test)]
 mod contact_sync_tests;
@@ -103,6 +104,7 @@ pub use calendar::{
     OpenedCalendar, Proposal, Recurrence, Response, ResponseOptions, Rights, ShowAs,
 };
 pub use contact::{Contact, ContactKey, ContactPicture, KeyKind, Labeled, PostalAddress, full_name};
+pub use contact_group::{ContactGroup, GroupMember, MAX_CONTACT_GROUPS, MAX_GROUP_MEMBERS, is_member_email};
 pub use dav_down::{
     DavAsk, DavAskCollection, DavCalendar, DavChange, DavCreate, DavCreated, DavDelete, DavDeleted, DavDownload, DavGone, DavKnown, DavListing,
     DavProblem, DavPut, DavPutOver, DavRead, DavReadState, DavUpdate, DavUpdated, DavWrite, DavWriteKind, DavWriteResult, DavWritten,
