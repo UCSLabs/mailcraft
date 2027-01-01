@@ -24,6 +24,8 @@ cmd/compose.rs cmd::graph_drafts::add_marker
 cmd/compose.rs cmd::graph_drafts::marker
 cmd/compose.rs cmd::zimbra_mail::SENDING_NOT_BUILT
 
+cmd/dav_answers.rs cmd::graph_send::from_server
+cmd/dav_answers.rs cmd::graph_send::may_have_gone
 cmd/import.rs decrypt::kind_of
 
 cmd/jmap_mail.rs sync_driver::calendar::WIDE_AHEAD
@@ -64,6 +66,7 @@ session.rs agent::mark_agent_contacts
 session.rs agent::needs_owner
 session.rs agent::overstep
 session.rs agent::places_tasks
+session.rs agent::sends_events
 session.rs agent::undo_changes_what_rules_read
 session.rs agent::undo_rules_in_outlook
 session.rs agent::undo_rules_onto_another_server

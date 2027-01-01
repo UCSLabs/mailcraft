@@ -88,6 +88,7 @@ pub const PARTS: &[Part] = &[
             "cmd/contacts_move.rs",
             "cmd/contacts_remote.rs",
             "cmd/dav_account.rs",
+            "cmd/dav_answers.rs",
             "cmd/dav_contacts.rs",
             "cmd/dav_contacts_up.rs",
             "cmd/dav_sync.rs",
