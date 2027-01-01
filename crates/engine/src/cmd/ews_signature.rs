@@ -29,11 +29,14 @@
 //! - **Hostile text.** The words and look go through the same reader as any pasted signature (no
 //!   script, no style sheet, no picture fetched). The HTML kept to be sent as written is cleaned as
 //!   it is taken in, by the same rules as an HTML signature that goes out
-//!   ([`mailcraft_html::quotable`]: no script, style sheet, frame, form or handler, no link but
-//!   `http`, `https`, `mailto`, `tel` or `cid`, no style that loads or runs anything), so what is
-//!   kept is what would be sent. Pictures and links by a web address stay, as in any HTML signature
-//!   and as Outlook on the web sends them. What the signature's size or the mailbox's count of
-//!   signatures does not allow is left out and the account is left as it was.
+//!   ([`mailcraft_html::signature_html`]: no script, frame, form or handler, no link but `http`,
+//!   `https`, `mailto`, `tel` or `cid`, no style that loads or runs anything; what its style sheet
+//!   says of its elements goes on them as inline styles, the sheet itself doesn't), so what is kept
+//!   is what would be sent. Where those styles make it more than a signature holds ([`MAX_HTML`]),
+//!   it is kept without them, as [`mailcraft_html::quotable`] cleans quoted mail. Pictures and
+//!   links by a web address stay, as in any HTML signature and as Outlook on the web sends them.
+//!   What the signature's size or the mailbox's count of signatures does not allow is left out and
+//!   the account is left as it was.
 //! - **Pictures the server keeps apart.** HTML that shows a picture by `cid:` (a part of the
 //!   message Outlook on the web would send with it, which this account is not given) is not sent as
 //!   written: it would go out with a broken picture. It is kept as rich text instead, its words and

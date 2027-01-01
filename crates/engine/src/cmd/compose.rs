@@ -1784,13 +1784,16 @@ fn signature_place(s: &Session, m: &Message, html: &str, quote_at: Option<usize>
             before.contains(SIGNATURE_END) || source.contains(SIGNATURE_START) || after.contains(SIGNATURE_START) || after.contains(SIGNATURE_END);
         return (!twice && known(source, None)).then_some((outer, inner..end, false));
     }
-    let written = |html: &str| mailcraft_html::signature_html(html, None);
+    // (As it goes out now, and as it went out before with its style sheet left out.)
+    let written = |html: &str| [mailcraft_html::signature_html(html, None), mailcraft_html::quotable(html)];
     let at = if let Some(kept) = kept {
-        let (start, written) = (without_cr(own, kept.at)?, written(&kept.html));
-        (!written.trim().is_empty() && own.get(start..)?.starts_with(&written)).then(|| start..start + written.len())?
+        let start = without_cr(own, kept.at)?;
+        let here = own.get(start..)?;
+        let written = written(&kept.html).into_iter().find(|w| !w.trim().is_empty() && here.starts_with(w))?;
+        start..start + written.len()
     } else {
         settings()
-            .map(written)
+            .flat_map(written)
             .filter(|w| w.contains("<table") || w.contains("<img "))
             .filter_map(|w| own.find(&w).filter(|at| own.rfind(&w) == Some(*at)).map(|start| start..start + w.len()))
             .filter(|at| own.get(at.end..).is_some_and(nothing_below))

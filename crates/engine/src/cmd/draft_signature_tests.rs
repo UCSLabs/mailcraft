@@ -159,6 +159,30 @@ fn a_draft_from_before_there_were_boundaries_has_its_signature_while_it_is_kept(
     assert_eq!(c.body.plain(), format!("Hello Maya\n\n{WORDS}"));
 }
 
+/// A signature with a style sheet is found in a draft without boundaries with the sheet's look on
+/// it, and as it was written when the sheet was left out.
+#[test]
+fn a_draft_without_boundaries_has_its_signature_with_the_look_of_its_sheet_and_without() {
+    let table = "<table><tr><td class=\"name\">Priya Raman</td><td>Northwind Studio</td></tr></table>";
+    let look = " style=\"color:#1f4e79\"";
+    let mut s = Session::at(Mailbox::with_local_account("", ""), T0, 0);
+    let a = account(&mut s, "Card", &format!("<style>.name{{color:#1f4e79}}</style>{table}"));
+    for (keeps_copy, with_look) in [(false, true), (false, false), (true, true), (true, false)] {
+        let id = draft_of(&mut s, a, "compose.formatHtml");
+        assert!(html(&s, id).contains(look), "{}", html(&s, id));
+        change(&mut s, id, |html| if with_look { unmarked(html) } else { unmarked(html).replace(look, "") });
+        let at = html(&s, id).split_once("<table").unwrap().0.replace('\r', "").len();
+        let source = s.mailbox.signature("Card").unwrap().html().unwrap().to_string();
+        let copy = keeps_copy.then(|| Box::new(mailcraft_model::KeptSignature { html: source, at }));
+        s.mailbox.message_mut(id).unwrap().signature = copy;
+        let c = open(&mut s, id);
+        let written = if with_look { table.replace("<td class", &format!("<td{look} class")) } else { table.to_string() };
+        assert_eq!(c.signature_html(), Some(written.as_str()), "{keeps_copy} {with_look}");
+        assert_eq!(c.body.plain(), format!("Hello Maya\n\n{WORDS}"));
+        run(&mut s, "compose.close", json!({"discard": true}));
+    }
+}
+
 #[test]
 fn text_round_the_signature_is_kept() {
     let (mut s, a) = session();
