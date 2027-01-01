@@ -62,7 +62,7 @@ pub(crate) fn take_in_arriving(s: &mut Session, account: Id, ids: &[Id]) {
         }
         // A day of the series may have been called off by a message that came before it.
         let day_off = |other: &&(Timestamp, Invitation)| {
-            let of_it = other.1.event.uid == one.1.event.uid && same_organizer(&other.1.event, &one.1.event);
+            let of_it = same_uid(&other.1.event.uid, &one.1.event.uid) && same_organizer(&other.1.event, &one.1.event);
             other.1.method == "CANCEL" && other.1.instance.is_some() && of_it && later(other, one)
         };
         for (_, cancelled) in known.iter().filter(day_off).filter(latest) {
@@ -80,18 +80,23 @@ fn carrying(s: &Session, account: Id) -> impl Iterator<Item = &Arc<Message>> {
     s.mailbox.messages.values().rev().filter(of_it).filter(|m| !s.mailbox.in_junk(m.folder))
 }
 
+/// Whether two `UID`s are the same, as everywhere ([`matches_uid`]): in capitals or not.
+fn same_uid(a: &str, b: &str) -> bool {
+    a.trim().eq_ignore_ascii_case(b.trim())
+}
+
 /// Whether a later message leaves nothing of what an earlier one says: it is about the same
 /// meeting, or the same day of it, or calls the whole of it off.
 fn overrides(later: &Invitation, earlier: &Invitation) -> bool {
-    let whole = later.method == "CANCEL" && later.instance.is_none() && later.event.uid == earlier.event.uid;
+    let whole = later.method == "CANCEL" && later.instance.is_none() && same_uid(&later.event.uid, &earlier.event.uid);
     let says = matches!(later.method.as_str(), "REQUEST" | "CANCEL");
     // (One day may be named by its instant in one message and by a clock in the other.)
-    let same_day = later.event.uid == earlier.event.uid
+    let same_day = same_uid(&later.event.uid, &earlier.event.uid)
         && later.instance.is_some()
         && earlier.instance.is_some()
         && later.event.origin.original.is_some()
         && later.event.origin.original == earlier.event.origin.original;
-    says && (whole || same_day || later.own_uid() == earlier.own_uid()) && same_organizer(&later.event, &earlier.event)
+    says && (whole || same_day || same_uid(&later.own_uid(), &earlier.own_uid())) && same_organizer(&later.event, &earlier.event)
 }
 
 /// Take one message into the calendar; whether that changed it.
@@ -139,7 +144,7 @@ fn is_genuine(s: &Session, invitation: &Invitation, meeting: &Event) -> bool {
 
 /// Whether `event`, one kept on this computer, was made of one day of the series with this `uid`.
 pub(super) fn is_day_of(s: &Session, event: &Event, uid: &str) -> bool {
-    let day_of_it = |(of, day): (&str, &str)| !of.is_empty() && of == uid && instance_day(day, &|_| 0).is_some();
+    let day_of_it = |(of, day): (&str, &str)| !of.is_empty() && same_uid(of, uid) && instance_day(day, &|_| 0).is_some();
     event.uid.rsplit_once('#').is_some_and(day_of_it) && remote::keeper(&s.mailbox, &event.origin).is_none()
 }
 
@@ -196,7 +201,7 @@ pub fn invitation_to_answer(s: &Session, event: Id) -> Option<Id> {
     });
     let latest = all.filter_map(|m| {
         let invitation = read(s, &json!({"message": m.id})).ok()?;
-        let named = invitation.own_uid() == meeting.uid || moved_day(s, &invitation) == Some(event);
+        let named = same_uid(&invitation.own_uid(), &meeting.uid) || moved_day(s, &invitation) == Some(event);
         let of_it = invitation.method == "REQUEST" && named && is_genuine(s, &invitation, meeting);
         let about = of_it.then(|| about(s, &invitation)).filter(|about| *about == About::Event(event))?;
         blocked(s, &invitation, about, &invitation.event).is_none().then_some((invitation.sequence, m.date, m.id))

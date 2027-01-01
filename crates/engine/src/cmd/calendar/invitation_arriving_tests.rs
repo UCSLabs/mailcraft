@@ -598,3 +598,16 @@ fn a_yes_to_an_answer_is_not_one_to_a_later_update() {
     assert_eq!(a.events()[0].start.date.day, 16);
     assert!(shown.check(&a.s, "calendar.respond", &params).is_err());
 }
+
+/// An update whose `UID` is in capitals is about the same meeting, and answered through.
+#[test]
+fn an_update_with_its_uid_in_capitals_is_of_the_same_meeting() {
+    let mut a = Arriving::new();
+    a.one(sent(mail("REQUEST", 15, ""), 0));
+    let mut update = mail("REQUEST", 16, "SEQUENCE:1\r\n");
+    let ics = String::from_utf8(update.attachments[0].data.to_vec()).unwrap().replace("UID:m-1", "UID:M-1");
+    update.attachments = vec![Attachment::new("invite.ics", "text/calendar", ics.into_bytes())];
+    let update = a.one(sent(update, 60));
+    assert_eq!(days(&a), [16]);
+    assert_eq!(invitation_to_answer(&a.s, a.events()[0].id), Some(update));
+}
