@@ -27,6 +27,30 @@ pub trait SecretStore: Send + Sync {
     fn take_trouble(&self) -> Option<StoreTrouble> {
         None
     }
+    /// `remove`, saying also whether anything was there: `Ok(false)` when the store finds nothing,
+    /// which shows it is gone only while the whole store is open ([`Self::state`]).
+    fn remove_found(&self, key: &str) -> Result<bool, SecretError> {
+        let there = self.get(key).is_some();
+        self.remove(key).map(|()| there)
+    }
+    /// What can be seen of the store now: asked without ever prompting the owner. A store that
+    /// can't tell says it is open (and answers a question with its trouble when it isn't).
+    fn state(&self) -> StoreState {
+        StoreState::Open
+    }
+}
+
+/// What can be seen of a credential store ([`SecretStore::state`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoreState {
+    /// All of it: what isn't found isn't there.
+    Open,
+    /// A part of it is locked, and may hold what isn't found.
+    PartlyShut,
+    /// Nothing: it is locked.
+    Shut,
+    /// There is no store, or it doesn't answer.
+    Unreachable,
 }
 
 /// Why a secret could not be kept. The text is ours and never carries the secret, a key or
@@ -77,19 +101,74 @@ pub enum StoreTrouble {
 
 /// The name of a Microsoft account's secret of this kind (`password` or `refresh`): such an
 /// account is kept in step through Graph, which goes to Microsoft alone, so its name holds the
-/// address and nothing about servers.
+/// address and nothing about servers. (A Microsoft-kind account that signs in with another
+/// provider is not named so: [`secret_key`] binds that provider's settings in.)
 pub fn microsoft_secret_key(kind: &str, address: &str) -> String {
     format!("{kind}:{}|graph", address.trim().to_ascii_lowercase())
 }
+
+/// What a DAV server's password is kept under in the credential store (`kind`: `dav-password`).
+pub const DAV_PASSWORD: &str = "dav-password";
+
+/// The name an account's DAV password for one origin is kept under in the credential store (#209):
+/// bound to the account's address, to the origin it is sent to (scheme, host and port,
+/// [`mailcraft_model::origin_of`]; the password for one origin is never borrowed for another, nor
+/// is the account's mail password named here), to the user name it signs in with (the account's
+/// address when none is given) and to the certificate it trusts besides the system's, when it does
+/// (a password remembered for the server the system vouches for is never handed to a connection a
+/// pin lets through). `None` when the account has no DAV settings or `origin` is none.
+pub fn dav_secret_key(a: &mailcraft_model::Account, origin: &str) -> Option<String> {
+    let dav = a.dav.as_ref()?;
+    let origin = mailcraft_model::origin_of(origin)?;
+    let address = a.email.trim().to_ascii_lowercase();
+    // (The name keeps its case: a server may take "Ada" and "ada" for two users. The address,
+    // which is the name when none is given, is not case-sensitive.)
+    let user = match dav.username.trim() {
+        "" => address.clone(),
+        name => name.to_string(),
+    };
+    let pin = dav.trusted.trim().to_ascii_lowercase();
+    Some(format!("{DAV_PASSWORD}:{address}|dav={origin}|user={user}|pin={pin}"))
+}
+
+/// Every name the account's DAV passwords may be kept under, one per origin its settings name:
+/// for forgetting, never for reading.
+pub fn dav_secret_keys(a: &mailcraft_model::Account) -> Vec<String> {
+    a.dav.as_ref().into_iter().flat_map(|dav| dav.origins()).filter_map(|origin| dav_secret_key(a, &origin)).collect()
+}
+
+/// What the client secret of an account that signs in with an own identity provider is kept
+/// under in the credential store (`kind`). Only such an account has one; it is never written
+/// anywhere else ([`mailcraft_model::OAuth::has_secret`] says whether there is one).
+pub const OAUTH_CLIENT: &str = "oauth-client";
 
 /// The name secrets were kept under before they were bound to servers.
 pub fn legacy_secret_key(kind: &str, address: &str) -> String {
     format!("{kind}:{}", address.trim().to_ascii_lowercase())
 }
 
-/// The name an account's secret of `kind` (`password` or `refresh`) is kept under in the credential
-/// store: bound to the address and to the server it is for, so that a secret remembered for one
-/// server is never handed to another.
+pub fn legacy_secret_key_for(kind: &str, account: &mailcraft_model::Account) -> Option<String> {
+    (!matches!(account.kind, mailcraft_model::AccountKind::Exchange | mailcraft_model::AccountKind::Zimbra))
+        .then(|| legacy_secret_key(kind, &account.email))
+}
+
+/// The name a host with no window keeps an IMAP account's `password`, or its outgoing server's own
+/// (`smtp`), under: [`secret_key`], and the name the server knows the owner by, so that a password typed
+/// for one user is never sent for another (#2804). What the session holds is held to it too
+/// ([`crate::sync::SendReceive`]).
+pub fn mail_password_key(kind: &str, a: &mailcraft_model::Account) -> String {
+    let key = secret_key(kind, a);
+    if kind != "password" || a.kind != mailcraft_model::AccountKind::Imap {
+        // (An outgoing server's own names its user already.)
+        return key;
+    }
+    format!("{key}|user={}", a.login().replace('%', "%25").replace('|', "%7C"))
+}
+
+/// The name an account's secret of `kind` (`password`, `refresh` or `smtp`) is kept under in the
+/// credential store: bound to the address and to the server it is for, so that a secret remembered
+/// for one server is never handed to another. (`smtp` is the outgoing server's own password,
+/// #1089; it is also bound to the name that server knows the owner by.)
 pub fn secret_key(kind: &str, a: &mailcraft_model::Account) -> String {
     let address = a.email.trim().to_ascii_lowercase();
     let server = |s: &Option<mailcraft_model::Server>| match s {
@@ -97,7 +176,15 @@ pub fn secret_key(kind: &str, a: &mailcraft_model::Account) -> String {
         None => "none".to_string(),
     };
     if a.kind == mailcraft_model::AccountKind::Microsoft {
-        microsoft_secret_key(kind, &address)
+        // (By its address alone only while it signs in with Microsoft. One that names another
+        // provider, as a mailbox file may, is bound to that provider's settings as an IMAP
+        // account's is: it never finds the owner's remembered Microsoft sign-in, which removing it
+        // would otherwise hand to the revocation address the file gives.)
+        let base = microsoft_secret_key(kind, &address);
+        match a.oauth.as_ref().filter(|o| o.provider != mailcraft_model::OAuthProvider::Microsoft) {
+            Some(oauth) => format!("{base}|oauth={}", oauth.binding()),
+            None => base,
+        }
     } else if a.kind == mailcraft_model::AccountKind::Jmap {
         // (Its whole session address: another one, on the same server or not, is another server;
         // and a bearer token is no password.)
@@ -114,7 +201,35 @@ pub fn secret_key(kind: &str, a: &mailcraft_model::Account) -> String {
             Some(pin) => format!("{kind}:{address}|ews={url}|user={user}|pin={pin}"),
             None => format!("{kind}:{address}|ews={url}|user={user}"),
         }
+    } else if a.kind == mailcraft_model::AccountKind::Zimbra {
+        // (As an Exchange server account's: its whole address, the user name it signs in with,
+        // and the certificate it trusts besides the system's, when it does. A user name may carry
+        // `|` itself: quoted, so that a name of `a|pin=x` never reads as the key of another's.)
+        let esc = |s: &str| s.replace('%', "%25").replace('|', "%7C");
+        // (The address as one server is named, whatever the case or a port its scheme goes to
+        // anyway: an edit that names the same server keeps the password, #2427.)
+        let url = a.zimbra.as_ref().map_or("none".to_string(), |z| esc(&z.server_key()));
+        let user = a.zimbra.as_ref().map_or_else(String::new, |z| esc(&z.username.trim().to_ascii_lowercase()));
+        match a.zimbra.as_ref().map(|z| z.trusted.trim().to_ascii_lowercase()).filter(|pin| !pin.is_empty()) {
+            Some(pin) => format!("{kind}:{address}|zimbra-v2={url}|user={user}|pin={pin}"),
+            None => format!("{kind}:{address}|zimbra-v2={url}|user={user}"),
+        }
+    } else if kind == "smtp" {
+        // The outgoing server's own password (#1089), bound to that server and to the name it
+        // knows the owner by: one kept for another server or another name is never sent.
+        let esc = |s: &str| s.replace('%', "%25").replace('|', "%7C");
+        // (No name of its own, no outgoing password: the name the incoming server uses is not
+        // part of this key, so changing it never reaches the outgoing server's entry.)
+        let user = if a.outgoing_own_sign_in { esc(&a.outgoing_login().trim().to_ascii_lowercase()) } else { String::new() };
+        format!("smtp:{address}|imap={}|smtp={}|user={user}", server(&a.incoming), server(&a.outgoing))
     } else {
-        format!("{kind}:{address}|imap={}|smtp={}", server(&a.incoming), server(&a.outgoing))
+        let base = format!("{kind}:{address}|imap={}|smtp={}", server(&a.incoming), server(&a.outgoing));
+        // (An own identity provider's sign-in is also bound to the provider, its token address
+        // and the client: a changed setting, whoever made it, finds nothing remembered and needs
+        // a fresh sign-in on the provider's page, so that no remembered token goes anywhere new.)
+        match a.oauth.as_ref().filter(|o| o.provider == mailcraft_model::OAuthProvider::Custom) {
+            Some(oauth) => format!("{base}|oauth={}", oauth.binding()),
+            None => base,
+        }
     }
 }

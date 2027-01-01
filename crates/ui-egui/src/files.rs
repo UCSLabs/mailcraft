@@ -31,11 +31,18 @@ pub enum FileDialogRequest {
 
 /// What to do with the path picked in a dialog.
 pub(crate) enum AfterPick {
+    SignatureFile {
+        name: String,
+        key: String,
+    },
     /// Open the picked mailbox, bring the picked file in, or attach it (by purpose), to the
     /// message being written that asked for it (#286: the keyboard may be elsewhere by then).
     Open(String, Option<u64>),
     /// Run this command with the picked path as `path`.
-    Export { command: String, params: Value },
+    Export {
+        command: String,
+        params: Value,
+    },
     /// Show what is in the picked folder, ready to import ([`crate::import_tree`]).
     Tree,
     /// Ask for the picked .pst file's password and place, then import it ([`crate::import_pst`]).
@@ -54,10 +61,25 @@ pub struct PendingDialog {
     after: AfterPick,
     /// The extension of the name a Save dialog suggested, put back on a name typed without one.
     ext: Option<String>,
+    /// The window of the system the dialog was asked from, which comes forward again once it is
+    /// answered (#1282).
+    from: Option<u64>,
+}
+
+/// A target that was removed, renamed or restored must not receive an earlier picker's result.
+pub(crate) fn invalidate_signature(app: &mut MailApp, name: Option<&str>) {
+    if app.file_dialog.as_ref().is_some_and(|d| {
+        matches!(&d.after, AfterPick::SignatureFile { name: target, .. }
+        if name.is_none_or(|name| name.eq_ignore_ascii_case(target)))
+    }) {
+        app.file_dialog = None;
+        // The picked file would be dropped without a word otherwise.
+        crate::signatures::refuse(app, tl!("The signature changed while the signature file picker was open.").to_string());
+    }
 }
 
 /// Commands that write a file, and the name they suggest.
-fn export_name(app: &MailApp, id: &str, params: &Value) -> Option<String> {
+pub(crate) fn export_name(app: &MailApp, id: &str, params: &Value) -> Option<String> {
     let s = &app.session;
     // The same names the commands give: made safe by `opening`, as every file named from mail is.
     let clean = mailcraft_engine::opening::export_name;
@@ -67,8 +89,14 @@ fn export_name(app: &MailApp, id: &str, params: &Value) -> Option<String> {
         // The message named (a Save As that waited for its download names it), else the selected,
         // by the name the command gives it.
         "file.exportMessage" => {
-            let message = params.get("id").and_then(Value::as_u64).and_then(|id| s.mailbox.message(id)).or_else(|| s.focused_message());
+            let message = mailcraft_engine::p::id(params, "id").and_then(|id| s.mailbox.message(id)).or_else(|| s.reading_message());
             message.map_or_else(|| clean("message", "eml"), mailcraft_engine::cmd::file::eml_name)
+        }
+        "file.saveAsPdf" => {
+            // Named as the command names it: params it refuses leave the selected messages' name.
+            let mut request = mailcraft_engine::cmd::file::print_request(s, params).unwrap_or_default();
+            request.labels = crate::printing::labels();
+            mailcraft_engine::cmd::file::print_name(s, &request)
         }
         "file.exportFolder" => clean(&s.mailbox.folder(s.view.folder).map(|f| f.name.clone()).unwrap_or_default(), "mbox"),
         "file.exportCalendar" => clean(
@@ -80,9 +108,20 @@ fn export_name(app: &MailApp, id: &str, params: &Value) -> Option<String> {
         "ui.reportProblem" if crate::report_problem::saves_file(params) => crate::report_problem::file_name(app),
         "mail.saveAttachment" => {
             let index = params.get("index").and_then(Value::as_u64)? as usize;
-            let id = params.get("id").and_then(Value::as_u64).or(s.sel.focus())?;
-            // Only the file's own name, cleaned: a message can name its attachment anything.
-            mailcraft_engine::opening::save_name(&s.mailbox.message(id)?.attachments.get(index)?.name)
+            let id = mailcraft_engine::p::id(params, "id").or(s.reading())?;
+            // Only the file's own name, cleaned: a message can name its attachment anything. A
+            // file inside an attached message (#3026) is saved under its own.
+            match mailcraft_engine::cmd::mail::attached::inner_param(params).ok()? {
+                Some(inner) => s.attached_file_to_save(id, index, inner).ok()?.0,
+                None => s.attachment_save_name(id, index, s.mailbox.message(id)?.attachments.get(index)?),
+            }
+        }
+        // A picture of the message, or the bytes the window holds of one (its name only from its bytes).
+        "mail.savePicture" => mailcraft_engine::cmd::mail::save_picture::suggested_name(s, params)?,
+        // A file of a message-file window's message (#3112).
+        "ui.saveWindowAttachment" => {
+            let (_, message, index) = crate::windows::file_attachment(app, params).ok()?;
+            crate::windows::held_save_name(&message, index)?
         }
         _ => return None,
     })
@@ -103,7 +142,13 @@ pub(crate) fn intercept(app: &mut MailApp, id: &str, params: &Value) -> Option<R
         app.services.file_dialog.as_ref()?;
         return Some(ask(app, FileDialogRequest::Open { purpose: "pst".into() }, AfterPick::Pst));
     }
-    if params.get("path").is_none() && params.get("data").is_none() {
+    #[cfg(not(target_arch = "wasm32"))]
+    if id == "file.import"
+        && let Some(started) = crate::import_mbox::start(app, params)
+    {
+        return Some(started);
+    }
+    if params.get("path").is_none() && params.get("data").is_none() && params.get("staged").is_none() {
         let purpose = match id {
             "file.open" => Some("mailbox"),
             "file.import" => Some("import"),
@@ -120,16 +165,33 @@ pub(crate) fn intercept(app: &mut MailApp, id: &str, params: &Value) -> Option<R
     // Save All Attachments: into a folder the owner picks (the browser downloads each file).
     // (Of the message named, which a window of its own names whatever is selected; one with no
     // files to save says so without a folder being asked for.)
-    let has_files = || {
-        let named = params.get("id").and_then(Value::as_u64).or(app.session.sel.focus());
-        named.and_then(|m| app.session.mailbox.message(m)).is_some_and(|m| m.listed_attachments().next().is_some())
+    let has_files = |app: &mut MailApp| {
+        let named = mailcraft_engine::p::id(params, "id").or(app.session.reading());
+        match params.get("index").and_then(Value::as_u64).and_then(|i| usize::try_from(i).ok()) {
+            // The files of the message attached there (#3026), as its chip's menu listed them.
+            Some(index) => named.is_some_and(|m| crate::attached_files::listing(app, m, index).is_ok_and(|files| !files.is_empty())),
+            None => named.and_then(|m| app.session.mailbox.message(m)).is_some_and(|m| m.listed_attachments().next().is_some()),
+        }
     };
-    if id == "mail.saveAllAttachments" && params.get("path").is_none() && has_files() {
+    if id == "mail.saveAllAttachments" && params.get("path").is_none() && has_files(app) {
         if app.services.download.is_some() {
-            return Some(download_all(app, params.clone()));
+            return Some(download_all(app, id, params.clone()));
         }
         app.services.file_dialog.as_ref()?;
-        return Some(ask(app, FileDialogRequest::Folder, AfterPick::Export { command: id.to_string(), params: params.clone() }));
+        // The files of an attached message: those of the one chosen, whatever happens to the
+        // message while the folder is asked for (#3026).
+        let params = crate::attachment_open::bind(app, params);
+        return Some(ask(app, FileDialogRequest::Folder, AfterPick::Export { command: id.to_string(), params }));
+    }
+    // The files of a message-file window's message (#3112): into a folder, as Save All's.
+    if id == "ui.saveAllWindowAttachments" && params.get("path").is_none() {
+        if app.services.download.is_some() {
+            return Some(download_all(app, id, params.clone()));
+        }
+        app.services.file_dialog.as_ref()?;
+        // (Of the window it was asked for, whatever becomes of that one meanwhile.)
+        let params = crate::windows::bind_file(app, params)?;
+        return Some(ask(app, FileDialogRequest::Folder, AfterPick::Export { command: id.to_string(), params }));
     }
     if params.get("path").is_some() || !app.enabled(id) {
         return None;
@@ -140,7 +202,15 @@ pub(crate) fn intercept(app: &mut MailApp, id: &str, params: &Value) -> Option<R
     }
     // No way to ask: let the command answer with its bytes (scripts, tests).
     app.services.file_dialog.as_ref()?;
-    Some(ask(app, FileDialogRequest::Save { name }, AfterPick::Export { command: id.to_string(), params: params.clone() }))
+    // An attachment, or a file inside an attached message: the one chosen, whatever happens to the
+    // message while where to save it is asked (#3026); and one of a message-file window, that
+    // window's (#3112).
+    let params = match id {
+        "mail.saveAttachment" => crate::attachment_open::bind(app, params),
+        "ui.saveWindowAttachment" => crate::windows::bind_file(app, params)?,
+        _ => params.clone(),
+    };
+    Some(ask(app, FileDialogRequest::Save { name }, AfterPick::Export { command: id.to_string(), params }))
 }
 
 /// Run an export without a path and hand its bytes to the browser.
@@ -155,8 +225,8 @@ fn download(app: &mut MailApp, id: &str, params: Value) -> Result<Value, String>
 }
 
 /// Save All Attachments in the browser: each file handed over as a download of its own.
-fn download_all(app: &mut MailApp, params: Value) -> Result<Value, String> {
-    let r = app.execute("mail.saveAllAttachments", params)?;
+fn download_all(app: &mut MailApp, command: &str, params: Value) -> Result<Value, String> {
+    let r = app.execute(command, params)?;
     let Some(save) = &app.services.download else { return Ok(r) };
     let mut n = 0usize;
     for f in r.get("files").and_then(Value::as_array).into_iter().flatten() {
@@ -165,7 +235,9 @@ fn download_all(app: &mut MailApp, params: Value) -> Result<Value, String> {
         save(name, &bytes)?;
         n += 1;
     }
-    app.status(tln!(n, "Downloaded {n} attachment", "Downloaded {n} attachments"));
+    let said = tln!(n, "Downloaded {n} attachment", "Downloaded {n} attachments");
+    let cut = r.get("partsCut").and_then(Value::as_bool).unwrap_or(false);
+    app.status(if cut { format!("{said} {}", tl!("The message has more parts than MailCraft reads: some files may be missing.")) } else { said });
     Ok(json!({"saved": n, "downloaded": true}))
 }
 
@@ -180,7 +252,7 @@ pub(crate) fn open(app: &mut MailApp, purpose: &str) {
     let _ = ask(app, FileDialogRequest::Open { purpose: purpose.to_string() }, AfterPick::Open(purpose.to_string(), asking));
 }
 
-fn ask(app: &mut MailApp, req: FileDialogRequest, after: AfterPick) -> Result<Value, String> {
+pub(crate) fn ask(app: &mut MailApp, req: FileDialogRequest, after: AfterPick) -> Result<Value, String> {
     if app.file_dialog.is_some() {
         app.status(tl!("A file dialog is already open."));
         return Ok(json!({"pending": "fileDialog"}));
@@ -194,7 +266,7 @@ fn ask(app: &mut MailApp, req: FileDialogRequest, after: AfterPick) -> Result<Va
         FileDialogRequest::Save { name } => std::path::Path::new(name).extension().map(|e| e.to_string_lossy().into_owned()),
         _ => None,
     };
-    app.file_dialog = Some(PendingDialog { rx: show(req), after, ext });
+    app.file_dialog = Some(PendingDialog { rx: show(req), after, ext, from: app.windows.focused });
     // A host that answered at once is handled right away.
     poll(app).unwrap_or(Ok(json!({"pending": "fileDialog"})))
 }
@@ -221,6 +293,7 @@ pub(crate) fn poll(app: &mut MailApp) -> Option<Result<Value, String>> {
         Some(Err(TryRecvError::Disconnected)) => None,
     };
     let d = app.file_dialog.take()?;
+    app.windows.refocus = d.from;
     let mut picked = picked.unwrap_or_default();
     // Several files to attach: each in turn, and one that can't be (too large, unreadable) doesn't
     // keep the others out.
@@ -232,11 +305,28 @@ pub(crate) fn poll(app: &mut MailApp) -> Option<Result<Value, String>> {
     }
     // A dialog for one file answers with one; anything more is not taken.
     picked.truncate(1);
-    let Some(mut path) = picked.pop() else { return Some(Ok(json!({"cancelled": true}))) };
+    let Some(mut path) = picked.pop() else {
+        // A message's server copy fetched for this save isn't held any longer (#1561).
+        if matches!(&d.after, AfterPick::Export { command, .. } if command == "file.exportMessage") {
+            app.session.forget_for_save();
+        }
+        return Some(Ok(json!({"cancelled": true})));
+    };
     if let Some(ext) = &d.ext {
         path = with_extension(path, ext);
     }
     let r = match d.after {
+        AfterPick::SignatureFile { name, key } => {
+            let result = if crate::signature_files::key_for_name(app, &name).as_deref() != Some(key.as_str()) {
+                Err(tl!("The signature changed while the signature file picker was open.").to_string())
+            } else {
+                app.execute("ui.signatureFile", json!({"name": name, "path": path}))
+            };
+            if let Err(why) = &result {
+                crate::signatures::refuse(app, why.clone());
+            }
+            result
+        }
         AfterPick::Open(purpose, asking) => opened_path(app, &purpose, &path, asking),
         AfterPick::Tree => app.run("ui.dialog", json!({"name": "importTree", "path": path})),
         AfterPick::Pst => app.run("ui.dialog", json!({"name": "importPst", "path": path})),
@@ -244,22 +334,37 @@ pub(crate) fn poll(app: &mut MailApp) -> Option<Result<Value, String>> {
             if let Some(o) = params.as_object_mut() {
                 o.insert("path".into(), json!(path));
             }
+            if let Err(why) = crate::attachment_open::still_asked(app, &mut params) {
+                app.status(why.clone());
+                return Some(Err(why));
+            }
             let r = app.execute(&command, params);
             // (Report a Problem says itself where its file went and what to do with it.)
             if r.is_ok() && command == "ui.reportProblem" {
                 // The file is saved and GitHub's page open: now the window it came from closes,
                 // unless what went into the page was cut and the rest is still to be copied.
+                let mut close_report = false;
                 match &mut app.dialog {
                     Some(crate::dialogs::Dialog::ReportProblem(d)) if d.keep_open => {
                         d.waiting = false;
                         d.cut = true;
                     }
-                    Some(crate::dialogs::Dialog::ReportProblem(_)) => app.dialog = None,
+                    Some(crate::dialogs::Dialog::ReportProblem(_)) => close_report = true,
                     _ => {}
                 }
-            } else if let (Ok(v), "mail.saveAllAttachments") = (&r, command.as_str()) {
+                if close_report {
+                    app.set_dialog(None);
+                }
+            } else if let (Ok(v), "mail.saveAllAttachments" | "ui.saveAllWindowAttachments") = (&r, command.as_str()) {
                 let n = v.get("saved").and_then(Value::as_u64).unwrap_or(0) as usize;
-                app.status(tln!(n, "Saved {n} attachment", "Saved {n} attachments"));
+                let said = tln!(n, "Saved {n} attachment", "Saved {n} attachments");
+                // What was read of a message past the reader's limits is not all of its files (#3139).
+                let cut = v.get("partsCut").and_then(Value::as_bool).unwrap_or(false);
+                app.status(if cut {
+                    format!("{said} {}", tl!("The message has more parts than MailCraft reads: some files may be missing."))
+                } else {
+                    said
+                });
             } else if let Ok(v) = &r {
                 // The file's name, never the whole path (#1401).
                 let name = file_name(&path);
@@ -283,13 +388,117 @@ pub(crate) fn file_name(path: &str) -> String {
 /// into it, in plain words.
 pub(crate) fn saved_said(command: &str, v: &Value, name: &str) -> String {
     match command {
+        // (A copy of the mailbox without what couldn't be read of it never passes for a whole one.)
+        "file.saveAs" => copy_not_whole(v).unwrap_or_else(|| crate::i18n::fmt(tl!("Saved {name}"), &[("name", name)])),
         "file.exportFolder" => {
             let n = v.get("messages").and_then(Value::as_u64).unwrap_or(0);
             crate::i18n::fmt(&tln!(n, "Saved {n} message to {name}", "Saved {n} messages to {name}"), &[("name", name)])
         }
+        // Written from what this computer keeps rather than as it was received (#1561): said.
+        "file.exportMessage" if v.get("asReceived").and_then(Value::as_bool) == Some(false) => crate::i18n::fmt(
+            tl!("Saved the message to {name}, written from what this computer keeps of it: not byte for byte as it was received"),
+            &[("name", name)],
+        ),
         "file.exportMessage" => crate::i18n::fmt(tl!("Saved the message to {name}"), &[("name", name)]),
+        // A print cut at its last page is said, never silently kept short (#32).
+        "file.saveAsPdf" if v.get("truncated").and_then(Value::as_bool) == Some(true) => {
+            let n = v.get("maxPages").and_then(Value::as_u64).unwrap_or(0);
+            crate::i18n::fmt(
+                &tln!(
+                    n,
+                    "Saved {name}: only its first {n} page was written, the rest is left out",
+                    "Saved {name}: only its first {n} pages were written, the rest is left out"
+                ),
+                &[("name", name)],
+            )
+        }
         _ => crate::i18n::fmt(tl!("Saved {name}"), &[("name", name)]),
     }
+}
+
+/// What a copy of the mailbox (`file.saveAs`, its answer `v`) is without, and what never goes from
+/// it; `None` for a whole one.
+pub(crate) fn copy_not_whole(v: &Value) -> Option<String> {
+    let n = |k: &str| v.get(k).and_then(Value::as_u64).filter(|n| *n > 0);
+    let missing = n("unavailable").map(|n| {
+        tln!(
+            n,
+            "The copy is not complete: {n} file of the mailbox couldn't be read",
+            "The copy is not complete: {n} files of the mailbox couldn't be read"
+        )
+    });
+    let held = n("held").map(|n| {
+        tln!(
+            n,
+            "{n} message still to be sent or uploaded is held back in the copy",
+            "{n} messages still to be sent or uploaded are held back in the copy"
+        )
+    });
+    match (missing, held) {
+        (Some(missing), Some(held)) => Some(format!("{missing}. {held}")),
+        (missing, held) => missing.or(held),
+    }
+}
+
+/// The largest file imported in the browser: read whole, it is in the page's memory (4 GB at the
+/// most) several times over while it comes in.
+pub const MOST_IMPORTED_IN_A_PAGE: u64 = 256 << 20;
+
+/// Why a picked file of `size` bytes isn't read for an import in the browser, if it isn't: decided
+/// before any of it is.
+pub fn unread_import(size: u64) -> Option<crate::Unread> {
+    let mb = (MOST_IMPORTED_IN_A_PAGE >> 20).to_string();
+    let why = tl!("the browser imports files of up to {mb} MB; MailCraft on a computer imports larger ones");
+    (size > MOST_IMPORTED_IN_A_PAGE).then(|| crate::Unread::Failed(crate::i18n::fmt(why, &[("mb", &mb)])))
+}
+
+/// What of an imported file of mail didn't come in, though it isn't here (`file.import`'s answer
+/// `v`), and what to do about it; and how many signatures can't be checked.
+pub(crate) fn left_out(v: &Value) -> Option<String> {
+    let n = |k: &str| v.get(k).and_then(Value::as_u64).filter(|n| *n > 0);
+    let mut said = Vec::new();
+    if let Some(c) = n("notRead") {
+        said.push(tln!(
+            c,
+            "{n} more message in the file didn't come in: it has more than one import takes. Importing it again may bring in more; messages without an ID or a date come in twice.",
+            "{n} more messages in the file didn't come in: it has more than one import takes. Importing it again may bring in more; messages without an ID or a date come in twice."
+        ));
+    }
+    if let Some(c) = n("tooLarge") {
+        said.push(too_large(c));
+    }
+    if let Some(c) = n("noRoom") {
+        said.push(no_room(c));
+    }
+    said.extend(unchecked(v));
+    (!said.is_empty()).then(|| said.join(" "))
+}
+
+/// That `n` messages of a file are larger than one may be.
+pub(crate) fn too_large(n: u64) -> String {
+    crate::i18n::fmt(
+        &tln!(n, "{n} message is left out: it is larger than {mb} MB.", "{n} messages are left out: each is larger than {mb} MB."),
+        &[("mb", &(mailcraft_engine::io::MAX_FILE >> 20).to_string())],
+    )
+}
+
+/// That `n` Encrypted messages of a file have no room here.
+pub(crate) fn no_room(n: u64) -> String {
+    tln!(
+        n,
+        "{n} Encrypted message is left out: this mailbox has no room for it.",
+        "{n} Encrypted messages are left out: this mailbox has no room for them."
+    )
+}
+
+/// How many signed messages an import (its answer `v`) brought in without what a check needs.
+pub(crate) fn unchecked(v: &Value) -> Option<String> {
+    let n = v.get("unchecked").and_then(Value::as_u64).filter(|n| *n > 0)?;
+    Some(tln!(
+        n,
+        "The signature of {n} message can't be checked: this mailbox has no room for what that takes.",
+        "The signatures of {n} messages can't be checked: this mailbox has no room for what that takes."
+    ))
 }
 
 /// The most files attached from one pick: a person picks a handful, a stuck key a great many.
@@ -430,18 +639,29 @@ fn attached_said(app: &mut MailApp, batch: Batch) -> Result<Value, String> {
 }
 
 /// What a file is for when nobody said: a mailbox opens, a message/calendar/contact file is
-/// brought in, anything else is attached while a message is being written.
-/// (The message is the one the window with the keyboard writes, [`crate::windows::compose_window::target`]:
-/// from the main window, the reading pane's alone, never one in a window behind it.)
-fn purpose_of(app: &MailApp, name: &str) -> &'static str {
+/// brought in, anything else is attached to the message being written `writing`, if there is
+/// one. A picture let go over a message in HTML (`let_go`) goes into its text, at the caret, as
+/// Insert › Pictures puts it: the system says nothing of where it was let go.
+fn purpose_of(app: &MailApp, name: &str, writing: Option<u64>, let_go: bool) -> &'static str {
     use mailcraft_engine::io::Format;
-    let writing = crate::windows::compose_window::target(app).is_some();
-    match Format::from_extension(name) {
-        Some(Format::Mailbox) => "mailbox",
-        Some(_) if !writing => "import",
-        _ if writing => "attach",
-        _ => "import",
+    match (Format::from_extension(name), writing) {
+        (Some(Format::Mailbox), _) => "mailbox",
+        (_, None) => "import",
+        (None, Some(c)) if let_go && is_picture_name(name) && takes_pictures(app, c) => "bodyPicture",
+        (_, Some(_)) => "attach",
     }
+}
+
+/// Whether `name` is that of a picture Insert › Pictures takes, by its extension.
+fn is_picture_name(name: &str) -> bool {
+    let ext = std::path::Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
+    matches!(ext.as_deref(), Some("png" | "jpg" | "jpeg" | "jpe" | "jfif" | "gif" | "webp"))
+}
+
+/// Whether the message being written `compose` takes pictures in its text: it is in HTML, and no
+/// signature is open (the editing commands are the signature's then).
+fn takes_pictures(app: &MailApp, compose: u64) -> bool {
+    app.session.signature_edit.is_none() && app.session.composing_by_id(compose).is_some_and(|c| c.format == mailcraft_engine::BodyFormat::Html)
 }
 
 /// `params` for a command on the message being written `asking` (none: the current one).
@@ -450,6 +670,20 @@ fn on_message(mut params: Value, asking: Option<u64>) -> Value {
         map.insert("compose".into(), json!(compose));
     }
     params
+}
+
+/// A picture let go over the message being written `asking`, put in its text; one the text can't
+/// take (a file that is no picture after all, an animated one over the cap, one past the
+/// message's thirty pictures or 20 MB) is attached instead, so that a file let go over a message
+/// never goes nowhere. `picture` and `attachment` are the two commands' params for the file `name`.
+fn in_text_or_attached(app: &mut MailApp, name: &str, picture: Value, attachment: Value, asking: Option<u64>) -> Result<Value, String> {
+    let why = match app.execute("insert.picture", on_message(picture, asking)) {
+        Ok(r) => return Ok(r),
+        Err(e) => app.refusal_said(&e),
+    };
+    let r = app.run("compose.attach", on_message(attachment, asking))?;
+    app.status(crate::i18n::fmt(tl!("{name} is attached: it can't go in the text ({why})"), &[("name", name), ("why", &why)]));
+    Ok(r)
 }
 
 fn opened_path(app: &mut MailApp, purpose: &str, path: &str, asking: Option<u64>) -> Result<Value, String> {
@@ -510,9 +744,25 @@ pub(crate) fn remember_recent(app: &mut MailApp, path: &str) {
     app.ui.recent.truncate(10);
 }
 
-/// A file dropped on the window, or something the program was started with: a file, a file
-/// named the way desktops name one (`file://`), or a `mailto:` link, which starts a new message.
+/// Something the program was started with or handed: a file, a file named the way desktops name
+/// one (`file://`), or a `mailto:` link, which starts a new message. A file is attached to the
+/// message the window with the keyboard writes ([`crate::windows::compose_window::target`]):
+/// from the main window, the reading pane's alone, never one in a window behind it.
 pub(crate) fn dropped_path(app: &mut MailApp, path: &str) {
+    landed(app, path, crate::windows::compose_window::target(app), false);
+}
+
+/// A file let go over a window: the one showing the message being written `writing`, or one
+/// with none. That message takes it whether or not its window has the keyboard (a file dragged
+/// from the desktop leaves the keyboard where it was).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn let_go(app: &mut MailApp, path: &str, writing: Option<u64>) {
+    // (A mailbox let go with it, before it, may have closed that message.)
+    let writing = writing.filter(|c| app.session.composing_by_id(*c).is_some());
+    landed(app, path, writing, true);
+}
+
+fn landed(app: &mut MailApp, path: &str, writing: Option<u64>, let_go: bool) {
     if is_mailto_link(path) {
         // A link from outside doesn't destroy a message being written: it is saved to Drafts
         // first, and if it can't be, the link waits for the owner.
@@ -532,14 +782,20 @@ pub(crate) fn dropped_path(app: &mut MailApp, path: &str) {
         return;
     }
     let path = local_path(path);
-    let purpose = purpose_of(app, &path);
+    let purpose = purpose_of(app, &path, writing, let_go);
     // Mail from a file dropped on the window or handed over by the system (an exported folder
     // double-clicked, #1401) is asked about first: how many messages, and where they go.
     if purpose == "import" && is_mail_file(&path) {
         wait_to_ask(app, path);
         return;
     }
-    let _ = opened_path(app, purpose, &path, crate::windows::compose_window::target(app));
+    if purpose == "bodyPicture" {
+        if in_text_or_attached(app, &file_name(&path), json!({"path": path}), json!({"path": path}), writing).is_ok() {
+            app.ui.backstage = false;
+        }
+        return;
+    }
+    let _ = opened_path(app, purpose, &path, writing);
 }
 
 /// Whether `path` names a file of mail (.eml or .mbox), by its extension.
@@ -568,13 +824,21 @@ pub(crate) fn from_system(app: &mut MailApp, what: &str) {
     if is_mailto_link(what) {
         return dropped_path(app, what);
     }
+    if is_calendar_link(what) {
+        return subscribe_from_link(app, what);
+    }
     let path = local_path(what);
+    if crate::shared_in::is_share(&path) {
+        return crate::shared_in::open(app, &path);
+    }
     match Format::from_extension(&path) {
         Some(Format::Eml) => {
             // Read in a window of its own and filed nowhere (#515): the owner keeps it with Move
             // to Folder or Save As, and closing the window leaves nothing in the mailbox.
             app.ui.backstage = false;
-            let opened = crate::opened_message::read(&path).and_then(|o| app.windows.add_file(o.message, o.bytes));
+            // (No frame may have been drawn since a message was sent: its window is no longer one.)
+            crate::windows::let_go_of_gone(app);
+            let opened = crate::opened_message::read(&path).and_then(|o| app.windows.add_file(o.message, o.bytes, 0));
             if let Err(e) = opened {
                 app.status(e);
             }
@@ -607,6 +871,31 @@ fn is_mailto_link(text: &str) -> bool {
     text.trim().get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:"))
 }
 
+/// Whether `text` is a link to a calendar on the web as a browser hands one over: `webcal://` or
+/// `webcals://`. (An `https://` address is no such link: it could be anything.)
+pub fn is_calendar_link(text: &str) -> bool {
+    text.trim().split_once("://").is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("webcal") || scheme.eq_ignore_ascii_case("webcals"))
+}
+
+/// A `webcal://` link the system handed over: Subscribe to Internet Calendar opens with the
+/// address in it, and nothing is read or kept until the owner presses Subscribe (a link is
+/// somebody else's: it never subscribes by itself). The address is checked as text first, and
+/// only its host is said (the rest may be a secret). A dialog that is open stays: the link is
+/// left alone, and the status bar says so.
+fn subscribe_from_link(app: &mut MailApp, link: &str) {
+    let host = match mailcraft_model::subscription::check_address(link) {
+        Ok(checked) => checked.host,
+        Err(problem) => return app.status(problem.message()),
+    };
+    if app.dialog.is_some() {
+        return app.status(tl!("A calendar link was left alone: close the open dialog, then open the link again"));
+    }
+    let Some(dialog) = crate::dialogs::open_dialog(app, "subscribe", &json!({"address": link.trim()})) else { return };
+    app.ui.backstage = false;
+    app.set_dialog(Some(dialog));
+    app.status(crate::i18n::fmt(tl!("A link to the calendar at {host}: nothing is read until you press Subscribe"), &[("host", &host)]));
+}
+
 /// The next calendar or contact file the system asked MailCraft to open, asked about once
 /// nothing else is: Import runs `file.import` with it, Cancel leaves it. The question is the
 /// window's, so only the owner answers it (an agent can't name a file to import).
@@ -616,7 +905,7 @@ pub(crate) fn ask_next(app: &mut MailApp) {
     }
     let Some(path) = app.opened_waiting.pop_front() else { return };
     let ask = import_question(app, &path);
-    app.dialog = Some(crate::dialogs::Dialog::Confirm { command: "file.import".to_string(), params: json!({"path": path}), ask });
+    app.set_dialog(Some(crate::dialogs::Dialog::Confirm { command: "file.import".to_string(), params: json!({"path": path}), ask: Box::new(ask) }));
 }
 
 /// The name of the folder mail imported now goes to (#1401): the folder in view, or, for a
@@ -764,7 +1053,11 @@ pub(crate) fn drain_inbox(app: &mut MailApp) {
 
 /// One file that arrived: opened, brought in, attached or put in the body, as it was picked for.
 fn delivered_one(app: &mut MailApp, d: crate::Delivered) {
-    let (purpose, asking) = d.asked.unwrap_or_else(|| (purpose_of(app, &d.name).to_string(), crate::windows::compose_window::target(app)));
+    let dropped = d.asked.is_none();
+    let (purpose, asking) = d.asked.unwrap_or_else(|| {
+        let writing = crate::windows::compose_window::target(app);
+        (purpose_of(app, &d.name, writing, true).to_string(), writing)
+    });
     if crate::security::is_purpose(&purpose) {
         let bytes = d.bytes.map_err(|_| crate::i18n::fmt(tl!("{name} couldn't be read"), &[("name", &d.name)]));
         crate::security::picked(app, &purpose, &d.name, bytes);
@@ -783,6 +1076,7 @@ fn delivered_one(app: &mut MailApp, d: crate::Delivered) {
     let r = match purpose.as_str() {
         "mailbox" => app.run("file.open", json!({"name": name, "data": data})),
         "attach" => app.run("compose.attach", on_message(json!({"name": name, "data": data}), asking)),
+        "bodyPicture" if dropped => in_text_or_attached(app, &name, json!({"file": name, "data": data}), json!({"name": name, "data": data}), asking),
         "bodyPicture" => app.run("insert.picture", on_message(json!({"file": name, "data": data}), asking)),
         _ => app.run("file.import", json!({"name": name, "data": data})),
     };
@@ -834,6 +1128,8 @@ mod attach_many_tests;
 
 #[cfg(test)]
 mod export_name_tests;
+#[cfg(test)]
+mod save_copy_tests;
 
 #[cfg(test)]
 mod system_tests;

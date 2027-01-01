@@ -240,7 +240,7 @@ fn a_move_out_of_microsoft_waits_for_the_original_from_its_copy() {
     assert!(matches!(said.as_slice(), [one] if one.contains("asked for from where it came")), "{said:?}");
     assert!(crate::cmd::graph_place::unreadable_waiting(&s, to).is_empty());
     let mut index = Default::default();
-    assert!(crate::cmd::graph_down::take_fetched(&mut s.mailbox, &mut index, ms, "AAkA2", &long_unprotected()));
+    assert!(crate::cmd::graph_down::take_fetched_as(&mut s.mailbox, &mut index, ms, "AAkA2", &long_unprotected()).is_some());
     assert!(s.mailbox.message(id).unwrap().original_asked);
     let asked = sync_request(&s, to).unwrap();
     assert!(matches!(asked.places.as_slice(), [p] if p.message.original_bytes().is_none()), "{:?}", asked.places);
@@ -428,7 +428,7 @@ fn another_mailbox_forgets_what_was_asked_and_said() {
     s.want_original(id);
     let m = s.mailbox.message(id).cloned().unwrap();
     assert!(s.held_notice(&m).is_some());
-    s.replace_mailbox(mailcraft_model::Mailbox::default());
+    s.replace_mailbox(mailcraft_model::Mailbox::default(), None);
     assert!(s.lost_originals.lock().unwrap().is_empty());
     assert!(s.first_told_held(id, crate::session::Held::Asked));
     let _ = std::fs::remove_dir_all(&dir);

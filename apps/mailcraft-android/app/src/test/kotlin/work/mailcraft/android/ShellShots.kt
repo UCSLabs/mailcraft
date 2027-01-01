@@ -73,8 +73,15 @@ internal object ShellShots {
     )
 
     private val accounts = listOf(
-        AccountItem(1u, "Ada Example", "ada@example.org", folders),
-        AccountItem(2u, "Shared archive", "archive@example.org", listOf(FolderItem(7u, null, "Inbox", "inbox", 0u))),
+        AccountItem(1u, "Ada Example", "ada@example.org", folders, color = 0x2F6FD0u),
+        AccountItem(
+            2u, "Shared archive", "archive@example.org",
+            listOf(
+                FolderItem(7u, null, "Inbox", "inbox", 1u),
+                FolderItem(8u, null, "Archive", "archive", 0u),
+            ),
+            color = 0x2E8B57u,
+        ),
     )
 
     val data = ShellData(
@@ -94,7 +101,11 @@ internal object ShellShots {
     /** The app's theme on a surface, with dates drawn in one zone and language, whatever machine records or checks the shot. */
     @Composable
     fun Fixed(content: @Composable () -> Unit) {
-        CompositionLocalProvider(LocalMessageZone provides ZoneOffset.UTC, LocalMessageLocale provides Locale.US) {
+        CompositionLocalProvider(
+            LocalMessageZone provides ZoneOffset.UTC,
+            LocalMessageLocale provides Locale.US,
+            LocalDecodeInPlace provides true,
+        ) {
             MailCraftTheme {
                 Surface { content() }
             }
@@ -111,12 +122,16 @@ internal object ShellShots {
     fun Starting() = Fixed { Opening() }
 }
 
-/** The same data with another list. */
-internal fun ShellData.withMail(ui: MailListUi) = ShellData(
+/** The same data with another list, pictures settings or sender pictures. */
+internal fun ShellData.copy(
+    mail: MailListUi = this.mail,
+    pictures: PicturesUi = this.pictures,
+    avatars: Map<ULong, ByteArray>? = this.avatars,
+) = ShellData(
     accounts = accounts,
     folderName = folderName,
     folderId = folderId,
-    mail = ui,
+    mail = mail,
     version = version,
     chosenLanguage = chosenLanguage,
     accountsUi = accountsUi,
@@ -125,4 +140,8 @@ internal fun ShellData.withMail(ui: MailListUi) = ShellData(
     nowMillis = nowMillis,
     swipe = swipe,
     reading = reading,
+    pictures = pictures,
+    avatars = avatars,
 )
+
+internal fun ShellData.withMail(ui: MailListUi) = copy(mail = ui)

@@ -53,7 +53,8 @@ pub enum MeetingDialog {
 /// A name from outside, for a label, as a name is shown (#454): the address when the name shows
 /// nothing, at most 80 characters, never empty.
 fn shown_name(name: &str, email: &str) -> String {
-    [name, email].into_iter().map(|text| kit::shown(text, 80)).find(|text| !text.is_empty()).unwrap_or_else(|| tl!("Somebody").to_string())
+    let who = mailcraft_model::Address { name: name.to_string(), email: email.to_string() };
+    Some(who.shown_name(80)).filter(|text| !text.is_empty()).unwrap_or_else(|| tl!("Somebody").to_string())
 }
 
 /// `Thursday, October 15, 2026 10:00 AM – 11:00 AM`.
@@ -431,7 +432,8 @@ impl ForwardMeeting {
             occurrence: day,
             title: kit::shown(&event.title, 120),
             when,
-            on_server: mailcraft_engine::cmd::remote::keeper(&s.mailbox, &event.origin).is_some(),
+            // (A JMAP account's server and a calendar server forward nothing themselves.)
+            on_server: mailcraft_engine::cmd::remote::acts_itself(&s.mailbox, event),
             guest: event.origin.guest,
             to: p.get("to").and_then(Value::as_str).unwrap_or_default().chars().take(4_000).collect(),
             note: String::new(),

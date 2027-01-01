@@ -114,7 +114,7 @@ fn bookmark_max_bookmarks_limit() {
     assert_eq!(s.mailbox.bookmarks().len(), mailcraft_model::MAX_BOOKMARKS);
 
     let err = s.run("bookmark.add", &json!({"id": mid})).unwrap_err();
-    assert!(err.to_string().contains("too many bookmarks"));
+    assert!(err.to_string().contains("too many marked places"));
 }
 
 #[test]

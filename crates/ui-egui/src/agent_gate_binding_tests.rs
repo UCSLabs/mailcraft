@@ -47,6 +47,7 @@ struct Ids {
     task2: Id,
     event: Id,
     event2: Id,
+    paste_event: Id,
     rule: Id,
     calendar: Id,
 }
@@ -75,6 +76,7 @@ fn ids(a: &MailApp) -> Ids {
         task2: tasks[1],
         event: events[0],
         event2: events[1],
+        paste_event: mb.events.values().find(|e| e.recurrence.is_none()).expect("the sample has an ordinary appointment for paste").id,
         rule: mb.rules[0].id,
         calendar: mb.calendars.first().map(|c| c.id).unwrap_or(0),
     }
@@ -94,6 +96,7 @@ fn params(text: &str, i: &Ids) -> Value {
         ("$contact", i.contact),
         ("$task", i.task),
         ("$event", i.event),
+        ("$pasteEvent", i.paste_event),
         ("$rule", i.rule),
         ("$calendar", i.calendar),
     ] {
@@ -108,6 +111,8 @@ enum Setup {
     None,
     /// A message being written, with recipients and an attachment, that the owner wrote in.
     Writing,
+    /// [`Setup::Writing`], from an account that always Digitally signs (#30): it would go signed.
+    Signed,
     /// A meeting in a window of its own.
     Meeting,
     /// A message in a window of its own.
@@ -119,6 +124,12 @@ enum Setup {
     /// The account signs in with Microsoft, and the selected to-do is in its To Do list shared
     /// with other people, with a category.
     Shared,
+    /// The calendar shown in London's zone, and a rule here that reads the days mail came by it
+    /// and moves that mail onto another account's server.
+    Days,
+    /// The account is a Microsoft account whose list of categories is kept in step with
+    /// Outlook's, and MailCraft may change it there; the first contact is the account's (#661).
+    Synced,
 }
 
 /// One row for every command an agent can be asked about: its params in the sample mailbox and
@@ -128,15 +139,20 @@ const ROWS: &[(&str, &str, Setup)] = &[
     // Send.
     ("compose.send", "{}", Setup::Writing),
     ("compose.sendLater", r#"{"at": 1900000000}"#, Setup::Writing),
+    // Turning Sign off for a message that would go Digitally signed (#30).
+    ("compose.sign", r#"{"value": false}"#, Setup::Signed),
     ("mail.setSendTime", r#"{"id": $message, "at": 1900000000}"#, Setup::None),
     ("account.setAutomaticReplies", r#"{"status": "disabled"}"#, Setup::None),
     ("mail.sendAgain", r#"{"id": $message}"#, Setup::None),
+    ("mail.react", r#"{"id": $message, "emoji": "👍"}"#, Setup::None),
     ("ui.downloadPictures", "{}", Setup::None),
     ("ui.unsubscribe", "{}", Setup::None),
+    ("ui.unsubscribeMany", r#"{"ids": [$message]}"#, Setup::None),
     ("mail.unsubscribe", r#"{"send": true}"#, Setup::None),
     ("ui.retryPictures", "{}", Setup::None),
     ("ui.joinMeeting", r#"{"event": $event}"#, Setup::None),
     ("ui.reportProblem", r#"{"what": "x"}"#, Setup::None),
+    ("category.addToOutlook", r#"{"name": "Purple category", "account": $account}"#, Setup::None),
     // Delete.
     ("mail.deletePermanently", r#"{"ids": [$message]}"#, Setup::None),
     ("mail.removeAttachment", r#"{"id": $message, "index": 0}"#, Setup::None),
@@ -145,6 +161,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("mail.removeImportedDuplicates", "{}", Setup::None),
     ("people.delete", "{}", Setup::None),
     ("people.merge", r#"{"keep": $contact, "others": [$contact2]}"#, Setup::None),
+    ("people.moveToFolder", r#"{"ids": [$contact], "folder": 0}"#, Setup::None),
     ("tasks.delete", "{}", Setup::None),
     ("category.remove", r#"{"name": "Purple category"}"#, Setup::None),
     ("bookmark.remove", r#"{"id": 1}"#, Setup::None),
@@ -155,9 +172,15 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("account.edit", r#"{"id": $account, "name": "X"}"#, Setup::None),
     ("account.remove", r#"{"id": $account}"#, Setup::None),
     ("account.forgetEwsCertificate", r#"{"id": $account}"#, Setup::None),
+    ("account.oauthRestoreDefaults", r#"{"id": $account}"#, Setup::None),
+    ("account.davSet", r#"{"id": $account, "calendarHomes": ["https://dav.example.org/cal/"]}"#, Setup::None),
+    ("account.davOff", r#"{"id": $account}"#, Setup::None),
     ("account.graphSwitch", r#"{"account": $account}"#, Setup::None),
     ("account.addSharedMailbox", r#"{"address": "shared@example.org"}"#, Setup::None),
+    ("account.archive.hide", r#"{"account": $account}"#, Setup::None),
+    ("account.archive.show", r#"{"account": $account}"#, Setup::None),
     ("account.removeSharedMailbox", r#"{"address": "shared@example.org"}"#, Setup::None),
+    ("account.setSenderAddresses", r#"{"id": $account, "addresses": [{"email": "help@example.org"}]}"#, Setup::None),
     ("account.thinOffline", r#"{"account": $account}"#, Setup::None),
     ("account.deviceLimits", r#"{"storage": 1073741824}"#, Setup::None),
     ("account.trimDevice", "{}", Setup::None),
@@ -165,11 +188,12 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("ui.connectMicrosoft", "{}", Setup::None),
     ("ui.automaticRepliesSignIn", r#"{"account": $account}"#, Setup::None),
     ("ui.connectFavorites", "{}", Setup::None),
-    ("ui.allowSharedSend", r#"{"account": $account}"#, Setup::None),
+    ("ui.allowSharedSend", r#"{"account": $account, "confirmed": true}"#, Setup::None),
     ("ui.allowSharedCalendars", r#"{"account": $account, "confirmed": true}"#, Setup::None),
     ("ui.allowTasks", r#"{"account": $account, "confirmed": true}"#, Setup::None),
     ("ui.allowRules", r#"{"account": $account, "confirmed": true}"#, Setup::None),
     ("ui.allowAutomaticReplies", r#"{"account": $account, "confirmed": true}"#, Setup::None),
+    ("ui.allowSync", r#"{"account": $account, "confirmed": true}"#, Setup::None),
     ("ui.adminConsent", "{}", Setup::None),
     ("ui.signInAgain", "{}", Setup::None),
     ("ui.microsoftClientId", r#"{"value": "x"}"#, Setup::None),
@@ -192,6 +216,8 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("calendar.propose", "{}", Setup::None),
     ("calendar.delete", "{}", Setup::None),
     ("calendar.deleteAnsweredRequests", "{}", Setup::None),
+    // Unlike the older calendar commands, paste never borrows its source or time from focus.
+    ("calendar.paste", r#"{"items": [{"id": $pasteEvent}], "start": "2026-12-02T09:00", "send": true}"#, Setup::None),
     ("people.meeting", r#"{"send": true}"#, Setup::None),
     // The mailbox file.
     ("file.new", "{}", Setup::None),
@@ -200,6 +226,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("file.saveAs", "{}", Setup::None),
     // Options, rules, junk, signatures.
     ("mail.dismissWarnings", r#"{"ids": [$message]}"#, Setup::None),
+    ("mail.setOrganisationDomains", r#"{"domains": ["corvid.example"]}"#, Setup::None),
     ("file.options", "{}", Setup::None),
     ("sync.offline", "{}", Setup::None),
     ("sync.waitBeforeSending", r#"{"seconds": 10}"#, Setup::None),
@@ -211,6 +238,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("rules.fromMessage", "{}", Setup::None),
     ("rules.move", r#"{"id": $rule}"#, Setup::None),
     ("rules.keepOnServer", r#"{"id": $rule}"#, Setup::None),
+    ("rules.edit", r#"{"id": $rule}"#, Setup::None),
     ("junk.blockSender", "{}", Setup::None),
     ("junk.neverBlockSender", "{}", Setup::None),
     ("junk.neverBlockDomain", "{}", Setup::None),
@@ -219,6 +247,11 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("junk.list", r#"{"list": "safe"}"#, Setup::None),
     ("keys.import", r#"{"data": "AAAA"}"#, Setup::None),
     ("keys.remove", r#"{"address": "a@example.org", "fingerprint": "00"}"#, Setup::None),
+    // The custom dictionary (File › Options › Spelling). A yes is refused once the window has
+    // changed, so remove never needs the word to be there already.
+    ("ui.dictionary.add", r#"{"word": "colour"}"#, Setup::None),
+    ("ui.dictionary.remove", r#"{"word": "colour"}"#, Setup::None),
+    ("ui.dictionary.list", "{}", Setup::None),
     ("signature.set", r#"{"name": "x", "text": "y"}"#, Setup::None),
     ("signature.remove", r#"{"name": "Standard"}"#, Setup::None),
     ("signature.rename", r#"{"from": "Standard", "to": "y"}"#, Setup::None),
@@ -234,10 +267,17 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("signature.close", "{}", Setup::None),
     ("ui.alwaysDownloadPictures", "{}", Setup::None),
     ("ui.downloadPicturesAutomatically", "{}", Setup::None),
+    ("ui.downloadPicturesFromContacts", "{}", Setup::None),
+    ("ui.keepPictures", "{}", Setup::None),
     ("ui.senderImages", "{}", Setup::None),
     ("ui.desktopAlerts", r#"{"newMail": true}"#, Setup::None),
+    ("ui.privateTitles", r#"{"value": true}"#, Setup::None),
     ("ui.closeToTray", r#"{"value": true}"#, Setup::None),
+    ("ui.dockBadge", r#"{"value": false}"#, Setup::None),
     ("ui.repliesInWindow", "{}", Setup::None),
+    ("ui.attachmentPictures", "{}", Setup::None),
+    ("ui.removeTrackingCodes", "{}", Setup::None),
+    ("ui.swipeAction", r#"{"direction": "left", "action": "archive"}"#, Setup::None),
     ("ui.updateCheck", "{}", Setup::None),
     ("ui.updateInstall", "{}", Setup::None),
     ("ui.dismissUpdateNotice", "{}", Setup::None),
@@ -255,11 +295,17 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("ui.dialog", r#"{"name": "accountSettings", "page": "certificate"}"#, Setup::None),
     // To Do that a Microsoft account keeps, and a list of it shared with other people.
     ("tasks.edit", r#"{"title": "x"}"#, Setup::Shared),
+    ("tasks.recurrence", r#"{"recurrence": null}"#, Setup::Shared),
     ("tasks.complete", "{}", Setup::Shared),
     ("tasks.categorize", r#"{"category": "Red category"}"#, Setup::Shared),
     ("tasks.new", r#"{"title": "x", "account": $account}"#, Setup::Shared),
     ("tasks.fromMessage", "{}", Setup::Shared),
     ("category.rename", r#"{"from": "Shared", "to": "y"}"#, Setup::Shared),
+    ("view.timeZone", r#"{"zone": "Asia/Tokyo"}"#, Setup::Days),
+    // A category made in Outlook (#661).
+    ("category.set", r##"{"name": "Travel", "color": "#2E8B57", "account": $account}"##, Setup::Synced),
+    ("mail.categorize", r#"{"ids": [$message], "category": "Travel"}"#, Setup::Synced),
+    ("people.categorize", r#"{"id": $contact, "category": "Travel"}"#, Setup::Synced),
 ];
 
 /// Asked about only for a dialog with changes the owner hasn't saved, which a test can't fill in
@@ -318,6 +364,13 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
             a.execute("mail.new", json!({"to": "alice@example.org", "subject": "Audit lunch"})).unwrap();
             a.execute("compose.attach", json!({"name": "notes.txt", "data": "AAAA"})).unwrap();
         }
+        Setup::Signed => {
+            // (The sample's account is a local one, which signs nothing.)
+            a.session.mailbox.accounts[0].kind = mailcraft_model::AccountKind::Imap;
+            let key = json!({"format": "smime", "fingerprint": "AB".repeat(32), "label": "Ada"});
+            a.execute("account.setSigning", json!({"account": i.account, "key": key, "always": true})).unwrap();
+            set_up(a, Setup::Writing, i);
+        }
         Setup::Meeting => {
             a.execute("ui.openWindow", json!({"new": "meeting", "title": "Review", "attendees": "alice@example.org"})).unwrap();
         }
@@ -338,6 +391,27 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
             t.origin.id = "t1".to_string();
             t.list = "L1".to_string();
             t.categories = vec!["Shared".to_string()];
+        }
+        Setup::Days => {
+            a.session.clock.offset = None;
+            a.session.clock.zone = mailcraft_time::Zone::named("Europe/London");
+            a.execute("view.timeZone", json!({"zone": "Europe/London"})).unwrap();
+            let other = a.execute("account.add", json!({"email": "elsewhere@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+            let there = a.session.mailbox.folder_of_kind(other, FolderKind::Inbox).unwrap();
+            let rule = json!({"name": "Old news", "account": i.account, "server": false,
+                "conditions": [{"type": "receivedBetween", "value": {"to": "2026-01-01"}}], "actions": [{"type": "moveTo", "value": there}]});
+            a.execute("rules.add", rule).unwrap();
+        }
+        Setup::Synced => {
+            let mb = &mut a.session.mailbox;
+            mb.accounts[0].kind = mailcraft_model::AccountKind::Microsoft;
+            mb.accounts[0].oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() });
+            mb.contact_mut(i.contact).unwrap().origin.account = i.account;
+            let red = mailcraft_model::Category { name: "Red category".into(), color: mailcraft_model::outlook_colors::OUTLOOK_COLORS[0] };
+            let email = mb.accounts[0].email.clone();
+            let download = mailcraft_model::remote::CategoriesDownload { account: i.account, email, categories: vec![red], complete: true };
+            a.session.run("sync.applyCategories", &json!({"download": download})).unwrap();
+            a.session.run("sync.categoryWrites", &json!({"account": i.account, "allowed": true})).unwrap();
         }
         Setup::Step(redo) => {
             a.execute("junk.add", json!({"list": "safe", "entry": "z@example.org"})).unwrap();
@@ -384,7 +458,16 @@ fn a_yes_reaches_nothing_but_what_the_question_showed_for_every_command() {
             not_asked.push(format!("{id}: {now:?}"));
             continue;
         }
-        meanwhile(&mut a, &i);
+        // (The paste is pinned to the item it names: only that item is changed meanwhile, so that a
+        // refusal can't come from the window's other state instead.)
+        if id != "calendar.paste" {
+            meanwhile(&mut a, &i);
+        }
+        if id == "calendar.paste" {
+            // An explicitly pinned paste intentionally survives unrelated selection changes.
+            // Change its actual named source instead; retain the same all-or-nothing assertion.
+            a.execute("calendar.edit", json!({"id": i.paste_event, "title": "Changed while awaiting consent"})).unwrap();
+        }
         let before = a.session.mailbox.clone();
         // The question the agent asked first is the one on screen.
         answer(&mut a, true);
@@ -396,6 +479,23 @@ fn a_yes_reaches_nothing_but_what_the_question_showed_for_every_command() {
     }
     assert!(not_asked.is_empty(), "these weren't asked about in the sample (give them params or a setup): {not_asked:#?}");
     assert!(reached.is_empty(), "a yes reached what the question didn't show: {reached:#?}");
+}
+
+/// The control for the paste row above: the same question, nothing changed meanwhile, and the
+/// owner's yes makes the copy (CodeRabbit on #1665, agent_gate_binding_tests.rs:418).
+#[test]
+fn an_agents_paste_whose_source_nobody_changed_goes_through_on_the_owners_yes() {
+    let mut a = app();
+    let i = ids(&a);
+    let title = a.session.mailbox.event(i.paste_event).map(|event| event.title.clone()).unwrap();
+    let copies = |a: &MailApp| a.session.mailbox.events.values().filter(|event| event.title == title).count();
+    let before = copies(&a);
+    let (now, rx) = agent(&mut a, "calendar.paste", json!({"items": [{"id": i.paste_event}], "start": "2026-12-02T09:00", "send": true}));
+    assert!(now.is_none() && !a.asking.is_empty(), "the paste is asked about: {now:?}");
+    answer(&mut a, true);
+    let r = rx.try_recv().unwrap();
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(copies(&a), before + 1, "the copy was made");
 }
 
 #[test]
@@ -424,6 +524,159 @@ fn deleted_items_emptied_as_shown_takes_everything_in_it() {
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], true);
     assert_eq!(a.session.mailbox.count(i.deleted), 0);
+}
+
+/// #3363: only what goes for good is called so, and a yes to a move is none to a deletion.
+#[test]
+fn an_agent_emptying_an_ordinary_folder_is_described_as_a_move() {
+    let mut a = app();
+    let i = ids(&a);
+    let old = a.execute("folder.new", json!({"name": "Old", "parent": i.inbox})).unwrap()["id"].as_u64().unwrap();
+    a.execute("mail.move", json!({"ids": [i.message], "folder": old})).unwrap();
+    let (now, rx) = agent(&mut a, "folder.empty", json!({"id": old}));
+    assert!(now.is_none(), "still asked about: {now:?}");
+    assert_eq!(a.asking.front().unwrap().what, "move the 1 message in “Old” to Deleted Items");
+    // Moved into Deleted Items meanwhile, its mail would go for good: that wasn't asked.
+    a.session.mailbox.move_folder(old, Some(i.deleted)).unwrap();
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], false);
+    assert!(a.session.mailbox.message(i.message).is_some());
+    let (_, rx) = agent(&mut a, "folder.empty", json!({"id": i.deleted}));
+    let what = a.asking.front().unwrap().what.clone();
+    assert!(what.starts_with("permanently empty “Deleted Items” and the ") && what.ends_with(" and 1 folder in it"), "{what}");
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], true);
+    assert!(a.session.mailbox.folder(old).is_none());
+}
+
+#[test]
+fn folder_delete_questions_match_the_move_and_permanent_delete() {
+    let _restore = crate::i18n::RestoreLanguage::hold();
+    let mut a = app();
+    let i = ids(&a);
+    let folder = a.execute("folder.new", json!({"name": "Old", "parent": i.inbox})).unwrap()["id"].as_u64().unwrap();
+
+    let (now, rx) = agent(&mut a, "folder.delete", json!({"id": folder}));
+    assert!(now.is_none());
+    assert_eq!(a.asking.front().unwrap().what, "move the folder “Old” and the 0 messages in it to Deleted Items");
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], true);
+    assert_eq!(a.session.mailbox.folder(folder).unwrap().parent, Some(i.deleted));
+
+    a.run("ui.language", json!({"language": "de"})).unwrap();
+    let (now, rx) = agent(&mut a, "folder.delete", json!({"id": folder}));
+    assert!(now.is_none());
+    assert_eq!(a.asking.front().unwrap().what, "den Ordner “Old” und die 0 darin enthaltenen Nachrichten endgültig löschen");
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], true);
+    assert!(a.session.mailbox.folder(folder).is_none());
+}
+
+#[test]
+fn deleting_server_backed_exchange_folders_is_described_as_recoverable() {
+    for has_deleted_items in [true, false] {
+        let mut a = app();
+        let account = a
+            .execute(
+                "account.add",
+                json!({
+                    "email": "owner@exchange.example.org",
+                    "kind": "exchange",
+                    "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}
+                }),
+            )
+            .unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        let mb = &mut a.session.mailbox;
+        let deleted = mb.folder_of_kind(account, FolderKind::Deleted).unwrap();
+        let parent = if has_deleted_items {
+            Some(deleted)
+        } else {
+            mb.remove_folders(&[deleted]);
+            None
+        };
+        let folder = mb.add_folder(account, parent, "Projects").unwrap();
+        mb.folder_mut(folder).unwrap().server = Some(mailcraft_model::ServerFolder { id: "exchange-folder".into(), ..Default::default() });
+        mb.add_message(mailcraft_model::Message {
+            account,
+            folder,
+            server: Some(mailcraft_model::sync::ServerMessage { id: "copy".into(), folder: "exchange-folder".into(), ..Default::default() }),
+            subject: "Example".into(),
+            ..Default::default()
+        })
+        .unwrap();
+
+        let (now, rx) = agent(&mut a, "folder.delete", json!({"id": folder}));
+        assert!(now.is_none(), "{now:?}");
+        assert_eq!(
+            a.asking.front().unwrap().what,
+            "delete the folder “Projects” and the 1 message in it and request a recoverable deletion on Exchange"
+        );
+        answer(&mut a, true);
+        assert_eq!(rx.try_recv().unwrap()["ok"], true);
+        assert!(a.session.mailbox.folder(folder).is_none());
+        assert!(a.session.mailbox.queued.iter().any(
+            |change| matches!(change, mailcraft_model::Queued::DeleteFolder { account: a, id, .. } if *a == account && id == "exchange-folder")
+        ));
+    }
+}
+
+#[test]
+fn exchange_folder_delete_warns_of_a_permanent_deletion_when_any_copy_is_missing() {
+    for case in ["local message", "local subfolder", "server copy outside the subtree"] {
+        let mut a = app();
+        let account = a
+            .execute(
+                "account.add",
+                json!({
+                    "email": "owner@exchange.example.org",
+                    "kind": "exchange",
+                    "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}
+                }),
+            )
+            .unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        let mb = &mut a.session.mailbox;
+        let deleted = mb.folder_of_kind(account, FolderKind::Deleted).unwrap();
+        let folder = mb.add_folder(account, Some(deleted), "Projects").unwrap();
+        let child = mb.add_folder(account, Some(folder), "Archive").unwrap();
+        mb.folder_mut(folder).unwrap().server = Some(mailcraft_model::ServerFolder { id: "projects".into(), ..Default::default() });
+        if case != "local subfolder" {
+            mb.folder_mut(child).unwrap().server = Some(mailcraft_model::ServerFolder { id: "archive".into(), ..Default::default() });
+        }
+        let count = if case == "local subfolder" {
+            "0 messages"
+        } else {
+            let server = (case == "server copy outside the subtree").then(|| mailcraft_model::sync::ServerMessage {
+                id: "copy".into(),
+                folder: "elsewhere".into(),
+                ..Default::default()
+            });
+            mb.add_message(mailcraft_model::Message { account, folder: child, server, subject: "Example".into(), ..Default::default() }).unwrap();
+            "1 message"
+        };
+
+        let (now, _) = agent(&mut a, "folder.delete", json!({"id": folder}));
+        assert!(now.is_none(), "{case}: {now:?}");
+        assert_eq!(a.asking.front().unwrap().what, format!("permanently delete the folder “Projects” and the {count} in it"), "{case}");
+    }
+}
+
+#[test]
+fn consent_to_move_a_folder_to_deleted_items_cannot_delete_it_permanently() {
+    let mut a = app();
+    let i = ids(&a);
+    let folder = a.execute("folder.new", json!({"name": "Old", "parent": i.inbox})).unwrap()["id"].as_u64().unwrap();
+
+    let (now, rx) = agent(&mut a, "folder.delete", json!({"id": folder}));
+    assert!(now.is_none());
+    assert!(a.asking.front().unwrap().what.ends_with("to Deleted Items"));
+    assert!(!a.session.mailbox.delete_folder(folder).unwrap());
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], false);
+    assert_eq!(a.session.mailbox.folder(folder).unwrap().parent, Some(i.deleted));
 }
 
 #[test]
@@ -585,4 +838,192 @@ fn a_meeting_sent_is_the_one_in_the_window_the_question_named() {
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], true);
     assert!(crate::windows::told(&a, second));
+}
+
+#[test]
+fn a_yes_to_a_server_change_does_not_reach_a_server_changed_since_it_was_asked() {
+    // Two questions queued: the first moves the home, the second only pins a certificate. The
+    // second's text names none of what the first changed, and the pin must not go onto the other
+    // server.
+    let mut a = app();
+    a.session.dav_enabled = true;
+    let account =
+        a.execute("account.add", json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    a.execute("account.davSet", json!({"id": account, "calendarHomes": ["https://dav.example.org/cal/"]})).unwrap();
+    let (now, first) = agent(&mut a, "account.davSet", json!({"id": account, "calendarHomes": ["https://other.example.org/cal/"]}));
+    assert!(now.is_none());
+    let (now, second) = agent(&mut a, "account.davSet", json!({"id": account, "trusted": "ab".repeat(32)}));
+    assert!(now.is_none());
+    answer(&mut a, true);
+    assert_eq!(first.try_recv().unwrap()["ok"], true);
+    answer(&mut a, true);
+    let r = second.try_recv().unwrap();
+    assert!(r["ok"] == false && r["error"].as_str().is_some_and(|e| e.contains("changed since the owner was asked")), "{r}");
+    let dav = a.session.mailbox.account(account).unwrap().dav.clone().unwrap();
+    assert_eq!((dav.trusted.as_str(), dav.calendar_homes[0].as_str()), ("", "https://other.example.org/cal/"));
+}
+
+#[test]
+fn a_yes_to_a_server_change_does_not_reach_another_login_when_none_is_named() {
+    // With no user name of its own the server is signed in to as the account's address: changing
+    // that address while a question is up changes who the pin and homes are for.
+    let mut a = app();
+    a.session.dav_enabled = true;
+    let account =
+        a.execute("account.add", json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    a.execute("account.davSet", json!({"id": account, "calendarHomes": ["https://dav.example.org/cal/"]})).unwrap();
+    let (now, rx) = agent(&mut a, "account.davSet", json!({"id": account, "trusted": "ab".repeat(32)}));
+    assert!(now.is_none());
+    a.execute("account.edit", json!({"id": account, "email": "other@example.org"})).unwrap();
+    answer(&mut a, true);
+    let r = rx.try_recv().unwrap();
+    assert!(r["ok"] == false && r["error"].as_str().is_some_and(|e| e.contains("changed since the owner was asked")), "{r}");
+    assert_eq!(a.session.mailbox.account(account).unwrap().dav.as_ref().unwrap().trusted, "");
+}
+
+#[test]
+fn a_yes_that_clears_the_user_name_does_not_reach_another_address() {
+    // The request asks for no user name, so it would sign in as the account's address: an address
+    // changed while the question is up changes what was approved, though the stored name didn't.
+    let mut a = app();
+    a.session.dav_enabled = true;
+    let account =
+        a.execute("account.add", json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    a.execute("account.davSet", json!({"id": account, "calendarHomes": ["https://dav.example.org/cal/"], "username": "bo"})).unwrap();
+    let (now, rx) = agent(&mut a, "account.davSet", json!({"id": account, "username": ""}));
+    assert!(now.is_none());
+    a.execute("account.edit", json!({"id": account, "email": "other@example.org"})).unwrap();
+    answer(&mut a, true);
+    let r = rx.try_recv().unwrap();
+    assert!(r["ok"] == false && r["error"].as_str().is_some_and(|e| e.contains("changed since the owner was asked")), "{r}");
+    assert_eq!(a.session.mailbox.account(account).unwrap().dav.as_ref().unwrap().username, "bo");
+}
+
+/// A synthetic Exchange message whose server copy is inside the folder being deleted.
+fn exchange_delete_fixture(draft: bool) -> (MailApp, Id, Id, Id) {
+    let mut a = app();
+    let account = a
+        .execute(
+            "account.add",
+            json!({
+                "email": "owner@exchange.example.org",
+                "kind": "exchange",
+                "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}
+            }),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let mb = &mut a.session.mailbox;
+    let deleted = mb.folder_of_kind(account, FolderKind::Deleted).unwrap();
+    let folder = mb.add_folder(account, Some(deleted), "Projects").unwrap();
+    mb.folder_mut(folder).unwrap().server = Some(mailcraft_model::ServerFolder { id: "projects".into(), ..Default::default() });
+    let message = mb
+        .add_message(mailcraft_model::Message {
+            account,
+            folder,
+            draft,
+            server: Some(mailcraft_model::sync::ServerMessage { id: "copy".into(), folder: "projects".into(), ..Default::default() }),
+            subject: "Example".into(),
+            body: mailcraft_model::Body { text: "Server version".into(), html: None },
+            ..Default::default()
+        })
+        .unwrap();
+    (a, account, folder, message)
+}
+
+#[test]
+fn an_exchange_copy_marked_gone_does_not_make_folder_deletion_recoverable() {
+    let (mut a, _, folder, message) = exchange_delete_fixture(false);
+    a.session.mailbox.message_mut(message).unwrap().server.as_mut().unwrap().gone = true;
+    let (now, _) = agent(&mut a, "folder.delete", json!({"id": folder}));
+    assert!(now.is_none());
+    assert_eq!(a.asking.front().unwrap().what, "permanently delete the folder “Projects” and the 1 message in it");
+}
+
+#[test]
+fn a_recoverable_folder_delete_approval_expires_when_an_exchange_copy_goes_missing() {
+    let (mut a, _, folder, message) = exchange_delete_fixture(false);
+    let (now, rx) = agent(&mut a, "folder.delete", json!({"id": folder}));
+    assert!(now.is_none());
+    assert!(a.asking.front().unwrap().what.contains("request a recoverable deletion"));
+    a.session.mailbox.message_mut(message).unwrap().server.as_mut().unwrap().gone = true;
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], false, "the old approval cannot authorize permanent loss");
+    assert!(a.session.mailbox.folder(folder).is_some());
+    assert!(a.session.mailbox.message(message).is_some());
+}
+
+#[test]
+fn exchange_folder_deletion_is_recoverable_after_an_unchanged_draft_is_saved_again() {
+    let (mut a, _, folder, message) = exchange_delete_fixture(true);
+    a.execute("mail.editDraft", json!({"id": message})).unwrap();
+    a.execute("compose.saveDraft", json!({})).unwrap();
+    a.execute("compose.close", json!({})).unwrap();
+    a.session.mailbox.move_messages(&[message], folder).unwrap();
+
+    let saved = a.session.mailbox.message(message).unwrap();
+    assert!(saved.server.as_ref().is_some_and(|copy| copy.folder == "projects" && !copy.gone));
+    let draft = saved.server_draft.as_ref().unwrap();
+    assert!(draft.pending);
+    assert_eq!(draft.synced.as_ref(), Some(&mailcraft_model::sync::DraftState::of(saved)));
+
+    let (now, _) = agent(&mut a, "folder.delete", json!({"id": folder}));
+    assert!(now.is_none());
+    assert_eq!(a.asking.front().unwrap().what, "delete the folder “Projects” and the 1 message in it and request a recoverable deletion on Exchange");
+}
+
+#[test]
+fn exchange_folder_deletion_warns_when_a_server_draft_has_a_saved_send_delay() {
+    let (mut a, _, folder, message) = exchange_delete_fixture(true);
+    let at = a.session.now() + 600;
+    a.execute("mail.editDraft", json!({"id": message})).unwrap();
+    a.execute("compose.delay", json!({"at": at})).unwrap();
+    a.execute("compose.saveDraft", json!({})).unwrap();
+    a.execute("compose.close", json!({})).unwrap();
+    a.session.mailbox.move_messages(&[message], folder).unwrap();
+
+    let saved = a.session.mailbox.message(message).unwrap();
+    assert_eq!(saved.send_at, Some(at));
+    assert!(saved.server.as_ref().is_some_and(|copy| copy.folder == "projects" && !copy.gone));
+    let draft = saved.server_draft.as_ref().unwrap();
+    assert!(draft.pending);
+    assert_eq!(draft.synced.as_ref(), Some(&mailcraft_model::sync::DraftState::of(saved)));
+
+    let (now, _) = agent(&mut a, "folder.delete", json!({"id": folder}));
+    assert!(now.is_none());
+    assert_eq!(a.asking.front().unwrap().what, "permanently delete the folder “Projects” and the 1 message in it");
+}
+
+#[test]
+fn exchange_folder_deletion_warns_when_a_server_draft_has_unsent_edits() {
+    let (mut a, account, folder, message) = exchange_delete_fixture(true);
+    let (now, _) = agent(&mut a, "folder.delete", json!({"id": folder}));
+    assert!(now.is_none());
+    assert!(a.asking.front().unwrap().what.contains("request a recoverable deletion"));
+    answer(&mut a, false);
+
+    a.execute("mail.editDraft", json!({"id": message})).unwrap();
+    a.execute("compose.set", json!({"body": "Edited version"})).unwrap();
+    a.execute("compose.saveDraft", json!({})).unwrap();
+    a.execute("compose.close", json!({})).unwrap();
+    a.session.mailbox.move_messages(&[message], folder).unwrap();
+    let saved = a.session.mailbox.message(message).unwrap();
+    assert_eq!(saved.folder, folder);
+    assert!(saved.body.text.contains("Edited version"));
+    assert!(saved.server.as_ref().is_some_and(|copy| copy.folder == "projects" && !copy.gone));
+    assert!(saved.server_draft.as_ref().is_some_and(|draft| draft.pending));
+    let (now, rx) = agent(&mut a, "folder.delete", json!({"id": folder}));
+    assert!(now.is_none());
+    assert_eq!(a.asking.front().unwrap().what, "permanently delete the folder “Projects” and the 1 message in it");
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], true);
+    assert!(a.session.mailbox.message(message).is_none());
+    assert!(
+        a.session
+            .mailbox
+            .queued
+            .iter()
+            .any(|change| matches!(change, mailcraft_model::Queued::DeleteFolder { account: a, id, .. } if *a == account && id == "projects"))
+    );
 }

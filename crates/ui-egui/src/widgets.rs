@@ -9,15 +9,37 @@ use serde_json::Value;
 use crate::theme::{Tokens, regular, semibold};
 use crate::{MailApp, icons};
 
+/// A tooltip for a widget under the pointer (or highlighted), and none for the others: egui asks of
+/// every widget given one, hovered or not, and for a while after a scroll each asks for a repaint
+/// (`containers/tooltip.rs:317`): three to a row of the list, and every button of the ribbon, came
+/// to some 75 a frame. A widget that has a node in the accessibility tree keeps its tooltip, as
+/// the text is its description there.
+pub(crate) fn tip(response: Response, text: impl Into<egui::WidgetText>) -> Response {
+    if response.hovered() || response.highlighted() || response.ctx.has_accesskit_node(response.id) { response.on_hover_text(text) } else { response }
+}
+
 /// Height of the ribbon content area, and of the groups' names under it (with the room between them).
 pub const CONTENT_H: f32 = 66.0;
 pub const LABEL_H: f32 = 22.0;
 
 /// Shortcut text for a command (`⌘R` on macOS, `Ctrl+R` elsewhere): its first key.
 pub fn shortcut_text(app: &MailApp, id: &str) -> String {
-    let key = app.session.registry.get(id).and_then(|s| s.shortcut.split(" / ").next()).filter(|k| !k.is_empty());
+    let key = app.session.registry.get(id).and_then(|s| app.session.key_set().each(s).next());
     // The keys the body of a message being written has for its formatting.
     key.or_else(|| crate::compose::editor::key_of(id)).map(key_text).unwrap_or_default()
+}
+
+/// Shortcut text for the control called `key` that runs command `id`: the body's key for that
+/// control when it has one of its own (Align Left, Center and Align Right run one command), else
+/// the command's.
+pub fn control_shortcut_text(app: &MailApp, key: &str, id: &str) -> String {
+    control_shortcut_in(app, key, id, cfg!(target_arch = "wasm32"))
+}
+
+/// [`control_shortcut_text`] in the browser (`browser`) or out of it: the browser keeps Ctrl+L,
+/// Ctrl+E and Ctrl+R, so Align Left, Center and Align Right say no key there.
+pub(crate) fn control_shortcut_in(app: &MailApp, key: &str, id: &str, browser: bool) -> String {
+    crate::compose::editor::key_in(key, browser).map_or_else(|| shortcut_text(app, id), key_text)
 }
 
 /// A key as the platform writes it (`⌘⇧K` on macOS, `Ctrl+Shift+K` elsewhere).
@@ -33,10 +55,10 @@ pub fn key_text(sc: &str) -> String {
     }
 }
 
-/// The tooltip of a control that runs command `id`: its name and key, where it is in the ribbon,
-/// and why it can't run when it can't. `label` is already in the interface language.
-pub(crate) fn command_tooltip(app: &MailApp, resp: Response, label: &str, id: &str) -> Response {
-    let sc = shortcut_text(app, id);
+/// The tooltip of the control called `key` that runs command `id`: its name and key, where it is
+/// in the ribbon, and why it can't run when it can't. `label` is already in the interface language.
+pub(crate) fn command_tooltip(app: &MailApp, resp: Response, label: &str, key: &str, id: &str) -> Response {
+    let sc = control_shortcut_text(app, key, id);
     let spec = app.session.registry.get(id);
     let desc = spec.map(|s| crate::i18n::location(s.location)).unwrap_or_default();
     let reason = spec.and_then(|s| (s.enabled)(&app.session));
@@ -126,12 +148,18 @@ fn frame_sense(on: bool, menu: bool) -> Sense {
 
 /// Lay out and paint a small button of the classic ribbon: a 16 pt icon with its label beside it.
 pub(crate) fn small_frame(ui: &mut Ui, icon: &str, label: Option<&str>, on: bool, checked: bool, menu: bool) -> Response {
+    let width = small_width(label.map(|l| text_w(ui, l, 11.5)), menu);
+    small_frame_with_width(ui, icon, label, on, checked, menu, width)
+}
+
+pub(crate) fn small_frame_with_width(ui: &mut Ui, icon: &str, label: Option<&str>, on: bool, checked: bool, menu: bool, width: f32) -> Response {
     let t = Tokens::get(ui.ctx());
-    let (r, resp) = ui.allocate_exact_size(vec2(small_width(label.map(|l| text_w(ui, l, 11.5)), menu), 22.0), frame_sense(on, menu));
+    let (r, resp) = ui.allocate_exact_size(vec2(width, 22.0), frame_sense(on, menu));
     if on {
         bg(ui, r, &resp, checked, &t);
     }
-    let ic = Rect::from_center_size(pos2(r.min.x + 12.0, r.center().y), vec2(16.0, 16.0));
+    let icon_x = if label.is_some() { 12.0 } else { (width - if menu { 10.0 } else { 0.0 }) / 2.0 };
+    let ic = Rect::from_center_size(pos2(r.min.x + icon_x, r.center().y), vec2(16.0, 16.0));
     let (c, a) = if on { (t.icon, t.accent) } else { (t.text_disabled, t.text_disabled) };
     icons::paint(ui.painter(), ic, icon, c, a);
     if let Some(l) = label {
@@ -204,6 +232,26 @@ pub fn mi(ui: &mut Ui, app: &mut MailApp, label: &str, id: &str, params: Value) 
         let _ = app.run(id, params);
         ui.close();
     }
+}
+
+/// A menu's items, `add`, scrolled where they are taller than the window: a menu doesn't scroll by
+/// itself, and its last items would be off the screen. One the keyboard comes to is brought into
+/// sight.
+pub(crate) fn tall_menu(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    // (The menu's own frame and a little of the window round it.)
+    let most = (ui.ctx().content_rect().height() - 24.0).max(64.0);
+    // The bar, where there is one, beside the shortcuts rather than over them.
+    let scroll = &mut ui.spacing_mut().scroll;
+    if scroll.floating {
+        scroll.floating_allocated_width = scroll.bar_width + scroll.bar_outer_margin;
+    }
+    egui::ScrollArea::vertical().max_height(most).min_scrolled_height(most).show(ui, |ui| {
+        add(ui);
+        let focused = ui.memory(|m| m.focused()).and_then(|id| ui.ctx().read_response(id));
+        if let Some(item) = focused.filter(|item| item.gained_focus() && item.layer_id == ui.layer_id()) {
+            ui.scroll_to_rect(item.rect, None);
+        }
+    });
 }
 
 /// A menu item with a check mark when `checked` (the current choice of several).
@@ -293,6 +341,7 @@ pub fn icon_text_button(ui: &mut Ui, icon: &str, label: &str, enabled: bool) -> 
         if enabled { t.accent } else { c },
     );
     ui.painter().text(pos2(r.min.x + 26.0, r.center().y), Align2::LEFT_CENTER, label, regular(12.0), if enabled { t.text } else { t.text_disabled });
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     resp
 }
 
@@ -311,6 +360,31 @@ pub fn primary_button(ui: &mut Ui, label: &str, enabled: bool) -> Response {
     ui.painter().text(r.center(), Align2::CENTER_CENTER, label, crate::theme::medium(12.5), if enabled { t.on_accent } else { t.text_disabled });
     // (Named for screen readers, as a button.)
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+    resp
+}
+
+/// A button of a question whose yes deletes for good: red, to stress that it can't be undone.
+/// As big as the ordinary button (`min_size`, as `egui::Button` takes it), named as one, and with a
+/// ring in the text's colour round it while it has the keyboard.
+pub fn danger_button(ui: &mut Ui, label: &str, min_size: egui::Vec2) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let before = ui.visuals().widgets.clone();
+    {
+        let w = &mut ui.visuals_mut().widgets;
+        w.inactive.weak_bg_fill = t.danger;
+        w.hovered.weak_bg_fill = t.danger_hover;
+        w.active.weak_bg_fill = t.danger_hover;
+        for state in [&mut w.inactive, &mut w.hovered, &mut w.active] {
+            state.bg_fill = state.weak_bg_fill;
+            state.fg_stroke.color = t.on_danger;
+            state.bg_stroke = Stroke::NONE;
+        }
+    }
+    let resp = ui.add(egui::Button::new(label).min_size(min_size));
+    ui.visuals_mut().widgets = before;
+    if resp.has_focus() {
+        ui.painter().rect_stroke(resp.rect.expand(1.0), 6.0, Stroke::new(2.0, t.text), egui::StrokeKind::Outside);
+    }
     resp
 }
 
@@ -452,6 +526,18 @@ pub fn pane_heading(ui: &mut Ui, text: &str) {
 /// under it, which takes the colour away. Answers what was picked there: `Some(Some(colour))`, or
 /// `Some(None)` for the button; `None` when nothing was.
 pub fn color_swatch(ui: &mut Ui, size: f32, color: Option<mailcraft_model::Rgb>, none: Option<&str>) -> Option<Option<mailcraft_model::Rgb>> {
+    color_swatch_in(ui, size, color, none, &mailcraft_model::PALETTE)
+}
+
+/// [`color_swatch`] with the colours of `palette` to choose from: the Categories window's list
+/// kept in step with Outlook offers Outlook's 25 (#661).
+pub fn color_swatch_in(
+    ui: &mut Ui,
+    size: f32,
+    color: Option<mailcraft_model::Rgb>,
+    none: Option<&str>,
+    palette: &[mailcraft_model::Rgb],
+) -> Option<Option<mailcraft_model::Rgb>> {
     let t = Tokens::get(ui.ctx());
     let (r, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
     let edge = Stroke::new(1.0, if resp.hovered() { t.text_dim } else { t.border_strong });
@@ -470,7 +556,8 @@ pub fn color_swatch(ui: &mut Ui, size: f32, color: Option<mailcraft_model::Rgb>,
     let mut picked = None;
     egui::Popup::menu(&resp).show(|ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-        for line in mailcraft_model::PALETTE.chunks(6) {
+        // (The twelve in two rows of six, Outlook's 25 in five rows of five.)
+        for line in palette.chunks(if palette.len() == mailcraft_model::PALETTE.len() { 6 } else { 5 }) {
             ui.horizontal(|ui| {
                 for choice in line {
                     let (cell, cell_resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());

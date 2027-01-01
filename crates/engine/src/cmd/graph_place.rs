@@ -217,7 +217,7 @@ pub fn place_done(mb: &mut Mailbox, account: Id, done: &PlaceDone, refusals: &mu
             m.server = Some(ServerMessage {
                 id: made,
                 folder,
-                read: change.read,
+                read: Some(change.read),
                 flag: flag.status,
                 flag_start: flag.start,
                 flag_due: flag.due,
@@ -317,7 +317,7 @@ fn goes_back(mb: &mut Mailbox, id: Id, copy: bool, from: Option<Id>) {
             let server = ServerMessage {
                 id: out.id,
                 folder: out.folder,
-                read: m.read,
+                read: out.read,
                 flag: m.flag,
                 flag_due: m.flag_due,
                 categories: m.categories.clone(),
@@ -381,6 +381,9 @@ fn back_on_imap(mb: &mut Mailbox, id: Id) -> bool {
             return false;
         }
     };
+    if uid != 0 {
+        mb.categories_due(folder);
+    }
     let Ok(m) = mb.message_mut(id) else { return true };
     m.lies_in(folder, owner, uid, synced);
     m.returned = if uid != 0 { RETURNED_LISTINGS } else { 0 };

@@ -11,15 +11,15 @@ use crate::{CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("bookmark.add", "Add Bookmark", "Home › Tags", add)
+        CommandSpec::new("bookmark.add", "Mark this Place", "View › Marked Places", add)
             .params(r#"{"id"?: number (message id, default focused), "name"?: string, "quote"?: string, "offset"?: number (character offset in body plain text)} — adds a local mark to a message or character offset"#)
             .selection(needs_message),
-        CommandSpec::new("bookmark.remove", "Remove Bookmark", "Home › Tags", remove)
+        CommandSpec::new("bookmark.remove", "Remove Marked Place", "View › Marked Places", remove)
             .params(r#"{"id": number} — removes the bookmark by its unique id"#),
-        CommandSpec::new("bookmark.list", "List Bookmarks", "Home › Tags", list)
+        CommandSpec::new("bookmark.list", "List Marked Places", "View › Marked Places", list)
             .reads()
             .params(r#"{"all"?: bool (if true, lists all bookmarks across the mailbox, newest first), "id"?: number (message id, default focused), "conversation"?: bool (if true, lists for whole conversation)} — answers {"bookmarks": [{"id", "message", "subject", "name", "quote", "offset", "created"}]}"#),
-        CommandSpec::new("bookmark.jump", "Jump to Bookmark", "Home › Tags", jump)
+        CommandSpec::new("bookmark.jump", "Go to Marked Place", "View › Marked Places", jump)
             .reads()
             .params(r#"{"id": number} — selects the message and jumps to the bookmark's position"#),
     ]
@@ -48,7 +48,7 @@ fn add(s: &mut Session, v: &Value) -> CmdResult {
     }
 
     if s.mailbox.bookmarks().len() >= mailcraft_model::MAX_BOOKMARKS {
-        return Err(fail("too many bookmarks"));
+        return Err(fail("too many marked places"));
     }
 
     let now = s.now();
@@ -56,7 +56,7 @@ fn add(s: &mut Session, v: &Value) -> CmdResult {
 
     let bookmark = Bookmark::new(id, message_id, &effective_name, quote, offset, now);
     if !s.mailbox.add_bookmark(bookmark.clone()) {
-        return Err(fail("too many bookmarks"));
+        return Err(fail("too many marked places"));
     }
     Ok(json!({
         "id": id,
@@ -70,7 +70,7 @@ fn add(s: &mut Session, v: &Value) -> CmdResult {
 fn remove(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::req_id(v, "id")?;
     if !s.mailbox.remove_bookmark(id) {
-        return Err(fail(format!("no bookmark with id {id}")));
+        return Err(fail(format!("no marked place with id {id}")));
     }
     done()
 }
@@ -117,7 +117,7 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
 fn jump(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::req_id(v, "id")?;
     let (message_id, quote, offset) = {
-        let bm = s.mailbox.bookmark(id).ok_or_else(|| fail(format!("no bookmark with id {id}")))?;
+        let bm = s.mailbox.bookmark(id).ok_or_else(|| fail(format!("no marked place with id {id}")))?;
         (bm.message, bm.quote.clone(), bm.offset)
     };
     if s.mailbox.message(message_id).is_none() {

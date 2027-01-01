@@ -3,7 +3,7 @@
 //! Tests for the non-modal All Bookmarks window and the short Bookmarks menu (#951).
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use mailcraft_engine::Session;
 use mailcraft_model::{Account, Address, Body, FolderKind, MAX_BOOKMARK_QUOTE, Mailbox, Message};
 use serde_json::json;
@@ -47,7 +47,7 @@ fn opens_via_ui_dialog_and_closes_with_escape_or_button() {
     h.run_steps(3);
     assert!(h.state().bookmarks.open);
     assert!(h.state().dialog.is_none(), "All Bookmarks window must be non-modal");
-    assert!(h.query_by_label("No bookmarks yet.").is_some());
+    assert!(h.query_by_label("No marked places yet.").is_some());
 
     key(&mut h, egui::Key::Escape);
     assert!(!h.state().bookmarks.open);
@@ -62,22 +62,25 @@ fn opens_via_ui_dialog_and_closes_with_escape_or_button() {
 }
 
 #[test]
-fn ribbon_menu_is_short_and_disables_add_without_selection() {
+fn marked_places_are_on_the_view_tab_and_not_on_home() {
     let session = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0);
     let mut h = app_harness(session);
-
-    // Clear selection: Add Bookmark should be disabled, All Bookmarks… opens the window.
-    h.state_mut().session.sel.messages.clear();
     h.run_steps(2);
 
-    h.get_by_label_contains("Bookmarks").click();
-    h.run_steps(2);
+    // The classic Home tab keeps its shape.
+    for id in ["bookmark.add", "ui.bookmarks"] {
+        assert!(h.state().hit.rect("ribbon", crate::ribbon::hit_id(id)).is_none(), "{id} is on Home");
+    }
 
-    let add_btn = h.get_by_label("Add Bookmark");
-    assert!(add_btn.accesskit_node().is_disabled());
-    let all_btn = h.get_by_label("All Bookmarks\u{2026}");
-    assert!(!all_btn.accesskit_node().is_disabled());
-    all_btn.click();
+    h.state_mut().execute("ui.ribbonMode", serde_json::json!({"value": "classic"})).unwrap();
+    h.state_mut().execute("ui.tab", serde_json::json!({"tab": "View"})).unwrap();
+    h.run_steps(3);
+    assert!(h.state().hit.rect("ribbon", crate::ribbon::hit_id("bookmark.add")).is_some(), "Mark this Place is on View");
+    let at = h.state().hit.rect("ribbon", crate::ribbon::hit_id("ui.bookmarks")).expect("All Marked Places on View").center();
+    h.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() });
+    }
     h.run_steps(3);
     assert!(h.state().bookmarks.open);
 }
@@ -146,7 +149,7 @@ fn ordering_filter_by_name_quote_subject_and_empty_states() {
     h.state_mut().bookmarks.filter = "nonexistent-needle".into();
     h.run_steps(2);
     assert_eq!(h.state().bookmarks.cached_rows.len(), 0);
-    assert!(h.query_by_label("No bookmarks match.").is_some());
+    assert!(h.query_by_label("No marked places match.").is_some());
 }
 
 #[test]
@@ -238,13 +241,13 @@ fn two_step_remove_and_search_commands_integration() {
     let bid = added["id"].as_u64().unwrap();
 
     let mut h = app_harness(s);
-    // Search Commands lists "All Bookmarks" and running it opens the window.
+    // Search Commands lists "All Marked Places" and running it opens the window.
     let all = crate::dialogs::all_commands(h.state());
-    assert!(all.iter().any(|(id, label, _, _, on)| id == "ui.bookmarks" && label == "All Bookmarks" && *on));
+    assert!(all.iter().any(|(id, label, _, _, on)| id == "ui.bookmarks" && label == "All Marked Places" && *on));
 
     h.state_mut().execute("ui.dialog", json!({"name": "commands"})).unwrap();
     h.run_steps(2);
-    h.event(egui::Event::Text("All Bookmarks".into()));
+    h.event(egui::Event::Text("All Marked Places".into()));
     h.run_steps(2);
     key(&mut h, egui::Key::Enter);
     assert!(h.state().bookmarks.open);
@@ -262,5 +265,5 @@ fn two_step_remove_and_search_commands_integration() {
     h.get_by_label("Confirm Remove").click();
     h.run_steps(2);
     assert!(h.state().session.mailbox.bookmark(bid).is_none());
-    assert!(h.query_by_label("No bookmarks yet.").is_some());
+    assert!(h.query_by_label("No marked places yet.").is_some());
 }

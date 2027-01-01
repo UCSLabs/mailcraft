@@ -15,7 +15,11 @@ workspace = true
 stand-in = []
 
 [dependencies]
+mailcraft-link = { workspace = true }
 mailcraft-model = { workspace = true }
+mailcraft-names = { workspace = true }
+# Digest sign-in (`login`), which the servers that ask for it ask for with MD5.
+md-5 = { workspace = true }
 quick-xml = { workspace = true }
 
 [dev-dependencies]

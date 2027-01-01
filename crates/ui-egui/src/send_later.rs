@@ -41,6 +41,8 @@ pub enum Outcome {
 /// The dialog's state: the date and the time as typed.
 pub struct Ask {
     mode: Mode,
+    /// The message being written that it was opened for.
+    compose: Option<Id>,
     date: String,
     time: String,
     error: String,
@@ -70,6 +72,7 @@ impl Ask {
         let wall = s.wall_at(at);
         Some(Ask {
             mode,
+            compose: s.compose_id(),
             date: wall.date.iso(),
             time: kit::clock_text(u32::from(wall.hour) * 60 + u32::from(wall.minute), s.prefs.twelve_hour),
             error: String::new(),
@@ -134,6 +137,9 @@ impl Ask {
         // Delay Delivery can be taken off again.
         if self.mode == Mode::Delay && app.session.compose.as_ref().is_some_and(|c| c.send_at.is_some()) && ui.link(tl!("Remove the delay")).clicked()
         {
+            if self.another(app) {
+                return Outcome::Open;
+            }
             return match app.execute("compose.delay", json!({"at": null})) {
                 Ok(_) => Outcome::Close,
                 Err(e) => {
@@ -150,8 +156,21 @@ impl Ask {
         if ok || pass.submit { self.go(app) } else { Outcome::Open }
     }
 
+    /// Whether another message is being written in front than the one the dialog was opened for, which the
+    /// commands would then take: said in the dialog, and nothing is run.
+    fn another(&mut self, app: &MailApp) -> bool {
+        let another = !matches!(self.mode, Mode::Change(_)) && app.session.compose_id() != self.compose;
+        if another {
+            self.error = tl!("Nothing was done: what you were asked about has changed since. Ask again.").to_string();
+        }
+        another
+    }
+
     /// OK: run the command for the time typed. A refusal is said in the dialog, which stays.
-    fn go(&mut self, app: &mut MailApp) -> Outcome {
+    pub(crate) fn go(&mut self, app: &mut MailApp) -> Outcome {
+        if self.another(app) {
+            return Outcome::Open;
+        }
         let Some(at) = self.at(app) else {
             self.error = tl!("Enter a date and a time.").to_string();
             return Outcome::Open;
@@ -281,6 +300,12 @@ pub(crate) fn queued_bar(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>) {
 /// Whether `m` waits in an Outbox for its Send time or the next run.
 pub(crate) fn waits(app: &MailApp, m: &Message) -> bool {
     mailcraft_engine::cmd::send_later::waits_in_outbox(&app.session, m)
+}
+
+/// Whether `m` is held in an Outbox because it couldn't go as it was, before anything of it went
+/// (#1686): Open Draft and Cancel Send can take it back to be corrected.
+pub(crate) fn recoverable(app: &MailApp, m: &Message) -> bool {
+    mailcraft_engine::cmd::send_later::held_recoverable(&app.session, m)
 }
 
 /// The small arrow beside Send: a menu with Send Later….

@@ -99,8 +99,8 @@ fn repair_drops_bookmarks_for_missing_messages() {
     // Dangling bookmark for non-existent message
     let b_dangling = Bookmark::new(2, 99999, "Dangling", "quote", 0, Timestamp::default());
 
-    mb.bookmarks.insert(b_valid.id, b_valid);
-    mb.bookmarks.insert(b_dangling.id, b_dangling);
+    mb.bookmarks.insert(b_valid.id, b_valid.into());
+    mb.bookmarks.insert(b_dangling.id, b_dangling.into());
     assert_eq!(mb.bookmarks.len(), 2);
 
     let fixed = mb.repair();
@@ -217,7 +217,7 @@ fn all_bookmarks_orders_newest_first_with_id_tiebreak_and_respects_cap() {
 
     // If stale/corrupt map exceeds MAX_BOOKMARKS, all_bookmarks bounds to MAX_BOOKMARKS.
     for i in 10..=(crate::MAX_BOOKMARKS as u64 + 25) {
-        mb.bookmarks.insert(i, Bookmark::new(i, mid, "Bulk", "q", 0, i as i64));
+        mb.bookmarks.insert(i, Bookmark::new(i, mid, "Bulk", "q", 0, i as i64).into());
     }
     let all = mb.all_bookmarks();
     assert_eq!(all.len(), crate::MAX_BOOKMARKS);

@@ -17,6 +17,7 @@ fn resolves_the_forms_of_an_href() {
         ("https://DAV.example.org:443/x/y", "https://dav.example.org/x/y"),
         ("//dav.example.org/x", "https://dav.example.org/x"),
         ("/a/./b//c/../d", "https://dav.example.org/a/b//d"),
+        ("?/..", "https://dav.example.org/cal/owner/work/?/.."),
         ("/a//b/", "https://dav.example.org/a//b/"),
         ("/a%2db/%7euser/%41", "https://dav.example.org/a-b/~user/A"),
         ("/o%40example.org/", "https://dav.example.org/o%40example.org/"),
@@ -81,6 +82,30 @@ fn within_means_below_and_never_equal() {
     assert!(!o.is_within(BASE, "/cal/owner/work2/a.ics"));
     assert!(!o.is_within(BASE, "/cal/owner/work/../other/a.ics"));
     assert!(!o.is_within(BASE, "https://evil.example.net/cal/owner/work/a.ics"));
+}
+
+#[test]
+fn an_address_is_the_same_in_either_spelling_and_only_then() {
+    let o = o();
+    for (a, b) in [
+        ("/o@example.org/", "/o%40example.org/"),
+        ("/o@example.org", "https://dav.example.org/o%40example.org/"),
+        ("/a!$&'()*+,;=:@b/", "/a%21%24%26%27%28%29%2a%2b%2c%3b%3d%3a%40b/"),
+    ] {
+        assert!(o.is_same(a, b) && o.is_same(b, a), "{a} {b}");
+    }
+    for (a, b) in [
+        ("/o@example.org/", "/p%40example.org/"),
+        ("/o@example.org/", "/o%40example.org/work/"),
+        // (An escaped percent sign is a percent sign, not the start of an escape.)
+        ("/o@example.org/", "/o%2540example.org/"),
+        ("/o@example.org/", "https://evil.example.net/o%40example.org/"),
+        ("/a%2Fb/", "/a%2Fb/"),
+        ("/o/", "/o/?export"),
+        ("/o/?x=a+b", "/o/?x=a%2Bb"),
+    ] {
+        assert!(!o.is_same(a, b) && !o.is_same(b, a), "{a} {b}");
+    }
 }
 
 #[test]
@@ -153,4 +178,25 @@ fn loopback_is_foreign_only_to_a_loopback_origin() {
     let local = Origin::parse("http://127.0.0.1:9000").unwrap();
     assert_eq!(local.foreign("http://127.0.0.1:8/x").as_deref(), Some("http://127.0.0.1:8/x"));
     assert_eq!(local.foreign("http://remote.example.net/x"), None);
+}
+
+#[test]
+fn one_resource_is_known_in_its_spellings_and_no_other_is() {
+    let same = |a: &str, b: &str| super::same_resource(&format!("https://dav.example.org{a}"), &format!("https://dav.example.org{b}"));
+    for (a, b) in [("/p/ada", "/p/ada/"), ("/p/ada%40example.org/", "/p/ada@example.org"), ("/p/a%2Bb", "/p/a+b"), ("/p/?id=a", "/p?id=a")] {
+        assert!(same(a, b) && same(b, a), "{a} {b}");
+    }
+    for (a, b) in [
+        ("/p/ada", "/p/cy"),
+        ("/p/ada", "/p"),
+        ("/p/ada", "/p/ada/x"),
+        ("/p/%2540", "/p/@"),
+        ("/p/Ada", "/p/ada"),
+        ("/p/a%3Fb", "/p/a?b"),
+        ("/p?id=a%26id=b", "/p?id=a&id=b"),
+        ("/p?id=a/", "/p?id=a"),
+        ("/p?", "/p"),
+    ] {
+        assert!(!same(a, b), "{a} {b}");
+    }
 }

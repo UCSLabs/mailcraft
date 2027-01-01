@@ -30,6 +30,12 @@ internal interface MailSource {
      */
     suspend fun members(query: MailQuery, id: ULong): List<ULong>?
 
+    /**
+     * Deletes [ids]: 0 when done, null when it failed. When more than [agreed] of them would go for
+     * good, nothing is done and their number is the answer: the owner is asked first.
+     */
+    suspend fun delete(ids: List<ULong>, agreed: Int): Int?
+
     suspend fun categories(): List<CategoryItem>
 
     /** Whether the device is online. */
@@ -43,8 +49,12 @@ internal class CoreMailSource(
 ) : MailSource {
     override suspend fun window(query: MailQuery, offset: Int, count: Int): RowsWindow? = withContext(dispatcher) {
         try {
-            val w = core.messageList(query.toCore(), offset.coerceAtLeast(0).toUInt(), count.coerceAtLeast(1).toUInt())
-            RowsWindow(w.rev, w.total.toInt(), w.offset.toInt(), w.rows.map { it.toRow() })
+            val start = offset.coerceAtLeast(0).toUInt()
+            val size = count.coerceAtLeast(1).toUInt()
+            val w = query.unified?.let { core.unifiedMessageList(it.code, query.toCore(), start, size) }
+                ?: core.messageList(query.toCore(), start, size)
+            val unsearched = minOf(w.unsearched, Int.MAX_VALUE.toUInt()).toInt()
+            RowsWindow(w.rev, w.total.toInt(), w.offset.toInt(), w.rows.map { it.toRow() }, unsearched)
         } catch (_: CoreException) {
             null
         }
@@ -69,7 +79,16 @@ internal class CoreMailSource(
 
     override suspend fun members(query: MailQuery, id: ULong): List<ULong>? = withContext(dispatcher) {
         try {
-            core.rowMembers(query.toCore(), id)
+            query.unified?.let { core.unifiedRowMembers(it.code, query.toCore(), id) }
+                ?: core.rowMembers(query.toCore(), id)
+        } catch (_: CoreException) {
+            null
+        }
+    }
+
+    override suspend fun delete(ids: List<ULong>, agreed: Int): Int? = withContext(dispatcher) {
+        try {
+            core.deleteMail(ids, agreed.toUInt()).toInt()
         } catch (_: CoreException) {
             null
         }
@@ -105,6 +124,7 @@ internal fun uniffi.mailcraft_mobile.MessageRow.toRow() = InboxRow(
     flagged = flagged,
     hasAttachments = hasAttachments,
     important = important,
+    lowImportance = lowImportance,
     members = members.toInt(),
     memberIds = memberIds,
     group = group,
@@ -112,4 +132,5 @@ internal fun uniffi.mailcraft_mobile.MessageRow.toRow() = InboxRow(
     categories = categories,
     account = account,
     folder = folder,
+    address = fromAddress,
 )

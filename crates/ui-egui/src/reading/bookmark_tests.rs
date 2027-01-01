@@ -89,17 +89,17 @@ fn window_place_bookmarks_displayed_message_not_window_counter_and_eml_disables(
         assert!(app.last_error.is_none());
     }
 
-    // Now open an unfiled .eml window (id == 0): Add Bookmark must be disabled, and invoking it is a no-op with no error.
+    // Now open an unfiled .eml window (id == 0): Mark this Place must be disabled, and invoking it is a no-op with no error.
     let eml = Arc::new(html_message(2, "Standalone EML", "<p>Opened from disk without mailbox id.</p>"));
     let eml_win =
-        harness.state_mut().windows.add_file(eml, Arc::new(b"From: a@example.org\r\nSubject: Standalone EML\r\n\r\nOpened".to_vec())).unwrap();
+        harness.state_mut().windows.add_file(eml, Arc::new(b"From: a@example.org\r\nSubject: Standalone EML\r\n\r\nOpened".to_vec()), 0).unwrap();
     harness.run_steps(6);
     let eml_place = Place::Window(eml_win);
     let from_eml = gap_at(&harness, eml_place, 0, "Opened from disk", 0);
     let to_eml = gap_at(&harness, eml_place, 0, "Opened from disk", 16);
     drag(&mut harness, from_eml, to_eml);
 
-    // Right-click in the .eml window to open its context menu and check "Add Bookmark" is disabled.
+    // Right-click in the .eml window to open its context menu and check "Mark this Place" is disabled.
     let mid_pos = gap_at(&harness, eml_place, 0, "Opened from disk", 4);
     harness.event(egui::Event::PointerMoved(mid_pos));
     harness.step();
@@ -117,11 +117,11 @@ fn window_place_bookmarks_displayed_message_not_window_counter_and_eml_disables(
         modifiers: egui::Modifiers::NONE,
     });
     harness.run_steps(2);
-    if let Some(btn) = harness.query_by_label("Add Bookmark") {
+    if let Some(btn) = harness.query_by_label("Mark this Place") {
         // Button if visible must not be enabled for clicking.
-        assert!(btn.accesskit_node().is_disabled(), "Add Bookmark must be disabled for unfiled .eml window");
+        assert!(btn.accesskit_node().is_disabled(), "Mark this Place must be disabled for unfiled .eml window");
     } else {
-        panic!("expected disabled Add Bookmark item in .eml context menu");
+        panic!("expected disabled Mark this Place item in .eml context menu");
     }
 
     let before_count = harness.state().session.mailbox.bookmarks().len();

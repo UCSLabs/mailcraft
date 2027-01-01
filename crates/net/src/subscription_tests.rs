@@ -98,7 +98,7 @@ fn with_server(
     trusting(vec![authority.root()], || {
         let server = Tls::start(config, answer);
         let allowed = [server.at()];
-        let names = move |host: &str, _: u16, _: Duration| {
+        let names = move |host: &str, _: u16, _: Duration, _: &crate::pictures::Cancel| {
             if matches!(host.trim_end_matches('.'), "calendar.example" | "other.example") { allowed.to_vec() } else { Vec::new() }
         };
         let look = |address: &str, etag: &str, modified: &str, limits: &Limits| {
@@ -388,7 +388,7 @@ fn a_certificate_that_is_not_trusted_is_no_connection() {
     // A server whose certificate comes from an authority nobody trusts.
     let server = Tls::start(Authority::new("Unknown Authority").server(&["calendar.example"]), |_, _| reply("200 OK", "", CALENDAR));
     let allowed = [server.at()];
-    let lookup = move |_: &str, _: u16, _: Duration| allowed.to_vec();
+    let lookup = move |_: &str, _: u16, _: Duration, _: &crate::pictures::Cancel| allowed.to_vec();
     let reach = Reach { lookup: &lookup, stand_ins: &allowed, dial: None };
     let trusted = Authority::new("MailCraft Test Authority");
     trusting(vec![trusted.root()], || {
@@ -402,4 +402,53 @@ fn a_look_gives_the_engine_its_outcome_without_the_address() {
     let failed = look("http://calendar.example/private/SECRET/c.ics", "", "");
     assert_eq!(failed, SubscriptionOutcome::Failed { failure: "address".into() });
     assert!(!format!("{failed:?}").contains("SECRET"));
+}
+
+#[test]
+fn a_webcal_address_is_read_over_https() {
+    // #1724: the address a calendar service shares is often `webcal://`.
+    with_server(
+        |_, _| reply("200 OK", "Content-Type: text/calendar\r\n", CALENDAR),
+        |server, look| {
+            for address in ["webcal://calendar.example/club/basic.ics", "WEBCALS://calendar.example/club/basic.ics"] {
+                assert_eq!(look(address, "", "", &quick()), changed(CALENDAR, "", ""), "{address}");
+            }
+            assert!(server.request(0).starts_with("GET /club/basic.ics HTTP/1.1\r\n"));
+            assert_eq!(server.asked(), 2);
+        },
+    );
+}
+
+#[test]
+fn a_webcal_address_the_check_refuses_is_not_asked_for() {
+    // #1724: the same checks as an https address (user name, length), on the webcal spelling too.
+    let long = format!("webcal://calendar.example/{}", "a".repeat(3000));
+    for address in ["webcal://user:pw@calendar.example/c.ics", "webcal://calendar.example/a b.ics", long.as_str()] {
+        assert_eq!(look(address, "", ""), SubscriptionOutcome::Failed { failure: "address".into() }, "{address}");
+    }
+}
+
+#[test]
+fn a_character_a_fold_splits_is_read_whole_and_the_rest_of_the_file_stays_utf8() {
+    // A writer that folds at 75 bytes can cut a character in two (RFC 5545 §3.1): one cut
+    // character made the whole file Windows-1252 when the server named no set (or US-ASCII, which
+    // is guessed the same way), and two U+FFFD when it named UTF-8 (by any of its names).
+    for named in ["", "; charset=utf-8", "; charset=US-ASCII", "; charset=unicode-1-1-utf-8"] {
+        with_server(
+            move |_, _| {
+                let body = b"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:Caf\xc3\xa9 with Zo\xc3\r\n \xab\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+                let mut out =
+                    format!("HTTP/1.1 200 OK\r\nContent-Type: text/calendar{named}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len())
+                        .into_bytes();
+                out.extend_from_slice(body);
+                out
+            },
+            |_, look| match look("https://calendar.example/c.ics", "", "", &quick()) {
+                Ok(Fetched::Changed { text, .. }) => {
+                    assert!(text.contains("Caf\u{e9} with Zo\u{eb}") && !text.contains('\u{fffd}'), "{named}: {text}")
+                }
+                other => panic!("{other:?}"),
+            },
+        );
+    }
 }

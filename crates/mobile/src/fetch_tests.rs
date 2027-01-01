@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use mailcraft_engine::Session;
 use mailcraft_host::fetch::{Access, Renewal};
+use mailcraft_host::imap::Credential;
 use mailcraft_host::secrets::secret_key;
 use mailcraft_model::sync::{
     FolderListing, GraphFetchRequest, GraphFetchResult, GraphFetched, GraphFolder, GraphMailResult, GraphMessage, GraphSearchResult, MessagePage,
@@ -21,7 +22,7 @@ use serde_json::json;
 
 use crate::fake_tests::{FakePlatform, block_on, now};
 use crate::fetch::{Answer, BACKGROUND_BATCH, BACKGROUND_TOTAL, FetchDone, FetchRunner, OPEN_MOST_BYTES, Work, bounded, room_for_more};
-use crate::{AttachmentVerdict, Core, CoreError, Event, FetchFailure, NetworkKind, OpenState};
+use crate::{Core, CoreError, Event, FetchFailure, NetworkKind, OpenState, OpenVerdict};
 
 pub(crate) const EMAIL: &str = "owner@example.org";
 const DAY: i64 = 86_400;
@@ -125,13 +126,15 @@ pub(crate) fn runner(serve: Arc<Serve>, found: Arc<Find>, open: bool) -> (FetchR
     let asked = Arc::new(Mutex::new(Vec::new()));
     let gate = Arc::new((Mutex::new(open), Condvar::new()));
     let (log, held_gate) = (asked.clone(), gate.clone());
-    let run: FetchRunner = Arc::new(move |access: Access, work: Work, _cancel: Arc<AtomicBool>| {
+    let run: FetchRunner = Arc::new(move |credential: Credential, work: Work, _cancel: Arc<AtomicBool>| {
+        let Credential::Token(access) = credential else { panic!("a password for Microsoft") };
         let (held, refresh) = match &access {
             Access::Held(_) => (true, String::new()),
             Access::Renew { refresh, .. } => (false, refresh.clone()),
         };
         match &work {
             Work::Messages(request) => log.lock().unwrap().push(Asked::Fetch { held, refresh, request: request.clone() }),
+            Work::Imap(_) => panic!("an IMAP server asked with Microsoft's token"),
             Work::Search(request) => log.lock().unwrap().push(Asked::Search { next: request.next.clone() }),
         }
         {
@@ -154,6 +157,7 @@ pub(crate) fn runner(serve: Arc<Serve>, found: Arc<Find>, open: bool) -> (FetchR
         };
         let answer = match work {
             Work::Messages(request) => Answer::Messages(serve(&request)),
+            Work::Imap(_) => panic!("an IMAP server asked with Microsoft's token"),
             Work::Search(request) => {
                 let mut result = found(&request.query, &request.next);
                 (result.account, result.ticket) = (request.account, request.ticket);
@@ -357,7 +361,7 @@ fn a_fetch_under_way_is_called_off_when_its_account_goes_or_the_core_shuts_down(
     core.shutdown();
     fake.release();
     // A call after it ends rather than waiting for ever.
-    assert!(block_on(core.fetch_attachment(m2, 0)).is_err());
+    assert!(block_on(core.attachment(m2, 0)).is_err());
 }
 
 #[test]
@@ -471,19 +475,19 @@ fn an_attachment_comes_with_its_message_and_is_judged_as_the_desktop_judges_it()
     let (core, _, _) = core_with(run, false);
     let m1 = id_of(&core, "m1");
     // Only its headers are here: it is fetched first, and the call waits for it.
-    let file = block_on(core.fetch_attachment(m1, 0)).unwrap();
-    assert_eq!((file.name.as_str(), file.verdict, file.bytes.as_slice()), ("notes.txt", AttachmentVerdict::Open, b"Hello".as_slice()));
+    let file = block_on(core.attachment(m1, 0)).unwrap();
+    assert_eq!((file.check.name.as_str(), file.check.verdict, file.bytes.as_slice()), ("notes.txt", OpenVerdict::Open, b"Hello".as_slice()));
     assert_eq!(fake.fetches().len(), 1);
     // Whole now: read at once.
-    assert_eq!(block_on(core.fetch_attachment(m1, 0)).unwrap().bytes, b"Hello");
+    assert_eq!(block_on(core.attachment(m1, 0)).unwrap().bytes, b"Hello");
     assert_eq!(fake.fetches().len(), 1);
-    assert!(matches!(block_on(core.fetch_attachment(m1, 7)), Err(CoreError::BadRequest { .. })));
-    assert!(matches!(block_on(core.fetch_attachment(m1, u32::MAX)), Err(CoreError::BadRequest { .. })));
+    assert!(matches!(block_on(core.attachment(m1, 7)), Err(CoreError::BadRequest { .. })));
+    assert!(matches!(block_on(core.attachment(m1, u32::MAX)), Err(CoreError::BadRequest { .. })));
     // A program is never to be opened, and its name is made safe.
     let m2 = id_of(&core, "m2");
-    let program = block_on(core.fetch_attachment(m2, 0)).unwrap();
-    assert_eq!(program.verdict, AttachmentVerdict::SaveOnly);
-    assert!(!program.name.contains('/') && !program.name.starts_with('.'), "{}", program.name);
+    let program = block_on(core.attachment(m2, 0)).unwrap();
+    assert_eq!(program.check.verdict, OpenVerdict::Blocked);
+    assert!(!program.check.name.contains('/') && !program.check.name.starts_with('.'), "{}", program.check.name);
 }
 
 #[test]
@@ -573,7 +577,20 @@ fn hostile_ids_and_indexes_are_refused_without_a_crash() {
     let (core, _, _) = core_with(run, false);
     for id in [0, u64::MAX, 1 << 53] {
         assert!(matches!(block_on(core.open_message(id)), Err(CoreError::BadRequest { .. })));
-        assert!(block_on(core.fetch_attachment(id, 0)).is_err());
+        assert!(block_on(core.attachment(id, 0)).is_err());
     }
     assert!(fake.fetches().is_empty());
+}
+
+/// Mail that can be read with a Microsoft token says nothing of what the owner was asked to sign in
+/// for (sending, #2603): the question stays.
+#[test]
+fn a_message_that_comes_with_a_token_leaves_the_question_to_sign_in() {
+    let (run, _fake) = runner(Arc::new(whole), nothing_found(), true);
+    let (core, _platform, account) = core_with(run, false);
+    core.sync.lock().needs_sign_in.insert(account);
+    let id = id_of(&core, "m1");
+    assert_eq!(block_on(core.open_message(id)).unwrap(), OpenState::Fetching);
+    until(&core, |e| matches!(e, Event::MessageFetched { .. }));
+    assert_eq!(block_on(core.sync_status()).unwrap().needs_sign_in, [account]);
 }

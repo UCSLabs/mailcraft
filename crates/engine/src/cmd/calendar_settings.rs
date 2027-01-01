@@ -8,7 +8,7 @@
 
 use std::collections::HashSet;
 
-use mailcraft_model::{Account, Calendar, Id, Rgb};
+use mailcraft_model::{Account, Calendar, Id, Mailbox, Rgb};
 use mailcraft_time::Weekday;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -104,8 +104,9 @@ pub fn calendar_groups(s: &Session) -> Vec<CalendarGroup> {
     let accounts: Vec<&Account> = mailbox.accounts_in_order().into_iter().filter(|a| keepers.contains(&a.id)).take(50).collect();
     let mut groups: Vec<CalendarGroup> = Vec::new();
     for account in &accounts {
+        let main_owner = mailbox.main_calendar_owner(account.id).unwrap_or_default();
         let group_of = |c: &Calendar| {
-            if is_shared_with(account, c) {
+            if c.is_shared_with(&[&account.email, main_owner]) {
                 SHARED_CALENDARS.to_string()
             } else if c.group.trim().is_empty() {
                 MY_CALENDARS.to_string()
@@ -138,7 +139,7 @@ pub fn calendar_groups(s: &Session) -> Vec<CalendarGroup> {
             let mut calendars: Vec<&Calendar> = own.iter().copied().filter(|c| holds(&name, c)).collect();
             // The main calendar at the top; the rest as the mailbox has them.
             calendars.sort_by_key(|c| !c.origin.id.is_empty());
-            let whose: String = remote::who(account).chars().take(100).collect();
+            let whose = mailcraft_names::shown(&remote::who(account), 100);
             let title = if accounts.len() > 1 { format!("{name} ({whose})") } else { name };
             groups.push(CalendarGroup { title, account: account.id, calendars: calendars.iter().map(|c| c.id).collect() });
         }
@@ -157,12 +158,11 @@ pub fn calendar_groups(s: &Session) -> Vec<CalendarGroup> {
 }
 
 /// Whether `calendar`, one that `account`'s server lists, is somebody else's, shared with the
-/// account: its owner is a person other than the account's own address. Never the account's main
-/// calendar, and never one whose owner the server didn't say.
-pub(crate) fn is_shared_with(account: &Account, calendar: &Calendar) -> bool {
-    let own = account.email.trim();
-    let Some(owner) = calendar.owner.as_ref() else { return false };
-    !calendar.origin.id.is_empty() && !own.is_empty() && !owner.address.is_empty() && !owner.address.eq_ignore_ascii_case(own)
+/// account: its owner is a person other than the account, by the address it was added with or by
+/// the one its server names as its main calendar's owner (#661), or one opened by address. Never
+/// the account's main calendar, and never one of its list whose owner the server didn't say.
+pub(crate) fn is_shared_with(mailbox: &Mailbox, account: &Account, calendar: &Calendar) -> bool {
+    calendar.is_shared_with(&[&account.email, mailbox.main_calendar_owner(account.id).unwrap_or_default()])
 }
 
 /// The calendars that are shown, in the order of the list.
@@ -228,10 +228,13 @@ fn list(s: &mut Session, _: &Value) -> CmdResult {
     let current = super::calendar::current_calendar(s);
     let calendar = |id: &Id| {
         let c = s.mailbox.calendar(*id)?;
+        let read_only = remote::writable_for_new(s, c.id).is_err();
+        // (A calendar server's that takes changes from here is kept as read in its rights: #209 D6.)
+        let rights = if !read_only && c.rights == mailcraft_model::Rights::Read { mailcraft_model::Rights::Edit } else { c.rights };
         Some(json!({
             "id": c.id, "name": c.name, "color": c.shown_color().hex(), "ownColor": c.own_color.is_some(),
-            "visible": c.visible, "readOnly": remote::writable(&s.mailbox, c.id).is_err(), "current": c.id == current,
-            "rights": c.rights, "owner": c.owner, "subscription": c.subscription.as_ref().map(subscription_json),
+            "visible": c.visible, "readOnly": read_only, "current": c.id == current,
+            "rights": rights, "owner": c.owner, "subscription": c.subscription.as_ref().map(subscription_json),
         }))
     };
     let groups: Vec<Value> = calendar_groups(s)
@@ -318,7 +321,7 @@ fn overlay(s: &mut Session, v: &Value) -> CmdResult {
                 }
                 // It lies in front, and is the one being worked in (unless it can only be read).
                 s.view.overlay_front = id;
-                if remote::writable(&s.mailbox, id).is_ok() {
+                if remote::writable_for_new(s, id).is_ok() {
                     s.view.in_calendar = id;
                 }
             } else {
@@ -347,7 +350,7 @@ fn front(s: &mut Session, v: &Value) -> CmdResult {
     let id = calendar_named(s, v, "calendar")?;
     s.view.overlay_front = id;
     // It is the one being worked in too, unless it can only be read.
-    if remote::writable(&s.mailbox, id).is_ok() {
+    if remote::writable_for_new(s, id).is_ok() {
         s.view.in_calendar = id;
     }
     Ok(panes_json(s))

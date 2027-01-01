@@ -12,9 +12,16 @@ pub struct AccountRecord {
     pub name: String,
     pub email: String,
     pub display_name: String,
-    /// `microsoft`, `imap`, `local`, `jmap`, `exchange` or `other`. The phone app v1 shows
-    /// `microsoft` accounts only.
+    /// `microsoft`, `imap`, `local`, `jmap`, `exchange` or `other`. The phone app shows
+    /// `microsoft` and `imap` accounts.
     pub kind: String,
+    /// It signs in with a password the owner typed (`Core::enter_password` takes another), not on
+    /// a provider's page.
+    #[uniffi(default = false)]
+    pub password_sign_in: bool,
+    /// The account stripe and drawer dot, as on desktop. None means no colour.
+    #[uniffi(default = None)]
+    pub color: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -28,6 +35,10 @@ pub struct FolderRecord {
     pub favorite: bool,
     pub total: u32,
     pub unread: u32,
+    /// The mail server has more mail in it than the phone keeps (an IMAP account's folder): the
+    /// list says so at its end.
+    #[uniffi(default = false)]
+    pub more_on_server: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -68,6 +79,9 @@ pub struct MessageRow {
     pub group: Option<String>,
     /// Whether `group` is one of the owner's categories (shown as spelt, never translated).
     pub group_is_category: bool,
+    /// The sender marked it Low importance.
+    #[uniffi(default = false)]
+    pub low_importance: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -78,6 +92,9 @@ pub struct MessageWindow {
     pub total: u32,
     pub offset: u32,
     pub rows: Vec<MessageRow>,
+    /// How many messages a search didn't get to (working out the text of their bodies ran past
+    /// its time): not among the rows, and to be told to the owner, never taken for no match.
+    pub unsearched: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -175,6 +192,9 @@ pub struct TodayRecord {
     /// The owner's today, `YYYY-MM-DD`.
     pub date: String,
     pub events: Vec<EventRecord>,
+    /// What has not ended yet, from now through the next seven days (at most ten, none
+    /// cancelled), in order: the card of next events.
+    pub next_events: Vec<EventRecord>,
     /// Tasks not completed that are due today or were due before.
     pub tasks: Vec<TaskRecord>,
     /// Unread messages in the Inboxes of all accounts.
@@ -231,6 +251,14 @@ pub struct MessageView {
     /// The whole message is on the phone. When not, only its headers and preview are (the body
     /// shows the preview): `Core::open_message` fetches it.
     pub whole: bool,
+    /// The sender marked it High importance.
+    #[uniffi(default = false)]
+    pub important: bool,
+    /// The sender marked it Low importance.
+    #[uniffi(default = false)]
+    pub low_importance: bool,
+    /// Which of its links keep their tracking codes.
+    pub link_rules: LinkRules,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -369,6 +397,26 @@ pub struct CategoryList {
     pub categories: Vec<CategoryRecord>,
 }
 
+/// A picture downloaded from the web: its kind told from its own bytes.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct FetchedPicture {
+    /// `image/png`, `image/jpeg`, `image/gif` or `image/webp`; `image/x-icon` for a sender's picture only.
+    pub mime: String,
+    pub bytes: Vec<u8>,
+}
+
+/// What the owner's rules for a sender's picture need to know about a message, from the mailbox
+/// and the server's word and nothing the sender wrote: who sent it, whether it is in Junk E-mail
+/// (or under it), whether the receiving server vouches for the sender (DMARC), and whether the
+/// owner knows the sender (a contact, or somebody mail in Sent Items went to).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct SenderFacts {
+    pub address: String,
+    pub junk: bool,
+    pub vouched: bool,
+    pub known: bool,
+}
+
 /// What a link is and where it goes, as the owner is shown it and as it is launched.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct LinkTarget {
@@ -376,6 +424,21 @@ pub struct LinkTarget {
     /// The address written as it is shown and launched: for a web address, the host in lower case
     /// with international labels as Punycode, so that the host shown is the host reached.
     pub shown: String,
+    /// The link as it was written, when `shown` has had tracking codes taken off it: what
+    /// Open Original Link and Copy Original Link open and copy.
+    #[uniffi(default = None)]
+    pub original: Option<String>,
+}
+
+/// Which links of a message keep their tracking codes ([`mailcraft_model::link_rules::Rules`]):
+/// the app hands it back to [`crate::links::link_target`] with each of the message's links. The
+/// owner's switch is the app's: with it off the app opens `original`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, uniffi::Record)]
+pub struct LinkRules {
+    /// Addresses never touched: the sender's unsubscribe addresses.
+    pub keep: Vec<String>,
+    /// None is touched: the message is an invitation.
+    pub untouched: bool,
 }
 
 /// The only kinds of link that are followed.
@@ -411,4 +474,102 @@ pub struct SignInsForgotten {
     /// Set when the list of the sign-ins kept was damaged (it was set aside), so older ones may
     /// still be in the phone's credential store: the words to show the owner.
     pub may_remain: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct LabeledRecord {
+    /// What the contact's card calls it (`Work`, `Mobile`), as written there.
+    pub label: String,
+    pub value: String,
+    /// The account's server has no place for it: it is kept on this phone only (#1917).
+    pub local_only: bool,
+}
+
+/// One person (a contact) as the detail page shows it. Read-only: the app offers no editing.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct PersonDetail {
+    pub rev: u64,
+    pub id: u64,
+    pub name: String,
+    pub company: String,
+    pub title: String,
+    pub department: String,
+    pub emails: Vec<LabeledRecord>,
+    pub phones: Vec<LabeledRecord>,
+    /// Postal addresses, each on one line.
+    pub addresses: Vec<LabeledRecord>,
+    pub favorite: bool,
+    /// The contacts folder it is kept in; 0 for this phone.
+    pub folder: u64,
+    /// That folder as the card names it ("Contacts (ada@example.org)"); empty for this phone.
+    pub folder_name: String,
+    /// Whose the folder is: `own`, `mailbox` (a shared mailbox's), `person` (shared by a
+    /// person), or empty for this phone.
+    pub folder_kind: String,
+    /// The account may only read that folder: the person can't be changed or deleted here.
+    pub read_only: bool,
+    /// A change to the person waits to go to the account's server.
+    pub not_sent: bool,
+}
+
+/// A contacts folder a new person can go in.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ContactFolderRecord {
+    /// What `people.new`'s `folder` takes; `None` for the account's main folder not made yet
+    /// (`people.new` without `folder` makes it, when it is [`ContactFolders::default_index`]).
+    pub id: Option<u64>,
+    pub account: u64,
+    /// As the card names it ("Contacts (ada@example.org)").
+    pub name: String,
+    /// `own`, `mailbox` or `person`, as [`PersonDetail::folder_kind`].
+    pub kind: String,
+}
+
+/// Where a new person can go: this phone, or a contacts folder the account may write.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ContactFolders {
+    pub rev: u64,
+    pub folders: Vec<ContactFolderRecord>,
+    /// Where `people.new` puts a person when it isn't told: an index into `folders`, or
+    /// `None` for this phone.
+    pub default_index: Option<u32>,
+}
+
+/// Somebody a contacts folder has already, with an e-mail address of a person about to be moved
+/// there (#1144): the picker asks whether to open that one or move anyway.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct AlreadyThere {
+    pub id: u64,
+    pub name: String,
+}
+
+/// One task as the editor shows it.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct TaskDetail {
+    pub rev: u64,
+    pub task: TaskRecord,
+    pub notes: String,
+    /// The notes are longer than what is handed over: an app must not write them back as they
+    /// stand, or the rest would be lost.
+    pub notes_cut: bool,
+    /// When its reminder goes off, `YYYY-MM-DDTHH:MM:SS` in the owner's zone.
+    pub reminder: Option<String>,
+    /// The account keeps it only on this phone (made here and not sent, or kept here by choice).
+    pub only_here: bool,
+}
+
+/// Where tasks can live, and what to ask about the ones that exist only on this phone.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct TaskSetup {
+    pub rev: u64,
+    /// The accounts whose To Do is kept in step, in the owner's order.
+    pub accounts: Vec<AccountRecord>,
+    /// Tasks that exist only on this phone and could be sent to an account's To Do. Nothing is
+    /// sent until the owner has said yes (`tasks.sendLocal`).
+    pub local_waiting: u32,
+    /// The owner has been asked and said "Not now" or yes (the question is then not asked
+    /// again, only offered).
+    pub answered: bool,
+    /// The account the owner sent their local tasks to, when they did.
+    pub sent_to: Option<u64>,
 }

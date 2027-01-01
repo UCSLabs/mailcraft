@@ -57,10 +57,15 @@ pub struct Entry {
     pub etag: Option<String>,
     /// `calendar-data` or `address-data`.
     pub data: Option<String>,
+    /// A property came with a server error (5xx): what is missing here may only not have been told.
+    pub failed: bool,
     /// The data was over [`MAX_DATA`] and was not kept.
     pub data_too_large: bool,
     /// `resourcetype` holds `collection`.
     pub is_collection: bool,
+    /// `resourcetype` came with a 200: what the entry is (`is_collection` and the rest) is known.
+    /// An entry without it may be a calendar, or a member, whose properties failed.
+    pub typed: bool,
     /// `resourcetype` holds `calendar` (RFC 4791 §4.2).
     pub is_calendar: bool,
     /// `resourcetype` holds `addressbook` (RFC 6352 §5.2).
@@ -83,6 +88,11 @@ pub struct Entry {
     pub sync_token: Option<String>,
     /// `current-user-principal`.
     pub principal: Option<String>,
+    /// `owner` (RFC 3744 §5.1), when it is on this origin: the principal a calendar belongs to.
+    pub owner: Option<String>,
+    /// The mail addresses of a principal's `calendar-user-address-set` (RFC 6638 §2.4.1), as written
+    /// after `mailto:`; none when the property was not given.
+    pub addresses: Option<Vec<String>>,
     /// `calendar-home-set`.
     pub calendar_homes: Vec<String>,
     /// `addressbook-home-set`.
@@ -212,6 +222,10 @@ fn read_response(response: &Node, origin: &Origin, base: &str, out: &mut Multist
             is_base: url == base || url.trim_end_matches('/') == base.trim_end_matches('/'),
             href: url,
             status: status.unwrap_or(200),
+            failed: response
+                .children
+                .iter()
+                .any(|n| n.is(DAV, "propstat") && n.value(DAV, "status").and_then(status_code).is_some_and(|code| code >= 500)),
             ..Entry::default()
         };
         if status == Some(507) && !has_props && entry.is_base {
@@ -231,22 +245,25 @@ fn read_response(response: &Node, origin: &Origin, base: &str, out: &mut Multist
     }
 }
 
-/// Reads the properties that came with 200. False when the entry is unusable (an ETag that is
-/// not one).
+/// Reads the properties that came with 200. False when the entry is unusable (none are).
 fn read_props(response: &Node, origin: &Origin, base: &str, e: &mut Entry, skipped: &mut usize) -> bool {
     for p in xml::properties(response) {
         match (p.namespace.as_str(), p.name.as_str()) {
+            // (An ETag that is empty or isn't one is none: the member is still there, and is
+            // not to be taken for one that is gone.)
             (DAV, "getetag") => match token_of(&p.text) {
                 Some(t) if !t.is_empty() => e.etag = Some(t),
-                _ => return false,
+                _ => {}
             },
             (DAV, "displayname") => {
-                let name: String = p.text.trim().chars().filter(|c| !c.is_control()).take(MAX_NAME).collect();
-                if !name.is_empty() {
+                // (No control or format character: a right-to-left override makes a name read as
+                // something else.)
+                if let Some(name) = mailcraft_names::incoming(p.text.trim(), MAX_NAME) {
                     e.display_name = Some(name);
                 }
             }
             (DAV, "resourcetype") => {
+                e.typed = true;
                 e.is_collection = p.child(DAV, "collection").is_some();
                 e.is_calendar = p.child(CALDAV, "calendar").is_some();
                 e.is_addressbook = p.child(CARDDAV, "addressbook").is_some();
@@ -319,6 +336,15 @@ fn read_props(response: &Node, origin: &Origin, base: &str, e: &mut Entry, skipp
                     }
                 }
             }
+            (DAV, "owner") => e.owner = p.child(DAV, "href").and_then(|h| origin.resolve(base, &h.text).ok()),
+            (CALDAV, "calendar-user-address-set") => {
+                let mailto = |h: &Node| {
+                    let text = h.text.trim();
+                    text.get(..7).filter(|scheme| scheme.eq_ignore_ascii_case("mailto:"))?;
+                    text.get(7..).map(|address| address.trim().to_string()).filter(|address| !address.is_empty() && address.len() <= 320)
+                };
+                e.addresses = Some(p.children.iter().filter(|h| h.is(DAV, "href")).filter_map(mailto).take(MAX_LIST).collect());
+            }
             (CALDAV, "calendar-home-set") => homes(p, origin, base, (&mut e.calendar_homes, &mut e.foreign_calendar_homes), skipped),
             (CARDDAV, "addressbook-home-set") => homes(p, origin, base, (&mut e.addressbook_homes, &mut e.foreign_addressbook_homes), skipped),
             (CALDAV, "calendar-data") | (CARDDAV, "address-data") => {
@@ -381,12 +407,35 @@ pub struct Collections {
 }
 
 impl Collections {
+    /// Adds what another listing brought: a collection already held (by address) is not added
+    /// twice, and the cap holds for the whole.
+    pub fn merge(&mut self, other: Collections) {
+        self.passed_over = self.passed_over.saturating_add(other.passed_over);
+        self.skipped = self.skipped.saturating_add(other.skipped);
+        self.capped |= other.capped;
+        for (entries, books) in [(other.calendars, false), (other.address_books, true)] {
+            for entry in entries {
+                let held = self.calendars.iter().chain(self.address_books.iter()).any(|have| have.href == entry.href);
+                if held {
+                    self.passed_over = self.passed_over.saturating_add(1);
+                } else if self.calendars.len() + self.address_books.len() >= MAX_COLLECTIONS {
+                    self.capped = true;
+                } else if books {
+                    self.address_books.push(entry);
+                } else {
+                    self.calendars.push(entry);
+                }
+            }
+        }
+    }
+
     /// Sorts a read listing of the home asked at `base`.
     pub fn from_listing(listing: Multistatus) -> Self {
         let mut out = Self { skipped: listing.skipped, ..Self::default() };
         for entry in listing.entries {
             let book = entry.is_addressbook && entry.is_collection;
-            let usable = !entry.is_base && !entry.is_gone() && entry.is_collection && (book || entry.holds_events());
+            // (A home that is itself a calendar or an address book lists itself: it is kept.)
+            let usable = !entry.is_gone() && entry.is_collection && (book || entry.holds_events());
             if !usable {
                 out.passed_over += 1;
             } else if out.calendars.len() + out.address_books.len() >= MAX_COLLECTIONS {

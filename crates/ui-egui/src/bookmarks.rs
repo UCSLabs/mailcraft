@@ -52,7 +52,7 @@ impl Row {
             clean_text(&self.quote, 120)
         } else {
             let num = self.id.to_string();
-            crate::i18n::fmt(tl!("Bookmark #{n}"), &[("n", &num)])
+            crate::i18n::fmt(tl!("Marked place #{n}"), &[("n", &num)])
         }
     }
 }
@@ -248,7 +248,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
     let mut do_close = false;
     let mut any_non_jump_focused = false;
 
-    egui::Window::new(tl!("All Bookmarks"))
+    egui::Window::new(tl!("All Marked Places"))
         .id(layer().id)
         .order(Order::Middle)
         .collapsible(false)
@@ -266,7 +266,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
                 let width = (ui.available_width() - clear_w).max(120.0);
                 let resp = crate::text_menu::field(ui.add_sized(
                     vec2(width, 26.0),
-                    egui::TextEdit::singleline(&mut app.bookmarks.filter).id(filter_id()).hint_text(tl!("Filter bookmarks")),
+                    egui::TextEdit::singleline(&mut app.bookmarks.filter).id(filter_id()).hint_text(tl!("Filter marked places")),
                 ));
                 if app.bookmarks.focus_filter {
                     resp.request_focus();
@@ -298,7 +298,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
                         vec2(ui.available_width(), LIST_H),
                         egui::Layout::centered_and_justified(egui::Direction::TopDown),
                         |ui| {
-                            ui.label(RichText::new(tl!("No bookmarks yet.")).font(regular(12.5)).color(t.text_dim));
+                            ui.label(RichText::new(tl!("No marked places yet.")).font(regular(12.5)).color(t.text_dim));
                         },
                     );
                 } else if row_count == 0 {
@@ -306,7 +306,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
                         vec2(ui.available_width(), LIST_H),
                         egui::Layout::centered_and_justified(egui::Direction::TopDown),
                         |ui| {
-                            ui.label(RichText::new(tl!("No bookmarks match.")).font(regular(12.5)).color(t.text_dim));
+                            ui.label(RichText::new(tl!("No marked places match.")).font(regular(12.5)).color(t.text_dim));
                         },
                     );
                 } else {

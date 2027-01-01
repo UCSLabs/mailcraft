@@ -39,7 +39,6 @@
 //! A lock left by a run that crashed was let go of by the system; its `.instance` file names a
 //! port nobody answers on and is replaced by the next first start.
 
-use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -48,6 +47,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mailcraft_engine::io::Format;
+use mailcraft_engine::mailbox_lock::{Lock, Taken, beside, lock, lock_path, resolved};
 use serde_json::{Value, json};
 
 use crate::control_server::{keys_match, random_key, write_key_file};
@@ -64,10 +64,33 @@ const ANSWER: Duration = Duration::from_secs(5);
 /// How long a later start keeps trying to reach the first (which may itself be starting).
 const REACH: Duration = Duration::from_secs(8);
 
+/// The longest activation token taken.
+pub(crate) const MAX_TOKEN: usize = 4096;
+
+/// An activation token (xdg-activation, or a startup-notification id) as it may be passed on:
+/// opaque, not empty, at most [`MAX_TOKEN`] bytes, no control character or space. It is never
+/// logged: it lets a window raise itself once.
+pub(crate) fn token_checked(raw: &str) -> Option<String> {
+    let clean = !raw.is_empty() && raw.len() <= MAX_TOKEN && !raw.chars().any(|c| c.is_control() || c.is_whitespace());
+    clean.then(|| raw.to_string())
+}
+
+/// The token the desktop gave this start (`XDG_ACTIVATION_TOKEN`, else `DESKTOP_STARTUP_ID`), as
+/// `get` reads the environment. Only where windows are raised that way.
+pub(crate) fn token_from(get: impl Fn(&str) -> Option<String>) -> Option<String> {
+    ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"].iter().find_map(|name| get(name).as_deref().and_then(token_checked))
+}
+
+/// This start's token: none off Linux and the BSDs.
+fn own_token() -> Option<String> {
+    if cfg!(any(target_os = "linux", target_os = "freebsd")) { token_from(|name| std::env::var(name).ok()) } else { None }
+}
+
 /// What starting found.
 pub enum Start {
     /// Nobody else has this mailbox open: carry on, and keep the guard for as long as it is open.
-    First(Guard),
+    /// The path is the spelling supplied by the owner.
+    First(Guard, PathBuf),
     /// Another MailCraft has it open and took what this one was started with: exit.
     Handed,
     /// Another MailCraft has it open and could not be reached: say so and exit.
@@ -80,6 +103,9 @@ pub enum Start {
 pub struct Handed {
     pub open: Vec<String>,
     pub refused: usize,
+    /// The desktop's activation token of the latest start that carried a valid one ([`token_checked`]):
+    /// the window comes forward with it where a window may not do so by itself (Wayland, #1059).
+    pub token: Option<String>,
 }
 
 /// The first instance's hold on a mailbox, and what later starts hand to it.
@@ -92,11 +118,16 @@ pub struct Guard {
 /// The locks a window holds: the mailbox it has open, and any it is about to open or save to.
 #[derive(Default)]
 struct Held {
-    /// The mailbox the window has open (its whole path), and its lock: held, not read, the lock
+    /// The path the window reports, as it was given to the session.
+    open_path: Option<PathBuf>,
+    /// The retiring worker's mailbox path and its lock identity, refreshed only when it changes.
+    retiring: Option<(PathBuf, PathBuf)>,
+    /// The mailbox the window has open (by its lock file), and its lock: held, not read, the lock
     /// goes when the file is closed. No lock where the file system has none.
-    open: Option<(PathBuf, Option<File>)>,
-    /// Locks taken for another mailbox ([`Claimer::claim`]) that the window hasn't opened yet.
-    claimed: Vec<(PathBuf, Option<File>)>,
+    open: Option<(PathBuf, Option<Lock>)>,
+    /// Locks taken for mailboxes being opened or saved to, and the lock an old index worker
+    /// still needs after its mailbox has closed.
+    claimed: Vec<(PathBuf, Option<Lock>)>,
     /// The `.instance` file later starts read, while there is one.
     info: Option<PathBuf>,
     /// What it says (the port and the key), where this window listens.
@@ -112,14 +143,14 @@ impl Claimer {
     /// MailCraft has it. A file whose lock can't be had for want of locks is guarded as at the
     /// start: not at all.
     pub fn claim(&self, path: &Path) -> bool {
-        let path = whole_path(path);
+        let identity = lock_identity(path);
         let mut held = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if held.open.as_ref().is_some_and(|(p, _)| *p == path) || held.claimed.iter().any(|(p, _)| *p == path) {
+        if held.open.as_ref().is_some_and(|(p, _)| *p == identity) || held.claimed.iter().any(|(p, _)| *p == identity) {
             return true;
         }
-        match lock(&path) {
+        match lock(path) {
             Ok(file) => {
-                held.claimed.push((path, file));
+                held.claimed.push((lock_identity(path), file));
                 true
             }
             Err(Taken) => false,
@@ -127,33 +158,18 @@ impl Claimer {
     }
 }
 
-/// Another MailCraft holds the lock.
-struct Taken;
-
-/// `path` whole, as two spellings of one file are compared.
-fn whole_path(path: &Path) -> PathBuf {
-    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
+#[cfg(test)]
+thread_local! {
+    static LOCK_IDENTITY_LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// The lock beside `mailbox`: `Ok(None)` when there is no lock to be had (no lock file, a file
-/// system without locks).
-fn lock(mailbox: &Path) -> Result<Option<File>, Taken> {
-    let lock_path = beside(mailbox, "lock");
-    let file = match OpenOptions::new().create(true).truncate(false).write(true).open(&lock_path) {
-        Ok(f) => f,
-        Err(e) => {
-            log::warn!("no lock file {} ({e}): not guarding against a second window", lock_path.display());
-            return Ok(None);
-        }
-    };
-    match file.try_lock() {
-        Ok(()) => Ok(Some(file)),
-        Err(TryLockError::WouldBlock) => Err(Taken),
-        Err(TryLockError::Error(e)) => {
-            log::warn!("{} can't be locked ({e}): not guarding against a second window", lock_path.display());
-            Ok(None)
-        }
-    }
+/// The lock layer puts a linked mailbox's lock beside its target. Compare the lock file
+/// as the system spells it, including when the mailbox was opened through a linked folder.
+fn lock_identity(mailbox: &Path) -> PathBuf {
+    #[cfg(test)]
+    LOCK_IDENTITY_LOOKUPS.with(|lookups| lookups.set(lookups.get() + 1));
+    let path = lock_path(mailbox);
+    std::fs::canonicalize(&path).or_else(|_| std::path::absolute(&path)).unwrap_or(path)
 }
 
 impl Guard {
@@ -170,6 +186,7 @@ impl Guard {
             let all = all.get_or_insert_default();
             all.open.extend(handed.open);
             all.refused = all.refused.saturating_add(handed.refused);
+            all.token = handed.token.or(all.token.take());
         }
         all
     }
@@ -190,37 +207,53 @@ impl Guard {
         Claimer(self.held.clone())
     }
 
+    pub fn follow_mailbox(&self, session: &mut mailcraft_engine::Session, ctx: &egui::Context) {
+        let retiring = session.retiring_word_index_mailbox().map(Path::to_path_buf);
+        if retiring.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(250));
+        }
+        self.follow(session.path.as_deref(), retiring.as_deref());
+    }
+
     /// Once a frame: `now` is the mailbox file the window has open (`None`: one kept in no file).
     /// When it is another than before, its lock (taken by [`Claimer::claim`], or now) becomes the
     /// one held and later starts are told of it, and then the one before is let go of. Locks taken
     /// for a mailbox the window didn't open (it couldn't be read, it was a copy, the owner changed
-    /// their mind) are let go of too.
-    pub fn follow(&self, now: Option<&Path>) {
-        let mut held = self.held();
-        let now = now.map(whole_path);
-        if held.open.as_ref().map(|(p, _)| p) == now.as_ref() {
-            held.claimed.clear();
+    /// their mind) are let go of too. Keep the lock named by `retiring` while its worker exits.
+    fn follow(&self, now: Option<&Path>, retiring: Option<&Path>) {
+        let mut locked = self.held();
+        let held = &mut *locked;
+        if held.retiring.as_ref().map(|(path, _)| path.as_path()) != retiring {
+            held.retiring = retiring.map(|path| (path.to_path_buf(), lock_identity(path)));
+        }
+        let retiring = held.retiring.as_ref().map(|(_, identity)| identity);
+        // Even with unchanged paths, release claims that did not become the open mailbox.
+        if held.open_path.as_deref() == now {
+            held.claimed.retain(|(path, _)| Some(path) == retiring);
             return;
         }
-        let taken = now.map(|path| match held.claimed.iter().position(|(p, _)| *p == path) {
-            Some(i) => {
-                let (_, file) = held.claimed.swap_remove(i);
-                (path, file)
-            }
+        held.open_path = now.map(Path::to_path_buf);
+        let identity = now.map(lock_identity);
+        if held.open.as_ref().map(|(p, _)| p) == identity.as_ref() {
+            held.claimed.retain(|(path, _)| Some(path) == retiring);
+            return;
+        }
+        let taken = now.zip(identity).map(|(path, identity)| match held.claimed.iter().position(|(p, _)| *p == identity) {
+            Some(i) => held.claimed.swap_remove(i),
             // Not asked for first: taken now if it can be (the window has it open already).
             None => {
-                let file = lock(&path).unwrap_or_else(|Taken| {
+                let file = lock(path).unwrap_or_else(|Taken| {
                     log::warn!("another MailCraft holds the lock of the mailbox this window now has open");
                     None
                 });
-                (path, file)
+                (lock_identity(path), file)
             }
         });
-        held.claimed.clear();
+        held.claimed.retain(|(path, _)| Some(path) == retiring);
         // Later starts on the new one reach this window, and on the old one nobody.
-        let info = match (&taken, &held.told) {
-            (Some((path, _)), Some(told)) => {
-                let info = beside(path, "instance");
+        let info = match (now, &held.told) {
+            (Some(path), Some(told)) => {
+                let info = beside(&resolved(path), "instance");
                 match write_key_file(&info, told) {
                     Ok(()) => Some(info),
                     Err(e) => {
@@ -234,8 +267,10 @@ impl Guard {
         if let Some(old) = std::mem::replace(&mut held.info, info) {
             let _ = std::fs::remove_file(old);
         }
-        // Last, the lock of the one before goes.
-        held.open = taken;
+        // Keep the old lock only while the index worker can still write to that mailbox.
+        if let Some(old) = std::mem::replace(&mut held.open, taken).filter(|(path, _)| Some(path) == retiring) {
+            held.claimed.push(old);
+        }
     }
 }
 
@@ -245,56 +280,68 @@ pub fn none() -> Guard {
     unguarded(None)
 }
 
-/// `<mailbox>.<what>`, beside the mailbox.
-pub(crate) fn beside(mailbox: &Path, what: &str) -> PathBuf {
-    let mut name = mailbox.file_name().unwrap_or_default().to_os_string();
-    name.push(".");
-    name.push(what);
-    mailbox.with_file_name(name)
-}
-
 /// Take the mailbox, or hand `args` (files, `mailto:` links) to the MailCraft that has it.
 pub fn start(mailbox: &Path, args: &[String]) -> Start {
-    start_within(mailbox, args, REACH)
+    start_with(mailbox, args, REACH, own_token())
 }
 
+struct StartupTarget {
+    given: PathBuf,
+    mailbox: PathBuf,
+    info: PathBuf,
+}
+
+impl StartupTarget {
+    fn new(mailbox: &Path) -> Self {
+        let given = mailbox.to_path_buf();
+        let mailbox = resolved(mailbox);
+        let mailbox = std::fs::canonicalize(&mailbox).or_else(|_| std::path::absolute(&mailbox)).unwrap_or(mailbox);
+        Self { given, info: beside(&mailbox, "instance"), mailbox }
+    }
+
+    fn open(self, lock: Option<Lock>) -> Start {
+        let guard = match lock {
+            Some(lock) => first(&self.mailbox, lock, self.info),
+            None => unguarded(Some(&self.mailbox)),
+        };
+        guard.held().open_path = Some(self.given.clone());
+        Start::First(guard, self.given)
+    }
+}
+
+#[cfg(test)]
 pub(crate) fn start_within(mailbox: &Path, args: &[String], reach: Duration) -> Start {
-    let (lock_path, info_path) = (beside(mailbox, "lock"), beside(mailbox, "instance"));
+    start_with(mailbox, args, reach, None)
+}
+
+pub(crate) fn start_with(mailbox: &Path, args: &[String], reach: Duration, token: Option<String>) -> Start {
+    let target = StartupTarget::new(mailbox);
+    let lock_path = lock_path(&target.mailbox);
     if let Some(dir) = lock_path.parent() {
         let _ = mailcraft_engine::store::create_private_dir_all(dir);
     }
-    let lock = match OpenOptions::new().create(true).truncate(false).write(true).open(&lock_path) {
-        Ok(f) => f,
-        // Nowhere to keep a lock: there is nothing to guard with, so start as if alone.
-        Err(e) => {
-            log::warn!("no lock file {} ({e}): not guarding against a second window", lock_path.display());
-            return Start::First(unguarded(Some(mailbox)));
-        }
-    };
-    match lock.try_lock() {
-        Ok(()) => Start::First(first(mailbox, lock, info_path)),
-        Err(TryLockError::WouldBlock) => hand_over(&info_path, args, reach),
-        // A file system without locks: start as if alone, as before there was a guard.
-        Err(TryLockError::Error(e)) => {
-            log::warn!("{} can't be locked ({e}): not guarding against a second window", lock_path.display());
-            Start::First(unguarded(Some(mailbox)))
-        }
+    match lock(&target.mailbox) {
+        Ok(Some(lock)) => target.open(Some(lock)),
+        Err(Taken) => hand_over(target, args, reach, token.as_deref()),
+        // Nowhere to keep a lock, or a file system without them: start as if alone, as before there
+        // was a guard.
+        Ok(None) => target.open(None),
     }
 }
 
 /// A guard that holds no lock, of `mailbox` (when there is one) all the same, so that a window
 /// that moves from it to another file takes that one's lock.
 fn unguarded(mailbox: Option<&Path>) -> Guard {
-    let held = Held { open: mailbox.map(|m| (whole_path(m), None)), ..Default::default() };
+    let held = Held { open: mailbox.map(|m| (lock_identity(m), None)), ..Default::default() };
     Guard { held: Arc::new(Mutex::new(held)), rx: channel().1, wake: Default::default() }
 }
 
 /// Listen for later starts. Without a port, a key or the file that tells them, the lock is still
 /// held: a later start can't reach this one and says so instead of opening the mailbox twice.
-fn first(mailbox: &Path, lock: File, info_path: PathBuf) -> Guard {
+fn first(mailbox: &Path, lock: Lock, info_path: PathBuf) -> Guard {
     let (tx, rx) = channel();
     let wake: Arc<Mutex<Option<egui::Context>>> = Default::default();
-    let held = Held { open: Some((whole_path(mailbox), Some(lock))), ..Default::default() };
+    let held = Held { open: Some((lock_identity(mailbox), Some(lock))), ..Default::default() };
     let guard = Guard { held: Arc::new(Mutex::new(held)), rx, wake: wake.clone() };
     // A file left by a run that didn't end cleanly names a port nobody answers on.
     let _ = std::fs::remove_file(&info_path);
@@ -343,7 +390,9 @@ fn serve(mut stream: TcpStream, tx: &Sender<Handed>, wake: &Mutex<Option<egui::C
         let _ = writeln!(stream, "{}", json!({"ok": false}));
         return;
     }
-    let handed = sorted(request.get("open"));
+    let mut handed = sorted(request.get("open"));
+    // A token that isn't one is dropped; the links still open.
+    handed.token = request.get("token").and_then(Value::as_str).and_then(token_checked);
     if handed.refused > 0 {
         // (What was refused is not written down: a link can name people.)
         log::warn!("a later start handed over {} things that aren't links or files MailCraft opens", handed.refused);
@@ -383,16 +432,33 @@ pub(crate) fn sorted(open: Option<&Value>) -> Handed {
     handed
 }
 
-/// Whether `what` names a message file (`.eml`), which opens in a window of its own.
+/// Whether `what` names a message file (`.eml`), which opens in a window of its own. A link is
+/// none, whatever its address ends in.
 fn is_message_file(what: &str) -> bool {
-    Format::from_extension(what) == Some(Format::Eml) && !what.get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:"))
+    Format::from_extension(what) == Some(Format::Eml)
+        && !what.get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:"))
+        && !mailcraft_ui_egui::files::is_calendar_link(what)
+}
+
+/// A link macOS hands the running app in a GetURL Apple event (#514), as the window is to open
+/// it: a `mailto:` link alone, the one scheme the bundle declares (`CFBundleURLTypes`), checked
+/// as a later start's are ([`checked`]). Anything else is dropped: no other scheme is taken from
+/// the system this way, and a `file:` address is never read as a path here.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn link_from_system(url: &str) -> Option<String> {
+    if !url.get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:")) {
+        return None;
+    }
+    checked(url)
 }
 
 /// One thing a later start handed over, as the window is to open it, or `None` when it isn't
 /// something MailCraft opens from outside: a `mailto:` link (the compose command reads it as RFC
-/// 6068 says, and takes nothing but the recipients, the subject and the body from it), or the
+/// 6068 says, and takes nothing but the recipients, the subject and the body from it), a
+/// `webcal://` link whose address Subscribe to Internet Calendar would take, or the
 /// whole path of a file of a kind MailCraft opens (`file://` as desktops write one is read as
-/// its path) that is there, is a file (not a folder, a device or a pipe) and can be read.
+/// its path), or of one with what another program shared (#3374), that is there, is a file (not a
+/// folder, a device or a pipe) and can be read.
 /// Nothing with a control character in it passes, nor anything over [`MAX_ARG`] bytes.
 pub(crate) fn checked(arg: &str) -> Option<String> {
     if arg.is_empty() || arg.len() > MAX_ARG || arg.chars().any(char::is_control) {
@@ -401,6 +467,11 @@ pub(crate) fn checked(arg: &str) -> Option<String> {
     if arg.get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:")) {
         return Some(arg.to_string());
     }
+    // A calendar link is taken only when its address would be (https in webcal's clothes, no
+    // user name, a host): the window asks before it subscribes.
+    if mailcraft_ui_egui::files::is_calendar_link(arg) {
+        return mailcraft_model::subscription::check_address(arg).is_ok().then(|| arg.to_string());
+    }
     let path = mailcraft_ui_egui::files::local_path(arg);
     if path.chars().any(char::is_control) || !Path::new(&path).is_absolute() {
         return None;
@@ -408,7 +479,7 @@ pub(crate) fn checked(arg: &str) -> Option<String> {
     // A mailbox only by its own extension (`.json` is a mailbox to the import, not to a file
     // manager).
     let mailbox = path.rsplit_once('.').is_some_and(|(_, ext)| ext.eq_ignore_ascii_case(mailcraft_engine::io::MAILBOX_EXT));
-    if Format::from_extension(&path)? == Format::Mailbox && !mailbox {
+    if !mailcraft_ui_egui::shared_in::is_share(&path) && Format::from_extension(&path)? == Format::Mailbox && !mailbox {
         return None;
     }
     // Opened without waiting and checked through that handle: a pipe or a device where a file was
@@ -427,15 +498,23 @@ fn whole(arg: &str) -> String {
     std::path::absolute(arg).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| arg.to_string())
 }
 
-/// Give `args` to the instance `info_path` tells of, trying for as long as `reach`.
-pub(crate) fn hand_over(info_path: &Path, args: &[String], reach: Duration) -> Start {
+/// Give `args` to the instance `target` names, trying for as long as `reach`.
+fn hand_over(target: StartupTarget, args: &[String], reach: Duration, token: Option<&str>) -> Start {
     let args: Vec<String> = args.iter().map(|a| whole(a)).collect();
     let until = Instant::now() + reach;
     let mut why;
     loop {
-        match try_hand_over(info_path, &args) {
+        let mut delivery_uncertain = false;
+        match try_hand_over(&target.info, &args, token, &mut delivery_uncertain) {
             Ok(()) => return Start::Handed,
+            // The first window may already have queued the request. A free lock cannot tell
+            // us whether it did, so neither send the request again nor process it here.
+            Err(e) if delivery_uncertain => return Start::Unreachable(format!("handover delivery could not be confirmed: {e}")),
             Err(e) => why = e,
+        }
+        // The previous window may have released the mailbox while we were trying to reach it.
+        if let Ok(Some(acquired)) = lock(&target.mailbox) {
+            return target.open(Some(acquired));
         }
         if Instant::now() >= until {
             return Start::Unreachable(why);
@@ -444,7 +523,7 @@ pub(crate) fn hand_over(info_path: &Path, args: &[String], reach: Duration) -> S
     }
 }
 
-fn try_hand_over(info_path: &Path, args: &[String]) -> Result<(), String> {
+fn try_hand_over(info_path: &Path, args: &[String], token: Option<&str>, delivery_uncertain: &mut bool) -> Result<(), String> {
     let info = std::fs::read(info_path).map_err(|e| format!("{}: {e}", info_path.display()))?;
     let info: Value = serde_json::from_slice(&info).map_err(|e| format!("{}: {e}", info_path.display()))?;
     let port = info.get("port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()).filter(|p| *p != 0).ok_or("no port")?;
@@ -452,9 +531,28 @@ fn try_hand_over(info_path: &Path, args: &[String]) -> Result<(), String> {
     let mut stream = TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), ANSWER).map_err(|e| format!("127.0.0.1:{port}: {e}"))?;
     let _ = stream.set_read_timeout(Some(ANSWER));
     let _ = stream.set_write_timeout(Some(ANSWER));
-    writeln!(stream, "{}", json!({"key": key, "open": args})).map_err(|e| e.to_string())?;
+    // An older MailCraft reads only `key` and `open`, so the extra field is ignored there; a start
+    // without a token (or an older one) sends none.
+    let mut request = json!({"key": key, "open": args});
+    if let (Some(token), Some(map)) = (token.and_then(token_checked), request.as_object_mut()) {
+        map.insert("token".into(), Value::String(token));
+    }
+    let mut line = request.to_string();
+    if line.len() >= MAX_LINE {
+        // (With its newline too long to be read: what to open matters more than the token.)
+        line = json!({"key": key, "open": args}).to_string();
+    }
+    *delivery_uncertain = true;
+    writeln!(stream, "{line}").map_err(|e| e.to_string())?;
     let answer = read_line(&stream).and_then(|line| serde_json::from_str::<Value>(&line).ok()).ok_or("no answer")?;
-    if answer.get("ok").and_then(Value::as_bool) == Some(true) { Ok(()) } else { Err("it refused".to_string()) }
+    match answer.get("ok").and_then(Value::as_bool) {
+        Some(true) => Ok(()),
+        Some(false) => {
+            *delivery_uncertain = false;
+            Err("it refused".to_string())
+        }
+        None => Err("invalid handover acknowledgement".to_string()),
+    }
 }
 
 #[cfg(test)]
