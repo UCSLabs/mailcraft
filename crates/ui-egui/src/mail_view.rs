@@ -349,8 +349,8 @@ fn capitalised(text: &str) -> Cow<'_, str> {
 /// The band a group's heading stands on, the whole width of the list, so that the groups are
 /// told apart at a glance, with a line under it that keeps the headings of collapsed groups, one
 /// right below the other, apart. A collapsed group's row that is selected (`selected`: whether the list
-/// has the focus) wears a selected row's fill and edge instead.
-fn heading_band(ui: &Ui, gr: Rect, hovered: bool, selected: Option<bool>, t: &Tokens) {
+/// has the focus) wears a selected row's fill and edge instead. Returns the fill it painted.
+fn heading_band(ui: &Ui, gr: Rect, hovered: bool, selected: Option<bool>, t: &Tokens) -> Color32 {
     let band = Rect::from_min_max(pos2(gr.min.x - ROW_INSET, gr.min.y), gr.max);
     let fill = match selected {
         Some(true) => t.selection,
@@ -363,6 +363,7 @@ fn heading_band(ui: &Ui, gr: Rect, hovered: bool, selected: Option<bool>, t: &To
         let edge = if focus { t.selection_edge } else { t.selection_edge_unfocused };
         ui.painter().rect_stroke(band, 0.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
     }
+    fill
 }
 
 /// The words of a group's heading, on its band.
@@ -397,10 +398,10 @@ fn group_heading(app: &mut MailApp, ui: &mut Ui, row: &Row, group: &str, gr: Rec
     // A heading is the switch for its group whether the group is open or collapsed (#929), so its
     // band is a shade stronger under the pointer either way.
     let selected = (folded && drawn.shows(row)).then(|| focus == Some((row.id, row.copy)));
-    heading_band(ui, gr, resp.hovered(), selected, t);
+    let fill = heading_band(ui, gr, resp.hovered(), selected, t);
     // Reached with Tab or the arrow keys (Enter or Space turns it over): where the keyboard is.
     if resp.has_focus() {
-        ui.painter().rect_stroke(gr, 0.0, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(gr, 0.0, Stroke::new(1.5, t.group_focus(fill)), egui::StrokeKind::Inside);
     }
     crate::nav::chevron(ui.painter(), pos2(gr.min.x + 8.0, gr.center().y), 3.5, !folded, t.text);
     heading_text(ui, gr, &label, t);

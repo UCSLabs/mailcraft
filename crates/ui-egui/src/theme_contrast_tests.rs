@@ -142,6 +142,33 @@ fn every_theme() -> Vec<(String, Tokens, bool)> {
     all
 }
 
+/// Every theme, and a sweep of custom accents in each style.
+fn every_theme_and_custom_accents() -> Vec<(String, Tokens, bool)> {
+    let mut themes = every_theme();
+    // First two that reviewers found too faint in Dark High Contrast: #A3A3A3, an unread sender
+    // on the shaded band, and #C0C0C0, the line around a group heading. Then a sweep of 60 more.
+    let mut customs = vec![Color32::from_rgb(0xA3, 0xA3, 0xA3), Color32::from_rgb(0xC0, 0xC0, 0xC0)];
+    let mut x: u32 = 0x1234_5678;
+    for _ in 0..60 {
+        let mut next = || {
+            x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (x >> 24) as u8
+        };
+        customs.push(Color32::from_rgb(next(), next(), next()));
+    }
+    for c in customs {
+        let hex = super::hex_string(c);
+        for high in [false, true] {
+            themes.push((format!("custom {hex} light {high}"), Tokens::build_choice(false, Accent::Custom, Some(c), high), high));
+            themes.push((format!("custom {hex} classic light {high}"), Tokens::build_classic(Accent::Custom, Some(c), high), high));
+            themes.push((format!("custom {hex} dark {high}"), Tokens::build_choice(true, Accent::Custom, Some(c), high), high));
+            let blue = Tokens::build_dark_choice(super::DarkStyle::Blue, Accent::Custom, Some(c), high);
+            themes.push((format!("custom {hex} blue dark {high}"), blue, high));
+        }
+    }
+    themes
+}
+
 #[test]
 fn blue_normal_is_the_look_that_shipped() {
     let (light, dark) = (Tokens::build(false, Accent::Blue, false), Tokens::build(true, Accent::Blue, false));
@@ -196,6 +223,24 @@ fn a_group_heading_stands_out_from_the_rows() {
         assert!(from_list(t.group_band(false)) > from_list(t.row_shade()) * 1.05, "{mode}: the band beside a shaded row");
         assert!(from_list(t.group_band(true)) > from_list(t.group_band(false)) * 1.03, "{mode}: the band under the pointer");
     }
+}
+
+/// The line around the group heading that has the keyboard shows on everything a heading stands
+/// on, in every theme and with any custom accent.
+#[test]
+fn the_line_around_a_focused_group_heading_shows_on_its_band() {
+    let mut wrong = Vec::new();
+    for (mode, t, high) in every_theme_and_custom_accents() {
+        let need = if high { STRONG } else { GRAPHIC };
+        let fills = [("band", t.group_band(false)), ("band under the pointer", t.group_band(true)), ("selection", t.selection)];
+        for (name, fill) in fills {
+            let r = ratio(t.group_focus(fill), fill);
+            if r < need {
+                wrong.push(format!("{mode}: on the {name} {r:.2}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// A custom accent colour that already meets the contrast bound is kept as it is: the fit clamps
@@ -318,28 +363,7 @@ fn the_shaded_band_stays_visible() {
 /// and a sweep of custom accents.
 #[test]
 fn a_list_rows_text_reads_on_whatever_is_under_it() {
-    let mut themes = every_theme();
-    // #A3A3A3 first, the one a reviewer found an unread sender short with on the shaded band in
-    // Dark High Contrast, then a sweep of 60 more.
-    let mut customs = vec![Color32::from_rgb(0xA3, 0xA3, 0xA3)];
-    let mut x: u32 = 0x1234_5678;
-    for _ in 0..60 {
-        let mut next = || {
-            x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            (x >> 24) as u8
-        };
-        customs.push(Color32::from_rgb(next(), next(), next()));
-    }
-    for c in customs {
-        let hex = super::hex_string(c);
-        for high in [false, true] {
-            themes.push((format!("custom {hex} light {high}"), Tokens::build_choice(false, Accent::Custom, Some(c), high), high));
-            themes.push((format!("custom {hex} classic light {high}"), Tokens::build_classic(Accent::Custom, Some(c), high), high));
-            themes.push((format!("custom {hex} dark {high}"), Tokens::build_choice(true, Accent::Custom, Some(c), high), high));
-            let blue = Tokens::build_dark_choice(super::DarkStyle::Blue, Accent::Custom, Some(c), high);
-            themes.push((format!("custom {hex} blue dark {high}"), blue, high));
-        }
-    }
+    let themes = every_theme_and_custom_accents();
     let mut wrong = Vec::new();
     for (mode, t, high) in &themes {
         let need = if *high { STRONG } else { TEXT };
