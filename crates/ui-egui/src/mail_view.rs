@@ -16,6 +16,7 @@ use mailcraft_model::sync::SyncPhase;
 use mailcraft_model::{AccountKind, FlagStatus, FolderKind, Id, Importance, Message, Quota};
 use serde_json::json;
 
+use crate::swipe::Action;
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
 use crate::widgets::{OVERLAY_SCROLL_INSET, overlay_scroll_style, scroll_ink};
 use crate::{MailApp, icons};
@@ -1326,7 +1327,7 @@ fn message_row(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, look: Look
         return message_row_content(app, ui, row, rect, look);
     }
     let t = Tokens::get(ui.ctx());
-    let (background, ink) = if swipe.action == crate::swipe::Action::Delete {
+    let (background, ink) = if swipe.action == Action::Delete {
         (t.red, if ui.visuals().dark_mode { t.ink_on_light } else { Color32::WHITE })
     } else {
         (t.accent, t.on_accent)
@@ -1488,16 +1489,26 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // A completed message keeps its check mark under the pointer, and a click clears it rather
     // than flagging it again (#2001).
     let complete = m.flag == FlagStatus::Complete;
-    let quick = over.then(|| {
-        let delete = ui.interact(delete_rect, ui.scope_id().with(("msg_delete", key)), Sense::click()).on_hover_text(tl!("Delete"));
-        let flag = ui.interact(flag_target, ui.scope_id().with(("msg_flag", key)), Sense::click()).on_hover_text(if flagged || complete {
-            tl!("Clear flag")
-        } else {
-            tl!("Flag for follow-up")
-        });
-        app.hit.add("messageDelete", row.id, delete_rect);
-        app.hit.add("messageFlag", row.id, flag_target);
-        (delete, flag)
+    // Which they are is the owner's choice (#1277).
+    let (upper, lower) = (app.ui.row_action_upper, app.ui.row_action_lower);
+    let quick: Option<Vec<Quick>> = (over && (upper, lower) != (Action::None, Action::None)).then(|| {
+        [("msg_delete", lower, delete_rect, line2), ("msg_flag", upper, flag_target, line1)]
+            .into_iter()
+            .filter_map(|(place, action, at, line)| {
+                let (icon, tip, name) = match action {
+                    Action::None => return None,
+                    Action::Delete => ("delete", tl!("Delete"), "messageDelete"),
+                    Action::Archive => ("archive", tl!("Archive"), "messageArchive"),
+                    Action::Read if unread => ("markRead", tl!("Mark as read"), "messageMarkRead"),
+                    Action::Read => ("markUnread", tl!("Mark as unread"), "messageMarkRead"),
+                    Action::Flag if flagged || complete => (icons::row_flag(m.flag), tl!("Clear flag"), "messageFlag"),
+                    Action::Flag => (icons::row_flag(m.flag), tl!("Flag for follow-up"), "messageFlag"),
+                };
+                let resp = ui.interact(at, ui.scope_id().with((place, key)), Sense::click()).on_hover_text(tip);
+                app.hit.add(name, row.id, at);
+                Some(Quick { action, resp, at, line, icon })
+            })
+            .collect()
     });
     // What Delete takes is what is drawn selected: an open conversation's row when it was picked
     // as the conversation, and under it the rows of what is taken (#503).
@@ -1605,15 +1616,12 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
         // The count is the conversation's in every folder, as the row's lines give it (#503).
         let count = if row.conversation() { row.size() } else { 1 };
         columns::paint(app, ui, &m, row.copy, rect, unread, count, row.under.is_some(), false, under, snoozed.as_deref());
-        if let Some((delete, flag)) = &quick {
-            let flag_icon = icons::row_flag(m.flag);
-            for (resp, at, icon) in [(delete, delete_rect, "delete"), (flag, flag_target, flag_icon)] {
-                if resp.hovered() {
-                    p.rect_filled(at, 4.0, t.pressed);
-                }
-                let ink = if icon != "delete" && (flagged || complete) { t.icon } else { t.text_dim };
-                icons::paint(p, Rect::from_center_size(at.center(), vec2(16.0, 16.0)), icon, ink, t.accent);
+        for Quick { action, resp, at, icon, .. } in quick.iter().flatten() {
+            if resp.hovered() {
+                p.rect_filled(*at, 4.0, t.pressed);
             }
+            let ink = if *action == Action::Flag && (flagged || complete) { t.icon } else { t.text_dim };
+            icons::paint(p, Rect::from_center_size(at.center(), vec2(16.0, 16.0)), icon, ink, t.accent);
         }
     } else {
         row_lines(
@@ -1661,15 +1669,18 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
         }
         resp.dnd_set_drag_payload(MessageDrag(ids));
     }
-    if let Some((delete, flag)) = &quick {
-        if delete.clicked() {
-            let _ = app.run("mail.delete", json!({"ids": row.members}));
+    let done = quick.iter().flatten().find(|quick| quick.resp.clicked()).map(|quick| quick.action);
+    match done {
+        Some(Action::Delete | Action::Archive) => {
+            let command = if done == Some(Action::Delete) { "mail.delete" } else { "mail.archive" };
+            let _ = app.run(command, json!({"ids": row.members}));
             return;
         }
-        if flag.clicked() {
+        Some(Action::Flag) => {
             let command = if complete { "mail.clearFlag" } else { "mail.toggleFlag" };
             let _ = app.run(command, json!({"ids": [row.id]}));
         }
+        Some(Action::Read | Action::None) | None => {}
     }
     if let Some(arrow) = &arrow
         && arrow.clicked()
@@ -1678,7 +1689,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
         let _ = app.run(command, json!({"id": row.id}));
         return;
     }
-    if read_clicked {
+    if read_clicked || done == Some(Action::Read) {
         // A conversation is read once all of it is; its newest message makes it unread again.
         let (command, ids) = if unread { ("mail.markRead", row.members.clone()) } else { ("mail.markUnread", vec![row.id]) };
         let _ = app.run(command, json!({"ids": ids}));
@@ -1774,6 +1785,16 @@ fn who(s: &mailcraft_engine::Session, m: &Message, under: bool) -> String {
     }
 }
 
+/// An action offered on the row under the pointer (#1277): what a click on it does, where it takes
+/// the click, the line it is level with and its icon.
+struct Quick {
+    action: Action,
+    resp: egui::Response,
+    at: Rect,
+    line: f32,
+    icon: &'static str,
+}
+
 /// Where a row's lines go and what they show, worked out by [`message_row`].
 struct LineLook<'a> {
     /// The row's own response, under everything else in it.
@@ -1786,7 +1807,7 @@ struct LineLook<'a> {
     flagged: bool,
     flag_target: Rect,
     delete_rect: Rect,
-    quick: &'a Option<(egui::Response, egui::Response)>,
+    quick: &'a Option<Vec<Quick>>,
     /// Where the time ends: the flag's column is right of it.
     time_end: f32,
     /// How many lines of preview, the preview's text (none for a message that has none yet), and
@@ -1899,24 +1920,24 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         (true, true) => (semibold(LIST_TEXT), ink(t.overdue)),
         (false, _) => (regular(LIST_TEXT), if overdue { ink(t.overdue) } else { t.text }),
     };
-    if let Some((delete, flag)) = &quick {
-        for (resp, at, icon_y, icon, color) in [
-            (delete, delete_rect, line2, "delete", t.text_dim),
-            (flag, flag_target, line1, icons::row_flag(m.flag), if flagged || complete { t.icon } else { t.text_dim }),
-        ] {
-            let shade = quick_shade(at, one, icon_y);
-            if resp.hovered() {
-                p.rect_filled(shade, 4.0, t.pressed);
-            }
-            icons::paint(p, Rect::from_center_size(shade.center(), vec2(16.0, 16.0)), icon, color, t.accent);
+    for Quick { action, resp, at, line, icon } in quick.iter().flatten() {
+        let color = if *action == Action::Flag && (flagged || complete) { t.icon } else { t.text_dim };
+        let shade = quick_shade(*at, one, *line);
+        if resp.hovered() {
+            p.rect_filled(shade, 4.0, t.pressed);
         }
-        // In a single line the marks keep clear of Delete, so a click meant for the row doesn't
-        // land on it; in two lines the quick actions are in the flag's column, right of where the
-        // marks end at rest, so the marks stay where they are (#2988).
-        if one {
-            x = delete_rect.min.x - QUICK_GAP;
-        }
-    } else {
+        icons::paint(p, Rect::from_center_size(shade.center(), vec2(16.0, 16.0)), icon, color, t.accent);
+    }
+    // In a single line the time and the marks keep clear of the quick actions there are, so a
+    // click meant for the row doesn't land on one; in two lines those are in the flag's column,
+    // right of where the marks end at rest, so the marks stay where they are (#2988).
+    let mut date_end = sender_line_end;
+    if one && let Some(first) = quick.iter().flatten().map(|quick| quick.at.min.x).reduce(f32::min) {
+        x = first - QUICK_GAP;
+        date_end = date_end.min(x);
+    }
+    // The flag's own mark, unless an action has its place.
+    if !quick.iter().flatten().any(|quick| quick.at == flag_target) {
         match m.flag {
             FlagStatus::Flagged => icons::paint(p, flag_mark, "flag", t.icon, t.accent),
             FlagStatus::Complete => icons::paint(p, flag_mark, "complete", t.icon, t.accent),
@@ -1930,10 +1951,11 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     let seal = crate::reading::signature_seal(app, ui.ctx(), &m);
     // A meeting that came by mail wears its mark; its calendar part is not one of its files.
     let (meeting, files) = crate::reading::row_marks(&app.session, &m);
-    // In a single line the time comes before the marks, and the quick actions take its place
-    // while the pointer is over the row.
+    // In a single line the time comes before the marks, and two quick actions take its place
+    // while the pointer is over the row; beside a single one there is room for it.
     let mut one_date_w = 0.0;
     let mut date_unsaid = false;
+    let mut cramped = false;
     let custom = app.session.prefs.list_dates == ListDates::Custom;
     let date_id = ui.scope_id().with(("msg_date", row.id, row.copy));
     let share = if compact { CUSTOM_DATE_SHARE_COMPACT } else { CUSTOM_DATE_SHARE };
@@ -1943,29 +1965,32 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     let marks_w = marks.into_iter().filter(|&on| on).count() as f32 * MARK_STEP;
     if one && custom {
         // The same format whatever the room: cut, not shortened.
-        let spare = sender_line_end - 10.0 - marks_w - 4.0 - left - ONE_LINE_SENDER_MIN;
+        let spare = date_end - 10.0 - marks_w - 4.0 - left - ONE_LINE_SENDER_MIN;
         date_room = Some(spare.min((time_end - left) * CUSTOM_DATE_SHARE_ONE_LINE).max(CUSTOM_DATE_MIN));
+        // (Beside an action the date, or the least of it, would take the sender's name its room.)
+        cramped = quick.as_ref().is_some_and(|quick| quick.len() == 1)
+            && spare < CUSTOM_DATE_MIN.min(p.layout_no_wrap(date.clone(), date_font.clone(), date_color).size().x);
     }
-    if one && quick.is_none() {
+    if one && quick.as_ref().is_none_or(|quick| quick.len() < 2 && !cramped) {
         // The whole date (#2868) leaves the sender's name its least room; where it can't, the
         // date is as short as Automatic says it, if that is shorter.
         let date_w = p.layout_no_wrap(date.clone(), date_font.clone(), date_color).size().x;
-        if !custom && sender_line_end - date_w - 10.0 - marks_w - 4.0 < left + ONE_LINE_SENDER_MIN {
+        if !custom && date_end - date_w - 10.0 - marks_w - 4.0 < left + ONE_LINE_SENDER_MIN {
             // (A day of the past week with its time can be the longer of the two.)
             let short = crate::dates::mail_label(&app.session, m.account, mailcraft_engine::list::when(&m));
             if p.layout_no_wrap(short.clone(), date_font.clone(), date_color).size().x < date_w {
                 date = short;
             }
         }
-        let at = paint_date(ui, pos2(sender_line_end, line1), date_room, &date, date_font.clone(), date_color, date_id);
+        let at = paint_date(ui, pos2(date_end, line1), date_room, &date, date_font.clone(), date_color, date_id);
         app.hit.add("messageTime", row.id, at);
         one_date_w = at.width();
-        x = sender_line_end - one_date_w - 10.0;
+        x = date_end - one_date_w - 10.0;
     } else if one && let Some(room) = date_room {
         // The quick actions take the date's place. One of the owner's format that is cut moves
         // left of them, so that what is hovered is the date and nothing else (#2868).
         let room = room.min(x - marks_w - 4.0 - left - ONE_LINE_SENDER_MIN);
-        if room < CUSTOM_DATE_MIN {
+        if cramped || room < CUSTOM_DATE_MIN {
             // No room to draw it: the row says it whole. (Over its text only: the pointer reaches
             // the row through the buttons on it too.)
             date_unsaid = true;
@@ -2186,7 +2211,7 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     if date_unsaid
         && ui
             .input(|i| i.pointer.hover_pos())
-            .is_some_and(|at| (left..delete_rect.min.x).contains(&at.x) && !cut_mark.is_some_and(|mark| mark.contains(at)))
+            .is_some_and(|at| (left..date_end.max(delete_rect.min.x)).contains(&at.x) && !cut_mark.is_some_and(|mark| mark.contains(at)))
     {
         let _ = (*resp).clone().on_hover_text(&date);
     }
@@ -2406,6 +2431,8 @@ mod quick_inside_card_tests;
 mod quota_tests;
 #[cfg(test)]
 mod readability_tests;
+#[cfg(test)]
+mod row_actions_tests;
 #[cfg(test)]
 mod wheel_scroll_tests;
 

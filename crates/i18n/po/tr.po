@@ -11291,6 +11291,12 @@ msgid "Low on top"
 msgstr "Düşük en üstte"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Lower button on a message"
+msgstr "İletinin alt düğmesi"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Made by UCS Labs"
@@ -18115,6 +18121,12 @@ msgstr "Sağ"
 #, fuzzy
 msgid "Right before or after: {items}"
 msgstr "Hemen öncesi veya sonrası: {items}"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Row Action"
+msgstr "Satır Eylemi"
 
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
@@ -27295,6 +27307,12 @@ msgid "Updating {account}"
 msgstr "{account} güncelleniyor"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Upper button on a message"
+msgstr "İletinin üst düğmesi"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use Exchange instead"
@@ -28027,6 +28045,12 @@ msgstr "Windows sertifika deposu"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows, sertifikayı ve özel anahtarını sertifika deponuzda saklar; MailCraft kullanmadan önce size sorar."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With the pointer over a message in the list, two buttons at its end run the actions chosen here."
+msgstr "İşaretçi listedeki bir iletinin üzerindeyken, sonundaki iki düğme burada seçilen eylemleri çalıştırır."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

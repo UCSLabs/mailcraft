@@ -11290,6 +11290,12 @@ msgid "Low on top"
 msgstr "Vähemmän tärkeät ensin"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Lower button on a message"
+msgstr "Viestin alempi painike"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Made by UCS Labs"
@@ -18112,6 +18118,12 @@ msgstr "Oikea"
 #, fuzzy
 msgid "Right before or after: {items}"
 msgstr "Juuri ennen tai jälkeen: {items}"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Row Action"
+msgstr "Rivitoiminto"
 
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
@@ -27290,6 +27302,12 @@ msgid "Updating {account}"
 msgstr "Päivitetään tiliä {account}"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Upper button on a message"
+msgstr "Viestin ylempi painike"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use Exchange instead"
@@ -28024,6 +28042,12 @@ msgstr "Windowsin varmennesäilö"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows säilyttää varmenteen ja sen yksityisen avaimen varmennesäilössäsi ja kysyy sinulta ennen kuin MailCraft käyttää sitä."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With the pointer over a message in the list, two buttons at its end run the actions chosen here."
+msgstr "Kun osoitin on luettelossa viestin päällä, sen lopussa olevat kaksi painiketta suorittavat tässä valitut toiminnot."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

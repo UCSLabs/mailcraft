@@ -10757,6 +10757,12 @@ msgid "Low on top"
 msgstr "Niedrig oben"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Lower button on a message"
+msgstr "Untere Schaltfläche an einer Nachricht"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Made by UCS Labs"
@@ -17251,6 +17257,12 @@ msgstr "Rechts"
 #, fuzzy
 msgid "Right before or after: {items}"
 msgstr "Direkt davor oder danach: {items}"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Row Action"
+msgstr "Zeilenaktion"
 
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
@@ -26062,6 +26074,12 @@ msgid "Updating {account}"
 msgstr "{account} wird aktualisiert"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Upper button on a message"
+msgstr "Obere Schaltfläche an einer Nachricht"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use Exchange instead"
@@ -26764,6 +26782,12 @@ msgstr "Windows-Zertifikatspeicher"
 #: crates/ui-egui/src/security.rs
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows speichert das Zertifikat und seinen privaten Schlüssel in Ihrem Zertifikatspeicher und fragt Sie, bevor MailCraft ihn verwendet."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "With the pointer over a message in the list, two buttons at its end run the actions chosen here."
+msgstr "Liegt der Mauszeiger auf einer Nachricht in der Liste, führen zwei Schaltflächen an ihrem Ende die hier gewählten Aktionen aus."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
