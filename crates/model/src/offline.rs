@@ -130,6 +130,10 @@ impl KeepOffline {
 /// one only the header is, and a note takes the place of its text (`mailcraft-net`).
 pub const MAX_IMAP_MESSAGE: u64 = 25 * 1024 * 1024;
 
+/// The largest message an Exchange server account downloads whole, in bytes (`mailcraft_ews` and the
+/// engine hold to the same): a larger one is only what its server lists of it (#3129).
+pub const MAX_EWS_MESSAGE: u64 = 50 << 20;
+
 /// Which mail of a mailbox is within its **mail to keep offline** at one time, worked out once
 /// for the whole mailbox.
 ///
@@ -290,7 +294,14 @@ impl Mailbox {
     /// its UID ([`Mailbox::imap_key`]). Not one that never comes
     /// ([`Message::never_coming`]).
     pub fn fetchable(&self, m: &Message) -> bool {
-        m.unfetched && !m.never_coming() && (m.server.is_some() || self.imap_key(m).is_some())
+        m.unfetched && !m.never_coming() && (m.server.is_some() || self.imap_key(m).is_some() || self.fetched_from(m) != m.account)
+    }
+
+    /// The account whose server gives the rest of `m`: its own, or, moved out of a Microsoft or an
+    /// Exchange server account before it was downloaded, the one it comes from (#3448).
+    pub fn fetched_from(&self, m: &Message) -> Id {
+        let source = m.moving_out.as_ref().filter(|out| m.unfetched && !m.incomplete && m.server.is_none() && !out.id.is_empty());
+        source.filter(|out| self.keeps_changes_for_server(out.account)).map_or(m.account, |out| out.account)
     }
 
     /// Once a mailbox (#653): IMAP accounts added before they kept a window keep all their mail,

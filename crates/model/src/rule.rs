@@ -861,6 +861,18 @@ pub struct RulesWaiting {
     /// filed, but neither copied nor alerted for, when its rules have their say.
     #[serde(skip_serializing_if = "is_false")]
     pub found: bool,
+    /// The owner ran the rules on it (Run Rules Now) before it was here whole: when they have
+    /// their say they act as then, the server's own too, and none shows an alert.
+    #[serde(skip_serializing_if = "is_false")]
+    pub asked: bool,
+}
+
+impl RulesWaiting {
+    /// Whether the owner ran one of the rules that wait: the message is downloaded for it first,
+    /// whatever its size and age.
+    pub fn wanted(&self) -> bool {
+        self.asked || self.rules.iter().any(|r| r.asked)
+    }
 }
 
 /// What a message carries that a rule reads and an agent may change without asking: its
@@ -895,6 +907,14 @@ pub struct RuleWaiting {
     /// ([`crate::Mailbox::run_waiting_rules`]).
     #[serde(skip_serializing_if = "is_false")]
     pub delete_only: bool,
+    /// The owner ran this rule by itself (Run Rules Now) while the message waited: it acts as then,
+    /// whatever the others that wait do ([`RulesWaiting::asked`]), and shows no alert.
+    #[serde(skip_serializing_if = "is_false")]
+    pub asked: bool,
+    /// The message's marks were changed after the rule began to wait, before the owner ran others on
+    /// it: what [`RulesWaiting::marked`] tells of the rest, which is noted anew then.
+    #[serde(skip_serializing_if = "is_false")]
+    pub changed: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

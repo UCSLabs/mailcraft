@@ -254,8 +254,8 @@ pub fn still_to_fetch(s: &Session, ids: &[Id], tried: &[Id]) -> Vec<Id> {
     let waiting = |m: &&mailcraft_model::Message| s.mailbox.fetchable(m) && !tried.contains(&m.id);
     let mut waiting = ids.iter().filter_map(|id| s.mailbox.message(*id)).filter(waiting);
     let Some(first) = waiting.next() else { return Vec::new() };
-    let account = first.account;
-    std::iter::once(first.id).chain(waiting.filter(|m| m.account == account).map(|m| m.id)).take(BATCH).collect()
+    let account = s.mailbox.fetched_from(first);
+    std::iter::once(first.id).chain(waiting.filter(|m| s.mailbox.fetched_from(m) == account).map(|m| m.id)).take(BATCH).collect()
 }
 
 /// Take in messages fetched whole, as their account's kind is taken in (a JMAP account's are held
@@ -301,7 +301,11 @@ impl Came {
         let mb = &s.mailbox;
         for m in messages {
             // By its server id, or an IMAP account's by its mailbox and UID (#653).
-            let on_server = mb.message(*m).and_then(|m| m.server.as_ref().map(|s| s.id.clone()).or_else(|| mb.imap_key(m).map(|k| k.write())));
+            // (Or, moved before it was downloaded, by the id it has where it comes from, #3448.)
+            let on_server = mb.message(*m).and_then(|m| {
+                let source = m.moving_out.as_ref().filter(|_| mb.fetched_from(m) != m.account).map(|out| out.id.clone());
+                source.or_else(|| m.server.as_ref().map(|s| s.id.clone())).or_else(|| mb.imap_key(m).map(|k| k.write()))
+            });
             let Some(on_server) = on_server else {
                 came.answered.push(*m);
                 continue;

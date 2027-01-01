@@ -862,7 +862,9 @@ fn run_on(s: &mut Session, folder: Id, running: Running) -> usize {
     // have run.
     let reads_headers = s.mailbox.rules.iter().filter(runs).any(Rule::reads_header);
     let clock = s.rule_clock();
-    ids.into_iter()
+    s.mailbox.rules_to_run_over(&ids);
+    let ran = ids
+        .into_iter()
         .filter(|id| {
             if reads_bodies {
                 let _ = s.load_where(*id, crate::session::is_readable_calendar_part);
@@ -877,7 +879,9 @@ fn run_on(s: &mut Session, folder: Id, running: Running) -> usize {
             }
             ran
         })
-        .count()
+        .count();
+    s.mailbox.rules_have_run();
+    ran
 }
 
 /// A message as it was and as it is with its header block in memory ([`bring_in_header`]).

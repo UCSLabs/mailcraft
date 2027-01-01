@@ -674,6 +674,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
             true
         }
         MessageChange::MovedOut { message, id } => {
+            let here = mb.message(*message).and_then(|m| mb.account(m.account)).is_some_and(|a| a.kind == AccountKind::Local);
             let Ok(m) = mb.message_mut(*message) else { return false };
             if !m.moving_out.as_ref().is_some_and(|out| out.account == account && out.id == *id) {
                 // Moved back into the account (or the move undone) while the server's copy was
@@ -688,6 +689,11 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
             }
             // Removed, gone already, or refused: either way the copy here is the one there is.
             m.moving_out = None;
+            // On this computer since, it named that copy as the one it goes back to (#2181 review). (Of a
+            // message in another account, the id is that account's own, were it the same.)
+            if here && !matches!(done.outcome, MessageOutcome::Refused { .. }) && m.server.as_ref().is_some_and(|s| s.id == *id) {
+                m.server = None;
+            }
             if let (Some(why), MessageOutcome::Refused { .. }) = (why, &done.outcome) {
                 let subject = m.subject.clone();
                 refusals.note(Kind::MovedOut, why, &subject, None);
@@ -742,14 +748,23 @@ pub(super) fn put_back(mb: &mut Mailbox, account: Id, id: &str, kept: Option<Box
 }
 
 /// Messages the server said were gone before they could be fetched: one being moved out of the
-/// account is kept as it is (its headers and preview), marked incomplete (S19).
+/// account is kept as it is (its headers and preview), marked incomplete (S19). One that waits to be
+/// made on another server never could be now, and there is nothing left to go back to: it goes, as
+/// it would have from the account it was in (one moved there by another program is listed where it
+/// is now).
 pub fn missing(mb: &mut Mailbox, account: Id, ids: &[String]) -> usize {
     let mut marked = 0;
     for id in ids {
         let Some(found) = super::graph_down::moving_out(mb, account, id) else { continue };
-        if let Ok(m) = mb.message_mut(found)
-            && m.unfetched
-        {
+        if !mb.message(found).is_some_and(|m| m.unfetched) {
+            continue;
+        }
+        let waits = |q: &Queued| matches!(q, Queued::PlaceMessage { message, copy: false, .. } if *message == found);
+        if mb.queued.iter().any(waits) {
+            mb.queued.retain(|q| !waits(q));
+            let _ = mb.forget_message(found);
+            marked += 1;
+        } else if let Ok(m) = mb.message_mut(found) {
             (m.moving_out, m.incomplete) = (None, true);
             marked += 1;
         }

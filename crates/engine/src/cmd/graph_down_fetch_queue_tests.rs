@@ -138,3 +138,55 @@ fn a_message_waits_to_be_fetched_as_still_to_fetch_says() {
     }
     assert!(both.0 > 0 && both.1 > 0, "{both:?}");
 }
+
+/// #3448: mail a rule the owner ran waits for comes first, whatever its size and age; not once it
+/// was moved elsewhere, nor mail whose rules wait since it arrived.
+#[test]
+fn mail_a_rule_the_owner_ran_waits_for_comes_first() {
+    let (mut mb, first, _) = mailbox(KeepOffline::Month1);
+    let inbox = mb.folders.iter().find(|f| f.name == "Folder 00").map(|f| f.id).unwrap();
+    let id = |mb: &Mailbox, m: Id| mb.message(m).and_then(|m| m.server.as_ref()).map(|s| s.id.clone()).unwrap();
+    let before = fetch_queue(&mb, first, 10_000, NOW);
+    let old: Id = mb
+        .messages
+        .values()
+        .find(|m| m.account == first && m.folder == inbox && m.unfetched && m.server_draft.is_none() && !before.contains(&id(&mb, m.id)))
+        .map(|m| m.id)
+        .unwrap();
+    let m = mb.message_mut(old).unwrap();
+    m.received = NOW - 900 * DAY;
+    let server = m.server.as_mut().unwrap();
+    (server.size, server.gone) = (60 << 20, false);
+    let waits = |asked, folder| Some(Box::new(mailcraft_model::RulesWaiting { folder, asked, ..Default::default() }));
+    mb.message_mut(old).unwrap().rules_waiting = waits(true, inbox);
+    let queue = fetch_queue(&mb, first, 10_000, NOW);
+    assert_eq!(queue.first(), Some(&id(&mb, old)));
+    assert!(queue.len() > 1 && before.iter().filter(|i| **i != id(&mb, old)).eq(queue.iter().skip(1)), "the rest as before");
+    // One rule among those that wait, run alone, is enough.
+    let one = mailcraft_model::RuleWaiting { rule: 1, asked: true, ..Default::default() };
+    let rules = vec![mailcraft_model::RuleWaiting { rule: 2, ..Default::default() }, one];
+    mb.message_mut(old).unwrap().rules_waiting = Some(Box::new(mailcraft_model::RulesWaiting { folder: inbox, rules, ..Default::default() }));
+    assert_eq!(fetch_queue(&mb, first, 10_000, NOW).first(), Some(&id(&mb, old)));
+    for (asked, folder) in [(false, inbox), (true, inbox + 1)] {
+        mb.message_mut(old).unwrap().rules_waiting = waits(asked, folder);
+        assert!(!fetch_queue(&mb, first, 10_000, NOW).contains(&id(&mb, old)));
+    }
+}
+
+/// #3448: many moved out before they were downloaded don't keep the mail that stayed waiting: half
+/// of a batch is its.
+#[test]
+fn mail_moved_out_leaves_half_of_a_batch_to_the_mail_that_stayed() {
+    let (mut mb, first, _) = mailbox(KeepOffline::All);
+    let stayed = fetch_queue(&mb, first, 10_000, NOW);
+    let elsewhere = mb.accounts[1].id;
+    let there = mb.folders.iter().find(|f| f.account == elsewhere && f.kind == FolderKind::Custom).map(|f| f.id).unwrap();
+    for n in 0..50 {
+        let moving_out = Some(mailcraft_model::sync::MovingOut { account: first, id: format!("OUT{n}"), ..Default::default() });
+        mb.add_message(Message { account: elsewhere, folder: there, unfetched: true, moving_out, ..Default::default() }).unwrap();
+    }
+    let queue = fetch_queue(&mb, first, 20, NOW);
+    assert_eq!((queue.len(), queue.iter().filter(|i| i.starts_with("OUT")).count()), (20, 10));
+    assert_eq!(queue[10..], stayed[..10]);
+    assert_eq!(fetch_queue(&mb, first, 1, NOW), ["OUT0"]);
+}

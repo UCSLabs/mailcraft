@@ -87,7 +87,17 @@ fn all_that_named_the_archive_that_went_names_the_one_there_is() {
     (kept.snooze, kept.rules_waiting) = (m_snooze, m_rules);
     kept.server.as_mut().unwrap().refused_move = Some(archive);
     mb.queued.push(Queued::DeleteMessage { account, id: "gone".into(), kept: Some(Box::new(kept)) });
-    mb.queued.push(Queued::PlaceMessage { account, message: a, marker: "m".into(), copy: false, from: Some(archive), tries: 0, stored: false });
+    mb.queued.push(Queued::PlaceMessage {
+        account,
+        message: a,
+        marker: "m".into(),
+        copy: false,
+        from: Some(archive),
+        tries: 0,
+        stored: false,
+        past: Vec::new(),
+        was: None,
+    });
     mb.pending.push(Pending::Move { account: 1, message: a, from: "INBOX".into(), uid: 7, synced: None, to: archive });
 
     renamed(&mut s, account);

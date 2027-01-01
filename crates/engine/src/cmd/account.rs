@@ -3157,7 +3157,17 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
             && let Some(m) = mb.message_mut(*id).ok().filter(|m| fresh(m))
         {
             m.placed = marker.clone();
-            mb.queued.push(Queued::PlaceMessage { account, message: *id, marker: marker.clone(), copy: false, from: None, tries: 0, stored: false });
+            mb.queued.push(Queued::PlaceMessage {
+                account,
+                message: *id,
+                marker: marker.clone(),
+                copy: false,
+                from: None,
+                tries: 0,
+                stored: false,
+                past: Vec::new(),
+                was: None,
+            });
         }
     }
     // A Digitally signed one keeps the signed bytes it went as, which its copy goes up as: unless
@@ -3820,11 +3830,12 @@ fn places_finished(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, plac
             }
             continue;
         }
-        let (copy, from) = match mb.queued.remove(at) {
-            Queued::PlaceMessage { copy, from, .. } => (copy, from),
-            _ => (false, None),
+        let (copy, from, was) = match mb.queued.remove(at) {
+            Queued::PlaceMessage { copy, from, was, .. } => (copy, from, was),
+            _ => (false, None, None),
         };
         super::graph_place::put_back(mb, *id, copy, from);
+        super::graph_place::its_servers_again(mb, *id, was);
     }
 }
 

@@ -103,7 +103,7 @@ fn waiting_mail_rules_stop_after_data_removal() {
     .unwrap();
     let rule = a.session.mailbox.rules[0].id;
     let waiting = |mailbox: &mut Mailbox, subject: &str| {
-        let rules = RulesWaiting { folder: inbox, rules: vec![RuleWaiting { rule, delete_only: false }], deferred: true, ..Default::default() };
+        let rules = RulesWaiting { folder: inbox, rules: vec![RuleWaiting { rule, ..Default::default() }], deferred: true, ..Default::default() };
         mailbox
             .add_message(Message { account, folder: inbox, subject: subject.into(), rules_waiting: Some(Box::new(rules)), ..Default::default() })
             .unwrap()

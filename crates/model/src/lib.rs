@@ -135,7 +135,7 @@ pub use message::{
 pub use messages::Messages;
 pub use note::{JournalEntry, Note};
 pub use oauth::{ClientAuth, OAuthDefaults, SaslChoice};
-pub use offline::{KeepOffline, MAX_IMAP_MESSAGE, OfflineWindow};
+pub use offline::{KeepOffline, MAX_EWS_MESSAGE, MAX_IMAP_MESSAGE, OfflineWindow};
 pub use outlook_colors::preset_category_color;
 pub use remote::{AccountChoice, Origin};
 pub use rich::{RichBody, RichText};

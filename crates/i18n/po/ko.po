@@ -5384,6 +5384,18 @@ msgstr "'{subject}'의 사본이 서버에 있는지 확인할 수 없으며 다
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr "서버가 '{subject}'의 사본을 보낸 편지함에 보관했는지 확인할 수 없습니다. 보관했다면 거기에 표시됩니다. 다시 시도하지 않습니다."
 
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: it is too large for the server to take."
+msgstr "'{subject}'을(를) {folder}(으)로 복사할 수 없습니다. 서버가 받기에는 너무 큽니다."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "'{subject}'을(를) {folder}(으)로 복사할 수 없습니다. 여러 번 시도했지만 서버가 사용할 수 있는 응답을 주지 않았습니다."
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5455,6 +5467,18 @@ msgstr "서버에 \"{name}\" 폴더를 만들 수 없습니다. 액세스 권한
 #, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "서버에 \"{name}\" 폴더를 만들 수 없습니다. 해당 이름의 다른 폴더가 있습니다."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: it is too large for the server to take."
+msgstr "'{subject}'을(를) {folder}(으)로 이동할 수 없습니다. 서버가 받기에는 너무 큽니다."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "'{subject}'을(를) {folder}(으)로 이동할 수 없습니다. 여러 번 시도했지만 서버가 사용할 수 있는 응답을 주지 않았습니다."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs

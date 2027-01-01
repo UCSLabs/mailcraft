@@ -1855,6 +1855,9 @@ pub struct Session {
     /// JMAP, said it no longer has), by account and server id: the background passes them over
     /// (opening one still asks). Never saved.
     pub(crate) graph_unfetchable: std::collections::HashSet<(Id, String)>,
+    /// Those of them that are asked for again after the account's next Send/Receive: mail moved into
+    /// another account before it was downloaded, which waits for it (#3453 review).
+    pub(crate) graph_asked_again: std::collections::HashSet<(Id, String)>,
     /// Messages fetched whole this session although they are outside their account's mail to
     /// keep offline (the owner opened, answered or saved one, #143): kept in full until the
     /// mailbox is opened again, then back to their headers and preview. Never saved.
@@ -2355,6 +2358,7 @@ impl Session {
             run_had: Default::default(),
             filled: Default::default(),
             graph_unfetchable: Default::default(),
+            graph_asked_again: Default::default(),
             kept_for_now: Default::default(),
             openings: 0,
             restored: 0,
@@ -5731,6 +5735,7 @@ impl Session {
         self.graph_aside_full.clear();
         self.graph_listed_short.clear();
         self.run_had.clear();
+        self.graph_asked_again.clear();
         self.graph_said.clear();
         self.jmap_read.clear();
         self.jmap_calendars_read.clear();

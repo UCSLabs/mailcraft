@@ -33,10 +33,10 @@
 
 use mailcraft_model::sync::{
     ArchiveSeen, ChangeOutcome, EwsFetchRequest, EwsFolderState, EwsMailRequest, EwsMailResult, EwsResolveRequest, EwsScope, FolderChange,
-    FolderChangeDone, GraphFetchResult, MAX_DRAFTS, MAX_EWS_STATE_BYTES, MAX_EWS_STATES, MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_RESOLVE_TEXT,
-    MAX_RESOLVE_TEXTS, MessageOutcome, SendOutcome, SyncPhase, one_line,
+    FolderChangeDone, GraphFetchResult, MAX_DRAFTS, MAX_EWS_STATE_BYTES, MAX_EWS_STATES, MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_PLACES,
+    MAX_RESOLVE_TEXT, MAX_RESOLVE_TEXTS, MessageOutcome, SendOutcome, SyncPhase, one_line,
 };
-use mailcraft_model::{Account, AccountKind, EwsServer, FolderKind, Id, Mailbox};
+use mailcraft_model::{Account, AccountKind, EwsServer, FolderKind, Id, Mailbox, Queued};
 use serde_json::{Value, json};
 
 use super::graph_down::{self, Down};
@@ -221,6 +221,7 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
     request.changes = graph_mail::folder_changes(mb, account, MAX_FOLDER_CHANGES).0;
     request.messages = graph_up::message_changes(s, account, MAX_MESSAGE_CHANGES).0;
     request.drafts = super::graph_drafts::draft_changes(s, account, MAX_DRAFTS).0;
+    request.places = super::graph_place::place_changes(s, account, MAX_PLACES).0;
     request.sends = super::graph_send::sends(s, account);
     // (Not in an online archive's run: its drafts are the mailbox's own.)
     if !request.archive {
@@ -340,13 +341,10 @@ pub fn ews_fetch_request(s: &Session, account: Id, message: Option<Id>, most: us
             let m = s
                 .mailbox
                 .message(id)
-                .filter(|m| m.account == account)
+                .filter(|m| m.account == account || s.mailbox.fetched_from(m) == account)
                 .ok_or_else(|| failed!("no message with id {id} in {name}", id, name = a.shown_name(120)))?;
-            m.server
-                .as_ref()
-                .filter(|server| (graph_down::still_to_fetch(&s.mailbox, m) || s.asked_for_save(id)) && ews_down::is_id(&server.id))
-                .map(|server| vec![server.id.clone()])
-                .unwrap_or_default()
+            let asked = graph_down::still_to_fetch(&s.mailbox, m) || s.asked_for_save(id);
+            graph_down::id_in(m, account).filter(|there| asked && ews_down::is_id(there)).map(|there| vec![there.to_string()]).unwrap_or_default()
         }
         None => graph_down::fetch_queue_passing_over(&s.mailbox, account, most.clamp(1, 100), s.now(), &s.graph_unfetchable, None)
             .into_iter()
@@ -646,7 +644,33 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
             s.graph_index = Default::default();
         }
     }
+    // What was made here from another mailbox (#451): the copy takes the server's id, and its
+    // original goes from its own server once it is there.
+    let (lang, mut placed_said) = (s.interface_language, Vec::new());
+    for done in &result.placed {
+        if super::graph_place::place_done(&mut s.mailbox, account, done, true, lang, &mut refusals, &mut placed_said) {
+            match done.outcome {
+                MessageOutcome::Done { .. } => taken.pushed += 1,
+                _ => taken.updated += 1,
+            }
+            s.graph_index = Default::default();
+        }
+    }
+    // What went to be made there and got no answer that could be used: counted, so that one that
+    // never gets one is refused after a few runs rather than asked for ever (#451).
+    for up in &result.unsettled {
+        for q in &mut s.mailbox.queued {
+            if let Queued::PlaceMessage { account: a, message, marker, tries, .. } = q
+                && *a == account
+                && *message == up.message
+                && *marker == up.marker
+            {
+                *tries = tries.saturating_add(1);
+            }
+        }
+    }
     let mut refused = refusals.lines();
+    refused.extend(placed_said);
     for done in &result.drafts {
         if super::graph_drafts::draft_done(&mut s.mailbox, account, done, s.interface_language, &mut refused) {
             taken.updated += 1;
@@ -808,6 +832,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     let run_cut = s.ews_run_cut.contains(&account);
     if !result.partial {
         s.ews_run_cut.remove(&account);
+        super::graph_place::ask_again(s, account);
     }
     // (An online archive is only ever read in part, its folder list and the folders opened, so a
     // run of it is never `whole`: what the folders it read said is gone goes when it went well.
@@ -992,6 +1017,11 @@ pub(super) fn take_too_large(s: &mut Session, account: Id, result: &GraphFetchRe
     }
     s.graph_index = index;
     if !marked.is_empty() {
+        // (One moved into another account before it was downloaded can't be made there now: it goes
+        // back to where its server has it, as one the other server refuses does, #3448.)
+        super::graph_place::put_back_waiting(&mut s.mailbox, |mb, _, id| {
+            marked.contains(&id) && mb.message(id).is_some_and(|m| m.moving_out.is_some())
+        });
         s.mailbox_changed();
     }
     marked.iter().filter_map(|id| s.mailbox.message(*id)).map(|m| too_large_said(s, m)).collect()
@@ -1031,6 +1061,10 @@ mod large_message_tests;
 #[cfg(test)]
 #[path = "ews_archive_join_tests.rs"]
 mod archive_join_tests;
+
+#[cfg(test)]
+#[path = "ews_place_tests.rs"]
+mod place_tests;
 
 #[cfg(test)]
 #[path = "ews_sent_copy_tests.rs"]

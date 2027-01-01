@@ -604,7 +604,7 @@ fn a_fetch_runs_rules_that_waited_for_time_as_they_would_have_run() {
     let m = here(&s, account, "N1").id;
     let message = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&m).unwrap());
     let waiting = message.rules_waiting.as_mut().unwrap();
-    (waiting.deferred, waiting.rules) = (true, vec![mailcraft_model::RuleWaiting { rule: s.mailbox.rules[0].id, delete_only: false }]);
+    (waiting.deferred, waiting.rules) = (true, vec![mailcraft_model::RuleWaiting { rule: s.mailbox.rules[0].id, ..Default::default() }]);
     s.run("mail.flag", &json!({"id": m})).unwrap();
     let fetched = vec![whole("N1", "Plan", "", "The plan.")];
     graph_mail::apply_graph_fetch(&mut s, GraphFetchResult { account, email: ME.into(), fetched, ..Default::default() }).unwrap();

@@ -35,6 +35,9 @@ use super::graph_down::{self, Down, ServerIndex};
 pub(crate) use super::jmap_down::MAX_MESSAGE;
 use super::jmap_down::{MAX_BATCH, MAX_BUSY, MAX_FETCHED, MAX_PREVIEW, MAX_TEXT, line, lines, people, person};
 
+// (What a rule looks at before it moves mail that isn't downloaded yet.)
+const _: () = assert!(MAX_MESSAGE as u64 == mailcraft_model::MAX_EWS_MESSAGE);
+
 /// Longest name of a folder kept, in characters.
 const MAX_NAME: usize = 255;
 /// Most pages one piece brings, and most messages of the batch fetched whole.

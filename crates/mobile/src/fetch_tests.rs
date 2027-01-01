@@ -293,6 +293,29 @@ fn opening_a_message_with_only_its_headers_fetches_it_whole_and_says_so() {
     assert_eq!(fake.fetches().len(), 2);
 }
 
+/// #3453 review: opened on the phone, a message moved into another account before it was downloaded is
+/// asked of the account it comes from.
+#[test]
+fn a_message_moved_before_its_download_is_asked_of_the_account_it_comes_from() {
+    let (run, fake) = runner(Arc::new(whole), nothing_found(), true);
+    let (core, _, account) = core_with(run, false);
+    let m1 = id_of(&core, "m1");
+    block_on(core.call(move |s| {
+        let other = mailcraft_model::Account { email: "other@example.org".into(), kind: mailcraft_model::AccountKind::Imap, ..Default::default() };
+        let to = s.mailbox.add_account(other);
+        let folder = s.mailbox.add_folder(to, None, "Filed").unwrap();
+        s.mailbox.move_message(m1, folder).unwrap();
+        assert!(s.mailbox.message(m1).is_some_and(|m| m.account == to && m.unfetched));
+        Ok(())
+    }))
+    .unwrap();
+    assert_eq!(block_on(core.open_message(m1)).unwrap(), OpenState::Fetching);
+    until(&core, |e| matches!(e, Event::MessageFetched { message } if *message == m1));
+    assert!(is_whole(&core, m1));
+    let asked = fake.fetches();
+    assert_eq!((asked[0].2.account, asked[0].2.ids.as_slice()), (account, ["m1".to_string()].as_slice()));
+}
+
 #[test]
 fn nothing_is_fetched_offline_and_an_account_with_no_sign_in_is_asked_to_sign_in() {
     let (run, fake) = runner(Arc::new(whole), nothing_found(), true);

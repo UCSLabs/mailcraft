@@ -389,7 +389,7 @@ fn rules_that_wait_dont_run_in_an_unconfirmed_mailbox() {
     let rule = json!({"name": "File", "conditions": [{"type": "fromContains", "value": "zoe"}], "actions": [{"type": "moveTo", "value": archive}]});
     a.session.run("rules.add", &rule).unwrap();
     let rule = a.session.mailbox.rules[0].id;
-    let waiting = RulesWaiting { folder: inbox, rules: vec![RuleWaiting { rule, delete_only: false }], deferred: true, ..Default::default() };
+    let waiting = RulesWaiting { folder: inbox, rules: vec![RuleWaiting { rule, ..Default::default() }], deferred: true, ..Default::default() };
     let m = Message {
         account,
         folder: inbox,
@@ -431,7 +431,7 @@ fn the_first_frame_checks_shared_addresses_before_running_waiting_rules() {
         )
         .unwrap();
     let rule = added["id"].as_u64().unwrap();
-    let waiting = RulesWaiting { folder: inbox, rules: vec![RuleWaiting { rule, delete_only: false }], deferred: true, ..Default::default() };
+    let waiting = RulesWaiting { folder: inbox, rules: vec![RuleWaiting { rule, ..Default::default() }], deferred: true, ..Default::default() };
     let message = Message { account, folder: inbox, subject: "Weekly report".into(), rules_waiting: Some(Box::new(waiting)), ..Default::default() };
     let id = session.mailbox.add_message(message).unwrap();
     session.rule_period = std::time::Duration::ZERO;

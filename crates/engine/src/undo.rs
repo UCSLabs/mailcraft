@@ -1649,6 +1649,19 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
             Arc::make_mut(t).follow_up = undone;
         }
     }
+    // Nor is what an Exchange server has of a message moved from there to this computer (#2181 review):
+    // gone from there since, it isn't there to go back to.
+    for id in &touched.changed_messages {
+        let (Some(t), Some(c)) = (out.messages.get(id), now.messages.get(id)) else { continue };
+        let (Some(then), Some(server)) = (&t.server, &c.server) else { continue };
+        if relevant(t, g) || relevant(c, g) || then == server || then.id != server.id {
+            continue;
+        }
+        let server = server.clone();
+        if let Some(t) = out.messages.get_mut(id) {
+            Arc::make_mut(t).server = Some(server);
+        }
+    }
     // What Gmail last said of a message's category is Gmail's, not the change's (#911): a message
     // the change moved between Gmail's categories goes back to the one it was in, against what
     // Gmail says now, so that a move Gmail has had already is moved back there at the next run.
@@ -2072,6 +2085,8 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                 from: None,
                 tries: 0,
                 stored: false,
+                past: Vec::new(),
+                was: None,
             });
             if first {
                 said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None });
@@ -2126,6 +2141,22 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                     (then, _) => then.clone(),
                 });
             (m.server, m.uid, m.synced) = (None, t.uid, t.synced);
+            // It was on this computer with the original still on the server of the account it was moved
+            // back into: that one is no copy the change made, and stays there (#2181 review).
+            if let (None, Some(then), Some(server)) = (&t.moving_out, t.server.as_ref().filter(|s| !s.gone), &c.server)
+                && (then.id == server.id
+                    || now.folders.iter().any(|f| f.account == c.account && f.server.as_ref().is_some_and(|at| at.id == then.folder)))
+            {
+                (m.moving_out, m.server) = (None, Some(server.clone()));
+            }
+            // Back on this computer before the server it was put on was given it: what the one it came
+            // from has of it is known still ([`Queued::PlaceMessage`]'s `was`, #2181 review).
+            if m.moving_out.is_none() && m.server.is_none() && now.account(t.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Local) {
+                m.server = now.queued.iter().find_map(|q| match q {
+                    Queued::PlaceMessage { message, was, .. } if *message == c.id => was.as_deref().cloned(),
+                    _ => None,
+                });
+            }
         }
         m.account = t.account;
     }
@@ -2249,6 +2280,18 @@ fn queue(out: &mut Mailbox, now: &Mailbox, g: &BTreeSet<Id>) {
         Queued::PlaceMessage { account, message, .. } => out.messages.get(message).is_some_and(|m| m.account == *account && m.server.is_none()),
         _ => true,
     });
+    // One moved on within its account since the change may have been made in the folder it leaves now:
+    // it is looked for there too (#2181 review).
+    for q in &mut queued {
+        if let Queued::PlaceMessage { account, message, .. } = q
+            && let Some(m) = now.messages.get(message).filter(|m| m.account == *account)
+            && out.messages.get(message).is_some_and(|o| o.folder != m.folder)
+            && let Some(left) = now.folder(m.folder).and_then(|f| f.server.as_ref()).map(|s| s.id.clone()).filter(|s| !s.is_empty())
+            && now.account(*account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange)
+        {
+            q.may_be_made_in(&left);
+        }
+    }
     // A message that lies, after the undo, where it waits now to be made on another account's
     // server, still waits to be: one moved out of a Microsoft account before its server had it,
     // which stays where it was moved ([`fields`]), or one put there since the change, in any

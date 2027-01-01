@@ -340,11 +340,11 @@ pub fn graph_fetch_request(s: &Session, account: Id, message: Option<Id>, most: 
             let m = s
                 .mailbox
                 .message(id)
-                .filter(|m| m.account == account)
+                .filter(|m| m.account == account || s.mailbox.fetched_from(m) == account)
                 .ok_or_else(|| failed!("no message with id {id} in {name}", id, name = a.shown_name(120)))?;
             // (Whole already, when Save Message As asks for the server's copy, #1561.)
             let asked = graph_down::still_to_fetch(&s.mailbox, m) || s.asked_for_save(id);
-            m.server.as_ref().filter(|_| asked).map(|server| vec![server.id.clone()]).unwrap_or_default()
+            graph_down::id_in(m, account).filter(|_| asked).map(|there| vec![there.to_string()]).unwrap_or_default()
         }
         None => graph_down::fetch_queue_passing_over(
             &s.mailbox,
@@ -384,6 +384,9 @@ fn take_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     // that it is here whole (#566), a Microsoft account's and an Exchange server account's alike
     // (and a JMAP account's, whose runs don't yet put new mail through the rules as it arrives).
     // Those a rule shows a desktop alert for now are named, for the window to show it.
+    for id in taken.iter().filter(|id| s.mailbox.message(**id).is_some_and(|m| m.moving_out.is_some())).copied().collect::<Vec<_>>() {
+        super::graph_place::given(&mut s.mailbox, id);
+    }
     let clock = s.rule_clock();
     let alerted = |s: &Session, id: Id| s.mailbox.message(id).is_some_and(|m| m.rule_alert);
     let mut alerts = Vec::new();
@@ -409,8 +412,18 @@ fn take_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     // Gone before it could be fetched: a message being moved out of the account stays as it is.
     let incomplete = graph_up::missing(&mut s.mailbox, account, &result.missing);
     // Refused although there: not asked for again in the background this session.
+    // (One moved into another account waits for it there: it is asked for a few times more, and goes
+    // back then, said.)
+    let lang = s.interface_language;
+    // (Each once a Send/Receive: a server that fails for a moment doesn't use up the tries.)
+    let failed: Vec<String> = result.failed.iter().filter(|id| !s.graph_asked_again.contains(&(account, (*id).clone()))).cloned().collect();
+    let (again, said) = super::graph_place::not_given(&mut s.mailbox, account, &failed, lang);
+    s.graph_asked_again.extend(again.iter().take(1_000).map(|id| (account, id.clone())));
     s.graph_unfetchable.extend(result.failed.iter().take(1_000).map(|id| (account, id.clone())));
-    if taken + incomplete > 0 {
+    let (mut errors, went_back) = (result.errors, !(said.is_empty() && again.is_empty()));
+    errors.extend(said.iter().cloned());
+    s.graph_said.entry(account).or_default().extend(said);
+    if taken + incomplete > 0 || went_back {
         s.mailbox_changed();
     }
     let now = s.now();
@@ -418,7 +431,7 @@ fn take_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     s.sync_progress.counted_as(&s.mailbox, account, counts, now);
     let graph_down::FullCounts { all, waiting, large } = counts;
     Ok(
-        json!({"fetched": taken, "missing": result.missing.len(), "failed": result.failed.len(), "waiting": waiting, "large": large, "all": all, "errors": result.errors, "offline": result.offline, "busyFor": result.busy_for, "alerts": alerts}),
+        json!({"fetched": taken, "missing": result.missing.len(), "failed": result.failed.len(), "waiting": waiting, "large": large, "all": all, "errors": errors, "offline": result.offline, "busyFor": result.busy_for, "alerts": alerts}),
     )
 }
 
@@ -525,8 +538,9 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
         s.graph_index = Default::default();
     }
     // What was made here from another mailbox of the same owner's (#70).
+    let (lang, mut placed_said) = (s.interface_language, Vec::new());
     for done in &result.placed {
-        if super::graph_place::place_done(&mut s.mailbox, account, done, &mut refusals) {
+        if super::graph_place::place_done(&mut s.mailbox, account, done, false, lang, &mut refusals, &mut placed_said) {
             match done.outcome {
                 MessageOutcome::Done { .. } => taken.pushed += 1,
                 _ => taken.updated += 1,
@@ -536,6 +550,7 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
         }
     }
     let mut refused = refusals.lines();
+    refused.extend(placed_said);
     // The drafts (R3.4.1).
     for done in &result.drafts {
         if super::graph_drafts::draft_done(&mut s.mailbox, account, done, s.interface_language, &mut refused) {
@@ -667,6 +682,7 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
     if last {
         // What nothing will answer any more is let go of (#30).
         super::mail::check_again::settle(&mut s.mailbox);
+        super::graph_place::ask_again(s, account);
         errors.extend(super::graph_place::unreadable_waiting(s, account));
         errors.extend(super::graph_place::held_for_this_computer(s, account));
     }

@@ -329,7 +329,8 @@ impl SyncHost {
     pub(crate) fn open(&self, session: &mut Session, message: Id) -> Result<OpenState, CoreError> {
         let lang = session.interface_language;
         let m = session.mailbox.message(message).ok_or_else(|| CoreError::BadRequest { reason: "there is no such message".to_string() })?;
-        let (account, to_fetch) = (m.account, session.mailbox.fetchable(m));
+        // (One moved out of its account before it was downloaded comes from there still, #3448.)
+        let (account, to_fetch) = (session.mailbox.fetched_from(m), session.mailbox.fetchable(m));
         session.sel.messages = vec![message];
         if !to_fetch {
             return Ok(OpenState::Here);
