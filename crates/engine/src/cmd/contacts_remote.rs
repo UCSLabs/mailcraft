@@ -766,8 +766,12 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                 let mut merge_undone = false;
                 if owner_in_dav && let (Some((fields, told)), Some(note)) = (mine.as_mut(), waiting) {
                     let there = changed_on_both(note, &old, &fresh);
-                    let of_the_merge = |f: &ContactField| there.contains(f) && old.merge_hold.as_deref().is_some_and(|h| h.fields.contains(f));
-                    merge_undone = fields.iter().any(of_the_merge);
+                    // (A change whose answer was lost no longer says so of a field it gave up to the
+                    // server's: it may never have arrived, so what differs here is asked too.)
+                    let unknown = note.unsure.as_deref().is_some_and(|u| !u.arrived);
+                    let was_mine = |f: &ContactField| fields.contains(f) || unknown && note.base.as_deref().is_none_or(|b| f.differs(b, &old));
+                    let held = old.merge_hold.as_deref().map(|h| &h.fields);
+                    merge_undone = there.iter().any(|f| was_mine(f) && held.is_some_and(|held| held.contains(f)));
                     *told |= !there.is_disjoint(fields);
                     fields.retain(|f| !there.contains(f));
                 }

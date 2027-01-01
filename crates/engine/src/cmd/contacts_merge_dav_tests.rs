@@ -434,15 +434,27 @@ fn a_large_address_book_is_counted_and_merged_in_no_time() {
 /// server's stand, so what was merged into it is back and is not deleted there.
 #[test]
 fn a_merge_overtaken_on_the_server_brings_the_copies_back() {
+    // (Also where the change was sent first, and nobody knows whether it arrived.)
+    for wire in [None, Some(Wire::LostWrite), Some(Wire::LostAnswer)] {
+        overtaken(wire);
+    }
+}
+
+fn overtaken(wire: Option<Wire>) {
     let mut d = people("merge-both", &["Ben"]);
     let kept = merge(&mut d, "Ada", &["Ben"]);
+    if let Some(wire) = wire {
+        assert_eq!(d.send(wire), [CHANGE]);
+        restart(&mut d);
+    }
     let (href, raw) = d.server.cards.iter().find(|(_, (_, raw))| raw.contains("uid-ada@")).map(|(h, (_, raw))| (h.clone(), raw.clone())).unwrap();
     d.server.put(&href, &raw.replace("uid-ada@example.org", "ada.new@example.org"));
     d.read();
     d.settle();
-    assert!(d.server.cards.values().any(|(_, raw)| raw.contains("uid-ben@")), "Ben's card stays");
-    assert_eq!(d.server.cards.len(), 2);
+    assert!(d.server.cards.values().any(|(_, raw)| raw.contains("uid-ben@")), "{wire:?}: Ben's card stays");
+    assert_eq!(d.server.cards.len(), 2, "{wire:?}");
     let kept = d.s.mailbox.contact(kept).unwrap();
-    assert!(emails(kept) == ["ada.new@example.org"] && kept.merge_hold.is_none(), "{kept:?}");
-    assert_eq!(d.count("Ben"), (1, 1));
+    assert!(emails(kept).first() == Some(&"ada.new@example.org") && kept.merge_hold.is_none(), "{wire:?}: {kept:?}");
+    assert_eq!(emails(kept).len(), if matches!(wire, Some(Wire::LostAnswer)) { 2 } else { 1 }, "the server's stand");
+    assert_eq!(d.count("Ben"), (1, 1), "{wire:?}");
 }
