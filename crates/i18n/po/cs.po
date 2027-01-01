@@ -5458,6 +5458,12 @@ msgstr "Složku „{name}“ se na serveru nepodařilo vytvořit"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr "Složku „{name}“ se na serveru nepodařilo vytvořit. Možná už tam je, ale nemáte k ní přístup"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "Složku „{name}“ se na serveru nepodařilo vytvořit: už tam je jiná složka s tímto názvem"
 
@@ -24285,6 +24291,12 @@ msgstr "Server je zaneprázdněn. Zkuste to za několik minut znovu."
 msgid "The server lists no other address."
 msgstr "Server neuvádí žádnou další adresu."
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
+msgstr "Server složku „{name}“ vytvořil, ale nemáte k ní přístup. Zprávy počkají, dokud vám její vlastník nedá přístup."
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -36517,6 +36529,18 @@ msgstr "{read} z {total} MB"
 #, fuzzy
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} Použije se obvyklý podpis účtu."
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}. Port {port} používá STARTTLS, ne TLS: zvolte STARTTLS"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}. Port {port} používá TLS, ne STARTTLS: zvolte TLS"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

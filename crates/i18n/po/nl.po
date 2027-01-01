@@ -5305,6 +5305,12 @@ msgstr "De map \"{name}\" kon niet op de server worden gemaakt"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr "Kan de map \"{name}\" niet maken op de server. Misschien bestaat deze daar al, zonder toegang voor u"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "De map \"{name}\" kon niet op de server worden gemaakt: die heeft al een andere map met die naam"
 
@@ -23651,6 +23657,12 @@ msgstr "De server is bezig. Probeer het over een paar minuten opnieuw."
 msgid "The server lists no other address."
 msgstr "De server noemt geen ander adres."
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
+msgstr "De server heeft de map \"{name}\" gemaakt, maar u hebt er geen toegang toe. De berichten wachten tot de eigenaar u toegang geeft."
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -35614,6 +35626,18 @@ msgstr "{read} van {total} MB"
 #, fuzzy
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} In plaats daarvan wordt de gebruikelijke handtekening van het account gebruikt."
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}. Poort {port} gebruikt STARTTLS, niet TLS: kies STARTTLS"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}. Poort {port} gebruikt TLS, niet STARTTLS: kies TLS"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

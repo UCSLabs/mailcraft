@@ -5245,6 +5245,12 @@ msgstr "Der Ordner „{name}“ konnte auf dem Server nicht angelegt werden"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr "Der Ordner „{name}“ konnte auf dem Server nicht angelegt werden. Vielleicht gibt es ihn dort schon, ohne Zugriff für Sie"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "Der Ordner „{name}“ konnte auf dem Server nicht angelegt werden: Dort gibt es bereits einen anderen Ordner dieses Namens"
 
@@ -23144,6 +23150,12 @@ msgstr "Der Server ist ausgelastet. Versuchen Sie es in einigen Minuten erneut."
 msgid "The server lists no other address."
 msgstr "Der Server nennt keine weitere Adresse."
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
+msgstr "Der Server hat den Ordner „{name}“ angelegt, aber Sie haben keinen Zugriff darauf. Die Nachrichten warten, bis der Eigentümer Ihnen Zugriff gibt."
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -34716,6 +34728,18 @@ msgstr "{read} von {total} MB"
 #, fuzzy
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} Stattdessen wird die übliche Signatur des Kontos verwendet."
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}. Port {port} verwendet STARTTLS, nicht TLS: Wählen Sie STARTTLS"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}. Port {port} verwendet TLS, nicht STARTTLS: Wählen Sie TLS"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

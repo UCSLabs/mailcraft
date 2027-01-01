@@ -5446,6 +5446,12 @@ msgstr "サーバーにフォルダー「{name}」を作成できませんでし
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr "サーバーにフォルダー「{name}」を作成できませんでした。すでに存在していて、アクセス権がない可能性があります"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "サーバーにフォルダー「{name}」を作成できませんでした: 同じ名前のフォルダーが既にあります"
 
@@ -24207,6 +24213,12 @@ msgstr "サーバーがビジー状態です。数分後にもう一度お試し
 msgid "The server lists no other address."
 msgstr "サーバーは他のアドレスを示していません。"
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
+msgstr "サーバーはフォルダー「{name}」を作成しましたが、アクセス権がありません。所有者がアクセス権を付与するまで、メッセージは待機します。"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -36041,6 +36053,18 @@ msgstr "{read} / {total} MB"
 #, fuzzy
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} 代わりにアカウントの通常の署名を使います。"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}。ポート {port} は TLS ではなく STARTTLS を使います。STARTTLS を選んでください"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}。ポート {port} は STARTTLS ではなく TLS を使います。TLS を選んでください"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

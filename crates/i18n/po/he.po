@@ -5452,6 +5452,12 @@ msgstr "לא ניתן היה ליצור את התיקייה \"{name}\" בשרת"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr "לא ניתן היה ליצור את התיקייה \"{name}\" בשרת. ייתכן שהיא כבר קיימת שם, ללא גישה עבורך"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "לא ניתן היה ליצור את התיקייה \"{name}\" בשרת: כבר קיימת בו תיקייה אחרת בשם זה"
 
@@ -24246,6 +24252,12 @@ msgstr "השרת עמוס. יש לנסות שוב בעוד מספר דקות."
 msgid "The server lists no other address."
 msgstr "השרת אינו מציין כתובת נוספת."
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
+msgstr "השרת יצר את התיקייה \"{name}\", אבל אין לך גישה אליה. ההודעות ימתינו עד שהבעלים שלה ייתן לך גישה."
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -36282,6 +36294,18 @@ msgstr "{read} מתוך {total} MB"
 #, fuzzy
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} נעשה שימוש בחתימה הרגילה של החשבון במקום זאת."
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}. יציאה {port} משתמשת ב-STARTTLS ולא ב-TLS: יש לבחור STARTTLS"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}. יציאה {port} משתמשת ב-TLS ולא ב-STARTTLS: יש לבחור TLS"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

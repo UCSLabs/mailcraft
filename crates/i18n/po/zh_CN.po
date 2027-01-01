@@ -5444,6 +5444,12 @@ msgstr "无法在服务器上创建文件夹“{name}”"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr "无法在服务器上创建文件夹“{name}”。它可能已在那里，但您没有访问权限"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "无法在服务器上创建文件夹“{name}”：已存在同名文件夹"
 
@@ -24196,6 +24202,12 @@ msgstr "服务器繁忙。请几分钟后重试。"
 msgid "The server lists no other address."
 msgstr "服务器未列出其他地址。"
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
+msgstr "服务器已创建文件夹“{name}”，但您没有访问权限。邮件会等待，直到其所有者授予您访问权限。"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -36036,6 +36048,18 @@ msgstr "{total} MB 中已读取 {read} MB"
 #, fuzzy
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} 改用账户的常规签名。"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}。端口 {port} 使用 STARTTLS，而不是 TLS：请选择 STARTTLS"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}。端口 {port} 使用 TLS，而不是 STARTTLS：请选择 TLS"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

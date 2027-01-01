@@ -5453,6 +5453,12 @@ msgstr "სერვერზე საქაღალდე „{name}“ ვე
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr "სერვერზე საქაღალდის „{name}“ შექმნა ვერ მოხერხდა. შესაძლოა, ის იქ უკვე არის, მაგრამ წვდომა არ გაქვთ"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "სერვერზე საქაღალდე „{name}“ ვერ შეიქმნა: იქ ამ სახელის სხვა საქაღალდე არსებობს"
 
@@ -24246,6 +24252,12 @@ msgstr "სერვერი დაკავებულია. სცადე
 msgid "The server lists no other address."
 msgstr "სერვერი სხვა მისამართს არ ასახელებს."
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
+msgstr "სერვერმა შექმნა საქაღალდე „{name}“, მაგრამ მასზე წვდომა არ გაქვთ. შეტყობინებები დაელოდება, სანამ მფლობელი წვდომას მოგცემთ."
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -36282,6 +36294,18 @@ msgstr "{read} / {total} მბ"
 #, fuzzy
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} სანაცვლოდ გამოიყენება ანგარიშის ჩვეულებრივი ხელმოწერა."
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}. პორტი {port} იყენებს STARTTLS-ს და არა TLS-ს: აირჩიეთ STARTTLS"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}. პორტი {port} იყენებს TLS-ს და არა STARTTLS-ს: აირჩიეთ TLS"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
