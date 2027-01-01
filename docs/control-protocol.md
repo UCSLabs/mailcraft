@@ -49,7 +49,11 @@ cat ~/.config/mailcraft/control-key.local-7991   # Linux, port 7991
   connection. Owner scripts that send `key` themselves are unchanged.
 - The key is checked on every request. A missing or wrong key gets
   `{"ok": false, "error": "unauthorized"}`, and the app closes the connection.
-- A line over 1 MiB gets `{"ok": false, "error": "line too long"}`, and the app closes the
+- A line may be up to 1 MiB until the app has accepted a request with the key on the connection
+  (`auth` is one), and up to 96 MiB after that: a file of 64 MB fits as base64 `data`. The part
+  past the first 1 MiB must arrive within 5 minutes. Requests over 1 MiB hold at most 192 MiB together, over all connections.
+  A line over its limit gets `{"ok": false, "error": "line too long: at most …"}`, one there is no
+  room for beside the others `"too many large requests at once …"`, and the app closes the
   connection.
 - A connection that sends no authorised request within 30 s of being accepted is closed. That is
   one limit: blank lines and bad JSON do not extend it. After an authorised request the
@@ -62,6 +66,29 @@ any other host it sends no key, says so, and the app refuses its requests: to dr
 another machine, forward its port to `127.0.0.1` (for example `ssh -L 7991:127.0.0.1:7991 host`)
 and set `MAILCRAFT_CONTROL_KEY` to that app's key.
 
+## Requests the window doesn't answer
+
+The control channel waits 60 s for the window's answer. After that the reply is `{"ok": false,
+"error": "timeout: ...", "reason": "..."}`. When MailCraft closes first, the reply is the same with
+an `error` that says so. The `reason` is a code, for a program to go by rather than the words:
+
+- `notTakenIn`: the window hadn't taken the request in (it was busy, or closed). It was not carried out,
+  and never will be, so it can be asked again;
+- `maybeDone`: the window took it in and hasn't answered. It may have been carried out, or still
+  be. Look before you ask again;
+- `ownerSilent`: an agent's request the owner was asked about and didn't answer in time, or before
+  MailCraft closed ([Agents](#agents)). It was not carried out.
+
+An error without a `reason` is an answer: the command failed, or it was refused.
+
+A message whose `compose.send` wasn't answered stays open in the window, unless it was sent; save it
+with `compose.saveDraft`, or ask again after `notTakenIn`. (The MCP server's `send_message` saves it
+by itself.)
+
+When MailCraft closes, a request it hadn't taken in is answered that it was not carried out, and so
+is one the owner was still being asked about. A message that was being written is in Drafts, and one
+that was to be sent and hasn't gone is in the Outbox.
+
 ## Agents
 
 `mailcraft-cli mcp --connect` sets a top-level `"agent": {"allow": [...]}` on every request it
@@ -73,8 +100,17 @@ sends, with what the owner allowed with `--allow` (`send`, `delete`, `accounts`,
 - a command not for agents, or a param that names a file, is refused;
 - a command that needs the owner and isn't allowed is asked about over the window (Don't is the
   default); the reply comes when the owner answers (`{"ok": false, "error": "the owner said no
-  …"}` for no, or after 50 s without an answer); a `mail.delete`, `mail.deletePermanently` or
-  `mail.move` that names a message not in the mailbox is refused, never asked about (#503);
+  …"}` for no, and one with the `reason` `ownerSilent` after 50 s without an answer, the window
+  minimized or not; the control channel waits 60 s for the window's answer, then answers an error
+  that starts with `timeout`
+  ([Requests the window doesn't answer](#requests-the-window-doesnt-answer))); a `mail.delete`,
+  `mail.deletePermanently` or `mail.move` that names a message not in the mailbox is refused,
+  never asked about (#503);
+- a command that reads a message of which only its server's preview is here (`mail.get`,
+  `mail.saveAttachment`, `mail.saveAllAttachments`, `mail.viewSource`, `mail.details`,
+  `file.exportMessage`) waits for the window to download it, and the reply comes once it is here
+  (within 45 s), or says why it couldn't be
+  ([MCP: older mail](mcp.md#agents-get-only-what-the-owner-allows));
 - closing, replacing or discarding a message the owner has typed in (until it is closed, saved
   or not), or an appointment, a contact or a task with changes of theirs that aren't saved (in
   the dialog, or an appointment's window of its own), is asked about every time, whatever `allow`
@@ -226,13 +262,18 @@ start one (`mail.new`, `mail.reply`, `mail.forward`, `mail.editDraft`, `people.e
 editing ones) takes `"compose": <id>`, read strictly; without it they act on the current one, the
 one in the window of its own that has the keyboard, or else the reading pane's. Starting another
 message opens it beside those open and makes it current: the one being written stays open, and
-when the owner (not an agent) starts another while it has changes, it is saved to Drafts first, as
+when the owner (not an agent) starts another while it has something that isn't saved, it is saved to Drafts first, as
 Save Draft does, unasked (`discard` there changes nothing any more); closing the current one makes
 the one put aside last current again. An agent's call (the MCP bridge, `--agent`) that doesn't
 name one while more than one is open is refused; one an agent starts while the owner is writing
 opens behind, not current. `compose.close` saves only the message it closes first; `file.new` and
 `file.open` save every one (the window asks once about all), and closing the window saves every one
-to Drafts, unasked. `ui.inspect` lists them under `beingWritten`.
+to Drafts, unasked. A message begun over the control channel with something written in it
+(`mail.new` with a `subject` or a `body`, say) is kept as one with changes is, though nobody has
+changed it since, whatever closes it; only an agent's `compose.close` of one an agent began lets it
+go. One the owner's script began is saved to Drafts when an agent closes it, and an agent's
+`discard` of it is asked about. `ui.inspect` lists them under `beingWritten`, `changed` while
+something in them isn't saved.
 
 Where each is shown: in a window of its own, in the reading pane (one at most), or nowhere for now
 (one put aside for another in the reading pane, saved to Drafts first; it shows again once it is
@@ -321,7 +362,7 @@ Every command is listed by `engine.commands` (and `mailcraft-cli commands`) with
 | Your organisation | `mail.organisation` answers the domains that count as the owner's organisation for the External tag and the send warnings: `domains` (those the owner added), `accounts` (each with `serverAddresses`, what its server says its mailbox takes mail at, `null` until it was asked) and `organisation` (every domain that counts). `mail.setOrganisationDomains {"domains": [...]}` replaces the owner's own list and needs the owner; `ui.readOrganisation {"account"?}` asks an Exchange server account's server again, at once (or once a download under way has come, Work Offline is off and the mailbox's servers are confirmed; an `account` that names none is refused; it is dropped when another mailbox is opened, or the account's address, server or sign-in name changes, before it goes); changing an account's address, server or sign-in name forgets what its server said; `account.setServerAddresses` is the host's and never an agent's |
 | File mail | `mail.move {"ids": […], "folder": 9}`, `mail.archive`, `mail.delete`, `mail.categorize {"category"}`, `mail.flag {"due"}` |
 | Categories of an account (#633) | `category.list {"account"?}` answers a list and `accounts`, those with a list of their own (each Microsoft account once its server's list was read); `category.set`, `category.rename` and `category.remove` take the same `account`. Without one they mean the list IMAP accounts and this computer share. `ui.dialog {"name": "categories", "account"?}` opens All Categories on that list. A Microsoft account's list is kept in step with its server (#661): `category.list` adds `readOnly` (MailCraft may not change it there yet) and `colors` (Outlook's 25, the only ones `category.set` takes for it), and a category's `outlook` is false for one kept on this computer only; `category.addToOutlook {"name", "account"}` sends one kept on this computer only. `ui.allowSync {"account", "confirmed": true}` asks for the permission on Microsoft's page (the window asks first; `ui.allowTasks`, `ui.allowRules` and `ui.allowAutomaticReplies` are the same now) |
-| Calendar | `calendar.list {"from", "to", "calendars"?: [id, …]}` (`calendars`: 1 to 64 ids from `calendar.calendars`, shown or not; `null`, text, 0, a fraction, more than 64 or an unknown calendar is refused, never the calendars shown; each event says `calendar`, `uid`, `private`, `cancelled`, `response`), `calendar.new {"title", "start", "end", "recurrence": {"freq": "weekly"}}`, `calendar.edit`, `calendar.move`, `calendar.copy`, `calendar.delete` (each with `"scope"` and `"occurrence"` for one day of a series), `calendar.respond {"id", "response": "accept"|"tentative"|"decline", "send"?}`, `calendar.invitation {"message"}`, `calendar.freeBusy`, `view.days {"count"}`, `view.timeScale {"minutes"}` |
+| Calendar | `calendar.list {"from", "to", "calendars"?: [id, …]}` (`calendars`: 1 to 64 ids from `calendar.calendars`, shown or not; `null`, text, 0, a fraction, more than 64 or an unknown calendar is refused, never the calendars shown; each event says `calendar`, `uid`, `private`, `cancelled`, `response`), `calendar.new {"title", "start", "end", "recurrence": {"freq": "weekly"}}`, `calendar.edit`, `calendar.move`, `calendar.copy`, `calendar.delete` (each with `"scope"` and `"occurrence"` for one day of a series), `calendar.respond {"id", "response": "accept"|"tentative"|"decline", "send"?}` (a meeting on a calendar server, CalDAV, is answered only while the owner lets calendar changes go to that account's server, and needs `"send": true`, because that server tells the organizer whatever is answered, and takes no note: one with a `"comment"` is refused), `calendar.invitation {"message"}`, `calendar.freeBusy`, `view.days {"count"}`, `view.timeScale {"minutes"}` |
 | The selected set | `calendar.select {"items": [{"id", "day"?}], "extend"?}` selects whole events and, for an item that repeats, the day the series itself names (not the date it is shown on); `{"id": null}` clears the selection, and so does a call that names no item at all, while a `null` `items` is refused. `calendar.selectAll {}` selects what the range in view shows in the calendars shown, up to 200, leaving out a calendar that only shows busy times and a cancelled item, and answers `{"selected", "capped"}`. `calendar.paste {"items", "start", "cut"?, "calendar"?, "send"?}` copies them to `start`, or moves them with `"cut": true`: a move keeps each item, and a day of a series is changed as that day, never cancelled and made again; `"send": true` is required when the move would make an account's server write to the people invited. It answers `{"ids", "cut"}`. `items` is 1 to 200, the same item twice is refused, and a paste never falls back to the selection. `calendar.delete` takes the same `items` or a typed selection of two or more, one whole event or one day of a series each; a batch takes a whole series only with `"scope": "series"`. A typed selection of one that has the focus (what a click selects) is the older Delete of the appointment in focus: of a series, the whole of it unless `"scope": "occurrence"` names that day, and the window asks which is meant |
 | A Microsoft 365 group's calendar | Opened with `calendar.openShared` at a group's address (#2353); it can be changed as any calendar the account may edit by a member of the group once the organisation's administrator allows MailCraft `Group.ReadWrite.All`, and is read-only otherwise, saying why; changes already made in it wait until it may be changed again, as those of any calendar whose rights shrank do |
 | Time zones | `calendar.new` and `calendar.edit` take `"startZone"` and `"endZone"` (a name of the IANA database, a name Windows has, `UTC`, or `UTC+05:30`): a time given with a zone is that zone's clock time, a zone given alone keeps the clock time and moves the moment, `null` takes the zone away (the clock time is then the calendar's). An event answers `startZone`, `endZone` and `ownTime`. `calendar.timeZones {"query"?, "limit"?, "id"?}` lists zones to choose from (this computer's, the ones used lately, each with its offset now); `view.timeZone {"zone"?, "label"?, "second"?, "secondLabel"?}` reads or sets the zone the calendar is shown in (`null`: follow this computer) and the second one in the time bar |
