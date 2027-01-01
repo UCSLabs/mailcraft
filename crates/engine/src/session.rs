@@ -1036,6 +1036,10 @@ pub struct Compose {
     /// Reopened inline pictures that still go as files when sent in Plain Text.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub(crate) pictures_as_files: BTreeSet<u32>,
+    /// Those of `pictures` that Edit Original took from the original. (Not written anywhere: a draft
+    /// opened again doesn't tell them from the owner's.)
+    #[serde(skip)]
+    pub(crate) original_pictures: Option<BTreeSet<u32>>,
     /// How many ids `pictures` have been given, so that none is given twice.
     #[serde(skip_serializing_if = "is_zero_u32")]
     pub picture_seq: u32,

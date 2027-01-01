@@ -382,3 +382,52 @@ fn a_line_break_ends_a_quoted_line() {
         assert_eq!(!kinds(&mut s).is_empty(), asks, "{text:?}");
     }
 }
+
+/// A picture of the owner's own counts wherever it was put, also among the original's text.
+#[test]
+fn a_picture_put_in_the_edited_original_is_what_was_meant() {
+    let mut s = session();
+    let id = from_lin(&mut s, Some("<p>Hello <img src=\"cid:logo@x\"></p>"));
+    answer(&mut s, "mail.reply", id);
+    s.run("compose.editQuote", &json!({})).unwrap();
+    assert_eq!(kinds(&mut s), ["missingAttachment"]);
+    let end = s.compose.as_ref().unwrap().body.text().len();
+    s.run("compose.select", &json!({"from": end})).unwrap();
+    s.run("insert.picture", &json!({"data": mailcraft_charset::base64::STANDARD.encode(png().as_slice()), "file": "plan.png"})).unwrap();
+    assert!(kinds(&mut s).is_empty());
+}
+
+/// In Plain Text a forward sends the pictures its original showed as files; a reply sends none.
+#[test]
+fn a_plain_text_forward_sends_the_originals_pictures_as_files() {
+    for (how, asks) in [("mail.forward", false), ("mail.reply", true)] {
+        let mut s = session();
+        let id = from_lin(&mut s, Some("<p>Hello <img src=\"cid:logo@x\"></p>"));
+        answer(&mut s, how, id);
+        assert_eq!(kinds(&mut s), ["missingAttachment"], "{how}");
+        s.run("compose.formatPlain", &json!({})).unwrap();
+        assert_eq!(!kinds(&mut s).is_empty(), asks, "{how}");
+    }
+}
+
+/// A draft opened again has its signature as plain words: they are still not the owner's.
+#[test]
+fn a_signature_in_a_draft_opened_again_is_not_the_owners() {
+    for plain in [false, true] {
+        let mut s = session();
+        let account = s.mailbox.accounts[0].id;
+        let text = "Avery\nThis message and any attachments are confidential.";
+        s.run("signature.set", &json!({"name": "Work", "text": text, "account": account, "default": true})).unwrap();
+        for (body, asks) in [("See you at ten.", false), ("The plan is attached.", true)] {
+            say(&mut s, "Plans", body);
+            if plain {
+                s.run("compose.formatPlain", &json!({})).unwrap();
+            }
+            let id = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
+            s.run("compose.close", &json!({})).unwrap();
+            s.run("mail.editDraft", &json!({"id": id})).unwrap();
+            assert!(s.compose.as_ref().unwrap().body.plain().contains("any attachments"), "{plain} {body}");
+            assert_eq!(!kinds(&mut s).is_empty(), asks, "{plain} {body}");
+        }
+    }
+}

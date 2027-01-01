@@ -14,7 +14,7 @@
 
 use mailcraft_model::rich::{LINE_BREAK, Paragraph};
 use mailcraft_model::send_warnings::{self, SendWarning};
-use mailcraft_model::{Address, Attachment, Id, attachment_words, format_list};
+use mailcraft_model::{Address, Attachment, Id, Signature, attachment_words, format_list};
 use serde_json::Value;
 
 use crate::cmd::compose::opens_original;
@@ -66,11 +66,27 @@ fn own_paragraphs(c: &Compose) -> impl Iterator<Item = &Paragraph> {
     all.iter().enumerate().take_while(|(i, p)| !opens_original(p, all.get(i + 1))).map(|(_, p)| p).filter(|p| !p.signature)
 }
 
+/// How many of the paragraphs `own` stand before one of `signatures` at their end: a draft opened
+/// again has its signature as text like any other.
+fn before_signature(own: &[&Paragraph], signatures: &[Signature]) -> usize {
+    let said = |p: &Paragraph| Some(p.text().trim().to_string()).filter(|text| !text.is_empty());
+    let written: Vec<(usize, String)> = own.iter().enumerate().filter_map(|(i, p)| Some((i, said(p)?))).collect();
+    let at = signatures.iter().filter_map(|signature| {
+        let lines: Vec<String> = signature.body().paragraphs().iter().filter_map(said).collect();
+        let first = written.len().checked_sub(lines.len()).filter(|_| !lines.is_empty())?;
+        let end = written.get(first..)?;
+        end.iter().map(|(_, text)| text).eq(lines.iter()).then(|| end.first().map(|(i, _)| *i)).flatten()
+    });
+    at.min().unwrap_or(own.len())
+}
+
 /// What the owner wrote in `c`, line by line, with each line of a table's cells, and without the
 /// lines quoted with `>`.
-fn own_lines(c: &Compose) -> Vec<String> {
+fn own_lines(c: &Compose, signatures: &[Signature]) -> Vec<String> {
+    let own: Vec<&Paragraph> = own_paragraphs(c).collect();
+    let before = before_signature(&own, signatures);
     let mut lines = Vec::new();
-    for paragraph in own_paragraphs(c) {
+    for paragraph in own.into_iter().take(before) {
         lines.extend(paragraph.text().split(LINE_BREAK).map(str::to_string));
         for table in paragraph.runs.iter().filter_map(|run| run.table.as_deref()) {
             for (r, row) in table.rows().iter().enumerate() {
@@ -84,7 +100,8 @@ fn own_lines(c: &Compose) -> Vec<String> {
 }
 
 /// Whether a file goes with `c`: one attached, or a picture the owner put in the text, as the
-/// message goes out now (`attachments_of`). A picture the original shows in place isn't one.
+/// message goes out now (`attachments_of`). A picture the original shows in place isn't one; in a
+/// forward in Plain Text, which shows none, it goes as a file.
 fn has_file(c: &Compose) -> bool {
     let html = c.format == BodyFormat::Html;
     let shown = c.quote.as_ref().filter(|_| html).map(|q| mailcraft_model::shown::shown_ids(&q.html)).unwrap_or_default();
@@ -92,8 +109,26 @@ fn has_file(c: &Compose) -> bool {
     if c.attachments.iter().any(|a| !in_place(a)) {
         return true;
     }
+    if !html && c.quote.as_ref().is_some_and(|q| q.forward && !q.pictures.is_empty()) {
+        return true;
+    }
     let goes = |id: u32| c.pictures.iter().any(|p| p.id == id) && (html || c.pictures_as_files.contains(&id));
-    own_paragraphs(c).flat_map(|p| &p.runs).filter_map(|run| run.picture).any(goes)
+    let of = |paragraph: &Paragraph| paragraph.runs.iter().filter_map(|run| run.picture).any(goes);
+    match &c.original_pictures {
+        // (The owner may put one of their own among the original's.)
+        Some(theirs) => {
+            let own = |p: &&Paragraph| !p.signature;
+            c.body
+                .text()
+                .paragraphs()
+                .iter()
+                .filter(own)
+                .flat_map(|p| &p.runs)
+                .filter_map(|run| run.picture)
+                .any(|id| !theirs.contains(&id) && goes(id))
+        }
+        None => own_paragraphs(c).any(of),
+    }
 }
 
 impl Session {
@@ -121,7 +156,7 @@ impl Session {
         // (The subject of a reply or a forward is the original's.)
         let answers = c.source.is_some() || !c.in_reply_to.is_empty() || Lines::named(self, params).is_some_and(|l| l.original.is_some());
         let subject = (!answers).then_some(c.subject.as_str());
-        let own = own_lines(c);
+        let own = own_lines(c, &self.mailbox.signatures);
         let word = subject.into_iter().chain(own.iter().map(String::as_str)).find_map(attachment_words::mentioned)?;
         Some(SendWarning::MissingAttachment { word })
     }
