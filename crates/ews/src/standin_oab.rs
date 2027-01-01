@@ -30,13 +30,18 @@ pub struct Publishing {
     pub published: bool,
     /// Its `OABUrl` names this host instead of the stand-in's own (`https://elsewhere.example`).
     pub elsewhere: Option<String>,
+    /// With `elsewhere`, the same server by another of its names: the address book is here too.
+    pub here_too: bool,
+    /// The request for this (`oab.xml`, `OAB file`) is answered with this HTTP status and nothing
+    /// else, the sign-in having been taken.
+    pub refuse: Option<(&'static str, u16)>,
     /// The sequence number of the address list.
     pub sequence: u32,
 }
 
 impl Default for Publishing {
     fn default() -> Self {
-        Self { published: true, elsewhere: None, sequence: 7 }
+        Self { published: true, elsewhere: None, here_too: false, refuse: None, sequence: 7 }
     }
 }
 
@@ -90,7 +95,15 @@ impl State {
                     Some((0x3003_001E, Value::Text(dn))),
                     text(0x39FE_001F, &p.email),
                     text(0x3A19_001F, &p.office),
-                    Some((0x800F_101F, Value::Texts(vec![format!("SMTP:{}", p.email), format!("X500:/o=Example/cn={}", p.name)]))),
+                    Some((
+                        0x800F_101F,
+                        Value::Texts(
+                            std::iter::once(format!("SMTP:{}", p.email))
+                                .chain(p.aliases.iter().map(|a| format!("smtp:{a}")))
+                                .chain(std::iter::once(format!("X500:/o=Example/cn={}", p.name)))
+                                .collect(),
+                        ),
+                    )),
                     text(0x3001_001F, &p.name),
                     text(0x3A18_001F, &p.department),
                     text(0x3A16_001F, &p.company),
@@ -135,10 +148,16 @@ impl State {
                 Some(("Autodiscover", HttpResponse::new(200, body.into_bytes())))
             }
             (Method::Get, rest) if rest.starts_with(PATH) => {
-                if !self.oab.published || self.oab.elsewhere.is_some() {
+                if !self.oab.published || (self.oab.elsewhere.is_some() && !self.oab.here_too) {
                     return Some(("OAB", not_found()));
                 }
-                match rest.get(PATH.len()..).unwrap_or("") {
+                let name = rest.get(PATH.len()..).unwrap_or("");
+                if let Some((what, status)) = self.oab.refuse
+                    && what == (if name == FILE { "OAB file" } else { name })
+                {
+                    return Some((what, HttpResponse::new(status, Vec::new())));
+                }
+                match name {
                     "oab.xml" => {
                         let file = self.oab_file();
                         let body = format!(

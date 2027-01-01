@@ -154,7 +154,7 @@ windows-native-keyring-store = "1.1"
 # the system's ANSI code page, for the names in recent-file shortcuts (`recent_attachments.rs`).
 winreg = "0.56"
 # A message dragged out of the window and dropped on the desktop or a folder becomes an `.eml`
-# there (`drag_out.rs`, #2306): Windows' OLE drag source needs `unsafe`, which this program forbids,
+# there, and an attachment its file (`drag_out.rs`, #2306, #626): Windows' OLE drag source needs `unsafe`, which this program forbids,
 # so it stays in this Apache-2.0 OR MIT wrapper (CrabNebula's). Windows only for now.
 drag = "2.1"
 # Desktop alerts as toasts (`alerts.rs`): Windows.UI.Notifications and the XML they are made of.
@@ -202,11 +202,14 @@ sha2 = { version = "0.11", default-features = false, features = ["oid"] }
 # so neither building nor installing needs a system library, and the secret travels to the
 # service encrypted (a Diffie-Hellman session, RustCrypto) rather than in the clear.
 keyring-core = "1"
-zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
+zbus-secret-service-keyring-store = { version = "2", default-features = false, features = ["rt-default", "crypto-rust"] }
 # Under Wayland the clipboard is the compositor's (its data-control protocol, which KDE Plasma
 # and the wlroots compositors have); where it isn't offered (GNOME), arboard falls back to the
 # X11 clipboard through XWayland.
 arboard = { version = "3.7", default-features = false, features = ["wayland-data-control", "image-data"] }
+# Whether the compositor has that protocol, which arboard doesn't say (#2838). Already in the
+# tree: arboard's own Wayland clipboard.
+wl-clipboard-rs = { version = "0.9", default-features = false }
 # A program started from MailCraft (the browser, for a sign-in or a link) only comes in front
 # when it is handed an activation token (xdg-activation under Wayland, startup notification under
 # X11), which the window asks winit for and winit hands back as a window event that eframe drops
@@ -217,12 +220,17 @@ winit = { version = "0.30", default-features = false, features = ["wayland", "x1
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))'.dependencies]
 # StatusNotifierItem and its menu over D-Bus, without GTK or a second GUI event loop.
-ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }
+ksni = { version = "0.4", default-features = false, features = ["zruntime", "blocking"] }
 # "Use system setting" follows the desktop's light or dark preference, which winit doesn't report
 # on these systems: read from the XDG desktop portal's settings over the session's D-Bus, and
-# followed as it changes (`desktop_theme.rs`, #73). Already in the tree (accesskit's, the Secret
-# Service store's): the blocking calls on its own async-io runtime, nothing more.
-zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+# followed as it changes (`desktop_theme.rs`, #73). Already in the tree (the Secret Service store's,
+# the tray's): the client side on its own runtime, nothing more. 6.9 at least: before it, one
+# message with an unknown header field cut the program off from the bus (RUSTSEC-2026-0724), and before 6.10 one
+# message could also use up its memory (RUSTSEC-2026-0740). Before 6.12 a service (the tray icon) could
+# lock up for good while another program asked for its properties (RUSTSEC-2026-0752).
+zbus = { version = "6.12", default-features = false, features = ["default-rt", "proxy"] }
+# The next signal of a zbus stream (`StreamExt`). Already in the tree (zbus's users'), MIT OR Apache-2.0.
+futures-util = { version = "0.3", default-features = false }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # The owner's S/MIME certificates as the system's store holds them (`key_holders`, #30), read with

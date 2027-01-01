@@ -43,7 +43,7 @@ pub(crate) struct Copying {
 
 /// The account's address, as the page and the status bar name it.
 fn address(app: &MailApp, account: Id) -> String {
-    app.session.mailbox.account(account).map(|a| if a.email.trim().is_empty() { a.name.clone() } else { a.email.clone() }).unwrap_or_default()
+    app.session.mailbox.account(account).map(|a| if a.email.trim().is_empty() { a.shown_name(200) } else { a.email.clone() }).unwrap_or_default()
 }
 
 /// What the page says, paragraph by paragraph (the list's items begin with a bullet).
@@ -412,10 +412,9 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
         .filter(|id| mb.account(*id).is_some_and(|a| a.on_imap_with_microsoft()))
         .ok_or_else(|| tl!("No Microsoft account is kept in step by IMAP").to_string());
     Some(match id {
-        "ui.graphSwitch" => account.map(|account| {
-            app.set_dialog(Some(Dialog::GraphSwitch { account }));
-            json!({"account": account})
-        }),
+        "ui.graphSwitch" => {
+            account.and_then(|account| app.ask_in(Some(Dialog::GraphSwitch { account }), "graphSwitch").map(|_| json!({"account": account})))
+        }
         "ui.switchToGraph" => match (account, p.get("answer").and_then(Value::as_str)) {
             (Ok(account), Some(answer @ ("switch" | "switchWithout" | "later"))) => app.switch_to_graph(account, answer),
             (Ok(_), _) => Err("`answer` is switch, switchWithout or later".to_string()),

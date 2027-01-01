@@ -49,8 +49,13 @@ pub struct RoundDriver {
     pub push_checked: f64,
     /// Accounts whose next run that nobody asked for only tells the server what changed here.
     pub push_only_next: HashSet<Id>,
+    /// Exchange server accounts whose next run that nobody asked for reads only the Inbox and the
+    /// folder on screen: their server said there is new mail (#2594).
+    pub light_next: HashSet<Id>,
     /// Per account: how much was still waiting after its last run, and when that was.
     pub push_seen: HashMap<Id, (usize, f64)>,
+    /// Per account with a run under way: what waited to go as it began ([`run_began`]).
+    pub run_had: HashMap<Id, HashSet<String>>,
 }
 
 impl RoundDriver {
@@ -65,7 +70,9 @@ impl RoundDriver {
         self.queue.retain(|(a, _)| !gone.contains(a));
         self.inbox_queue.retain(|(a, _)| !gone.contains(a));
         self.push_only_next.retain(|a| !gone.contains(a));
+        self.light_next.retain(|a| !gone.contains(a));
         self.push_seen.retain(|a, _| !gone.contains(a));
+        self.run_had.retain(|a, _| !gone.contains(a));
     }
 
     /// Everything that waits its turn is let go of (a run stopped, a mailbox replaced).
@@ -73,6 +80,7 @@ impl RoundDriver {
         self.queue.clear();
         self.inbox_queue.clear();
         self.push_only_next.clear();
+        self.light_next.clear();
     }
 
     /// Whether `account` waits its turn in the round.
@@ -152,17 +160,21 @@ impl RoundDriver {
         auto_sync && minutes != 0.0 && (self.last_auto == 0.0 || now - self.last_auto >= minutes * 60_000.0)
     }
 
-    /// A round of `accounts`, in this order, begins at `now`, nobody having asked for it.
+    /// A round of `accounts`, in this order, begins at `now`, nobody having asked for it. It reads
+    /// each of them whole ([`RoundDriver::begin_round`]).
     pub fn begin_auto_round(&mut self, accounts: &[Id], now: f64) {
         self.last_auto = now;
-        // (A run that was left out before it began took no mark away: this round brings the mail.)
-        self.push_only_next.clear();
-        self.queue = accounts.iter().map(|a| (*a, true)).collect();
+        self.begin_round(accounts, true);
     }
 
-    /// A round the owner asked for: `accounts` in this order, `quiet` as the caller says.
+    /// A round the owner asked for: `accounts` in this order, `quiet` as the caller says. It reads
+    /// each of them whole: a mark that a run of theirs that didn't start left, to only go up or to
+    /// read the Inbox and the folder on screen, goes (#3027 review).
     pub fn begin_round(&mut self, accounts: &[Id], quiet: bool) {
-        self.push_only_next.clear();
+        for account in accounts {
+            self.push_only_next.remove(account);
+            self.light_next.remove(account);
+        }
         self.queue = accounts.iter().map(|a| (*a, quiet)).collect();
     }
 
@@ -189,7 +201,40 @@ impl RoundDriver {
         let was = self.is_queued(account);
         self.queue.retain(|(a, _)| *a != account);
         self.push_only_next.remove(&account);
+        self.light_next.remove(&account);
         was
+    }
+}
+
+/// A run of `account` begins: what waits to go now is what it takes up. What is done here until
+/// it ends isn't, and [`run_ended`] tells the two apart.
+pub fn run_began(s: &mut crate::Session, account: Id) {
+    // (Mostly nothing waits, and no change is looked at by itself.)
+    let had = if waiting_to_go_looked(s, account) == 0 { HashSet::new() } else { crate::cmd::account::waiting_changes(s, account) };
+    s.driver.round.run_had.insert(account, had);
+}
+
+/// The run of `account` that [`run_began`] was told of is over ([`note_left`]). After one the
+/// owner stopped, all that waits is left for later: what it had is forgotten then. One called off
+/// for what was done meanwhile is first in line again, and takes that up itself.
+pub fn run_ended(s: &mut crate::Session, account: Id, now: f64) {
+    let had = s.driver.round.run_had.remove(&account);
+    let goes_on = s.driver.round.queue.front().is_some_and(|(next, _)| *next == account);
+    if let Some(had) = had.filter(|_| !goes_on) {
+        return note_left(s, account, &had, now);
+    }
+    let waiting = waiting_to_go(s, account);
+    s.driver.round.note_pushed(account, waiting, now);
+}
+
+/// Note what of `account` still waits as its run ends. What waited already when the run was planned
+/// (`had`) is what the server won't have, or can't take now: it doesn't start a run every few
+/// seconds. Anything else was done while it ran, and goes with one at the next look.
+pub fn note_left(s: &mut crate::Session, account: Id, had: &HashSet<String>, now: f64) {
+    let waiting = waiting_to_go(s, account);
+    s.driver.round.note_pushed(account, waiting, now);
+    if waiting > 0 && !crate::cmd::account::waiting_changes(s, account).is_subset(had) {
+        s.driver.round.push_again_soon(account, waiting, now);
     }
 }
 

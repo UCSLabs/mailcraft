@@ -183,7 +183,7 @@ fn the_mail_row_is_in_order() {
     let buttons = row(&tab);
     let keys: Vec<&str> = buttons.iter().map(|b| b.item.key).collect();
     assert_eq!(
-        keys.iter().take(12).copied().collect::<Vec<_>>(),
+        keys.iter().take(13).copied().collect::<Vec<_>>(),
         [
             "mail.new",
             "mail.delete",
@@ -195,12 +195,13 @@ fn the_mail_row_is_in_order() {
             "mail.toggleRead",
             "categorize",
             "followUp",
+            "snooze",
             "rules",
             "filter"
         ]
     );
-    let sections: Vec<u8> = buttons.iter().take(12).map(|b| b.item.section).collect();
-    assert_eq!(sections, [0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4]);
+    let sections: Vec<u8> = buttons.iter().take(13).map(|b| b.item.section).collect();
+    assert_eq!(sections, [0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4]);
     let button = |key: &str| buttons.iter().find(|b| b.item.key == key).unwrap();
     // New Email and Delete run their command and open a menu; Move only opens one; Archive only runs.
     assert!(button("mail.new").is_split() && button("mail.new").drops.iter().map(|d| d.key).eq(["newItems"]));
@@ -384,11 +385,21 @@ fn check_row(harness: &Window, name: &str) -> Vec<&'static str> {
             None => assert!(!b.is_split(), "{name}: {key} has no ▾"),
         }
     }
-    let mode = app.hit.rect("ribbonMode", 0).unwrap_or_else(|| panic!("{name}: no layout button"));
     let limit = if app.ui.ribbon_mode.adaptive() {
-        assert!(!mode.intersects(band));
+        let header = app.hit.rect("ribbonHeader", 0).unwrap();
+        let menu = app.hit.rect("ribbonMenuButton", 0).unwrap();
+        let search = app.hit.rect("searchBox", 0).unwrap();
+        assert!(header.contains_rect(menu) && !menu.intersects(band));
+        let mut edge = menu.right();
+        for tab in tabs(app) {
+            if let Some(rect) = app.hit.rect("ribbonTab", hit_id(tab)) {
+                assert!(header.contains_rect(rect) && rect.left() >= edge - 0.5 && rect.right() <= search.left() + 0.5, "{name}: {tab}");
+                edge = rect.right();
+            }
+        }
         band.right()
     } else {
+        let mode = app.hit.rect("ribbonMode", 0).unwrap_or_else(|| panic!("{name}: no layout button"));
         assert!(inside(mode) && mode.min.x >= end - 0.5, "{name}: the layout button at {mode:?}");
         mode.min.x
     };
@@ -462,6 +473,45 @@ fn adaptive_actions_and_search_fit_at_scaled_widths() {
 }
 
 #[test]
+fn adaptive_folded_menu_switches_tabs() {
+    let mut a = app();
+    a.run("ui.ribbonMode", json!({"value":"compact"})).unwrap();
+    let mut h = window(a, 400.0);
+    assert!(h.state().hit.rect("ribbonTab", hit_id("View")).is_none());
+    let menu = h.state().hit.rect("ribbonMenuButton", 0).unwrap();
+    click(&mut h, menu.center());
+    h.run_steps(3);
+    h.get_by_label_contains("View").click();
+    h.run_steps(3);
+    assert_eq!(h.state().ui.tab, "View");
+}
+
+#[test]
+fn adaptive_support_menu_offers_diagnostics() {
+    let mut a = app();
+    a.run("ui.ribbonMode", json!({"value":"compact"})).unwrap();
+    let mut h = window(a, 1200.0);
+    let support = h.get_by_label("Support").rect().center();
+    click(&mut h, support);
+    assert!(h.state().hit.rect("ribbonPopup", 0).is_some());
+    assert!(h.query_by_label_contains("Copy Diagnostics").is_some());
+    assert!(h.query_by_label_contains("Report a Problem").is_some());
+}
+
+#[test]
+fn adaptive_icons_shrink_the_first_labelled_action() {
+    let mut a = app();
+    a.run("ui.ribbonMode", json!({"value":"compact"})).unwrap();
+    let mut h = window(a, 1920.0);
+    let key = row(&describe(h.state())).iter().find(|b| !b.item.pending).unwrap().item.key;
+    let labelled = h.state().hit.rect("ribbon", hit_id(key)).unwrap();
+    h.state_mut().run("ui.ribbonMode", json!({"value":"compact","icons":true})).unwrap();
+    h.run_steps(3);
+    let icon = h.state().hit.rect("ribbon", hit_id(key)).unwrap();
+    assert!(icon.width() < labelled.width());
+}
+
+#[test]
 fn adaptive_command_search_opens_without_the_mail_query() {
     let mut a = app();
     a.run("ui.ribbonMode", json!({"value":"compact"})).unwrap();
@@ -504,7 +554,8 @@ fn the_simplified_row_fits_at_every_width() {
         harness.run_steps(3);
         let more = check_row(&harness, "mail home");
         match width as u32 {
-            1200 => assert!(more.is_empty(), "{more:?}"),
+            // (All but the two Find Related buttons, which Snooze takes the room of.)
+            1200 => assert_eq!(more, ["mail.findRelated", "mail.findFromSender"]),
             800 => assert!(
                 more.contains(&"mail.findRelated") && more.contains(&"mail.findFromSender") && !more.contains(&"mail.delete") && most >= more.len(),
                 "{more:?}"
@@ -763,7 +814,7 @@ fn the_classic_layout_sets_every_control_in_its_group() {
                 vec!["Reply", "Reply\nAll", "Forward", "Forward as Attachment", "Reply and Delete", "View Source", "Meeting", "Add Sender", "Print"]
             ),
             ("Move", vec!["Move", "Rules", "Resend Message"]),
-            ("Tags", vec!["Unread/\nRead", "Categorize", "Follow\nUp", "Pin"]),
+            ("Tags", vec!["Unread/\nRead", "Categorize", "Follow\nUp", "Snooze", "Pin"]),
             ("Find", vec!["Filter\nEmail", "Related", "From Sender"]),
             ("Send/Receive", vec!["Send/Receive\nAll Folders"]),
         ]

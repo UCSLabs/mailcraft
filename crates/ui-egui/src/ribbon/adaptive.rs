@@ -65,11 +65,7 @@ fn actions(ui: &mut Ui, app: &mut MailApp, t: &Tokens, rect: Rect) {
 }
 
 pub(crate) fn header(app: &mut MailApp, ui: &mut Ui) {
-    crate::attachment_preview::follow_message(app, 0, crate::attachment_preview::pane_message(app));
-    let tabs = tabs(app);
-    if !tabs.contains(&app.ui.tab.as_str()) {
-        app.ui.tab = "Home".into();
-    }
+    let tabs = main_tabs(app);
     let t = Tokens::get(ui.ctx());
     let inset = if app.integrated_titlebar { chrome::MAC_CONTENT_LEFT } else { 6.0 };
     let width = ui.available_width() - inset - 6.0;
@@ -107,7 +103,7 @@ pub(crate) fn header(app: &mut MailApp, ui: &mut Ui) {
         let folded =
             width < nav + 6.0 * SLOT + SEARCH + if inline { 12.0 * BUTTON } else { 0.0 } || (focused && width < nav + 6.0 * SLOT + 520.0 + reserve);
         let logo = control(ui, x, y, "menu", tl!("Menu"), "ribbon");
-        app.hit.add("ribbonMode", 0, logo.rect);
+        app.hit.add("ribbonMenuButton", 0, logo.rect);
         ribbon_popup(app, egui::Popup::menu(&logo), |ui, app| {
             let max_height = (ui.ctx().content_rect().height() - 64.0).max(160.0);
             egui::ScrollArea::vertical().max_height(max_height).show(ui, |ui| menu(ui, app, &tabs, folded, utilities));
@@ -188,7 +184,7 @@ pub(crate) fn header(app: &mut MailApp, ui: &mut Ui) {
         }
         x += SLOT + 6.0;
         if app.syncing() {
-            ui.painter().circle_filled(pos2(right - 3.0, y - 12.0), 3.0, t.accent);
+            ui.painter().circle_filled(logo.rect.right_top() + vec2(-3.0, 3.0), 3.0, t.accent);
         }
         if inline {
             actions(ui, app, &t, Rect::from_min_max(pos2(x, y - BUTTON / 2.0), pos2(right, y + BUTTON / 2.0)));

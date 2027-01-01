@@ -14,7 +14,7 @@ use mailcraft_model::Id;
 use serde_json::{Value, json};
 
 use crate::control::{ControlRequest, Outcome};
-use crate::windows::MAX_WINDOWS;
+use crate::windows::{DialogOwner, MAX_WINDOWS};
 use crate::{MailApp, Services};
 
 /// Wednesday 2026-10-14 16:00 UTC.
@@ -532,7 +532,7 @@ fn insert_link_in_a_forwards_window_comes_up_over_that_window() {
     // Link in the forward's own ribbon: the dialog is that window's, not the main window's behind it.
     ribbon(&mut h, w, "ribbon", "compose.link");
     assert_eq!(h.state().dialog.as_ref().map(crate::dialogs::Dialog::name), Some("link"));
-    assert_eq!(crate::windows::dialog_compose(h.state()), Some(forward));
+    assert_eq!(crate::windows::dialog_owner(h.state()), Some(DialogOwner::Compose(forward)));
     assert_eq!(h.state().session.compose_id(), Some(forward));
     // Answered, it belongs to nobody.
     h.key_press(Key::Escape);
@@ -544,7 +544,7 @@ fn insert_link_in_a_forwards_window_comes_up_over_that_window() {
     owner(&mut h, "mail.new", json!({}));
     owner(&mut h, "compose.link", json!({}));
     assert_eq!(h.state().dialog.as_ref().map(crate::dialogs::Dialog::name), Some("link"));
-    assert_eq!(crate::windows::dialog_compose(h.state()), None);
+    assert_eq!(crate::windows::dialog_owner(h.state()), None);
 }
 
 /// The message being written `compose` has a link to `url`.
@@ -566,7 +566,7 @@ fn a_main_window_dialog_replaces_the_pop_outs() {
     let w = window_of(&h, forward);
     script(&mut h, "compose.formatHtml", json!({"compose": forward}));
     ribbon(&mut h, w, "ribbon", "compose.link");
-    assert_eq!(crate::windows::dialog_compose(h.state()), Some(forward));
+    assert_eq!(crate::windows::dialog_owner(h.state()), Some(DialogOwner::Compose(forward)));
     // An inline reply, then All Categories from the main window: the forward's Insert Link is
     // replaced, and the new dialog is the main window's, not the forward's.
     let reply = owner(&mut h, "mail.reply", json!({"id": message}))["compose"].as_u64().unwrap();
@@ -574,12 +574,12 @@ fn a_main_window_dialog_replaces_the_pop_outs() {
     script(&mut h, "compose.formatHtml", json!({"compose": reply}));
     owner(&mut h, "category.list", json!({}));
     assert_eq!(h.state().dialog.as_ref().map(crate::dialogs::Dialog::name), Some("categories"));
-    assert_eq!((crate::windows::dialog_compose(h.state()), h.state().windows.dialog_for), (None, None));
+    assert_eq!((crate::windows::dialog_owner(h.state()), h.state().windows.dialog_for), (None, None));
     // Insert Link from the reply. OK puts the address in the reply, not in the forward.
     let url = "https://reply-only.example/1712";
     owner(&mut h, "compose.link", json!({}));
     assert_eq!(h.state().dialog.as_ref().map(crate::dialogs::Dialog::name), Some("link"));
-    assert_eq!(crate::windows::dialog_compose(h.state()), None);
+    assert_eq!(crate::windows::dialog_owner(h.state()), None);
     type_text(&mut h, url);
     h.key_press(Key::Enter);
     h.run_steps(3);
@@ -598,6 +598,8 @@ fn the_options_switch_opens_replies_and_forwards_in_a_window() {
     script(&mut h, "compose.close", json!({"discard": true}));
     // File › Options › Mail.
     script(&mut h, "ui.backstage", json!({"value": true, "page": "options"}));
+    h.get_by_label("Open new messages, replies and forwards in a new window").scroll_to_me();
+    h.run_steps(20);
     let rect = h.state().hit.rect("optionRepliesInWindow", 0).expect("the switch in File › Options");
     click(&mut h, rect.center());
     assert!(h.state().ui.replies_in_window);
@@ -782,24 +784,50 @@ fn at_the_bound_an_agents_message_is_refused_and_the_owners_reading_pane_stays_t
     assert!(text_of(&h, mine).starts_with("Mine, not saved"));
 }
 
+/// An agent's command with no frame drawn after it: its result.
+fn say(h: &mut Harness, command: &str, params: Value) -> Value {
+    let said = agent(h.state_mut(), command, params, Class::ALL.to_vec()).expect("answered at once");
+    assert_eq!(said["ok"], true, "{command}: {said}");
+    said["result"].clone()
+}
+
 #[test]
 fn messages_sent_while_no_frame_is_drawn_leave_room_for_the_next() {
     // Hidden or behind other programs, the window draws nothing between an agent's commands.
     let mut h = window(app());
     let message = h.state().session.mailbox.messages.values().find(|m| !m.draft).map(|m| m.id).unwrap();
-    let mut say = |command: &str, params: Value| {
-        let said = agent(h.state_mut(), command, params, Class::ALL.to_vec()).expect("answered at once");
-        assert_eq!(said["ok"], true, "{command}: {said}");
-        said["result"].clone()
-    };
     for _ in 0..2 {
-        let written: Vec<Value> = (0..MAX_WINDOWS).map(|_| say("mail.reply", json!({"id": message}))["compose"].clone()).collect();
+        let written: Vec<Value> = (0..MAX_WINDOWS).map(|_| say(&mut h, "mail.reply", json!({"id": message}))["compose"].clone()).collect();
         for compose in written {
-            say("compose.send", json!({"compose": compose}));
+            say(&mut h, "compose.send", json!({"compose": compose}));
         }
     }
-    say("ui.openWindow", json!({"message": message}));
+    say(&mut h, "ui.openWindow", json!({"message": message}));
     assert_eq!(h.state().windows.len(), 1);
+    // Windows of messages still being written count, as ever.
+    for _ in 1..MAX_WINDOWS {
+        say(&mut h, "mail.reply", json!({"id": message}));
+    }
+    let said = agent(h.state_mut(), "mail.reply", json!({"id": message}), Class::ALL.to_vec()).expect("answered at once");
+    assert_eq!(said["ok"], false, "{said}");
+    assert_eq!(h.state().windows.len(), MAX_WINDOWS);
+}
+
+#[test]
+fn a_message_file_opens_in_the_room_a_sent_message_left_while_no_frame_is_drawn() {
+    let path = std::env::temp_dir().join(format!("mailcraft-window-room-{}.eml", std::process::id()));
+    std::fs::write(&path, "From: maya@lumen.example\r\nSubject: Handed over\r\n\r\nHello.\r\n").unwrap();
+    let mut h = window(app());
+    let message = h.state().session.mailbox.messages.values().find(|m| !m.draft).map(|m| m.id).unwrap();
+    let written: Vec<Value> = (0..MAX_WINDOWS).map(|_| say(&mut h, "mail.reply", json!({"id": message}))["compose"].clone()).collect();
+    let files = |a: &MailApp| crate::windows::inspect(a).as_array().unwrap().iter().filter(|w| w["kind"] == "file").count();
+    // All of them still being written, there is no room for it.
+    h.state_mut().open_from_system(&path.to_string_lossy());
+    assert_eq!((files(h.state()), h.state().windows.len()), (0, MAX_WINDOWS));
+    say(&mut h, "compose.send", json!({"compose": written[0]}));
+    h.state_mut().open_from_system(&path.to_string_lossy());
+    assert_eq!((files(h.state()), h.state().windows.len()), (1, MAX_WINDOWS));
+    let _ = std::fs::remove_file(path);
 }
 
 #[test]
