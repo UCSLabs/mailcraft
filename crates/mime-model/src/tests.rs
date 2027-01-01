@@ -188,6 +188,8 @@ fn message() -> impl Strategy<Value = Message> {
             (read, answered, flag, importance, categories, headers),
         )| Message {
             message_id,
+            // Which server files it under which id isn't the message's own to say: not carried.
+            sent_id: "not-carried@example.org".into(),
             in_reply_to,
             references,
             from,
