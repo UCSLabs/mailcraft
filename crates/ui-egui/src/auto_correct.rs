@@ -118,9 +118,15 @@ fn correction(list: &List, language: &str, before: &[char], run: Run) -> Option<
 }
 
 /// The language that is written: its rules are those of the capitals of what goes in, and the
-/// list there is to start with is only for English.
-fn language(app: &MailApp, ctx: &Context) -> String {
-    crate::spelling::locale(app, ctx).or_else(|| crate::spelling::writing_locale(app, ctx)).unwrap_or_else(|| app.language().code().to_string())
+/// list there is to start with is only for English. A signature has none of its own chosen, and the
+/// message behind it has nothing to say of it.
+pub(crate) fn language(app: &MailApp, ctx: &Context) -> String {
+    let written = if app.session.signature_edit.is_some() {
+        crate::spelling::default_locale(app)
+    } else {
+        crate::spelling::locale(app, ctx).or_else(|| crate::spelling::writing_locale(app, ctx))
+    };
+    written.filter(|locale| !locale.is_empty()).unwrap_or_else(|| app.language().code().to_string())
 }
 
 fn on(app: &MailApp) -> bool {

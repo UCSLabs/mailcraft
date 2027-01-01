@@ -551,6 +551,8 @@ fn a_signature_goes_by_its_own_language() {
             h.step();
         }
         h.run_steps(1);
+        // (A table in it asks for the language here.)
+        assert_eq!(crate::auto_correct::language(h.state(), &h.ctx), default);
         keys(&mut h, "teh ");
         h.state().session.signature_edit.as_ref().unwrap().body.plain()
     };
