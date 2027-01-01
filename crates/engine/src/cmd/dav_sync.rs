@@ -40,7 +40,8 @@
 //! what went (`sent`), what it wouldn't take, kept on this computer (`refused`), and what the
 //! server kept as it had it (`kept`), with where the owner's version of it is now (`copies`:
 //! [`give_up`]). A change is written into the document the server sent, so
-//! an event whose document isn't kept here isn't changed from here.
+//! an event whose document isn't kept here isn't changed from here. Answers to meetings go with them:
+//! [`super::dav_answers`].
 //!
 //! The commands are the host's, never an agent's, and disabled while [`Session::dav_enabled`] is off.
 
@@ -104,11 +105,11 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("sync.davRequest", "Send/Receive Calendars and Contacts Server", "Send / Receive", request)
             .pure()
-            .params(r#"{"account"?: number, "skip"?: [number] (accounts to pass over), "relist"?: bool (look for calendars that came or went now), "contacts"?: bool (the account's contacts server, its address books, in place of its calendars: one read in the last quarter of an hour is passed over unless `account` names it)} — answers what a host should read from an account's calendar server: its homes, the calendars known with their sync token, change tag and what is here (by address and ETag), and the settings the read is made under (`server`, handed back in the download); and what to write there: `creates` (put only where nothing is, If-None-Match: *), `updates` (put over the ETag given, If-Match) and `deletes` (delete only with the ETag given), whose outcomes go back in the download. Answers {"ask": DavAsk} or {"ask": null} when no account has one."#)
+            .params(r#"{"account"?: number, "skip"?: [number] (accounts to pass over), "relist"?: bool (look for calendars that came or went now), "contacts"?: bool (the account's contacts server, its address books, in place of its calendars: one read in the last quarter of an hour is passed over unless `account` names it)} — answers what a host should read from an account's calendar server: its homes, the calendars known with their sync token, change tag and what is here (by address and ETag), and the settings the read is made under (`server`, handed back in the download); and what to write there: `creates` (put only where nothing is, If-None-Match: *), `updates` (put over the ETag given, If-Match) and `deletes` (delete only with the ETag given), and `answers` (the owner's answers to meetings, put over the ETag given, once: each counts as given with this answer), whose outcomes go back in the download. Answers {"ask": DavAsk} or {"ask": null} when no account has one."#)
             .when(available),
         CommandSpec::new("sync.applyDav", "Apply Calendars and Contacts Server", "Send / Receive", apply)
             .pure()
-            .params(r#"{"result": DavDownload} — takes in what a host read from a calendar server: the calendars its homes list, each collection's changed or gone resources, and what the server made of the request's `creates`, `updates` and `deletes` (`created`, `updated`, `deleted`). Refused, and nothing taken in, when the download was read under settings that have changed since. Answers {"added", "updated", "removed", "calendars", "sent", "refused": [title] (kept on this computer), "kept": [title] (the server kept its own), "copies": [string | null] (for each of "kept", the calendar on this computer that has what was changed here, as an event of its own; null: there was no more to keep than the deletion), "skipped", "problem", "wait", "messages": [string]}."#)
+            .params(r#"{"result": DavDownload} — takes in what a host read from a calendar server: the calendars its homes list, each collection's changed or gone resources, and what the server made of the request's `creates`, `updates`, `deletes` and `answers` (`created`, `updated`, `deleted`, `answered`). Refused, and nothing taken in, when the download was read under settings that have changed since. Answers {"added", "updated", "removed", "calendars", "sent", "refused": [title] (kept on this computer), "kept": [title] (the server kept its own), "copies": [string | null] (for each of "kept", the calendar on this computer that has what was changed here, as an event of its own; null: there was no more to keep than the deletion), "unanswered": [title] (meetings whose answer the server doesn't show), "unsent": [title] (meetings whose answer was given up before it went), "undelivered": [title] (meetings whose answer the server has, and couldn't tell the organizer), "skipped", "problem", "wait", "messages": [string]}."#)
             .when(super::dav_account::switched_on),
         CommandSpec::new("sync.davChanges", "Calendar and Contacts Changes to Send", "Send / Receive", changes)
             .pure()
@@ -361,6 +362,28 @@ fn wait_for_the_read(s: &mut Session, account: Id, href: &str, took: &mut Took) 
     true
 }
 
+/// The server refused to delete `href`, and the owner undid the deletion meanwhile: it has it still, so
+/// what the undo left waiting ([`after_undo`]) is a change like any other, or, with nothing else
+/// changed, nothing at all. Unless it was asked before without an answer: it may have deleted it then, and
+/// refuse what is gone, so a read is to say ([`wait_for_the_read`]). Whether anything waited for it.
+fn still_there(s: &mut Session, account: Id, href: &str, took: &mut Took) -> bool {
+    let undone = |c: &EventChange| c.account == account && c.kind == EventChangeKind::Update && c.remote == href && c.asked;
+    let Some(at) = s.mailbox.event_changes.iter().position(undone) else { return false };
+    if s.mailbox.event_changes.get(at).is_some_and(|c| s.dav_again.contains(&c.event)) {
+        return wait_for_the_read(s, account, href, took);
+    }
+    let offset_at = super::remote::offset_of(s);
+    let Some(c) = s.mailbox.event_changes.get_mut(at) else { return false };
+    c.asked = false;
+    let (id, settled) = (c.event, !c.unsettled());
+    let differs = |now: &Event| c.base.as_deref().is_none_or(|base| super::remote::dav_differs(base, now, &offset_at));
+    if settled && s.mailbox.events.get(&id).is_some_and(|now| !differs(now)) {
+        s.mailbox.event_changes.remove(at);
+    }
+    s.dav_sent.remove(&id);
+    true
+}
+
 /// What is here of the resource `href`, which its server has deleted though the owner undid that:
 /// an appointment is made anew there; a series, or one that can't be, is kept in a calendar on this
 /// computer, and the owner told. Never lost.
@@ -392,7 +415,7 @@ fn anew(s: &mut Session, account: Id, href: &str, took: &mut Took) {
 fn deletes(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<DavDelete> {
     let now = s.now();
     let mut out = Vec::new();
-    for change in s.mailbox.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Delete && c.retry_at <= now) {
+    for change in s.mailbox.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Delete && is_due(c, now)) {
         if out.len() >= MAX_EVENT_OPS {
             break;
         }
@@ -415,7 +438,7 @@ fn updates(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<Da
     let Some(file) = s.path.as_deref() else { return Vec::new() };
     let now = s.now();
     let mut out = Vec::new();
-    for change in s.mailbox.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Update && c.retry_at <= now) {
+    for change in s.mailbox.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Update && is_due(c, now)) {
         if out.len() >= MAX_EVENT_OPS {
             break;
         }
@@ -554,6 +577,11 @@ fn take_updated(s: &mut Session, account: Id, updated: &[DavUpdated], offset_at:
             changed = true;
             continue;
         }
+        // (Refused, as it may be gone there: its deletion was asked for and undone here.)
+        if answer.outcome == DavPutOver::Refused && wait_for_the_read(s, account, &answer.href, took) {
+            changed = true;
+            continue;
+        }
         let change = s.mailbox.event_changes.remove(at);
         took.told = true;
         if answer.outcome != DavPutOver::Done {
@@ -601,6 +629,36 @@ fn give_up(s: &mut Session, change: &EventChange, offset_at: &dyn Fn(i64) -> i32
     let copy = here.filter(wrote).map(|now| super::remote::keep_copy(&mut s.mailbox, &now));
     took.keeps(title, copy);
     took.told = true;
+}
+
+/// [`give_up`] for the `change` of an event that goes here, with its calendar or its server, and that
+/// no read says anything of any more. Where its deletion was asked of the server and undone here, the
+/// server may have it no longer, whether anything else was changed or not: all of its resource stays
+/// as it is here, in a calendar on this computer, and the owner is told so. Whether that was it.
+fn give_up_unread(s: &mut Session, change: &EventChange, offset_at: &dyn Fn(i64) -> i32, took: &mut Took) -> bool {
+    let of_it = |e: &&std::sync::Arc<Event>| e.origin.account == change.account && resource_of(&e.origin.id) == resource_of(&change.remote);
+    let undone = change.kind == EventChangeKind::Update && change.asked && !change.remote.is_empty();
+    let here: Vec<Event> = s.mailbox.events.values().filter(of_it).filter(|_| undone).map(|e| (**e).clone()).collect();
+    // (A day of a series that is an event of its own goes by the series.)
+    let Some(title) = here.iter().find(|e| e.origin.id == change.remote).or(here.first()).map(|e| e.title.clone()) else {
+        give_up(s, change, offset_at, took);
+        return false;
+    };
+    let calendar = here.iter().map(|e| super::remote::keep_copy(&mut s.mailbox, e)).last().unwrap_or_default();
+    took.told = true;
+    took.messages.push(kept_undone(&title, &calendar));
+    true
+}
+
+/// What the owner is told of an appointment `title` whose deletion was asked of its server and undone
+/// here, and that is kept in the calendar `calendar` on this computer as nothing says whether the server has it.
+pub(super) fn kept_undone(title: &str, calendar: &str) -> String {
+    said!(
+        "You deleted {title} and undid that, and the calendar server may have deleted it all the same. A copy is kept in the calendar {calendar} on this computer.",
+        title = in_quotes(title),
+        calendar = in_quotes(calendar)
+    )
+    .to_string()
 }
 
 /// Whether the calendar server gives no version of the event `e` that a change could be made on: a
@@ -681,6 +739,10 @@ fn without_document(
         .cloned()
         .collect();
     for change in &lost {
+        // (Its deletion may have gone through before it was undone: the read says so first.)
+        if change.kind == EventChangeKind::Update && wait_for_the_read(s, account, &change.remote, took) {
+            continue;
+        }
         s.mailbox.event_changes.retain(|c| !(c.account == account && c.kind == change.kind && c.remote == change.remote));
         give_up(s, change, offset_at, took);
         if let Ok(e) = s.mailbox.event_mut(change.event)
@@ -840,6 +902,15 @@ fn settle_update(s: &mut Session, account: Id, id: Id, theirs: &Event, own_days:
     true
 }
 
+/// The longest a server is left alone for as it asks, in seconds ([`DavDownload::wait`]).
+const MOST_ASKED: u32 = 600;
+
+/// Whether what waits after a failure ([`held_back`]) goes again at `now`. (One that waits longer
+/// than it was ever given was held back by a clock that was ahead, and put right since.)
+fn is_due(c: &EventChange, now: i64) -> bool {
+    c.retry_at <= now || c.retry_at > now.saturating_add(super::remote::wait_after(c.failures, Some(MOST_ASKED)))
+}
+
 /// What the server failed to take (a 5xx, [`DavProblem::ServerErrors`]) waits before it goes
 /// again, longer after each failure, as a change for Microsoft's calendars does. Not after a run
 /// that stopped short (offline, a refused password): the account as a whole waits for that.
@@ -848,7 +919,7 @@ fn held_back(s: &mut Session, account: Id, download: &DavDownload) -> bool {
         return false;
     }
     let now = s.now();
-    let asked = Some(u32::try_from(download.wait).unwrap_or(u32::MAX));
+    let asked = Some(u32::try_from(download.wait).unwrap_or(u32::MAX).min(MOST_ASKED));
     let failed = |c: &EventChange| match c.kind {
         EventChangeKind::Create => download.created.iter().any(|a| a.outcome == DavPut::NotNow && a.event == c.event),
         EventChangeKind::Update => download.updated.iter().any(|a| a.outcome == DavPutOver::NotNow && a.href == c.remote),
@@ -997,6 +1068,8 @@ fn take_deleted(s: &mut Session, account: Id, deleted: &[DavDeleted], took: &mut
             changed |= match answer.outcome {
                 DavGone::Missing if wait_for_the_read(s, account, &answer.href, took) => true,
                 DavGone::Deleted | DavGone::Missing => make_anew(s, account, &answer.href, took),
+                // (Refused: [`still_there`], before this. Changed: a server may say so of what is gone,
+                // too; the put or a read tells.)
                 _ => false,
             };
             continue;
@@ -1032,7 +1105,7 @@ fn creates(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<Da
     let now = s.now();
     let mb = &s.mailbox;
     let mut out = Vec::new();
-    for change in mb.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Create && c.retry_at <= now) {
+    for change in mb.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Create && is_due(c, now)) {
         if out.len() >= MAX_EVENT_OPS {
             break;
         }
@@ -1065,6 +1138,8 @@ pub(super) struct Ended {
     pub kept: Vec<String>,
     /// Deleted here, or a day of the series was: nothing is left to keep, and the server has them.
     pub dropped: Vec<String>,
+    /// What else the owner is to hear, a line each.
+    pub messages: Vec<String>,
 }
 
 /// The account has no calendar server any more, or another one, or fewer homes: what it gave in
@@ -1074,7 +1149,7 @@ pub(super) struct Ended {
 /// (calendars, events, to-dos, contacts) and what waits to be sent to it stay, as does whatever
 /// was made here. Answers the titles ([`Ended`]) of the events whose change or deletion still waited for the old
 /// server and never goes there: what was changed in them stays as an event of its own in a calendar
-/// on this computer ([`give_up`]), and the owner is told.
+/// on this computer ([`give_up_unread`]), and the owner is told.
 pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String]) -> Ended {
     let some_stay = s.mailbox.account(account).and_then(|a| a.dav.as_ref()).is_some_and(|d| !d.collections.is_empty());
     if some_stay {
@@ -1091,13 +1166,18 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
     // (By address: a deletion's event is here no more.)
     let theirs = |c: &EventChange| c.account == account && collections.iter().any(|home| within(home, resource_of(&c.remote)));
     let title = |c: &EventChange| s.mailbox.event(c.event).or(c.base.as_deref()).map(|e| e.title.clone()).unwrap_or_default();
-    let ended: Vec<(EventChange, String)> = s.mailbox.event_changes.iter().filter(|c| theirs(c)).map(|c| (c.clone(), title(c))).collect();
+    // (Of an answer to a meeting it is not known: its command says so, [`super::dav_answers::unsettled`].)
+    let ended = s.mailbox.event_changes.iter().filter(|c| theirs(c) && c.kind != EventChangeKind::Respond);
+    let ended: Vec<(EventChange, String)> = ended.map(|c| (c.clone(), title(c))).collect();
     let mut lost = Ended::default();
     s.mailbox.event_changes.retain(|c| !theirs(c));
     let offset_at = super::remote::offset_of(s);
     for (change, title) in ended {
         let mut took = Took::default();
-        give_up(s, &change, &offset_at, &mut took);
+        if give_up_unread(s, &change, &offset_at, &mut took) {
+            lost.messages.append(&mut took.messages);
+            continue;
+        }
         let kept = took.copies.iter().any(Option::is_some);
         if kept { &mut lost.kept } else { &mut lost.dropped }.push(title);
     }
@@ -1155,7 +1235,7 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
     if some_stay {
         s.let_dav_go(LetGo::Events(account));
     }
-    if !followed.is_empty() || books || !(lost.kept.is_empty() && lost.dropped.is_empty()) {
+    if !followed.is_empty() || books || !(lost.kept.is_empty() && lost.dropped.is_empty() && lost.messages.is_empty()) {
         s.dirty = true;
         s.mailbox_changed();
     }
@@ -1170,17 +1250,20 @@ pub fn waiting(s: &Session, account: Id, of: Option<&[String]>) -> (usize, usize
     let calendars: HashSet<String> = calendars_here(mb, account).into_iter().chain(known.map(|c| c.href.clone())).collect();
     let in_one = |href: &str| calendars.iter().any(|home| (href == home || within(home, resource_of(href))) && of.is_none_or(|of| of.contains(home)));
     let made_in = |c: &EventChange| mb.event(c.event).and_then(|e| mb.calendar(e.calendar)).map_or("", |c| c.origin.id.as_str());
-    let events = mb.event_changes.iter().filter(|c| c.account == account);
+    // (An answer to a meeting is neither kept here nor lost: [`super::dav_answers::under_way`].)
+    let events = mb.event_changes.iter().filter(|c| c.account == account && c.kind != EventChangeKind::Respond);
     let events = events.filter(|c| in_one(if c.kind == EventChangeKind::Create { made_in(c) } else { &c.remote })).count();
     let books = super::dav_contacts::books_here(mb, account);
     let books: Vec<String> = books.into_iter().filter(|b| of.is_none_or(|of| of.contains(b))).collect();
     (events, super::dav_contacts::unsent(mb, account, &books).len())
 }
 
-/// The events here that wait to go to a calendar server, new or changed.
+/// The events here that wait to go to a calendar server, new or changed, and the meetings whose answer does.
 pub fn waiting_events(mailbox: &Mailbox) -> HashSet<Id> {
     let on_dav = |id: Id| mailbox.event(id).and_then(|e| mailbox.calendar(e.calendar)).is_some_and(|c| super::remote::from_dav(mailbox, c));
-    mailbox.event_changes.iter().map(|c| c.event).filter(|id| on_dav(*id)).collect()
+    // (An answer that is out has been sent: it waits to be seen there.)
+    let waits = |c: &&EventChange| c.kind != EventChangeKind::Respond || c.out.is_none();
+    mailbox.event_changes.iter().filter(waits).map(|c| c.event).filter(|id| on_dav(*id)).collect()
 }
 
 /// The account's calendars here that are from its calendar server, whatever its settings say it has: an
@@ -1346,6 +1429,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     } else {
         Default::default()
     };
+    let answers = super::dav_answers::asked(s, account.id, &mut collections);
     // What each event is as it goes, for its answer to be taken against; and kept with the change
     // that waits, for a read to settle it by when no answer comes ([`EventChange::tried`]).
     let changed = |href: &str| {
@@ -1382,8 +1466,11 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         creates,
         deletes,
         updates,
+        answers,
+        scheduling: list_homes && s.sends_calendar_changes(account.id),
         writes: Vec::new(),
     };
+    super::dav_answers::handed_out(s, &ask);
     // (After every other, even within one second.)
     let turn = now.max(s.dav_asked.values().map(|(at, _)| *at).max().map_or(i64::MIN, |last| last.saturating_add(1)));
     s.dav_asked.insert(ask.account, (turn, times.wrapping_add(1)));
@@ -1540,8 +1627,31 @@ pub(crate) fn after_undo(out: &mut Mailbox, now: &Mailbox) -> usize {
             None => out.event_changes.push(c),
         }
     }
+    still_settled(out, now);
     read_since(out, now);
     gone
+}
+
+/// Whether the server deleted an appointment is its to say, and no undo's: a deletion asked of it in
+/// `out` that an answer or a read has settled since is in no doubt again. So `now` says, of an appointment
+/// it has or has a change of; of any other `out` keeps the doubt. A change that waited for that alone
+/// has nothing left to send.
+fn still_settled(out: &mut Mailbox, now: &Mailbox) {
+    let served = now.events.values().map(|e| (e.origin.account, e.origin.id.as_str())).filter(|(_, id)| !id.is_empty());
+    let mut settled: HashSet<(Id, &str)> = served.chain(now.event_changes.iter().map(|c| (c.account, c.remote.as_str()))).collect();
+    for c in now.event_changes.iter().filter(|c| c.asked) {
+        settled.remove(&(c.account, c.remote.as_str()));
+    }
+    let mut changes = std::mem::take(&mut out.event_changes);
+    changes.retain_mut(|c| {
+        if !c.asked || !settled.contains(&(c.account, c.remote.as_str())) {
+            return true;
+        }
+        c.asked = false;
+        let as_it_was = |b: &Event| out.event(c.event).is_some_and(|e| *e == Event { origin: e.origin.clone(), ..b.clone() });
+        c.unsettled() || c.kind != EventChangeKind::Update || !c.base.as_deref().is_some_and(as_it_was)
+    });
+    out.event_changes = changes;
 }
 
 /// The appointment whose put `made` may have reached the server isn't to be there after an undo:
@@ -1615,10 +1725,10 @@ pub(super) struct Took {
     /// Something found no room here (events, their text, or a calendar).
     pub full: bool,
     /// Events made here that the server took ([`DavDownload::created`]).
-    sent: usize,
+    pub(super) sent: usize,
     /// A change made here was settled with the server. The undo history goes, as it does for mail
     /// and Microsoft's calendars: what was before is not what the server has.
-    told: bool,
+    pub(super) told: bool,
     /// The titles of those it wouldn't take, kept on this computer instead.
     refused: Vec<String>,
     /// The titles of events changed or deleted here that the server kept (changed there, or refused).
@@ -1627,7 +1737,13 @@ pub(super) struct Took {
     copies: Vec<Option<String>>,
     /// Resources whose collection is to be read whole at the next run: what the server kept of a
     /// change or a deletion made here. Done once the run's reads are taken in, which move the token.
-    reread: Vec<String>,
+    pub(super) reread: Vec<String>,
+    /// The titles of meetings whose answer the server doesn't show ([`super::dav_answers`]).
+    pub(super) unanswered: Vec<String>,
+    /// And those of answers given up before they were sent.
+    pub(super) unsent: Vec<String>,
+    /// The titles of meetings whose answer the server has, and couldn't tell the organizer.
+    pub(super) undelivered: Vec<String>,
     /// What the owner should hear, a line each.
     pub messages: Vec<String>,
     /// The new and changed events that repeat in a way that can't be kept.
@@ -1680,6 +1796,7 @@ fn apply(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({
         "added": took.added, "updated": took.updated, "removed": took.removed, "calendars": took.calendars,
         "sent": took.sent, "refused": took.refused, "kept": took.kept, "copies": took.copies,
+        "unanswered": took.unanswered, "unsent": took.unsent, "undelivered": took.undelivered,
         "skipped": took.skipped.saturating_add(download.skipped as usize),
         "problem": serde_json::to_value(problem).unwrap_or(Value::Null),
         "wait": download.wait.min(600), "messages": took.messages,
@@ -1732,6 +1849,10 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
     let homes = server.home_origins();
     let ok_collection = |href: &str| DavServer::check_home(href).is_ok() && origin_of(href).is_some_and(|o| homes.contains(&o));
 
+    // (Before a listing lets a calendar go: what the server refused to delete is in no doubt.)
+    for refused in download.deleted.iter().take(MAX_EVENT_OPS).filter(|d| d.outcome == DavGone::Refused) {
+        changed |= still_there(s, account, &refused.href, &mut took);
+    }
     if let Some(listing) = &download.listing {
         changed |= take_listing(s, account, listing, &ok_collection, &offset_at, &mut took, file.as_deref());
         if listing.complete {
@@ -1748,6 +1869,7 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
     changed |= take_updated(s, account, &download.updated, &offset_at, &mut took);
     changed |= held_back(s, account, download);
     changed |= without_document(s, account, &server, file.as_deref(), &offset_at, &mut took);
+    changed |= super::dav_answers::settle(s, account, download, &mut took);
     // (Counted once: each read adds to it. What waits to be sent is looked at once, too. Not what
     // the account has from another server, Microsoft's say.)
     let calendars: HashSet<Id> =
@@ -1889,7 +2011,9 @@ fn no_state_gone(s: &mut Session, account: Id, href: &str, offset_at: &dyn Fn(i6
                 took.refused.push(title);
             }
         } else if c.kind == EventChangeKind::Update {
-            give_up(s, &c, offset_at, took);
+            give_up_unread(s, &c, offset_at, took);
+        } else if c.kind == EventChangeKind::Respond {
+            if c.out.is_none() { &mut took.unsent } else { &mut took.unanswered }.push(title);
         }
         s.dav_sent.remove(&c.event);
     }
@@ -1965,16 +2089,21 @@ fn take_listing(
                     .to_string(),
                 );
             }
-            let (ended, left): (Vec<EventChange>, Vec<EventChange>) = std::mem::take(&mut s.mailbox.event_changes)
-                .into_iter()
-                .partition(|c| c.account == account && within(&href, &c.remote) && (c.kind == EventChangeKind::Delete || asks(c)));
+            let ids: HashSet<Id> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == href).map(|c| c.id).collect();
+            // (While something else keeps the calendar here, below, what an undone deletion left waiting
+            // stays in it too: a copy beside it would be a second one.)
+            let in_it = |c: &EventChange| s.mailbox.event(c.event).is_some_and(|e| ids.contains(&e.calendar));
+            let stays = s.mailbox.event_changes.iter().any(|c| c.kind != EventChangeKind::Delete && !asks(c) && in_it(c));
+            let (ended, left): (Vec<EventChange>, Vec<EventChange>) = std::mem::take(&mut s.mailbox.event_changes).into_iter().partition(|c| {
+                let over = c.kind == EventChangeKind::Delete || (asks(c) && !(stays && c.asked));
+                c.account == account && within(&href, &c.remote) && over
+            });
             s.mailbox.event_changes = left;
             took.told |= !ended.is_empty();
             for c in ended.iter().filter(|c| asks(c)) {
-                give_up(s, c, offset_at, took);
+                give_up_unread(s, c, offset_at, took);
             }
             let pending: HashSet<Id> = s.mailbox.event_changes.iter().map(|c| c.event).collect();
-            let ids: HashSet<Id> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == href).map(|c| c.id).collect();
             // (Only what the server gave goes, as when the server is put away: anything else in
             // the calendar stays, and the calendar with it, as the mailbox's own.)
             let events: Vec<Id> = s
@@ -2058,6 +2187,13 @@ fn take_listing(
                 took.skipped += 1;
                 continue;
             }
+        }
+        // (Whether its server tells an organizer the owner's answers (#209); not said, as known.)
+        if let Some(schedules) = item.schedules.or(item.read_only.then_some(false))
+            && let Some(c) = d.collections.iter_mut().find(|c| c.href == item.href && c.schedules != schedules)
+        {
+            c.schedules = schedules;
+            changed = true;
         }
         // The calendar here.
         let mailbox = &mut s.mailbox;

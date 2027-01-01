@@ -6,7 +6,7 @@
 
 use mailcraft_model::sync::{
     ArchiveSeen, ChangeOutcome, EwsFolderDeltas, EwsMailResult, FolderChange, FolderChangeDone, FolderListing, GraphFetchResult, GraphFolder,
-    GraphMailResult, MAX_FOLDER_CHANGES, MessageChange, MessageChangeDone, MessageOutcome, ServerMessage, Shown,
+    GraphMailResult, MAX_FOLDER_CHANGES, MessageChange, MessageChangeDone, MessageOutcome, PlaceDone, ServerMessage, Shown,
 };
 use mailcraft_model::{FolderKind, Id, Message, Queued};
 use serde_json::json;
@@ -251,6 +251,35 @@ fn a_folder_mail_was_moved_out_of_the_account_from_waits_for_that_too() {
         }
         assert_eq!(desk.asks().0, ["Old"], "{fetched}, {there}");
     }
+}
+
+/// Moved into a folder that another account's server has. The copy made there isn't what the deletion
+/// waits for: that is the original, which goes next, with no wait, and the folder right after it.
+#[test]
+fn a_folder_mail_was_moved_into_another_account_from_goes_right_after_the_original() {
+    let mut desk = Desk::new(Kind::Microsoft);
+    let (other, _) = desk.elsewhere(json!({"email": "bob@example.org", "kind": "microsoft"}));
+    let email = "bob@example.org".to_owned();
+    let folders = vec![GraphFolder { id: "Theirs".into(), name: "Theirs".into(), kind: FolderKind::Custom, ..Default::default() }];
+    let listing = Some(FolderListing { folders, complete: true });
+    apply_graph_mail(&mut desk.s, GraphMailResult { account: other, email: email.clone(), listing, ..Default::default() }).unwrap();
+    let theirs = desk.s.mailbox.folder_by_server(other, "Theirs").unwrap();
+    desk.put("mail.move", "Kickoff", theirs);
+    desk.delete();
+    assert_eq!(desk.asks(), (vec![], vec![]));
+    assert!(!desk.follows(1_000.0));
+    let asked = graph_mail_request(&desk.s, other).unwrap().places;
+    let outcome = MessageOutcome::Done { id: "Copy".into(), folder: "Theirs".into(), categories: None, flag: None };
+    let placed: Vec<_> = asked.iter().map(|p| PlaceDone { change: p.without_data(), outcome: outcome.clone() }).collect();
+    assert_eq!(placed.len(), 1);
+    apply_graph_mail(&mut desk.s, GraphMailResult { account: other, email, placed, ..Default::default() }).unwrap();
+    // The original is still in the folder.
+    let (deletes, messages) = desk.asks();
+    assert!(deletes.is_empty() && matches!(messages.as_slice(), [MessageChange::MovedOut { .. }]), "{deletes:?}, {messages:?}");
+    assert!(desk.starts(1_001.0));
+    desk.run(made);
+    assert!(desk.follows(1_002.0));
+    assert_eq!(desk.asks(), (vec!["Old".to_owned()], vec![]));
 }
 
 /// Moved into a new folder of another account, whose server refuses twice to make it: the message

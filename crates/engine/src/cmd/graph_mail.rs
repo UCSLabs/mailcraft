@@ -602,7 +602,11 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
     // The changes of messages (R3.3): a refusal is said once per kind of change and reason, and
     // the status says it at the end of the run.
     let mut refusals = Refusals::default();
+    let deleted = graph_up::deletes_done(&mut s.mailbox, account, &result.messages);
     for done in &result.messages {
+        if graph_up::delete_is_done(done) {
+            continue;
+        }
         if graph_up::message_done(&mut s.mailbox, account, done, &mut refusals) {
             match done.outcome {
                 MessageOutcome::Done { .. } => taken.pushed += 1,
@@ -612,6 +616,10 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
             // looked at afresh, as for an Exchange server account (#566).
             s.graph_index = Default::default();
         }
+    }
+    if deleted > 0 {
+        taken.pushed += deleted;
+        s.graph_index = Default::default();
     }
     deletions_follow(s, account, &held, &result.changes, &result.messages);
     // What was made here from another mailbox of the same owner's (#70).
