@@ -381,6 +381,42 @@ fn undo_doesnt_call_a_message_refused_that_may_have_gone_since() {
     refused_then_lost(&["ada@lumen.example"]);
 }
 
+/// What was done with it while it was refused is undone all the same, and it is held as it is now.
+#[test]
+fn undo_takes_a_flag_off_a_message_that_may_have_gone_since() {
+    for how in ["unsure", "sending"] {
+        let (mut s, a) = imap();
+        let id = queued(&mut s, a);
+        s.mailbox.message_mut(id).unwrap().set_held("550 mailbox unavailable".into(), true);
+        s.history.clear();
+        let marks = |s: &Session| s.mailbox.message(id).map(|m| (m.flag, m.categories.clone(), m.pinned)).unwrap();
+        let was = marks(&s);
+        s.run("mail.flag", &json!({"id": id})).unwrap();
+        s.run("mail.categorize", &json!({"id": id, "category": "Red category"})).unwrap();
+        s.run("mail.pin", &json!({"id": id})).unwrap();
+        let done = marks(&s);
+        assert!(was.0 != done.0 && was.1 != done.1 && was.2 != done.2, "{was:?} {done:?}");
+        s.run("mail.sendAgain", &json!({"id": id})).unwrap();
+        if how == "sending" {
+            assert!(crate::cmd::graph_send::mark_sending(&mut s.mailbox, a, &[id]));
+        } else {
+            s.mailbox.message_mut(id).unwrap().set_held(crate::cmd::graph_send::MAY_HAVE_GONE.into(), false);
+        }
+        let state = |s: &Session| s.mailbox.message(id).map(|m| (m.folder, m.held.clone(), m.sending)).unwrap();
+        let held = state(&s);
+        for step in 0..4 {
+            s.run("edit.undo", &json!({})).unwrap();
+            assert_eq!(state(&s), held, "{how}, step {step}");
+        }
+        assert_eq!(marks(&s), was, "{how}: undone");
+        for step in 0..4 {
+            s.run("edit.redo", &json!({})).unwrap();
+            assert_eq!(state(&s), held, "{how}, step {step}");
+        }
+        assert_eq!(marks(&s), done, "{how}: done again");
+    }
+}
+
 fn refused_then_lost(had: &[&str]) {
     let (mut s, a) = imap();
     s.history.clear();

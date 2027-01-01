@@ -743,7 +743,16 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
             out.messages.remove(&id);
         }
     }
-    for m in stay {
+    for mut m in stay {
+        // (What the step did to it besides goes back as ever: a flag, a category, its pin.)
+        if touched.changed_messages.contains(&m.id)
+            && let Some(before) = out.messages.get(&m.id)
+        {
+            let m = Arc::make_mut(&mut m);
+            (m.read, m.flag, m.flag_due, m.answered) = (before.read, before.flag, before.flag_due, before.answered);
+            (m.categories, m.forwarded, m.keywords) = (before.categories.clone(), before.forwarded, before.keywords.clone());
+            (m.follow_up, m.pinned) = (before.follow_up, before.pinned);
+        }
         out.messages.insert(m.id, m);
     }
     let g: BTreeSet<Id> = graph_accounts(now).intersection(&graph_accounts(&out)).copied().collect();
