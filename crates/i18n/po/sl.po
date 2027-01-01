@@ -3002,6 +3002,12 @@ msgstr "Po naslovu je mogoče odpreti največ {n} koledarjev: najprej enega odst
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "Naročiti se je mogoče na največ {n} koledarjev: najprej se od enega odjavite."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "At most {n} places can be booked for one meeting."
+msgstr "Za en sestanek je mogoče rezervirati največ {n} prostorov."
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -6938,6 +6944,12 @@ msgstr "Podpis vsakega računa se doda na konec njegovih novih sporočil, odgovo
 msgid "Each condition and exception needs something to look for."
 msgstr "Vsak pogoj in izjema potrebuje nekaj za iskanje."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "Each place needs a name of its own."
+msgstr "Vsak prostor potrebuje svoje ime."
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -7369,12 +7381,6 @@ msgstr "Vsak mesec"
 #, fuzzy
 msgid "Every other time that was proposed for this meeting."
 msgstr "Vsak drug čas, ki je bil predlagan za to srečanje."
-
-#. what a command says
-#: crates/engine/src/cmd/calendar/places.rs
-#, fuzzy
-msgid "Every place needs a name."
-msgstr "Vsak kraj potrebuje ime."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -37163,6 +37169,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Every place needs a name."
+#~ msgstr "Vsak kraj potrebuje ime."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

@@ -1002,6 +1002,13 @@ fn the_places_an_answer_gives_can_be_given_back_whole() {
     let said = exec(&mut h, &pol, "calendar.places", json!({})).unwrap();
     exec(&mut h, &pol, "calendar.places", json!({"places": said["places"]})).unwrap();
     assert_eq!(h.session.prefs.places, before);
+    // And booked at the address the answer gives, as it gives it.
+    let room = said["places"].as_array().or_else(|| said["places"]["items"].as_array()).unwrap()[0]["address"].clone();
+    assert_ne!(room, "elm@example.org", "it comes framed");
+    let calendar = h.session.mailbox.calendars.iter().find(|c| c.origin.is_local()).unwrap().id;
+    let made = exec(&mut h, &pol, "calendar.newMeeting", json!({"title": "Plan", "calendar": calendar, "rooms": room})).unwrap();
+    let event = h.session.mailbox.event(made["id"].as_u64().unwrap()).unwrap();
+    assert_eq!(event.attendees[0].address.email, "elm@example.org");
 }
 
 /// Params written by the agent, or words of the program's, never a name copied from an answer:

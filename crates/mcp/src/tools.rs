@@ -257,6 +257,7 @@ pub(crate) const NAMING_PARAMS: &[&str] = &[
     // What the owner's places say of themselves (`calendar.places`, read and written back whole).
     "about",
     "choices",
+    "rooms",
     "detail",
     "remote",
     "parent",

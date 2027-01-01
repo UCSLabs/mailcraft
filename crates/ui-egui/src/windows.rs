@@ -341,6 +341,14 @@ impl Windows {
         self.open.iter().find_map(|w| w.what.form()).and_then(Form::event)
     }
 
+    #[cfg(test)]
+    pub(crate) fn event_form_mut(&mut self) -> Option<&mut crate::forms::EventForm> {
+        self.open.iter_mut().find_map(|w| match &mut w.what {
+            What::Event { form, .. } => form.event_mut(),
+            _ => None,
+        })
+    }
+
     /// The messages of the mailbox open in windows of their own.
     pub(crate) fn messages(&self) -> Vec<Id> {
         self.open
@@ -1035,7 +1043,7 @@ pub(crate) fn event_window_people(app: &MailApp, p: &Value) -> Vec<String> {
     let wanted = p.get("window").and_then(Value::as_u64);
     let form = app.windows.open.iter().rev().filter(|w| wanted.is_none_or(|id| w.id == id)).find_map(|w| w.what.form().and_then(Form::event));
     let Some(meeting) = form.map(|f| f.meeting()) else { return Vec::new() };
-    meeting.required.iter().chain(meeting.optional.iter()).map(|a| a.email.clone()).collect()
+    meeting.required.iter().chain(meeting.optional.iter()).chain(meeting.places.iter()).map(|a| a.email.clone()).collect()
 }
 
 /// The windows as an agent's question saw them (AU3-20): which are open and in what order, what
@@ -1054,7 +1062,7 @@ pub(crate) struct Seen {
 pub(crate) fn seen(app: &MailApp) -> Seen {
     let people = |w: &Open| {
         let meeting = w.what.form().and_then(Form::event).map(|f| f.meeting());
-        meeting.map(|m| m.required.iter().chain(m.optional.iter()).map(|a| a.email.clone()).collect()).unwrap_or_default()
+        meeting.map(|m| m.required.iter().chain(m.optional.iter()).chain(m.places.iter()).map(|a| a.email.clone()).collect()).unwrap_or_default()
     };
     Seen {
         windows: app.windows.open.iter().map(|w| (w.id, w.what.subject(), w.what.compose(), people(w))).collect(),

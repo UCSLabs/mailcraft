@@ -841,6 +841,18 @@ fn a_meeting_sent_is_the_one_in_the_window_the_question_named() {
 }
 
 #[test]
+fn a_meeting_sent_names_what_is_booked_and_not_another_booked_since() {
+    let mut a = app();
+    let (r, _) = agent(&mut a, "ui.openWindow", json!({"new": "meeting", "title": "Plan", "rooms": "Elm <elm@example.org>"}));
+    assert_eq!(r.unwrap()["ok"], true);
+    let (_, rx) = agent(&mut a, "ui.eventWindow", json!({"do": "send"}));
+    assert!(a.asking.front().unwrap().what.contains("1 person (elm@example.org)"), "{}", a.asking.front().unwrap().what);
+    a.windows.event_form_mut().unwrap().unbook_places();
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], false);
+}
+
+#[test]
 fn a_yes_to_a_server_change_does_not_reach_a_server_changed_since_it_was_asked() {
     // Two questions queued: the first moves the home, the second only pins a certificate. The
     // second's text names none of what the first changed, and the pin must not go onto the other

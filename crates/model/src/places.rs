@@ -74,10 +74,15 @@ fn lenient_detail<'de, D: serde::Deserializer<'de>>(d: D) -> Result<PlaceDetail,
     Ok(value.as_str().and_then(PlaceDetail::parse).unwrap_or_default())
 }
 
-/// A name as the list keeps it: one line with no `;` (which parts the places of a meeting).
-fn plain(text: &str) -> String {
+/// One line with no `;` (which parts the places of a meeting).
+fn one_piece(text: &str) -> String {
     let text: String = text.chars().map(|c| if c.is_control() || c == ';' { ' ' } else { c }).collect();
-    text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_PLACE_NAME).collect::<String>().trim_end().to_string()
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A name as the list keeps it.
+fn plain(text: &str) -> String {
+    one_piece(text).chars().take(MAX_PLACE_NAME).collect::<String>().trim_end().to_string()
 }
 
 /// Two names are one place whatever their case.
@@ -136,9 +141,10 @@ pub fn pieces(line: &str) -> Vec<&str> {
     line.splitn(MAX_PIECES, ';').map(str::trim).filter(|piece| !piece.is_empty()).collect()
 }
 
-/// A piece of the line for a place: its name, with what is said beside it.
+/// A piece of the line for a place: its name, with what is said beside it, however long that is
+/// (a meeting that came with more keeps it).
 pub fn piece(name: &str, detail: &str) -> String {
-    let detail = plain(detail);
+    let detail = one_piece(detail);
     if detail.is_empty() { name.to_string() } else { format!("{name}: {detail}") }
 }
 

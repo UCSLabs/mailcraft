@@ -2994,6 +2994,12 @@ msgstr "Podle adresy lze otevřít nejvýše {n} kalendářů: nejprve jeden ode
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "Odebírat lze nejvýše {n} kalendářů: nejprve jeden přestaňte odebírat."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "At most {n} places can be booked for one meeting."
+msgstr "Pro jednu schůzku lze rezervovat nejvýše {n} míst."
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -6927,6 +6933,12 @@ msgstr "Podpis každého účtu se přidá na konec jeho nových zpráv, odpově
 msgid "Each condition and exception needs something to look for."
 msgstr "Každá podmínka a výjimka musí mít, co hledat."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "Each place needs a name of its own."
+msgstr "Každé místo potřebuje vlastní název."
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -7356,12 +7368,6 @@ msgstr "Každý měsíc"
 #, fuzzy
 msgid "Every other time that was proposed for this meeting."
 msgstr "Všechny ostatní časy, které byly pro tuto schůzku navrženy."
-
-#. what a command says
-#: crates/engine/src/cmd/calendar/places.rs
-#, fuzzy
-msgid "Every place needs a name."
-msgstr "Každé místo potřebuje název."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -36922,6 +36928,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Every place needs a name."
+#~ msgstr "Každé místo potřebuje název."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

@@ -2990,6 +2990,12 @@ msgstr "მისამართით მაქსიმუმ {n} კალე
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "შეიძლება გამოიწეროთ მაქსიმუმ {n} კალენდარი: ჯერ ერთ-ერთის გამოწერა გააუქმეთ."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "At most {n} places can be booked for one meeting."
+msgstr "ერთი შეხვედრისთვის შესაძლებელია მაქსიმუმ {n} ადგილის დაჯავშნა."
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -6920,6 +6926,12 @@ msgstr "ყოველი ანგარიშის ხელმოწერ�
 msgid "Each condition and exception needs something to look for."
 msgstr "ყოველ პირობასა და გამონაკლისში მიუთითეთ, რას ეძებს."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "Each place needs a name of its own."
+msgstr "თითოეულ ადგილს საკუთარი სახელი სჭირდება."
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -7347,12 +7359,6 @@ msgstr "ყოველთვე"
 #, fuzzy
 msgid "Every other time that was proposed for this meeting."
 msgstr "ყველა სხვა დრო, რომელიც ამ შეხვედრისთვის შემოთავაზდა."
-
-#. what a command says
-#: crates/engine/src/cmd/calendar/places.rs
-#, fuzzy
-msgid "Every place needs a name."
-msgstr "ყველა ადგილს სახელი სჭირდება."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -36684,6 +36690,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Every place needs a name."
+#~ msgstr "ყველა ადგილს სახელი სჭირდება."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

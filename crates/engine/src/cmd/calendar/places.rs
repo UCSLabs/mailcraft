@@ -30,16 +30,19 @@ fn places(s: &mut Session, v: &Value) -> CmdResult {
                 return Err(bad("`detail` is \"none\", \"list\" or \"text\""));
             }
             let place: Place = serde_json::from_value(place.clone()).map_err(|_| bad("a place is {\"name\": string, …}"))?;
-            if place.name.trim().is_empty() {
-                return Err(fail("Every place needs a name."));
-            }
             let address = place.address.trim();
             if !address.is_empty() && !Address::new("", address).is_valid() {
                 return Err(failed!("\"{address}\" isn't an e-mail address", address = address));
             }
             kept.push(place);
         }
-        s.prefs.places = tidied(kept);
+        // (As the list keeps them: nothing named is left out of it without a word.)
+        let named = kept.len();
+        let kept = tidied(kept);
+        if kept.len() != named {
+            return Err(fail("Each place needs a name of its own."));
+        }
+        s.prefs.places = kept;
     }
     Ok(json!({"places": s.prefs.places}))
 }
@@ -48,12 +51,15 @@ fn places(s: &mut Session, v: &Value) -> CmdResult {
 /// a new one is of the kind the owner's list says, else a room.
 pub(super) fn parse_rooms(s: &Session, e: &Event, text: &str) -> Result<Vec<Attendee>, CmdError> {
     let mut booked: Vec<Attendee> = Vec::new();
-    for address in Address::parse_list(text).into_iter().take(MAX_BOOKED) {
+    for address in Address::parse_list(text) {
         if !address.is_valid() {
             return Err(failed!("\"{address}\" isn't an e-mail address", address = address.email));
         }
         if booked.iter().any(|b| b.address.same_mailbox(&address)) {
             continue;
+        }
+        if booked.len() >= MAX_BOOKED {
+            return Err(failed!("At most {n} places can be booked for one meeting.", n = MAX_BOOKED));
         }
         let old = e.attendees.iter().find(|a| a.address.same_mailbox(&address));
         let listed = s.prefs.places.iter().find(|p| p.is_booked() && p.address.eq_ignore_ascii_case(address.email.trim()));

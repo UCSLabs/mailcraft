@@ -2989,6 +2989,12 @@ msgstr "A {n} naptárak legfeljebb cím alapján nyithatók meg: először egy t
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "Legfeljebb {n} naptárra lehet előfizetni: előbb mondjon le egyről."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "At most {n} places can be booked for one meeting."
+msgstr "Egy értekezlethez legfeljebb {n} hely foglalható."
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -5937,7 +5943,7 @@ msgstr "Elutasítás bejelentés nélkül"
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/model/src/calendar.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/meeting_places.rs
 #, fuzzy
 msgid "Declined"
-msgstr "Lehalkított"
+msgstr "Elutasítva"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -6911,6 +6917,12 @@ msgstr "Az egyes fiókok aláírása az új üzenetek, válaszok és továbbít�
 msgid "Each condition and exception needs something to look for."
 msgstr "Minden feltételnek és kivételnek kell valami, amit keres."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "Each place needs a name of its own."
+msgstr "Minden helynek saját névre van szüksége."
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -7336,12 +7348,6 @@ msgstr "Minden hónapban"
 #, fuzzy
 msgid "Every other time that was proposed for this meeting."
 msgstr "Minden más alkalommal, amikor erre a találkozóra kérték fel."
-
-#. what a command says
-#: crates/engine/src/cmd/calendar/places.rs
-#, fuzzy
-msgid "Every place needs a name."
-msgstr "Minden helynek kell név."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -36644,6 +36650,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Every place needs a name."
+#~ msgstr "Minden helynek kell név."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

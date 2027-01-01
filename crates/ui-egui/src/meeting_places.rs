@@ -47,7 +47,8 @@ pub(crate) struct Where {
     row: Option<usize>,
     /// What was booked when the form opened, and when the meeting was then (minutes of its day):
     /// the meeting itself is no reason for a room to be taken.
-    own: Option<(Vec<String>, mailcraft_time::Date, u32, u32)>,
+    /// (With each, whether it has accepted: until then it may be taken by somebody else then.)
+    own: Option<(Vec<(String, bool)>, mailcraft_time::Date, u32, u32)>,
     /// What is known of the days of the places that are booked, and why nothing is.
     days: Vec<(String, Day)>,
     note: String,
@@ -58,6 +59,8 @@ pub(crate) struct Where {
 pub(crate) struct Around {
     /// From when to when it is, in minutes of its day; `None` while the form doesn't say.
     pub span: Option<(u32, u32)>,
+    /// That is all of it: it doesn't go on past that day.
+    pub whole: bool,
     pub day: mailcraft_time::Date,
     /// It is a Teams meeting; the server has made it one; it can be made one.
     pub teams: bool,
@@ -120,7 +123,8 @@ impl Where {
 
     /// Remember when a saved meeting is, for [`taken`](Self::taken).
     pub(crate) fn note_own(&mut self, around: &Around) {
-        let rooms = self.booked().filter(|p| p.response != Response::Declined).filter_map(|p| address_key(&p.booked.as_ref()?.email)).collect();
+        let held = self.booked().filter(|p| p.response != Response::Declined);
+        let rooms = held.filter_map(|p| Some((address_key(&p.booked.as_ref()?.email)?, p.response == Response::Accepted))).collect();
         self.own = around.span.map(|(from, to)| (rooms, around.day, from, to));
     }
 
@@ -145,6 +149,13 @@ impl Where {
         }
         let picked = self.picked.iter().map(|p| places::piece(&p.name, &p.detail));
         places::joined(picked.chain(teams.then(|| "Teams".to_string())).chain([text.to_string()]))
+    }
+
+    /// What is written about the places, and `text`, each on a line of its own: where the links are.
+    pub(crate) fn words(&self, text: &str) -> String {
+        let mut words: Vec<&str> = self.picked.iter().map(|p| p.detail.as_str()).filter(|detail| !detail.is_empty()).collect();
+        words.push(text);
+        words.join("\n")
     }
 
     /// What is booked, as `calendar.new` takes `rooms`.
@@ -190,21 +201,29 @@ impl Where {
     }
 
     /// The stretch of the day that keeps the place at `email` from being free at the meeting's
-    /// time, if one does; `None` when nothing is known of it. The time the saved meeting itself
-    /// takes up is left out.
+    /// time, if one does; `None` when nothing is known of it, or not enough to call it free. The
+    /// time the saved meeting itself takes up is left out.
     fn taken(&self, email: &str, around: &Around) -> Option<Option<(u32, u32)>> {
         let (from, to) = around.span?;
         let day = self.day_of(email)?;
-        let own = self.own.as_ref().filter(|(rooms, on, ..)| *on == around.day && address_key(email).is_some_and(|key| rooms.contains(&key)));
+        let key = address_key(email);
+        let own = self.own.as_ref().filter(|(_, on, ..)| *on == around.day);
+        let own = own.and_then(|(rooms, _, x, y)| rooms.iter().find(|(room, _)| Some(room) == key.as_ref()).map(|(_, accepted)| (*accepted, x, y)));
         let others = day.busy.iter().filter(|(.., show_as)| !matches!(show_as, ShowAs::Free | ShowAs::WorkingElsewhere));
-        let mut stretches = others.flat_map(|(a, b, _)| match own {
+        let mut stretches = others.clone().flat_map(|(a, b, _)| match own {
             // (What is left of it before and after the meeting's own time.)
-            Some((.., x, y)) => [(*a, (*b).min(*x)), ((*a).max(*y), *b)],
+            Some((_, x, y)) => [(*a, (*b).min(*x)), ((*a).max(*y), *b)],
             None => [(*a, *b), (0, 0)],
         });
         // (A meeting that takes no time is at its start.)
         let to = to.max(from.saturating_add(1));
-        Some(stretches.find(|(a, b)| a < b && *a < to && *b > from))
+        let found = stretches.find(|(a, b)| a < b && *a < to && *b > from);
+        // (Taken at the meeting's own time without having accepted it: by it, or by another.)
+        let unsure = own.is_some_and(|(accepted, ..)| !accepted) && others.clone().any(|(a, b, _)| *a < to && *b > from);
+        if found.is_none() && (unsure || !around.whole) {
+            return None;
+        }
+        Some(found)
     }
 
     fn book(&mut self, place: &Place) {
@@ -561,14 +580,27 @@ impl What {
 struct Line {
     what: What,
     place: Place,
-    /// The choices as they are typed, parted by commas.
+    /// The choices as they are typed ([`choices_in`]).
     choices: String,
+}
+
+/// The choices as a line, parted by commas; by `;`, which no choice has, when one has a comma.
+fn choices_line(choices: &[String]) -> String {
+    if choices.iter().any(|c| c.contains(',')) { format!("{};", choices.join("; ")) } else { choices.join(", ") }
+}
+
+/// The choices a line names.
+fn choices_in(line: &str) -> Vec<String> {
+    let parted = if line.contains(';') { ';' } else { ',' };
+    line.split(parted).map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect()
 }
 
 /// The dialog the list of places is written in.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Editor {
     lines: Vec<Line>,
+    /// The lines as it opened with them.
+    opened: Vec<Line>,
     error: String,
 }
 
@@ -580,14 +612,19 @@ impl Editor {
                 (true, false) => What::Room,
                 (false, _) => What::Open,
             },
-            choices: place.choices.join(", "),
+            choices: choices_line(&place.choices),
             place: place.clone(),
         };
         let mut lines: Vec<Line> = s.prefs.places.iter().map(line).collect();
         if lines.is_empty() {
             lines.push(Line { what: What::Room, place: Place::default(), choices: String::new() });
         }
-        Editor { lines, error: String::new() }
+        Editor { opened: lines.clone(), lines, error: String::new() }
+    }
+
+    /// Whether something in it was changed.
+    pub(crate) fn touched(&self) -> bool {
+        self.lines != self.opened
     }
 
     /// The list as `calendar.places` takes it; `None` for a room without an address, which can't
@@ -601,7 +638,7 @@ impl Editor {
             }
             if line.what == What::Open {
                 place.address.clear();
-                place.choices = line.choices.split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect();
+                place.choices = choices_in(&line.choices);
             } else if place.address.trim().is_empty() {
                 return None;
             }

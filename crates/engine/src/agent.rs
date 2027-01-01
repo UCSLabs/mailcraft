@@ -2893,6 +2893,7 @@ fn named_event<'a>(s: &'a Session, params: &Value) -> Option<&'a mailcraft_model
 fn invitees(s: &Session, params: &Value) -> Vec<String> {
     let mut who = addresses(params.get("attendees"));
     who.extend(addresses(params.get("optional")));
+    who.extend(addresses(params.get("rooms")));
     if let Some(e) = named_event(s, params) {
         who.extend(attendee_addresses(e));
     }

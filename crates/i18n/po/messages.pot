@@ -2484,6 +2484,11 @@ msgstr ""
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+msgid "At most {n} places can be booked for one meeting."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 msgid "At most {n} requests by mail go at once."
@@ -5748,6 +5753,11 @@ msgstr ""
 msgid "Each condition and exception needs something to look for."
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+msgid "Each place needs a name of its own."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 msgid "Each sender gets one automatic reply, with the message below:"
@@ -6098,11 +6108,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 msgid "Every other time that was proposed for this meeting."
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/calendar/places.rs
-msgid "Every place needs a name."
 msgstr ""
 
 #. android

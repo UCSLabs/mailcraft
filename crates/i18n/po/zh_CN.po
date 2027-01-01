@@ -2982,6 +2982,12 @@ msgstr "通过地址最多可打开 {n} 个日历，请先移除一个。"
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "最多可订阅 {n} 个日历：请先取消订阅其中一个。"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "At most {n} places can be booked for one meeting."
+msgstr "一个会议最多可以预订 {n} 个地点。"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -6910,6 +6916,12 @@ msgstr "每个账户的签名会添加在其新邮件、回复和转发的末尾
 msgid "Each condition and exception needs something to look for."
 msgstr "每个条件和例外都需要有要查找的内容。"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "Each place needs a name of its own."
+msgstr "每个地点都需要有自己的名称。"
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -7335,12 +7347,6 @@ msgstr "每月"
 #, fuzzy
 msgid "Every other time that was proposed for this meeting."
 msgstr "为此会议提议的所有其他时间。"
-
-#. what a command says
-#: crates/engine/src/cmd/calendar/places.rs
-#, fuzzy
-msgid "Every place needs a name."
-msgstr "每个地点都需要名称。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -36435,6 +36441,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Every place needs a name."
+#~ msgstr "每个地点都需要名称。"
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

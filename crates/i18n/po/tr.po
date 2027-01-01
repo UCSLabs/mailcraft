@@ -2993,6 +2993,12 @@ msgstr "Adresle en fazla {n} takvim açılabilir: önce birini kaldırın."
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "En fazla {n} takvime abone olunabilir: önce birinin aboneliğinden çıkın."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "At most {n} places can be booked for one meeting."
+msgstr "Bir toplantı için en fazla {n} yer ayrılabilir."
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -6923,6 +6929,12 @@ msgstr "Her hesabın imzası, o hesaptan gönderilen yeni iletilerin, yanıtlar�
 msgid "Each condition and exception needs something to look for."
 msgstr "Her koşulun ve istisnanın arayacağı bir değer olmalıdır."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "Each place needs a name of its own."
+msgstr "Her yerin kendine ait bir adı olmalıdır."
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -7350,12 +7362,6 @@ msgstr "Her ay"
 #, fuzzy
 msgid "Every other time that was proposed for this meeting."
 msgstr "Bu toplantı için önerilen diğer tüm zamanlar."
-
-#. what a command says
-#: crates/engine/src/cmd/calendar/places.rs
-#, fuzzy
-msgid "Every place needs a name."
-msgstr "Her yerin bir adı olmalıdır."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -36686,6 +36692,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Every place needs a name."
+#~ msgstr "Her yerin bir adı olmalıdır."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

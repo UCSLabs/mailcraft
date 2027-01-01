@@ -2993,6 +2993,12 @@ msgstr "Osoitteella voi avata enintään {n} kalenteria: poista ensin yksi."
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "Kalentereita voi tilata enintään {n}: peru ensin yhden tilaus."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "At most {n} places can be booked for one meeting."
+msgstr "Yhteen kokoukseen voi varata enintään {n} paikkaa."
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -6923,6 +6929,12 @@ msgstr "Kunkin tilin allekirjoitus lisätään sen uusien viestien, vastausten j
 msgid "Each condition and exception needs something to look for."
 msgstr "Jokaiselle ehdolle ja poikkeukselle tarvitaan jotain etsittävää."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "Each place needs a name of its own."
+msgstr "Jokainen paikka tarvitsee oman nimensä."
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -7350,12 +7362,6 @@ msgstr "Joka kuukausi"
 #, fuzzy
 msgid "Every other time that was proposed for this meeting."
 msgstr "Kaikki muut tälle kokoukselle ehdotetut ajat."
-
-#. what a command says
-#: crates/engine/src/cmd/calendar/places.rs
-#, fuzzy
-msgid "Every place needs a name."
-msgstr "Jokainen paikka tarvitsee nimen."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -36682,6 +36688,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Rivit"
+
+#, fuzzy
+#~ msgid "Every place needs a name."
+#~ msgstr "Jokainen paikka tarvitsee nimen."
 
 #, fuzzy
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."

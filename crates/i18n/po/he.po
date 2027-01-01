@@ -2989,6 +2989,12 @@ msgstr "אפשר לפתוח לפי כתובת עד {n} יומנים. יש להס
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "ניתן להירשם לכל היותר ל־{n} לוחות שנה: יש לבטל תחילה את המינוי לאחד מהם."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "At most {n} places can be booked for one meeting."
+msgstr "אפשר להזמין לכל היותר {n} מקומות לפגישה אחת."
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -6919,6 +6925,12 @@ msgstr "החתימה של כל חשבון מופיעה בסוף ההודעות �
 msgid "Each condition and exception needs something to look for."
 msgstr "כל תנאי וכל חריגה צריכים משהו לחפש."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "Each place needs a name of its own."
+msgstr "לכל מקום צריך להיות שם משלו."
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -7346,12 +7358,6 @@ msgstr "כל חודש"
 #, fuzzy
 msgid "Every other time that was proposed for this meeting."
 msgstr "כל מועד אחר שהוצע עבור פגישה זו."
-
-#. what a command says
-#: crates/engine/src/cmd/calendar/places.rs
-#, fuzzy
-msgid "Every place needs a name."
-msgstr "לכל מקום דרוש שם."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -36684,6 +36690,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Every place needs a name."
+#~ msgstr "לכל מקום דרוש שם."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

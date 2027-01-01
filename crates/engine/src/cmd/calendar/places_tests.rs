@@ -40,6 +40,8 @@ fn the_list_is_read_back_and_refuses_what_it_cant_keep() {
         json!("Elm"),
         json!(["Elm"]),
         json!([{"name": " "}]),
+        json!([{"name": ";"}]),
+        json!([{"name": "Oak"}, {"name": "OAK", "address": "oak@example.org"}]),
         json!([{"name": "Oak", "address": "not an address"}]),
         json!([{"name": "Oak", "detail": "hologram"}]),
     ] {
@@ -63,6 +65,18 @@ fn a_room_alone_makes_a_meeting_and_is_a_guest_of_its_own_kind() {
     );
     assert_eq!(s.run("calendar.get", &json!({"id": id})).unwrap()["attendees"][1]["kind"], "resource");
     assert!(s.run("calendar.edit", &json!({"id": id, "rooms": "nobody"})).is_err());
+}
+
+#[test]
+fn more_than_can_be_booked_is_refused_and_not_cut_short() {
+    let mut s = session();
+    let rooms = |n: usize| (0..n).map(|i| format!("r{i}@example.org")).collect::<Vec<_>>().join("; ");
+    // (One named twice counts once.)
+    let id = local(&mut s, json!({"title": "Review", "rooms": format!("{}; R0@example.org", rooms(50))}));
+    assert_eq!(guests(&s, id).len(), 50);
+    let said = s.run("calendar.edit", &json!({"id": id, "location": "All over", "rooms": rooms(51)})).unwrap_err().to_string();
+    assert!(said.contains("50"), "{said}");
+    assert_eq!((guests(&s, id).len(), s.mailbox.event(id).unwrap().location.as_str()), (50, ""));
 }
 
 #[test]

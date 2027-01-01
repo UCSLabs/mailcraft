@@ -215,7 +215,7 @@ impl Form {
     pub(crate) fn changed(&self) -> bool {
         self.dirty()
             || match self {
-                Form::Event(f) => f.recurrence_touched(),
+                Form::Event(f) => f.recurrence_touched() || f.places_touched(),
                 Form::Task(f) => f.recurrence_touched(),
                 _ => false,
             }
@@ -2361,7 +2361,7 @@ mod event {
             let (start, end, clock) = new_span(s, p.get("start").and_then(Value::as_str), p.get("end").and_then(Value::as_str), all_day);
             let online = p.get("online").and_then(Value::as_bool).unwrap_or(false);
             let booked = |address| mailcraft_model::Attendee { address, kind: mailcraft_model::GuestKind::Room, ..Default::default() };
-            let booked: Vec<_> = Address::parse_list(&text("rooms")).into_iter().take(50).map(booked).collect();
+            let booked: Vec<_> = Address::parse_list(&text("rooms")).into_iter().take(200).map(booked).collect();
             let (places, location) = crate::meeting_places::Where::of(s, &text("location"), &booked, online);
             let mut f = EventForm {
                 opened: if meeting { "meeting" } else { "event" },
@@ -2422,15 +2422,22 @@ mod event {
             // As the command reads it (#553): one named wrongly opens nothing, never the selected one.
             let id = mailcraft_engine::p::id_strict(p, "id").ok()?.or(s.sel.event)?;
             let e = s.mailbox.event(id)?;
-            let people = |optional: bool| e.attendees.iter().filter(move |a| a.optional == optional && a.kind.is_person());
+            let guest = e.origin.guest && mailcraft_engine::cmd::remote::keeper(&s.mailbox, &e.origin).is_some();
+            let people = |optional: bool| e.attendees.iter().filter(move |a| a.optional == optional && (guest || a.kind.is_person()));
             let line = |optional: bool| format_list(&people(optional).map(|a| a.address.clone()).collect::<Vec<_>>());
-            let (places, location) = crate::meeting_places::Where::of(s, &e.location, &e.attendees, e.online.is_some());
+            // (What is booked for somebody else's meeting is the organizer's to say: where it is
+            // stays the text it came with, which the owner can change for themselves.)
+            let (places, location) = if guest {
+                (crate::meeting_places::Where::default(), e.location.clone())
+            } else {
+                crate::meeting_places::Where::of(s, &e.location, &e.attendees, e.online.is_some())
+            };
             let mut f = EventForm {
                 opened: "editEvent",
                 id: Some(id),
                 meeting: e.is_meeting(),
                 was_meeting: e.is_meeting(),
-                guest: e.origin.guest && mailcraft_engine::cmd::remote::keeper(&s.mailbox, &e.origin).is_some(),
+                guest,
                 title: e.title.clone(),
                 places,
                 location,
@@ -2571,6 +2578,16 @@ mod event {
             self.recurrence.as_ref().is_some_and(RecurrenceDialog::touched)
         }
 
+        #[cfg(test)]
+        pub(crate) fn unbook_places(&mut self) {
+            self.places.unbook();
+        }
+
+        /// Whether the list of places is open over it with something changed in it.
+        pub fn places_touched(&self) -> bool {
+            self.places.editor.as_ref().is_some_and(crate::meeting_places::Editor::touched)
+        }
+
         /// Whether it is about a meeting (people are invited, or are about to be).
         pub fn is_meeting(&self) -> bool {
             self.meeting
@@ -2626,6 +2643,8 @@ mod event {
             crate::meeting_places::Around {
                 // (Of a meeting that goes on past midnight, its first day.)
                 span: meeting.span.map(|(start, end)| (minute(start), if end.date > start.date { 24 * 60 } else { minute(end) })),
+                // (Midnight at its end is still that day's.)
+                whole: meeting.span.is_none_or(|(start, end)| end <= DateTime::at_midnight(start.date.add_days(1))),
                 day: meeting.day,
                 teams: self.online,
                 teams_made: self.online_made,
@@ -3320,12 +3339,15 @@ mod event {
             }
             self.time_rows(ui, pass, s);
             let around = self.around(s);
-            let did = ui.add_enabled_ui(!self.guest, |ui| {
-                let mut did = None;
-                row(ui, tl!("Where"), |ui| did = self.places.show(ui, pass, s, &mut self.location, &around));
-                did
+            let mut did = None;
+            row(ui, tl!("Where"), |ui| {
+                if self.guest {
+                    pass.text(ui, "location", &mut self.location, f32::INFINITY, "");
+                } else {
+                    did = self.places.show(ui, pass, s, &mut self.location, &around);
+                }
             });
-            match did.inner {
+            match did {
                 Some(crate::meeting_places::Did::Booked) => self.meeting = true,
                 Some(crate::meeting_places::Did::Teams(on)) => self.online = on,
                 None => {}
@@ -3358,15 +3380,16 @@ mod event {
             // with the same tip of where it really goes (#2232).
             // (Read again only when the location or the description has changed.)
             let key = kit::field_id("links");
+            let place = self.places.words(&self.location);
             let read = {
                 let mut hasher = std::hash::DefaultHasher::new();
-                std::hash::Hash::hash(&(&self.location, &self.description), &mut hasher);
+                std::hash::Hash::hash(&(&place, &self.description), &mut hasher);
                 std::hash::Hasher::finish(&hasher)
             };
             let links = match ui.data(|d| d.get_temp::<(u64, std::sync::Arc<Vec<String>>)>(key)) {
                 Some((was, links)) if was == read => links,
                 _ => {
-                    let links = std::sync::Arc::new(links_in(&self.location, &self.description));
+                    let links = std::sync::Arc::new(links_in(&place, &self.description));
                     ui.data_mut(|d| d.insert_temp(key, (read, std::sync::Arc::clone(&links))));
                     links
                 }

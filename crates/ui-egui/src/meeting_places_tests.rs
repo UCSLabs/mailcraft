@@ -35,7 +35,7 @@ fn day() -> Date {
 }
 
 fn around(from: u32, to: u32) -> Around {
-    Around { span: Some((from, to)), day: day(), teams: false, teams_made: false, teams_offered: false }
+    Around { span: Some((from, to)), whole: true, day: day(), teams: false, teams_made: false, teams_offered: false }
 }
 
 fn local(s: &Session) -> Id {
@@ -92,6 +92,7 @@ fn a_line_that_names_no_place_stays_as_it_was_written() {
 fn a_place_is_taken_by_others_and_never_by_the_meeting_itself() {
     let mut s = session();
     let id = saved(&mut s);
+    s.mailbox.event_mut(id).unwrap().attendees.iter_mut().for_each(|a| a.response = Response::Accepted);
     let e = s.mailbox.event(id).unwrap();
     let (mut places, _) = Where::of(&s, &e.location, &e.attendees, false);
     places.note_own(&around(780, 840));
@@ -118,6 +119,38 @@ fn a_place_is_taken_by_others_and_never_by_the_meeting_itself() {
 }
 
 #[test]
+fn a_place_is_only_called_free_when_that_is_known() {
+    let mut s = session();
+    let id = saved(&mut s);
+    let e = s.mailbox.event(id).unwrap();
+    // Not accepted yet: its time then is taken by this meeting, or by another.
+    let (mut places, _) = Where::of(&s, &e.location, &e.attendees, false);
+    places.note_own(&around(780, 840));
+    let taken = |places: &Where, around: &Around| places.taken("elm@example.org", around);
+    places.note_days(vec![("elm@example.org".into(), busy(&[(780, 840, ShowAs::Busy), (900, 960, ShowAs::Busy)]))], String::new());
+    assert_eq!(taken(&places, &around(780, 840)), None);
+    assert_eq!(taken(&places, &around(840, 900)), Some(None));
+    assert_eq!(taken(&places, &around(780, 930)), Some(Some((900, 960))));
+    places.note_days(vec![("elm@example.org".into(), busy(&[]))], String::new());
+    assert_eq!(taken(&places, &around(780, 840)), Some(None));
+    // Past midnight: only the first day is asked about.
+    let past = |from| Around { whole: false, ..around(from, DAY) };
+    assert_eq!(taken(&places, &past(1380)), None);
+    places.note_days(vec![("elm@example.org".into(), busy(&[(1400, DAY, ShowAs::Busy)]))], String::new());
+    assert_eq!(taken(&places, &past(1380)), Some(Some((1400, DAY))));
+}
+
+#[test]
+fn what_a_meeting_says_about_a_place_stays_whole_and_its_links_are_found() {
+    let s = session();
+    let long = format!("https://example.org/{}", "x".repeat(200));
+    let (places, text) = Where::of(&s, &format!("Phone: {long}; Discord: General"), &[], false);
+    assert_eq!((places.picked.len(), text.as_str()), (2, ""));
+    assert_eq!(places.line("by the stairs", false), format!("Phone: {long}; Discord: General; by the stairs"));
+    assert!(places.words(&text).lines().any(|line| line == long));
+}
+
+#[test]
 fn what_is_typed_finds_places_and_each_is_offered_once() {
     let s = session();
     let mut places = Where::default();
@@ -140,7 +173,16 @@ fn the_list_is_written_as_the_command_takes_it() {
     let before = s.prefs.places.clone();
     s.run("calendar.places", &editor.params().unwrap()).unwrap();
     assert_eq!(s.prefs.places, before);
+    // A choice with a comma in it stays one.
+    for choices in [&["Design, EU", "General"][..], &["Design, EU"]] {
+        s.prefs.places[3].choices = choices.iter().map(|c| c.to_string()).collect();
+        let before = s.prefs.places.clone();
+        s.run("calendar.places", &Editor::open(&s).params().unwrap()).unwrap();
+        assert_eq!(s.prefs.places, before);
+    }
+    assert!(!editor.touched());
     editor.lines[3].choices = " General ,, Workshop".into();
+    assert!(editor.touched());
     editor.lines.push(Line { what: What::Room, place: Place::default(), choices: String::new() });
     s.run("calendar.places", &editor.params().unwrap()).unwrap();
     assert_eq!(s.prefs.places[3].choices, ["General", "Workshop"]);
@@ -224,6 +266,34 @@ fn places_are_picked_with_the_mouse_and_the_keyboard() {
 }
 
 #[test]
+fn a_guest_changes_the_place_as_text_and_books_nothing() {
+    let mut s = session();
+    let id = saved(&mut s);
+    let account = s.run("account.add", &json!({"email": "zoe@example.org", "name": "Zoe", "incoming": {"host": "imap.example.org"}})).unwrap();
+    let account = account["id"].as_u64().unwrap();
+    let e = s.mailbox.event_mut(id).unwrap();
+    e.origin = mailcraft_model::Origin { account, id: "theirs".into(), guest: true, ..Default::default() };
+    e.organizer = Some(Address::new("Dev", "dev@example.org"));
+    assert_eq!(EventForm::edit(&s, &json!({"id": id})).unwrap().command(), ("calendar.edit", json!({"id": id})), "opening it changes nothing");
+    let mut h = window(s);
+    h.state_mut().execute("ui.openWindow", json!({"event": id})).unwrap();
+    h.run_steps(5);
+    assert!(h.query_by_label("Places").is_none(), "what is booked is the organizer's");
+    // (The calendar behind the form says it too, which is no field.)
+    let held = |f: &egui_kittest::Node<'_>| f.value().as_deref() == Some("Elm; Discord: Design; by the stairs");
+    let at = h.query_all_by_role(egui::accesskit::Role::TextInput).find(held).unwrap().rect().center();
+    h.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.step();
+    }
+    key(&mut h, Key::End);
+    h.event(egui::Event::Text("!".into()));
+    h.run_steps(3);
+    assert_eq!(form(&h), ("calendar.edit", json!({"id": id, "location": "Elm; Discord: Design; by the stairs!"})));
+}
+
+#[test]
 fn the_list_is_edited_over_the_form() {
     let mut s = session();
     s.prefs.places.clear();
@@ -233,6 +303,14 @@ fn the_list_is_edited_over_the_form() {
     click(&mut h, "Places");
     click(&mut h, "Edit Places…");
     assert!(h.query_by_label("Add Place").is_some());
+    // A close by command leaves what is written in it to the owner.
+    assert_eq!(h.state().windows.unsaved(), 0);
+    click(&mut h, "Add Place");
+    let (close, _rx) = crate::control::ControlRequest::new("engine.execute", json!({"command": "ui.closeWindow", "params": {}}));
+    crate::control::handle(h.state_mut(), &egui::Context::default(), &close.from_agent(Vec::new()));
+    assert!(h.state().windows.event_form().is_some() && h.state().asking.front().is_some_and(|q| q.what.contains("without saving")));
+    h.state_mut().asking.clear();
+    h.run_steps(3);
     key(&mut h, Key::Escape);
     assert!(h.query_by_label("Add Place").is_none());
     assert_eq!(form(&h).0, "calendar.new", "the form is still there");
