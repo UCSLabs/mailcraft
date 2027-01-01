@@ -688,15 +688,60 @@ fn reordering_a_preferred_email_beyond_the_fiftieth_keeps_unshown_rows() {
 }
 
 #[test]
-fn adding_a_primary_email_at_the_line_limit_still_writes_the_card() {
+fn adding_a_primary_email_near_the_line_limit_keeps_the_card_editable() {
     let mut raw = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Quinn Example\r\n".to_string();
-    raw.push_str(&"X-KEEP:x\r\n".repeat(MAX_LINES - 6));
+    raw.push_str(&"X-KEEP:x\r\n".repeat(MAX_LINES - 7));
     raw.push_str("EMAIL;TYPE=work:a@example.org\r\nEMAIL;PREF=1:b@example.org\r\nEND:VCARD\r\n");
-    assert_eq!(raw.matches("\r\n").count(), MAX_LINES);
+    assert_eq!(raw.matches("\r\n").count(), MAX_LINES - 1);
     let mut to = of(&raw);
     to.emails.insert(0, Labeled::new("work", "new@example.org"));
     let fields = ContactField::changed(&of(&raw), &to);
     let out = edit_card(&raw, &to, &fields).expect("a locally added email line should not exhaust the input limit");
     assert_eq!(of(&out).primary_email(), Some("new@example.org"), "{out}");
-    assert_eq!(out.matches("X-KEEP:x").count(), MAX_LINES - 6);
+    assert_eq!(out.matches("X-KEEP:x").count(), MAX_LINES - 7);
+    assert_eq!(out.matches("\r\n").count(), MAX_LINES);
+    let mut again = of(&out);
+    again.display_name = "Quinn Updated".into();
+    let fields = ContactField::changed(&of(&out), &again);
+    let again = edit_card(&out, &again, &fields).expect("the card returned by an edit must be editable again");
+    assert_eq!(of(&again).display_name, "Quinn Updated");
+}
+
+#[test]
+fn an_edit_that_would_write_past_the_line_limit_is_refused() {
+    let mut raw = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Quinn Example\r\n".to_string();
+    raw.push_str(&"X-KEEP:x\r\n".repeat(MAX_LINES - 6));
+    raw.push_str("EMAIL;TYPE=work:a@example.org\r\nEMAIL;PREF=1:b@example.org\r\nEND:VCARD\r\n");
+    let mut to = of(&raw);
+    to.emails.insert(0, Labeled::new("work", "new@example.org"));
+    let fields = ContactField::changed(&of(&raw), &to);
+    assert_eq!(edit_card(&raw, &to, &fields), Err(CannotEdit));
+}
+
+#[test]
+fn an_invalid_hundredth_email_does_not_expose_a_later_preferred_row_to_an_edit() {
+    let mut raw = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Quinn Example\r\n".to_string();
+    for index in 1..=99 {
+        raw.push_str(&format!("EMAIL:person{index}@example.org\r\n"));
+    }
+    raw.push_str("EMAIL:nobody\r\nEMAIL;PREF=1:preferred@example.org\r\nEND:VCARD\r\n");
+    assert_eq!(of(&raw).primary_email(), Some("person1@example.org"));
+    let (out, _, _) = edit(&raw, |c| c.emails.swap(0, 49));
+    assert_eq!(of(&out).primary_email(), Some("person50@example.org"), "{out}");
+    assert!(out.contains("EMAIL;PREF=1:preferred@example.org"), "{out}");
+    assert_eq!(out.matches("person50@example.org").count(), 1, "{out}");
+}
+
+#[test]
+fn replacing_a_preferred_email_keeps_every_unshown_address() {
+    let mut raw = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Quinn Example\r\n".to_string();
+    for index in 1..=50 {
+        raw.push_str(&format!("EMAIL:person{index}@example.org\r\n"));
+    }
+    raw.push_str("EMAIL;PREF=1:preferred@example.org\r\nEND:VCARD\r\n");
+    assert_eq!(of(&raw).primary_email(), Some("preferred@example.org"));
+    let (out, _, _) = edit(&raw, |c| c.emails[0] = Labeled::new("home", "zzzzzzzzzzzzzzzz@other.test"));
+    assert_eq!(of(&out).primary_email(), Some("zzzzzzzzzzzzzzzz@other.test"), "{out}");
+    assert!(out.contains("EMAIL:person50@example.org"), "{out}");
+    assert!(!out.contains(":preferred@example.org"), "{out}");
 }

@@ -28,9 +28,6 @@ const MAX_CARD: usize = 1 << 20;
 /// Most content lines of a card that is changed: a line is looked at several times, on the window's
 /// thread.
 const MAX_LINES: usize = 10_000;
-/// Room for lines this editor itself can add to an accepted card: at most 50 entries in each of
-/// four lists, their labels, and the scalar fields. This applies only to a read of our own output.
-const MAX_EDIT_EXTRA_LINES: usize = 500;
 
 /// What is said of the other line of its group, and nothing by itself: its label, and the country
 /// whose way an address is written in.
@@ -190,16 +187,17 @@ pub fn edit_card(raw: &str, to: &Contact, fields: &BTreeSet<ContactField>) -> Re
     }
     let mut out = doc.write(raw.contains("\r\n"));
     // Read back: what was to change did, and nothing else did.
+    let mut written = Doc::read(&out)?;
     let mut after = person(&out)?;
     let expected = ContactField::merged(&want, &before, &fields);
     if has(ContactField::Emails) && tidy(&after).emails.first() != expected.emails.first() && !expected.emails.is_empty() {
         // A retained PREF can put a later row first. Give the requested first row the
         // highest rank and remove that rank from other addresses.
-        let mut written = Doc::read_after_edit(&out)?;
         if let Some(first) = expected.emails.first() {
             written.prefer_first_email(first);
         }
         out = written.write(true);
+        Doc::read(&out)?;
         after = person(&out)?;
     }
     let same = ContactField::changed(&expected, &tidy(&after)).is_empty()
@@ -579,11 +577,6 @@ impl Doc {
         Self::read_limited(raw, MAX_LINES)
     }
 
-    /// Read only what this editor just wrote, including bounded lines it added to a full card.
-    fn read_after_edit(raw: &str) -> Result<Doc, CannotEdit> {
-        Self::read_limited(raw, MAX_LINES + MAX_EDIT_EXTRA_LINES)
-    }
-
     fn read_limited(raw: &str, max_lines: usize) -> Result<Doc, CannotEdit> {
         let text = raw.strip_prefix('\u{feff}').unwrap_or(raw);
         let mut lines = Lines::new(text);
@@ -771,6 +764,18 @@ impl Doc {
         self.rows.iter().enumerate().filter(|(_, r)| r.is(property)).filter_map(|(at, r)| Some((at, one(r)?))).collect()
     }
 
+    /// The email rows the card reader considers, before it drops invalid addresses from the
+    /// contact model. An invalid address still uses one of the reader's hundred places.
+    fn read_email_rows(&self) -> Vec<usize> {
+        self.rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.is("EMAIL") && row.line.as_ref().is_some_and(|line| !email_value(line).is_empty()))
+            .take(MAX_ITEMS)
+            .map(|(at, _)| at)
+            .collect()
+    }
+
     /// Whether another property than the one at `at` goes by its group's label too. (One unknown
     /// here may: `X-ABRELATEDNAMES` has one.)
     fn shared(&self, at: usize, group: &str) -> bool {
@@ -782,65 +787,55 @@ impl Doc {
     /// one of its own. The others go, with their group's own labels.
     fn list(&mut self, property: &str, shown: usize, want: Vec<Item>) {
         let mut slots = self.items(property);
-        if property == "EMAIL" && shown > 0 {
-            // The reader promotes the lowest-ranked address among its first MAX_ITEMS. If it
-            // falls beyond the model's displayed limit, include its line in the edit and place
-            // the unseen lines after all shown ones. Their contents stay unchanged.
-            if let Some((index, _)) = slots
+        let mut promoted = false;
+        let mut displayed = Vec::new();
+        if property == "EMAIL" {
+            let reader_rows = self.read_email_rows();
+            let reader_set: HashSet<usize> = reader_rows.iter().copied().collect();
+            slots.retain(|(at, _)| reader_set.contains(at));
+            // The reader chooses its lowest-ranked address before the contact model filters
+            // invalid addresses. Only a valid preferred row within that boundary can be shown.
+            let preferred_at = reader_rows
                 .iter()
-                .take(MAX_ITEMS)
-                .enumerate()
-                .filter_map(|(index, (at, _))| self.rows.get(*at)?.line.as_ref().and_then(email_preference).map(|rank| (index, rank)))
+                .filter_map(|at| self.rows.get(*at)?.line.as_ref().and_then(email_preference).map(|rank| (*at, rank)))
                 .min_by_key(|&(_, rank)| rank)
+                .map(|(at, _)| at);
+            if let Some(index) = preferred_at.and_then(|at| slots.iter().position(|(row, _)| *row == at))
+                && shown > 0
                 && index >= shown
             {
-                let mut displayed = slots.clone();
-                let preferred = displayed.remove(index);
-                displayed.truncate(shown.saturating_sub(1));
-                displayed.insert(0, preferred);
-                let from = matched(&displayed.iter().map(|(_, item)| item).collect::<Vec<_>>(), &want);
-                if want.len() == displayed.len() && from.iter().all(|k| k.is_some_and(|k| k < displayed.len())) {
-                    let selected: HashSet<usize> = displayed.iter().map(|(at, _)| *at).collect();
-                    let mut lines: Vec<String> = want
-                        .iter()
-                        .zip(&from)
-                        .filter_map(|(item, k)| {
-                            let (at, old) = displayed.get((*k)?)?;
-                            Some(self.changed(*at, property, old, item))
-                        })
-                        .collect();
-                    lines.extend(
-                        slots
-                            .iter()
-                            .take(MAX_ITEMS)
-                            .filter(|(at, _)| !selected.contains(at))
-                            .filter_map(|(at, _)| self.rows.get(*at).map(|row| row.raw.clone())),
-                    );
-                    for ((at, _), line) in slots.iter().take(MAX_ITEMS).zip(lines) {
-                        if let Some(row) = self.rows.get_mut(*at) {
-                            row.raw = line;
-                        }
-                    }
-                    return;
-                }
+                // This line is displayed first even though it lies beyond the usual shown
+                // range. Match edits against that displayed set, including replacements.
+                displayed.extend(slots.iter().take(shown - 1).cloned());
+                displayed.insert(0, slots[index].clone());
+                promoted = true;
             }
         }
-        slots.truncate(shown);
-        let from = matched(&slots.iter().map(|(_, item)| item).collect::<Vec<_>>(), &want);
+        if !promoted {
+            slots.truncate(shown);
+            displayed = slots.clone();
+        }
+        let from = matched(&displayed.iter().map(|(_, item)| item).collect::<Vec<_>>(), &want);
         let used: HashSet<usize> = from.iter().flatten().copied().collect();
-        for (k, (at, _)) in slots.iter().enumerate() {
+        for (k, (at, _)) in displayed.iter().enumerate() {
             if !used.contains(&k) {
                 self.drop_labels(*at);
             }
         }
-        let lines: Vec<String> = want
+        let mut lines: Vec<String> = want
             .iter()
             .zip(&from)
-            .map(|(item, from)| match from.and_then(|k| slots.get(k)) {
+            .map(|(item, from)| match from.and_then(|k| displayed.get(k)) {
                 Some((at, old)) => self.changed(*at, property, old, item),
                 None => self.fresh(property, item),
             })
             .collect();
+        if promoted {
+            // These reader-visible rows were not displayed. Keep their original lines while
+            // moving the preferred line into the first slot for this edit.
+            let selected: HashSet<usize> = displayed.iter().map(|(at, _)| *at).collect();
+            lines.extend(slots.iter().filter(|(at, _)| !selected.contains(at)).filter_map(|(at, _)| self.rows.get(*at).map(|row| row.raw.clone())));
+        }
         let mut lines = lines.into_iter();
         for (at, _) in &slots {
             if let Some(row) = self.rows.get_mut(*at) {
@@ -856,11 +851,10 @@ impl Doc {
 
     fn prefer_first_email(&mut self, wanted: &Labeled) {
         let target = Item::Labeled(wanted.clone());
-        let first = self.items("EMAIL").into_iter().find(|(_, item)| item == &target).map(|(at, _)| at);
+        let reader_rows: HashSet<usize> = self.read_email_rows().into_iter().collect();
+        let first = self.items("EMAIL").into_iter().find(|(at, item)| reader_rows.contains(at) && item == &target).map(|(at, _)| at);
         let Some(first) = first else { return };
-        for (at, row) in
-            self.rows.iter_mut().enumerate().filter(|(_, row)| row.is("EMAIL") && row.line.as_ref().is_some_and(|line| !email_value(line).is_empty()))
-        {
+        for (at, row) in self.rows.iter_mut().enumerate().filter(|(at, _)| reader_rows.contains(at)) {
             let mut head = row.head();
             let before = head.params.clone();
             if at == first {
