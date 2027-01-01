@@ -242,14 +242,14 @@ fn cases(id: &str, w: &World, which: &str) -> Vec<(Value, Then)> {
         "calendar.forward" => mailed(each(json!({"to": "dana@example.org"})), "FW:"),
         "calendar.contactAttendees" | "calendar.respondEmail" => vec![(json!({"id": meeting}), composing())],
         "calendar.email" => vec![(json!({"calendar": calendar}), composing())],
-        // Told of a file, what it holds is put nowhere; and a calendar whose changes don't go up
-        // is none of those offered for it.
+        // Told of a file, what it holds is put nowhere; and the server's calendar is one of those
+        // offered for it only where changes go up.
         "calendar.readFile" => {
             let data =
                 crate::cmd::base64_encode(ics("", "UID:f\r\nSUMMARY:Fair\r\nDTSTART:20261021T100000Z\r\nDTEND:20261021T110000Z\r\n").as_bytes());
-            let offers = did(move |_, said: &Value| {
-                said["new"] == 1
-                    && said["calendars"].as_array().is_some_and(|all| !all.is_empty() && all.iter().all(|c| c["id"].as_u64() != Some(calendar)))
+            let offers = did(move |s, said: &Value| {
+                let offered = said["calendars"].as_array().is_some_and(|all| all.iter().any(|c| c["id"].as_u64() == Some(calendar)));
+                said["new"] == 1 && offered == s.dav_may_send()
             });
             vec![(json!({"name": "f.ics", "data": data}), offers)]
         }
@@ -904,10 +904,9 @@ fn with_changes_sent_every_command_that_changes_the_servers_events_is_sent_whole
                 if mailed > usize::from(waiting.is_empty()) {
                     says("mailed as well");
                 }
-                // What is done here by design is what it is with nothing sent (but for what these three
-                // say of the calendar: that it can be changed, that it takes the answer, and that a file's
-                // events may go into it).
-                let looks = as_listed && !matches!(id, "calendar.calendars" | "calendar.invitation" | "calendar.readFile");
+                // What is done here by design is what it is with nothing sent (but for what these two
+                // say of the calendar: that it can be changed, and that it takes the answer).
+                let looks = as_listed && !matches!(id, "calendar.calendars" | "calendar.invitation");
                 if looks && said.is_ok() && did == "here" && !matches!(&then, Then::Did(done) if done(&w.s, said.as_ref().unwrap())) {
                     says("nothing came of it");
                 }

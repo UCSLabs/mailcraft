@@ -508,6 +508,31 @@ fn an_end_too_far_to_look_for_is_not_told() {
     assert!(said["to"].is_null() && said["from"].as_str() == Some("2026-01-31"), "{said}");
 }
 
+/// A series without an end has no last day, whatever else the file holds.
+#[test]
+fn a_series_without_an_end_spans_no_days_to_a_last() {
+    let mut s = session();
+    let club = event("a", "Club", &format!("{EVENING}\r\nRRULE:FREQ=WEEKLY"));
+    for items in [vec![club.as_str()], vec![club.as_str(), &event("b", "Fair", EVENING)]] {
+        let said = read(&mut s, &file(&items));
+        assert!(said["to"].is_null() && said["from"].as_str() == Some("2026-10-15"), "{said}");
+    }
+}
+
+/// An appointment the owner made private here is the one of a file that doesn't say whether it is.
+#[test]
+fn what_the_owner_made_private_is_no_other_appointment() {
+    let mut s = session();
+    let text = |lines: &str| file(&[&event("a", "Fair", &format!("{EVENING}{lines}"))]);
+    import(&mut s, &text(""), None).unwrap();
+    let id = titled(&s, "Fair")[0].id;
+    let state = |s: &mut Session, lines: &str| read(s, &text(lines))["items"][0]["state"].as_str().unwrap().to_string();
+    assert_eq!(state(&mut s, "\r\nCLASS:PRIVATE"), "changed");
+    s.mailbox.event_mut(id).unwrap().private = true;
+    assert_eq!(state(&mut s, ""), "already");
+    assert_eq!(state(&mut s, "\r\nCLASS:PRIVATE"), "already");
+}
+
 /// A series whose first day is taken out is told by the first day that it has, and by what is on then.
 #[test]
 fn a_series_is_told_by_the_first_day_it_happens_on() {
