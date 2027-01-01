@@ -917,6 +917,12 @@ msgid "A meeting that repeats and skips some days can't be put on the server's c
 msgstr "Ponavljajočega se srečanja, ki nekatere dni izpusti, od tod ni mogoče dati v koledar na strežniku: vsi povabljeni bi za vsak izpuščen dan dobili preklic. Obdržite ga v koledarju na tem računalniku ali ga ustvarite znova brez izpuščenih dni."
 
 #. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "Srečanje, na katero ste povabljeni, je v vašem koledarju kot pogojno takoj, ko povabilo prispe. Dokler ne odgovorite, nihče ni obveščen. Za račune, katerih koledar je shranjen v tem računalniku; poštni strežnik s koledarjem to naredi sam. Šteje samo nova pošta v mapi Prejeto, ki pride z organizatorjevega lastnega naslova."
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
@@ -19989,6 +19995,12 @@ msgstr "Pokaži polja"
 msgid "Show Gmail's categories under the Inbox"
 msgstr "Pokaži kategorije Gmaila pod mapo Prejeto"
 
+#. command label
+#: crates/engine/src/cmd/calendar/invitation.rs
+#, fuzzy
+msgid "Show Invitations on the Calendar"
+msgstr "Pokaži povabila v koledarju"
+
 #. interface
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -20160,6 +20172,12 @@ msgstr "Pokaži na časovnem traku"
 #, fuzzy
 msgid "Show less"
 msgstr "Pokaži manj"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Show meetings on the calendar before you answer the invitation"
+msgstr "Pokaži srečanja v koledarju, preden odgovorite na povabilo"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
@@ -37690,28 +37708,3 @@ msgstr "−Vrstice"
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Nekaterih sporočil ni bilo mogoče povleči iz okna: tistih, ki niso v celoti prenesena, in vseh po prvih 20. Shranite jih z ukazom Shrani sporočilo kot."
 
-
-
-#. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
-msgstr "Srečanje, na katero ste povabljeni, je v vašem koledarju kot pogojno takoj, ko povabilo prispe. Dokler ne odgovorite, nihče ni obveščen. Za račune, katerih koledar je shranjen v tem računalniku; poštni strežnik s koledarjem to naredi sam. Šteje samo nova pošta v mapi Prejeto, ki pride z organizatorjevega lastnega naslova."
-
-#. command label
-#: crates/engine/src/cmd/calendar/invitation.rs
-#, fuzzy
-msgid "Show Invitations on the Calendar"
-msgstr "Pokaži povabila v koledarju"
-
-#. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "Show meetings on the calendar before you answer the invitation"
-msgstr "Pokaži srečanja v koledarju, preden odgovorite na povabilo"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
-msgstr "Brez kljukice jih je tukaj mogoče samo brati. Srečanj z drugimi v MailCraftu še ni mogoče spreminjati: spremenite jih v koledarju svojega ponudnika."

@@ -911,6 +911,12 @@ msgid "A meeting that repeats and skips some days can't be put on the server's c
 msgstr "განმეორებადი შეხვედრა გამოტოვებული დღეებით სერვერის კალენდარში აქედან ვერ განთავსდება: ყველა მოწვეული ყოველ გამოტოვებულ დღეზე გაუქმებას მიიღებდა. შეინახეთ ის ამ კომპიუტერის კალენდარში ან ხელახლა შექმენით გამოტოვებული დღეების გარეშე."
 
 #. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "შეხვედრა, რომელზეც მიგიწვიეს, თქვენს კალენდარში პირობითად ჩნდება, როგორც კი მოწვევა მოვა. სანამ არ უპასუხებთ, არავის ეცნობება. იმ ანგარიშებისთვის, რომელთა კალენდარი ამ კომპიუტერზე ინახება; კალენდრის მქონე ფოსტის სერვერი ამას თავად აკეთებს. ითვლება მხოლოდ შემოსულებში მოსული ახალი ფოსტა ორგანიზატორის საკუთარი მისამართიდან."
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
@@ -19923,6 +19929,12 @@ msgstr "ველების ჩვენება"
 msgid "Show Gmail's categories under the Inbox"
 msgstr "Gmail-ის კატეგორიების ჩვენება შემოსულების ქვეშ"
 
+#. command label
+#: crates/engine/src/cmd/calendar/invitation.rs
+#, fuzzy
+msgid "Show Invitations on the Calendar"
+msgstr "მოწვევების ჩვენება კალენდარში"
+
 #. interface
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -20094,6 +20106,12 @@ msgstr "დროის ზოლში ჩვენება"
 #, fuzzy
 msgid "Show less"
 msgstr "ნაკლების ჩვენება"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Show meetings on the calendar before you answer the invitation"
+msgstr "შეხვედრების ჩვენება კალენდარში მოწვევაზე პასუხამდე"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
@@ -37247,28 +37265,3 @@ msgstr "−სტრ."
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "ზოგიერთი შეტყობინების ფანჯრის გარეთ გადატანა ვერ მოხერხდა: ისინი, რომლებიც სრულად ჩამოტვირთული არ არის, და პირველ 20-ს მიღმა მყოფი ყველა. შეინახეთ ისინი ბრძანებით „შეტყობინების შენახვა როგორც“."
 
-
-
-#. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
-msgstr "შეხვედრა, რომელზეც მიგიწვიეს, თქვენს კალენდარში პირობითად ჩნდება, როგორც კი მოწვევა მოვა. სანამ არ უპასუხებთ, არავის ეცნობება. იმ ანგარიშებისთვის, რომელთა კალენდარი ამ კომპიუტერზე ინახება; კალენდრის მქონე ფოსტის სერვერი ამას თავად აკეთებს. ითვლება მხოლოდ შემოსულებში მოსული ახალი ფოსტა ორგანიზატორის საკუთარი მისამართიდან."
-
-#. command label
-#: crates/engine/src/cmd/calendar/invitation.rs
-#, fuzzy
-msgid "Show Invitations on the Calendar"
-msgstr "მოწვევების ჩვენება კალენდარში"
-
-#. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "Show meetings on the calendar before you answer the invitation"
-msgstr "შეხვედრების ჩვენება კალენდარში მოწვევაზე პასუხამდე"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
-msgstr "მონიშვნის გარეშე აქ მხოლოდ წასაკითხია. სხვა ადამიანებთან შეხვედრების შეცვლა MailCraft-ში ჯერ არ შეიძლება: შეცვალეთ ისინი თქვენი პროვაიდერის კალენდარში."

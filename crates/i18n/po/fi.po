@@ -914,6 +914,12 @@ msgid "A meeting that repeats and skips some days can't be put on the server's c
 msgstr "Toistuvaa kokousta, josta jätetään päiviä väliin, ei voi viedä täältä palvelimen kalenteriin: jokainen kutsuttu saisi peruutuksen jokaisesta väliin jätetystä päivästä. Säilytä se tämän tietokoneen kalenterissa tai luo se uudelleen ilman väliin jätettyjä päiviä."
 
 #. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "Kokous, johon sinut on kutsuttu, on kalenterissasi alustavana heti, kun kutsu saapuu. Kenellekään ei kerrota ennen kuin vastaat. Koskee tilejä, joiden kalenteri on tällä tietokoneella; sähköpostipalvelin, jolla on kalenteri, tekee tämän itse. Vain Saapuneet-kansion uusi posti järjestäjän omasta osoitteesta otetaan huomioon."
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
@@ -19923,6 +19929,12 @@ msgstr "Näytä kentät"
 msgid "Show Gmail's categories under the Inbox"
 msgstr "Näytä Gmailin luokat Saapuneet-kansion alla"
 
+#. command label
+#: crates/engine/src/cmd/calendar/invitation.rs
+#, fuzzy
+msgid "Show Invitations on the Calendar"
+msgstr "Näytä kutsut kalenterissa"
+
 #. interface
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -20094,6 +20106,12 @@ msgstr "Näytä aikapalkissa"
 #, fuzzy
 msgid "Show less"
 msgstr "Näytä vähemmän"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Show meetings on the calendar before you answer the invitation"
+msgstr "Näytä kokoukset kalenterissa ennen kutsuun vastaamista"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
@@ -36555,28 +36573,3 @@ msgstr "−Rivit"
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
 #~ msgstr "Ilman valintamerkkiä näitä voi täällä vain lukea. Kokouksia, joissa on muita ihmisiä, ei voi vielä muuttaa MailCraftissa: muuta ne palveluntarjoajasi omassa kalenterissa."
 
-
-
-#. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
-msgstr "Kokous, johon sinut on kutsuttu, on kalenterissasi alustavana heti, kun kutsu saapuu. Kenellekään ei kerrota ennen kuin vastaat. Koskee tilejä, joiden kalenteri on tällä tietokoneella; sähköpostipalvelin, jolla on kalenteri, tekee tämän itse. Vain Saapuneet-kansion uusi posti järjestäjän omasta osoitteesta otetaan huomioon."
-
-#. command label
-#: crates/engine/src/cmd/calendar/invitation.rs
-#, fuzzy
-msgid "Show Invitations on the Calendar"
-msgstr "Näytä kutsut kalenterissa"
-
-#. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "Show meetings on the calendar before you answer the invitation"
-msgstr "Näytä kokoukset kalenterissa ennen kutsuun vastaamista"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
-msgstr "Ilman valintamerkkiä näitä voi täällä vain lukea. Kokouksia, joissa on muita ihmisiä, ei voi vielä muuttaa MailCraftissa: muuta ne palveluntarjoajasi omassa kalenterissa."

@@ -910,6 +910,12 @@ msgid "A meeting that repeats and skips some days can't be put on the server's c
 msgstr "繰り返され、一部の日を除外している会議は、ここからサーバーの予定表に登録できません。除外した日ごとに、招待した全員へキャンセル通知が送信されてしまいます。このコンピューター上の予定表に保存するか、除外する日なしで作り直してください。"
 
 #. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "招待された会議は、招待が届くとすぐに仮の予定として予定表に表示されます。返答するまで誰にも通知されません。予定表がこのコンピューターに保存されているアカウントが対象です。予定表のあるメールサーバーでは、サーバーが自動で行います。対象は、開催者本人のアドレスから受信トレイに届いた新着メールだけです。"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
@@ -19890,6 +19896,12 @@ msgstr "フィールドを表示"
 msgid "Show Gmail's categories under the Inbox"
 msgstr "受信トレイの下に Gmail のカテゴリを表示する"
 
+#. command label
+#: crates/engine/src/cmd/calendar/invitation.rs
+#, fuzzy
+msgid "Show Invitations on the Calendar"
+msgstr "招待を予定表に表示"
+
 #. interface
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -20061,6 +20073,12 @@ msgstr "タイム バーに表示する"
 #, fuzzy
 msgid "Show less"
 msgstr "表示を減らす"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Show meetings on the calendar before you answer the invitation"
+msgstr "招待に返答する前に会議を予定表に表示する"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
@@ -36705,28 +36723,3 @@ msgstr "−行"
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "一部のメッセージはウィンドウの外へドラッグできませんでした。完全にダウンロードされていないものと、最初の 20 件を超えるものです。それらは「メッセージを名前を付けて保存」で保存してください。"
 
-
-
-#. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
-msgstr "招待された会議は、招待が届くとすぐに仮の予定として予定表に表示されます。返答するまで誰にも通知されません。予定表がこのコンピューターに保存されているアカウントが対象です。予定表のあるメールサーバーでは、サーバーが自動で行います。対象は、開催者本人のアドレスから受信トレイに届いた新着メールだけです。"
-
-#. command label
-#: crates/engine/src/cmd/calendar/invitation.rs
-#, fuzzy
-msgid "Show Invitations on the Calendar"
-msgstr "招待を予定表に表示"
-
-#. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "Show meetings on the calendar before you answer the invitation"
-msgstr "招待に返答する前に会議を予定表に表示する"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
-msgstr "チェックがない場合、ここでは読み取り専用です。ほかの人との会議は MailCraft ではまだ変更できません。ご利用のプロバイダーの予定表で変更してください。"

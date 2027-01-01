@@ -910,6 +910,12 @@ msgid "A meeting that repeats and skips some days can't be put on the server's c
 msgstr "Una reunión periódica que omite algunos días no se puede poner en el calendario del servidor desde aquí: todos los invitados recibirían una cancelación por cada día omitido. Guárdela en un calendario de este equipo o vuelva a crearla sin los días omitidos."
 
 #. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "Una reunión a la que le invitan aparece en su calendario como provisional en cuanto llega la invitación. No se avisa a nadie hasta que responda. Para cuentas cuyo calendario se guarda en este equipo; un servidor de correo con calendario lo hace por sí mismo. Solo cuenta el correo nuevo de la Bandeja de entrada que procede de la dirección del propio organizador."
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
@@ -19902,6 +19908,12 @@ msgstr "Mostrar campos"
 msgid "Show Gmail's categories under the Inbox"
 msgstr "Mostrar las categorías de Gmail bajo la Bandeja de entrada"
 
+#. command label
+#: crates/engine/src/cmd/calendar/invitation.rs
+#, fuzzy
+msgid "Show Invitations on the Calendar"
+msgstr "Mostrar las invitaciones en el calendario"
+
 #. interface
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -20072,6 +20084,12 @@ msgstr "Mostrar en la barra de horas"
 #, fuzzy
 msgid "Show less"
 msgstr "Mostrar menos"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Show meetings on the calendar before you answer the invitation"
+msgstr "Mostrar las reuniones en el calendario antes de responder a la invitación"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
@@ -37364,28 +37382,3 @@ msgstr "−Líneas"
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "No se pudieron arrastrar fuera de la ventana algunos mensajes: los que no están descargados por completo y los que pasan de los primeros 20. Guárdelos con Guardar mensaje como."
 
-
-
-#. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
-msgstr "Una reunión a la que le invitan aparece en su calendario como provisional en cuanto llega la invitación. No se avisa a nadie hasta que responda. Para cuentas cuyo calendario se guarda en este equipo; un servidor de correo con calendario lo hace por sí mismo. Solo cuenta el correo nuevo de la Bandeja de entrada que procede de la dirección del propio organizador."
-
-#. command label
-#: crates/engine/src/cmd/calendar/invitation.rs
-#, fuzzy
-msgid "Show Invitations on the Calendar"
-msgstr "Mostrar las invitaciones en el calendario"
-
-#. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "Show meetings on the calendar before you answer the invitation"
-msgstr "Mostrar las reuniones en el calendario antes de responder a la invitación"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
-msgstr "Sin una marca, aquí solo se pueden leer. Las reuniones con otras personas aún no se pueden cambiar en MailCraft: cámbielas en el calendario de su proveedor."

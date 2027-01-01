@@ -911,6 +911,12 @@ msgid "A meeting that repeats and skips some days can't be put on the server's c
 msgstr "Uma reunião que se repete e pula alguns dias não pode ir ao calendário do servidor daqui: todos os convidados receberiam um cancelamento por cada dia pulado. Mantenha num calendário neste computador, ou crie de novo sem os dias pulados."
 
 #. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "Uma reunião para a qual foi convidado aparece no seu calendário como provisória assim que o convite chega. Ninguém é avisado até responder. Para contas cujo calendário é guardado neste computador; um servidor de e-mail com calendário fá-lo sozinho. Só conta o correio novo na Caixa de Entrada que vem do endereço do próprio organizador."
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
@@ -19921,6 +19927,12 @@ msgstr "Mostrar campos"
 msgid "Show Gmail's categories under the Inbox"
 msgstr "Mostrar categorias do Gmail sob a Caixa de Entrada"
 
+#. command label
+#: crates/engine/src/cmd/calendar/invitation.rs
+#, fuzzy
+msgid "Show Invitations on the Calendar"
+msgstr "Mostrar convites no calendário"
+
 #. interface
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -20092,6 +20104,12 @@ msgstr "Mostrar na barra de tempo"
 #, fuzzy
 msgid "Show less"
 msgstr "Mostrar menos"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Show meetings on the calendar before you answer the invitation"
+msgstr "Mostrar reuniões no calendário antes de responder ao convite"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
@@ -36952,28 +36970,3 @@ msgstr "−Linhas"
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Algumas mensagens não puderam ser arrastadas para fora da janela: as que não foram transferidas por inteiro e todas além das primeiras 20. Guarde-as com Guardar mensagem como."
 
-
-
-#. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
-msgstr "Uma reunião para a qual foi convidado aparece no seu calendário como provisória assim que o convite chega. Ninguém é avisado até responder. Para contas cujo calendário é guardado neste computador; um servidor de e-mail com calendário fá-lo sozinho. Só conta o correio novo na Caixa de Entrada que vem do endereço do próprio organizador."
-
-#. command label
-#: crates/engine/src/cmd/calendar/invitation.rs
-#, fuzzy
-msgid "Show Invitations on the Calendar"
-msgstr "Mostrar convites no calendário"
-
-#. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "Show meetings on the calendar before you answer the invitation"
-msgstr "Mostrar reuniões no calendário antes de responder ao convite"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
-msgstr "Sem um visto, aqui só podem ser lidos. As reuniões com outras pessoas ainda não podem ser alteradas no MailCraft: altere-as no calendário do seu fornecedor."

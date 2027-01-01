@@ -800,6 +800,12 @@ msgid "A meeting that repeats and skips some days can't be put on the server's c
 msgstr "Une réunion qui se répète et dont certains jours sont sautés ne peut pas être ajoutée au calendrier du serveur à partir d'ici : toutes les personnes invitées recevraient une notification d'annulation pour chaque jour sauté. Conservez-la dans un calendrier sur cet ordinateur, ou recréez-la en supprimant les jours sautés."
 
 #. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
+msgstr "Une réunion à laquelle vous êtes invité figure dans votre calendrier comme provisoire dès que l’invitation arrive. Personne n’est prévenu tant que vous n’avez pas répondu. Pour les comptes dont le calendrier est conservé sur cet ordinateur ; un serveur de messagerie avec calendrier le fait lui-même. Seuls comptent les nouveaux messages de la Boîte de réception envoyés depuis l’adresse de l’organisateur."
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
 msgstr "Un message demandant le désabonnement est envoyé de {from} à {to}, via votre boîte d'envoi."
@@ -19346,6 +19352,12 @@ msgstr "Afficher les champs"
 msgid "Show Gmail's categories under the Inbox"
 msgstr "Afficher les catégories Gmail sous la boîte de réception"
 
+#. command label
+#: crates/engine/src/cmd/calendar/invitation.rs
+#, fuzzy
+msgid "Show Invitations on the Calendar"
+msgstr "Afficher les invitations dans le calendrier"
+
 #. interface
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -19514,6 +19526,12 @@ msgstr "Afficher dans la barre des heures"
 #, fuzzy
 msgid "Show less"
 msgstr "Afficher moins"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Show meetings on the calendar before you answer the invitation"
+msgstr "Afficher les réunions dans le calendrier avant de répondre à l’invitation"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
@@ -36718,28 +36736,3 @@ msgstr "−Lignes"
 #~ msgid "details is true or false"
 #~ msgstr "details vaut true ou false"
 
-
-
-#. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "A meeting you are invited to is on your calendar as tentative as soon as the invitation arrives. Nobody is told until you answer. For accounts whose calendar is kept on this computer; a mail server with a calendar does this itself. Only new mail in the Inbox that comes from the organizer's own address counts."
-msgstr "Une réunion à laquelle vous êtes invité figure dans votre calendrier comme provisoire dès que l’invitation arrive. Personne n’est prévenu tant que vous n’avez pas répondu. Pour les comptes dont le calendrier est conservé sur cet ordinateur ; un serveur de messagerie avec calendrier le fait lui-même. Seuls comptent les nouveaux messages de la Boîte de réception envoyés depuis l’adresse de l’organisateur."
-
-#. command label
-#: crates/engine/src/cmd/calendar/invitation.rs
-#, fuzzy
-msgid "Show Invitations on the Calendar"
-msgstr "Afficher les invitations dans le calendrier"
-
-#. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "Show meetings on the calendar before you answer the invitation"
-msgstr "Afficher les réunions dans le calendrier avant de répondre à l’invitation"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
-msgstr "Sans coche, ils ne peuvent être que lus ici. Les réunions avec d’autres personnes ne peuvent pas encore être modifiées dans MailCraft : modifiez-les dans le calendrier de votre fournisseur."
