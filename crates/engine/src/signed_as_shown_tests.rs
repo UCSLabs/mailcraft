@@ -443,11 +443,10 @@ fn the_formatted_text_of_an_unsigned_winmail_dat_is_never_verified() {
     for (name, message, from) in detached() {
         let (head, body) = message.split_once("\r\n\r\n").unwrap();
         let kind = head.find("Content-Type:").unwrap();
-        let rest = head[kind..].find("\r\n").map_or(head.len(), |_| head.len());
         let around = format!(
             "{}Content-Type: multipart/mixed; boundary=\"outside\"\r\n\r\n--outside\r\n{}\r\n\r\n{body}\r\n--outside\r\n{part}\r\n--outside--\r\n",
             &head[..kind],
-            &head[kind..rest]
+            &head[kind..]
         );
         let inside = message.replacen(&format!("--{}", boundary(&message)), &format!("--{b}\r\n{part}\r\n--{b}", b = boundary(&message)), 1);
         for made in [around, inside] {

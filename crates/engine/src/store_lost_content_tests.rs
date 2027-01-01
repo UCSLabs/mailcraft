@@ -323,6 +323,33 @@ fn a_draft_whose_text_is_back_before_the_servers_comes_keeps_it() {
     }
 }
 
+/// A message whose text couldn't be read has its `winmail.dat` opened once the text can be again,
+/// and isn't read from disk each time it is drawn until then.
+#[test]
+fn a_winmail_dat_is_opened_once_the_text_beside_it_is_back() {
+    use mailcraft_tnef::test_writer::{Prop, Writer};
+    let stream = Writer::new().message_props(&[Prop::Binary(0x1013, b"<p>Hello <b>Ada</b></p>".to_vec())]).finish();
+    let tmp = Temp::new("lost-stream");
+    let path = tmp.file();
+    let mut mb = mailbox(4);
+    let id = *mb.messages.keys().next().unwrap();
+    let m = mb.message_mut(id).unwrap();
+    (m.draft, m.body.text, m.body.html) = (false, long_text(78), None);
+    m.attachments = vec![mailcraft_model::Attachment::new("winmail.dat", "application/ms-tnef", stream)];
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let (file, aside) = (blob_file(&path, long_text(78).as_bytes()), path.with_file_name("aside"));
+    fs::rename(&file, &aside).unwrap();
+    let mut s = Session::new(opened_as(&path, Launch::default()).mailbox);
+    s.path = Some(path.clone());
+    assert!(!s.open_stream(id) && s.mailbox.message(id).unwrap().body.html.is_none());
+    fs::rename(&aside, &file).unwrap();
+    assert!(!s.open_stream(id), "not read at each frame");
+    s.text_is_back(id);
+    assert!(s.open_stream(id));
+    assert!(s.mailbox.message(id).unwrap().body.html.as_deref().unwrap().contains("<b>Ada</b>"));
+}
+
 /// Saved while it waited for its server's text, and its own is there again when the mailbox is
 /// opened: it waits for nothing.
 #[test]

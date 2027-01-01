@@ -136,6 +136,22 @@ fn a_message_too_large_to_open_is_opened_once_a_file_is_removed() {
     assert!(s.mailbox.message(id).unwrap().body.html.is_some());
 }
 
+/// The owner's own words are never given up for a file they attached: not in mail that waits to be
+/// sent, nor in what was.
+#[test]
+fn a_winmail_dat_in_mail_going_out_stays_a_file() {
+    for kind in [FolderKind::Outbox, FolderKind::Sent] {
+        let (mut s, id) = stored(as_it_came());
+        let folder = s.mailbox.folder_of_kind(s.mailbox.accounts[0].id, kind).unwrap();
+        s.mailbox.message_mut(id).unwrap().folder = folder;
+        s.dirty = false;
+        show(&mut s, id);
+        let m = s.mailbox.message(id).unwrap();
+        assert!(m.body.html.is_none() && m.body.text == "Hello Ada [cid:logo@01DA]", "{kind:?}");
+        assert!(listed(&s, id).contains(&"winmail.dat".to_string()) && !s.dirty, "{kind:?}");
+    }
+}
+
 /// What opening a stored message brings into memory counts against the budget of such content.
 #[cfg(not(target_arch = "wasm32"))]
 #[test]

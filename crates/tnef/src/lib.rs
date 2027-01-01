@@ -31,6 +31,7 @@ pub mod test_writer;
 #[cfg(test)]
 mod tests;
 
+use std::cell::LazyCell;
 use std::fmt;
 
 use bytes::Cursor;
@@ -391,11 +392,17 @@ pub fn read(bytes: &[u8], limits: &Limits) -> Result<Tnef, Error> {
             files.push(file);
         }
     }
-    let (body, cut) = body(&message, body_attr, label, limits);
+    // (Expanded once for both, and only when one of them asks.)
+    let rtf = LazyCell::new(|| match message.get(pid::RTF_COMPRESSED) {
+        Some(Value::Binary(rtf)) => Some(mailcraft_pst::decompress_rtf(rtf, limits.max_body)),
+        _ => None,
+    });
+    let rich = || rtf.as_ref();
+    let (body, cut) = body(&message, body_attr, label, limits, rich);
     if cut {
         note(&mut left_out, LeftOut::Cap);
     }
-    let (html, other_rich_text) = html(&message, label, limits);
+    let (html, other_rich_text) = html(&message, label, limits, rich);
     Ok(Tnef { files, body, html, other_rich_text, left_out })
 }
 
@@ -498,22 +505,26 @@ fn file(p: Pending<'_>, label: &str, limits: &Limits, left_out: &mut Vec<LeftOut
     Some(File { name, mime_type, content_id, data: data.to_vec() })
 }
 
+/// A stream's compressed rich text, expanded, or why it couldn't be.
+type Expanded = mailcraft_pst::Result<Vec<u8>>;
+
 /// The message's plain text: PidTagBody, else `attBody`, else the text of its compressed rich
-/// text; and whether it was cut at [`Limits::max_body`].
-fn body(message: &Props<'_>, body_attr: Option<&[u8]>, label: &str, limits: &Limits) -> (Option<String>, bool) {
+/// text (`rich`, expanded); and whether it was cut at [`Limits::max_body`].
+fn body<'r>(
+    message: &Props<'_>,
+    body_attr: Option<&[u8]>,
+    label: &str,
+    limits: &Limits,
+    rich: impl FnOnce() -> Option<&'r Expanded>,
+) -> (Option<String>, bool) {
     let plain = message.text(pid::BODY, label).or_else(|| body_attr.map(|b| mailcraft_charset::decode(b, label))).map(|t| (t, false));
     let mut too_big = false;
-    let found = plain.or_else(|| {
-        let Some(Value::Binary(rtf)) = message.get(pid::RTF_COMPRESSED) else { return None };
-        let rtf = match mailcraft_pst::decompress_rtf(rtf, limits.max_body) {
-            Ok(rtf) => rtf,
-            Err(mailcraft_pst::Error::Cap(_)) => {
-                too_big = true;
-                return None;
-            }
-            Err(_) => return None,
-        };
-        mailcraft_pst::rtf_text(&rtf, limits.max_body).ok()
+    let found = plain.or_else(|| match rich()? {
+        Ok(rtf) => mailcraft_pst::rtf_text(rtf, limits.max_body).ok(),
+        Err(e) => {
+            too_big = matches!(e, mailcraft_pst::Error::Cap(_));
+            None
+        }
     });
     let Some((text, rtf_cut)) = found else { return (None, too_big) };
     let text: String = text.chars().filter(|c| *c != '\0').collect();
@@ -524,7 +535,7 @@ fn body(message: &Props<'_>, body_attr: Option<&[u8]>, label: &str, limits: &Lim
 
 /// The message's HTML: PidTagHtml, else what its compressed rich text keeps of one; and whether
 /// it has formatted text that isn't given.
-fn html(message: &Props<'_>, label: &str, limits: &Limits) -> (Option<String>, bool) {
+fn html<'r>(message: &Props<'_>, label: &str, limits: &Limits, rich: impl FnOnce() -> Option<&'r Expanded>) -> (Option<String>, bool) {
     let given = match message.get(pid::HTML) {
         Some(Value::Binary(b)) if b.len() > limits.max_body => return (None, true),
         // Its bytes are in PidTagInternetCodepage ([MS-OXCMSG] 2.2.1.58.9), whatever a `<meta>` says.
@@ -540,11 +551,12 @@ fn html(message: &Props<'_>, label: &str, limits: &Limits) -> (Option<String>, b
         // (Decoded, it may be longer than it was.)
         return if html.len() > limits.max_body { (None, true) } else { (Some(html), false) };
     }
-    let Some(rtf) = message.get(pid::RTF_COMPRESSED) else { return (None, false) };
-    let Value::Binary(rtf) = rtf else { return (None, true) };
-    let kept = mailcraft_pst::decompress_rtf(rtf, limits.max_body).and_then(|rtf| mailcraft_pst::rtf_html(&rtf, limits.max_body));
+    if message.get(pid::RTF_COMPRESSED).is_none() {
+        return (None, false);
+    }
+    let kept = rich().and_then(|rtf| rtf.as_ref().ok()).and_then(|rtf| mailcraft_pst::rtf_html(rtf, limits.max_body).ok());
     match kept {
-        Ok(Some((html, false))) if !html.trim().is_empty() => (Some(clean(html)), false),
+        Some(Some((html, false))) if !html.trim().is_empty() => (Some(clean(html)), false),
         _ => (None, true),
     }
 }

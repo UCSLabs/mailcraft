@@ -2260,12 +2260,18 @@ impl Session {
     /// Show the formatted text of the `winmail.dat` of message `id`, one read in before MailCraft
     /// read that text ([`mailcraft_mime_model::open_stream`]). Outside the history, as
     /// [`Session::note_drawn`]: nothing the owner did. Looked for once per message, and not in one
-    /// with more than [`MAX_STREAM_BYTES`] of attachments: it is opened while the owner waits. Whether it now
-    /// shows that text.
+    /// with more than [`MAX_STREAM_BYTES`] of attachments: it is opened while the owner waits. Nor in
+    /// mail going out: what the owner wrote is its text, and a `winmail.dat` there is a file they
+    /// attached. Whether it now shows that text.
     pub fn open_stream(&mut self, id: Id) -> bool {
         let Some(m) = self.mailbox.messages.get(&id).filter(|m| mailcraft_mime_model::has_unread_stream(m)) else { return false };
+        if self.mailbox.folder(m.folder).is_some_and(crate::columns::is_outgoing) {
+            return false;
+        }
         let bytes = m.attachments.iter().fold(0usize, |sum, a| sum.saturating_add(a.size()));
         let held = in_memory(m);
+        // (Asked every frame of the message shown: one that can't be read is asked for again only
+        // once its text is back, [`Session::text_is_back`] and [`Session::words_back`].)
         // (One not opened for now may be later: once it is downloaded, or a file is removed.)
         if m.unfetched || m.incomplete || bytes > MAX_STREAM_BYTES || !self.streams_checked.insert(id) {
             return false;
@@ -4144,6 +4150,7 @@ impl Session {
         }
         self.put_message(id, copy);
         self.display_failed.remove(&id);
+        self.streams_checked.remove(&id);
         self.loads += 1;
     }
 
@@ -4651,6 +4658,7 @@ impl Session {
             log::info!("message {id}: its text can be read again; its server's isn't taken");
             self.put_message(id, copy);
             self.display_failed.remove(&id);
+            self.streams_checked.remove(&id);
             self.loads += 1;
             self.used(id, brought);
             back += 1;

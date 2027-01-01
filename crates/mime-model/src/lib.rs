@@ -276,6 +276,7 @@ pub fn open_stream(m: &mut Message) -> bool {
             a.content_id = id;
         }
     }
+    // (As `mime::tnef::mark_opened` marks a part of a message read in, which is of another type.)
     if let Some(a) = m.attachments.get_mut(at).filter(|_| whole) {
         a.mime = mime::tnef::OPENED.into();
         a.content_id.clear();
