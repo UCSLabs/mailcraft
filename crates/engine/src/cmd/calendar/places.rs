@@ -3,7 +3,7 @@
 //! The owner's list of places meetings are held at ([`mailcraft_model::places`]), and the places
 //! that are booked for a meeting.
 
-use mailcraft_model::places::{Place, PlaceDetail, tidied};
+use mailcraft_model::places::{MAX_PLACES, Place, PlaceDetail, tidied};
 use mailcraft_model::{Address, Attendee, Event, GuestKind, Response};
 use serde_json::{Value, json};
 
@@ -22,8 +22,11 @@ pub fn specs() -> Vec<CommandSpec> {
 fn places(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(list) = v.get("places") {
         let list = list.as_array().ok_or_else(|| bad("`places` is a list"))?;
+        if list.len() > MAX_PLACES {
+            return Err(failed!("The list holds at most {n} places.", n = MAX_PLACES));
+        }
         let mut kept = Vec::new();
-        for place in list.iter().take(mailcraft_model::places::MAX_PLACES) {
+        for place in list {
             if let Some(detail) = place.get("detail")
                 && detail.as_str().and_then(PlaceDetail::parse).is_none()
             {

@@ -23277,6 +23277,12 @@ msgid "The linked GNOME account is no longer available."
 msgstr "リンクされた GNOME アカウントは使用できなくなりました。"
 
 #. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "The list holds at most {n} places."
+msgstr "リストに登録できる場所は最大 {n} か所です。"
+
+#. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
 msgid "The list of calendars couldn't be taken in: {error}"

@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
+use mailcraft_model::places::MAX_PLACES;
 use mailcraft_model::{GuestKind, Response};
 use serde_json::{Value, json};
 
@@ -48,6 +49,17 @@ fn the_list_is_read_back_and_refuses_what_it_cant_keep() {
         assert!(s.run("calendar.places", &json!({"places": wrong})).is_err(), "{wrong}");
         assert_eq!(s.prefs.places.len(), 3);
     }
+}
+
+#[test]
+fn a_list_that_is_too_long_is_refused_and_the_one_there_is_stays() {
+    let mut s = session();
+    let list = |n: usize| json!({"places": (0..n).map(|i| json!({"name": format!("p{i}")})).collect::<Vec<_>>()});
+    let said = s.run("calendar.places", &list(MAX_PLACES + 1)).unwrap_err().to_string();
+    assert!(said.contains("200"), "{said}");
+    assert_eq!(s.prefs.places.len(), 3);
+    s.run("calendar.places", &list(MAX_PLACES)).unwrap();
+    assert_eq!(s.prefs.places.len(), MAX_PLACES);
 }
 
 #[test]
