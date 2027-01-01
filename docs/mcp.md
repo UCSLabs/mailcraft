@@ -74,16 +74,16 @@ changing without the owner's yes in the window, every time: no `--allow` skips t
 (#494). A message being written that the owner has typed in is theirs until it is closed, saved or
 not (a save by the owner, by the window every few minutes or by an agent doesn't change that;
 moving the cursor in a message only the agent wrote isn't writing in it). Closing it
-(`compose.close`) asks Allow, and what isn't saved goes to Drafts first (all of it when its saved
-draft is gone meanwhile); with `"discard": true` and changes that aren't saved it asks Delete, and
-nothing is saved. Starting another message (`mail.new`, `mail.reply`, `mail.forward`,
+(`compose.close`) asks, and what isn't saved goes to Drafts first (all of it when its saved
+draft is gone meanwhile); with `"discard": true` and changes that aren't saved it asks as for a
+deletion, and nothing is saved. Starting another message (`mail.new`, `mail.reply`, `mail.forward`,
 `mail.editDraft`, `people.email` and the rest) asks nothing: it opens beside the owner's, which
 stays as it is (see *Several messages being written* below). `compose.discard` (the message and
-its draft) asks Delete; `file.new` and `file.open`, which close every message being written, ask
+its draft) asks as for a deletion; `file.new` and `file.open`, which close every message being written, ask
 `mailbox`, and so do they when an appointment's window has changes
 that aren't saved, for it closes with the mailbox. An appointment, a contact or a task with changes
 that aren't saved, in the dialog that `ui.closeDialog` would close or `ui.dialog` would put another
-in place of, asks Delete, and so does an appointment's window of its own that `ui.closeWindow`
+in place of, asks as for a deletion, and so does an appointment's window of its own that `ui.closeWindow`
 would close. Taking away an appointment whose window of its own has such changes
 (`calendar.delete`, `calendar.removeCalendar`, an `edit.undo` or `edit.redo` that removes it) asks
 too. Any other command that would take away an appointment with such changes (declining the
