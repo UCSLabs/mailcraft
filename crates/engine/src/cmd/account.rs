@@ -28,10 +28,10 @@ use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("account.add", "Add Account", "File › Info", add).params(ACCOUNT),
-        CommandSpec::new("account.edit", "Account Settings", "File › Info", edit).params(r#"{"id": number, …the fields of account.add (a non-null goa is add-only, and auth: "goa" leaves a linked account’s sign-in as it is), "downloadInFull"?: "upTo1Mb"|"upTo10Mb"|"upTo25Mb"|"upTo50Mb"|"everything" (a Microsoft or Exchange server account: which messages are fetched whole in the background), "keepOffline"?: "3d"|"1w"|"2w"|"1m"|"3m"|"6m"|"12m"|"2y"|"5y"|"10y"|"all" (a Microsoft, Exchange server or IMAP account's mail to keep offline: how far back, by received date, mail is kept in full on this computer; older mail keeps its headers and preview. A shared mailbox follows its owner's. Shortening it removes nothing by itself: account.thinOffline does), "askBeforeDeletingConversation"?: bool (Delete on a conversation's row that takes more than one message, in its folder or found by a search, asks first in the window; on unless turned off. A shared mailbox follows its owner's), "showGmailCategories"?: bool (a Gmail account: the folder pane shows Gmail's categories, Primary, Social, Promotions, Updates and Forums, under its Inbox; on unless turned off), "askToKeepInStep"?: bool (a Microsoft account: the window asks to keep its tasks, rules, automatic replies and categories in step with Outlook when its sign-in doesn't cover them; on unless the owner said no, which is kept; File › Info's Ask again asks whatever this says), "desktopMailAlerts"?: bool (whether this account may show desktop new-mail alerts, including rule-triggered alerts; on unless turned off), "alertPrimaryOnly"?: bool (a Gmail account: a desktop alert only for new mail in Gmail's Primary category; off unless turned on)}"#),
+        CommandSpec::new("account.edit", "Account Settings", "File › Info", edit).params(r#"{"id": number, …the fields of account.add (a non-null goa is add-only, and auth: "goa" leaves a linked account’s sign-in as it is), "downloadInFull"?: "upTo1Mb"|"upTo10Mb"|"upTo25Mb"|"upTo50Mb"|"everything" (a Microsoft or Exchange server account: which messages are fetched whole in the background), "keepOffline"?: "3d"|"1w"|"2w"|"1m"|"3m"|"6m"|"12m"|"2y"|"5y"|"10y"|"all" (a Microsoft, Exchange server or IMAP account's mail to keep offline: how far back, by received date, mail is kept in full on this computer; older mail keeps its headers and preview. A shared mailbox follows its owner's. Shortening it removes nothing by itself: account.thinOffline does), "askBeforeDeletingConversation"?: bool (Delete on a conversation's row that takes more than one message, in its folder or found by a search, asks first in the window; on unless turned off. A shared mailbox follows its owner's), "showGmailCategories"?: bool (a Gmail account: the folder pane shows Gmail's categories, Primary, Social, Promotions, Updates and Forums, under its Inbox; on unless turned off), "askToKeepInStep"?: bool (a Microsoft account: the window asks to keep its tasks, rules, automatic replies and categories in step with Outlook when its sign-in doesn't cover them; on unless the owner said no, which is kept; File › Info's Ask again asks whatever this says), "desktopMailAlerts"?: bool (whether this account may show desktop new-mail alerts, including rule-triggered alerts; on unless turned off), "alertPrimaryOnly"?: bool (a Gmail account: a desktop alert only for new mail in Gmail's Primary category; off unless turned on)} — when its new kind can't have the calendar server it had, also answers "unanswered" and "unsent" as `account.davOff` does"#),
         CommandSpec::new("account.forgetEwsCertificate", "Forget Trusted Certificate", "File › Info", forget_ews_certificate)
             .params(r#"{"id": number} — an Exchange server account stops trusting the one certificate it was told to trust although the system doesn't: its fingerprint is forgotten, so the server's certificate is judged by the system alone and the owner is asked again if it isn't trusted. Answers {"id": id, "forgotten": bool}"#),
-        CommandSpec::new("account.remove", "Remove Account", "File › Info", remove).params(r#"{"id": number} — removes the account, its mail and what is kept for it on this computer (bodies and attachments leave the content folder once a state without it is saved; no Undo step is kept), and what came from its server: its events, contacts, to-dos and calendars (what was made here and not sent yet stays, as this computer's own), Outlook's list of categories, its rules (those its server keeps stay there; those for every account stay here), and, where the window's settings are kept (the window, not mailcraft-cli), its mailbox's working hours; nothing on the server is touched. Mail moved into it from elsewhere that its server wasn't given yet goes back to where it came from, and so does mail moved into it whose original another server keeps until the copy is safe; once the copy is safe on its server, that original goes as it would have (mail moved onto this computer goes back to its original, as its copy goes with the account). The only account leaves an empty mailbox, as at a first start. Answers {"deleted": id, "leftToSweep": n (content files the sweep removes later)}"#),
+        CommandSpec::new("account.remove", "Remove Account", "File › Info", remove).params(r#"{"id": number} — removes the account, its mail and what is kept for it on this computer (bodies and attachments leave the content folder once a state without it is saved; no Undo step is kept), and what came from its server: its events, contacts, to-dos and calendars (what was made here and not sent yet stays, as this computer's own), Outlook's list of categories, its rules (those its server keeps stay there; those for every account stay here), and, where the window's settings are kept (the window, not mailcraft-cli), its mailbox's working hours; nothing on the server is touched. Mail moved into it from elsewhere that its server wasn't given yet goes back to where it came from, and so does mail moved into it whose original another server keeps until the copy is safe; once the copy is safe on its server, that original goes as it would have (mail moved onto this computer goes back to its original, as its copy goes with the account). The only account leaves an empty mailbox, as at a first start. Answers {"deleted": id, "leftToSweep": n (content files the sweep removes later), "messages"?: [string] (what the owner is to be told: an appointment kept on this computer)}"#),
         CommandSpec::new("account.move", "Move Account", "Folder Pane", move_account).params(r#"{"id": number, "before"?: number | null} — puts the account in another place in the folder pane, as dragging its name there does (#702): right before the account `before` names, or last without one. The shared mailboxes opened through it move with it; a shared mailbox can't be moved by itself, nor named as `before`. The order is kept in the mailbox and followed by the folder pane, File › Info, the From list of a new message, the list of calendars, Junk E-mail Options, Signatures, Rules and Alerts, the accounts of Tasks, People's account choices and Address Book, account.list, folder.list, file.account and file.info (Send/Receive keeps the order the accounts were added in); the default account, which new mail is written from, stays the one it was. Answers {"moved": bool, "order": [id] (the accounts as the folder pane lists them, shared mailboxes included)}"#),
         CommandSpec::new("account.list", "List Accounts", "File › Info", list).pure(),
         CommandSpec::new("account.oauthDefaults", "OAuth Built-in Settings", "File › Info", oauth_defaults)
@@ -1334,13 +1334,16 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     if !a.email.trim().eq_ignore_ascii_case(before.email.trim()) || session(&a) != session(&before) {
         a.sender_state.clear();
     }
-    // So is what its calendar server said of the owner's other addresses.
+    // So is what its calendar server said of the owner's other addresses, and whether it sends answers to
+    // meetings for that one (#209).
     if let Some(dav) = a.dav.as_mut().filter(|_| !a.email.trim().eq_ignore_ascii_case(before.email.trim())) {
         dav.own = Default::default();
+        dav.collections.iter_mut().for_each(|c| c.schedules = false);
         // (And it is asked anew at once, whatever was asked for the old address. Put aside first: a
         // refusal further down gives it back.)
         s.put_dav_aside();
         s.dav_own_asked.remove(&id);
+        s.dav_listed.remove(&id);
     }
     let had_books = before.contacts_in_dav();
     // What its server said its mailbox takes mail at was said of that mailbox: another address,
@@ -1421,6 +1424,8 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         let calendars = super::dav_sync::calendars_here(&s.mailbox, id);
         was.collections.iter().map(|c| c.href.clone()).chain(calendars).collect()
     });
+    // (Answers to meetings that go with them, for the owner to be told: as `account.davOff` says them.)
+    let answers = dav_dropped.as_ref().map(|collections| super::dav_answers::unsettled(&s.mailbox, id, collections));
     // (And its contacts, when its new kind's own server keeps them: those of all its address books
     // that are here stay, on this computer, as no contacts server is asked for them now.)
     let mut books_dropped: Vec<String> = Vec::new();
@@ -1492,6 +1497,9 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     let mut done = json!({"id": id});
     if !messages.is_empty() {
         done["messages"] = json!(messages);
+    }
+    if let Some((unsent, unanswered)) = answers {
+        (done["unsent"], done["unanswered"]) = (json!(unsent), json!(unanswered));
     }
     Ok(done)
 }
@@ -1568,7 +1576,7 @@ fn remove(s: &mut Session, v: &Value) -> CmdResult {
         })
         .map(|c| (c.id, c.account))
         .collect();
-    let left = remove_with_content(s, id)?;
+    let (left, messages) = remove_with_content(s, id)?;
     for c in s.compose.iter_mut().chain(s.composing.iter_mut()) {
         if encrypting.iter().any(|(at, was)| *at == c.id && (*was != c.account || s.mailbox.account(c.account).is_none())) {
             c.encrypt = Some(true);
@@ -1578,7 +1586,11 @@ fn remove(s: &mut Session, v: &Value) -> CmdResult {
     if s.mailbox.folder(s.view.folder).is_none() {
         s.view.folder = s.mailbox.default_account().and_then(|a| s.mailbox.folder_of_kind(a.id, FolderKind::Inbox)).unwrap_or(0);
     }
-    Ok(json!({"deleted": id, "leftToSweep": left}))
+    let mut answer = json!({"deleted": id, "leftToSweep": left});
+    if !messages.is_empty() {
+        answer["messages"] = json!(messages);
+    }
+    Ok(answer)
 }
 
 /// Most bytes of content in memory one removal hashes to name the files it takes with it: what
@@ -1603,13 +1615,14 @@ fn in_memory(m: &Message) -> u64 {
 /// makes way for a fresh placeholder, as at a first start (#313).
 ///
 /// Answers how many content files were left to the sweep (hours later, the same result): those
-/// of messages past [`HASH_BUDGET`] and names past the store's waiting list.
-pub(crate) fn remove_with_content(s: &mut Session, id: Id) -> Result<usize, CmdError> {
+/// of messages past [`HASH_BUDGET`] and names past the store's waiting list; and what the owner is to
+/// be told of what stays, a line each.
+pub(crate) fn remove_with_content(s: &mut Session, id: Id) -> Result<(usize, Vec<String>), CmdError> {
     remove_within(s, id, HASH_BUDGET)
 }
 
 /// [`remove_with_content`] hashing at most `budget` bytes of content in memory.
-pub(crate) fn remove_within(s: &mut Session, id: Id, budget: u64) -> Result<usize, CmdError> {
+pub(crate) fn remove_within(s: &mut Session, id: Id, budget: u64) -> Result<(usize, Vec<String>), CmdError> {
     let going: HashSet<Id> = s.mailbox.accounts.iter().filter(|a| a.id == id || a.shared_of == Some(id)).map(|a| a.id).collect();
     // Mail moved in that their servers haven't been given yet goes back to where it came from;
     // mail moved in whose original another server still has goes back to it, or lets it go.
@@ -1643,8 +1656,10 @@ pub(crate) fn remove_within(s: &mut Session, id: Id, budget: u64) -> Result<usiz
     // which of their calendars is kept as the mailbox's own, when only theirs are left, doesn't
     // depend on a hash.
     let accounts: Vec<Id> = s.mailbox.accounts.iter().filter(|a| going.contains(&a.id)).map(|a| a.id).collect();
+    let mut messages: Vec<String> = Vec::new();
     for account in accounts {
-        super::remote::forget(s, account)?;
+        let said = super::remote::forget(s, account)?;
+        messages.extend(said.get("messages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string));
         // And what its calendar server gave, kept beside the mailbox.
         super::dav_sync::forget_server(s, account);
     }
@@ -1671,7 +1686,7 @@ pub(crate) fn remove_within(s: &mut Session, id: Id, budget: u64) -> Result<usiz
     if left > 0 {
         log::info!("{left} content file(s) of a removed account are left to the sweep");
     }
-    Ok(left)
+    Ok((left, messages))
 }
 
 /// Put an account in another place of the folder pane (#702).
@@ -2791,6 +2806,9 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
         || !result.placed.is_empty()
         || !result.unplaced.is_empty();
     let gmail_moves = gmail_moves_go(s, account);
+    for ids in [&result.unsure, &result.refused.iter().map(|(id, _)| *id).collect(), &result.refused_unsent.iter().map(|(id, _)| *id).collect()] {
+        s.hold_is_the_servers(ids);
+    }
     let clock = s.rule_clock();
     // What the account had before the run's new mail, as an earlier piece of it found it.
     let had = s.run_had.remove(&account);
@@ -3216,8 +3234,9 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
 //
 // Who reads them:
 // - `matched`, `OnServer::expect`: the copy that comes down in Sent Items is the message's by the
-//   marker of its wait or of `placed`, or its Message-ID; moved on here, the message follows it
-//   (a `Pending::Move` with the copy's UID).
+//   marker of its wait or of `placed`, or its Message-ID, or else as the same mail (date, sender,
+//   subject and recipients, #2864); moved on here, the message follows it (a `Pending::Move` with
+//   the copy's UID).
 // - `graph_switch::switch` (`on_imap`: `uid != 0 || synced`): drops what the server has, to come
 //   down through Graph; keeps one at UID 0 whose copy waits or carries a sent marker (it may not
 //   be there), and "not there", which has no `synced`.
@@ -3920,6 +3939,52 @@ fn same_mail(a: &Message, b: &Message) -> bool {
     MailIdentity::of(a).fits(b)
 }
 
+/// Whether the files of two messages are the same: the same bytes, in any order, and the same names
+/// too when `named`, each shown in the same place of the text (its `Content-ID`). (Of one that isn't in memory, the name it is kept by is of its bytes.)
+fn same_files(a: &Message, b: &Message, named: bool) -> bool {
+    let sizes = |m: &Message| {
+        let mut sizes: Vec<usize> = m.attachments.iter().map(mailcraft_model::Attachment::size).collect();
+        sizes.sort_unstable();
+        sizes
+    };
+    if sizes(a) != sizes(b) {
+        return false;
+    }
+    let name = |f: &mailcraft_model::Attachment| if named { (f.name.trim().to_string(), f.content_id.clone()) } else { Default::default() };
+    if a.attachments.iter().chain(&b.attachments).all(mailcraft_model::Attachment::is_loaded) {
+        let files = |m: &Message| {
+            let mut files: Vec<(std::sync::Arc<Vec<u8>>, (String, String))> = m.attachments.iter().map(|f| (f.data.clone(), name(f))).collect();
+            files.sort_unstable();
+            files
+        };
+        return files(a) == files(b);
+    }
+    let files = |m: &Message| -> Option<Vec<([u8; 32], (String, String))>> {
+        let digest = |f: &mailcraft_model::Attachment| match f.kept.filter(|_| f.data.is_empty()) {
+            Some(kept) => Some(kept.sha256),
+            None => super::gone_folders::sha256(&f.data),
+        };
+        let mut files = m.attachments.iter().map(|f| Some((digest(f)?, name(f)))).collect::<Option<Vec<_>>>()?;
+        files.sort_unstable();
+        Some(files)
+    };
+    files(a).is_some_and(|of| files(b) == Some(of))
+}
+
+/// Whether `theirs`, a copy just come down, may carry the files of the sent message `ours`. Not told
+/// of one that isn't here whole, nor of one Digitally signed or Encrypted, whose parts are others.
+fn may_have_same_files(ours: &Message, theirs: &Message, named: bool) -> bool {
+    theirs.partly_here() || theirs.looks_protected() || same_files(ours, theirs, named)
+}
+
+/// Whether two messages are the same in all the owner can see of them, so that either may have the
+/// server's copy of the other: whom they went to (Bcc too), what they say, and their files.
+fn interchangeable(a: &Message, b: &Message) -> bool {
+    let bcc = |m: &Message| m.bcc.iter().map(|who| who.email.to_ascii_lowercase()).collect::<Vec<_>>();
+    let kept = |m: &Message| m.kept.as_deref().map(|k| (k.text, k.html)).unwrap_or_default();
+    !a.partly_here() && !b.partly_here() && same_mail(a, b) && bcc(a) == bcc(b) && a.body == b.body && kept(a) == kept(b) && same_files(a, b, true)
+}
+
 /// The message here that `theirs`, just come down into `folder`, is the server's copy of: one
 /// expected in that mailbox ([`OnServer::expected`]) with the same Message-ID, or, failing that
 /// (a server may give what it files an id of its own), one that is the same mail by its date,
@@ -3975,11 +4040,34 @@ fn matched(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, theirs: &Mess
     let is_mail = |m: &Message, same_id| MailIdentity::of(m).is_mail(theirs, same_id);
     let same = |id: &Id, loosely: bool| waiting(id).is_some_and(|m| known(m) && (loosely && m.snooze.is_none() || is_mail(m, Some(true))));
     let by_id = expected.iter().position(|id| same(id, false)).or_else(|| expected.iter().position(|id| same(id, true)));
+    // (So is the copy of a sent message whose marker and Message-ID the server didn't keep, or that
+    // it filed itself under an id of its own, #2864; never one that carries another's marker.)
+    let marked = theirs.header_values(mailcraft_mime::PLACE_HEADER).next().is_some();
     let loose = |m: &Message| {
         let same_id = m.snooze.and_then(|_| MailIdentity::same_id(&m.message_id, &theirs.message_id));
-        m.placed.is_empty() && sent_marker(m).is_none() && is_mail(m, same_id)
+        let open = if sent_marker(m).is_some() { !marked && may_have_same_files(m, theirs, false) } else { m.placed.is_empty() };
+        open && is_mail(m, same_id)
     };
-    let at = by_id.or_else(|| expected.iter().position(|id| waiting(id).is_some_and(loose)))?;
+    let at = by_id.or_else(|| {
+        // Of several alike in all else, the one that says the same goes first, with files of the same
+        // names, then of any. The copy of a sent message that may be that of more than one still is
+        // nobody's: taken for the wrong one, a move or deletion of that one would reach another's
+        // copy. Unless it says what they say and they are the same in everything: then so are their
+        // copies, and each takes one. (None for either would show the owner each of them twice.)
+        // Any other message is known to be there already, so the first takes it.
+        let may_be: Vec<(usize, &Message)> =
+            expected.iter().enumerate().filter_map(|(at, id)| waiting(id).filter(|m| loose(m)).map(|m| (at, m))).collect();
+        // (Of one that isn't here whole, neither its text nor its files say whose it is.)
+        let says_it = |m: &Message| !theirs.partly_here() && m.shown_text().trim() == theirs.shown_text().trim();
+        let best = |named: bool| -> Vec<(usize, &Message)> {
+            may_be.iter().copied().filter(|(_, m)| says_it(m) && may_have_same_files(m, theirs, named)).collect()
+        };
+        let said = [best(true), best(false)].into_iter().find(|of| !of.is_empty());
+        let (of, says_so) = said.map_or((may_be, false), |of| (of, true));
+        let (at, first) = of.first().copied()?;
+        let whichever = |other: &Message| says_so && interchangeable(first, other);
+        (sent_marker(first).is_none() || of.iter().skip(1).all(|(_, other)| whichever(other))).then_some(at)
+    })?;
     let id = expected.swap_remove(at);
     // The copy of a sent message that waited to go up is there (#2657): it no longer waits.
     mb.queued
@@ -3990,11 +4078,25 @@ fn matched(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, theirs: &Mess
         let synced = Some(RemoteFlags::of(theirs, theirs.uid));
         let to = m.folder;
         m.placed.clear();
+        named_as(m, theirs);
         mb.pending.push(Pending::Move { account, message: id, from: remote, uid: theirs.uid, synced, to });
         on_server.leaving.insert((folder, theirs.uid));
         return Some(id);
     }
     came_down(mb, on_server, folder, id, theirs)
+}
+
+/// `m` takes the Message-ID of `theirs`, its copy: the name the server knows it by, which a reply to
+/// it will carry when the server gave it to what it passed on as well; else it carries the one it was
+/// sent with, which is kept too (#2864).
+fn named_as(m: &mut Message, theirs: &Message) {
+    if theirs.message_id.is_empty() {
+        return;
+    }
+    let sent = std::mem::replace(&mut m.message_id, theirs.message_id.clone());
+    if !m.draft && m.sent_id.is_empty() && sent != m.message_id {
+        m.sent_id = sent;
+    }
 }
 
 /// Message `id` of `folder` is `theirs`, just come down: it takes the UID and the name the server
@@ -4004,10 +4106,7 @@ fn came_down(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, id: Id, the
     m.uid = theirs.uid;
     m.placed.clear();
     m.vanished = false;
-    if !theirs.message_id.is_empty() {
-        // The name the server knows it by, which a reply to it will carry.
-        m.message_id = theirs.message_id.clone();
-    }
+    named_as(m, theirs);
     merge_flags(mb, id, RemoteFlags::of(theirs, theirs.uid));
     merge_keywords(mb, id, &keywords::known_on_arrival(&theirs.keywords), theirs.keywords.cut);
     on_server.by_uid.insert((folder, theirs.uid), id);

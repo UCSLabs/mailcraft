@@ -23,6 +23,7 @@ crates/engine/src/store.rs 13  # mailbox file: what is kept on disk, placeholder
 crates/engine/src/store_stream.rs 3  # long texts kept on disk
 crates/engine/src/words.rs 4  # fingerprint by the text's SHA-256; the text given to shown_text_of
 crates/model/src/message.rs 10  # sizes, looks_hollow, body_is_kept, bytes still to load from disk, PGP armour test; the type and bodies made; the field's type
+crates/model/src/second_copies.rs 1  # whether two copies are one mail: text with text and HTML with HTML, both the same or both messages are shown
 crates/model/src/shown.rs 3  # shown itself: the text part given to shown_of / shown_html (and shown_within) when the pane shows it
 crates/model/src/sync/drafts.rs 1  # a draft's own body, fingerprinted to send it up
 crates/mime/src/mbox.rs 5  # writing a message out whole
@@ -64,6 +65,7 @@ crates/ui-egui/src/links.rs 4  # only which addresses the original of the text b
 # Not a message's text part read: other things named body, bodies made here, tests (found by the forms around a field read).
 apps/mailcraft/src/alerts.rs 3  # an alert's own body (not a message's); an alert's own body
 crates/dav/src/standin.rs 6  # the DAV stand-in server's bodies (a test server); the fake DAV server's items
+crates/dav/src/standin_scheduling.rs 1  # the DAV stand-in server's stored document (a test server)
 crates/engine/src/cmd/calendar/share.rs 1  # a sharing message made here
 crates/engine/src/cmd/mail_source.rs 1  # View Source: the stored text only when there is no HTML
 crates/engine/src/cmd/react.rs 1  # a reaction made here

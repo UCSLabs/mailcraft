@@ -6,7 +6,7 @@
 //! is from public descriptions of it, not checked on a real message. Synthetic mail only.
 use proptest::prelude::*;
 
-use crate::body_parts::{MAX_SEARCHED, Pieces, is_exchange_name};
+use crate::body_parts::{MAX_LAID_OUT, MAX_SEARCHED, Pieces, is_exchange_name};
 use crate::{Attachment, Message, parse};
 
 const DOCX: &str = "Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document; name=\"plan.docx\"\nContent-Disposition: attachment; filename=\"plan.docx\"\nContent-Transfer-Encoding: base64\n\nUEsDBA==";
@@ -489,4 +489,111 @@ proptest! {
             prop_assert!(pane.contains(word) || !m.body.text.contains(word), "{} in {:?}, not in {:?}", word, m.body.text, pane);
         }
     }
+}
+
+/// A part is laid out once for each look its `@media` gives it, so many small ones, or a few large
+/// ones, could take minutes: what is laid out is counted, and a part past it is a file, unread.
+#[test]
+fn laying_out_many_parts_with_looks_of_their_own_is_bounded() {
+    let sheet: String = (3..20).map(|w| format!("@media(max-width:{w}00px){{.w{w}{{color:red}}}}")).collect();
+    for (count, words) in [(900, 1), (12, 300_000)] {
+        let part = |i: usize| format!("<style>{sheet}</style><p class=z>part{i}. {}</p>", "word ".repeat(words));
+        for is_named in [false, true] {
+            let mut pieces = Pieces::default();
+            for i in 0..count {
+                pieces.add(part(i), true, is_named, (0, Attachment::default()));
+            }
+            let (_, all) = pieces.join();
+            assert!(pieces.laid_out <= MAX_LAID_OUT, "{count}: {}", pieces.laid_out);
+            // Nothing is lost: each is in the body or a file.
+            let shown = all.unwrap().matches("<p class=z>").count();
+            let listed = pieces.with_listed(Vec::new()).len();
+            assert!(shown < count && shown + listed >= count, "{count}, named {is_named}: {shown} {listed}");
+        }
+    }
+}
+
+/// A part too long for the body is a file, and the short one after it is still shown.
+#[test]
+fn a_short_part_after_one_too_long_is_shown() {
+    let long = named("text/html", "ATT00001.htm", "attachment", &"word ".repeat(450_000));
+    let m = read(&multi("mixed", "b", &[&html("First."), &long, &html("Last.")]));
+    assert!(shown(&m).ends_with("Last.") && shown(&m).starts_with("First."));
+    assert_eq!(names(&m), ["ATT00001.htm"]);
+}
+
+/// A plain text that written as HTML is longer than the pane reads isn't shown to its end.
+#[test]
+fn a_plain_text_that_grows_too_long_as_html_is_listed_too() {
+    let long = plain(&format!("{}TAIL", "&".repeat(500_000)));
+    let m = read(&multi("mixed", "b", &[&long, &html("<p>Last</p>")]));
+    assert!(!shown(&m).contains("TAIL"));
+    assert!(m.attachments.iter().any(|file| file.data.ends_with(b"TAIL")), "{:?}", names(&m));
+}
+
+/// A picture behind a box is one however its attribute is spaced.
+#[test]
+fn a_part_of_a_background_picture_alone_is_not_empty() {
+    for equals in ["=", " = ", "\n="] {
+        let cell = format!("<table><tr><td background{equals}\"data:image/png;base64,iVBORw0KGgo=\"></td></tr></table>");
+        let m = read(&multi("mixed", "b", &[&html("First"), &named("text/html", "ATT00001.htm", "attachment", &cell)]));
+        let kept = m.body.html.as_deref().is_some_and(|h| h.contains("iVBORw0KGgo=")) || !m.attachments.is_empty();
+        assert!(kept, "{equals:?}");
+    }
+}
+
+/// A part whose style sheet hides a picture of the one before and shows another in its place: as
+/// many pictures as before, and not the same ones.
+#[test]
+fn a_picture_that_another_part_hides_is_listed_though_as_many_are_shown() {
+    let png = "data:image/png;base64,iVBORw0KGgo=";
+    let gif = "data:image/gif;base64,R0lGODlh";
+    let second = "<style>.old{display:none}.late{display:block}.box{background-image:url(cid:d@example.org)}</style><p>Second</p>\
+                  <img src=\"cid:b@example.org\">";
+    for first in [
+        "<style>.late{display:none}</style><p>First</p><img class=old src=\"cid:a@example.org\"><img class=late src=\"cid:c@example.org\">"
+            .to_string(),
+        format!("<style>.late{{display:none}}</style><p>First</p><img class=old src=\"{png}\"><img class=late src=\"{gif}\">"),
+        "<div class=box>First</div><img class=old src=\"cid:a@example.org\">".to_string(),
+    ] {
+        let m = read(&multi("mixed", "b", &[&html(&first), &named("text/html", "ATT00001.htm", "attachment", second)]));
+        assert_eq!((shown(&m).contains("Second"), names(&m)), (true, vec!["attachment.html"]), "{first}");
+    }
+    // The same picture in two parts, each shown, is no loss.
+    let logo = "<p>Words</p><img src=\"cid:a@example.org\">";
+    let m = read(&multi("mixed", "b", &[&html(logo), &named("text/html", "ATT00001.htm", "attachment", logo)]));
+    assert_eq!((shown(&m).matches("Words").count(), names(&m)), (2, vec![]));
+}
+
+/// A picture that only a narrow pane shows is one all the same.
+#[test]
+fn a_part_of_a_picture_for_a_narrow_pane_alone_is_not_empty() {
+    let narrow = "<style>img{display:none}@media(max-width:600px){img{display:block}}</style><img src=\"cid:diagram@example.org\">";
+    let m = read(&multi("mixed", "b", &[&html("First"), &named("text/html", "ATT00001.htm", "attachment", narrow)]));
+    let kept = m.body.html.as_deref().is_some_and(|h| h.contains("cid:diagram@example.org")) || !m.attachments.is_empty();
+    assert!(kept);
+}
+
+/// A plain footer inside two alternatives is in the text as it is in the HTML, once.
+#[test]
+fn a_footer_inside_two_alternatives_stays_in_the_text() {
+    let within = multi("mixed", "c", &[&html("First"), &plain("Footer")]);
+    for (inner, outer, text) in
+        [("First", "First", "First Footer"), ("First Footer", "First", "First Footer"), ("First", "First Footer", "First Footer")]
+    {
+        let m = read(&multi("alternative", "a", &[&plain(outer), &multi("alternative", "b", &[&plain(inner), &within])]));
+        let said = m.body.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert_eq!((said.as_str(), shown(&m).as_str()), (text, "First Footer"), "{inner} / {outer}");
+    }
+}
+
+/// What a part shows in a narrow pane alone, where another part has a style sheet that may hide it: the
+/// part is listed as a file besides. Not where no other has one.
+#[test]
+fn a_part_that_looks_otherwise_in_a_narrow_pane_is_listed_beside_another_style_sheet() {
+    let narrow = "<style>img{display:none}@media(max-width:600px){img{display:block}}</style><p>Second</p><img src=\"cid:diagram@example.org\">";
+    let narrow = named("text/html", "ATT00001.htm", "attachment", narrow);
+    let m = read(&multi("mixed", "b", &[&html("<style>img{display:none!important}</style>First"), &narrow]));
+    assert_eq!((shown(&m).as_str(), names(&m)), ("First Second", vec!["ATT00001.htm"]));
+    assert!(names(&read(&multi("mixed", "b", &[&html("First"), &narrow]))).is_empty());
 }

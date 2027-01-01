@@ -5,7 +5,7 @@
 //! `multipart/mixed`. A part that the body can't show whole is listed as a file besides, so that
 //! nothing of a message is lost.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use mailcraft_html as html;
 
@@ -16,11 +16,17 @@ use crate::Attachment;
 /// there.
 pub(crate) const MAX_SEARCHED: usize = 16 * html::MAX_INPUT;
 
+/// The most bytes of HTML laid out, for one message, to tell what its parts show and hide, each as
+/// often as it is laid out ([`work`]). A part there is no room left to read is listed as a file.
+pub(crate) const MAX_LAID_OUT: usize = 8 * html::MAX_INPUT;
+
 /// One text part, or one version of a `multipart/alternative`.
 struct Piece {
     /// Its plain text. Empty beside HTML when the text of a piece before it says the same.
     text: Option<String>,
     html: Option<String>,
+    /// What a plain text that was made HTML said, for the version around its own.
+    plain: Option<String>,
     /// The part as a file, and its place.
     file: (Place, Attachment),
     /// It has a file name of its own (one that Exchange made up, [`is_exchange_name`]).
@@ -45,6 +51,8 @@ pub(crate) struct Pieces {
     listed: Vec<(Place, Attachment)>,
     /// How many bytes were read so far to look for parts in another text (at most [`MAX_SEARCHED`]).
     pub(crate) searched: usize,
+    /// How many bytes were laid out so far (at most [`MAX_LAID_OUT`]).
+    pub(crate) laid_out: usize,
 }
 
 /// Whether `name` is one that Exchange gives a text part that came without a name, for a part of
@@ -90,11 +98,11 @@ impl Pieces {
     pub fn add(&mut self, text: String, is_html: bool, named: bool, (before, file): (usize, Attachment)) {
         // Exchange makes parts of nothing but an empty line too. (Only one that shows nothing,
         // hides no words and has no picture is left out.)
-        if named && if is_html { shows_nothing(&text) } else { text.trim().is_empty() } {
+        if named && if is_html { self.may_lay_out(&text) && shows_nothing(&text) } else { text.trim().is_empty() } {
             return;
         }
         let (text, html) = if is_html { (None, Some(text)) } else { (Some(text), None) };
-        self.list.push(Piece { text, html, file: ((before, self.added), file), named, cut: false });
+        self.list.push(Piece { text, html, plain: None, file: ((before, self.added), file), named, cut: false });
         self.added = self.added.saturating_add(1);
     }
 
@@ -122,19 +130,25 @@ impl Pieces {
                 // after the one before, then in all of it.)
                 let mut rest = said.as_str();
                 for piece in &mut rich {
-                    let own = piece.text.take().unwrap_or_default();
+                    let text = piece.text.take().unwrap_or_default();
+                    let is_plain = piece.html.is_none() || piece.plain.is_some();
+                    let own = piece.plain.take().unwrap_or(text);
                     // Text the plain version doesn't have (a list's footer beside the HTML) is
                     // said after it.
                     let mut more = false;
-                    if piece.html.is_none() {
+                    if is_plain {
                         match self.after(rest, own.trim(), true).or_else(|| self.after(&said, own.trim(), true)) {
                             Some(after) => rest = after,
                             None => more = true,
                         }
-                        piece.cut = Shown::of_part(None, Some(&own)).cut;
                     }
-                    piece.html.get_or_insert_with(|| html::from_text(&own));
-                    piece.text = Some(if more { own } else { String::new() });
+                    if piece.html.is_none() {
+                        let written = html::from_text(&own);
+                        piece.cut = written.len() > html::MAX_INPUT || Shown::of_part(None, Some(&own)).cut;
+                        piece.html = Some(written);
+                    }
+                    piece.text = Some(if more { own.clone() } else { String::new() });
+                    piece.plain = is_plain.then_some(own);
                 }
                 if let Some(first) = rich.first_mut() {
                     first.text = Some(append(said, first.text.as_deref().unwrap_or_default()));
@@ -167,6 +181,16 @@ impl Pieces {
         end.and_then(|end| text.get(end..))
     }
 
+    /// Whether there is room left to lay `html` out, which is then taken.
+    fn may_lay_out(&mut self, html: &str) -> bool {
+        let after = self.laid_out.saturating_add(work(html));
+        if after > MAX_LAID_OUT {
+            return false;
+        }
+        self.laid_out = after;
+        true
+    }
+
     fn list_named(&mut self, version: Vec<Piece>) {
         self.listed.extend(version.into_iter().filter(|p| p.named).map(|p| p.file));
     }
@@ -197,6 +221,7 @@ impl Pieces {
             return (Some(self.join_plain(pieces)), None);
         }
         let any_text = pieces.iter().any(|p| p.text.is_some());
+        let styled = pieces.iter().filter(|p| p.html.as_deref().is_some_and(has_style_sheet)).count();
         let (mut text, mut all) = (String::new(), String::new());
         let mut seen = Vec::new();
         let (mut later, mut after_html, mut ended, mut all_in) = (0usize, false, false, true);
@@ -205,6 +230,8 @@ impl Pieces {
             // (`from_text` reads as much of a text as the pane does; more than that is a file.)
             let cut = piece.cut || (!is_html && Shown::of_part(None, piece.text.as_deref()).cut);
             let part = piece.html.unwrap_or_else(|| html::from_text(piece.text.as_deref().unwrap_or_default()));
+            // (A text written as HTML is longer: what its marks and signs became counts too.)
+            let cut = cut || (!is_html && part.len() > html::MAX_INPUT);
             let gap = match is_html && after_html {
                 true if ended => "\n",
                 true => "<div></div>\n",
@@ -214,10 +241,17 @@ impl Pieces {
             // the pane reads of a body, whose pictures aren't counted with its text.)
             let size = all.len().saturating_add(gap.len()).saturating_add(part.len());
             let is_later = !seen.is_empty();
-            let fits = !is_later || !(cut || later > html::MAX_INPUT || size > html::MAX_INPUT_WITH_PICTURES);
+            let too_long = is_later && (cut || later > html::MAX_INPUT || size > html::MAX_INPUT_WITH_PICTURES);
+            // (The first is the body, whatever it takes.)
+            let fits = !too_long && (self.may_lay_out(&part) || !is_later);
+            // (One that doesn't fit takes no room from a shorter one after it.)
             let read = fits.then(|| html::measured(&part)).filter(|(_, length)| {
-                later = later.saturating_add(if is_later { *length } else { 0 });
-                later <= html::MAX_INPUT
+                let with = later.saturating_add(if is_later { *length } else { 0 });
+                let fits = with <= html::MAX_INPUT;
+                if fits {
+                    later = with;
+                }
+                fits
             });
             let Some((blocks, length)) = read else {
                 self.listed.push(piece.file);
@@ -226,7 +260,10 @@ impl Pieces {
             };
             let mut shown = Shown::of(&blocks, length);
             shown.hidden = html::text_and_hidden(&part).1;
-            shown.cut = cut || (piece.named && shown.cut);
+            // (Another part's style sheet may hide for good what this one shows a narrow pane or a dark
+            // one alone: not told, so it is a file besides.)
+            let others_styled = styled > usize::from(has_style_sheet(&part));
+            shown.cut = cut || (piece.named && shown.cut) || (is_html && others_styled && looks_otherwise(&part, &shown));
             if any_text {
                 let own = piece.text.unwrap_or_else(|| html::blocks_to_text(&blocks));
                 text = append(text, &own);
@@ -278,8 +315,18 @@ impl Pieces {
     /// words, which are for the owner's search. And those longer than the pane reads. Whether
     /// the body shows all that the parts do.
     fn list_missing(&mut self, body: &Shown, parts: Vec<(Shown, (Place, Attachment))>) -> bool {
-        // (Which part a picture of the body is of isn't told: with one short, all are listed.)
-        let pictures = parts.iter().map(|(part, _)| part.pictures).sum::<usize>() <= body.pictures;
+        // (Which part a picture of the body is of isn't told: with one short, all that have it are listed.)
+        let mut short: HashMap<&str, usize> = HashMap::new();
+        for picture in parts.iter().flat_map(|(part, _)| &part.pictures) {
+            let n = short.entry(picture).or_default();
+            *n = n.saturating_add(1);
+        }
+        for picture in &body.pictures {
+            if let Some(n) = short.get_mut(picture.as_str()) {
+                *n = n.saturating_sub(1);
+            }
+        }
+        let short: HashSet<String> = short.into_iter().filter(|(_, n)| *n > 0).map(|(picture, _)| picture.to_owned()).collect();
         let hidden: HashSet<&str> = body.hidden.split_whitespace().collect();
         let mut rest = body.words.as_str();
         let mut whole = true;
@@ -288,7 +335,7 @@ impl Pieces {
             rest = at.unwrap_or(rest);
             // (Word by word: each look of the message has hidden words of its own, one after another.)
             let kept = part.hidden.split_whitespace().all(|word| hidden.contains(word));
-            let shown = at.is_some() && kept && (pictures || part.pictures == 0);
+            let shown = at.is_some() && kept && !part.pictures.iter().any(|picture| short.contains(picture));
             whole &= shown;
             if !shown || part.cut {
                 self.listed.push(file);
@@ -320,7 +367,8 @@ struct Shown {
     words: String,
     /// The words it hides, where they are asked for; of the whole body, those it shows as well.
     hidden: String,
-    pictures: usize,
+    /// The address of each picture, and the size of one written into it, whose address is only its type.
+    pictures: Vec<String>,
     /// It is longer than the pane reads, or lays out.
     cut: bool,
 }
@@ -328,7 +376,12 @@ struct Shown {
 impl Shown {
     /// What is shown of a text of `length` bytes besides its pictures, read as `blocks`.
     fn of(blocks: &[html::Block], length: usize) -> Shown {
-        let pictures = html::images(blocks).len().saturating_add(html::bg_pictures(blocks).len());
+        let drawn = html::images(blocks).into_iter().filter_map(|b| match &b.kind {
+            html::BlockKind::Image { src, width, height, .. } if src.starts_with("data:") => Some(format!("{src} {width:?} {height:?}")),
+            html::BlockKind::Image { src, .. } => Some(src.clone()),
+            _ => None,
+        });
+        let pictures = drawn.chain(html::bg_pictures(blocks).into_iter().map(|behind| format!("behind {}", behind.src))).collect();
         let mut shown = Shown { pictures, ..Shown::default() };
         let count = shown.read(blocks);
         shown.cut = length > html::MAX_INPUT || count >= html::MAX_BLOCKS;
@@ -380,6 +433,31 @@ fn in_word(text: &str, at: usize) -> bool {
     text.split_at_checked(at).is_some_and(|(before, after)| of_word(before.chars().next_back()) && of_word(after.chars().next()))
 }
 
+fn has_style_sheet(html: &str) -> bool {
+    html.as_bytes().windows(6).any(|tag| tag.eq_ignore_ascii_case(b"<style"))
+}
+
+/// Whether `html`, of which a wide light pane shows `shown`, may show another pane more: it has an
+/// `@media`, and hides words or a picture, or has one behind a box.
+fn looks_otherwise(html: &str, shown: &Shown) -> bool {
+    let lower = html.to_ascii_lowercase();
+    let more = !shown.hidden.trim().is_empty() || lower.matches("<img").count() > shown.pictures.len() || lower.contains("url(");
+    more && !html::media_lists(html).is_empty()
+}
+
+/// What it costs to read what `html` shows and hides, in bytes laid out: it is laid out once for what
+/// it shows and once for each look its `@media` may give it ([`html::text_and_hidden`]), and one
+/// with a style sheet costs as much as 8 KB do, however short it is. (No more than the pane reads
+/// counts: what is past that is pictures written into it, which cost next to nothing.)
+fn work(html: &str) -> usize {
+    let length = html.len().min(html::MAX_INPUT);
+    if !has_style_sheet(html) {
+        return length.saturating_mul(2);
+    }
+    let looks = if html::media_lists(html).is_empty() { 1 } else { html::MAX_MEDIA_ENVS };
+    length.max(8 * 1024).saturating_mul(looks.saturating_add(1))
+}
+
 /// Whether the HTML `text` shows nothing: no words, hidden ones among them, and no picture. (Not
 /// when it is longer than is read: what comes after isn't known.)
 fn shows_nothing(text: &str) -> bool {
@@ -391,9 +469,13 @@ fn shows_nothing(text: &str) -> bool {
         return false;
     }
     let blocks = html::parse_text(text);
-    // (A picture behind a box too, also one written into the message, which `parse_text` leaves out.)
+    // (A picture behind a box too, also one written into the message, which `parse_text` leaves out,
+    // and one that only a narrow pane or a dark one shows.)
     let lower = text.to_ascii_lowercase();
-    html::images(&blocks).is_empty() && !lower.contains("background=") && !lower.contains("url(")
+    html::images(&blocks).is_empty()
+        && !lower.contains("<img")
+        && !lower.split("background").skip(1).any(|rest| rest.trim_start().starts_with('='))
+        && !lower.contains("url(")
 }
 
 /// Whether what follows `html` starts on a line of its own.
