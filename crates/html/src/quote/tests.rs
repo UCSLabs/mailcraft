@@ -346,3 +346,12 @@ fn a_signature_with_no_picture_from_a_file_names_none() {
         assert_eq!(signature_file_picture(html), None, "{html}");
     }
 }
+
+#[test]
+fn picture_filter_runs_after_style_visibility_and_uses_decoded_addresses() {
+    let html = r#"<style>.secret { display:none } /* <img src='cid:phone&amp;photo'> */</style><div class='secret'>PRIVATE WORDS</div><p>Before</p><img src="cid:phone&amp;photo"><p>After</p><img src="cid:logo">"#;
+    let quoted = quotable_with_picture_filter(html, &mut |_, _| None, &[Env::default()], &|src| src != "cid:phone&photo");
+    assert!(!quoted.contains("PRIVATE WORDS"), "{quoted}");
+    assert!(!quoted.contains("phone"), "{quoted}");
+    assert!(quoted.contains("Before") && quoted.contains("After") && quoted.contains("cid:logo"), "{quoted}");
+}

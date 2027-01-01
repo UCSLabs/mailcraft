@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Internet messages (RFC 5322 + MIME) to [`Message`].
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::{AUTH_AS, DIRECTIONALITY, MAX_AUTH_AS, is_results_aside};
@@ -87,23 +88,28 @@ pub(crate) fn parse_opening(bytes: &[u8], opaque_limit: usize) -> Message {
     read_headers(&headers, &mut message);
     let mut walk = Walk { opaque_limit, ..Walk::default() };
     walk.part(&headers, body, 0, Parent::None);
-    // The HTML is read once: its text (when there is no plain part to use) and the words it hides.
-    let (html_text, hidden) = walk.html.as_deref().map(mailcraft_html::text_and_hidden).unzip();
-    message.hidden_text = hidden.unwrap_or_default();
-    // A winmail.dat's text, for a message with no text or HTML of its own.
-    if walk.html.is_none()
-        && walk.text.as_deref().is_none_or(|t| t.trim().is_empty())
+    // A winmail.dat's text, when there is no source text or HTML. Picture-only
+    // synthesized HTML must not make an otherwise eligible fallback disappear.
+    if !walk.body.source_html
+        && walk.body.text.as_deref().is_none_or(|t| t.trim().is_empty())
         && let Some(text) = walk.tnef_text.take()
     {
-        walk.text = Some(text);
+        if let Some(html) = &mut walk.body.html {
+            html.push_str(&mailcraft_html::from_text(&text));
+        }
+        walk.body.text = Some(text);
     }
-    message.body.text = match (walk.text, html_text) {
+    walk.finish_mixed_pictures();
+    // The HTML is read once: its text (when there is no plain part to use) and the words it hides.
+    let (html_text, hidden) = walk.body.html.as_deref().map(mailcraft_html::text_and_hidden).unzip();
+    message.hidden_text = hidden.unwrap_or_default();
+    message.body.text = match (walk.body.text, html_text) {
         (Some(text), Some(html)) if text.trim().is_empty() => html,
         (Some(text), _) => text,
         (None, Some(html)) => html,
         (None, None) => String::new(),
     };
-    message.body.html = walk.html;
+    message.body.html = walk.body.html;
     message.attachments = walk.attachments;
     message.parts_cut = walk.cut;
     message
@@ -312,14 +318,15 @@ enum Parent {
     None,
     Alternative,
     Related,
+    Mixed,
+    MixedAlternative,
     Other,
 }
 
 /// What a walk over the MIME tree has found.
 #[derive(Default)]
 struct Walk {
-    text: Option<String>,
-    html: Option<String>,
+    body: BodyParts,
     attachments: Vec<Attachment>,
     parts: usize,
     /// Parts were left unread: past [`MAX_PARTS`], or in a multipart deeper than [`MAX_DEPTH`].
@@ -335,7 +342,76 @@ struct Walk {
     tnef_text: Option<String>,
 }
 
+/// A single MIME rendering, collected independently before alternative selection.
+#[derive(Default)]
+struct BodyParts {
+    text: Option<String>,
+    html: Option<String>,
+    source_html: bool,
+    /// HTML insertion offset and absolute attachment index for the selected rendering.
+    mixed_pictures: Vec<(usize, usize)>,
+}
+
 impl Walk {
+    fn finish_mixed_pictures(&mut self) {
+        if self.body.mixed_pictures.is_empty() {
+            return;
+        }
+        let Some(html) = self.body.html.take() else { return };
+        // Inspect the finished HTML once, including references following the MIME
+        // picture. Insert the remaining pictures in a single pass over the body.
+        let blocks = mailcraft_html::parse(&html);
+        let images = mailcraft_html::images(&blocks);
+        if images.len() > 4096 {
+            self.body.html = Some(html);
+            return;
+        }
+        // Later explicit ids must also be reserved before any missing id is assigned.
+        let mut reserved: HashSet<Vec<u8>> =
+            self.attachments.iter().filter(|part| !part.content_id.is_empty()).map(|part| cid_raw_key(&part.content_id)).collect();
+        // Number only selected pictures, so parsing a signed entity alone yields identical HTML.
+        for (ordinal, (_, index)) in self.body.mixed_pictures.iter().enumerate() {
+            let Some(part) = self.attachments.get_mut(*index) else { continue };
+            if part.content_id.is_empty() {
+                let mut id = format!("mailcraft-mixed-{ordinal}@inline.invalid");
+                while !reserved.insert(cid_raw_key(&id)) {
+                    id.insert(0, 'x');
+                }
+                part.content_id = id;
+            }
+        }
+        let ids = mailcraft_html::cid::Index::new(self.attachments.iter().map(|part| part.content_id.as_str()));
+        let mut shown: HashSet<usize> = images
+            .iter()
+            .filter_map(|block| {
+                let mailcraft_html::BlockKind::Image { src, .. } = &block.kind else { return None };
+                ids.find(src)
+            })
+            .collect();
+        let mut combined = String::new();
+        let mut previews = Vec::new();
+        let mut cursor = 0;
+        for (at, index) in &self.body.mixed_pictures {
+            let Some(before) = html.get(cursor..*at) else { continue };
+            combined.push_str(before);
+            cursor = *at;
+            let Some(part) = self.attachments.get(*index) else { continue };
+            let identity = ids.first(&part.content_id).unwrap_or(*index);
+            if shown.insert(identity) {
+                previews.push(*index);
+                let source = format!("cid:{}", part.content_id);
+                combined.push_str(&format!("<img src=\"{}\" alt=\"{}\">", mailcraft_html::escape(&source), mailcraft_html::escape(&part.name)));
+            }
+        }
+        combined.push_str(html.get(cursor..).unwrap_or_default());
+        for index in previews {
+            if let Some(part) = self.attachments.get_mut(index) {
+                part.body_preview = true;
+            }
+        }
+        self.body.html = Some(combined);
+    }
+
     fn part(&mut self, headers: &Headers, body: &[u8], depth: usize, parent: Parent) {
         if self.parts >= MAX_PARTS {
             self.cut = true;
@@ -359,15 +435,21 @@ impl Walk {
             let kind = match subtype {
                 "alternative" => Parent::Alternative,
                 "related" => Parent::Related,
+                "mixed" if parent == Parent::Alternative => Parent::MixedAlternative,
+                "mixed" => Parent::Mixed,
                 _ => Parent::Other,
             };
             // One piece more than there is room for says whether any were left out.
             let room = MAX_PARTS.saturating_sub(self.parts);
             let pieces = split_multipart(body, boundary, room.saturating_add(1));
             self.cut |= pieces.len() > room;
-            for piece in pieces.into_iter().take(room) {
-                let (part_headers, part_body) = header::split(piece, false);
-                self.part(&part_headers, part_body, depth + 1, kind);
+            if kind == Parent::Alternative {
+                self.alternative_parts(pieces.into_iter().take(room), depth, parent);
+            } else {
+                for piece in pieces.into_iter().take(room) {
+                    let (part_headers, part_body) = header::split(piece, false);
+                    self.part(&part_headers, part_body, depth + 1, kind);
+                }
             }
             return;
         }
@@ -382,7 +464,7 @@ impl Walk {
             let raw = if depth == 0 { body.strip_suffix(b"\r\n").or_else(|| body.strip_suffix(b"\n")).unwrap_or(body) } else { body };
             let text = shown_text(&decode(raw, &encoding), &content_type);
             if media_type == "text/html" {
-                self.add_html(text, parent)
+                self.add_html(text)
             } else {
                 self.add_text(text, parent)
             }
@@ -408,6 +490,16 @@ impl Walk {
             None => media::default_name(&mime),
         };
         let inline = disposition.value == "inline" || (!content_id.is_empty() && parent == Parent::Related);
+        // RFC 2046's mixed parts are displayed in order. Apple Mail also uses this
+        // form for inline pictures between text parts, without an HTML img element.
+        // Only an explicitly inline, locally carried picture becomes body content.
+        if matches!(parent, Parent::Mixed | Parent::MixedAlternative)
+            && disposition.value == "inline"
+            && mailcraft_html::cid::picture_kind(&data).is_some()
+        {
+            let body = self.body.html.get_or_insert_with(|| self.body.text.as_deref().map(mailcraft_html::from_text).unwrap_or_default());
+            self.body.mixed_pictures.push((body.len(), self.attachments.len()));
+        }
         // A TNEF stream (`winmail.dat`): the files Outlook wrapped in it come first, then the
         // stream itself, which keeps what of it isn't read here.
         // (Never a signature's part, whatever it is called: files taken out of it would be shown as
@@ -437,7 +529,7 @@ impl Walk {
             self.opaque = self.opaque.saturating_add(1);
             self.opaque_bytes = self.opaque_bytes.saturating_add(content.len());
         }
-        self.attachments.push(Attachment { name, mime, content_id, inline, data });
+        self.attachments.push(Attachment { name, mime, content_id, inline, data, body_preview: false });
         if let Some(content) = signed {
             let (inner_headers, inner_body) = header::split(&content, false);
             self.part(&inner_headers, inner_body, depth.saturating_add(1), parent);
@@ -463,7 +555,14 @@ impl Walk {
             // Carried, it could clash with a part of the message's own (a `cid:` picture goes to
             // the first attachment with its id, and the stream's files stand before what follows
             // it), so the stream could put its file in the place of the message's picture.
-            self.attachments.push(Attachment { name, mime, content_id: String::new(), inline: false, data: Arc::new(file.data) });
+            self.attachments.push(Attachment {
+                body_preview: false,
+                name,
+                mime,
+                content_id: String::new(),
+                inline: false,
+                data: Arc::new(file.data),
+            });
         }
         if self.tnef_text.is_none() {
             self.tnef_text = found.body.map(|t| charset::unix_lines(&t));
@@ -471,14 +570,69 @@ impl Walk {
         true
     }
 
+    /// Parse candidates with independent body state; only files and hostile-input caps are shared.
+    fn alternative_parts<'a>(&mut self, pieces: impl Iterator<Item = &'a [u8]>, depth: usize, parent: Parent) {
+        let outer = std::mem::take(&mut self.body);
+        let mut plain = None;
+        let mut preferred = None;
+        let mut fallback = None;
+        for piece in pieces {
+            let (headers, body) = header::split(piece, false);
+            self.part(&headers, body, depth + 1, Parent::Alternative);
+            let mut candidate = std::mem::take(&mut self.body);
+            if plain.is_none() {
+                plain = candidate.text.take();
+            }
+            if candidate.source_html && preferred.is_none() {
+                preferred = Some(candidate);
+                fallback = None;
+            } else if preferred.is_none() && candidate.html.is_some() && fallback.is_none() {
+                fallback = Some(candidate);
+            }
+        }
+        self.body = outer;
+        if let Some(mut selected) = preferred.or(fallback) {
+            let prefix = if self.body.html.is_none() { self.body.text.as_deref().map(mailcraft_html::from_text) } else { None };
+            // Plain and HTML are distinct renderings. Merge the plain version without
+            // adding it again to the HTML that already carries its selected rendering.
+            let html = self.body.html.take();
+            if let Some(text) = plain {
+                self.add_text(text, parent);
+            }
+            self.body.html = html;
+            if let Some(html) = selected.html.take() {
+                // Prefix text belongs to an earlier mixed part, outside this alternative.
+                if self.body.html.is_none() {
+                    self.body.html = prefix;
+                }
+                let offset = self.body.html.as_ref().map_or(0, |body| body.len().saturating_add(1));
+                let source_html = self.body.source_html || selected.source_html;
+                self.add_html(html);
+                self.body.source_html = source_html;
+                self.body.mixed_pictures.extend(selected.mixed_pictures.into_iter().map(|(at, index)| (offset.saturating_add(at), index)));
+            }
+        } else if let Some(text) = plain {
+            self.add_text(text, parent);
+        }
+    }
+
     fn add_text(&mut self, text: String, parent: Parent) {
-        match &mut self.text {
-            None => self.text = Some(text),
+        match &mut self.body.text {
+            None => {
+                // A trailing mixed part belongs in the selected HTML alternative, even
+                // when a different candidate already supplied the plain rendering.
+                if (parent == Parent::MixedAlternative || (matches!(parent, Parent::Mixed | Parent::Related) && !self.body.source_html))
+                    && let Some(html) = &mut self.body.html
+                {
+                    html.push_str(&mailcraft_html::from_text(&text));
+                }
+                self.body.text = Some(text);
+            }
             // Another rendering of the same body.
             Some(_) if parent == Parent::Alternative => {}
             Some(_) if text.trim().is_empty() => {}
             Some(body) => {
-                if let Some(html) = &mut self.html {
+                if let Some(html) = &mut self.body.html {
                     html.push_str(&mailcraft_html::from_text(&text));
                 }
                 if !body.is_empty() {
@@ -489,10 +643,10 @@ impl Walk {
         }
     }
 
-    fn add_html(&mut self, html: String, parent: Parent) {
-        match &mut self.html {
-            None => self.html = Some(html),
-            Some(_) if parent == Parent::Alternative => {}
+    fn add_html(&mut self, html: String) {
+        self.body.source_html = true;
+        match &mut self.body.html {
+            None => self.body.html = Some(html),
             Some(body) => {
                 body.push('\n');
                 body.push_str(&html);
@@ -523,6 +677,10 @@ fn shown_text(bytes: &[u8], content_type: &Params) -> String {
 /// `type/subtype`, both there.
 pub(crate) fn is_media_type(t: &str) -> bool {
     t.split_once('/').is_some_and(|(kind, sub)| !kind.is_empty() && !sub.is_empty() && !sub.contains('/'))
+}
+
+fn cid_raw_key(value: &str) -> Vec<u8> {
+    value.trim().trim_matches(['<', '>']).bytes().map(|byte| byte.to_ascii_lowercase()).collect()
 }
 
 /// Undo a content transfer encoding; `7bit`, `8bit`, `binary` and anything unknown are the bytes themselves.

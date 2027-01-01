@@ -214,13 +214,13 @@ const RISKY_STYLE: [&str; 9] = ["url(", "image(", "image-set(", "expression(", "
 /// reading pane reads (at most [`MAX_INPUT`](crate::MAX_INPUT) bytes besides the pictures written
 /// into the message) and is linear in it.
 pub fn quotable(html: &str) -> String {
-    quote(html, None, &[Env::default()], None, None, false).html
+    quote(html, None, &[Env::default()], None, None, false, None).html
 }
 
 /// [`quotable`], read as the panes `envs` read it, as [`quotable_with_pictures`] reads them,
 /// without the pictures written into the message (nothing of them is decoded).
 pub fn quotable_in(html: &str, envs: &[Env]) -> String {
-    quote(html, None, envs, None, None, false).html
+    quote(html, None, envs, None, None, false, None).html
 }
 
 /// Split a draft at the quote's opening tag, using its whole-document visibility rules.
@@ -229,10 +229,10 @@ pub fn quotable_in(html: &str, envs: &[Env]) -> String {
 /// always uses the received-mail rules. Returns `None` if the pass cannot reach the split
 /// or if the rewritten prefix would be cut short when read back into the editor.
 pub fn split_draft_quote(html: &str, split_at: usize, draft_link: DraftLink) -> Option<(String, String)> {
-    let Quoted { before, html: quoted, .. } = quote(html, None, &[], Some(split_at), Some(draft_link), false);
+    let Quoted { before, html: quoted, .. } = quote(html, None, &[], Some(split_at), Some(draft_link), false, None);
     let visible_prefix = before?;
     let raw_prefix = html.get(..split_at)?;
-    let stand_alone = quote(raw_prefix, None, &[Env::default()], None, Some(draft_link), false).html;
+    let stand_alone = quote(raw_prefix, None, &[Env::default()], None, Some(draft_link), false, None).html;
     if stand_alone == visible_prefix {
         return Some((raw_prefix.to_string(), quoted));
     }
@@ -258,14 +258,14 @@ pub fn split_draft_quote(html: &str, split_at: usize, draft_link: DraftLink) -> 
 /// shows is carried, and nothing of it when it has more looks than are told apart
 /// ([`crate::MAX_MEDIA_ENVS`]).
 pub fn quotable_with_pictures(html: &str, written: &mut WrittenPicture<'_>, envs: &[Env]) -> String {
-    quote(html, Some(written), envs, None, None, false).html
+    quote(html, Some(written), envs, None, None, false, None).html
 }
 
 /// Clean the owner's signature with the same bounds as quoted mail, keeping picture
 /// descriptions for its plain-text stand-in. Only pictures the reader draws are carried.
 /// Supplying `written` carries embedded pictures as parts; `None` cleans existing CID HTML.
 pub fn signature_html(html: &str, written: Option<&mut WrittenPicture<'_>>) -> String {
-    quote(html, written, &[Env::default()], None, None, true).html
+    quote(html, written, &[Env::default()], None, None, true, None).html
 }
 
 /// The first picture that [`signature_html`] leaves out of the owner's signature because its
@@ -273,7 +273,13 @@ pub fn signature_html(html: &str, written: Option<&mut WrittenPicture<'_>>) -> S
 /// relative to where the HTML was): that address, as it is written. Not one that is hidden or too small
 /// to see, which would not go out from the web either.
 pub fn signature_file_picture(html: &str) -> Option<String> {
-    quote(html, None, &[Env::default()], None, None, true).file_picture
+    quote(html, None, &[Env::default()], None, None, true, None).file_picture
+}
+
+/// Quote with the caller's additional picture visibility decision, after the usual
+/// style and visibility checks. Original HTML is never rewritten before those checks.
+pub fn quotable_with_picture_filter(html: &str, written: &mut WrittenPicture<'_>, envs: &[Env], keep: &dyn Fn(&str) -> bool) -> String {
+    quote(html, Some(written), envs, None, None, false, Some(keep)).html
 }
 
 /// What [`quote`] wrote.
@@ -293,6 +299,7 @@ fn quote(
     split_at: Option<usize>,
     draft_link: Option<DraftLink>,
     signature: bool,
+    keep: Option<&dyn Fn(&str) -> bool>,
 ) -> Quoted {
     let html = truncate(html, MAX_INPUT_WITH_PICTURES);
     // What the reading pane shows, token by token: nothing it leaves out is carried, and it is
@@ -343,7 +350,13 @@ fn quote(
         }
         while drawn.next_if(|(i, _)| *i < at).is_some() {}
         q.drawn = drawn.next_if(|(i, _)| *i == at).map(|(_, drew)| drew.clone());
-        q.token(token);
+        let excluded = match (&token, keep) {
+            (Token::Open(tag), Some(keep)) if tag.name == "img" => picture_src(tag.attr("src")).is_some_and(|src| !keep(&src)),
+            _ => false,
+        };
+        if !excluded {
+            q.token(token);
+        }
         q.drawn = None;
         while let Some((_, text)) = after.next_if(|(i, _)| *i == at) {
             q.token(Token::Text(text));

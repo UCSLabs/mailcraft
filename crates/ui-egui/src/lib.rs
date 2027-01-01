@@ -3992,6 +3992,7 @@ impl MailApp {
     /// UI-level commands (`ui.*`) are handled here, the rest by the engine.
     pub fn execute(&mut self, id: &str, params: Value) -> Result<Value, String> {
         let params = mailcraft_engine::p::plain_numbers(params);
+        self.session.attachment_pictures = self.ui.attachment_pictures;
         // A refusal belongs to the command running now. One left by an earlier command must not
         // be shown for this one, in a dialog or in the status bar.
         self.last_error = None;

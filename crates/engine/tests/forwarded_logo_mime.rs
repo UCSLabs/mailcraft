@@ -53,6 +53,7 @@ fn incoming(duplicate: bool, hidden: bool) -> (Session, Id, Expected) {
             }
             .into(),
             inline: false,
+            body_preview: false,
             data: Arc::new(data.clone()),
         })
         .collect();

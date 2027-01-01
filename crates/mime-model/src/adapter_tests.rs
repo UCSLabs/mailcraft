@@ -156,6 +156,17 @@ fn every_way_in_carries_the_cut_mark_and_the_lines_read() {
     assert!(!back.read_header.contains("keep-this") && back.read_header.contains("Subject: offer\n"));
 }
 
+#[test]
+fn original_html_picture_stays_inline_and_older_attachment_records_default_to_no_preview() {
+    let old: Attachment = serde_json::from_str(r#"{"name":"old.png","inline":true}"#).unwrap();
+    assert!(!old.body_preview);
+    let wire = b"Content-Type: multipart/mixed; boundary=m\r\n\r\n--m\r\nContent-Type: text/html\r\n\r\n<img src=\"cid:photo\">\r\n--m\r\nContent-Type: image/png\r\nContent-Disposition: inline; filename=photo.png\r\nContent-ID: <photo>\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgo=\r\n--m--\r\n";
+    let m = parse(wire);
+    assert!(!m.attachments[0].body_preview);
+    assert!(!m.has_attachments());
+    assert_eq!(m.listed_attachments().count(), 0);
+}
+
 /// #3139: the mark that parts were left unread goes into the model's message and back.
 #[test]
 fn the_parts_cut_mark_goes_both_ways() {
@@ -168,4 +179,13 @@ fn the_parts_cut_mark_goes_both_ways() {
     assert!(m.parts_cut && m.attachments.len() < 1100);
     assert!(from_model(&m).parts_cut);
     assert!(!parse(b"Subject: a\r\n\r\nbody").parts_cut);
+}
+
+#[test]
+fn a_mixed_picture_keeps_the_paperclip_for_search_and_rules() {
+    let wire = b"Content-Type: multipart/mixed; boundary=m\r\n\r\n--m\r\nContent-Type: text/plain\r\n\r\nPhoto\r\n--m\r\nContent-Type: image/png\r\nContent-Disposition: inline; filename=photo.png\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgo=\r\n--m--\r\n";
+    let m = parse(wire);
+    assert!(m.attachments[0].body_preview);
+    assert!(m.has_attachments());
+    assert_eq!(m.listed_attachments().count(), 1);
 }

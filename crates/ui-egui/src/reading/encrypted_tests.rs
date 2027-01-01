@@ -345,7 +345,7 @@ fn the_layout_kept_of_a_message_goes_when_the_message_does() {
     let view = app.session.decrypted_message(ids[0]).unwrap();
     // The window laid it out.
     let place = super::Place::Pane;
-    let doc = super::view::doc_shown(&ctx, &view, place, false, mailcraft_html::Env::for_pane(600.0, false));
+    let doc = super::view::doc_shown(&ctx, &view, place, false, mailcraft_html::Env::for_pane(600.0, false), true);
     assert!(!doc.blocks.is_empty());
     app.forget_unopened_layouts(&ctx);
     // The engine lets it go (Try Again, a mailbox opened): the layout is dropped with it.
