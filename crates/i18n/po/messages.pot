@@ -4137,6 +4137,11 @@ msgid "Completed."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Compose"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 msgid "Conditions"
 msgstr ""
@@ -6722,6 +6727,11 @@ msgstr ""
 #. command label, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 msgid "Font Size"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Font for new mail"
 msgstr ""
 
 #. interface
@@ -17200,6 +17210,11 @@ msgstr ""
 msgid "Size"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Size for new mail"
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/forms.rs
 msgid "Size is between"
@@ -19551,6 +19566,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The message's own"
 msgstr ""
 
 #. interface
@@ -23085,6 +23105,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
 msgid "What you see isn't what was signed: treat it with care."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "What you type in a new message, reply or forward written in HTML starts in this font, unless the text where you type has a font of its own."
 msgstr ""
 
 #. interface

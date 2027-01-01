@@ -500,6 +500,16 @@ fn sender_of(s: &Session, account: Id, from: Option<&str>) -> Result<String, Cmd
     })
 }
 
+/// A new message, reply or forward written in HTML starts in the font and size File › Options
+/// gives new mail (#2528): what is typed takes them where the text at the caret has none of its
+/// own, so a signature or a quoted original keeps its look. One in plain text, a draft opened
+/// again and a message sent again are left as they are.
+fn in_compose_look(s: &Session, c: &mut Compose) {
+    if c.format == BodyFormat::Html {
+        c.body.set_base(s.prefs.compose_look());
+    }
+}
+
 /// The Always Cc addresses of `account` (#1996), those of a mailbox file checked again.
 pub(crate) fn always_cc_of(s: &Session, account: Id) -> Vec<Address> {
     let list = s.mailbox.account(composing_account(s, account)).map(|a| a.always_cc.as_slice()).unwrap_or_default();
@@ -579,6 +589,7 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
         let end = c.body.text().len();
         start_with(&mut c, sig, end)?;
     }
+    in_compose_look(s, &mut c);
     add_always_cc(&mut c, &always_cc_of(s, account));
     let compose = s.open_compose(c)?;
     s.view.module = crate::Module::Mail;
@@ -1185,6 +1196,7 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
     if let Some(sig) = &sig {
         start_with(&mut c, sig, 1)?;
     }
+    in_compose_look(s, &mut c);
     add_always_cc(&mut c, &always_cc_of(s, account));
     let compose = s.open_compose(c)?;
     Ok(json!({"composing": true, "mode": mode, "compose": compose}))
@@ -1332,6 +1344,7 @@ fn forward_attached(s: &mut Session, ids: &[Id], focus: Id) -> CmdResult {
     if let Some(sig) = &sig {
         start_with(&mut c, sig, 1)?;
     }
+    in_compose_look(s, &mut c);
     add_always_cc(&mut c, &always_cc_of(s, account));
     let compose = s.open_compose(c)?;
     Ok(json!({"composing": true, "mode": ComposeMode::Forward, "compose": compose}))

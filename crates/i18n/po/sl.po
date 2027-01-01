@@ -4995,6 +4995,12 @@ msgid "Completed."
 msgstr "Dokončano."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Compose"
+msgstr "Sestavljanje"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Conditions"
@@ -8137,6 +8143,12 @@ msgstr "Barva pisave"
 #, fuzzy
 msgid "Font Size"
 msgstr "Velikost pisave"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Font for new mail"
+msgstr "Pisava za novo pošto"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -20825,6 +20837,12 @@ msgstr "Ena vrstica"
 msgid "Size"
 msgstr "Velikost"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Size for new mail"
+msgstr "Velikost za novo pošto"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -23662,6 +23680,12 @@ msgstr "Sporočilo, ki ste ga pisali, je bilo shranjeno v Osnutke; vsebina v sku
 #, fuzzy
 msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
 msgstr "Sporočilo, ki ga pišete, njegov podpis in izvirnik pod odgovorom so prikazani na beli strani, preostanek okna pa ostane temen. Kar se pošlje, se ne spremeni."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message's own"
+msgstr "Lastna sporočila"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -27966,6 +27990,12 @@ msgstr "Kaj ste pričakovali (neobvezno)"
 #, fuzzy
 msgid "What you see isn't what was signed: treat it with care."
 msgstr "Kar vidite, ni to, kar je bilo podpisano: ravnajte previdno."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "What you type in a new message, reply or forward written in HTML starts in this font, unless the text where you type has a font of its own."
+msgstr "Kar vtipkate v novo sporočilo, odgovor ali posredovanje v HTML, se začne v tej pisavi, razen če ima besedilo tam svojo pisavo."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs

@@ -357,7 +357,7 @@ fn font_names(list: &str) -> Option<String> {
 
 /// A font read from a file: whatever isn't a usable list is no font at all, so one bad value in
 /// a mailbox of five thousand messages costs one run its font and not its text.
-fn font_lenient<'de, D>(deserializer: D) -> Result<Option<Font>, D::Error>
+pub fn font_lenient<'de, D>(deserializer: D) -> Result<Option<Font>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -366,6 +366,47 @@ where
         serde_json::Value::String(name) => Font::stored(&name),
         _ => None,
     })
+}
+
+/// A size read from a file: a whole number of points from [`MIN_SIZE`] to [`MAX_SIZE`], and
+/// anything else (out of range, a fraction, text, junk) the message's own size, so one bad value
+/// costs only itself (#2528).
+pub fn size_lenient<'de, D>(deserializer: D) -> Result<Option<u8>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value.as_u64().and_then(|n| u8::try_from(n).ok()).filter(|n| (MIN_SIZE..=MAX_SIZE).contains(n)))
+}
+
+/// The font and size File › Options gives new mail (#2528): what typed text, and plain text
+/// pasted, take in a new message, reply or forward written in HTML wherever the text at the caret
+/// has no font or size of its own. Each `None`: the message's own.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BaseLook {
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "font_lenient")]
+    pub font: Option<Font>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "size_lenient")]
+    pub size: Option<u8>,
+}
+
+impl BaseLook {
+    /// Neither a font nor a size: the message's own throughout.
+    pub fn is_none(&self) -> bool {
+        self.font.is_none() && self.size.is_none()
+    }
+
+    /// `style` with this font and size where it has none of its own.
+    pub fn fill(&self, mut style: Style) -> Style {
+        if style.font.is_none() {
+            style.font = self.font.clone();
+        }
+        if style.size.is_none() {
+            style.size = self.size.map(clamp_size);
+        }
+        style
+    }
 }
 
 /// A text colour as `#rrggbb` (lower case), from `#rgb`, `#rrggbb` or `rrggbb`; `None` otherwise.
@@ -472,6 +513,19 @@ impl Style {
     /// font or a size). A link is where the text leads, not a look.
     pub fn has_look(&self) -> bool {
         self.bold || self.italic || self.underline || self.color.is_some() || self.highlight.is_some() || self.font.is_some() || self.size.is_some()
+    }
+
+    /// [`Style::has_look`] beside text in `base`, the font and size for new mail (#2528): having the
+    /// same font or size as that text is no look of its own.
+    pub fn has_look_beside(&self, base: &BaseLook) -> bool {
+        let mut style = self.clone();
+        if style.font == base.font {
+            style.font = None;
+        }
+        if style.size == base.size {
+            style.size = None;
+        }
+        style.has_look()
     }
 
     /// The same text written plainly, as the rest of the message is: only the link stays.
@@ -615,15 +669,20 @@ impl PastedTable {
         self.rows.iter().flatten().any(|cell| cell.background.is_some() || cell.lines.iter().flatten().any(|piece| piece.style.has_look()))
     }
 
+    /// [`PastedTable::has_look`] beside text in `base` ([`Style::has_look_beside`]).
+    pub fn has_look_beside(&self, base: &BaseLook) -> bool {
+        self.rows.iter().flatten().any(|cell| cell.background.is_some() || cell.lines.iter().flatten().any(|piece| piece.style.has_look_beside(base)))
+    }
+
     /// The table with no cell background and every cell's text written plainly
     /// ([`Style::without_look`]): links keep their addresses, and the grid stays. (A background goes with the text colour, or pale text on a dark cell would leave dark
-    /// text on it.)
-    pub fn without_look(&self) -> Self {
+    /// text on it.) The text goes back to `base`, the font and size for new mail (#2528).
+    pub fn without_look(&self, base: &BaseLook) -> Self {
         let mut table = self.clone();
         for cell in table.rows.iter_mut().flatten() {
             cell.background = None;
             for piece in cell.lines.iter_mut().flatten() {
-                piece.style = std::mem::take(&mut piece.style).without_look();
+                piece.style = base.fill(std::mem::take(&mut piece.style).without_look());
             }
         }
         table
@@ -712,6 +771,12 @@ impl PastedTable {
     /// link, unless the link goes on after it; not its rise, unless it is inside raised text).
     /// `None` when there is no such cell, or the table would pass a cap.
     pub fn with_cell_text(&self, row: usize, cell: usize, text: &str) -> Option<Self> {
+        self.with_cell_text_in(row, cell, text, &BaseLook::default())
+    }
+
+    /// [`PastedTable::with_cell_text`] in a message written in the font and size `base` (#2528):
+    /// what is new takes them where the look it takes has none of its own. What stays is as it was.
+    pub fn with_cell_text_in(&self, row: usize, cell: usize, text: &str, base: &BaseLook) -> Option<Self> {
         if text.len() > MAX_CHARS {
             return None;
         }
@@ -759,6 +824,7 @@ impl PastedTable {
         if look.link.is_some() && !(same(after) && (before.is_none() || same(before))) {
             look.link = None;
         }
+        let look = base.fill(look);
         let inserted = new.get(start..new.len().saturating_sub(end))?;
         let styled = old.get(..start)?.iter().copied().chain(inserted.iter().map(|c| (*c, &look))).chain(old.get(kept_from..)?.iter().copied());
         let mut out: Vec<Vec<CellText>> = vec![Vec::new()];
@@ -1133,15 +1199,17 @@ impl Paragraph {
         self.normalize();
     }
 
-    /// The tables between two offsets, their cells' text written plainly.
-    fn plain_tables(&mut self, from: usize, to: usize) {
+    /// The tables between two offsets, their cells' text written plainly, in `base`.
+    fn plain_tables(&mut self, from: usize, to: usize, base: &BaseLook) {
         if from >= to {
             return;
         }
         let a = self.split_at(from);
         let b = self.split_at(to);
         for run in self.runs.iter_mut().take(b).skip(a) {
-            let plain = run.table.as_ref().filter(|t| t.has_look()).map(|t| std::sync::Arc::new(t.without_look()));
+            // (One with no look of its own still takes the font and size for new mail, #2528: a cell
+            // is written in its own style alone, never in that of the text round the table.)
+            let plain = run.table.as_ref().filter(|t| t.has_look() || !base.is_none()).map(|t| std::sync::Arc::new(t.without_look(base)));
             if plain.is_some() {
                 run.table = plain;
             }
@@ -1519,9 +1587,10 @@ impl RichText {
         None
     }
 
-    /// Make the text of one cell of the table at `at` be `text` ([`PastedTable::with_cell_text`]).
-    pub fn set_table_cell(&mut self, at: usize, row: usize, cell: usize, text: &str) -> Result<(), ModelError> {
-        self.change_table(at, "there is no table cell there, or the text is too long for it", |t| t.with_cell_text(row, cell, text))
+    /// Make the text of one cell of the table at `at` be `text`, what is new in it in `base`
+    /// ([`PastedTable::with_cell_text_in`]).
+    pub fn set_table_cell(&mut self, at: usize, row: usize, cell: usize, text: &str, base: &BaseLook) -> Result<(), ModelError> {
+        self.change_table(at, "there is no table cell there, or the text is too long for it", |t| t.with_cell_text_in(row, cell, text, base))
     }
 
     /// Put an empty row after the last one of the table at `at` ([`PastedTable::with_row_added`]).
@@ -1834,12 +1903,20 @@ impl RichText {
         })
     }
 
+    /// [`RichText::has_look`] beside text in `base` ([`Style::has_look_beside`]).
+    pub fn has_look_beside(&self, base: &BaseLook) -> bool {
+        self.paragraphs.iter().flat_map(|p| &p.runs).any(|run| match &run.table {
+            Some(table) => table.has_look_beside(base),
+            None => run.picture.is_none() && run.style.has_look_beside(base),
+        })
+    }
+
     /// Take the look off the cells of every table `[from, to)` touches ([`PastedTable::without_look`]):
-    /// no background, the text written plainly; links, the cells, their lines and the grid stay.
-    pub fn plain_tables(&mut self, from: usize, to: usize) -> Result<(), ModelError> {
+    /// no background, the text written plainly in `base`; links, the cells, their lines and the grid stay.
+    pub fn plain_tables(&mut self, from: usize, to: usize, base: &BaseLook) -> Result<(), ModelError> {
         for (i, a, b) in self.pieces(from, to)? {
             if let Some(p) = self.paragraphs.get_mut(i) {
-                p.plain_tables(a, b);
+                p.plain_tables(a, b, base);
             }
         }
         Ok(())
@@ -2097,3 +2174,6 @@ mod tests;
 
 #[cfg(test)]
 mod find_tests;
+
+#[cfg(test)]
+mod base_look_tests;

@@ -4975,6 +4975,12 @@ msgid "Completed."
 msgstr "완료되었습니다."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Compose"
+msgstr "메시지 작성"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Conditions"
@@ -8087,6 +8093,12 @@ msgstr "글꼴 색상"
 #, fuzzy
 msgid "Font Size"
 msgstr "글꼴 크기"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Font for new mail"
+msgstr "새 메일 글꼴"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -20726,6 +20738,12 @@ msgstr "단일 라인"
 msgid "Size"
 msgstr "크기"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Size for new mail"
+msgstr "새 메일 글꼴 크기"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -23545,6 +23563,12 @@ msgstr "작성 중이던 메시지는 임시 보관함에 저장되었으며, �
 #, fuzzy
 msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
 msgstr "작성하는 메시지와 서명, 회신 아래의 원본은 흰 페이지에 표시되고 창의 나머지는 어둡게 유지됩니다. 전송되는 내용은 바뀌지 않습니다."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message's own"
+msgstr "메시지 자체 설정"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -27771,6 +27795,12 @@ msgstr "예상한 것(선택사항)"
 #, fuzzy
 msgid "What you see isn't what was signed: treat it with care."
 msgstr "당신이 보는 것은 서명된 것이 아닙니다. 조심해서 다루십시오."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "What you type in a new message, reply or forward written in HTML starts in this font, unless the text where you type has a font of its own."
+msgstr "HTML로 작성하는 새 메시지, 회신 또는 전달에 입력하는 텍스트는 이 글꼴로 시작합니다. 입력하는 위치의 텍스트에 자체 글꼴이 있으면 그 글꼴을 따릅니다."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs

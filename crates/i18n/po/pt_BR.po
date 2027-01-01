@@ -4981,6 +4981,12 @@ msgid "Completed."
 msgstr "Concluído."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Compose"
+msgstr "Escrever"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Conditions"
@@ -8101,6 +8107,12 @@ msgstr "Cor da Fonte"
 #, fuzzy
 msgid "Font Size"
 msgstr "Tamanho da Fonte"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Font for new mail"
+msgstr "Fonte para novos e-mails"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -20757,6 +20769,12 @@ msgstr "Linha Única"
 msgid "Size"
 msgstr "Tamanho"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Size for new mail"
+msgstr "Tamanho para novos e-mails"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -23582,6 +23600,12 @@ msgstr "A mensagem que você escrevia foi salva em Rascunhos; o que foi comparti
 #, fuzzy
 msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
 msgstr "A mensagem que você escreve, sua assinatura e o original abaixo de uma resposta são mostrados em uma página branca, enquanto o resto da janela continua escuro. O que é enviado não muda."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message's own"
+msgstr "O da mensagem"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -27834,6 +27858,12 @@ msgstr "O que você esperava (opcional)"
 #, fuzzy
 msgid "What you see isn't what was signed: treat it with care."
 msgstr "O que você vê não é o que foi assinado: trate com cuidado."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "What you type in a new message, reply or forward written in HTML starts in this font, unless the text where you type has a font of its own."
+msgstr "O que você digita em uma nova mensagem, resposta ou encaminhamento em HTML começa nesta fonte, a menos que o texto onde digita tenha fonte própria."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs

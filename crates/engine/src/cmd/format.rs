@@ -8,7 +8,7 @@
 //! signature is open in File › Signatures they work on it instead ([`Session::doc`]).
 //! Positions count characters of the body's text, a paragraph break being one.
 
-use mailcraft_model::rich::{Align, Font, Format, ListKind, MAX_SIZE, MIN_SIZE, Mark, Paragraph, Run, Style, safe_color};
+use mailcraft_model::rich::{Align, BaseLook, Font, Format, ListKind, MAX_SIZE, MIN_SIZE, Mark, Paragraph, Run, Style, safe_color};
 use mailcraft_model::{ModelError, RichBody, RichText};
 use serde_json::{Value, json};
 
@@ -53,7 +53,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("format.underline", "Underline", "Message › Basic Text", underline).pure().params(RANGE).when_writing(needs_html),
         CommandSpec::new("format.size", "Font Size", "Message › Basic Text", size)
             .pure()
-            .params(r#"{"size": number (points, 8–36) | null (the message's own size), "from"?: number, "to"?: number}"#)
+            .params(r#"{"size": number (points, 8–36) | null (Default: the size File › Options gives new mail, or the message's own where none is chosen there and in a signature), "from"?: number, "to"?: number}"#)
             .when_writing(needs_html),
         CommandSpec::new("format.color", "Font Color", "Message › Basic Text", color)
             .pure()
@@ -69,7 +69,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .when_writing(needs_doc),
         CommandSpec::new("format.font", "Font", "Message › Basic Text", font)
             .pure()
-            .params(r#"{"value": string (a font family, as it is named on this computer — the window offers what is installed; "ui.fonts" over the control port lists them; a family that isn't installed is drawn in the window's own font), or null (the message's own font), "from"?: number, "to"?: number}"#)
+            .params(r#"{"value": string (a font family, as it is named on this computer — the window offers what is installed; "ui.fonts" over the control port lists them; a family that isn't installed is drawn in the window's own font), or null (Default: the font File › Options gives new mail, or the message's own where none is chosen there and in a signature), "from"?: number, "to"?: number}"#)
             .when_writing(needs_html),
         CommandSpec::new("format.bullets", "Bullets", "Message › Basic Text", bullets).pure().params(RANGE).when_writing(needs_html),
         CommandSpec::new("format.numbering", "Numbering", "Message › Basic Text", numbering).pure().params(RANGE).when_writing(needs_html),
@@ -207,12 +207,14 @@ pub(super) fn edit<T>(s: &mut Session, v: &Value, f: impl FnOnce(&mut RichBody) 
         let d = doc_mut(s)?;
         select_range(d.body, v)?;
         let before = d.body.text().clone();
+        let pushes = d.body.undo_pushes();
         let out = f(d.body).map_err(model)?;
         let changed = *d.body.text() != before;
         if changed {
             *d.dirty = true;
         }
-        (out, changed)
+        // (Letting go of the font for new mail, #2528, is a step that changes no text.)
+        (out, changed || d.body.undo_pushes() != pushes)
     };
     // A new step of the message clears Redo of a Subject replacement undone just before it.
     if changed
@@ -486,6 +488,12 @@ fn symbol(s: &mut Session, v: &Value) -> CmdResult {
     Ok(out)
 }
 
+/// The font and size Default stands for in the text being edited (#2528): in a message, those File ›
+/// Options gives new mail; none in a signature, which is written in the message's own.
+fn new_mail_look(s: &Session) -> BaseLook {
+    if s.signature_edit.is_some() { BaseLook::default() } else { s.prefs.compose_look() }
+}
+
 fn font(s: &mut Session, v: &Value) -> CmdResult {
     let value = match v.get("value") {
         Some(Value::Null) => None,
@@ -496,7 +504,18 @@ fn font(s: &mut Session, v: &Value) -> CmdResult {
         Some(_) => Some(p::str(v, "value").and_then(Font::parse).ok_or_else(|| bad("`value` is a font family, or null"))?),
         None => return Err(bad("`value` (a font, or null) is required")),
     };
-    edit(s, v, |b| b.format(Format::Font(value.clone())))?;
+    let value = match value {
+        // Default is the font File › Options gives new mail, where one is chosen there (#2528).
+        None => {
+            let font = new_mail_look(s).font;
+            edit(s, v, |b| b.default_font(font.clone()))?;
+            font
+        }
+        Some(font) => {
+            edit(s, v, |b| b.format(Format::Font(Some(font.clone()))))?;
+            Some(font)
+        }
+    };
     Ok(json!({"value": value.as_ref().map(|f| f.label().to_string())}))
 }
 
@@ -512,7 +531,17 @@ fn size(s: &mut Session, v: &Value) -> CmdResult {
         }
         None => return Err(bad("`size` (points, or null) is required")),
     };
-    edit(s, v, |b| b.format(Format::Size(size)))?;
+    let size = match size {
+        None => {
+            let size = new_mail_look(s).size;
+            edit(s, v, |b| b.default_size(size))?;
+            size
+        }
+        size => {
+            edit(s, v, |b| b.format(Format::Size(size)))?;
+            size
+        }
+    };
     Ok(json!({"size": size}))
 }
 
@@ -736,17 +765,19 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
         }
         None => None,
     };
-    let fragment = match (own.or(from_html), text) {
-        (Some(rich), _) => rich,
+    let (fragment, unformatted) = match (own.or(from_html), text) {
+        (Some(rich), _) => (rich, false),
         (None, Some(text)) if text.len() > MAX_PASTE => return Err(too_much()),
-        (None, Some(text)) => RichText::from_plain(text),
+        (None, Some(text)) => (RichText::from_plain(text), true),
         (None, None) => return Ok(state(s)),
     };
     if fragment.is_empty() {
         return Ok(state(s));
     }
     let fragment = if plain { fragment } else { autolink_rich(fragment) };
-    edit(s, &json!({}), |b| b.paste(&fragment))?;
+    // Text that came without formatting takes the font and size for new mail, as typing does
+    // (#2528); pasted formatting keeps its own.
+    edit(s, &json!({}), |b| if unformatted && !plain { b.paste_unformatted(fragment) } else { b.paste(&fragment) })?;
     let mut out = state(s);
     // A signature's pictures come from files only (nothing is fetched); say so when the paste
     // had some.

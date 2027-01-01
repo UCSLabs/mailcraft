@@ -4984,6 +4984,12 @@ msgid "Completed."
 msgstr "Valmis."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Compose"
+msgstr "Viestin kirjoittaminen"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Conditions"
@@ -8104,6 +8110,12 @@ msgstr "Fontin väri"
 #, fuzzy
 msgid "Font Size"
 msgstr "Fonttikoko"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Font for new mail"
+msgstr "Uusien viestien fontti"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -20757,6 +20769,12 @@ msgstr "Yksi rivi"
 msgid "Size"
 msgstr "Koko"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Size for new mail"
+msgstr "Uusien viestien fonttikoko"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -23582,6 +23600,12 @@ msgstr "Kirjoittamasi viesti tallennettiin Luonnoksiin; jaettu sisältö on uude
 #, fuzzy
 msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
 msgstr "Kirjoittamasi viesti, sen allekirjoitus ja vastauksen alla oleva alkuperäinen viesti näytetään valkoisella sivulla, ja muu ikkuna pysyy tummana. Lähetettävä viesti ei muutu."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message's own"
+msgstr "Viestin oma"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -27834,6 +27858,12 @@ msgstr "Mitä odotit (valinnainen)"
 #, fuzzy
 msgid "What you see isn't what was signed: treat it with care."
 msgstr "Näkemäsi sisältö ei ole sama kuin allekirjoitettu: suhtaudu siihen varoen."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "What you type in a new message, reply or forward written in HTML starts in this font, unless the text where you type has a font of its own."
+msgstr "HTML-muodossa kirjoitettavan uuden viestin, vastauksen tai edelleenlähetyksen teksti alkaa tällä fontilla, ellei kirjoituskohdan tekstillä ole omaa fonttia."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs

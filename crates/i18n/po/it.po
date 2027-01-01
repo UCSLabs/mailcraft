@@ -4973,6 +4973,12 @@ msgid "Completed."
 msgstr "Completata."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Compose"
+msgstr "Composizione"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Conditions"
@@ -8092,6 +8098,12 @@ msgstr "Colore carattere"
 #, fuzzy
 msgid "Font Size"
 msgstr "Dimensione carattere"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Font for new mail"
+msgstr "Carattere per la nuova posta"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -20716,6 +20728,12 @@ msgstr "Riga singola"
 msgid "Size"
 msgstr "Dimensione"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Size for new mail"
+msgstr "Dimensione per la nuova posta"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -23537,6 +23555,12 @@ msgstr "Il messaggio che stavi scrivendo è stato salvato in Bozze; ciò che è 
 #, fuzzy
 msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
 msgstr "Il messaggio che scrivi, la sua firma e l'originale sotto una risposta vengono mostrati su una pagina bianca, mentre il resto della finestra resta scuro. Ciò che viene inviato non cambia."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message's own"
+msgstr "Quello del messaggio"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -27779,6 +27803,12 @@ msgstr "Cosa ti aspettavi (facoltativo)"
 #, fuzzy
 msgid "What you see isn't what was signed: treat it with care."
 msgstr "Ciò che vedi non è ciò che è stato firmato: trattalo con cautela."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "What you type in a new message, reply or forward written in HTML starts in this font, unless the text where you type has a font of its own."
+msgstr "Ciò che digiti in un nuovo messaggio, risposta o inoltro in HTML inizia con questo carattere, a meno che il testo in quel punto non abbia un carattere proprio."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs

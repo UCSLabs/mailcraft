@@ -2208,7 +2208,8 @@ fn type_in_cell(app: &mut MailApp, ui: &mut Ui, which: Which, st: &mut State, la
     let history = if let Some(CellStop::History(command)) = stop { Some(command) } else { None };
     let tab = if let Some(CellStop::Tab(back)) = stop { Some(back) } else { None };
     let click = edit.click.take();
-    let Some((typed, resp)) = table::edit_cell(ui, id, &table, edit.cell, rect.translate(origin.to_vec2()), click, &t) else {
+    let base = body(app, which).map(|(b, _)| b.base().clone()).unwrap_or_default();
+    let Some((typed, resp)) = table::edit_cell(ui, id, (&table, &base), edit.cell, rect.translate(origin.to_vec2()), click, &t) else {
         cell_history(app, which, st, history, &ctx);
         st.cell = None;
         st.carried.clear();

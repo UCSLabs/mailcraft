@@ -79,11 +79,11 @@ fn lay_cell(fonts: &mut egui::epaint::text::FontsView<'_>, job: LayoutJob, raise
 }
 
 /// A frame of typing in the cell `(row, index)` shown at `rect`: a text box over it, looking as
-/// the cell does. `click` puts the caret there. The text when it changed, and the box's answer.
+/// the cell does (what is new, in `base`: the font for new mail). `click` puts the caret there. The text when it changed, and the box's answer.
 pub(super) fn edit_cell(
     ui: &mut egui::Ui,
     id: egui::Id,
-    table: &PastedTable,
+    (table, base): (&PastedTable, &mailcraft_model::rich::BaseLook),
     (row, index): (usize, usize),
     rect: Rect,
     click: Option<Pos2>,
@@ -100,7 +100,7 @@ pub(super) fn edit_cell(
     ui.painter().rect(rect, 0.0, paper, Stroke::new(1.5, tokens.accent), StrokeKind::Inside);
     let mut layouter = |ui: &egui::Ui, typed: &dyn egui::TextBuffer, wrap: f32| {
         // The look the new text will have once it is in the table.
-        let shown = table.with_cell_text(row, index, typed.as_str());
+        let shown = table.with_cell_text_in(row, index, typed.as_str(), base);
         let mut fonts = crate::fonts::Chooser::new(ui.ctx());
         let cell = shown.as_ref().and_then(|t| t.rows().get(row)?.get(index));
         let (mut job, mut raised) = cell.map(|c| cell_job(c, tokens, &mut fonts)).map(|(job, raised, _)| (job, raised)).unwrap_or_default();

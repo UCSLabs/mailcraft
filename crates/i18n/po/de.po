@@ -4790,6 +4790,12 @@ msgid "Completed."
 msgstr "Erledigt."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Compose"
+msgstr "Verfassen"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Conditions"
@@ -7752,6 +7758,12 @@ msgstr "Schriftfarbe"
 #, fuzzy
 msgid "Font Size"
 msgstr "Schriftgrad"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Font for new mail"
+msgstr "Schriftart für neue E-Mails"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -19805,6 +19817,12 @@ msgstr "Eine Zeile"
 msgid "Size"
 msgstr "Größe"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Size for new mail"
+msgstr "Schriftgrad für neue E-Mails"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -22500,6 +22518,12 @@ msgstr "Die Nachricht, die Sie verfasst haben, wurde in den Entwürfen gespeiche
 #, fuzzy
 msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
 msgstr "Die Nachricht, die Sie schreiben, ihre Signatur und das Original unter einer Antwort werden auf einer weißen Seite angezeigt, während der Rest des Fensters dunkel bleibt. Was gesendet wird, ändert sich nicht."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message's own"
+msgstr "Die der Nachricht"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -26586,6 +26610,12 @@ msgstr "Was Sie erwartet haben (optional)"
 #: crates/ui-egui/src/reading/signature.rs
 msgid "What you see isn't what was signed: treat it with care."
 msgstr "Was Sie sehen, ist nicht das, was signiert wurde: Seien Sie vorsichtig damit."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "What you type in a new message, reply or forward written in HTML starts in this font, unless the text where you type has a font of its own."
+msgstr "Was Sie in einer neuen Nachricht, Antwort oder Weiterleitung im HTML-Format eingeben, beginnt in dieser Schriftart, sofern der Text an dieser Stelle keine eigene hat."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs

@@ -9,7 +9,7 @@ use std::{collections::HashMap, sync::Arc};
 mod capitals;
 
 use super::find::{Place, moved};
-use super::{Align, Format, ListKind, MAX_CHARS, MAX_FIND, MAX_LINK, OBJECT, RichText, Style, clean_line};
+use super::{Align, BaseLook, Font, Format, ListKind, MAX_CHARS, MAX_FIND, MAX_LINK, OBJECT, RichText, Style, clean_line};
 use crate::ModelError;
 
 /// Most undo steps one message keeps.
@@ -55,6 +55,12 @@ struct Step {
     selection: Selection,
     /// A picture's width this step puts back, kept beside the text by its holder.
     mark: Option<Mark>,
+    /// The font and size for new mail the message had (#2528).
+    base: BaseLook,
+    /// What the next typed character was to look like once this step was made, and the caret it
+    /// was chosen at, when the step let go of (or took up) the font and size for new mail (#2528):
+    /// undo and redo back to just after it bring that choice back too.
+    chosen: Option<(Selection, Style)>,
 }
 
 /// The width a picture is shown at, as a step of undo puts it back: the picture is kept beside
@@ -99,10 +105,17 @@ pub struct RichBody {
     /// The look Format Painter copied, to be put on the next selection.
     #[serde(skip)]
     painter: Option<Style>,
+    /// The font and size File › Options gives new mail (#2528), taken by what is typed (and plain
+    /// text pasted) where the text at the caret has none of its own. Only a new message, reply or
+    /// forward in HTML starts with one; choosing none (Clear
+    /// Formatting) with nothing selected lets go of it for the rest of the message.
+    #[serde(skip_serializing_if = "BaseLook::is_none")]
+    base: BaseLook,
     /// Where the last paste put text with a look of its own (start, end), and the number of undo
-    /// steps just after it. The offer to take that look off stands while nothing else was edited.
+    /// steps just after it, with the font and size for new mail that text goes back to (#2528). The
+    /// offer to take that look off stands while nothing else was edited.
     #[serde(skip)]
-    pasted_look: Option<(usize, usize, u64)>,
+    pasted_look: Option<(usize, usize, u64, BaseLook)>,
 }
 
 /// A body as stored: plain text (what a message being written held before rich text), or the
@@ -116,16 +129,25 @@ enum RawBody {
         text: RichText,
         #[serde(default)]
         selection: Selection,
+        #[serde(default, deserialize_with = "base_lenient")]
+        base: BaseLook,
     },
+}
+
+/// The font and size for new mail as stored (#2528): what can't be read is none, so a damaged
+/// value never costs the text.
+fn base_lenient<'de, D: Deserializer<'de>>(d: D) -> Result<BaseLook, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 impl<'de> Deserialize<'de> for RichBody {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<RichBody, D::Error> {
         Ok(match RawBody::deserialize(d)? {
             RawBody::Plain(text) => RichBody::from_plain(&text),
-            RawBody::Rich { text, selection } => {
+            RawBody::Rich { text, selection, base } => {
                 let selection = selection.clamp(text.len());
-                RichBody { text, selection, ..RichBody::default() }
+                RichBody { text, selection, base, ..RichBody::default() }
             }
         })
     }
@@ -162,9 +184,54 @@ impl RichBody {
     }
 
     /// The style the next typed character takes: what was chosen for it, or the style of the
-    /// character before the caret ([`RichText::typing_style_at`]).
+    /// character before the caret ([`RichText::typing_style_at`]), with the font and size for new
+    /// mail ([`RichBody::base`]) where it has none of its own.
     pub fn typing_style(&self) -> Style {
-        self.pending.clone().unwrap_or_else(|| self.text.typing_style_at(self.selection.start()))
+        self.base.fill(self.pending.clone().unwrap_or_else(|| self.text.typing_style_at(self.selection.start())))
+    }
+
+    /// The font and size for new mail this message is written in (#2528), where the text has none
+    /// of its own.
+    pub fn base(&self) -> &BaseLook {
+        &self.base
+    }
+
+    /// Start the message in a font and size for new mail (#2528): what is typed from now on takes
+    /// them where the text at the caret has none of its own. The text there is left as it is.
+    pub fn set_base(&mut self, base: BaseLook) {
+        self.base = BaseLook { size: base.size.map(super::clamp_size), ..base };
+    }
+
+    /// The font and size plain text pasted at the caret takes (see [`RichBody::in_base`]).
+    fn base_here(&self) -> BaseLook {
+        let caret = self.typing_style();
+        BaseLook { font: self.base.font.as_ref().and(caret.font), size: self.base.size.and(caret.size) }
+    }
+
+    /// Plain text about to be pasted (#2528), with the font and size for new mail on every run
+    /// that has none of its own: the font and size typing would take at the caret
+    /// ([`RichBody::typing_style`]), which is the one for new mail, or what text typed or pasted
+    /// in it before carries, or the text's own font there. Only the halves the message still has:
+    /// one let go of (the message's own chosen) is left alone, and a message without them pastes
+    /// as it always did. Pasted formatting is never given them: only text that came without.
+    pub fn in_base(&self, fragment: RichText) -> RichText {
+        let base = self.base_here();
+        if base.is_none() {
+            return fragment;
+        }
+        let paragraphs = fragment
+            .paragraphs()
+            .iter()
+            .map(|p| {
+                let runs = p
+                    .runs
+                    .iter()
+                    .map(|run| if run.table.is_some() { run.clone() } else { super::Run { style: base.fill(run.style.clone()), ..run.clone() } })
+                    .collect();
+                p.with_runs(runs)
+            })
+            .collect();
+        RichText::from_paragraphs(paragraphs)
     }
 
     /// The look Format Painter copied and has yet to put down.
@@ -286,7 +353,7 @@ impl RichBody {
 
     fn push_step(&mut self, mark: Option<Mark>) {
         self.undo_pushes = self.undo_pushes.saturating_add(1);
-        self.undo.push(Step { text: self.text.clone(), selection: self.selection, mark });
+        self.undo.push(Step { text: self.text.clone(), selection: self.selection, mark, base: self.base.clone(), chosen: None });
         self.redo.clear();
         let mut kept: usize = self.undo.iter().map(|s| s.text.len()).sum();
         // Snapshots share a table's immutable allocation, so charge it once across the history.
@@ -439,8 +506,26 @@ impl RichBody {
         Ok(true)
     }
 
-    /// Put a pasted document over the selection.
+    /// Put a pasted document over the selection. The font and size for new mail, which the
+    /// message's own text copied and pasted back has, are no look to take off (#2528).
     pub fn paste(&mut self, fragment: &RichText) -> Result<(), ModelError> {
+        self.put_pasted(fragment, fragment.has_look_beside(&self.base))
+    }
+
+    /// Put pasted text that came without formatting over the selection, in the font and size for
+    /// new mail ([`RichBody::in_base`]). Those are the message's, not a look the text brought, so
+    /// they are no reason to offer to take one off.
+    pub fn paste_unformatted(&mut self, fragment: RichText) -> Result<(), ModelError> {
+        let has_look = fragment.has_look();
+        self.put_pasted(&self.in_base(fragment), has_look)
+    }
+
+    /// Put `fragment` over the selection; `has_look`: it came with a look of its own, which can be
+    /// taken off again ([`RichBody::drop_pasted_look`]).
+    fn put_pasted(&mut self, fragment: &RichText, has_look: bool) -> Result<(), ModelError> {
+        // (The message's own choice, not the text's at the caret: that can be an earlier paste whose
+        // look was kept.)
+        let base = self.base.clone();
         let sel = self.selection;
         self.edit(false, |t, s| {
             t.delete(sel.start(), sel.end())?;
@@ -453,14 +538,14 @@ impl RichBody {
         let end = self.selection.head;
         // A paste that changed nothing (the same text over itself) made no undo step and left
         // Redo as it was: a redo could then put other text where the offer points, so none is made.
-        self.pasted_look = (fragment.has_look() && end > sel.start() && self.redo.is_empty()).then_some((sel.start(), end, self.undo_pushes));
+        self.pasted_look = (has_look && end > sel.start() && self.redo.is_empty()).then_some((sel.start(), end, self.undo_pushes, base));
         Ok(())
     }
 
     /// The span the last paste filled with text that has a look of its own, while nothing was
     /// edited since (an undo or a redo that leaves it so counts as nothing).
     pub fn pasted_look(&self) -> Option<(usize, usize)> {
-        let (from, to, pushes) = self.pasted_look?;
+        let &(from, to, pushes, _) = self.pasted_look.as_ref()?;
         (pushes == self.undo_pushes && self.redo.is_empty() && from < to && to <= self.text.len()).then_some((from, to))
     }
 
@@ -471,13 +556,15 @@ impl RichBody {
 
     /// Take the look off what the last paste put in, as one undo step: it is written as the rest
     /// of the message is (no bold, italic, underline or highlight; the message's own colour, font
-    /// and size), and a link keeps its address. Lists, alignment and tables stay, and the cells
+    /// and size, or the ones for new mail it is written in, #2528), and a link keeps its address. Lists, alignment and tables stay, and the cells
     /// lose their backgrounds. Whether there was something to do.
     pub fn drop_pasted_look(&mut self) -> Result<bool, ModelError> {
         let Some((from, to)) = self.pasted_look() else { return Ok(false) };
+        let base = self.pasted_look.as_ref().map(|(.., base)| base.clone()).unwrap_or_default();
+        let look = base.fill(Style::default());
         self.edit(false, |t, _| {
-            t.format(from, to, &Format::Look(Style::default()))?;
-            t.plain_tables(from, to)
+            t.format(from, to, &Format::Look(look))?;
+            t.plain_tables(from, to, &base)
         })?;
         self.pasted_look = None;
         self.typing = None;
@@ -614,14 +701,16 @@ impl RichBody {
         Ok(())
     }
 
-    /// Make the text of one cell of the table at `at` be `text`, and select the table. With
+    /// Make the text of one cell of the table at `at` be `text`, what is new in it in the font and
+    /// size for new mail where it has none of its own, and select the table. With
     /// `more`, part of the step the last change of that cell made, when nothing was done since.
     pub fn set_table_cell(&mut self, at: usize, row: usize, cell: usize, text: &str, more: bool) -> Result<(), ModelError> {
         let key = (at, row, cell);
         let join = more && self.redo.is_empty() && self.cell_step == Some((key, self.undo_pushes));
         let pushes = self.undo_pushes;
+        let base = self.base.clone();
         self.edit(join, |t, s| {
-            t.set_table_cell(at, row, cell, text)?;
+            t.set_table_cell(at, row, cell, text, &base)?;
             *s = Selection { anchor: at, head: at.saturating_add(1) };
             Ok(())
         })?;
@@ -725,6 +814,16 @@ impl RichBody {
             let mut style = self.typing_style();
             change.apply(&mut style);
             self.pending = Some(style);
+            let since = self.undo_pushes;
+            // The message's own font or size, chosen with nothing selected, lets go of the one
+            // for new mail: what is typed next is in the message's own, and so is what follows.
+            match change {
+                Format::Font(None) => self.change_base(BaseLook { font: None, ..self.base.clone() }),
+                Format::Size(None) => self.change_base(BaseLook { size: None, ..self.base.clone() }),
+                Format::Clear => self.change_base(BaseLook::default()),
+                _ => {}
+            }
+            self.keep_choice(since);
             return Ok(());
         }
         self.edit(false, |t, _| t.format(sel.start(), sel.end(), &change))?;
@@ -819,10 +918,50 @@ impl RichBody {
         Ok(self.text != before)
     }
 
+    /// The font for new mail chosen as the Font menu's Default (#2528), for the selection as
+    /// [`RichBody::format`] puts it there; with nothing selected the message is written on in it,
+    /// also one that had let go of it. None: the message's own font.
+    pub fn default_font(&mut self, font: Option<Font>) -> Result<(), ModelError> {
+        let since = self.undo_pushes;
+        if self.selection.is_empty() && font.is_some() {
+            self.change_base(BaseLook { font: font.clone(), ..self.base.clone() });
+        }
+        self.format(Format::Font(font))?;
+        if self.selection.is_empty() {
+            self.keep_choice(since);
+        }
+        Ok(())
+    }
+
+    /// The size for new mail chosen as the size menu's Default, as [`RichBody::default_font`].
+    pub fn default_size(&mut self, size: Option<u8>) -> Result<(), ModelError> {
+        let size = size.map(super::clamp_size);
+        let since = self.undo_pushes;
+        if self.selection.is_empty() && size.is_some() {
+            self.change_base(BaseLook { size, ..self.base.clone() });
+        }
+        self.format(Format::Size(size))?;
+        if self.selection.is_empty() {
+            self.keep_choice(since);
+        }
+        Ok(())
+    }
+
+    /// Write on in `base` as the font and size for new mail (#2528), as an undo step of its own
+    /// that changes no text: undoing it puts back what they were. None when nothing changes.
+    fn change_base(&mut self, base: BaseLook) {
+        if base != self.base {
+            self.push_step(None);
+            self.base = base;
+            self.typing = None;
+        }
+    }
+
     /// Plain text again: the selection loses its formatting and its paragraphs their bullets,
     /// numbers, indent and alignment. With nothing selected, the next typed character is plain.
     pub fn clear_formatting(&mut self) -> Result<(), ModelError> {
         let sel = self.selection;
+        let pushes = self.undo_pushes;
         self.edit(false, |t, _| {
             t.format(sel.start(), sel.end(), &Format::Clear)?;
             t.set_list(sel.start(), sel.end(), ListKind::None)?;
@@ -830,6 +969,14 @@ impl RichBody {
         })?;
         if sel.is_empty() {
             self.pending = Some(Style::default());
+            // As the message's own font and size chosen with nothing selected (#2528), in the
+            // same step as the paragraph's bullets and alignment when those changed.
+            if self.undo_pushes == pushes {
+                self.change_base(BaseLook::default());
+            } else {
+                self.base = BaseLook::default();
+            }
+            self.keep_choice(pushes);
         }
         self.typing = None;
         Ok(())
@@ -852,6 +999,7 @@ impl RichBody {
         let Some(step) = self.undo.pop() else { return false };
         let now = self.take_step(step, swap);
         self.redo.push(now);
+        self.choose_again();
         true
     }
 
@@ -860,7 +1008,24 @@ impl RichBody {
         let Some(step) = self.redo.pop() else { return false };
         let now = self.take_step(step, swap);
         self.undo.push(now);
+        self.choose_again();
         true
+    }
+
+    /// The last step made was one that changed the font and size for new mail (`since`: the steps
+    /// made before it): it keeps what the next typed character is to look like (#2528).
+    fn keep_choice(&mut self, since: u64) {
+        if self.undo_pushes != since
+            && let Some(step) = self.undo.last_mut()
+        {
+            step.chosen = self.pending.clone().map(|style| (self.selection, style));
+        }
+    }
+
+    /// After an undo or a redo: the message is as the step now last left it, so what that step
+    /// chose for the next typed character holds again, while the caret is where it was chosen.
+    fn choose_again(&mut self) {
+        self.pending = self.undo.last().and_then(|step| step.chosen.as_ref()).filter(|(at, _)| *at == self.selection).map(|(_, style)| style.clone());
     }
 
     /// Put `step` in place: the step that brings back what was there.
@@ -870,7 +1035,13 @@ impl RichBody {
         self.typing = None;
         // (A cell's next change after an undo or a redo is a step of its own.)
         self.cell_step = None;
-        Step { text: std::mem::replace(&mut self.text, step.text), selection: std::mem::replace(&mut self.selection, step.selection), mark }
+        Step {
+            text: std::mem::replace(&mut self.text, step.text),
+            selection: std::mem::replace(&mut self.selection, step.selection),
+            mark,
+            base: std::mem::replace(&mut self.base, step.base),
+            chosen: step.chosen,
+        }
     }
 }
 
