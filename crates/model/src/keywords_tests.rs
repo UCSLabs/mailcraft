@@ -133,6 +133,25 @@ fn a_fresh_listing_can_clear_the_forwarded_mark_before_arrival() {
     }
 }
 
+/// A later look at a folder says anew what its messages are marked with: one it lists with no mark
+/// has lost what an earlier piece of the run said of it (#1119).
+#[test]
+fn a_later_piece_takes_a_mark_off_again() {
+    let piece = |said: Option<Vec<MessageKeywords>>| SyncResult {
+        folders: vec![FolderDelta { flags: vec![RemoteFlags { uid: 7, ..Default::default() }], keywords: said, ..Default::default() }],
+        ..Default::default()
+    };
+    let marked = |uid: u32| MessageKeywords { uid, words: words(&[FORWARDED]), cut: false };
+    let after = |later: Option<Vec<MessageKeywords>>| {
+        let mut whole = piece(Some(vec![marked(7), marked(8)]));
+        whole.absorb(piece(later));
+        whole.folders[0].keywords.clone().unwrap().iter().map(|k| k.uid).collect::<Vec<_>>()
+    };
+    assert_eq!(after(Some(vec![])), [8], "off, and the one it doesn't list stays");
+    assert_eq!(after(Some(vec![marked(7)])), [8, 7]);
+    assert_eq!(after(None), [7, 8], "nothing was said of marks");
+}
+
 #[test]
 fn a_keyword_taken_off_before_arrival_takes_the_header_category_too() {
     let mut m = Message { categories: words(&["Work", "Header"]), ..Default::default() };

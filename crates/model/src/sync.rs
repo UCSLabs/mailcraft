@@ -1499,6 +1499,14 @@ impl SyncResult {
                             }
                         }
                     }
+                    // (A listing names the keywords of those that have any: of the others it lists,
+                    // what an earlier piece said is over.)
+                    if keywords.is_some()
+                        && let Some(said) = &mut folder.keywords
+                    {
+                        let listed: std::collections::HashSet<_> = flags.iter().map(|f| f.uid).collect();
+                        said.retain(|k| !listed.contains(&k.uid));
+                    }
                     folder.new.extend(new);
                     folder.flags.extend(flags);
                     folder.removed.extend(removed);

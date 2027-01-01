@@ -4869,6 +4869,8 @@ impl MailApp {
                 self.pause_fetch();
                 self.session.driver.round.queue.clear();
                 self.session.driver.round.inbox_queue.clear();
+                // (So is what waits for the credential store to answer.)
+                self.sync_after_secrets.clear();
                 // (Nor does what was done meanwhile start one as soon as it has stopped.)
                 self.session.driver.round.run_had.clear();
                 self.forget_retries_not_under_way();

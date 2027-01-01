@@ -202,6 +202,43 @@ fn a_secret_written_this_session_is_answered_from_memory() {
     assert_eq!(store.asks(), (0, 4));
 }
 
+/// Stop also ends the Send/Receive that waits for the store's answer (#1119).
+#[test]
+fn stop_ends_a_run_that_waits_for_the_store() {
+    let (store, answer) = Locked::new();
+    store.blocks.store(true, Ordering::SeqCst);
+    let (mut a, imap, _, _) = window(&store);
+    let runs: Arc<Mutex<Vec<(u64, Sender<SyncResult>)>>> = Default::default();
+    let asked = runs.clone();
+    a.services.sync = Some(Box::new(move |req: SyncRequest| {
+        let (tx, rx) = mpsc::channel();
+        asked.lock().unwrap().push((req.account.id, tx));
+        rx
+    }));
+    let other = a
+        .execute(
+            "account.add",
+            json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}, "outgoing": {"host": "smtp.example.org"}}),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    a.passwords.insert(other, "typed".into());
+    a.execute("ui.sync", json!({"account": imap})).unwrap();
+    assert!(runs.lock().unwrap().is_empty(), "it waits for the store");
+    a.execute("ui.sync", json!({"account": other})).unwrap();
+    a.execute("ui.cancelSync", json!({})).unwrap();
+    let (first, tx) = runs.lock().unwrap().pop().unwrap();
+    assert_eq!(first, other);
+    tx.send(SyncResult { account: other, signed_in: true, stopped: true, ..Default::default() }).unwrap();
+    a.poll_sync();
+    assert!(!a.syncing());
+    store.blocks.store(false, Ordering::SeqCst);
+    drop(answer);
+    settle(&mut a);
+    assert!(runs.lock().unwrap().is_empty(), "nothing starts after Stop");
+}
+
 /// #1468: the round that starts with the window must not be spent before the store has answered:
 /// it would leave the account out ("would have to ask") and the next round is minutes away.
 #[test]
