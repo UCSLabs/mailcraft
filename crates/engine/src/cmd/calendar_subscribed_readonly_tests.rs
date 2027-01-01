@@ -119,7 +119,7 @@ fn an_ics_file_does_not_replace_what_a_feed_brought_and_never_goes_into_the_cale
     let before = held(&s);
     // The same uid, the same (no) organizer: an import that finds its match among the owner's own.
     let file = feed(&[("a@example.org", "Mine, imported")]);
-    crate::io::import(&mut s, "club.ics", file.as_bytes(), None).unwrap();
+    crate::cmd::import::import(&mut s, "club.ics", file.as_bytes(), None).unwrap();
     assert_eq!(held(&s), before);
     let imported = s.mailbox.events.values().find(|e| e.title == "Mine, imported").unwrap();
     assert_ne!((imported.id, imported.calendar), (event, calendar));

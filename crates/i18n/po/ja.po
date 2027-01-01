@@ -253,7 +253,7 @@ msgid "(no recipients)"
 msgstr "(受信者なし)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/engine/src/composing.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(件名なし)"
@@ -7640,7 +7640,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "これらの連絡先のうち、残っているものが 2 件未満のため、統合するものがありません。"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/import.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/print.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "ファイル"
@@ -9511,7 +9511,7 @@ msgid "Illustrations"
 msgstr "図"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
+#: crates/engine/src/cmd/import.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Import"
 msgstr "インポート"
@@ -9547,7 +9547,7 @@ msgid "Import Your Certificate or Key"
 msgstr "自分の証明書または鍵のインポート"
 
 #. command label, interface
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
+#: crates/engine/src/cmd/import.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Import a .pst File"
 msgstr ".pst ファイルのインポート"
@@ -9559,7 +9559,7 @@ msgid "Import a Certificate"
 msgstr "証明書のインポート"
 
 #. command label, interface
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
+#: crates/engine/src/cmd/import.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Import a Folder of Mailboxes"
 msgstr "メールボックスのフォルダーのインポート"
@@ -15329,7 +15329,7 @@ msgstr ""
 "開く"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/import.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Open & Export"
 msgstr "開く/エクスポート"
@@ -16609,7 +16609,7 @@ msgid "Primary, Social, Promotions, Updates and Forums, as Gmail sorts your Inbo
 msgstr "Gmail が受信トレイを分類する「メイン」「ソーシャル」「プロモーション」「更新」「フォーラム」です。メールは受信トレイに残ります。"
 
 #. command label, interface, ribbon, ribbon location
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/print.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Print"
 msgstr "印刷"
@@ -18342,7 +18342,7 @@ msgid "Save All Files in This Message…"
 msgstr "このメッセージ内のすべてのファイルの保存…"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/file.rs crates/engine/src/cmd/print.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Save As"
 msgstr "名前を付けて保存"
@@ -18432,7 +18432,7 @@ msgid "Save Without Sending"
 msgstr "送信せずに保存"
 
 #. command label, interface
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs
+#: crates/engine/src/cmd/print.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Save as PDF"
 msgstr "PDF として保存"
@@ -22843,7 +22843,7 @@ msgid "The day of this meeting is not one the account's calendar can be asked ab
 msgstr "この会議の日付は、アカウントの予定表に問い合わせできる日付ではありません。"
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone."
 msgid_plural "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone."
@@ -30102,19 +30102,19 @@ msgid "it can't take it"
 msgstr "受け付けられません"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "アカウントまたはサインインを変更します"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "オプション、署名、ルールを変更します"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "ウィンドウ内でクリックまたは入力します"
@@ -30132,7 +30132,7 @@ msgid "it could not be removed"
 msgstr "削除できませんでした"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "完全に削除します"
@@ -30216,7 +30216,7 @@ msgid "it moves mail to more than one folder"
 msgstr "メールを複数のフォルダーに移動します"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "メールボックス ファイルを開く、置き換える、または保存します"
@@ -30246,7 +30246,7 @@ msgid "it stopped unexpectedly"
 msgstr "予期せず停止しました"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "所有者が作成中のメッセージからウィンドウを外します"
@@ -30282,7 +30282,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "暗号化される予定でしたができなかったため、送信されませんでした"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "他の人にメッセージを送る、または Web に接続します"
@@ -30475,7 +30475,7 @@ msgid "nested too deeply"
 msgstr "階層が深すぎます"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "never"
 msgstr "なし"
@@ -30889,7 +30889,7 @@ msgid "nothing is selected in the message"
 msgstr "メッセージ内で何も選択されていません"
 
 #. what a command says
-#: crates/engine/src/cmd/file.rs crates/engine/src/import_pst.rs crates/engine/src/import_tree.rs
+#: crates/engine/src/cmd/import.rs crates/engine/src/import_pst.rs crates/engine/src/import_tree.rs
 #, fuzzy
 msgid "nothing is waiting to be imported"
 msgstr "インポート待ちのものはありません"
@@ -31069,7 +31069,7 @@ msgid "overdue"
 msgstr "期限超過"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "owner"
 msgstr "所有者"
@@ -31191,7 +31191,7 @@ msgid "When"
 msgstr "次の場合"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/permissions.rs
 #, fuzzy
 msgid "safe"
 msgstr "安全"
@@ -32257,7 +32257,7 @@ msgid "the mail server's name can't be sent with a sign-in"
 msgstr "メール サーバーの名前をサインインと一緒に送信できません"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "the mailbox changed while the file was read, so nothing was imported: import it again"
 msgstr "ファイルの読み取り中にメールボックスが変更されたため、何もインポートされませんでした: もう一度インポートしてください"
@@ -32305,7 +32305,7 @@ msgid "the mailbox isn't kept in a file, so content outside memory can't be read
 msgstr "メールボックスはファイルに保存されていないため、メモリ外のコンテンツは読み取れません"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "the mailbox was moved to another file while the file was read, so nothing was imported: import it again"
 msgstr "ファイルの読み取り中にメールボックスが別のファイルに移されたため、何もインポートされませんでした: もう一度インポートしてください"
@@ -33499,7 +33499,7 @@ msgid "this mailbox can't be reached through Microsoft Graph (MailboxNotEnabledF
 msgstr "このメールボックスには Microsoft Graph 経由で接続できません (MailboxNotEnabledForRESTAPI)"
 
 #. what a command says
-#: crates/engine/src/io.rs crates/model/src/mailbox.rs
+#: crates/engine/src/cmd/import.rs crates/model/src/mailbox.rs
 #, fuzzy
 msgid "this mailbox has no room left for another Encrypted message"
 msgstr "このメールボックスには、暗号化されたメッセージをこれ以上入れる空きがありません"
@@ -34479,19 +34479,19 @@ msgid "{name} has no Zimbra server address that can be used"
 msgstr "{name}には使える Zimbra サーバーのアドレスがありません"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "{name} has no contacts"
 msgstr "{name}には連絡先がありません"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "{name} has no events or tasks"
 msgstr "{name}にはイベントもタスクもありません"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "{name} has no messages"
 msgstr "{name}にはメッセージがありません"
@@ -34761,13 +34761,13 @@ msgid "{name}, pending development"
 msgstr "{name}、開発待ち"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs crates/engine/src/io.rs
 #, fuzzy
 msgid "{name}: not a message file"
 msgstr "{name}: メッセージ ファイルではありません"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "{name}: not a message, calendar or contact file MailCraft reads"
 msgstr "{name}: メッセージ、予定表、連絡先のうち MailCraft が読み取れるファイルではありません"
@@ -35021,14 +35021,14 @@ msgid_plural "{n} contacts are deleted once the kept one is saved. Undo brings t
 msgstr[0] "保持した連絡先を保存すると、連絡先 {n} 件が削除されます。元に戻すと復元されます。"
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} contact isn't undone: its contacts folder can only be read now."
 msgid_plural "{n} contacts aren't undone: their contacts folders can only be read now."
 msgstr[0] "連絡先 {n} 件を元に戻せませんでした。連絡先フォルダーが読み取り専用になっています。"
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} contact isn't undone: too many changes are waiting to be sent to its server."
 msgid_plural "{n} contacts aren't undone: too many changes are waiting to be sent to their servers."
@@ -35140,7 +35140,7 @@ msgid_plural "{n} events in view"
 msgstr[0] "表示中のイベント {n} 件"
 
 #. what a command says
-#: crates/engine/src/session.rs
+#: crates/engine/src/cmd/after_undo.rs
 #, fuzzy
 msgid "{n} event keeps its categories as they were on its server: too many changes are waiting to be sent."
 msgid_plural "{n} events keep their categories as they were on their servers: too many changes are waiting to be sent."

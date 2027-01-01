@@ -91,6 +91,8 @@ use mailcraft_time::{Date, DateTime, Timestamp, Zone};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
+pub use crate::origins::{from_dav, keeper};
+pub(crate) use crate::session::offset_of;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Most calendars a mailbox has, as for the ones made here.
@@ -242,13 +244,6 @@ const SAID_TWICE: &str = "another change about the same event waits before it";
 const TOO_MANY: &str = "too many changes were waiting";
 /// And why one that was sent is: the server no longer has the event.
 const GONE_THERE: &str = "the server no longer has the event";
-
-/// The account whose server keeps an item of this origin, for as long as the mailbox has that
-/// account. Such an item is a copy of the server's. (When the account is gone nothing will ever
-/// update the item again: it is then the mailbox's own, to change or delete like any other.)
-pub fn keeper<'a>(mailbox: &'a Mailbox, origin: &Origin) -> Option<&'a Account> {
-    if origin.is_local() { None } else { mailbox.account(origin.account) }
-}
 
 /// What an account is called when something is said about its server: its name as names are
 /// shown (#454), else its address.
@@ -868,15 +863,6 @@ pub(super) fn new_token(event: Id, salt: u64) -> String {
 pub fn acts_itself(mailbox: &Mailbox, event: &Event) -> bool {
     keeper(mailbox, &event.origin).is_some_and(|account| account.kind != mailcraft_model::AccountKind::Jmap)
         && !mailbox.calendar(event.calendar).is_some_and(|calendar| from_dav(mailbox, calendar))
-}
-
-/// Whether a calendar comes from its account's calendar server (#209), not from the server the
-/// account's mail and other calendars are on: an account can have both (a Microsoft sign-in, an
-/// Exchange server, JMAP), and what that server lists, is asked for or answers is not about this one.
-/// Its address says so ([`at_address`]), whatever the account's settings have of it: after an undo
-/// they may not have it, and it is still no other server's.
-pub fn from_dav(mailbox: &Mailbox, calendar: &Calendar) -> bool {
-    keeper(mailbox, &calendar.origin).is_some() && at_address(&calendar.origin.id)
 }
 
 /// Whether a noted change is about something on a calendar server (#209), whose address no other
@@ -3843,19 +3829,6 @@ fn adopt(mailbox: &mut Mailbox, account: Id, id: Id, mut fresh: Event, token: &s
 /// ([`super::contacts_remote::merge_contacts`]).
 pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Result<Merged, CmdError> {
     super::contacts_remote::merge_contacts(mailbox, download)
-}
-
-/// The local zone's offset at an instant, as the session's clock has it.
-pub(crate) fn offset_of(s: &Session) -> impl Fn(Timestamp) -> i32 + use<> {
-    // The zone the calendar is shown in, which is the one the mailbox's times are by.
-    // Where the system names no zone, the phone's offset stands in, as in `Session::offset_at`.
-    let (fixed, zone, fallback) = (s.clock.offset, s.zone(), s.fallback_offset.clone());
-    move |instant| {
-        fixed.unwrap_or_else(|| match &fallback {
-            Some(phone) if zone.is_local() => phone(instant).clamp(-18 * 60, 18 * 60),
-            _ => zone.offset_at(instant),
-        })
-    }
 }
 
 /// Take in the events a host downloaded ([`merge_events`]), with times in the session's zone.

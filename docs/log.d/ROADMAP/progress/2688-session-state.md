@@ -1,0 +1,1 @@
+| 2026-12-31 | #2688: most of what the session remembers for the parts of the engine above it (a server search under way, an import, the calendar and contacts servers' answers) is plain data in the base part now, and small helpers the session calls moved there too: 68 older ties between the parts are left of 108. |

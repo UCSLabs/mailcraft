@@ -10,10 +10,10 @@ use std::collections::HashSet;
 
 use mailcraft_model::{Account, Calendar, Id, Mailbox, Rgb};
 use mailcraft_time::Weekday;
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{bad, fail, remote};
+pub use crate::state::pim::MailboxHours;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// What the account's own calendars are listed under, and the calendars of other people and
@@ -358,26 +358,6 @@ fn front(s: &mut Session, v: &Value) -> CmdResult {
 
 // ---- working hours ----
 
-/// The working hours an account's mailbox has (Microsoft 365 keeps them with the mailbox's
-/// settings), as a host brought them. Kept with the preferences, not in the mailbox file.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct MailboxHours {
-    /// The address of the account whose mailbox they are.
-    pub email: String,
-    pub days: Vec<Weekday>,
-    /// From and up to, in minutes of the day, by the clock of the zone the mailbox has them in.
-    pub start: u16,
-    pub end: u16,
-    /// What the mailbox calls that zone.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub zone: String,
-    /// That zone's offset from UTC (minutes east) when the hours were brought, when a host could
-    /// tell; without it the times are taken as this computer's.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub offset: Option<i32>,
-}
-
 impl MailboxHours {
     /// The hours when they are hours: at least one day, each once, and an end after the start
     /// within the day. `None` for anything else.
@@ -469,19 +449,6 @@ fn work_hours_command(s: &mut Session, v: &Value) -> CmdResult {
         Some(_) => s.prefs.own_work_hours = p::bool(v, "own").ok_or_else(|| bad("`own` is true or false"))?,
     }
     Ok(work_hours_json(s))
-}
-
-/// Let go of the working hours kept for an account the mailbox no longer has: they were its
-/// mailbox's, and go with it (#325).
-pub(crate) fn forget_gone_hours(s: &mut Session) {
-    let gone = s
-        .prefs
-        .mailbox_hours
-        .as_ref()
-        .is_some_and(|hours| !s.mailbox.accounts.iter().any(|a| a.email.trim().eq_ignore_ascii_case(hours.email.trim())));
-    if gone {
-        s.prefs.mailbox_hours = None;
-    }
 }
 
 /// Take in the working hours of an account's mailbox (`None`: it has none, and what was kept

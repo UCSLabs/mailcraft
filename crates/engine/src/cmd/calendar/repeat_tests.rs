@@ -121,7 +121,8 @@ fn an_opened_file_says_what_of_it_cannot_be_kept() {
         event("Club", "FREQ=WEEKLY"),
         event("", "FREQ=HOURLY"),
     ];
-    let said = crate::io::import(&mut s, "home.ics", format!("BEGIN:VCALENDAR\n{}END:VCALENDAR\n", events.concat()).as_bytes(), None).unwrap();
+    let said =
+        crate::cmd::import::import(&mut s, "home.ics", format!("BEGIN:VCALENDAR\n{}END:VCALENDAR\n", events.concat()).as_bytes(), None).unwrap();
     let lines = [
         "Tax, (No title): shown on the first day only. How it repeats can't be kept.",
         "Rent: shown on some of its days only. How it repeats can't be kept.",

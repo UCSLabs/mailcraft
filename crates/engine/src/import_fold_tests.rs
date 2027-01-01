@@ -31,7 +31,7 @@ ATTENDEE;CN=Ada:mailto:ada@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 #[test]
 fn an_ics_file_brought_in_reads_a_split_character_whole() {
     let (mut s, _) = session();
-    crate::io::import(&mut s, "meeting.ics", ICS, None).unwrap();
+    crate::cmd::import::import(&mut s, "meeting.ics", ICS, None).unwrap();
     let event = s.mailbox.events.values().find(|e| e.uid == "uid-split@example.org").unwrap();
     assert_eq!((event.title.as_str(), event.location.as_str()), ("Café with Zoë", "Köln"));
 }
@@ -60,7 +60,7 @@ fn a_meeting_invitation_reads_a_split_character_whole() {
 fn a_vcf_file_brought_in_reads_a_split_character_whole() {
     let (mut s, _) = session();
     let card = b"BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Zo\xc3\r\n \xab M\xc3\xbcller\r\nEMAIL:zoe@example.org\r\nEND:VCARD\r\n";
-    let said = crate::io::import(&mut s, "zoe.vcf", card, None).unwrap();
+    let said = crate::cmd::import::import(&mut s, "zoe.vcf", card, None).unwrap();
     let id = said["ids"][0].as_u64().unwrap();
     assert_eq!(s.mailbox.contact(id).unwrap().display_name, "Zoë Müller");
 }

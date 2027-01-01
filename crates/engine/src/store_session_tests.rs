@@ -374,7 +374,7 @@ fn bringing_content_in_is_no_change_and_a_failed_command_keeps_what_it_brought_c
     // content, which stays, counted.
     let mut specs = crate::cmd::registry().all().to_vec();
     specs.push(CommandSpec::new("test.loadThenFail", "Load Then Fail", "Test", load_then_fail));
-    s.registry = Arc::new(Registry::new(specs));
+    s.registry = Arc::new(Registry::new(specs, crate::cmd::registry::hooks()));
     let other = with_text_and_file(&mb);
     let (counted, before) = (s.resident_bytes(), held(s.mailbox.message(other).unwrap()));
     assert!(s.run("test.loadThenFail", &json!({"id": other})).is_err());

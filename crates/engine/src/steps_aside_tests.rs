@@ -207,7 +207,7 @@ fn steps_come_back_from_a_command_run_inside_one_that_fails() {
         d.send();
         let mut specs = crate::cmd::registry().all().to_vec();
         specs.push(CommandSpec::new("test.opensInside", "Opens Inside", "Test", opens_inside).pure());
-        d.s.registry = Arc::new(Registry::new(specs));
+        d.s.registry = Arc::new(Registry::new(specs, crate::cmd::registry::hooks()));
         let before = d.steps();
         assert!(d.s.run("test.opensInside", &json!({"itself": itself, "twice": twice, "fails": true})).is_err());
         assert_eq!(d.steps(), before, "itself: {itself}, twice: {twice}");

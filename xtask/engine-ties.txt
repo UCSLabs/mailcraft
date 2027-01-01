@@ -1,0 +1,71 @@
+# Names a file of the engine takes from a part its own doesn't stand on (cargo xtask engine-parts; the
+# parts are in docs/architecture.md). The list only gets shorter: when a name has moved to where it
+# belongs, take its lines off. A line is added only for code that moved here from another file, whose
+# line goes. After a merge, the check says which lines are too many or missing.
+#
+# <file below crates/engine/src> <name>
+
+cmd/account.rs agent::sign_in_said
+
+cmd/calendar.rs cmd::item_from_message::text_of
+cmd/calendar.rs cmd::view::calendar_range
+
+cmd/calendar/invitation.rs cmd::account::added_by_newer
+
+cmd/calendar/selection.rs cmd::view::calendar_range
+
+cmd/calendar_extra.rs cmd::view::calendar_range
+
+cmd/compose.rs cmd::account::added_by_newer
+cmd/compose.rs cmd::ews_mail::ews_resolve_request
+cmd/compose.rs cmd::ews_mail::too_large_said
+cmd/compose.rs cmd::graph_drafts::add_marker
+cmd/compose.rs cmd::graph_drafts::marker
+cmd/compose.rs cmd::zimbra_mail::SENDING_NOT_BUILT
+
+cmd/dav_answers.rs cmd::graph_send::from_server
+cmd/dav_answers.rs cmd::graph_send::may_have_gone
+cmd/import.rs decrypt::kind_of
+
+cmd/jmap_mail.rs sync_driver::calendar::WIDE_AHEAD
+cmd/jmap_mail.rs sync_driver::calendar::WIDE_BEHIND
+
+cmd/mod.rs cmd::mail::attached
+cmd/mod.rs cmd::mail::mark_opened
+cmd/mod.rs cmd::mail::mark_when_shown
+cmd/mod.rs cmd::registry::registry
+cmd/mod.rs cmd::rules::Brought
+cmd/mod.rs cmd::rules::bring_in_header
+cmd/mod.rs cmd::rules::let_go_of_header
+
+cmd/people.rs cmd::ews_mail::has_address_list
+cmd/people.rs cmd::keys::card_key_facts
+cmd/people.rs cmd::keys::card_keys_param
+
+cmd/remote.rs cmd::folder::favorites_from_server
+
+cmd/send_later.rs cmd::graph_send::from_server
+
+cmd/signature.rs cmd::account::added_by_newer
+
+import_pst.rs cmd::graph_switch::backups_of
+
+lib.rs digital_signature::background::SignatureChecked
+lib.rs digital_signature::background::SignatureJob
+
+print.rs cmd::ews_mail::too_large_said
+print.rs cmd::view::calendar_range
+
+session.rs cmd::account::sign_in_identity
+session.rs cmd::format::spelling_stop
+session.rs cmd::sync_progress::SyncProgress
+session.rs cmd::todo::shows_message
+session.rs decrypt::Decryptions
+session.rs digital_signature::SignatureChecks
+session.rs import_pst::Staged
+session.rs sender_warnings::SenderChecks
+session.rs sync_driver::Driver
+
+store_convert.rs cmd::graph_switch::backups_of
+store_convert.rs cmd::graph_switch::parts_of_backups
+store_convert.rs import_pst::reports_beside

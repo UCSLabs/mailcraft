@@ -38,6 +38,8 @@ use crate::{CmdError, Session, p};
 use item::{Named, Text, ends_import, item_ref};
 use report::{Report, Row};
 
+use crate::state::import_pst::Pictures;
+pub use crate::state::import_pst::{Place, Running};
 pub use mailcraft_mime::PST_ITEM_HEADER;
 
 /// Most messages handed over in one batch.
@@ -115,14 +117,6 @@ impl Progress {
         self.total.fetch_max(done, Ordering::Relaxed);
         self.folder_done.fetch_add(1, Ordering::Relaxed);
     }
-}
-
-/// Where the mail goes: a new folder named after the file (the default), or under a folder on
-/// this computer the owner picked. Never an account on a server.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Place {
-    New(String),
-    Under(Id),
 }
 
 /// What one import is asked to do.
@@ -1114,53 +1108,8 @@ pub fn job(s: &Session, file: &str, password: Option<String>, dry_run: bool, v: 
     ))
 }
 
-/// An import under way: where it puts what it reads, and what it has put in, so that the whole
-/// import is one step to undo, a batch that fails is taken out again, and the names of the
-/// folders it makes are looked up in an index of its own rather than by reading every folder.
-pub struct Running {
-    identity: String,
-    account: Id,
-    place: Place,
-    /// The folder the mail goes into: found or made when mail first lands (a file of contacts
-    /// alone makes none).
-    top: Option<Id>,
-    paths: HashMap<Vec<String>, Id>,
-    /// The names under each folder of the account (lowercase), with the folder when mail may go
-    /// into it (a folder of its own kind, an Outbox or a server's isn't the one).
-    names: HashMap<Option<Id>, HashMap<String, Option<Id>>>,
-    /// The next number to try for a name taken by a folder mail may not go into.
-    next: HashMap<(Id, String), u32>,
-    made: Vec<Id>,
-    added: Vec<Id>,
-    /// The contacts it put in.
-    contacts: Vec<Id>,
-    /// The events and to-dos it put in, and the calendar it made.
-    plans: crate::session::ImportedPlans,
-    /// The calendar a new event goes into, once found or made.
-    calendar: Option<Id>,
-    /// Bytes this import has added to memory ([`MEMORY_BUDGET`]).
-    resident: u64,
-    /// The contacts' pictures it has kept and left out.
-    pictures: Pictures,
-    /// The attachments held in memory, by content, so that a file carried by many messages is one
-    /// copy (#815).
-    shared: HashMap<[u8; 32], std::sync::Arc<Vec<u8>>>,
-}
-
 /// Most contacts named one by one in the report for a picture left out for room.
 const MAX_PICTURES_LEFT_OUT: usize = 200;
-
-/// The contacts' pictures of one import, counted against [`PICTURE_BUDGET`] apart from the
-/// messages' memory: they are held in memory whether or not there is a mailbox file.
-#[derive(Default)]
-struct Pictures {
-    /// Bytes of those kept.
-    kept: u64,
-    /// The contacts that came in without theirs because there was no room left for it, as the
-    /// report names them (at most [`MAX_PICTURES_LEFT_OUT`]), and how many more.
-    left_out: Vec<String>,
-    more: usize,
-}
 
 impl Pictures {
     /// Count a contact's picture.

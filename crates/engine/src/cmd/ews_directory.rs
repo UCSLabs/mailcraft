@@ -18,6 +18,7 @@ use mailcraft_model::{Account, AccountKind, EwsServer, Id, Mailbox};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
+use crate::state::servers::{BooksRead, Places};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// The days a calendar read covers beyond the calendar in view, either side.
@@ -106,19 +107,6 @@ pub fn send_receive_stretch(s: &Session) -> (i64, i64) {
     let screen = on_screen(s);
     let both = (wide.0.min(screen.0), wide.1.max(screen.1));
     if both.1.saturating_sub(both.0) <= MAX_SPAN { both } else { wide }
-}
-
-/// Which requests an account's address books were last taken in from ([`EwsDirectoryRequest::turn`]).
-#[derive(Default)]
-pub(crate) struct BooksRead {
-    /// Of each book, by whose it is and its id.
-    read: std::collections::HashMap<(FolderOwner, String), u64>,
-    /// Of each book, the newest request number already given out when something was last taken
-    /// in for it: a read asked for before that number knows nothing of what that taking in
-    /// brought, and may not sweep it away (CodeRabbit on #3093).
-    said: std::collections::HashMap<(FolderOwner, String), u64>,
-    /// Of the list of them, and that list.
-    pub(super) listed: (u64, Vec<mailcraft_model::sync::JmapContactPlace>),
 }
 
 impl BooksRead {
@@ -339,19 +327,6 @@ pub fn ews_directory_request(
 /// The account's own contacts folders whose server said where they are at.
 fn own_folders(s: &Session, account: Id) -> impl Iterator<Item = &ContactFolder> {
     s.mailbox.contact_folders.iter().filter(move |f| f.account == account && !f.delta.is_empty() && f.owner == FolderOwner::Own)
-}
-
-/// Where an Exchange server was when it was last asked about the calendars and the contacts
-/// folders of an account at `email` ([`EwsDirectoryRequest::calendar_places`]): only so that it
-/// isn't made to go through a folder from the start again. It says nothing of what is here, so
-/// it holds through an undo or another opening, and for a folder that is to be read anyway.
-#[derive(Default)]
-pub(crate) struct Places {
-    email: String,
-    /// (An empty state: the server wouldn't answer from where it was, nor is it asked again from
-    /// the position the mailbox keeps of a contacts folder.)
-    calendars: Vec<EwsFolderState>,
-    contacts: Vec<EwsFolderState>,
 }
 
 fn places<'a>(s: &'a Session, email: &str, account: Id, of: fn(&Places) -> &Vec<EwsFolderState>) -> std::slice::Iter<'a, EwsFolderState> {

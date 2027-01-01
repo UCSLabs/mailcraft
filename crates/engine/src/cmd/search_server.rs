@@ -34,6 +34,7 @@ use mailcraft_time::{Date, Timestamp, Weekday};
 use serde_json::{Value, json};
 
 use super::{bad, fail, graph_down};
+pub use crate::state::servers::{Searched, ServerResult, ServerSearch};
 use crate::{CmdError, CmdResult, CommandSpec, Scope, Session, p};
 
 /// Most server results held for one search, whatever the servers send: Graph gives at most 1,000
@@ -53,54 +54,6 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure()
             .params(r#"{"index": number} — puts that result of the server into its folder (to be fetched whole) and selects it"#),
     ]
-}
-
-/// One mailbox a search on the server goes to.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Searched {
-    pub account: Id,
-    /// The folder's server id, for Current Folder; empty for the whole mailbox.
-    pub folder: String,
-    /// Where its next page is, as its server named it; empty before the first.
-    pub next: String,
-    /// It was asked at least once.
-    pub asked: bool,
-    /// Its server has no more to give (or won't give any).
-    pub done: bool,
-    /// A page of it is being asked for now.
-    pub waiting: bool,
-}
-
-/// A message the server found that is not on this computer.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ServerResult {
-    pub account: Id,
-    /// The folder of this mailbox it is in.
-    pub folder: Id,
-    /// What the server said of it: what its row shows.
-    pub found: GraphMessage,
-    /// Once opened, the message it became here.
-    pub opened: Option<Id>,
-}
-
-/// The search on the server under way for the search in view. Never saved.
-#[derive(Clone, Debug, Default)]
-pub struct ServerSearch {
-    /// Counts the searches: a request carries it, and an answer for another is not taken in.
-    pub ticket: u64,
-    /// The search these are for: the query, the scope, and the folder in view.
-    key: Option<(String, Scope, Id, Option<(Date, Weekday)>, Option<String>)>,
-    /// The received-date bounds captured with this ticket.
-    received: Option<(Option<Timestamp>, Option<Timestamp>)>,
-    pub mailboxes: Vec<Searched>,
-    /// Newest first.
-    pub results: Vec<ServerResult>,
-    /// What went wrong, each said once.
-    pub errors: Vec<String>,
-    /// Some of the search was checked on this computer: terms Graph's search doesn't understand.
-    pub checked_here: bool,
-    /// The last try couldn't reach the server.
-    pub offline: bool,
 }
 
 impl ServerSearch {

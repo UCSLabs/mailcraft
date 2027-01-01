@@ -1,0 +1,1 @@
+| 2026-12-31 | #2688: the session no longer names what it asks of the parts of the engine above it (what an agent may do, what to save before a command, what an undo has the servers told): the command registry brings it, and a new session is given the registry. 47 older ties between the parts are left of 68. |

@@ -21,7 +21,7 @@
 //! kind of change (S20); one the server no longer has the message for leaves here with it (S17).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, PoisonError, Weak};
 
 use mailcraft_model::messages::Chunk;
 use mailcraft_model::sync::{CategoriesUp, FlagUp, GraphMessage, MessageChange, MessageChangeDone, MessageOutcome, ServerMessage, same_category};
@@ -29,6 +29,7 @@ use mailcraft_model::{AccountKind, FlagStatus, Folder, FolderKind, Id, Mailbox, 
 use mailcraft_time::{DateTime, Timestamp};
 
 use crate::Session;
+use crate::state::servers::{Found, WalkContext, WalkMemo};
 
 /// The changes of messages made in `account` that its server hasn't heard of: at most `limit`
 /// spelled out, and how many there are.
@@ -184,29 +185,6 @@ impl Noted {
     }
 }
 
-/// What a walk found in one chunk of messages for an account ([`WalkMemo`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct Found {
-    /// Changes of its messages waiting to go (marks and moves).
-    changes: usize,
-    /// One of its messages is being moved out of the account.
-    moving_out: bool,
-    /// Drafts of the account in it whose change waits to go.
-    drafts: usize,
-}
-
-/// What the walk reads besides the messages of a chunk: the account's kind and its folders, as
-/// [`destination`] and the check for a draft Exchange files itself read them. Another one, and every
-/// chunk is walked again.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct WalkContext {
-    kind: Option<AccountKind>,
-    /// Each folder of the account: its id, the one it lies in (a special folder is one that lies in
-    /// none), kind, server id, whether it waits for the server's
-    /// listing, and whether the server is to make it ([`made_on_server`]).
-    folders: Vec<(Id, Option<Id>, FolderKind, Option<String>, bool, bool)>,
-}
-
 impl WalkContext {
     fn of(s: &Session, account: Id) -> WalkContext {
         let mb = &s.mailbox;
@@ -231,13 +209,6 @@ impl WalkContext {
             .collect();
         WalkContext { kind: mb.account(account).map(|a| a.kind), folders }
     }
-}
-
-/// What the walks over each account's messages found, chunk by chunk, under what
-/// ([`message_changes`]). In memory only; asked through `&Session`, hence the lock.
-#[derive(Debug, Default)]
-pub(crate) struct WalkMemo {
-    kept: Mutex<HashMap<Id, (WalkContext, BTreeMap<Id, (Weak<Chunk>, Found)>)>>,
 }
 
 impl WalkMemo {
