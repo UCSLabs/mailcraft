@@ -89,7 +89,7 @@ impl MailApp {
 
     /// Look whether the calendar is due, and start a job when it is. Called every frame.
     pub(crate) fn calendar_tick(&mut self, ctx: &egui::Context) {
-        let focused = ctx.input(|i| i.focused);
+        let focused = crate::out_of_sight::window_in_front(ctx);
         self.calendar_tick_at(focused, now_ms());
         if self.services.graph.is_none() || !self.session.driver.auto_sync() {
             return;
@@ -357,8 +357,7 @@ impl MailApp {
         for said in &taken.status {
             self.status(said.in_lang(lang));
         }
-        let problems: Vec<String> = taken.problems.iter().map(|p| p.in_lang(lang)).collect();
-        self.keep_sync_problems(account, &problems);
+        self.keep_said_problems(account, taken.problems);
         errors.extend(taken.errors.iter().map(|e| e.in_lang(lang)));
     }
 
