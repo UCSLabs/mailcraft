@@ -80,6 +80,56 @@ struct State {
     ended: Vec<(u64, String, Ended)>,
 }
 
+/// What is still to be done. Asked under one lock: the thread goes on between two.
+impl State {
+    /// The entries still to be written, each with its newest secret.
+    fn unwritten(&self) -> HashMap<String, Secret> {
+        let busy = self.busy.iter().filter(|busy| !busy.goes);
+        let mut unwritten: HashMap<String, Secret> = busy.filter_map(|busy| Some((busy.key.clone(), busy.secret.clone()?))).collect();
+        for job in &self.waiting {
+            match &job.what {
+                What::Keep(secret) => {
+                    unwritten.insert(job.key.clone(), secret.clone());
+                }
+                What::RemoveIf(secret, _) if unwritten.get(&job.key) != Some(secret) => {}
+                What::Remove | What::RemoveIf(..) => {
+                    unwritten.remove(&job.key);
+                }
+            }
+        }
+        unwritten
+    }
+
+    /// The secrets turned down that the store is still to remove, each with its entry's name.
+    fn turned_down(&self) -> Vec<(String, Secret)> {
+        let busy = self.busy.iter().filter_map(|busy| Some((busy.key.clone(), busy.turned_down.clone()?)));
+        let waiting = self.waiting.iter().filter_map(|job| match &job.what {
+            What::RemoveIf(secret, _) => Some((job.key.clone(), secret.clone())),
+            What::Keep(_) | What::Remove => None,
+        });
+        busy.chain(waiting).collect()
+    }
+
+    /// The entries still to be removed, and not written again after that.
+    fn unremoved(&self) -> HashSet<String> {
+        let mut unremoved: HashSet<String> = self.busy.iter().filter(|busy| busy.goes).map(|busy| busy.key.clone()).collect();
+        for job in &self.waiting {
+            match job.what {
+                What::Remove => {
+                    unremoved.insert(job.key.clone());
+                }
+                What::Keep(_) => {
+                    unremoved.remove(&job.key);
+                }
+                // (What it removes is a sign-in that was turned down, and only while the store still
+                // holds that one: where another came through meanwhile, a read is to bring it back.)
+                What::RemoveIf(..) => {}
+            }
+        }
+        unremoved
+    }
+}
+
 /// What the window and the thread share.
 #[derive(Default)]
 pub(crate) struct Shared {
@@ -313,56 +363,6 @@ impl SecretWrites {
         never
     }
 
-    /// The entries still to be written, each with its newest secret.
-    fn unwritten(&self) -> HashMap<String, Secret> {
-        let state = self.shared.state();
-        let busy = state.busy.iter().filter(|busy| !busy.goes);
-        let mut unwritten: HashMap<String, Secret> = busy.filter_map(|busy| Some((busy.key.clone(), busy.secret.clone()?))).collect();
-        for job in &state.waiting {
-            match &job.what {
-                What::Keep(secret) => {
-                    unwritten.insert(job.key.clone(), secret.clone());
-                }
-                What::RemoveIf(secret, _) if unwritten.get(&job.key) != Some(secret) => {}
-                What::Remove | What::RemoveIf(..) => {
-                    unwritten.remove(&job.key);
-                }
-            }
-        }
-        unwritten
-    }
-
-    /// The secrets turned down that the store is still to remove, each with its entry's name.
-    fn turned_down(&self) -> Vec<(String, Secret)> {
-        let state = self.shared.state();
-        let busy = state.busy.iter().filter_map(|busy| Some((busy.key.clone(), busy.turned_down.clone()?)));
-        let waiting = state.waiting.iter().filter_map(|job| match &job.what {
-            What::RemoveIf(secret, _) => Some((job.key.clone(), secret.clone())),
-            What::Keep(_) | What::Remove => None,
-        });
-        busy.chain(waiting).collect()
-    }
-
-    /// The entries still to be removed, and not written again after that.
-    fn unremoved(&self) -> HashSet<String> {
-        let state = self.shared.state();
-        let mut unremoved: HashSet<String> = state.busy.iter().filter(|busy| busy.goes).map(|busy| busy.key.clone()).collect();
-        for job in &state.waiting {
-            match job.what {
-                What::Remove => {
-                    unremoved.insert(job.key.clone());
-                }
-                What::Keep(_) => {
-                    unremoved.remove(&job.key);
-                }
-                // (What it removes is a sign-in that was turned down, and only while the store still
-                // holds that one: where another came through meanwhile, a read is to bring it back.)
-                What::RemoveIf(..) => {}
-            }
-        }
-        unremoved
-    }
-
     /// Another mailbox is open: what becomes of the writes no longer changes what is in memory.
     pub(crate) fn mailbox_replaced(&mut self) {
         for latest in self.latest.values_mut() {
@@ -430,7 +430,13 @@ impl MailApp {
     /// The store is about to be read for `keys`: what is still to be written to it is the newer, and
     /// at hand from here on. Gives the names of those.
     pub(crate) fn take_unwritten(&mut self, keys: &HashSet<String>) -> Vec<String> {
-        let unwritten = self.secret_writes.unwritten().into_iter().filter(|(key, _)| keys.contains(key));
+        let unwritten = self.secret_writes.shared.state().unwritten();
+        self.at_hand(unwritten, keys)
+    }
+
+    /// Have what is still to be written at hand, of `keys`. Gives their names.
+    fn at_hand(&mut self, unwritten: HashMap<String, Secret>, keys: &HashSet<String>) -> Vec<String> {
+        let unwritten = unwritten.into_iter().filter(|(key, _)| keys.contains(key));
         unwritten
             .map(|(key, secret)| {
                 self.secret_cache.entry(key.clone()).or_insert(secret);
@@ -443,11 +449,17 @@ impl MailApp {
     /// as it is still to be written or removed ([`Self::take_unwritten`]). Asked before the read
     /// begins: what is done after that, the read may have missed.
     pub(crate) fn overtaken_before_read(&mut self, keys: &HashSet<String>) -> HashMap<String, Overtaken> {
+        // (All as of one moment: between two, the thread may have written again what was turned
+        // down, and the read's own copy of it would be taken for the refused one.)
+        let (turned_down, unwritten, unremoved) = {
+            let state = self.secret_writes.shared.state();
+            (state.turned_down(), state.unwritten(), state.unremoved())
+        };
         // (A secret turned down goes by its value: the entry may hold another by now, which the
         // read is to bring.)
-        self.read_turned_down = self.secret_writes.turned_down();
-        let written = self.take_unwritten(keys).into_iter().map(|key| (key, Overtaken::Written));
-        let gone = self.secret_writes.unremoved().into_iter().filter(|key| keys.contains(key)).map(|key| (key, Overtaken::Gone));
+        self.read_turned_down = turned_down;
+        let written = self.at_hand(unwritten, keys).into_iter().map(|key| (key, Overtaken::Written));
+        let gone = unremoved.into_iter().filter(|key| keys.contains(key)).map(|key| (key, Overtaken::Gone));
         gone.chain(written).collect()
     }
 
