@@ -26,7 +26,9 @@ pub(crate) fn take_in_arriving(s: &mut Session, account: Id, ids: &[Id]) {
         return;
     }
     let Some(owner) = s.mailbox.account(account).filter(|a| !a.is_shared() && a.dav.is_none()).cloned() else { return };
-    if s.mailbox.calendars.iter().any(|calendar| calendar.origin.account == account) {
+    // (Also one whose calendar hasn't come down yet: the server's own meeting would stand beside it.)
+    let by_server = s.mailbox.account_row(account).is_some_and(|row| row.can_sync_calendar());
+    if by_server || s.mailbox.calendars.iter().any(|calendar| calendar.origin.account == account) {
         return;
     }
     if !ids.iter().filter_map(|id| s.mailbox.message(*id)).any(|m| m.attachments.iter().any(Attachment::is_calendar)) {

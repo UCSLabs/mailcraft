@@ -194,6 +194,50 @@ fn what_nobody_should_find_on_the_calendar_is_left_in_the_mail() {
     assert!(a.events().is_empty());
 }
 
+/// An account whose server keeps its calendar gets the meeting from there, also before the
+/// calendar first came down.
+#[test]
+fn a_calendar_that_has_not_come_down_yet_is_left_to_its_server() {
+    use mailcraft_model::{OAuth, OAuthProvider};
+    for (provider, there) in [(OAuthProvider::Microsoft, 0), (OAuthProvider::Google, 1)] {
+        let mut a = Arriving::new();
+        a.s.mailbox.account_mut(a.account).unwrap().oauth = Some(OAuth { provider, ..Default::default() });
+        a.one(mail("REQUEST", 15, ""));
+        assert_eq!(a.events().len(), there);
+    }
+}
+
+/// Asked to tell the organizer, an answer in the calendar goes through the invitation or is refused.
+#[test]
+fn an_answer_in_the_calendar_that_is_to_be_sent_is_mailed_or_refused() {
+    let sent = |a: &Arriving| {
+        let outbox = a.s.mailbox.folder_of_kind(a.account, FolderKind::Outbox).unwrap();
+        a.s.mailbox.messages.values().filter(|m| m.folder == outbox).count()
+    };
+    for (code, left) in [("accept", 1), ("decline", 0)] {
+        let mut a = Arriving::new();
+        a.one(mail("REQUEST", 15, ""));
+        let id = a.events()[0].id;
+        let said = a.run("calendar.respond", json!({"id": id, "response": code, "send": true, "comment": "See you"}));
+        assert_eq!((&said["id"], &said["sent"], sent(&a), a.events().len()), (&json!(id), &json!(true), 1, left));
+    }
+    // Its invitation is gone: nobody is told, so nothing is said to be.
+    let mut a = Arriving::new();
+    let message = a.one(mail("REQUEST", 15, ""));
+    let id = a.events()[0].id;
+    a.s.mailbox.remove_message(message).unwrap();
+    assert!(a.s.run("calendar.respond", &json!({"id": id, "response": "accept", "send": true})).is_err());
+    assert_eq!(a.events()[0].show_as, ShowAs::Tentative);
+    assert_eq!(a.run("calendar.respond", json!({"id": id, "response": "accept"}))["sent"], json!(false));
+    // One day of a series can't be told.
+    let mut a = Arriving::new();
+    a.one(mail("REQUEST", 15, "RRULE:FREQ=DAILY;COUNT=3\r\n"));
+    let id = a.events()[0].id;
+    let day = json!({"id": id, "response": "accept", "send": true, "scope": "occurrence", "occurrence": "2026-10-16"});
+    assert!(a.s.run("calendar.respond", &day).is_err());
+    assert_eq!((a.events().len(), sent(&a)), (1, 0));
+}
+
 #[test]
 fn a_first_download_and_a_flood_put_little_on_the_calendar() {
     // What the Inbox had before MailCraft read it may have been answered elsewhere.
@@ -539,4 +583,18 @@ fn a_moved_day_named_another_way_is_the_same_one() {
     assert_eq!(days(&a), [20]);
     let update = a.s.mailbox.messages.values().find(|m| m.folder == filed).unwrap().id;
     assert_eq!(invitation_to_answer(&a.s, a.events()[0].id), Some(update));
+}
+
+/// The owner's yes to an agent's answer is to the invitation there was: not to an update that came meanwhile.
+#[test]
+fn a_yes_to_an_answer_is_not_one_to_a_later_update() {
+    let mut a = Arriving::new();
+    a.one(mail("REQUEST", 15, ""));
+    let params = json!({"id": a.events()[0].id, "response": "accept", "send": true});
+    let what = crate::agent::describe(&a.s, "calendar.respond", &params);
+    let shown = crate::agent::bind::Shown::new(&a.s, "calendar.respond", &params, &what).unwrap();
+    assert!(shown.check(&a.s, "calendar.respond", &params).is_ok());
+    a.one(mail("REQUEST", 16, "SEQUENCE:1\r\n"));
+    assert_eq!(a.events()[0].start.date.day, 16);
+    assert!(shown.check(&a.s, "calendar.respond", &params).is_err());
 }
