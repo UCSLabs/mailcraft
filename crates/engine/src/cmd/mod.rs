@@ -240,9 +240,9 @@ pub mod picture;
 mod picture_link_tests;
 #[cfg(test)]
 mod picture_tests;
-pub mod print;
 #[cfg(test)]
 mod preview_only_tests;
+pub mod print;
 #[cfg(test)]
 mod protected_moves_tests;
 #[cfg(test)]
