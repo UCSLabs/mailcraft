@@ -13,7 +13,7 @@ use super::Hooks;
 use crate::agent::Class;
 use crate::cmd::registry;
 use crate::undo::Touched;
-use crate::{CmdError, CommandSpec, Registry, Session};
+use crate::{Clock, CmdError, CommandSpec, Registry, Session};
 
 thread_local! {
     /// The hooks asked, in order, since [`asked`] last took them.
@@ -261,8 +261,8 @@ fn a_message_is_saved_before_the_command_that_leaves_it() {
 /// A session with nothing above it lets an agent do nothing, and the owner everything.
 #[test]
 fn without_the_gate_an_agents_commands_are_all_refused() {
-    let mut s = Session::empty();
-    s.registry = Arc::new(Registry::new(registry::registry().all().to_vec(), Hooks::none()));
+    let commands = Registry::new(registry::registry().all().to_vec(), Hooks::none());
+    let mut s = Session::with_registry(Mailbox::with_local_account("Noor", "noor@example.org"), Clock::default(), Arc::new(commands));
     s.run("people.new", &json!({"first": "Ann"})).unwrap();
     s.agent = Some(Class::ALL.to_vec());
     for (id, params) in [("people.new", json!({"first": "Bea"})), ("edit.undo", json!({})), ("folder.list", json!({}))] {

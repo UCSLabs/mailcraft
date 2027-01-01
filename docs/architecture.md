@@ -72,12 +72,12 @@ where. A new file goes beside what it is about.
 
 | Part | Stands on | What it is for |
 |---|---|---|
-| `base` | | `Session`, what it remembers for the parts above it (`state.rs`: plain data), undo, the message list, the mailbox file and its store, the search index, and what every command file uses: errors, parameters, answers, the types of the registry |
+| `base` | | `Session`, what it remembers for the parts above it (`state.rs`: plain data), undo, the message list, the mailbox file and its store, the search index, and what every command file uses: errors, parameters, answers, the types of the registry. What the session asks of the parts above it as a command runs, or an undo, goes through the functions the registry brings (`hooks.rs`) |
 | `pim` | `base` | Calendars, contacts, tasks, notes and the categories they share with mail, and keeping them with the servers that have them (CalDAV, CardDAV, Microsoft Graph) |
 | `mail` | `base`, `pim` | Reading, filing and writing mail: folders, rules, signatures, signing and encryption |
 | `servers` | `base`, `pim`, `mail` | Accounts, and the mail of each kind of server (Graph, Exchange, JMAP, IMAP, Zimbra): what to ask it for, what it brought taken in, what is made here sent up, and what of it stays on this computer |
 | `import` | `base`, `pim` | Files brought into the mailbox (`.eml`, `.mbox`, `.ics`, `.vcf`, `.pst`), and printing |
-| `top` | all of them | What knows every part: the list of commands, the commands of File and Undo, what agents may do, the sync driver, the feature catalog, the sample mailbox |
+| `top` | all of them | What knows every part: the list of commands and the functions that go with it (`cmd/registry.rs`), which a new session is given, the commands of File and Undo, what agents may do, the sync driver, the feature catalog, the sample mailbox |
 
 `cargo xtask engine-parts` fails on a new name taken from a part the file's own doesn't stand on, and says
 what to do about it. The ones there still are stand in `xtask/engine-ties.txt`, which only gets shorter.

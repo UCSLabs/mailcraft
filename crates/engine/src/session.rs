@@ -2341,13 +2341,10 @@ impl Session {
         self.read_at.get(&(id, place)).map(|r| (r.0, r.1))
     }
 
-    pub fn new(mailbox: Mailbox) -> Self {
-        Session::with_clock(mailbox, Clock::default())
-    }
-
-    /// A session that reads the time and the zone from `clock`. (The clock is there before the
-    /// mailbox is looked at: what zone its times are in is settled by it, [`Session::settle_zone`].)
-    pub fn with_clock(mailbox: Mailbox, clock: Clock) -> Self {
+    /// A session with the commands of `registry`, which reads the time and the zone from `clock`.
+    /// (The clock is there before the mailbox is looked at: what zone its times are in is settled
+    /// by it, [`Session::settle_zone`].) [`Session::new`] and the like give it every command there is.
+    pub(crate) fn with_registry(mailbox: Mailbox, clock: Clock, registry: Arc<Registry>) -> Self {
         let mut s = Session {
             signature_file: None,
             signature_file_warning: Default::default(),
@@ -2368,7 +2365,7 @@ impl Session {
             compose_seq: 0,
             signature_edit: None,
             prefs: Prefs::default(),
-            registry: Arc::new(crate::cmd::registry()),
+            registry,
             key_set: crate::keys::KeySet::OUTLOOK,
             path: None,
             place: None,
@@ -2526,21 +2523,6 @@ impl Session {
     /// [`Session::sends_calendar_changes`] for the address books of the account's contacts server (D9).
     pub fn sends_contact_changes(&self, account: Id) -> bool {
         self.dav_may_send() && self.mailbox.account(account).and_then(|a| a.dav.as_ref()).is_some_and(|d| d.send_contacts == Some(true))
-    }
-
-    /// A session on an empty mailbox with one local account.
-    pub fn empty() -> Self {
-        Session::new(Mailbox::with_local_account("", ""))
-    }
-
-    /// A session whose clock stands still at `now`, in a zone `offset` minutes east of UTC.
-    pub fn at(mailbox: Mailbox, now: Timestamp, offset: i32) -> Self {
-        Session::with_clock(mailbox, Clock { now: Some(now), offset: Some(offset), zone: None })
-    }
-
-    /// A session whose clock stands still at `now`, with this computer in `zone`.
-    pub fn in_zone(mailbox: Mailbox, now: Timestamp, zone: Zone) -> Self {
-        Session::with_clock(mailbox, Clock { now: Some(now), offset: None, zone: Some(zone) })
     }
 
     // ---- time ----

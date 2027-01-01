@@ -2,10 +2,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The command registry: every command there is, gathered from the files that define them.
 
+use std::sync::Arc;
+
+use mailcraft_model::Mailbox;
+use mailcraft_time::{Timestamp, Zone};
+
 use super::*;
 use crate::agent;
 use crate::hooks::Hooks;
-use crate::{CommandSpec, Registry};
+use crate::{Clock, CommandSpec, Registry};
 
 /// The full registry.
 pub fn registry() -> Registry {
@@ -95,6 +100,33 @@ pub(crate) fn hooks() -> Hooks {
         agent_done: agent::mark_agent_contacts,
         after_undo: after_undo::after_undo,
         reveal: people::reveal,
+    }
+}
+
+/// A session with every command there is.
+impl Session {
+    pub fn new(mailbox: Mailbox) -> Self {
+        Session::with_clock(mailbox, Clock::default())
+    }
+
+    /// A session that reads the time and the zone from `clock`.
+    pub fn with_clock(mailbox: Mailbox, clock: Clock) -> Self {
+        Session::with_registry(mailbox, clock, Arc::new(registry()))
+    }
+
+    /// A session on an empty mailbox with one local account.
+    pub fn empty() -> Self {
+        Session::new(Mailbox::with_local_account("", ""))
+    }
+
+    /// A session whose clock stands still at `now`, in a zone `offset` minutes east of UTC.
+    pub fn at(mailbox: Mailbox, now: Timestamp, offset: i32) -> Self {
+        Session::with_clock(mailbox, Clock { now: Some(now), offset: Some(offset), zone: None })
+    }
+
+    /// A session whose clock stands still at `now`, with this computer in `zone`.
+    pub fn in_zone(mailbox: Mailbox, now: Timestamp, zone: Zone) -> Self {
+        Session::with_clock(mailbox, Clock { now: Some(now), offset: None, zone: Some(zone) })
     }
 }
 
