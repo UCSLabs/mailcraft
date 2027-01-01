@@ -240,7 +240,7 @@ jobs:
       - name: Test GNOME account linking on an isolated session bus
         if: runner.os == 'Linux' && (matrix.part == 'all' || matrix.part == 'rest') && (needs.changes.outputs.tested != 'true' || steps.cache.outputs.cache-hit != 'true') && (needs.changes.outputs.filter == '' || contains(needs.changes.outputs.filter, 'rdeps(=mailcraft)'))
         env:
-          PACKAGES: ${{ matrix.part == 'rest' && '--workspace --exclude mailcraft-engine --exclude mailcraft-model --exclude mailcraft-ews --exclude mailcraft-ui-egui' || '--workspace' }}
+          PACKAGES: ${{ matrix.part == 'rest' && '--workspace --exclude mailcraft-engine --exclude mailcraft-engine-tests --exclude mailcraft-model --exclude mailcraft-ews --exclude mailcraft-ui-egui' || '--workspace' }}
         run: |
           # shellcheck disable=SC2086 # $PACKAGES is several arguments
           dbus-run-session -- env MAILCRAFT_TEST_PRIVATE_BUS=1 cargo nextest run --locked $PACKAGES --no-fail-fast --run-ignored only --no-tests=fail -E 'binary_id(mailcraft::bin/mailcraft) & test(/private_bus_/)' --test-threads=1
