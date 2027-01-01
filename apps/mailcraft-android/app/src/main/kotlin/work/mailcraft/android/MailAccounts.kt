@@ -215,8 +215,9 @@ internal fun incomingName(texts: Texts): String = texts.t("Incoming (IMAP)")
 
 internal fun outgoingName(texts: Texts): String = texts.t("Outgoing (SMTP)")
 
+/** (The reason stands alone: it is about neither server, such as that the account is on the phone already.) */
 private fun generalText(texts: Texts, result: MailResult.Failed): String =
-    texts.t("Couldn't sign in") + "\n" + result.reason.ifBlank { texts.t("The reason isn't known") }
+    result.reason.ifBlank { texts.t("Couldn't sign in") + "\n" + texts.t("The reason isn't known") }
 
 /** What a server did in a few words, and under them its reason where the words don't say it all. */
 private fun serverText(texts: Texts, result: MailResult.ServerFailed, named: Boolean = false): String {

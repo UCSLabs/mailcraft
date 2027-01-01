@@ -102,8 +102,8 @@ class MailAccountSemanticsTest {
             }
             val between = 2
             val expected = listOf(
-                SliderSaid("Keep", "12 months", KeepSpan.entries.size - between, busy),
-                SliderSaid("Space", "2 GB", KeepChoice.STORAGE_STEPS.size - between, busy),
+                SliderSaid("Mail on this phone, Keep", "12 months", KeepSpan.entries.size - between, busy),
+                SliderSaid("Mail on this phone, Space", "2 GB", KeepChoice.STORAGE_STEPS.size - between, busy),
             )
             assertEquals(expected, said)
             assertEquals("name and value are said once, by the slider", listOf("Mail on this phone"), texts)

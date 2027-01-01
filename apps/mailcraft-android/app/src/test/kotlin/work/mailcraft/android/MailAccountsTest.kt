@@ -183,7 +183,7 @@ class MailAccountsTest {
         assertEquals(outgoing, at(Trouble.SignInRefused, outgoing = true))
         // Nothing known of either server, and nobody is blamed.
         assertEquals(MailNotice("Couldn't sign in\nThe reason isn't known"), mailNotice(EnglishTexts, MailResult.Failed("")))
-        assertEquals(MailNotice("Couldn't sign in\nfull"), mailNotice(EnglishTexts, MailResult.Failed("full")))
+        assertEquals(MailNotice("full"), mailNotice(EnglishTexts, MailResult.Failed("full")))
         // Typed again there are no fields to show it at, so the server is named.
         val again = passwordNotice(EnglishTexts, MailResult.ServerFailed(outgoing = false, 993, Trouble.NoAnswer, "why"))
         assertEquals("Incoming (IMAP): No answer on port 993", again)

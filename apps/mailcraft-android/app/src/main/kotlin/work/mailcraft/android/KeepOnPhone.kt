@@ -33,19 +33,32 @@ private val SliderGap = 12.dp
 /** The shortest slider that a finger can set to each of its steps; with less room it gets a line of its own. */
 private val LeastSlider = 128.dp
 
-/** A slider over [steps], which are its values in words. */
-private class StepChoice(val name: String, val steps: List<String>, val chosen: Int, val onChoose: (Int) -> Unit)
+/** A slider over [steps], its values in words. [said] is its name for a screen reader, which passes the heading by. */
+private class StepChoice(
+    val name: String,
+    val said: String,
+    val steps: List<String>,
+    val chosen: Int,
+    val onChoose: (Int) -> Unit,
+)
 
 /** What the phone keeps of the new account's mail: the defaults chosen, so the owner can just go on. */
 @Composable
 internal fun KeepOnPhone(texts: Texts, keep: KeepChoice, actions: AccountActions, enabled: Boolean = true) {
-    Text(texts.t("Mail on this phone"), style = MaterialTheme.typography.titleSmall)
+    val heading = texts.t("Mail on this phone")
+    Text(heading, style = MaterialTheme.typography.titleSmall)
     val choices = listOf(
-        StepChoice(texts.t("Keep"), KeepSpan.entries.map { it.label(texts) }, keep.span.ordinal) { step ->
+        StepChoice(
+            texts.t("Keep"),
+            "$heading, ${texts.t("Keep")}",
+            KeepSpan.entries.map { it.label(texts) },
+            keep.span.ordinal,
+        ) { step ->
             KeepSpan.entries.getOrNull(step)?.let(actions.onKeepSpan)
         },
         StepChoice(
             texts.t("Space"),
+            "$heading, ${texts.t("Space")}",
             KeepChoice.STORAGE_STEPS.map { KeepChoice.storageLabel(texts, it) },
             KeepChoice.STORAGE_STEPS.indexOfLast { it <= keep.storageMb }.coerceAtLeast(0),
         ) { step ->
@@ -104,7 +117,7 @@ private fun StepSlider(choice: StepChoice, enabled: Boolean, modifier: Modifier)
         },
         // (Merged here, so that what a screen reader is given is the whole height, not the shorter thumb's.)
         modifier = modifier.heightIn(min = TouchTarget).semantics(mergeDescendants = true) {
-            contentDescription = choice.name
+            contentDescription = choice.said
             stateDescription = choice.steps.getOrElse(choice.chosen) { "" }
         },
         enabled = enabled,
