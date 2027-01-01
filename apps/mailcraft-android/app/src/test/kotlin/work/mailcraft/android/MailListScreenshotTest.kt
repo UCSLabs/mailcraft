@@ -1,10 +1,14 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
+@file:OptIn(ExperimentalMaterial3Api::class)
 @file:Suppress("MaxLineLength")
 
 package work.mailcraft.android
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
@@ -32,7 +36,12 @@ private object ListShots {
     fun Filtered(menuOpen: Boolean) {
         ShellShots.Fixed {
             Column {
-                MailListBar(EnglishTexts, MailQuery(1uL, filter = ListFilter.Unread), MailListActions.None, menuOpen)
+                val query = MailQuery(1uL, filter = ListFilter.Unread)
+                TopAppBar(
+                    title = { Text("Inbox") },
+                    actions = { MailBarActions(EnglishTexts, query, MailListActions.None, false, {}, menuOpen) },
+                )
+                MailListBar(EnglishTexts, query, MailListActions.None)
             }
         }
     }
@@ -108,6 +117,28 @@ class PhoneListScreenshotTest {
 
     @Test
     fun emptyLight100() = shoot("phone_empty_light_100", false, 1f, shell(ShellShots.listUi(rows = emptyList()).copy(updatedAtMillis = null)))
+
+    /** The end of a short list whose folder has more mail on its server. */
+    private fun more(rows: List<InboxRow>): @Composable () -> Unit = {
+        val folder = FolderItem(1u, null, "Inbox", "inbox", 2u, moreOnServer = true)
+        val accounts = listOf(AccountItem(1u, "Ada Example", "ada@example.org", listOf(folder), microsoft = false))
+        ShellShots.Fixed {
+            MailListScreen(
+                context = MailListContext(EnglishTexts, ShellShots.NOW, SwipeConfig(), accounts, ShellShots.categories),
+                ui = ShellShots.listUi(rows = rows, query = MailQuery(1uL)),
+                actions = MailListActions.None,
+            )
+        }
+    }
+
+    @Test
+    fun moreOnServerLight100() = shoot("phone_more_on_server_light_100", false, 1f, more(ShellShots.rows.take(3)))
+
+    @Test
+    fun moreOnServerDark200() = shoot("phone_more_on_server_dark_200", true, 2f, more(ShellShots.rows.take(1)))
+
+    @Test
+    fun moreOnServerEmptyLight100() = shoot("phone_more_on_server_empty_light_100", false, 1f, more(emptyList()))
 
     @Test
     fun noMatchDark200() = shoot(

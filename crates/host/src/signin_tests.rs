@@ -240,6 +240,7 @@ fn a_retried_sign_in_takes_the_second_redirect_through_the_same_slot() {
         token: format!("http://127.0.0.1:{port}/token"),
         scope: "mail.read offline_access".into(),
         consent: "graph.send".into(),
+        fewer: String::new(),
         lesser: String::new(),
     };
     let place = signins.begin().unwrap();
@@ -306,6 +307,7 @@ fn a_sign_in_called_off_while_its_tokens_are_traded_gives_no_tokens() {
             token: format!("http://127.0.0.1:{port}/token"),
             scope: "mail.read offline_access".into(),
             consent: "graph.send".into(),
+            fewer: String::new(),
             lesser: String::new(),
         };
         let place = signins.begin().unwrap();
@@ -340,7 +342,7 @@ fn a_check_writes_nothing_and_a_renewed_sign_in_replaces_only_the_one_it_began_w
     let kept = Arc::new(Kept::default());
     let phone = Phone(Some(kept.clone()));
     let key = "refresh:ada@lumen.example|graph";
-    let tokens = |email: &str, refresh: &str| Tokens { email: email.to_string(), refresh: refresh.to_string(), ..Default::default() };
+    let tokens = |email: &str, refresh: &str| Tokens { email: email.to_string(), refresh: refresh.into(), ..Default::default() };
     // Somebody else's, or none: nothing to keep.
     assert!(renewed("ada@lumen.example", &tokens("bob@lumen.example", "theirs"), "old").is_none());
     assert!(renewed("ada@lumen.example", &tokens("ada@lumen.example", ""), "old").is_none());

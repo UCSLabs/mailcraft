@@ -59,6 +59,7 @@ fn mailbox() -> (Session, Ids) {
     let local_message = mb.add_message(message(local_folder, "Lentil soup", 0)).unwrap();
     let server = |host: &str| Some(Server { host: host.into(), port: 993, ..Default::default() });
     let account = mb.add_account(Account {
+        quota: Some(mailcraft_model::Quota { used: 95, limit: 100 }),
         email: OWNER.into(),
         kind: AccountKind::Imap,
         incoming: server("outlook.office365.com"),
@@ -141,7 +142,14 @@ fn switching_waits_while_anything_waits_for_the_imap_server() {
     s.path = Some(dir.join("mailbox.mailcraft"));
     // A flag changed here that the server hasn't been told, and a deletion it hasn't either.
     s.mailbox.message_mut(ids.on_server).unwrap().flag = FlagStatus::None;
-    s.mailbox.pending.push(Pending::Delete { account: ids.account, from: "INBOX".into(), uid: 4, message_id: String::new(), seen: None });
+    s.mailbox.pending.push(Pending::Delete {
+        account: ids.account,
+        from: "INBOX".into(),
+        uid: 4,
+        message_id: String::new(),
+        seen: None,
+        original: false,
+    });
     let said = answer(&mut s, ids.account, "switch").unwrap();
     assert_eq!((said["switched"].clone(), said["waiting"].clone()), (json!(false), json!(2)));
     // Noted, so that the switch goes ahead once a Send/Receive has told the server; nothing else.
@@ -193,7 +201,14 @@ fn switch_without_them_leaves_what_waits_in_the_backup() {
     s.path = Some(dir.join("mailbox.mailcraft"));
     // A flag and a deletion the IMAP server can't be told (it is turned off, say).
     s.mailbox.message_mut(ids.on_server).unwrap().flag = FlagStatus::None;
-    s.mailbox.pending.push(Pending::Delete { account: ids.account, from: "INBOX".into(), uid: 4, message_id: String::new(), seen: None });
+    s.mailbox.pending.push(Pending::Delete {
+        account: ids.account,
+        from: "INBOX".into(),
+        uid: 4,
+        message_id: String::new(),
+        seen: None,
+        original: false,
+    });
     assert_eq!(answer(&mut s, ids.account, "switch").unwrap()["waiting"], json!(2));
     let before = s.mailbox.clone();
     let said = answer(&mut s, ids.account, "switchWithout").unwrap();
@@ -232,6 +247,7 @@ fn switching_backs_up_first_and_keeps_what_only_is_here() {
     // A Microsoft account kept in step through Graph, with no mail servers and its sign-in.
     let a = s.mailbox.account(ids.account).unwrap();
     assert_eq!((a.kind, a.incoming.is_none(), a.outgoing.is_none(), a.graph_switch), (AccountKind::Microsoft, true, true, GraphSwitch::NotAsked));
+    assert_eq!(a.quota, None);
     assert!(a.oauth.is_some());
     // What the server has is gone here, to come down afresh.
     assert!(s.mailbox.message(ids.on_server).is_none() && s.mailbox.message(ids.server_draft).is_none());
@@ -302,6 +318,46 @@ fn graphs_first_complete_listing_finds_the_folders_by_path() {
 }
 
 #[test]
+fn folders_one_name_once_cleaned_are_neither_taken_for_the_other() {
+    // IMAP listed `Reports ` and `Reports`, kept here as `Reports` and `Reports (2)` in the order
+    // it listed them: which is which on the server can't be told, so neither takes a server
+    // folder, its favourite mark with it, whichever Graph lists first (#454). One alone is found
+    // by its name, cleaned or not.
+    for spaced_first in [false, true] {
+        let (mut s, ids) = mailbox();
+        let dir = scratch(&format!("alike-{spaced_first}"));
+        s.path = Some(dir.join("mailbox.mailcraft"));
+        let mut imap = |name: &str, remote: &str| {
+            let id = s.mailbox.add_folder(ids.account, None, name).unwrap();
+            s.mailbox.folder_mut(id).unwrap().remote = remote.into();
+            id
+        };
+        let (reports, numbered, team) = (imap("Reports", "Reports "), imap("Reports (2)", "Reports"), imap("Team Projects", "Team  Projects"));
+        s.mailbox.folder_mut(reports).unwrap().favorite = true;
+        answer(&mut s, ids.account, "switch").unwrap();
+        let cleaned = |id: &str, name: &str| GraphFolder { name_cleaned: true, ..graph_folder(id, "", name, FolderKind::Custom) };
+        let mut server = vec![
+            graph_folder("in", "", "Inbox", FolderKind::Inbox),
+            graph_folder("dr", "", "Drafts", FolderKind::Drafts),
+            graph_folder("rp", "", "Reports", FolderKind::Custom),
+            cleaned("rs", "Reports"),
+            cleaned("tp", "Team Projects"),
+        ];
+        if spaced_first {
+            server.swap(2, 3);
+        }
+        listed(&mut s, ids.account, server, true);
+        assert!(s.mailbox.folder(reports).is_none() && s.mailbox.folder(numbered).is_none(), "spaced first: {spaced_first}");
+        for id in ["rp", "rs"] {
+            let found = s.mailbox.folder_by_server(ids.account, id).and_then(|f| s.mailbox.folder(f));
+            assert!(found.is_some_and(|f| !f.favorite), "{id}, spaced first: {spaced_first}");
+        }
+        assert_eq!(s.mailbox.folder_by_server(ids.account, "tp"), Some(team));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
 fn an_unlisted_folder_that_holds_mail_is_kept() {
     let (mut s, ids) = mailbox();
     let dir = scratch("unlisted");
@@ -355,4 +411,134 @@ fn a_message_put_aside_whose_draft_went_with_the_switch_counts_as_not_saved_too(
     let c = s.composing_by_id(aside).unwrap();
     assert!(c.draft.is_none() && c.dirty, "{:?}", (c.draft, c.dirty));
     assert_eq!(c.subject, "Written elsewhere");
+}
+
+#[test]
+fn a_switched_account_has_no_calendar_and_contacts_server_of_its_own() {
+    let (mut s, ids) = mailbox();
+    const WORK: &str = "https://dav.example.org/cal/work/";
+    s.mailbox.account_mut(ids.account).unwrap().dav = Some(mailcraft_model::DavServer {
+        calendar_homes: vec!["https://dav.example.org/cal/".into()],
+        collections: vec![mailcraft_model::DavCollectionState { href: WORK.into(), ..Default::default() }],
+        ..Default::default()
+    });
+    // What the server gave stays as the mailbox's own, pointing at no server (#2280 review).
+    let origin = mailcraft_model::Origin { account: ids.account, id: WORK.into(), ..Default::default() };
+    let calendar = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: calendar,
+        name: "Work".into(),
+        origin,
+        rights: mailcraft_model::Rights::Read,
+        ..Default::default()
+    });
+    let dir = scratch("dav");
+    s.path = Some(dir.join("mailbox.mailcraft"));
+    s.dav_listed.insert(ids.account, 1);
+    s.dav_asked.insert(ids.account, (1, 1));
+    s.dav_seen.insert(ids.account, Default::default());
+    assert_eq!(answer(&mut s, ids.account, "switch").unwrap()["switched"], json!(true));
+    assert!(s.mailbox.account(ids.account).unwrap().dav.is_none());
+    // What was known of the server goes too, and a read under way is not taken in (#2419).
+    assert_eq!(s.dav_generation.get(&ids.account).copied(), Some(1));
+    assert!(!s.dav_listed.contains_key(&ids.account) && !s.dav_asked.contains_key(&ids.account) && !s.dav_seen.contains_key(&ids.account));
+    assert!(s.mailbox.calendars.iter().find(|c| c.id == calendar).is_some_and(|c| c.origin.is_local() && c.rights.can_edit()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A `Kept from` folder whose name differs only in non-ASCII case is the same folder to the
+/// mailbox, so it is used again rather than refused as taken (#747).
+#[test]
+fn a_kept_folder_named_alike_in_unicode_case_is_used_again() {
+    let mut mb = Mailbox::with_local_account("Ada", "ada@example.org");
+    let local = mb.local_account();
+    let there = mb.add_folder(local, None, "Kept from ada@BÜCHER.example").unwrap();
+    let of = Account { email: "ada@bücher.example".into(), ..Default::default() };
+    assert_eq!(kept_folder_again(&mut mb, &of).unwrap().folder, there);
+    let next = kept_folder(&mut mb, &of).unwrap().folder;
+    assert_eq!(mb.folder(next).unwrap().name, "Kept from ada@bücher.example (2)");
+}
+
+/// The account of [`mailbox`] with two messages snoozed until an hour from now, which its server has
+/// in Snoozed, and one there that only this computer has. The account, the Inbox, and the messages.
+fn snoozed_on_imap(name: &str) -> (Session, Id, Id, [Id; 3], std::path::PathBuf) {
+    let (mut s, ids) = mailbox();
+    let dir = scratch(name);
+    s.path = Some(dir.join("mailbox.mailcraft"));
+    let second = s.mailbox.add_message(message(ids.inbox, "Second", 6)).unwrap();
+    let all = [ids.on_server, second, ids.loose];
+    s.run("mail.snooze", &json!({"ids": all, "until": s.now() + 3_600})).unwrap();
+    let snoozed = s.mailbox.snoozed_folder(ids.account).unwrap();
+    s.mailbox.pending.clear();
+    let f = s.mailbox.folder_mut(snoozed).unwrap();
+    (f.remote, f.uid_validity) = ("Snoozed".into(), 5);
+    for (uid, id) in [(1, ids.on_server), (2, second)] {
+        let m = s.mailbox.message_mut(id).unwrap();
+        (m.uid, m.flag, m.synced) = (uid, FlagStatus::None, Some(RemoteFlags { uid, ..Default::default() }));
+    }
+    (s, ids.account, ids.inbox, all, dir)
+}
+
+/// Graph lists the folders, and in Snoozed the two messages, under ids of its own.
+fn snoozed_comes_down(s: &mut Session, account: Id) {
+    let there = |id: &str, subject: &str| mailcraft_model::sync::GraphMessage {
+        server: mailcraft_model::sync::ServerMessage { id: id.into(), folder: "sn".into(), ..Default::default() },
+        message_id: message(0, subject, 0).message_id,
+        subject: subject.into(),
+        ..Default::default()
+    };
+    listed(s, account, vec![graph_folder("in", "", "Inbox", FolderKind::Inbox), graph_folder("sn", "", "Snoozed", FolderKind::Custom)], true);
+    let page = mailcraft_model::sync::MessagePage {
+        folder: "sn".into(),
+        messages: vec![there("Q", "Quarterly figures"), there("S", "Second")],
+        link: "D".into(),
+        caught_up: true,
+        ..Default::default()
+    };
+    apply_graph_mail(s, GraphMailResult { account, email: OWNER.into(), pages: vec![page], whole: true, ..Default::default() }).unwrap();
+}
+
+fn of_account<'a>(s: &'a Session, account: Id, subject: &str) -> &'a Message {
+    let found: Vec<_> = s.mailbox.messages.values().filter(|m| m.account == account && m.subject == subject).collect();
+    assert_eq!(found.len(), 1, "{subject}");
+    found[0]
+}
+
+#[test]
+fn snoozed_mail_waits_on_through_the_switch_and_comes_back_at_its_time() {
+    for how in ["switch", "switchWithout"] {
+        let (mut s, account, inbox, [.., loose], dir) = snoozed_on_imap(&format!("snoozed-{how}"));
+        let until = s.now() + 3_600;
+        assert_eq!(answer(&mut s, account, how).unwrap()["switched"], json!(true), "{how}");
+        // What only is here lies in a folder on this computer now, whose mail nothing would bring
+        // back from there: it is back.
+        let here = s.mailbox.message(loose).unwrap();
+        assert!(here.came_back() && here.account != account, "{:?}", here.snooze);
+        // (The mailbox may be closed before its mail has come down.)
+        let kept = crate::io::write_mailbox(&s.mailbox).unwrap();
+        s.mailbox = crate::io::read_mailbox(&kept).unwrap();
+        snoozed_comes_down(&mut s, account);
+        let snoozed = s.mailbox.snoozed_folder(account).unwrap();
+        for subject in ["Quarterly figures", "Second"] {
+            let m = of_account(&s, account, subject);
+            assert!(m.folder == snoozed && m.snooze.is_some_and(|z| z.waiting() && z.until == until), "{how}: {subject}: {:?}", m.snooze);
+        }
+        s.clock.now = Some(until);
+        assert_eq!(s.run("mail.returnDue", &json!({})).unwrap()["returned"].as_array().unwrap().len(), 2, "{how}");
+        assert_eq!(of_account(&s, account, "Second").folder, inbox);
+        assert_eq!(s.run("mail.returnDue", &json!({})).unwrap()["returned"], json!([]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn a_return_the_imap_server_never_heard_of_is_made_after_a_switch_without() {
+    let (mut s, account, inbox, [_, second, _], dir) = snoozed_on_imap("snoozed-returning");
+    s.run("mail.unsnooze", &json!({"ids": [second]})).unwrap();
+    assert_eq!(answer(&mut s, account, "switchWithout").unwrap()["switched"], json!(true));
+    snoozed_comes_down(&mut s, account);
+    s.run("mail.returnDue", &json!({})).unwrap();
+    assert_eq!(of_account(&s, account, "Second").folder, inbox, "it was asked back before the switch");
+    assert_ne!(of_account(&s, account, "Quarterly figures").folder, inbox);
+    let _ = std::fs::remove_dir_all(&dir);
 }

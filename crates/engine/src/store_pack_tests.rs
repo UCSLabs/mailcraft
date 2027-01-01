@@ -106,6 +106,62 @@ fn a_truncated_pack_loses_only_the_blocks_past_its_end() {
     assert_eq!(lost, 1);
 }
 
+/// #1399: a block whose pack was cut short and which is written again is named where it went,
+/// not at its old place: with the old place kept, the block read as gone and its header lines
+/// were unreadable from then on.
+#[test]
+fn a_block_written_again_after_its_pack_was_cut_short_is_named_where_it_is_now() {
+    let mb = with_exchange_headers(6);
+    let tmp = Temp::new("pack-truncated-again");
+    let path = tmp.file();
+    save(&path, &mb).unwrap();
+    let (file, bytes) = the_pack(&path);
+    let dir = blob_dir(&path);
+    // Cut short in the middle of the last block: its place is past the end now.
+    let last = mb.messages.values().map(|m| pack::find(&dir, &Digest::of(&m.header_block.data)).unwrap()).max_by_key(|l| l.at).unwrap();
+    fs::OpenOptions::new().write(true).open(&file).unwrap().set_len(last.at + 10).unwrap();
+    assert!(fs::metadata(&file).unwrap().len() < bytes.len() as u64);
+    // That message is changed, so its record is written again with its block in memory: the block
+    // is placed again, and must be named where it went.
+    let id = mb.messages.iter().find(|(_, m)| pack::find(&dir, &Digest::of(&m.header_block.data)) == Some(last)).map(|(id, _)| *id).unwrap();
+    let mut changed = mb.clone();
+    let mut m = Message::clone(changed.message(id).unwrap());
+    m.read = !m.read;
+    changed.messages.insert(id, Arc::new(m));
+    save(&path, &changed).unwrap();
+    // Read back through the map the save left, before the mailbox is opened again: a stale place
+    // there is what made the block read as gone, and reopening may put the map right first.
+    let again = Ref::of(&changed.message(id).unwrap().header_block.data);
+    assert_ne!(pack::find(&dir, &again.hash), Some(last), "the block written again is still named at its old place");
+    assert_eq!(
+        pack::read(&dir, &again),
+        Some(changed.message(id).unwrap().header_block.data.to_vec()),
+        "the block written again reads back where it is named"
+    );
+    clear_cache();
+    assert_eq!(lines_of(&path), lines(&changed), "the block written again reads back");
+}
+
+/// #1399: the header block is the one part a save never refuses for, told by the field it is kept
+/// in. An attachment holding the very same bytes is checked like any other: a message carried
+/// over from another mailbox whose attachment isn't here is refused, never saved unreadable.
+#[test]
+fn a_header_block_is_told_from_an_attachment_that_holds_the_same_bytes() {
+    let bytes: &[u8] = b"Delivered-To: avery@example.org\r\nX-Spam-Status: no\r\n";
+    let part = Part { r: Ref::of(bytes), held: false };
+    let tmp = Temp::new("pack-header-same-bytes");
+    let dir = blob_dir(&tmp.file());
+    let folders = Folders::new();
+    let state = State::default();
+    // The header block alone, gone, is no reason to refuse a save (#1376).
+    let headers = Parts { headers: Some(part), headers_at: None, ..Default::default() };
+    assert!(on_disk_here(1, &headers, &state, &dir, &folders).is_ok());
+    // An attachment with the same bytes as the header block, and not here, is.
+    let both = Parts { headers: Some(part), headers_at: None, attachments: vec![Some(part)], ..Default::default() };
+    let refused = on_disk_here(1, &both, &state, &dir, &folders).unwrap_err();
+    assert!(refused.contains("isn't in this mailbox's folder"), "{refused}");
+}
+
 #[test]
 fn a_block_whose_bytes_are_not_what_its_name_says_is_unavailable() {
     let mb = with_exchange_headers(3);
@@ -366,7 +422,7 @@ fn the_header_lines_of_mail_let_go_of_leave_the_pack() {
     save(&path, &mb).unwrap();
     let id = *mb.messages.keys().next().unwrap();
     let block = mb.message(id).unwrap().header_block.data.clone();
-    let seen = |bytes: &[u8]| bytes.windows(19).any(|w| w == b"a0.prod.example.org");
+    let seen = |bytes: &[u8]| bytes.windows(21).any(|w| w == b"bounce+0@example.org>");
     assert!(seen(&the_pack(&path).1));
     forget_when_saved(&path, 2, content_names(id, mb.messages.get(&id).unwrap()));
     // Not before a state without it is saved.
@@ -649,6 +705,57 @@ fn a_block_is_named_where_it_went_though_another_program_appended_meanwhile() {
     let then = writer.place(&two, Some(b"two block")).unwrap().unwrap();
     assert_eq!(pack::read_at(&dir, at, &one).as_deref(), Some(&b"one block"[..]));
     assert_eq!(pack::read_at(&dir, then, &two).as_deref(), Some(&b"two block"[..]));
+}
+
+/// #1871: some file systems won't give one handle both reading a file that is there and
+/// appending to it (Cryptomator's vault refuses it, and its FUSE volume says EIO). The pack a save
+/// appends to was opened that way, so with the mailbox in such a vault every save after the one
+/// that made the pack failed, and what changed after it was lost when MailCraft closed. A pack is
+/// appended to through a handle that only appends, the one there and a new one alike; what was
+/// written is read back through a handle of its own. The kernel's record of each open handle
+/// says which (Linux).
+#[cfg(target_os = "linux")]
+#[test]
+fn a_pack_is_appended_to_through_a_handle_that_never_reads() {
+    let mb = with_exchange_headers(2);
+    let tmp = Temp::new("pack-append-only");
+    let path = tmp.file();
+    save(&path, &mb).unwrap();
+    let dir = blob_dir(&path);
+    let (there, _) = the_pack(&path);
+    // A later save, appending to the pack that is there.
+    let mut later = pack::Writer::appending(&dir);
+    let block = b"the header lines of mail a later save brings";
+    let at = later.place(&Ref::of(block), Some(block)).unwrap().unwrap();
+    assert_eq!(at.pack, 1);
+    assert_handles_never_read_and_append(&there);
+    // A whole rewrite, appending to a pack it makes.
+    let mut fresh = pack::Writer::compacting(&dir, true);
+    let other = b"the header lines a fresh pack is made with";
+    let made = fresh.place(&Ref::of(other), Some(other)).unwrap().unwrap();
+    assert_ne!(made.pack, 1);
+    assert_handles_never_read_and_append(&dir.join(pack::name(made.pack).unwrap()));
+}
+
+/// Every handle this process has open on `file` either doesn't read or doesn't append, as the
+/// kernel was asked when it was opened (`/proc/self/fdinfo`; the access mode and `O_APPEND` of
+/// Linux's generic ABI). And there is one: the writer holds the pack open.
+#[cfg(target_os = "linux")]
+fn assert_handles_never_read_and_append(file: &Path) {
+    const ACCESS: u32 = 0o3;
+    const WRITE_ONLY: u32 = 0o1;
+    const APPEND: u32 = 0o2000;
+    let file = fs::canonicalize(file).unwrap();
+    let flags: Vec<u32> = fs::read_dir("/proc/self/fd")
+        .unwrap()
+        .flatten()
+        .filter(|fd| fs::read_link(fd.path()).is_ok_and(|to| to == file))
+        .filter_map(|fd| fs::read_to_string(Path::new("/proc/self/fdinfo").join(fd.file_name())).ok())
+        .filter_map(|info| info.lines().find_map(|l| l.strip_prefix("flags:")).and_then(|f| u32::from_str_radix(f.trim(), 8).ok()))
+        .collect();
+    assert!(!flags.is_empty(), "nothing has {} open", file.display());
+    let both: Vec<String> = flags.iter().filter(|f| *f & APPEND != 0 && *f & ACCESS != WRITE_ONLY).map(|f| format!("{f:o}")).collect();
+    assert!(both.is_empty(), "{} is open for reading and appending at once (flags {both:?})", file.display());
 }
 
 /// What 20,000 messages with Exchange-like headers and short bodies take beside the mailbox file:

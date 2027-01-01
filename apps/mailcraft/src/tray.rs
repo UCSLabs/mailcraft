@@ -18,9 +18,69 @@ mod backend;
 #[path = "tray_native.rs"]
 mod backend;
 
+#[cfg(any(test, target_os = "macos"))]
+#[path = "tray_template.rs"]
+mod template;
+#[cfg(target_os = "macos")]
+use template::template_icons;
+
 const SHOW: u8 = 1;
 const QUIT: u8 = 2;
 const SYNC: u8 = 4;
+
+/// Reuse the folder pane's cached counts for Inboxes of the owner's server accounts,
+/// the same account and folder scope as new-mail alerts. Shared, local and imported
+/// mail, and mail filed outside the Inbox, must not keep the indicator lit.
+fn has_unread(session: &mut mailcraft_engine::Session) -> bool {
+    unread_inbox_count(session) > 0
+}
+
+/// How many messages the tray's dot stands for: the unread mail in the Inboxes of the owner's
+/// server accounts. The Dock's number (`dock_badge`, #2859) is this count, so the two agree.
+pub fn unread_inbox_count(session: &mut mailcraft_engine::Session) -> usize {
+    use mailcraft_model::FolderKind;
+    let counts = session.folder_counts();
+    session
+        .mailbox
+        .folders
+        .iter()
+        .filter(|f| {
+            f.kind == FolderKind::Inbox
+                && session.mailbox.account(f.account).is_some_and(|a| !a.is_shared() && a.kind.has_server())
+                && session.mailbox.counts_as_new_mail(f.account)
+        })
+        .fold(0usize, |sum, f| sum.saturating_add(counts.unread(f.id)))
+}
+
+/// Windows, Linux and the BSDs use the app icon. Generate the badge once, never on each frame,
+/// and composite it into the icon so desktops cannot place it in a different corner.
+#[cfg(any(test, not(target_os = "macos")))]
+fn icons() -> Option<[egui::IconData; 2]> {
+    let plain = crate::app_icon()?;
+    let mut badged = plain.clone();
+    let side = badged.width.min(badged.height) as f32;
+    let center = side * 0.20;
+    let radius = side * 0.15;
+    let rim = side * 0.035;
+    let width = usize::try_from(badged.width).ok().filter(|w| *w > 0)?;
+    for (i, pixel) in badged.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let x = (i % width) as f32 + 0.5 - center;
+        let y = (i / width) as f32 + 0.5 - center;
+        let distance = x.hypot(y);
+        let coverage = (radius + rim + 0.5 - distance).clamp(0.0, 1.0);
+        if coverage == 0.0 {
+            continue;
+        }
+        let red = (radius + 0.5 - distance).clamp(0.0, 1.0);
+        let color = [255.0 - red * 25.0, 255.0 - red * 215.0, 255.0 - red * 200.0];
+        let alpha = coverage + f32::from(pixel[3]) / 255.0 * (1.0 - coverage);
+        for (channel, color) in pixel.iter_mut().take(3).zip(color) {
+            *channel = ((color * coverage + f32::from(*channel) * (alpha - coverage)) / alpha).round() as u8;
+        }
+        pixel[3] = (alpha * 255.0).round() as u8;
+    }
+    Some([plain, badged])
+}
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn prefer_x11(close_to_tray: bool, reachable: impl FnOnce() -> bool) -> bool {
@@ -115,6 +175,11 @@ impl Tray {
         Self { backend: None, signals, hidden: false, can_hide }
     }
 
+    /// Whether the main window is put away in the tray.
+    pub fn hidden(&self) -> bool {
+        self.hidden
+    }
+
     pub fn available(&self) -> bool {
         self.can_hide && self.signals.online.load(Ordering::Relaxed) && self.backend.as_ref().is_some_and(backend::Backend::ready)
     }
@@ -133,8 +198,9 @@ impl Tray {
     /// notification, another launch, an unsaved-work question) restore a hidden window too.
     pub fn pump(&mut self, ctx: &Context, app: &mut MailApp) {
         self.configure(app.ui.close_to_tray, backend::Backend::start);
+        let unread = self.backend.is_some() && has_unread(&mut app.session);
         if let Some(backend) = &mut self.backend {
-            backend.poll();
+            backend.poll(unread);
         }
         let pending = self.signals.pending.swap(0, Ordering::Relaxed);
         let sync = ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("mailcraft.tray.sync"))).unwrap_or(false);
@@ -143,9 +209,14 @@ impl Tray {
             // A sign-in or other question must be visible if Send/Receive needs one.
             self.show(ctx);
         }
-        let focus = ctx.viewport(|v| {
-            v.commands.iter().any(|c| matches!(c, ViewportCommand::Focus | ViewportCommand::Minimized(false) | ViewportCommand::Visible(true)))
-        });
+        let wanted = std::mem::take(&mut app.wants_main);
+        if wanted && !self.hidden {
+            ctx.send_viewport_cmd(ViewportCommand::Focus);
+        }
+        let focus = wanted
+            || ctx.viewport(|v| {
+                v.commands.iter().any(|c| matches!(c, ViewportCommand::Focus | ViewportCommand::Minimized(false) | ViewportCommand::Visible(true)))
+            });
         if pending & QUIT != 0 {
             app.quit_requested = true;
         }
@@ -196,6 +267,21 @@ impl Tray {
     }
 }
 
+/// Whether the main window still counts as in the tray for the windows of the system
+/// ([`MailApp::in_tray`]): while the tray has it hidden, and after it is shown until the system
+/// says it has the keyboard. Used with X11 only: there the window is mapped some time after
+/// `Visible(true)`, and until then the toolkit may still paint it outside its event loop, where
+/// no window can be made. (Windows shows it at once, and macOS doesn't paint it while hidden.) A
+/// window manager that refuses the keyboard leaves the windows waiting until the main window is
+/// clicked.
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly")),
+    allow(dead_code)
+)]
+pub fn held_in_tray(hidden: bool, was: bool, focused: Option<bool>) -> bool {
+    hidden || (was && focused != Some(true))
+}
+
 /// AppKit's application hide preserves Dock reopening; ordering the last window out does not.
 pub fn hide(ctx: &Context) {
     #[cfg(all(target_os = "macos", not(test)))]
@@ -234,7 +320,7 @@ mod backend {
         pub fn start(_: std::sync::Arc<super::Signals>) -> Self {
             Self
         }
-        pub fn poll(&mut self) {}
+        pub fn poll(&mut self, _: bool) {}
         pub fn ready(&self) -> bool {
             false
         }

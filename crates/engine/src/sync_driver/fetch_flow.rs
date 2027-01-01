@@ -13,7 +13,7 @@ use mailcraft_model::{AccountKind, Id};
 use serde_json::{Value, json};
 
 use super::fetch::{Came, apply_fetch, forward_of, forwarded, needs_whole, still_to_fetch, to_fetch};
-use crate::cmd::compose;
+use crate::cmd::{compose, ews_mail};
 use crate::{CmdError, Session};
 
 /// A command that waits for messages to be fetched whole.
@@ -85,6 +85,9 @@ pub enum NowNext {
 pub struct NowAnswered {
     /// What came wasn't taken in: said in the status bar.
     pub refused: Option<String>,
+    /// What taking it in said, when it was taken in ([`apply_fetch`]): for the window, the
+    /// messages a rule's desktop alert waited for (`alerts`, #566).
+    pub taken: Option<Value>,
     pub next: NowNext,
 }
 
@@ -97,33 +100,51 @@ impl Session {
     pub fn fetch_first_plan(&mut self, id: &str, params: &Value) -> Result<Option<FetchFirst>, CmdError> {
         let tried = self.driver.fetch.tried.take();
         let forward = forwarded(self, id, params);
-        let several = forward.as_ref().is_some_and(|(ids, _)| ids.len() > 1);
-        let messages = match &forward {
-            Some((ids, _)) if several => {
+        // A print of messages waits for each of them, as a forward of several does (#32).
+        let printed = if forward.is_none() { crate::print::printed(self, id, params) } else { None };
+        let several = forward.as_ref().is_some_and(|(ids, _)| ids.len() > 1) || printed.as_ref().is_some_and(|ids| ids.len() > 1);
+        let messages = match (&forward, &printed) {
+            (Some((ids, _)), _) if several => {
                 compose::forward_check(self, ids, true)?;
                 still_to_fetch(self, ids, tried.as_deref().unwrap_or_default())
             }
-            Some((_, focus)) => to_fetch(self, id, *focus).into_iter().collect(),
-            None => needs_whole(self, id, params).into_iter().collect(),
+            (Some((_, focus)), _) => to_fetch(self, id, *focus).into_iter().collect(),
+            (None, Some(ids)) if several => still_to_fetch(self, ids, tried.as_deref().unwrap_or_default()),
+            (None, Some(ids)) => ids.first().and_then(|m| to_fetch(self, id, *m)).into_iter().collect(),
+            (None, None) => needs_whole(self, id, params).into_iter().collect(),
         };
         let Some(first) = messages.first().copied() else { return Ok(None) };
         let Some(account) = self.mailbox.message(first).map(|m| m.account) else { return Ok(None) };
+        // Save Message As asks for the server's copy of its message, and the answer is held for it
+        // (#1561).
+        if id == "file.exportMessage" && self.mailbox.message(first).is_some_and(|m| super::as_received::to_ask(self, m)) {
+            self.ask_for_save(first);
+        }
         // Named, for the selection may have moved on by the time they are here. Another command's
         // `id`, if the call gave one, stays as it was, for the command to judge; a forward's
         // messages are named by `ids` instead, as the engine took them, the one in focus last.
         let mut then = params.as_object().cloned().unwrap_or_default();
-        match &forward {
-            Some((ids, focus)) => {
+        match (&forward, &printed) {
+            (Some((ids, focus)), _) => {
                 let named: Vec<Id> = ids.iter().copied().filter(|m| m != focus).chain([*focus]).collect();
                 then.remove("id");
                 then.insert("ids".into(), json!(named));
             }
-            None if then.get("id").is_none_or(Value::is_null) => {
+            // A print prints the messages it took, though the selection moves on.
+            (None, Some(ids)) => {
+                then.remove("id");
+                then.insert("ids".into(), json!(ids));
+            }
+            (None, None) if then.get("id").is_none_or(Value::is_null) => {
                 then.insert("id".into(), json!(first));
             }
-            None => {}
+            (None, None) => {}
         }
-        let waits = forward.as_ref().map_or_else(|| vec![first], |(ids, _)| ids.clone());
+        let waits = match (&forward, &printed) {
+            (Some((ids, _)), _) => ids.clone(),
+            (None, Some(ids)) => ids.clone(),
+            (None, None) => vec![first],
+        };
         let wait = Waiting {
             command: id.to_string(),
             params: Value::Object(then),
@@ -137,7 +158,7 @@ impl Session {
     /// Why a fetch for `plan` can't be asked for, when the engine names it: of several messages,
     /// the one that can't come.
     pub fn fetch_unavailable(&self, plan: &FetchFirst) -> Option<CmdError> {
-        if plan.several { compose::forward_check(self, &plan.messages, false).err() } else { None }
+        if plan.several && !crate::print::prints(&plan.wait.command) { compose::forward_check(self, &plan.messages, false).err() } else { None }
     }
 
     /// The fetch for `plan` was handed to the host: the command waits for it. What the owner is
@@ -173,12 +194,12 @@ impl Session {
     /// messages; else it goes on with the rest, if there are any, and runs once none is left to
     /// fetch. Another command runs once its own message is here, whatever else of the batch it
     /// came in didn't come.
-    pub fn fetch_now_answered(&mut self, messages: &[Id], opening: u64, result: GraphFetchResult) -> NowAnswered {
-        let nothing = |refused| NowAnswered { refused, next: NowNext::Nothing };
+    pub fn fetch_now_answered(&mut self, messages: &[Id], opening: u64, mut result: GraphFetchResult) -> NowAnswered {
+        let nothing = |refused, taken| NowAnswered { refused, taken, next: NowNext::Nothing };
         // Asked for in a mailbox that another has taken the place of: it is nobody's here (nor is
         // a command that waits for it).
         if opening != self.openings() {
-            return nothing(None);
+            return nothing(None, None);
         }
         // What came is judged for the messages the command that waits waits for.
         let judged: Vec<Id> = match &self.driver.fetch.then {
@@ -191,14 +212,23 @@ impl Session {
         let brought = !Came::of(self, messages, &result).answered.is_empty();
         self.driver.fetch.offline = result.offline;
         let account = result.account;
-        let mut refused = if account != 0 { apply_fetch(self, result).err() } else { None };
+        // What came for a save, out of the answer before it is taken in (#1561).
+        let for_save = self.copy_for_save(messages, &mut result);
+        let (taken, mut refused) = match (account != 0).then(|| apply_fetch(self, result)) {
+            Some(Ok(said)) => (Some(said), None),
+            Some(Err(e)) => (None, Some(e)),
+            None => (None, None),
+        };
+        if let Some(copy) = for_save {
+            self.answered_for_save(copy, refused.is_none() && account != 0);
+        }
         let said = refused.as_ref().map(ToString::to_string);
         let whole = |s: &Session, m: &Id| s.mailbox.message(*m).is_some_and(|m| !m.unfetched);
-        let Some(then) = self.driver.fetch.then.take() else { return nothing(said) };
+        let Some(then) = self.driver.fetch.then.take() else { return nothing(said, taken) };
         // Asked of a mailbox that another has taken the place of: the message it names is not
         // this one's, whatever has that id here.
         if then.opening != self.openings() {
-            return nothing(said);
+            return nothing(said, taken);
         }
         let Waiting { command, params, opening, tried, waits } = then;
         let next = if let Some(mut tried) = tried {
@@ -207,11 +237,23 @@ impl Session {
             let here = !judged.is_empty() && judged.iter().all(|m| whole(self, m));
             let not_kept = came.sent.iter().find(|m| self.mailbox.message(**m).is_some_and(|m| m.unfetched)).copied();
             let at = |m: Id| judged.iter().position(|x| *x == m);
+            let printing = crate::print::prints(&command);
+            // (Known by now to be too large to come: that is why, #3129.)
+            let too_large = |m: Id| self.mailbox.message(m).filter(|m| m.never_coming()).map(|m| crate::cmd::fail(ews_mail::too_large_said(self, m)));
             let stop = match (came.not_sent, not_kept) {
                 // Not taken in as a whole: that is why, whatever it said of each.
                 _ if refused.is_some() => refused.take(),
-                (Some((m, gone)), k) if k.is_none_or(|k| at(m) < at(k)) => Some(compose::not_sent(self, m, gone)),
-                (_, Some(k)) => Some(compose::not_kept(self, k)),
+                (Some((m, gone)), k) if k.is_none_or(|k| at(m) < at(k)) => {
+                    let otherwise = || if printing { crate::print::not_sent(self, m, gone) } else { compose::not_sent(self, m, gone) };
+                    Some(too_large(m).filter(|_| !gone).unwrap_or_else(otherwise))
+                }
+                (_, Some(k)) => {
+                    let otherwise = || if printing { crate::print::not_kept(self, k) } else { compose::not_kept(self, k) };
+                    Some(too_large(k).unwrap_or_else(otherwise))
+                }
+                _ if came.answered.is_empty() && self.driver.fetch.offline && printing => {
+                    judged.iter().any(|m| !whole(self, m)).then(|| crate::cmd::fail(crate::print::NOT_HERE))
+                }
                 _ if came.answered.is_empty() && self.driver.fetch.offline => compose::forward_check(self, &judged, false).err(),
                 _ => None,
             };
@@ -225,16 +267,51 @@ impl Session {
             }
         } else if waits.iter().all(|m| whole(self, m)) {
             NowNext::Run(Waiting { command, params, opening, tried: None, waits })
+        } else if let Some(m) = waits.iter().filter_map(|m| self.mailbox.message(*m)).find(|m| m.never_coming()) {
+            // (It isn't coming, online or not, #3129.)
+            NowNext::Note(NowNote::Why(ews_mail::too_large_said(self, m)))
         } else {
             NowNext::Note(NowNote::NotHere)
         };
-        NowAnswered { refused: said, next }
+        NowAnswered { refused: said, taken, next }
     }
 
     /// The owner's fetch of `now` took the place of `before`, which is called off: the message
     /// open in the reading pane, if it was of it, is asked for again once these are here.
     pub fn fetch_replaced(&mut self, before: &[Id], now: &[Id]) {
         if self.driver.fetch.opened.is_some_and(|m| before.contains(&m) && !now.contains(&m)) {
+            self.driver.fetch.opened = None;
+        }
+    }
+
+    /// Whether the owner's fetch of `now` gives way to another message opened: it is of one message,
+    /// which was itself only opened. One a command waits for (a reply, a save, a forward of several)
+    /// is waited for.
+    pub fn fetch_gives_way(&self, now: &[Id]) -> bool {
+        now.len() == 1 && self.driver.fetch.then.as_ref().is_none_or(|then| then.opening != self.openings())
+    }
+
+    /// The owner stopped the fetch of `now`: what waited for it is called off. Whether anything did.
+    /// None of them was refused, so each is still to fetch. The message the reading pane shows is
+    /// stopped too when it only waited for these: one Stop is enough.
+    pub fn fetch_stopped(&mut self, now: &[Id]) -> bool {
+        let waits = self
+            .shown_alone()
+            .filter(|m| self.driver.fetch.opened != Some(*m) && self.mailbox.message(*m).is_some_and(|m| self.mailbox.fetchable(m)));
+        let fetch = &mut self.driver.fetch;
+        if waits.is_some() {
+            fetch.opened = waits;
+        }
+        fetch.stopped |= waits.is_some() || fetch.opened.is_some_and(|m| now.contains(&m));
+        fetch.for_save.take_if(|save| now.contains(&save.message) && save.copy == super::as_received::ServerCopy::Asked);
+        let opening = self.openings();
+        self.driver.fetch.then.take().is_some_and(|then| then.opening == opening)
+    }
+
+    /// A Send/Receive lets the downloads go on: a message that is still open, whose download the
+    /// owner had stopped, is asked for again.
+    pub fn fetch_resumed(&mut self) {
+        if std::mem::take(&mut self.driver.fetch.stopped) {
             self.driver.fetch.opened = None;
         }
     }
@@ -264,30 +341,43 @@ impl Session {
     }
 
     /// Whether `message`, the one the reading pane shows, is fetched once the batch under way
-    /// (`batch`: a fetch for the owner) has come: one at a time, and a forward's can take a while.
+    /// (`batch`: a fetch for the owner that doesn't give way to it, [`Session::fetch_gives_way`]) has
+    /// come: a forward's can take a while.
     pub fn fetch_after_batch(&self, message: Id, batch: bool) -> bool {
         batch && self.driver.fetch.opened != Some(message) && self.sel.messages == [message]
     }
 
-    /// The message the reading pane shows, when it is to be fetched at once: its account and the
-    /// message. `batch`: a fetch for the owner is under way. Remembers what was looked at.
-    pub fn fetch_shown(&mut self, batch: bool) -> Option<(Id, Id)> {
-        let shown = match self.sel.messages.as_slice() {
-            [one] => Some(*one),
+    /// The one message the reading pane shows. (Not a collapsed group's row, which shows none, #929.)
+    fn shown_alone(&self) -> Option<Id> {
+        match self.sel.messages.as_slice() {
+            [one] if self.reading().is_some() => Some(*one),
             _ => None,
-        };
+        }
+    }
+
+    /// The message the reading pane shows, when it is to be fetched at once: its account and the
+    /// message. `batch`: a fetch for the owner that doesn't give way to it is under way. Remembers what
+    /// was looked at.
+    pub fn fetch_shown(&mut self, batch: bool) -> Option<(Id, Id)> {
+        let shown = self.shown_alone();
         if shown == self.driver.fetch.opened {
             return None;
         }
-        let to_fetch = shown.and_then(|m| self.mailbox.message(m)).filter(|m| m.unfetched && m.server.is_some()).map(|m| (m.account, m.id));
+        // (One whose text or a file went with the content folder is to be fetched too, #3255.)
+        if let Some(id) = shown {
+            self.ask_for_opened(id);
+        }
+        let to_fetch = shown.and_then(|m| self.mailbox.message(m)).filter(|m| self.mailbox.fetchable(m)).map(|m| (m.account, m.id));
         match to_fetch {
             Some((_, m)) if self.fetch_after_batch(m, batch) => None,
             Some((account, m)) => {
                 self.driver.fetch.opened = shown;
+                self.driver.fetch.stopped = false;
                 Some((account, m))
             }
             None => {
                 self.driver.fetch.opened = shown;
+                self.driver.fetch.stopped = false;
                 None
             }
         }
@@ -306,7 +396,7 @@ impl Session {
     }
 
     /// The accounts the background may fetch from at `now`, in order: those whose batches haven't
-    /// stopped lately.
+    /// stopped lately. (Whether one may sign in the host asks as it takes the password, [`super::SignInFor`].)
     pub fn fetch_background_accounts(&self, fetched: impl Fn(AccountKind) -> bool, now: f64) -> Vec<Id> {
         self.fetch_accounts(fetched).into_iter().filter(|a| !self.driver.fetch.account_waits(*a, now)).collect()
     }

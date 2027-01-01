@@ -31,34 +31,47 @@
 use std::sync::mpsc::Receiver;
 
 use mailcraft_engine::cmd::remote;
+use mailcraft_host::calendar_job::{self, CalendarAnswer, CalendarAuth, CalendarJobs, CalendarPolled};
 use mailcraft_model::Id;
 use mailcraft_model::sync::Tokens;
 use serde_json::{Value, json};
 
-use crate::{CalendarCheckRequest, CalendarCheckResult, GraphRequest, GraphResult, MailApp, now_ms};
+use crate::{CalendarCheckRequest, CalendarCheckResult, GraphResult, MailApp, now_ms};
 
 // How often the calendar is asked for, how long a change waits, how long the server is left alone
 // after a job that came to nothing, the stretch asked for and what is remembered between looks are
 // the engine's ([`mailcraft_engine::sync_driver::calendar`]); this keeps the jobs on the host.
 pub(crate) use mailcraft_engine::sync_driver::consent_wait;
-use mailcraft_engine::sync_driver::{AroundRefused, CalendarCame, CalendarFacts, CalendarPlan, CalendarTaken, Start};
+use mailcraft_engine::sync_driver::{AroundRefused, CalendarCame, CalendarFacts, CalendarPlan, CalendarTaken, Pacing, Start, calendar_every_ms};
 
 /// The calendar's jobs on the host, in the window: the handles only. What is remembered of
 /// keeping the calendar current is in the session ([`mailcraft_engine::Session::driver`]).
 #[derive(Default)]
 pub(crate) struct CalendarSync {
-    /// The job in flight: the account, whether it carried changes, when it started
-    /// (milliseconds), and the answer to come.
-    pub(crate) rx: Option<(Id, bool, f64, u64, Receiver<GraphResult>)>,
-    /// A check of an account's calendar connection that the host is making.
+    /// The job in flight, kept by the host's driver of it ([`CalendarJobs`]).
+    pub(crate) jobs: CalendarJobs,
+    /// A check of an account's calendar connection that the host is making, and the account as
+    /// it was when the check started.
     check_rx: Option<(Id, u64, Receiver<CalendarCheckResult>)>,
+    check_signer: Option<mailcraft_model::Account>,
+    /// The account the job in flight is for and the account whose sign-in it runs on (a shared
+    /// mailbox and its owner; otherwise the same account twice), as they were when the job
+    /// started: an answer that comes after either changed is not taken (#2328).
+    job_signer: Option<(mailcraft_model::Account, mailcraft_model::Account)>,
+    /// The stretches of each account's calendar that calendars in windows of their own asked for,
+    /// and when (milliseconds): two on the same days ask once.
+    asked: std::collections::HashMap<(Id, (mailcraft_time::Timestamp, mailcraft_time::Timestamp)), f64>,
 }
 
 impl CalendarSync {
     /// Another mailbox took the place of the open one: the job and the check in flight are let
     /// go of (AU3-V8).
     pub(crate) fn forget_jobs(&mut self) {
-        (self.rx, self.check_rx) = (None, None);
+        self.jobs.forget();
+        self.check_rx = None;
+        self.check_signer = None;
+        self.job_signer = None;
+        self.asked.clear();
     }
 }
 
@@ -71,17 +84,17 @@ impl MailApp {
 
     /// Whether a calendar job is in flight.
     pub fn calendar_syncing(&self) -> bool {
-        self.calendar.rx.is_some()
+        self.calendar.jobs.busy()
     }
 
     /// Look whether the calendar is due, and start a job when it is. Called every frame.
     pub(crate) fn calendar_tick(&mut self, ctx: &egui::Context) {
-        let focused = ctx.input(|i| i.focused);
+        let focused = crate::out_of_sight::window_in_front(ctx);
         self.calendar_tick_at(focused, now_ms());
         if self.services.graph.is_none() || !self.session.driver.auto_sync() {
             return;
         }
-        if self.calendar.rx.is_some() {
+        if self.calendar.jobs.busy() {
             // An answer is on its way (the host wakes the window when it is there, too).
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         } else if !self.session.calendar_accounts().is_empty() {
@@ -95,7 +108,8 @@ impl MailApp {
     /// shared mailbox is read with: no other job of it starts until that one has ended.
     pub(crate) fn calendar_job_for(&self, account: Id) -> bool {
         let owner = self.session.mailbox.owner_of(account).map_or(account, |owner| owner.id);
-        self.calendar.rx.as_ref().is_some_and(|(busy, ..)| *busy == owner || *busy == account)
+        self.calendar.jobs.account().is_some_and(|busy| busy == owner || busy == account)
+            || self.server_searching.renewing_account().is_some_and(|busy| busy == owner || busy == account)
     }
 
     /// A Send/Receive the owner asked for was started for `account`: its calendar and contacts
@@ -114,9 +128,14 @@ impl MailApp {
     /// What is due is the engine's to say ([`mailcraft_engine::Session::calendar_due`]); this
     /// starts the job on the host, and tells the owner.
     pub fn calendar_tick_at(&mut self, focused: bool, now: f64) -> bool {
+        self.session.driver.calendar.clock = now;
         let facts = CalendarFacts { focused, backstage: self.ui.backstage, reachable: self.services.graph.is_some(), busy: self.job_busy() };
         let look = self.session.calendar_due(&facts, now);
         self.tell_dropped(&look.dropped);
+        for (account, line) in look.said.iter().take(20) {
+            self.status(line.clone());
+            self.keep_sync_problems(*account, std::slice::from_ref(line));
+        }
         // A calendar ticked in a shared mailbox that the owner's permission is missing for: asked.
         if look.may_ask {
             self.shared_calendars_ask_tick();
@@ -141,7 +160,8 @@ impl MailApp {
         if self.services.graph.is_none() {
             return Err(tl!("This build can't reach the account's calendar.").to_string());
         }
-        let busy = self.job_busy().blocks(Start::CalendarAround);
+        let signer = self.session.mailbox.owner_of(account).map_or(account, |owner| owner.id);
+        let busy = self.job_busy().blocks(Start::CalendarAround, signer);
         let plan = match self.session.calendar_around(account, day, busy) {
             Ok(plan) => plan,
             Err(AroundRefused::Busy) => return Err(tl!("The calendar is being updated already.").to_string()),
@@ -154,6 +174,37 @@ impl MailApp {
         } else {
             Err(tl!("This account's calendar can't be asked yet: Send/Receive signs it in first.").to_string())
         }
+    }
+
+    /// The days a calendar in a window of its own shows (#287), with its view in the session's
+    /// place: asked for when they come into view, and as often as those of a calendar in front
+    /// after that. [`calendar_tick`](Self::calendar_tick) asks for the main window's. Whether a job
+    /// was started.
+    pub(crate) fn calendar_window_tick_at(&mut self, now: f64) -> bool {
+        if self.services.graph.is_none() || !self.session.driver.auto_sync() || self.offline() {
+            return false;
+        }
+        let window = self.session.calendar_window();
+        let every = calendar_every_ms(false, true);
+        self.calendar.asked.retain(|_, at| now - *at < every);
+        for account in self.session.calendar_accounts() {
+            if self.calendar.asked.contains_key(&(account, window))
+                || !self.session.driver.calendar.book.patient(&Pacing::CALENDAR, account, now)
+                || self.session.shared_calendars_blocked(account)
+            {
+                continue;
+            }
+            let signer = self.session.mailbox.owner_of(account).map_or(account, |owner| owner.id);
+            if self.job_busy().blocks(Start::CalendarAround, signer) {
+                continue;
+            }
+            let Ok(plan) = self.session.calendar_stretch(account, window, false) else { continue };
+            if self.calendar_job(&plan, now) {
+                self.calendar.asked.insert((account, window), now);
+                return true;
+            }
+        }
+        false
     }
 
     /// Hand the host the calendar job `plan` says: its changes when it carries any, then the days
@@ -175,56 +226,62 @@ impl MailApp {
             return false;
         }
         // The Favorites as Outlook has them ride along when they are due ([`crate::favorites_sync`]).
-        let by_hand = self.session.driver.calendar.by_hand.remove(&account);
+        // A job for some days only never reads them: it leaves the wish to the next full one.
+        let by_hand = !plan.around && self.session.driver.calendar.by_hand.remove(&account);
         let favorites = !shared && !plan.around && self.favorites_ask(account, now, by_hand);
         // (A token that is known not to be good for them is not handed on when one that is can
         // be had; without a way of getting another, the one there is has to do.)
         let access = if shared || refresh.is_empty() { held } else { self.graph_access_for(account, favorites) };
-        let ask = GraphRequest {
-            account: owner,
-            oauth: self.effective_oauth(oauth),
-            refresh,
-            access,
-            outbox: Vec::new(),
-            directory: plan.directory,
-            // (The wide stretch is counted from this session's clock, as its asks are.)
-            calendar: Some(plan.range(self.session.now())),
-            changes: plan.changes.clone(),
-            asks: self.session.calendar_asks_for(plan),
-            settings: plan.settings,
-            favorites,
-            favorites_scopes: favorites,
-            mail: None,
-            mail_pieces: None,
-            cancel: Default::default(),
-        };
-        let Some(graph) = self.services.graph.as_ref().filter(|_| !self.offline()) else { return false };
-        self.session.calendar_started(plan, now);
-        self.calendar.rx = Some((account, plan.changes.is_some(), now, self.session.openings(), graph(ask)));
-        true
+        let auth = CalendarAuth { oauth: self.effective_oauth(oauth), refresh: refresh.to_string(), access, favorites };
+        let offline = self.offline();
+        let graph = self.services.graph.as_ref().filter(|_| !offline);
+        // The request the plan makes, and the engine told, are the host's.
+        let started = self.calendar.jobs.start(&mut self.session, plan, auth, now, |ask| graph.map(|graph| graph(ask)));
+        if started {
+            self.calendar.job_signer = Some((owner, signer));
+        }
+        started
+    }
+
+    /// Whether `before`, an account as it was when a job started, still signs in as it did then
+    /// (the rule an edit of the account goes by, [`MailApp::same_sign_in_identity`]). A job that
+    /// started before the owner changed its servers or its sign-in, or removed it, ran on what was
+    /// let go of: its answer and its tokens are not this account's any more (#2328).
+    fn signs_in_as_when_started(&self, before: Option<&mailcraft_model::Account>) -> bool {
+        before.is_some_and(|before| self.session.mailbox.account(before.id).is_some_and(|after| Self::same_sign_in_identity(before, after)))
     }
 
     /// The calendar job answered: keep its token, take in what the server said to the changes
     /// and what it has in the days that were asked for. (Public for a host's tests.)
     pub fn poll_calendar(&mut self) {
-        let Some((account, carried, started, opening, rx)) = &self.calendar.rx else { return };
-        let (account, carried, started) = (*account, *carried, *started);
-        // For a mailbox that has been closed since: its accounts are other accounts, whatever
-        // their ids and addresses, and the answer is nobody's (AU3-V8).
-        if *opening != self.session.openings() {
-            log::info!("calendar: the answer is for a mailbox that is no longer open; let go of");
-            self.forget_calendar_jobs();
-            return;
-        }
-        let mut result = match rx.try_recv() {
-            Ok(result) => result,
-            Err(std::sync::mpsc::TryRecvError::Empty) => return,
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                log::warn!("calendar, account {account}: the job ended without an answer (its thread ended early)");
-                GraphResult { account, ..Default::default() }
+        let answer = match self.calendar.jobs.poll(&self.session) {
+            CalendarPolled::Nothing => return,
+            CalendarPolled::Stale => {
+                // For a mailbox that has been closed since: let go of what the driver knew too (AU3-V8).
+                self.forget_calendar_jobs();
+                return;
             }
+            CalendarPolled::Answer(answer) => answer,
         };
-        self.calendar.rx = None;
+        let CalendarAnswer { account, carried, started, mut result, stopped_early, foreign } = *answer;
+        // The sign-in changed while the job ran: nothing of the answer is taken in and its tokens
+        // are not kept, as for somebody else's (#2328). The job counts as failed, and the next one
+        // runs on the sign-in the account has now.
+        // (Both the account it was for and the one it signed in as: a shared mailbox that names
+        // another mailbox or another owner now is another account's calendar.)
+        let started_as = self.calendar.job_signer.take();
+        let changed = !started_as.as_ref().is_some_and(|(target, signer)| {
+            target.id == account && self.signs_in_as_when_started(Some(target)) && self.signs_in_as_when_started(Some(signer))
+        });
+        let signer = started_as.map(|(_, signer)| signer.id);
+        if changed {
+            log::warn!("calendar, account {account}: the account's sign-in changed while the job ran; its answer is let go of");
+            // (But for what the server said to the changes that went up: they went, and are
+            // settled, or they would go again.)
+            result =
+                GraphResult { account, uploaded: result.uploaded.take(), contacts_uploaded: result.contacts_uploaded.take(), ..Default::default() };
+            refusals_as_failures(&mut result);
+        }
         // A shared mailbox's calendars (#70): their own token, and their own permission.
         let shared = self.session.mailbox.account(account).is_some_and(mailcraft_model::Account::is_shared);
         if result.consent_needed {
@@ -234,6 +291,19 @@ impl MailApp {
             log::warn!("calendar, account {account}: the sign-in was refused; the next Send/Receive asks the owner");
         }
         let mut errors = std::mem::take(&mut result.errors);
+        if stopped_early {
+            errors.insert(0, tl!("The calendar couldn't be brought up to date: the job stopped unexpectedly").to_string());
+        }
+        if changed {
+            errors.push(tl!("The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again.").to_string());
+        }
+        // Somebody else's sign-in: the host refused the answer whole (nothing of it is taken in and
+        // its token is not kept); the owner is told who to sign in as, as for any sign-in (#103).
+        if let Some(foreign) = &foreign {
+            let shared = self.session.mailbox.account(account).is_some_and(mailcraft_model::Account::is_shared);
+            let signer = if shared { self.session.mailbox.owner_of(account).map(|o| o.id) } else { Some(account) };
+            errors.push(self.say_signed_in_as_other(signer.unwrap_or(account), &foreign.signed_in_as));
+        }
         if result.token_refused {
             if shared {
                 self.shared_calendar_tokens.remove(&account);
@@ -243,8 +313,8 @@ impl MailApp {
         }
         if let Some(tokens) = result.tokens.take() {
             if shared {
-                let owner = self.session.mailbox.owner_of(account).map(|o| o.id);
-                if let Some(owner) = owner.filter(|owner| !self.signed_in_as_other(*owner, &tokens)) {
+                // (The owner it signed in as when it started, which is the owner now: else it changed.)
+                if let Some(owner) = signer.filter(|owner| !self.signed_in_as_other(*owner, &tokens)) {
                     self.keep_shared_calendar_tokens(account, owner, tokens);
                 }
             } else {
@@ -256,20 +326,8 @@ impl MailApp {
         }
         // What the engine keeps of the answer (the owner's permission among it); the words and the
         // dialogs are the window's, below.
-        let came = CalendarCame {
-            uploaded: result.uploaded.as_ref(),
-            events: result.events.as_ref(),
-            more_events: &result.more_events,
-            calendars: result.calendars.as_ref(),
-            categories: result.categories.as_ref(),
-            extras_missing: result.extras_missing,
-            hours: result.mailbox_hours.as_ref(),
-            contacts: result.contacts.as_ref(),
-            job_errors: !errors.is_empty(),
-            consent_needed: result.consent_needed,
-            token_refused: result.token_refused,
-            sign_in_refused: result.sign_in_refused,
-        };
+        let mut came = calendar_job::came(&result, !errors.is_empty());
+        came.let_go = changed;
         let taken = self.session.calendar_answered(account, carried, started, now_ms(), &came);
         if taken.consent_asked {
             self.status(tl!("Calendar and contacts need your permission: File › Info › Connect calendar and contacts"));
@@ -279,6 +337,11 @@ impl MailApp {
         // Calendars opened by address that the sign-in doesn't let be read yet: the owner is asked (#70).
         if result.shared_calendars_consent_needed {
             self.shared_calendars_consent(account);
+        }
+        // Contact changes that the sign-in doesn't let go up wait, and say why; the owner is asked
+        // the one question (#1917), unless a dialog is up or it went unanswered already.
+        if result.contacts_consent_needed && self.dialog.is_none() && self.signing_in.is_none() {
+            self.ask_sync(account);
         }
         self.say_calendar_taken(account, taken, &mut errors);
         self.note_problems_from("calendar", account, &errors, None, false);
@@ -300,7 +363,8 @@ impl MailApp {
     }
 
     /// A Graph token that a job obtained: kept for the session, and its refresh token is the
-    /// account's newest, for mail and Graph alike.
+    /// account's newest, for mail and Graph alike. A refresh token alone (a job that used the
+    /// access token it was handed, #2353) leaves the access token that is kept as it is.
     pub(crate) fn keep_graph_tokens(&mut self, account: Id, tokens: Tokens) {
         // Somebody else's are neither used nor remembered (#103).
         if self.signed_in_as_other(account, &tokens) {
@@ -312,6 +376,12 @@ impl MailApp {
             if let Some(mail) = self.tokens.get_mut(&account) {
                 mail.refresh = tokens.refresh.clone();
             }
+        }
+        if tokens.access.is_empty()
+            && let Some(held) = self.graph_tokens.get_mut(&account)
+        {
+            held.refresh = tokens.refresh;
+            return;
         }
         let now = mailcraft_time::now();
         self.graph_tokens.insert(account, Tokens { expires_at: tokens.expires_at.clamp(now, now.saturating_add(86_400)), ..tokens });
@@ -379,7 +449,7 @@ impl MailApp {
         let Some(oauth) = owner.oauth.clone().filter(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft) else {
             return Err(tl!("This account doesn't sign in with Microsoft").to_string());
         };
-        if self.job_busy().blocks(Start::CalendarCheck) {
+        if self.job_busy().blocks(Start::CalendarCheck, owner.id) {
             return Err(tl!("The calendar is being updated: try again in a moment.").to_string());
         }
         let account = owner.id;
@@ -392,9 +462,15 @@ impl MailApp {
         if self.offline() {
             return Err(crate::send_receive::said());
         }
-        let request = CalendarCheckRequest { account: owner, oauth: self.effective_oauth(oauth), refresh, access };
+        let request = CalendarCheckRequest {
+            account: owner.clone(),
+            oauth: self.effective_oauth(oauth),
+            refresh: refresh.to_string(),
+            access: access.to_string(),
+        };
         let Some(check) = &self.services.check_calendar else { return Err(tl!("This build can't reach the account's calendar.").to_string()) };
         self.calendar.check_rx = Some((account, self.session.openings(), check(request)));
+        self.calendar.check_signer = Some(owner);
         self.status(tl!("Checking the calendar connection…"));
         Ok(json!({"pending": "calendarCheck", "account": account}))
     }
@@ -417,6 +493,7 @@ impl MailApp {
         if *opening != self.session.openings() {
             log::info!("calendar check: the answer is for a mailbox that is no longer open; let go of");
             self.calendar.check_rx = None;
+            self.calendar.check_signer = None;
             return;
         }
         let mut result = match rx.try_recv() {
@@ -428,6 +505,17 @@ impl MailApp {
             }
         };
         self.calendar.check_rx = None;
+        // A check that started before the account's sign-in changed keeps no token (#2328).
+        let signer = self.calendar.check_signer.take();
+        if !self.signs_in_as_when_started(signer.as_ref()) {
+            log::warn!("calendar check, account {account}: the account's sign-in changed while it ran; its answer is not kept");
+            result.tokens = None;
+            result.token_refused = false;
+            result.consent_needed = false;
+            // What it found was the sign-in the account no longer has: no verdict on this one.
+            result.ok = false;
+            result.error = tl!("the account's sign-in changed while it was being checked. Check it again.").to_string();
+        }
         if result.token_refused {
             self.graph_tokens.remove(&account);
         }
@@ -443,7 +531,7 @@ impl MailApp {
             .session
             .mailbox
             .account(account)
-            .map(|a| if a.email.trim().is_empty() { a.name.clone() } else { a.email.clone() })
+            .map(|a| if a.email.trim().is_empty() { a.shown_name(200) } else { a.email.clone() })
             .unwrap_or_default();
         let mut lines: Vec<String> = Vec::new();
         let verdict = if !result.error.is_empty() {
@@ -493,7 +581,7 @@ impl MailApp {
         } else {
             tl!("The calendar connection check found a problem: see its report")
         });
-        self.dialog = Some(crate::dialogs::Dialog::Report { name: "calendarCheck", title: tl!("Calendar Connection Check").to_string(), lines });
+        self.set_dialog(Some(crate::dialogs::Dialog::Report { name: "calendarCheck", title: tl!("Calendar Connection Check").to_string(), lines }));
         // The calendar is looked at again at once, when it is in front.
         self.session.driver.calendar.due = true;
     }
@@ -546,6 +634,23 @@ impl MailApp {
     pub(crate) fn calendar_connected(&mut self, account: Id) {
         remote::retry_event_changes(&mut self.session, account);
         self.session.driver.calendar.connected(account);
+    }
+}
+
+/// A refusal in an answer let go of was made to the sign-in the account no longer has (#2328): it
+/// says nothing of the permission of the one it has now, so it asks for none, and the change is
+/// tried again as one that couldn't be sent: one the server took nothing of, so a new contact
+/// isn't taken for sent. (A new event needs no such word: one is never taken for sent, its token
+/// tells the server's copy.)
+fn refusals_as_failures(result: &mut GraphResult) {
+    use mailcraft_model::contact_sync::ContactResult;
+    use mailcraft_model::remote::EventResult;
+    for outcome in result.uploaded.iter_mut().flat_map(|u| u.outcomes.iter_mut()).filter(|o| o.result == EventResult::Denied) {
+        outcome.result = EventResult::Failed;
+    }
+    for outcome in result.contacts_uploaded.iter_mut().flat_map(|u| u.outcomes.iter_mut()).filter(|o| o.result == ContactResult::Denied) {
+        outcome.result = ContactResult::Failed;
+        outcome.taken_nothing = true;
     }
 }
 
@@ -887,7 +992,18 @@ pub(crate) mod testing {
             }
             if let Some(changes) = &request.changes {
                 let outcomes = changes.ops.iter().map(|op| self.change(op)).collect();
-                out.uploaded = Some(EventsUploaded { account: changes.account, email: changes.email.clone(), outcomes, ..Default::default() });
+                // (A reminder dismissed or snoozed is taken, #2860.)
+                let reminders = changes
+                    .reminders
+                    .iter()
+                    .map(|action| mailcraft_model::remote_reminders::ReminderOutcome {
+                        action: action.clone(),
+                        result: mailcraft_model::remote::EventResult::Done,
+                        ..Default::default()
+                    })
+                    .collect();
+                out.uploaded =
+                    Some(EventsUploaded { account: changes.account, email: changes.email.clone(), outcomes, reminders, ..Default::default() });
             }
             // After the changes: what comes down is what there is now.
             let stretch = if request.directory { Some((0, i64::MAX / 4)) } else { request.calendar };
@@ -972,632 +1088,5 @@ pub(crate) mod testing {
 mod calendar_off_path_tests;
 
 #[cfg(test)]
-mod tests {
-    use std::sync::{Arc, Mutex};
-
-    use mailcraft_engine::Session;
-    use mailcraft_model::remote::{EventChangeKind, EventResult};
-    use serde_json::json;
-
-    use super::testing::{Job, Server, event, microsoft_account, serve};
-    use super::*;
-    use crate::Services;
-
-    /// Wednesday 2026-10-14 16:00 UTC.
-    const NOW: i64 = 1_791_993_600;
-    const SECOND: f64 = 1_000.0;
-
-    /// The sample mailbox with a Microsoft account, Mail in front, and a stand-in for Graph that
-    /// has one event today.
-    fn app() -> (MailApp, Arc<Mutex<Server>>, Id) {
-        let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
-        app.autosave = false;
-        let server = serve(&mut app);
-        let account = microsoft_account(&mut app);
-        // (The wide stretch and the contacts, due at start-up, are not what these look at.)
-        app.session.driver.calendar.checked.insert(account, f64::MAX);
-        server.lock().unwrap().events = vec![event("e-1", "Budget review", NOW - 3 * 3600)];
-        (app, server, account)
-    }
-
-    fn jobs(server: &Arc<Mutex<Server>>) -> usize {
-        server.lock().unwrap().jobs.len()
-    }
-
-    /// Let the job in flight answer.
-    fn settle(app: &mut MailApp) {
-        for _ in 0..4 {
-            app.poll_calendar();
-        }
-    }
-
-    #[test]
-    fn the_calendar_is_asked_for_when_it_is_due_and_no_more_often() {
-        let (mut app, server, account) = app();
-        let t0 = now_ms();
-        // Mail is in front. The calendar is asked for once to begin with: the days on screen,
-        // nothing else, with the token that is at hand.
-        assert!(app.calendar_tick_at(true, t0));
-        assert!(app.calendar_syncing());
-        // One job at a time.
-        assert!(!app.calendar_tick_at(true, t0 + SECOND));
-        settle(&mut app);
-        assert!(!app.calendar_syncing());
-        let first = server.lock().unwrap().jobs[0].clone();
-        assert_eq!((first.ops.len(), first.directory, first.had_token), (0, false, true));
-        let (from, to) = first.calendar.expect("the days on screen were asked for");
-        // The week of the 14th (the 11th to the 17th) and a week either side.
-        assert_eq!((from, to), (NOW - 16 * 3600 - 10 * 86_400, NOW - 16 * 3600 + 11 * 86_400));
-        // What the server has is in the mailbox, in a calendar under the account.
-        assert!(app.session.mailbox.events.values().any(|e| e.title == "Budget review" && e.origin.account == account));
-        // Behind the mail, every five minutes will do.
-        assert!(!app.calendar_tick_at(true, t0 + 60.0 * SECOND));
-        assert!(!app.calendar_tick_at(true, t0 + 299.0 * SECOND));
-        assert!(app.calendar_tick_at(true, t0 + 301.0 * SECOND));
-        settle(&mut app);
-        assert_eq!(jobs(&server), 2);
-
-        // The owner switches to the calendar: at once.
-        let t1 = t0 + 310.0 * SECOND;
-        app.execute("view.calendar", json!({})).unwrap();
-        assert!(app.calendar_tick_at(true, t1));
-        settle(&mut app);
-        assert_eq!(jobs(&server), 3);
-        // In front, about every half minute.
-        assert!(!app.calendar_tick_at(true, t1 + SECOND));
-        assert!(!app.calendar_tick_at(true, t1 + 29.0 * SECOND));
-        assert!(app.calendar_tick_at(true, t1 + 31.0 * SECOND));
-        settle(&mut app);
-        assert_eq!(jobs(&server), 4);
-        // The window goes behind another and comes back: at once.
-        let t2 = t1 + 40.0 * SECOND;
-        assert!(!app.calendar_tick_at(false, t2));
-        assert!(app.calendar_tick_at(true, t2 + 2.0 * SECOND));
-        settle(&mut app);
-        assert_eq!(jobs(&server), 5);
-        // And not again for looking at it: only the half minute brings the next.
-        assert!(!app.calendar_tick_at(true, t2 + 3.0 * SECOND));
-        // The File page is in front of the calendar: it is behind, like any other module.
-        app.execute("ui.backstage", json!({"value": true})).unwrap();
-        assert!(!app.calendar_tick_at(true, t2 + 40.0 * SECOND));
-        app.execute("ui.backstage", json!({"value": false})).unwrap();
-        assert!(app.calendar_tick_at(true, t2 + 41.0 * SECOND));
-        settle(&mut app);
-
-        // What was made in Outlook meanwhile is here after the next look.
-        server.lock().unwrap().events.push(event("e-2", "Made in Outlook", NOW + 3600));
-        assert!(app.calendar_tick_at(true, t2 + 80.0 * SECOND));
-        settle(&mut app);
-        assert!(app.session.mailbox.events.values().any(|e| e.title == "Made in Outlook"));
-        // Not while a Send/Receive is asking Graph, or is about to; and not when nothing may
-        // start by itself.
-        let t3 = t2 + 200.0 * SECOND;
-        app.session.driver.round.queue.push_back((account, true));
-        assert!(!app.calendar_tick_at(true, t3));
-        app.session.driver.round.queue.clear();
-        app.session.driver.set_auto_sync(false);
-        assert!(!app.calendar_tick_at(true, t3));
-        app.session.driver.set_auto_sync(true);
-        assert!(app.calendar_tick_at(true, t3));
-        settle(&mut app);
-    }
-
-    #[test]
-    fn a_change_goes_at_once_and_the_calendar_comes_back_with_it() {
-        let (mut app, server, account) = app();
-        app.execute("view.calendar", json!({})).unwrap();
-        let t0 = now_ms();
-        assert!(app.calendar_tick_at(true, t0));
-        settle(&mut app);
-        let review = app.session.mailbox.events.values().find(|e| e.title == "Budget review").map(|e| e.id).unwrap();
-        // Nothing is due for half a minute; a change made here doesn't wait for that.
-        assert!(!app.calendar_tick_at(true, t0 + SECOND));
-        app.execute("calendar.move", json!({"id": review, "start": "2026-10-15T09:00"})).unwrap();
-        assert_eq!(app.session.mailbox.event_changes.len(), 1);
-        assert!(app.calendar_tick_at(true, t0 + 2.0 * SECOND));
-        settle(&mut app);
-        // One job: the change, and then the days on screen, which have the event where it is now.
-        let job: Job = server.lock().unwrap().jobs.last().cloned().unwrap();
-        assert_eq!(job.ops.iter().map(|op| (op.kind, op.remote.as_str())).collect::<Vec<_>>(), [(EventChangeKind::Update, "e-1")]);
-        assert!(job.calendar.is_some() && !job.directory);
-        assert!(app.session.mailbox.event_changes.is_empty());
-        let event = app.session.mailbox.event(review).unwrap();
-        assert_eq!((event.start.iso(), event.origin.change_key.as_str()), ("2026-10-15T09:00:00".to_string(), "ck-2"));
-        assert_eq!(server.lock().unwrap().events[0].start, NOW - 7 * 3600 + 86_400);
-        // A new event, typed or otherwise: made on the server, and here once, not twice.
-        app.execute("calendar.new", json!({"title": "Lunch", "start": "2026-10-15T12:00"})).unwrap();
-        assert!(app.calendar_tick_at(true, t0 + 3.0 * SECOND));
-        settle(&mut app);
-        assert_eq!(app.session.mailbox.events.values().filter(|e| e.title == "Lunch").count(), 1);
-        let lunch = app.session.mailbox.events.values().find(|e| e.title == "Lunch").unwrap();
-        assert_eq!((lunch.origin.id.as_str(), lunch.origin.account), ("made-1", account));
-        assert!(app.session.mailbox.event_changes.is_empty() && !app.has_sync_problems());
-
-        // The server refuses a change for good: it is put back, and the status bar says why.
-        server.lock().unwrap().say = Some(EventResult::Refused);
-        app.execute("calendar.move", json!({"id": review, "start": "2026-10-16T09:00"})).unwrap();
-        assert!(app.calendar_tick_at(true, t0 + 4.0 * SECOND));
-        settle(&mut app);
-        assert_eq!(app.session.mailbox.event(review).map(|e| e.start.iso()), Some("2026-10-15T09:00:00".to_string()));
-        let said = app.status_msg.as_ref().map(|(text, _)| text.clone()).unwrap_or_default();
-        assert_eq!(said, "The server wouldn't take the change to \"Budget review\" (the stand-in said so). It was put back as it was.");
-        assert!(app.session.mailbox.event_changes.is_empty() && app.has_sync_problems());
-    }
-
-    #[test]
-    fn a_server_that_does_not_answer_is_not_hammered() {
-        let (mut app, server, account) = app();
-        app.execute("view.calendar", json!({})).unwrap();
-        server.lock().unwrap().down = true;
-        let t0 = now_ms();
-        assert!(app.calendar_tick_at(true, t0));
-        settle(&mut app);
-        assert!(app.has_sync_problems());
-        // In front, with the window coming back again and again: not before half a minute is up.
-        for seconds in [1.0, 5.0, 29.0] {
-            assert!(!app.calendar_tick_at(false, t0 + seconds * SECOND - 500.0));
-            assert!(!app.calendar_tick_at(true, t0 + seconds * SECOND), "{seconds}");
-        }
-        assert!(app.calendar_tick_at(true, t0 + 31.0 * SECOND));
-        settle(&mut app);
-        // Twice as long after every failure, ten minutes at most.
-        let mut at = t0 + 31.0 * SECOND;
-        for wait in [60.0, 120.0, 240.0, 480.0, 600.0, 600.0] {
-            assert!(!app.calendar_tick_at(true, at + (wait - 1.0) * SECOND), "{wait}");
-            at += (wait + 1.0) * SECOND;
-            assert!(app.calendar_tick_at(true, at), "{wait}");
-            settle(&mut app);
-        }
-        assert_eq!(jobs(&server), 8);
-        // What is made meanwhile is made all the same (here: on this computer, as no calendar of
-        // the server's has come down yet), and doesn't cut the waiting short.
-        let made = app.execute("calendar.new", json!({"title": "Offline", "start": "2026-10-15T12:00"}));
-        assert!(made.is_ok() && !app.calendar_tick_at(true, at + SECOND));
-        // The server is back: the next look brings the calendar, and the waiting is over.
-        server.lock().unwrap().down = false;
-        at += 601.0 * SECOND;
-        assert!(app.calendar_tick_at(true, at));
-        settle(&mut app);
-        assert!(app.session.mailbox.event_changes.is_empty());
-        assert!(app.calendar_tick_at(true, at + 31.0 * SECOND));
-        settle(&mut app);
-
-        // No permission: the owner is told once, and Graph is left alone until it is given.
-        server.lock().unwrap().consent_needed = true;
-        at += 100.0 * SECOND;
-        assert!(app.calendar_tick_at(true, at));
-        settle(&mut app);
-        assert!(app.graph_consent_needed(account));
-        let asked = jobs(&server);
-        for seconds in [31.0, 301.0, 3_600.0] {
-            assert!(!app.calendar_tick_at(true, at + seconds * SECOND));
-        }
-        assert_eq!(jobs(&server), asked);
-    }
-
-    #[test]
-    fn a_change_the_account_may_not_make_asks_for_permission_and_waits() {
-        let (mut app, server, account) = app();
-        app.execute("view.calendar", json!({})).unwrap();
-        let t0 = now_ms();
-        assert!(app.calendar_tick_at(true, t0));
-        settle(&mut app);
-        let review = app.session.mailbox.events.values().find(|e| e.title == "Budget review").map(|e| e.id).unwrap();
-        // The sign-in is from before the calendar was written to: the server says 403.
-        server.lock().unwrap().say = Some(EventResult::Denied);
-        app.execute("calendar.move", json!({"id": review, "start": "2026-10-15T09:00"})).unwrap();
-        assert!(app.calendar_tick_at(true, t0 + SECOND));
-        settle(&mut app);
-        // The change is kept, the owner is asked to connect, and nothing more is asked of Graph.
-        assert!(app.graph_consent_needed(account));
-        assert_eq!(app.session.mailbox.event(review).map(|e| e.start.iso()), Some("2026-10-15T09:00:00".to_string()));
-        assert_eq!(app.session.mailbox.event_changes.len(), 1);
-        let said = app.status_msg.as_ref().map(|(text, _)| text.clone()).unwrap_or_default();
-        assert_eq!(said, "Changing the calendar needs your permission: File › Info › Connect calendar and contacts");
-        assert!(!app.calendar_tick_at(true, t0 + 400.0 * SECOND));
-        // "Connect calendar and contacts": the permission is given, and the change goes.
-        server.lock().unwrap().say = None;
-        app.session.driver.calendar.consent_needed.remove(&account);
-        app.calendar_connected(account);
-        assert!(app.calendar_tick_at(true, t0 + 401.0 * SECOND));
-        settle(&mut app);
-        assert!(app.session.mailbox.event_changes.is_empty());
-        assert_eq!(server.lock().unwrap().events[0].start, NOW - 7 * 3600 + 86_400);
-    }
-
-    use crate::dialogs::{Dialog, Question};
-    use mailcraft_model::remote::{RemoteEvent, RemoteEventKind};
-    use mailcraft_model::{Address, Attendee, Freq, Recurrence, Response};
-
-    /// The app with the calendar in front and what the stand-in has taken in. `events` are what
-    /// the stand-in has beside the one of [`app`].
-    fn calendar(events: Vec<RemoteEvent>) -> (MailApp, Arc<Mutex<Server>>, Id, f64) {
-        let (mut app, server, account) = app();
-        server.lock().unwrap().events.extend(events);
-        app.execute("view.calendar", json!({})).unwrap();
-        let t0 = now_ms();
-        assert!(app.calendar_tick_at(true, t0));
-        settle(&mut app);
-        (app, server, account, t0)
-    }
-
-    /// Let what waits go to the stand-in, and take in what it says.
-    fn sync(app: &mut MailApp, at: &mut f64) {
-        *at += 31.0 * SECOND;
-        app.calendar_tick_at(true, *at);
-        settle(app);
-    }
-
-    /// The question that is being asked: its title, the button that goes ahead, and the others.
-    fn asked(app: &MailApp) -> Option<(String, String, Vec<String>)> {
-        match &app.dialog {
-            Some(Dialog::Confirm { ask, .. }) => {
-                Some((ask.title.clone(), ask.action.clone(), ask.more.iter().map(|(label, _)| label.clone()).collect()))
-            }
-            _ => None,
-        }
-    }
-
-    /// Answer the question that is being asked with its button `label`, and with a note when
-    /// one is written.
-    fn answer(app: &mut MailApp, label: &str, note: &str) {
-        let Some(Dialog::Confirm { command, params, ask }) = app.dialog.take() else { panic!("no question is being asked") };
-        let Question { action, with, more, note: field, .. } = ask;
-        let with = if action == label {
-            with
-        } else {
-            more.into_iter().find(|(other, _)| other == label).map(|(_, with)| with).unwrap_or_else(|| panic!("no button {label}"))
-        };
-        let params = crate::dialogs::answered(&params, &with, field.as_ref().map(|(key, _, _)| (*key, note)));
-        crate::dialogs::go_ahead(app, &command, params);
-    }
-
-    fn mail(server: &Arc<Mutex<Server>>) -> Vec<String> {
-        server.lock().unwrap().mail.clone()
-    }
-
-    fn titled(app: &MailApp, title: &str) -> Vec<mailcraft_model::Event> {
-        let mut events: Vec<_> = app.session.mailbox.events.values().filter(|e| e.title == title).map(|e| e.as_ref().clone()).collect();
-        events.sort_by_key(|e| (e.start, e.id));
-        events
-    }
-
-    #[test]
-    fn nobody_is_written_to_until_the_owner_presses_send() {
-        let (mut app, server, account, mut at) = calendar(Vec::new());
-        let sync_meeting = json!({"title": "Sync", "start": "2026-10-15T10:00", "attendees": "bo@example.org; cy@example.org"});
-        // A new meeting in the account's calendar: the invitations are asked about first, and
-        // until the answer nothing is made and nothing is sent.
-        assert_eq!(app.run("calendar.newMeeting", sync_meeting.clone()).unwrap()["pending"], "confirm");
-        let question = asked(&app).unwrap();
-        assert_eq!((question.0.as_str(), question.1.as_str()), ("Send This Invitation?", "Send"));
-        assert_eq!(question.2, ["Don't Send, Keep on This Computer"]);
-        sync(&mut app, &mut at);
-        assert!(titled(&app, "Sync").is_empty() && mail(&server).is_empty());
-        // Not sent: it is kept on this computer, and nobody hears of it.
-        answer(&mut app, "Don't Send, Keep on This Computer", "");
-        sync(&mut app, &mut at);
-        let kept = titled(&app, "Sync");
-        assert!(kept.len() == 1 && kept[0].origin.is_local() && mail(&server).is_empty());
-        app.execute("calendar.delete", json!({"id": kept[0].id})).unwrap();
-        // Cancel (the dialog is closed): as if it had never been asked for.
-        app.run("calendar.newMeeting", sync_meeting.clone()).unwrap();
-        app.dialog = None;
-        sync(&mut app, &mut at);
-        assert!(titled(&app, "Sync").is_empty() && mail(&server).is_empty());
-        // Send: the meeting is made on the server, which invites the two.
-        app.run("calendar.newMeeting", sync_meeting.clone()).unwrap();
-        answer(&mut app, "Send", "");
-        assert_eq!(asked(&app), None);
-        sync(&mut app, &mut at);
-        let sent = titled(&app, "Sync");
-        assert_eq!((sent.len(), sent[0].origin.account, sent[0].origin.id.as_str()), (1, account, "made-1"));
-        assert_eq!(mail(&server), ["invitation:Sync:2"]);
-        let id = sent[0].id;
-
-        // Moving it is an update in two people's mail: asked about, and left alone on Cancel.
-        assert_eq!(app.run("calendar.move", json!({"id": id, "start": "2026-10-15T11:00"})).unwrap()["pending"], "confirm");
-        assert_eq!(asked(&app).map(|q| (q.0, q.1)), Some(("Change This Meeting?".to_string(), "Send Update".to_string())));
-        app.dialog = None;
-        sync(&mut app, &mut at);
-        assert_eq!((titled(&app, "Sync")[0].start.hour, mail(&server).len()), (10, 1));
-        app.run("calendar.move", json!({"id": id, "start": "2026-10-15T11:00"})).unwrap();
-        answer(&mut app, "Send Update", "");
-        sync(&mut app, &mut at);
-        assert_eq!((titled(&app, "Sync")[0].start.hour, mail(&server).last().cloned()), (11, Some("update:Sync:2".to_string())));
-        // How it shows in the owner's own calendar is asked about by nobody, and told to nobody.
-        assert!(app.run("calendar.showAs", json!({"id": id, "value": "tentative"})).unwrap().get("pending").is_none());
-        assert!(app.run("calendar.categorize", json!({"id": id, "category": "Blue category"})).unwrap().get("pending").is_none());
-        sync(&mut app, &mut at);
-        assert_eq!(mail(&server).len(), 2);
-        assert!(app.session.mailbox.event_changes.is_empty());
-        // A script that doesn't say "send" changes nothing, and is told why.
-        let why = app.execute("calendar.move", json!({"id": id, "start": "2026-10-15T12:00"})).unwrap_err();
-        assert!(why.contains("Say that this is meant with \"send\": true."), "{why}");
-        sync(&mut app, &mut at);
-        assert_eq!((titled(&app, "Sync")[0].start.hour, mail(&server).len()), (11, 2));
-
-        // Deleting it is a cancellation, with a note for the people invited.
-        app.run("calendar.delete", json!({"id": id})).unwrap();
-        let question = asked(&app).unwrap();
-        assert_eq!((question.0.as_str(), question.1.as_str(), question.2.len()), ("Cancel This Meeting?", "Send Cancellation", 0));
-        assert!(app.session.mailbox.event(id).is_some());
-        answer(&mut app, "Send Cancellation", " Sorry, something came up. ");
-        assert!(app.session.mailbox.event(id).is_none());
-        sync(&mut app, &mut at);
-        assert_eq!(mail(&server).last().map(String::as_str), Some("cancellation:Sync:2:Sorry, something came up."));
-        assert!(server.lock().unwrap().events.iter().all(|e| e.title != "Sync") && !app.has_sync_problems());
-    }
-
-    #[test]
-    fn a_series_is_asked_about_and_one_day_or_all_of_it_changes_on_the_server() {
-        // Monday, Wednesday and Friday at one o'clock, from Monday the 5th.
-        let rule = Recurrence {
-            by_day: vec![mailcraft_time::Weekday::Mon, mailcraft_time::Weekday::Wed, mailcraft_time::Weekday::Fri],
-            ..Recurrence::every(Freq::Weekly)
-        };
-        let series = RemoteEvent {
-            kind: RemoteEventKind::SeriesMaster,
-            recurrence: Some(rule),
-            end: NOW - 9 * 86_400 - 3 * 3600 + 1800,
-            ..event("s-1", "Stand-up", NOW - 9 * 86_400 - 3 * 3600)
-        };
-        let (mut app, server, _, mut at) = calendar(vec![series]);
-        // One event here, which repeats; the week in view has it on its three days.
-        let all = titled(&app, "Stand-up");
-        assert_eq!((all.len(), all[0].recurrence.is_some(), all[0].exceptions.len()), (1, true, 0));
-        let id = all[0].id;
-        let day = |d: u8| mailcraft_time::Date::new(2026, 10, d).unwrap();
-        let on: Vec<u8> = all[0].occurrences(day(11), day(17)).iter().map(|o| o.start.date.day).collect();
-        assert_eq!(on, [12, 14, 16]);
-
-        // Friday's is dragged an hour down: which is meant is asked first.
-        app.execute("calendar.select", json!({"id": id, "day": "2026-10-16"})).unwrap();
-        assert_eq!(app.run("calendar.move", json!({"id": id, "start": "2026-10-05T14:00"})).unwrap()["pending"], "confirm");
-        let question = asked(&app).unwrap();
-        assert_eq!((question.0.as_str(), question.1.as_str()), ("Move Recurring Item", "Just This One"));
-        assert_eq!(question.2, ["The Entire Series"]);
-        let Some(Dialog::Confirm { ask, .. }) = &app.dialog else { panic!() };
-        assert_eq!(ask.text, "\"Stand-up\" is one of a series. Do you mean just the one on Friday, October 16, 2026, or the entire series?");
-        // Just this one: Friday's is an event of its own at two, and the server has it so.
-        answer(&mut app, "Just This One", "");
-        let all = titled(&app, "Stand-up");
-        assert_eq!(all.len(), 2);
-        assert_eq!((all[0].exceptions.as_slice(), all[1].start.date, all[1].start.hour), (&[day(16)][..], day(16), 14));
-        sync(&mut app, &mut at);
-        let all = titled(&app, "Stand-up");
-        assert_eq!((all.len(), all[1].origin.id.as_str(), all[1].origin.series.as_str()), (2, "x-1", "s-1"));
-        assert_eq!(all[0].exceptions, [day(16)]);
-        assert!(app.session.mailbox.event_changes.is_empty() && !app.has_sync_problems());
-        let moved = server.lock().unwrap().events.iter().find(|e| e.id == "x-1").map(|e| (e.start, e.original)).unwrap();
-        assert_eq!(moved, (NOW + 2 * 86_400 - 2 * 3600, Some(NOW + 2 * 86_400 - 3 * 3600)));
-
-        // Monday's is deleted: only that one, when that is the answer.
-        app.execute("calendar.select", json!({"id": id, "day": "2026-10-12"})).unwrap();
-        app.run("calendar.delete", json!({"id": id})).unwrap();
-        assert_eq!(asked(&app).map(|q| q.0), Some("Delete Recurring Item".to_string()));
-        answer(&mut app, "Just This One", "");
-        sync(&mut app, &mut at);
-        let all = titled(&app, "Stand-up");
-        assert_eq!((all.len(), all[0].exceptions.as_slice()), (2, &[day(12), day(16)][..]));
-        assert!(server.lock().unwrap().taken.contains(&("s-1".to_string(), (NOW - 2 * 86_400).div_euclid(86_400))));
-
-        // Wednesday's is dragged half an hour down, and the entire series is meant: every day
-        // of it is at half past one from now on, on the server too.
-        app.execute("calendar.select", json!({"id": id, "day": "2026-10-14"})).unwrap();
-        app.run("calendar.move", json!({"id": id, "start": "2026-10-05T13:30"})).unwrap();
-        answer(&mut app, "The Entire Series", "");
-        assert_eq!(asked(&app), None);
-        sync(&mut app, &mut at);
-        let all = titled(&app, "Stand-up");
-        assert_eq!((all[0].start.hour, all[0].start.minute, all[0].recurrence.is_some()), (13, 30, true));
-        assert_eq!(server.lock().unwrap().events.iter().find(|e| e.id == "s-1").map(|e| e.start), Some(NOW - 9 * 86_400 - 3 * 3600 + 1800));
-        assert!(app.session.mailbox.event_changes.is_empty() && !app.has_sync_problems());
-
-        // Opened: which is meant is asked before the form, and what the form saves is saved for
-        // that, without asking again.
-        app.execute("calendar.select", json!({"id": id, "day": "2026-10-21"})).unwrap();
-        assert_eq!(app.run("calendar.edit", json!({})).unwrap()["pending"], "editEvent");
-        assert_eq!(asked(&app).map(|q| (q.0, q.1)), Some(("Open Recurring Item".to_string(), "Just This One".to_string())));
-        assert!(crate::dialogs::confirmation(&app, "ui.openWindow", &json!({"event": id})).is_some_and(|ask| ask.title == "Open Recurring Item"));
-        answer(&mut app, "Just This One", "");
-        assert!(matches!(app.dialog, Some(Dialog::Form(_))) || app.windows.of_event(id).is_some(), "the form opens once the question is answered");
-        assert_eq!(app.session.driver.calendar.opened, Some((id, Some(day(21)))));
-        app.dialog = None;
-        // The form saves as forms do: asked first when there is a question, and here there is
-        // always something to say (which of the series), whatever is selected by now.
-        app.execute("calendar.select", json!({"id": null})).unwrap();
-        let fields = json!({"id": id, "title": "Stand-up (long)", "start": "2026-10-05T13:30", "end": "2026-10-05T15:00"});
-        assert!(crate::dialogs::confirmation(&app, "calendar.edit", &fields).is_some());
-        let saved = app.run("calendar.edit", fields).unwrap();
-        assert_eq!((saved["occurrence"].as_str(), asked(&app), app.session.driver.calendar.opened), (Some("2026-10-21"), None, None));
-        let long = titled(&app, "Stand-up (long)");
-        assert_eq!((long.len(), long[0].start.date, long[0].duration_minutes()), (1, day(21), 90));
-        // A script that says which is meant is asked nothing.
-        assert!(crate::dialogs::confirmation(&app, "calendar.delete", &json!({"id": id, "scope": "series"})).is_none());
-        assert!(crate::dialogs::confirmation(&app, "calendar.delete", &json!({"id": id, "occurrence": "2026-10-23"})).is_none());
-
-        // The series is deleted on the server: asked about by name, it is said to be gone, and
-        // goes here with the days that were changed.
-        server.lock().unwrap().events.retain(|e| e.id != "s-1" && e.series != "s-1");
-        sync(&mut app, &mut at);
-        assert!(server.lock().unwrap().jobs.last().unwrap().series.contains(&"s-1".to_string()));
-        assert!(app.session.mailbox.events.values().all(|e| e.origin.id != "s-1" && e.origin.series != "s-1"));
-    }
-
-    #[test]
-    fn an_invitation_is_answered_and_declined_from_the_calendar() {
-        let invited = RemoteEvent {
-            organizer: Some(Address::new("Bo Marsh", "bo@example.org")),
-            attendees: vec![Attendee { address: Address::new("Avery", "avery@mail.example"), ..Default::default() }],
-            is_organizer: Some(false),
-            ..event("g-1", "Board", NOW + 86_400)
-        };
-        let (mut app, server, _, mut at) = calendar(vec![invited]);
-        let id = titled(&app, "Board")[0].id;
-        // Accept: send the answer now (with a note), or keep it to the calendar.
-        assert_eq!(app.run("calendar.respond", json!({"id": id, "response": "accept"})).unwrap()["pending"], "confirm");
-        let question = asked(&app).unwrap();
-        assert_eq!((question.0.as_str(), question.1.as_str()), ("Send a Response?", "Send the Response Now"));
-        assert_eq!(question.2, ["Don't Send a Response"]);
-        answer(&mut app, "Send the Response Now", "See you there");
-        assert_eq!(titled(&app, "Board")[0].attendees[0].response, Response::Accepted);
-        sync(&mut app, &mut at);
-        assert_eq!(mail(&server), ["response:Board:Accepted:See you there"]);
-        assert_eq!(server.lock().unwrap().events.iter().find(|e| e.id == "g-1").map(|e| e.response), Some(Response::Accepted));
-        // Tentatively, and nobody told: the server has the answer, and wrote to nobody.
-        app.run("calendar.respond", json!({"id": id, "response": "tentative"})).unwrap();
-        answer(&mut app, "Don't Send a Response", "a note nobody reads");
-        sync(&mut app, &mut at);
-        assert_eq!(mail(&server).len(), 1);
-        assert_eq!(server.lock().unwrap().events.iter().find(|e| e.id == "g-1").map(|e| e.response), Some(Response::Tentative));
-
-        // Deleting the invitation: only the owner's copy, or declining it, told or not.
-        app.run("calendar.delete", json!({"id": id})).unwrap();
-        let question = asked(&app).unwrap();
-        assert_eq!((question.0.as_str(), question.1.as_str()), ("Delete Your Copy of This Meeting?", "Delete My Copy"));
-        assert_eq!(question.2, ["Decline and Tell the Organizer", "Decline without Telling"]);
-        answer(&mut app, "Decline and Tell the Organizer", "Can't make it");
-        assert!(app.session.mailbox.event(id).is_none());
-        sync(&mut app, &mut at);
-        assert_eq!(mail(&server).last().map(String::as_str), Some("response:Board:Declined:Can't make it"));
-        assert!(server.lock().unwrap().events.iter().all(|e| e.id != "g-1"));
-        assert!(app.session.mailbox.event_changes.is_empty() && !app.has_sync_problems());
-    }
-
-    #[test]
-    fn the_owner_can_have_the_calendar_connection_checked() {
-        use crate::{CalendarCheckRequest, CalendarCheckResult, CalendarCheckStep};
-        let (mut app, server, _) = app();
-        // A build that can't reach a server can't check one.
-        assert_eq!(app.execute("ui.checkCalendar", json!({"confirmed": true})).unwrap_err(), "This build can't reach the account's calendar.");
-        // A host that reports three steps, of which the reading didn't come back as it was sent.
-        let calls: Arc<Mutex<Vec<(String, bool)>>> = Default::default();
-        let seen = calls.clone();
-        app.services.check_calendar = Some(Box::new(move |request: CalendarCheckRequest| {
-            seen.lock().unwrap().push((request.account.email.clone(), !request.access.is_empty()));
-            let step = |what: &str, ok: bool, status: u16, said: &str| CalendarCheckStep { what: what.into(), ok, status, said: said.into() };
-            let (tx, rx) = std::sync::mpsc::channel();
-            let _ = tx.send(CalendarCheckResult {
-                account: request.account.id,
-                steps: vec![
-                    step("Make an appointment", true, 201, "sent: A to B"),
-                    step("Read it back", false, 200, "sent: A to B; the server has: C to D (the start and the end differ)"),
-                    step("Delete it", true, 204, "deleted"),
-                ],
-                ok: false,
-                cleaned_up: true,
-                ..Default::default()
-            });
-            rx
-        }));
-        // The owner is asked first, and told exactly what is about to happen on the real account.
-        assert_eq!(app.run("ui.checkCalendar", json!({})).unwrap()["pending"], "confirm");
-        let Some(Dialog::Confirm { ask, .. }) = &app.dialog else { panic!("no question is being asked") };
-        assert_eq!((ask.title.as_str(), ask.action.as_str(), ask.more.len()), ("Check Calendar Connection", "Check Now", 0));
-        for said in [
-            "\"MailCraft connection check\"",
-            "avery@mail.example",
-            "a year from today",
-            "deletes it again",
-            "Nothing else in your calendar is read or changed",
-        ] {
-            assert!(ask.text.contains(said), "{said}: {}", ask.text);
-        }
-        assert!(calls.lock().unwrap().is_empty() && !app.checking_calendar());
-        // A script has to say that it means it; closing the question does nothing at all.
-        assert!(app.execute("ui.checkCalendar", json!({})).unwrap_err().contains("\"confirmed\": true"));
-        app.dialog = None;
-        assert!(calls.lock().unwrap().is_empty());
-        // Yes: the host gets the job, with the token that is at hand, and one check at a time.
-        app.run("ui.checkCalendar", json!({})).unwrap();
-        answer(&mut app, "Check Now", "");
-        assert_eq!(*calls.lock().unwrap(), [("avery@mail.example".to_string(), true)]);
-        assert!(app.checking_calendar());
-        assert_eq!(app.execute("ui.checkCalendar", json!({"confirmed": true})).unwrap_err(), "The calendar connection is being checked already.");
-        // The report: every step with the server's status and what it said, to read and to copy.
-        app.poll_calendar_check();
-        assert!(!app.checking_calendar());
-        let Some(Dialog::Report { name, title, lines }) = &app.dialog else { panic!("the report is shown") };
-        assert_eq!((*name, title.as_str()), ("calendarCheck", "Calendar Connection Check"));
-        assert_eq!(
-            lines,
-            &[
-                "avery@mail.example: Something did not go through, or did not arrive as it was sent. The steps below say what.",
-                "1. Make an appointment: OK (the server answered 201). sent: A to B",
-                "2. Read it back: FAILED (the server answered 200). sent: A to B; the server has: C to D (the start and the end differ)",
-                "3. Delete it: OK (the server answered 204). deleted",
-                "The test appointment is gone again. Nothing else in the calendar was read or changed.",
-            ]
-        );
-        assert_eq!(app.calendar_check_report(), lines.as_slice());
-        // It asked the calendar's own stand-in for nothing: the check is the host's business.
-        assert_eq!(jobs(&server), 0);
-    }
-
-    #[test]
-    fn a_change_that_cannot_be_sent_is_given_up_out_loud() {
-        let (mut app, server, _, mut at) = calendar(Vec::new());
-        // A meeting the owner called, on the server.
-        app.run("calendar.newMeeting", json!({"title": "Sync", "start": "2026-10-15T10:00", "attendees": "bo@example.org"})).unwrap();
-        answer(&mut app, "Send", "");
-        sync(&mut app, &mut at);
-        let id = titled(&app, "Sync")[0].id;
-        assert_eq!(mail(&server), ["invitation:Sync:1"]);
-        // A change to it that waits without the owner's yes to the mail it makes (only a
-        // mailbox file from elsewhere holds such a thing): it is not sent, and it doesn't just
-        // vanish either. The event is as the server has it again, and the owner is told.
-        app.execute("calendar.move", json!({"id": id, "start": "2026-10-15T11:00", "send": true})).unwrap();
-        app.session.mailbox.event_changes[0].send = false;
-        app.session.mailbox_changed();
-        sync(&mut app, &mut at);
-        assert_eq!((titled(&app, "Sync")[0].start.hour, mail(&server).len()), (10, 1));
-        assert!(app.session.mailbox.event_changes.is_empty());
-        let line = "The change to \"Sync\" was not sent: it would have made the server write to the people invited, and nobody said to send that. It was put back to what the server has.";
-        assert_eq!(app.status_msg.as_ref().map(|(text, _)| text.as_str()), Some(line));
-        assert!(app.has_sync_problems() && app.sync_problem_lines().iter().any(|said| said.trim() == line));
-    }
-
-    #[test]
-    fn a_change_to_what_is_only_on_this_computer_says_that_it_stays_here() {
-        let (mut app, _, _, _) = calendar(Vec::new());
-        // The sample's own appointments are on this computer; the account's calendar is on its server.
-        let lunch = app.session.mailbox.events.values().find(|e| e.origin.is_local() && e.attendees.is_empty()).map(|e| e.id).unwrap();
-        app.status_msg = None;
-        app.run("calendar.showAs", json!({"id": lunch, "value": "tentative"})).unwrap();
-        let said = app.status_msg.as_ref().map(|(text, _)| text.clone());
-        assert_eq!(said.as_deref(), Some("Saved on this computer only: this item is not in your Outlook calendar"));
-        assert!(app.session.mailbox.event_changes.is_empty());
-        // One of the server's says nothing of the kind: it goes there.
-        let review = titled(&app, "Budget review")[0].id;
-        app.status_msg = None;
-        app.run("calendar.showAs", json!({"id": review, "value": "tentative"})).unwrap();
-        assert!(app.status_msg.is_none() && app.session.mailbox.event_changes.len() == 1);
-    }
-
-    #[test]
-    fn a_sign_in_without_the_newest_permission_is_no_disconnected_calendar() {
-        let (mut app, server, account) = app();
-        server.lock().unwrap().extras_missing = true;
-        app.execute("view.calendar", json!({})).unwrap();
-        let t0 = now_ms();
-        assert!(app.calendar_tick_at(true, t0));
-        settle(&mut app);
-        // The calendar came, and keeps coming; what is missing is noted quietly.
-        assert!(app.graph_extras_missing(account) && !app.graph_consent_needed(account) && !app.has_sync_problems());
-        assert!(app.session.mailbox.events.values().any(|e| e.title == "Budget review"));
-        assert!(app.calendar_tick_at(true, t0 + 31.0 * SECOND));
-        settle(&mut app);
-        assert_eq!(jobs(&server), 2);
-        // Once the categories come (the owner agreed to it), nothing is missing any more.
-        let categories = mailcraft_model::remote::CategoriesDownload {
-            account,
-            email: "avery@mail.example".into(),
-            categories: vec![mailcraft_model::Category { name: "Project X".into(), color: mailcraft_model::Rgb(1, 2, 3) }],
-        };
-        let mut errors = Vec::new();
-        app.take_in_calendar_list(account, None, Some(&categories), false, &mut errors);
-        assert!(!app.graph_extras_missing(account) && errors.is_empty());
-        assert!(app.session.mailbox.category("Project X").is_some());
-    }
-}
+#[path = "calendar_sync_tests.rs"]
+mod calendar_sync_tests;

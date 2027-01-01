@@ -105,9 +105,14 @@ fn templates_ribbon_label_command_search_and_gui_dialogs_work_end_to_end() {
     h.run_steps(3);
     let w = h.state().windows.of_compose(compose).expect("compose window opened");
 
-    // Simplified ribbon (default): Message tab shows the Templates button directly with visible "Templates" label.
-    assert!(h.state().hit.rect_in(w, "ribbon", crate::ribbon::hit_id("templates")).is_some());
-    assert!(h.query_by_label_contains("Templates").is_some(), "Templates label must be visible in Simplified Message ribbon");
+    // Simplified ribbon (default): the Message tab's row is full at this width, so Templates is
+    // behind `…`, with its label.
+    let more = h.state().hit.rect_in(w, "ribbonMore", 0).expect("More commands");
+    click(&mut h, more.center());
+    h.run_steps(2);
+    assert!(h.query_by_label_contains("Templates").is_some(), "Templates must be listed under More commands");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
 
     // Classic ribbon at compose-window width: Message tab also keeps Templates visible with label.
     h.state_mut().execute("ui.ribbonMode", json!({"value": "classic"})).unwrap();
@@ -197,6 +202,7 @@ fn templates_menu_aligns_rows_and_remove_buttons_and_confirms_delete() {
         .unwrap();
 
     let mut h = harness(a);
+    h.state_mut().execute("ui.ribbonMode", json!({"value": "classic"})).unwrap();
     h.state_mut().run("mail.new", json!({})).unwrap();
     h.run_steps(3);
 

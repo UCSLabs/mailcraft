@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Accounts and sign-in for the phone: Add Account (a Microsoft account), the permissions that
+//! Accounts and sign-in for the phone: Add Account for a Microsoft account (one over IMAP with a
+//! password is in [`crate::mail_accounts`]), the permissions that
 //! are asked for by themselves, the message for an administrator, and Remove Account.
 //!
 //! The owner signs in on Microsoft's own page in the system browser; the page comes back to the
@@ -261,6 +262,7 @@ impl Core {
         };
         let new_account = json!({
             "email": address, "name": name, "displayName": name, "kind": "microsoft", "auth": "oauth2", "provider": "microsoft", "directory": directory,
+            "keepOffline": crate::settings::MOBILE_KEEP_OFFLINE,
         });
         // One job on the session's thread: the sign-in is kept, the account is added and
         // Send/Receive takes the sign-in, or none of it. A call dropped (or a core shut down) before
@@ -382,11 +384,23 @@ impl Core {
         let kept = self
             .call(move |s| {
                 let there = s.mailbox.accounts.iter().any(|a| a.id == account && a.kind == AccountKind::Microsoft);
-                Ok(match (there, sync.remembers()) {
+                let kept = match (there, sync.remembers()) {
                     (false, _) => None,
                     (true, true) => Some(signin::keep_refresh(platform.as_ref(), &for_email, &tokens_refresh)),
                     (true, false) => Some(Ok(())),
-                })
+                };
+                if matches!(kept, Some(Ok(()))) {
+                    // The sign-in that covers it is the account's newest: the session's too, so that
+                    // a job has it with sign-ins not remembered (never its access token as a mail one).
+                    let theirs = Tokens { refresh: tokens_refresh.clone(), ..Default::default() };
+                    sync.adopt_refresh(s, account, &theirs);
+                    // Allowed, as far as is known: the next to-do job finds out, at once (MB3.18).
+                    if permission == Permission::Tasks {
+                        s.driver.tasks.allowed(account);
+                    }
+                    sync.pacer.poke();
+                }
+                Ok(kept)
             })
             .await?;
         match kept {
@@ -403,8 +417,9 @@ impl Core {
     pub async fn permission_state(&self, account: u64, permission: Permission) -> Result<PermissionState, CoreError> {
         let email = self.email_of(account).await?;
         let Some(o) = signin::client_oauth() else { return Ok(PermissionState::Unknown) };
-        let mail = self.signins.at(Endpoints::for_resource(&o, Resource::GraphMail));
-        let graph = self.signins.at(Endpoints::for_resource(&o, Resource::Graph));
+        // (Only the tokens' scopes are asked for here; the phone's endpoints all the same, #661.)
+        let mail = self.signins.at(Endpoints::for_resource_without_sync(&o, Resource::GraphMail));
+        let graph = self.signins.at(Endpoints::for_resource_without_sync(&o, Resource::Graph));
         let sync = self.sync.clone();
         let refresh = self.call(move |s| Ok(sync.refresh_for(s, account))).await?;
         let reply = Queue::<Checked>::new();
@@ -464,32 +479,64 @@ impl Core {
     }
 
     /// Remove an account: its mail and what is kept for it on this phone (`account.remove`), and
-    /// its sign-in from the platform's credential store. Nothing on the server is touched. The
-    /// sign-in is removed only once the account is.
+    /// its sign-in (or its password) from the platform's credential store. Nothing on the server is touched. A
+    /// Microsoft sign-in is removed only once the account is; an account with a password stays while the
+    /// store won't let go of that.
     pub async fn remove_account(&self, account: u64) -> Result<(), CoreError> {
-        let email = self.email_of(account).await?;
         // One job: the account goes and, when no other account has its address, so does its sign-in,
         // whatever becomes of the caller (a shutdown between two calls would leave the credential).
         let platform = self.native.clone();
         let sync = self.sync.clone();
         self.call(move |s| {
+            let removed = s
+                .mailbox
+                .account(account)
+                .filter(|a| matches!(a.kind, AccountKind::Microsoft | AccountKind::Imap))
+                .cloned()
+                .ok_or_else(|| CoreError::Failed { reason: "there is no such account".to_string() })?;
+            let email = removed.email.clone();
+            if removed.kind == AccountKind::Imap {
+                // Its password goes first: while the store won't let go of it the account stays, so
+                // that Remove can be tried again. (A name another account's sign-in is kept under stays.)
+                let others: std::collections::BTreeSet<String> =
+                    s.mailbox.accounts.iter().filter(|a| a.id != account).flat_map(crate::sync::secret_names).collect();
+                // (A store that can't be reached may still hold it.)
+                let unreachable = platform.inner.secrets().is_err();
+                let store = mailcraft_host::Platform::secrets(platform.as_ref());
+                // (Every one is tried, whatever becomes of the others.)
+                let refused = crate::sync::secret_names(&removed)
+                    .iter()
+                    .filter(|name| !others.contains(*name))
+                    .filter(|name| store.as_ref().is_some_and(|store| store.remove(name).is_err()))
+                    .count();
+                if unreachable || refused > 0 {
+                    let reason = "the account wasn't removed: its password couldn't be removed from this phone's secure store";
+                    return Err(CoreError::Failed { reason: reason.to_string() });
+                }
+            }
             s.run("account.remove", &json!({"id": account})).map_err(CoreError::from)?;
-            // What was being fetched for it is called off, and nothing it brings is taken in.
+            // What was being fetched for it is called off, as is its run, and nothing it brings is taken in.
             sync.cancel_fetches(Some(account));
+            sync.forget_account(s, account);
+            if removed.kind == AccountKind::Imap {
+                return Ok(());
+            }
             // (Nothing else of the account's is held under its address: a mailbox with another account
             // of the same address keeps it.)
             let still = s.mailbox.accounts.iter().any(|a| a.kind == AccountKind::Microsoft && a.email.trim().eq_ignore_ascii_case(&email));
             // (The account stays removed when the store refuses: the owner is told its sign-in is still kept.)
             if !still && signin::forget(platform.as_ref(), &email).is_err() {
-                return Err(CoreError::Failed {
-                    reason: "the account was removed, but its sign-in couldn't be removed from this phone's secure store".to_string(),
-                });
+                return Err(kept_still());
             }
             Ok(())
         })
         .await?;
         Ok(())
     }
+}
+
+fn kept_still() -> CoreError {
+    CoreError::Failed { reason: "the account was removed, but its sign-in couldn't be removed from this phone's secure store".to_string() }
 }
 
 impl Core {
@@ -507,7 +554,11 @@ impl Core {
             return Err(CoreError::Cancelled);
         }
         let endpoints = match signin::client_oauth() {
-            Some(o) => self.signins.at(Endpoints::for_resource(&o, Resource::GraphMail)),
+            // (The page of a phone's sign-in asks for nothing of the to-dos, the rules, the automatic
+            // replies and the categories: the to-dos are asked for by themselves, and the rest the
+            // phone doesn't keep in step, #661.)
+            // (A personal account's page asks for sending over SMTP too, #2603.)
+            Some(o) => self.signins.at(Endpoints::for_resource_without_sync(&o, Resource::GraphMail).for_hint(&o, &hint, Resource::GraphMail)),
             None => return Ok(Err(failed("this build of MailCraft has no Microsoft sign-in set up"))),
         };
         let page = self.page(endpoints, hint, Why::Account, place.cancel_flag()).await;

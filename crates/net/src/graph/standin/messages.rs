@@ -43,11 +43,13 @@ use super::{Answer, Asked, Refusal, State, bad, not_found, refuse, stamp};
 pub(super) const PROPERTIES: &[&str] = &[
     "id",
     "receivedDateTime",
+    "createdDateTime",
     "sentDateTime",
     "subject",
     "from",
     "toRecipients",
     "ccRecipients",
+    "replyTo",
     "bodyPreview",
     "isRead",
     "flag",
@@ -57,6 +59,7 @@ pub(super) const PROPERTIES: &[&str] = &[
     "internetMessageId",
     "hasAttachments",
     "isDraft",
+    "isDeliveryReceiptRequested",
     "changeKey",
     "conversationId",
     "bccRecipients",
@@ -102,10 +105,12 @@ pub struct Message {
     pub draft: bool,
     pub cc: Vec<String>,
     pub bcc: Vec<String>,
-    /// Where replies go (a draft's `replyTo`).
+    /// Where replies go (`replyTo`).
     pub reply_to: Vec<String>,
     /// It asks for a read receipt (`isReadReceiptRequested`).
     pub read_receipt: bool,
+    /// It asks for a delivery receipt (`isDeliveryReceiptRequested`).
+    pub delivery_receipt: bool,
     /// Its body, and whether that is HTML (else text). Empty: the preview is its text.
     pub body: String,
     pub html: bool,
@@ -132,6 +137,7 @@ impl Message {
         let mut all = json!({
             "id": shown(&self.id, immutable),
             "receivedDateTime": format!("{}Z", stamp(self.received).trim_end_matches(".0000000")),
+            "createdDateTime": format!("{}Z", stamp(self.received).trim_end_matches(".0000000")),
             "sentDateTime": format!("{}Z", stamp(self.received.saturating_sub(30)).trim_end_matches(".0000000")),
             "subject": self.subject,
             "from": address(&self.from),
@@ -146,12 +152,14 @@ impl Message {
             "internetMessageId": self.internet_id,
             "hasAttachments": self.attachments.iter().any(|a| !a.inline),
             "isDraft": self.draft,
+            "isDeliveryReceiptRequested": self.delivery_receipt,
             "changeKey": self.change_key(),
             "conversationId": self.conversation_id(),
             "bccRecipients": self.bcc.iter().map(|to| address(to)).collect::<Vec<_>>(),
             "body": {"contentType": if self.html { "html" } else { "text" }, "content": self.text()},
         });
         all["ccRecipients"] = json!(self.cc.iter().map(|to| address(to)).collect::<Vec<_>>());
+        all["replyTo"] = json!(self.reply_to.iter().map(|to| address(to)).collect::<Vec<_>>());
         if let (Some(select), Some(map)) = (select, all.as_object_mut()) {
             map.retain(|name, _| name == "id" || select.iter().any(|s| s == name));
         }
@@ -202,13 +210,15 @@ impl Message {
             return super::drafts::mime_of(self);
         }
         let date = mailcraft_time::DateTime::from_timestamp(self.received, 0);
+        let reply_to = if self.reply_to.is_empty() { String::new() } else { format!("Reply-To: {}\r\n", self.reply_to.join(", ")) };
         format!(
-            "From: {}\r\nTo: {}\r\nSubject: {}\r\nDate: {}\r\nMessage-ID: {}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{}\r\n",
+            "From: {}\r\nTo: {}\r\nSubject: {}\r\nDate: {}\r\nMessage-ID: {}\r\n{reply_to}{}MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{}\r\n",
             self.from,
             self.to.join(", "),
             self.subject,
             date.iso(),
             self.internet_id,
+            super::drafts::thread_headers(self),
             self.preview
         )
     }
@@ -316,11 +326,18 @@ pub struct Mail {
     pub foreign_next: bool,
     /// The top of every folder's delta is refused (`400 ErrorInvalidRequest`), whatever it asks.
     pub refuse_delta: bool,
+    /// A new message written with the property behind `In-Reply-To` or `References` is refused
+    /// (`400 ErrorInvalidProperty`), as Exchange might one day (#1814).
+    pub refuse_thread_properties: bool,
     /// A change of nothing but a message's read state comes in the next round as its id and
     /// `isRead` alone, as Exchange Online reports one (see the top of this file).
     pub read_alone: bool,
     /// Uploads of large attachments under way, by the token of their address ([`super::drafts`]).
     pub(super) uploads: HashMap<String, super::drafts::Upload>,
+    /// The ids of messages taken away with `permanentDelete` (not kept recoverable).
+    pub purged: Vec<String>,
+    /// `permanentDelete` is refused (`403`), as a mailbox that doesn't offer it does.
+    pub no_permanent_delete: bool,
 }
 
 impl Mail {
@@ -367,7 +384,13 @@ impl Mail {
     /// `m` as a new message, under a new immutable id: that id.
     pub(super) fn put(&mut self, mut m: Message) -> String {
         let (id, _) = self.new_id();
-        m.id = id.clone();
+        m.id = id;
+        self.put_back(m)
+    }
+
+    /// Put `m` in under the id it has: its id.
+    pub(super) fn put_back(&mut self, mut m: Message) -> String {
+        let id = m.id.clone();
         m.changed = self.change();
         self.gone.remove(&(m.folder.clone(), id.clone()));
         self.messages.insert(id.clone(), m);

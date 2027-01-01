@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use mailcraft_i18n::Lang;
 use mailcraft_model::remote::{BusyTime, FreeBusy, PersonSchedule};
-use mailcraft_model::{Id, ShowAs};
+use mailcraft_model::{AccountKind, Directory, Id, ShowAs};
 use mailcraft_time::Date;
 use serde_json::json;
 
@@ -73,17 +73,20 @@ fn a_question_that_came_to_nothing_is_tried_again_after_half_a_minute() {
 
 #[test]
 fn nothing_is_asked_while_something_goes_first_and_nobody_with_an_address_is_nobody() {
-    let (mut s, _, calendar) = session();
+    let (mut s, account, calendar) = session();
     for busy in [
         Busy { free_busy: true, ..Default::default() },
-        Busy { signing_in: true, ..Default::default() },
+        Busy { signing_in: Some(account), ..Default::default() },
         Busy { graph: true, ..Default::default() },
         Busy { calendar: true, ..Default::default() },
     ] {
-        assert!(busy.blocks(Start::FreeBusy));
+        assert!(busy.blocks(Start::FreeBusy, account));
         let facts = FreeBusyFacts { busy, ..facts(None) };
         assert!(s.free_busy_look(calendar, &people(), day(), &facts, 0.0).1.is_none(), "{busy:?}");
     }
+    // Another account's sign-in holds nothing of this one's (#1557).
+    let other = FreeBusyFacts { busy: Busy { signing_in: Some(account + 1), ..Default::default() }, ..facts(None) };
+    assert!(s.free_busy_look(calendar, &people(), day(), &other, 0.0).1.is_some());
     let (look, ask) = s.free_busy_look(calendar, &["nobody".into(), String::new()], day(), &facts(None), 0.0);
     assert_eq!(look, Look::default());
     assert!(ask.is_none());
@@ -173,4 +176,34 @@ fn a_stand_in_answer_is_taken_in_like_the_hosts() {
     assert!(s.driver.free_busy.known_for(&key).is_some());
     assert!(s.free_busy_stand_in(calendar, &["nobody".into()], day(), &said, &facts(None), 3.0).unwrap_err().contains("Nobody"));
     assert!(s.free_busy_stand_in(calendar, &people(), day(), &json!(5), &facts(None), 3.0).is_err());
+}
+
+/// Microsoft doesn't answer when people are busy for a personal account (Outlook.com): it was
+/// asked all the same, refused, and asked again every half a minute (#775).
+#[test]
+fn a_personal_accounts_server_is_never_asked() {
+    let (mut s, account, calendar) = session();
+    let personal = [("ada@example.org", Directory::Personal), ("ada@outlook.com", Directory::Unknown)];
+    for (email, directory) in personal {
+        let a = s.mailbox.accounts.iter_mut().find(|a| a.id == account).unwrap();
+        a.email = email.into();
+        a.oauth.as_mut().unwrap().directory = directory;
+        for now in [0.0, RETRY_MS, REFRESH_MS] {
+            let (look, ask) = s.free_busy_look(calendar, &people(), day(), &facts(None), now);
+            assert!(ask.is_none(), "{email} at {now}");
+            assert!(look.note.contains("personal account") && !look.pending, "{}", look.note);
+        }
+    }
+    // The same address at a work or school is asked.
+    s.mailbox.accounts.iter_mut().find(|a| a.id == account).unwrap().oauth.as_mut().unwrap().directory = Directory::Organisation;
+    assert!(s.free_busy_look(calendar, &people(), day(), &facts(None), 0.0).1.is_some());
+}
+
+#[test]
+fn a_calendar_another_kind_of_server_keeps_isnt_said_to_be_on_this_computer() {
+    let (mut s, account, calendar) = session();
+    let a = s.mailbox.accounts.iter_mut().find(|a| a.id == account).unwrap();
+    (a.kind, a.oauth) = (AccountKind::Exchange, None);
+    let (look, ask) = s.free_busy_look(calendar, &people(), day(), &facts(None), 0.0);
+    assert!(ask.is_none() && look.note.contains("the server that keeps this calendar"), "{}", look.note);
 }

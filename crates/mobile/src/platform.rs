@@ -45,6 +45,36 @@ pub struct NotificationRecord {
     pub topic: NotificationTopic,
     pub title: String,
     pub body: String,
+    /// The message it is about, when it tells of one message (new mail told one by one): what its
+    /// buttons act on. None for a count, for "New mail" alone and for a reminder.
+    #[uniffi(default = None)]
+    pub message: Option<NotifiedMessage>,
+    /// The account's group of new-mail notifications it belongs to (#3401); None for a reminder.
+    #[uniffi(default = None)]
+    pub group: Option<NoticeGroup>,
+}
+
+/// A notification of an account's group of new-mail notifications: one message's own, or the
+/// group's summary. The summary's `key` is the account's number, told again as the group
+/// changes (the app replaces what it showed).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct NoticeGroup {
+    pub account: u64,
+    pub summary: bool,
+    /// An update that is not news: it makes no sound.
+    pub quiet: bool,
+    /// What the group stands for, as text for the app to keep in a file of its own (never in the
+    /// notification), before it shows this one, and give back to `Core::resume_notices` after a
+    /// restart. Opaque to the app: it only keeps it and gives it back.
+    pub state: String,
+}
+
+/// The one message a notification tells of, and the folder it was in then: a button acts on it
+/// only while it is still there (one already moved, deleted or gone is left alone).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct NotifiedMessage {
+    pub id: u64,
+    pub folder: u64,
 }
 
 /// Why the credential store couldn't be used.
@@ -154,7 +184,7 @@ fn record(n: &Notification) -> NotificationRecord {
         NotificationKind::Mail => NotificationTopic::Mail,
         NotificationKind::Reminder => NotificationTopic::Reminder,
     };
-    NotificationRecord { key: n.key, topic, title: n.title.clone(), body: n.body.clone() }
+    NotificationRecord { key: n.key, topic, title: n.title.clone(), body: n.body.clone(), message: None, group: None }
 }
 
 impl mailcraft_host::Platform for Native {

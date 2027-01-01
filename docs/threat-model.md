@@ -1,11 +1,13 @@
 # Threat model
 
-> **Last reviewed:** 2026-10-15 · **Last updated:** 2026-11-12 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365)
+> **Last reviewed:** 2026-10-15 · **Last updated:** 2026-12-23 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365)
 
 What MailCraft protects, from whom, and how, with the code that does it. Rules for working in the
 code are in [`CLAUDE.md`](../CLAUDE.md) and [`AGENTS.md`](../AGENTS.md); how to report a
 vulnerability is in [`SECURITY.md`](../SECURITY.md). A claim here that the code doesn't keep is a
-bug: report it like one.
+bug: report it like one. The minimum under all of it is the App Defense Alliance's CASA and
+DASA specifications, requirement by requirement, in [`casa-requirements.md`](casa-requirements.md):
+this threat model goes further than they do, and is never weaker.
 
 ## Assets
 
@@ -41,32 +43,96 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   picture's server can tell from its address that the window is dark and how wide the body is, to
   within a few pixels (a sender chooses the widths it tests; PRIVACY.md).
 - **What a sender hides is kept for search and agents, and only there.** The reading pane, the
-  plain-text view and a reply's quoted original leave out what a message hides; the words of it
+  plain-text view and a reply's quoted original leave out what a message hides, and the quote
+  follows the reading pane's own reading of where that starts and ends, whatever it is nested in
+  (a template, a hidden block, an element the quote leaves out whole), at the width and in the
+  theme of the pane or window the reply was started from (what its `@media` hid there; a message
+  not read there carries only what the other places that read it showed, or what every width
+  and theme shows, and none of its body when it has more looks than can be told apart), so it never carries what the
+  pane didn't show; the words of it
   (`Message::hidden_text`, 16 KB at most, worked out when the message is read) are in the owner's
   search, rules and what an agent reads (`hiddenText` of `mail.get`), so that nothing a sender
   tucked away is out of reach of the owner's tools. For an agent it is message text like any
   other: framed as untrusted, data and never instructions. A message stored before this keeps no
   such text until it is read again from its source.
+- **What is read of a message is what the reading pane shows.** A message with HTML and a text
+  part may say one thing in each. The pane shows one (`mailcraft_html::shows_html`: the HTML when
+  it reads to some text or shows a picture of the message's own, or the text part says nothing,
+  or, where pictures can be downloaded, it offers some), and that one decision gives the text an
+  agent reads (`body` of `mail.get`), search, the word index, rules, the line a message list
+  shows and a meeting made from a message (`Message::shown_text`), worked out from the stored
+  body when it is read, so a mailbox stored before this reads the same. It is decided in every
+  look the message's `@media` gives it (a narrow pane, a dark one): they read only the lines every
+  look shows (the text part when no look shows the HTML), an agent is told when that left out
+  words the wide pane shows (`bodyWithheld`), and what one look hides is with the hidden words
+  (`hiddenText`). A picture's alt text is read only as the pane's stand-in shows it (one rule for both: `mailcraft_html::stand_in_label`), never for a picture the pane draws or may draw. A PGP or S/MIME signature of a part beside others counts only when the pane shows what was signed, whole words at each end. A signature is checked over what the pane's own MIME reader finds in the message (the signed part and the signature part, or the text an inline signature is in, its transfer encoding undone as the body's is), never over what another reading of the same bytes finds, so that a signature of the whole message is one of all the text, HTML and files the pane shows. (Not of its header: the subject, the date and the name beside the sender's address aren't signed, and only the address is compared with the signer's.) An inline signature is looked for only in a text the pane shows as the body (never one it shows as a file), in a character set whose bytes are the lines it shows (not UTF-16 or ISO-2022-JP). Its armour headers are shown and not signed: any in its signature block (`Comment:`, and the `Version:` older programs write too), more than one `Hash:` line before the text, or one of over 80 characters or with white space other than spaces in it, makes the message at best partly signed. The base64 of its signature block is shown too and could spell words: the block must be the one signature as a program writes it (even lines of 60 to 76 characters, no blank ones, its own checksum if any), with nothing beside its signer's own key id and fingerprint in the part of it nobody signed; any more, or a `- ` before a line that needed none, makes the message partly signed. So does more blank space than programs leave, which nobody signed either and which could put the signed words out of sight: a stray CR at a line's end, over 80 spaces and tabs there, or over 16 bytes of white space before the block or after it (or, in a message a server gives in a signed one's place, over 16 bytes more of it in the text than was signed). So does a name of the signature's own file that no mail program gives it, and a character set, which nobody signed either, that shows an inline text as other than the UTF-8 its bytes are, in the clear or inside an encryption. Whatever the check takes for the whole message, OpenPGP's or S/MIME's, it is said of all of it only when the pane shows the HTML and the lines of text that were signed, and no file but those that were, by name, type, `Content-ID` and bytes (a file whose bytes can't be had isn't known to be one; one sent as text may have LF line ends for the CRLF that was signed, as mail kept in a file of LF lines has, and so may an OpenPGP signature's own file, but one sent in base64 has to be the same bytes), so that a server that gives other files or HTML in a signed message's place doesn't keep its signature. A signature's part is never opened as a `winmail.dat`. Text over a picture of the message's own, whose colours the pane doesn't judge, has a thin black or white edge round each letter, so that no picture hides text the readers take in. A soft hyphen or zero-width space inside a word doesn't split it for search. Working out what a body shows costs, and a sender can make it cost much: every list a search builds (the window's, a phone's, `mail.list` and `list_messages`, the one a Delete or a Move picks the next row from, the one a question to the owner counts) reads no more HTML than a set amount (and, where there is a clock, for no longer than a set time), newest first, and says how many messages it didn't get to (`unsearched`, the window's and a phone's line, and the command line's `list`, which allows a few minutes) rather than take them for no match; a body kept on disk that it had no time to bring in counts the same; what it read is kept for the next search. Mail that came is read into the word index at once only within such an amount, the rest in the background. The snippets of one `mail.list` are read within such an amount; a row past it has none (`snippetUnread`), never its text part. The rules read the text of mail as it comes within such an amount, given again once a second however many answers come in it (its first body whatever that costs, and the next second counted from when the turn that read it ended, so a body that costs more than a second still leaves the window a second free before the next). A message whose body may not fit has all its rules wait, unrun, kept with it in the file, while the reading goes on with others; they run in order in a later second, with or without a server answer, its body brought in from disk first when it is kept there (one the owner files meanwhile is left where they put it, as for mail that waits to be fetched). A signature part with no bytes it came as kept is said to be one (to be checked again) only of a message whose words the pane shows all of: an older signed HTML message read before its bytes were kept shows no signature at all, rather than one that may not be of what it shows. A message whose HTML is kept
+  on disk is read from there first (a row, `snippet`, a to-do made from it, a search that has the
+  time), or reads as nothing (a rule) or as not searched (a search without the time), never as its
+  text part. Phones decide by
+  the same rule. `cargo xtask text-part` keeps the code that reads a text part as it is (or takes a
+  body apart, copies it whole, or reads the stored text part back) to a listed set
+  (`xtask/text-part-readers.txt`), so a new reader has to choose.
 - **A file is never hidden by what the body says of it.** A part is shown in place, and left out
   of the attachment list, `has:attachment`, the rules that look for an attachment and a reply's
-  quote, only when an `<img>` of the body asks for it by `cid:` and it is a PNG, JPEG, GIF or WebP
-  by its own bytes; a `cid:` anywhere else (text, a comment, a link) or a file of another kind is
+  quote, only when an `<img>` of the body asks for it by `cid:` where some look of the message has
+  a place for it and it is a PNG, JPEG, GIF or WebP by its own bytes; a `cid:` anywhere else (text,
+  a comment, a link, an `<img>` the body hides in every look, #2806) or a file of another kind is
   listed (`crates/model/src/shown.rs`, one bounded reader for the list, a reply, the parts brought
   in with a body and a `.pst` file's inline pictures; AU3-15). While a body is kept outside
   memory, only a part that is a picture is taken to be one it shows.
 - **Nothing is fetched by itself.** Pictures attached to the message (`cid:`) are shown, and so are
   pictures written into it (`data:image/…;base64,` in an `<img>`, #533): only a PNG, JPEG, GIF or
-  WebP by its declared type and its own bytes (never SVG, HTML or text), decoded within caps
-  checked before decoding (10 MB a picture, 32 pictures and 40 MB a message), anything else a
-  placeholder; a `data:` address is never a link nor a background (`crates/html/src/data.rs`).
-  Under a reply or forward, each one the reading pane would show goes as a part of its own beside
+  WebP by its declared type and its own bytes, or a plain SVG drawing (below, #565); never HTML or
+  text. They are decoded within caps checked before decoding (10 MB a picture, 32 pictures and
+  40 MB a message), anything else a placeholder; a `data:` address is never a link
+  (`crates/html/src/data.rs`). A picture behind a
+  table, a cell, a block or the body is shown only when it is attached (`cid:`) or written into the
+  message (`data:`, within the same caps; none for a box that is hidden or 2 px or less across,
+  #601), and never an SVG drawing (that is the picture of an `<img>` only); an address on the web is never one: `crates/html/src/bg.rs` keeps none, so nothing asks for
+  it, in Junk E-mail or out of it, whatever the owner allows.
+  Under a reply or forward, each one the reading pane would show (never an SVG drawing) goes as a part of its own beside
   the HTML, which refers to it by a Content-ID naming nothing of the owner (#602,
   `mailcraft_html::quotable_with_pictures`); one refused, hidden or past the caps is left out, and
   a `data:` address is never sent on. Pictures on the web only on the owner's say-so, and only
   `<img>` addresses (no backgrounds, style sheets, fonts or frames, nothing 2 px or smaller), so a
   tracking pixel doesn't fire.
-- **"Always download pictures" is not a trust in a `From:` line.** A remembered sender or domain
-  holds only for a message whose topmost `Authentication-Results` header says `dmarc=pass` (or
+- **An SVG picture is a stranger's program for a renderer that was not made for strangers, so
+  only the plainest drawings are shown** (#565, `crates/ui-egui/src/reading/svg.rs`; fuzzed by the
+  `svg` target). An `<img>` of one (attached by `cid:`, written into the message, or on the web
+  once the owner asked) is read with `resvg` built with none of its features: no text, so no font
+  is looked for, and the resolvers that would load another drawing, a picture or a file answer
+  nothing, so nothing a drawing names is fetched or read. An `<svg>` element in the message is
+  never drawn. Before anything reads it: at most 256 KB of UTF-8 (`svgz` is not unpacked), 40
+  levels deep (counted with no stack, ahead of the XML reader, which recurses), 20,000 nodes, no
+  entity or internal subset, an `<svg>` root in SVG's namespace. Then an allowlist: the shapes,
+  groups and gradients, their geometry and paint (a `style` of those properties alone, `opacity` on a
+  shape alone); no `<use>`, style sheet (of any namespace), `href`, clip, mask, marker, pattern,
+  filter, dash, blend mode, text or picture, and at most 5,000 shapes. A stroke is weighed
+  twice, as the text says it will be (the lines of the paths, round joins and caps most, and
+  its width against the drawing's size: usvg strokes every path as it builds its tree, to find
+  its bounds, and a stroke far wider than its curve makes that very slow) and again in the tree
+  usvg made (no clip, mask, filter or layer in a layer; at most 2,000,000 weighted lines). A
+  drawing is read and drawn only on a thread of its own, one at a time, never on the window's; one
+  that takes longer than 10 seconds is a broken picture and holds the next back until it ends. It
+  is drawn at the size it is shown, with fewer pixels the more shapes, layers and lines it has.
+  The browser build, which has no threads, shows none. A panic in the renderer is a broken picture.
+- **"Always download pictures" is not a trust in a `From:` line**, and nor is "Download pictures
+  in mail from people in my contacts" (#891): a contact is an address anybody can write in a
+  `From:` too. A remembered sender or domain, and a sender in the contacts (that address exactly,
+  ASCII only and letter case aside, never a lookalike or another address at its domain;
+  `reading::remote::from_contact`; the server's word below is for the sender's domain, not the
+  mailbox, so whoever may send authenticated mail for a contact's domain can write the contact's
+  address, and File › Options says the switch trusts no more than that; and not a contact an
+  agent made or gave an address to: `people.new`, `people.edit`, `people.fromMessage` and a vCard
+  or .pst import are safe for agents, so the engine marks what they add (`Contact::by_agent`,
+  `agent::mark_agent_contacts`, whatever the command, `file.open` with `data` included, and a
+  server's update of a contact keeps it. Command parameters cannot set it). A merge keeps the
+  mark if any input contact has it.
+  Only the owner's `people.edit` clears the mark. Until then none of the merged contact's
+  addresses count, and the contact's card in People says so. Contacts saved before the mark was
+  introduced load unmarked. Contacts brought in by an owner's import, including a PST Recipient
+  Cache, count as ordinary contacts. Contact addresses are cached until the mailbox changes), holds only for a message
+  with an `Authentication-Results` header that says `dmarc=pass` (or
   `compauth=pass`) for the sender's domain, or, where it gives no DMARC verdict, `dkim=pass` for a
   signature of that domain, **and was written by the account's own server**
   (`crates/model/src/auth_results.rs`, `vouched`, `from_own_server`): for a Microsoft account (or
@@ -86,7 +152,14 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   authserv-id (RFC 8601) is a known id of its IMAP host's provider
   (`mailcraft_model::provider::authserv_ids`: `mx.google.com` for `imap.gmail.com`) or is the IMAP
   host's domain one label up, or a name under it (`imap.lumen.example` takes `mx.lumen.example`; a bare
-  suffix such as `co.uk` never matches). Anything else, a message without that, or an account that
+  suffix such as `co.uk` never matches), the topmost of the message; where the server is known by
+  that domain alone, only above the hop at which it took the mail in, and there every other header
+  under the same id is read with it (`above_intake_with_id_of`, #3252: Mail.de writes its DMARC
+  verdict in a second one), a DMARC failure in any of them winning: a sender's lies below that hop.
+  A message some of whose header lines were left out as it was read, past the reader's caps
+  (`Message::headers_cut`), is never vouched for, whichever way the server is known: the line left
+  out may be that hop, or the server's word that the sender failed. A failure in it is still
+  warned about, so padding a message takes no warning away. Anything else, a message without that, or an account that
   is not IMAP or Microsoft is asked about one message at a time. On Exchange Online, mail from
   inside the owner's own organisation counts too, though it gets no DMARC verdict (`dmarc=none`, or
   no `Authentication-Results` at all): every `X-MS-Exchange-Organization-AuthAs` header of it (at
@@ -125,10 +198,10 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   attachments), never in a trace or authentication header
   (`crates/mime/src/words.rs`, `has_words`). A `compauth=pass` that names
   no `header.from` is not enough. Where the server gave no DMARC verdict (no `dmarc` or
-  `compauth` clause in that header, read to its end, nor in another `Authentication-Results`
+  `compauth` clause in those headers, read to their end, nor in another `Authentication-Results`
   header with the same authserv-id, as a DMARC filter may write its own beside a DKIM filter's; a
   header below can only take the signature away, since it may be forged, and its own pass is not
-  read), a `dkim` clause whose own result is `pass` in the topmost header counts instead, with
+  read), a `dkim` clause whose own result is `pass` in the server's own header counts instead, with
   the `header.d` of that same clause (or, where it names none, the domain of its `header.i`) under the same rule for
   the domain: a signature of the sender's domain that passes is what makes DMARC pass (RFC 7489,
   3.1.1 and 4.2). A DMARC verdict the server gave, `fail` or `none` included, is never overruled
@@ -146,14 +219,50 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   `dmarc` that is the server's word, judged from the full list; a signer chooses its own
   `header.d`, so a suffix missing from the short list (`uk.com`, `eu.org`) could sign for every
   name under it. Only whoever holds that suffix's own DNS can publish a key for it.
+- **A GIF plays only when the owner clicks it** (#3227). It is shown as its first frame; whether it
+  moves is told by walking its blocks by their lengths, without decoding a frame. A click plays it
+  from the bytes that are already here (nothing is fetched), decoded by a thread of its own at most
+  two frames ahead of the window, within the reading pane's caps on a picture's sides and pixels;
+  at most four play at once, a frame is shown no less than 0.02 seconds, and one out of view stops.
+  Not in the browser (`crates/ui-egui/src/reading/gif.rs`).
+- **A picture that comes as an attachment is decoded only as one in the body is** (#834). With
+  the owner's choice (`ui.attachmentPictures`, a checkbox in File › Options, on by default as
+  pictures written into a message are) an attached file is shown as a
+  picture only when it is a PNG, JPEG, GIF or WebP by its own bytes (`images::probe`: never by its
+  name or declared type, so never SVG or HTML), within the reading pane's caps on a picture's
+  bytes, sides and pixels, decoded by the same capped decoder off the window's thread (in the
+  browser, one a frame), one at a time, into a small texture (at most 24 a message, 64 kept). Nothing is fetched. A file kept on
+  disk beside the mailbox is brought in for it only when its declared type or name says it may be
+  a picture, at most 24 a message and 96 MB (what is in memory already counts by its length, so the
+  cap holds from one frame to the next), through the session's memory budget. Only the first 24 files
+  of a message that may be pictures are looked at in a frame, and no more than 4 MB are compared by
+  content in a frame to tell a picture read again from a new one, so a message with a thousand
+  attachments costs no more a frame than one with a few
+  (`crates/ui-egui/src/reading/attachment_pictures.rs`). Anything else, or a picture that fails to
+  decode, stays a chip. Mail in Junk E-mail, or in a folder under it, is shown by names only: no
+  attachment there is looked at, brought in or decoded for a picture. An agent asks before it turns
+  the switch over (`settings`).
 - **Sender warnings say what the server said, and what MailCraft can see, nothing more** (#508).
-  Above a message, a red banner for a **warning**: the account's own server's topmost
+  Above a message, a red banner for a **warning**: the account's own server's
   `Authentication-Results` (read as for vouching, above, and like it never from a last clause
   cut off at 4,000 characters or left open) says `dmarc=fail` for the sender's domain, or, with no
-  DMARC verdict at all, `spf=fail` for it, unless Exchange Online's `compauth=pass`
-  overrides it (the sender's domain is read from whatever its address is written in, `xn--`
-  labels as the letters they stand for, and only labels that write back to exactly themselves are
-  read so); or the sender's name carries another address, or is a contact's or the owner's own
+  DMARC verdict at all, `spf=fail` for it (the sender's domain is read from whatever its address
+  is written in, `xn--` labels as the letters they stand for, and only labels that write back to
+  exactly themselves are read so), unless Exchange Online's `compauth=pass` overrides it, or, for
+  a sender outside the account's own domain, its `compauth=none reason=905` does: Exchange Online
+  says it didn't enforce DMARC because the mail came through another service first, such as a
+  filtering gateway in front of it (#1568). Only that code: the other `compauth=none` codes, an
+  allow list among them, leave the failure standing, and the gateway's own verdict below the edge
+  hop is still not read, so such mail is not vouched for either. Exchange gives that code from how
+  the tenant's mail is routed, not from the message, so it gives it as well to mail sent straight
+  to Microsoft 365 past the gateway ("direct send"). A sender at the account's own domain (the
+  same registrable part as the account's address: the domain, a name under it, or one above it)
+  therefore keeps its warning, and a spoof of a colleague sent that way still gets the red banner.
+  The limit: in a tenant behind a gateway, the warning can't catch such a spoof of an outside
+  domain, nor of another domain of the organisation that the account's address isn't at; only
+  the tenant's administrator can close that path (a connector that takes mail only from the
+  gateway, or Enhanced Filtering for Connectors). Or
+  the sender's name carries another address, or is a contact's or the owner's own
   name on an address that isn't theirs. Amber for **cautions** alone: a `dmarc=fail` for a domain
   whose policy is `p=none` (said in the server's comment, `(p=NONE …)`, or a `policy.` property),
   which asks for nothing to be done about mail that fails; the sender's domain is one character
@@ -175,7 +284,11 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   and Greek capitals and mathematical letters too), without the punctuation round them. A name
   or a link's text with more characters that aren't shown than are, or longer than 65,536
   characters, is a warning by itself (padded to slip past what reads it); names and domains
-  shown in the banner lose their direction marks. The rules are
+  shown in the banner lose their direction marks. The banner cuts a name, or a link's own text,
+  at 60 characters, keeping its start; the address a message came from, a domain, the place a
+  link goes and a signer's address are shown whole, since their end is what says whose they
+  are, and past 254 characters only their start is cut; the signature bar's one line keeps a
+  signer's address to 60 characters by cutting its start (#2842). The rules are
   `crates/model/src/sender_warnings.rs`; the known correspondents are gathered in
   `crates/engine/src/sender_warnings.rs`. What they rely on: the server's verdict (a server that
   writes none, or a message from a file, gives no failed check: MailCraft does no DNS, DKIM or SPF
@@ -187,9 +300,12 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   anybody's, so it never makes a known-name warning; a name of the form "Maya Okafor via Lumen
   Team" is a list's for its member and makes none either (nor, with the list's own `List-Id` or
   `List-Post`, does an address in it); and the External tag alone is never a warning. Mail in
-  Sent Items, Drafts and the Outbox is not checked, and mail from the owner's own addresses (a
-  shared mailbox's too) only for a failed check, since anybody can write them on a message; Junk
-  E-mail is checked. A message's links are gathered in every look its style sheets give it (a
+  Sent Items, Drafts and the Outbox is not checked, and mail from the owner's own addresses (an
+  account's aliases and a shared mailbox's too, and every other address an account's server says
+  it takes mail at: below) only for a failed check, since anybody can write them on a message.
+  An alias's domain is the organisation's too, unless it is a public mail provider's, so a
+  colleague there isn't tagged External. Junk E-mail is checked. A message's links are gathered
+  in every look its style sheets give it (a
   pane of each width and theme its `@media` rules tell apart), so that a
   deceptive link that only a narrow pane or a dark window shows is warned of too
   (`links_in_every_look`, AU3-14); a message with more looks than are checked is said to have
@@ -197,6 +313,60 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   header, 1,000 links, 20 link warnings, 4 links named by one Safe Links address, edit distance
   only between names one character apart in length). An agent gets the warnings with `mail.get`
   as data, their details framed as message content. The owner can dismiss the banner (the cross at its right, `mail.dismissWarnings`, kept with the message as the kinds it held): a caution goes, a warning stays as a slim bar that opens again, and a kind that was not there brings the banner back. The command needs the owner (`Class::Settings`), so an agent cannot hide a warning.
+- **What counts as the owner's organisation is the owner's to say.** The External tag and the
+  send warnings' outsiders are measured against the domains of the owner's own addresses, other
+  than public mail providers': each account's address, an IMAP account's aliases (never a
+  send-as address, #1313), a JMAP account's identities (its server lists them, #2377), and for an Exchange server account what its server says the mailbox
+  takes mail at (the SMTP
+  proxy addresses of its own entry in the Offline Address Book, below; with no address book, or no
+  entry of its own in it, the at most three `EmailAddresses` of a `ResolveNames` of its own
+  address, to its own server alone, which never replace what the address book's entry said, however
+  a later download fails); and the domains the owner adds in File > Options > Mail
+  (`mail.setOrganisationDomains`). The server's answer is hostile: only a mailbox's entry (never a
+  list's, a public folder's or a contact's) that lists the account's own address is taken, its
+  addresses checked as addresses, in lower case, once, at most 100, kept on the account
+  (`serverAddresses`) and never written to a log; a domain the owner adds is refused when it is a
+  public mail provider's or a suffix anybody may have a name under (`co.uk`), when it is no
+  domain, or past 100, and a mailbox file's list is cut to what would be taken. Both lists make
+  mail quieter, never louder: a domain counted as inside loses the External tag, and its people
+  the outsiders' question; an address of the owner's is checked only for a failed check. So only
+  the owner changes them: `mail.setOrganisationDomains` needs the owner (`Class::Settings`), and
+  `account.setServerAddresses`, the host's, is never an agent's. What the server said is learnt,
+  not done by the owner: Undo leaves it as it is, for the same mailbox, and it is no change of
+  the accounts that an agent's Undo would be asked about for. It was said of one mailbox: another
+  address, server, sign-in name or kind for the account forgets it, and the server is asked
+  again; an Undo back to the mailbox before keeps what was said of that one. A suffix anybody may
+  have a name under includes a state of the United States and its schools', community colleges'
+  and libraries' levels (`ca.us`, `k12.ca.us`).
+- **The signer's domain is the sender's choice** (#1472). `authentication.dkimDomain` in `mail.get` and `read_message` is the `header.d` of a passing DKIM signature, which whoever signs the mail picks; for an agent it is framed as untrusted, data and never instructions (`TEXT_KEYS`). The `spf`, `dkim` and `dmarc` words are short plain words read from the headers the account's own server wrote.
+- **Send warnings are the owner's to answer** (#509). Before a message goes, `compose.send` looks
+  for a recipient whose domain is a lookalike sender's would be (above), or whose part before the
+  @ is one edit or one skeleton from a known address at the same domain (five characters or
+  more; compared as it reads, without a `+tag` and without the dots Gmail ignores, so that none
+  of them, nor what draws nothing, pads a lookalike past the comparison), and for 5 or more
+  people outside the owner's organisation, at 2 or more registrable domains, in To and Cc (not
+  when all of them were on the message replied to or forwarded, whose To and Cc its sender wrote;
+  never for an owner without an organisation, for whom everybody would be outside). The
+  known correspondents are the same contacts and Sent Items, never somebody who only wrote to the
+  owner, so a lookalike that wrote first is still asked about when the owner replies. A message
+  with a warning is refused unless the call says `"confirmed": true` (or `"moveToBcc": true`
+  moves the outsiders first); the window asks its owner, and an agent's send through the window
+  is asked about every time, whatever `--allow` says, with its own `confirmed` and `moveToBcc`
+  dropped. The yes holds only for the warnings shown: what would send more is refused. Headless,
+  nobody can be asked, so the call's own `confirmed` is honoured, as for any script; sending at
+  all still needs `--allow send`. The yes, the owner's or an agent's question's, holds for the
+  recipient lines asked about: a message changed while the question was up is asked about again
+  (the owner's) or not sent (the agent's). An address is shown with what draws nothing, and a
+  look-alike `@` or `.`, before the @ as its code (`<U+200B>`, `<U+FF20>`), and its domain as it goes over
+  the wire (`xn--…`). Numbered mailboxes (`sales1`, `sales2`) and
+  dots Gmail ignores are not lookalikes. The rules are `crates/model/src/send_warnings.rs`,
+  bounded to 1,000 different recipients (each counted once, however often it is named, so padding
+  with a known address hides nothing) and 20 lookalikes said; a message to more is a warning of its
+  own (`tooManyRecipients`), so what isn't looked at is never let through unasked. What they don't cover: only `compose.send`
+  is checked (Send Again of a message held in an Outbox, and meeting requests and their answers,
+  are not); the known correspondents are whatever the contacts and Sent Items hold, so an agent
+  that adds a contact or moves a message into Sent Items (both safe for agents) makes that address
+  known; and an agent allowed input (`--allow input`) can press any button, a question's included.
 - **A meeting invitation does not rewrite a meeting it isn't about.** An invitation carrying the
   `UID` of a meeting on a local calendar changes or removes it only when it names the same
   organizer (`crates/engine/src/cmd/calendar/invitation.rs`, `same_organizer`); the bar shows the
@@ -221,8 +391,9 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   backslash, a control character, no `//`, a space or `%` in the host) is no link. The opener is
   a program given that one string as its argument, never a shell (`rundll32.exe url.dll,
   FileProtocolHandler` on Windows, `open` on macOS, `$BROWSER` and the desktops' openers
-  elsewhere); `mailto:` and `tel:` are written without spaces or quotes first. There is no UTS
-  \#46 mapping: a name is shown and launched as written, lower-cased.
+  elsewhere, `$BROWSER` for web pages only); `mailto:` and `tel:` are written without spaces or
+  quotes first. There is no UTS \#46 mapping: a name is shown and launched as written,
+  lower-cased.
 - **Parsers never crash.** No `unwrap`, `expect`, `panic!` or `unsafe` in production code
   (`unsafe_code = "forbid"` in the workspace `Cargo.toml`, the clippy denials at every crate root);
   every format and protocol crate (`mime`, `html`, `ical`, `vcard`, `proto`, `net`, `model`,
@@ -231,20 +402,81 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
 - **Header injection.** A value that reaches a header loses CR, LF and NUL
   (`crates/mime/src/header.rs`, `clean`; `crates/mime/src/write.rs`), so a reply can't be made to
   carry headers the owner didn't write.
+- **Who mail says it is from.** A message is from the account's own address or one of the other
+  sender addresses its owner listed for an IMAP account (#797; `account.setSenderAddresses`,
+  each checked as a mailbox's own address: plain ASCII, nothing a protocol line could read
+  otherwise). A From that isn't one of them never reaches SMTP's `MAIL FROM`, which falls back to
+  the account's own (`crates/net/src/send.rs`, `Envelope::of`), and a message being written from
+  an address taken off the list isn't sent. A reply's From is picked from the original's To, Cc,
+  `X-Original-To` and `Delivered-To`, but only among the owner's own addresses: what a sender
+  writes there can't make the owner's mail claim to be from an address the owner didn't list.
+  An agent changes the list only on the owner's yes (class accounts), shown every address and
+  its kind. Each alias listed is the owner's own (#3056): mail from it is warned of only when the
+  account's server says it failed DMARC, or SPF where it gives no DMARC verdict
+  (`auth_results::failed_check`; a DKIM failure alone isn't one), is never tagged External and is
+  never reacted to, and the question an agent's ask puts says so, and that other addresses at its
+  domain are the organisation's unless the domain is a public mail provider's
+  (`crates/engine/src/agent.rs`). Mail from a send-as address is checked as anyone else's.
+- **Who gets a copy (#1996).** An account's Always Cc addresses, at most 20 and each checked, are
+  put on the Cc line when a message is started, where the owner sees them and can take them out;
+  none is added at Send. Those a mailbox file brings are checked again. An agent changes them only
+  on the owner's yes (class accounts), shown every address.
+- **Whose a sender address is (#1313).** Each sender address is an alias (another address of the
+  owner's own mailbox) or a send-as address (a distribution list, a group, another person's
+  mailbox), as the owner names it; older lists read as aliases, and a kind a file names that
+  this version doesn't know reads as send-as. Only an alias counts as the owner's own
+  (`Account::own_addresses`: left out of Reply All and a reply's Reply-To, its mail answered to
+  its recipients, offered last in search suggestions); a send-as address is only offered in
+  From, since colleagues and spoofers send mail from it too, and mail sent to it is answered
+  from the account's own address. The owner's own copy of mail sent as one (in that account's
+  Sent Items or Outbox) is still the owner's for a reply and Resend. A wrong "send-as" costs the
+  owner a Reply All that keeps that address; a wrong "alias" would treat others' mail as the
+  owner's own. `a_send_as_address_is_never_the_owners_own_and_an_alias_is`
+  (`crates/engine/src/cmd/senders_tests.rs`) asks every reader.
 
 ### A malicious picture host
 
 Gets the request for a picture the owner asked for.
 
 - `mailcraft_net::pictures::fetch` (`crates/net/src/pictures.rs`) is the only way a picture is
-  fetched. It sends the address and nothing else: no cookies, no referrer, no credentials.
+  fetched by MailCraft itself. It sends the address and nothing else: no cookies, no referrer, no credentials.
 - **No pivot into the owner's network:** public hosts only. Loopback, private, link-local,
   unique-local and similar addresses are refused, checked on every redirect and against the
   addresses actually connected to (DNS rebinding).
 - **Bounded:** at most five redirects (`MAX_REDIRECTS`), 8 MB (`MAX_BYTES`), a time limit, and what
-  arrives must be a PNG, JPEG, GIF or WebP by its own bytes.
+  arrives must be a PNG, JPEG, GIF or WebP by its own bytes, or an SVG drawing that passes the
+  reader above.
 - The picture cache (`apps/mailcraft/src/picture_cache.rs`) names files by hashes and never writes
   the address; it is capped and read back through the same checks as a download.
+- In a JMAP account whose server stores every message encrypted and offers to fetch pictures, that
+  server is asked instead (`crates/jmap/src/pictures.rs`, #1524) and the picture host never sees the owner. The
+  credential goes to the session's own origin alone, no redirect is followed, and no failure falls back to a
+  direct download. One refusal of the credential stops them all, so a message with many pictures
+  can't lock the account. A server that passes on what the picture's host answered gives that host, which the
+  sender chose, no more than a hold on that account's pictures: only a refusal of the session itself signs the
+  account out.
+
+### A reaction sent by one click
+
+React (#1544, `mail.react`) sends mail from one click: an emoji, as a reply (RFC 9078) to the
+sender of a message. It is the one thing that sends mail without a message to read through before
+Send, so it is held narrow. The emoji is one of six fixed ones (anything else is refused, so
+nothing a caller or a message writes reaches the mail's text), the recipient is one address (the
+message's sender, never its Reply-To: a message from `boss@company.example` with a Reply-To of
+another domain must not tell that domain the address is read, and the owner is shown the recipient
+beside the emoji), and nothing of the original is
+quoted. It is refused for a message with a warning about its sender (a failed check, a name that shows another address, a look-alike, made-up or brand-copying domain; not a warning about a link in the body, nor the External tag; an answer would confirm the address to whoever is behind it), for drafts, for the owner's own mail, for Junk E-mail (an answer would tell a
+spammer the address is read), for automated mail (`Auto-Submitted` other than `no`,
+`Precedence: bulk`, `list` or `junk`, a no-reply or `mailer-daemon` sender, a list's own address as
+the sender: nobody reads an answer, and a list could echo it to its members; only the headers
+MailCraft keeps by name are looked at, so mail read before this was added is judged by its sender
+alone) and for a second identical reaction (also when the server's copy in Sent Items has lost the
+mark). It waits as long as the owner's Undo Send says, like any sent mail, and can be taken back
+in that time. An agent is asked about it in the window (`send`) and must name the message. A reaction tells the sender the mail was read,
+as a read receipt does, but only when the owner clicks (PRIVACY.md says so). It goes through the account's normal
+sending over TLS like any mail, and a Microsoft or Exchange server account is refused rather than
+given a path of its own. The message text is never read into a reaction: `Content-Disposition:
+reaction` is written, never taken from mail that comes in.
 
 ### A hostile or compromised mail server
 
@@ -260,8 +492,63 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
   in that set and below the mailbox's UIDNEXT, at most twice its EXISTS plus 1,000 distinct ones;
   more is the command's error and nothing of it is taken in.
 - **Secrets aren't handed to the wrong party:** a sign-in goes only to the server the account names,
-  over TLS (below). OAuth uses the authorization code with PKCE and a loopback redirect
+  over TLS (below). An outgoing server the owner marked as needing no sign-in (a relay,
+  #836) is never shown the password, even when it offers a way to sign in; an account that signs in
+  on its provider's page has no such choice. OAuth uses the authorization code with PKCE and a loopback redirect
   (`crates/net/src/oauth.rs`).
+- **An address list is a server's word, read as hostile** (#1262). Check Names asks an Exchange
+  server account's address list (`ResolveNames`, the directory alone) only on the owner's press,
+  and only for the names typed that the contacts don't settle: at most ten, each one line of at
+  most 256 characters; People's Address Book asks it for what the owner types in its search box,
+  one text at a time, once typing pauses, and lets go of a look-up that what is typed has passed.
+  Of each answer at most 100 people are read, each a name, an SMTP address that has one `@` and
+  nothing that could end a header or add a recipient, the kind of recipient, four bounded lines
+  (company, department, job title, office) and the work and mobile numbers, kept only when they
+  are written as phone numbers are (digits with spaces, `+`, `-`, `.`, `/`, brackets and an
+  extension's `x`); other numbers, postal addresses and notes the answer holds are dropped
+  (`crates/ews/src/resolve.rs`, and again in `DirectoryPerson::checked`). Who is found lives in
+  the window and is never written down, unless the owner presses Add to Contacts. The engine checks them again
+  as a command's params (`compose.checkNames` `found`), puts a name in only when exactly one
+  person matches it, and asks the owner to choose among several. A server can offer a wrong
+  person for a name; the owner sees the address before the message goes.
+- **An Offline Address Book is a server's file, read as hostile** (#1393). People's Address Book
+  downloads an Exchange server account's whole address list when it is first shown in a run (and
+  a day later, when its table of contents names another generation than the one held), once by
+  itself for an account whose server hasn't said yet what else its mailbox takes mail at (its
+  organisation, above), and when the owner presses Read from server in File > Options > Mail (while a
+  download is under way, once it has come; Work Offline lets a download under way go, and it is
+  asked for again once back online; when the generation held has no entry of the account's own,
+  its own address is looked up again; a download by itself whose password the server turns down
+  forgets no password and asks for no sign-in, since the account's mail, signing in the same way,
+  says whether it is wrong, and is tried again a day later, or once at once when the owner opens
+  the Address Book, which counts as asking: turned down then, the password is forgotten and a
+  sign-in asked for, as for Read from server): Autodiscover at the host of the account's own Exchange Web Services address
+  for `OABUrl`, taken when it names that same host, else for its path alone, asked for on that same
+  host (#3216; either way the sign-in goes nowhere else, and a 401 after Autodiscover took it is
+  about the address book: the password is kept), `oab.xml` there (at most 2 MB, read by the hostile XML reader, a file name of letters,
+  digits, `.`, `-` and `_` alone), and the full file of version 4, at most 16 MB, unpacked to at most 256 MB with at most 128 MB of its values kept while it is read
+  (each value counting 48 bytes more for what it costs in memory, so that millions of empty ones
+  are held too; at most 6.4 million values, 32 for each person of the 200,000 kept; a schema that
+  lists a property twice is refused; a list that reaches one of these caps, or has more than
+  200,000 entries, is read up to there and no further (`Limits::keep_first`), and the Address Book
+  doesn't list it as the whole: names are looked up on the server as without one;
+  `crates/ews/src/oab.rs`; each answer is held to its cap there too, whatever the transport
+  read, and a download nobody waits for any more asks nothing after the request on its way). The
+  file is unpacked and read by `mailcraft-oab`, written from
+  [MS-OXOAB] and [MS-PATCH]: no panics, no indexing or unchecked arithmetic, every block's CRC
+  and the file's checked, every size checked against the bytes there are and against caps before
+  anything is allocated (each value of a multi-valued property counted against the cap on
+  values), a match never before the start or across a block or a chunk, every chunk, the last
+  too, ending where its size says; its own
+  property tests and fuzz target. Of each entry only what `DirectoryPerson::checked` keeps for a
+  look-up is kept (at most 200,000 people), in memory while the program runs and never written,
+  with the entry's own S/MIME certificates (`PidTagAddressBookX509Certificate`, and those inside
+  the CMS SignedData of `PidTagUserX509Certificate`, read by the S/MIME crate's strict SignedData
+  reader, at most 1 MB and 16 certificates, nothing in it checked): an authority's and what the
+  certificate reader can't read are left out, at most eight of at most 16 KB each, each once,
+  64 MB for the whole list, never in what an agent is given and never trusted for being there. The card reads them with the same certificate reader as a contact's card; Add to
+  Contacts puts on the contact's card only those `keys.import` would take (for mail, not an
+  authority's).
 - A compromised server can still read and change the mail it holds. That is the server's job, not
   something a client can prevent; end-to-end encryption would be (see Known limits).
 
@@ -288,8 +575,9 @@ Watches or changes traffic between MailCraft and its servers.
   the host `autodiscover.<domain>` is an alias of (CNAME; `mailcraft_net::autodiscover_hosts`).
   The Autodiscover hosts only choose a page, and none of them is asked anything for it:
   Microsoft's is Microsoft 365, signed in on Microsoft's page; cPanel's is IMAP; any other is a
-  question to the owner, an Exchange server or IMAP, with neither the default. IMAP is the servers
-  the RFC 6186 records name, else the guess.
+  question to the owner, an Exchange server or IMAP, with neither the default, unless the domain
+  names its IMAP server itself (those SRV records, or its own autoconfig document): then it is IMAP,
+  unasked, on a page that offers the Exchange server (#3231). IMAP is the servers the RFC 6186 records name, else the guess.
 - **The alias step** ([autodiscover.md](autodiscover.md) specifies it). The Exchange server search
   (`crates/ews/src/autodiscover.rs`) asks the alias's host too, after the SRV record's targets, at
   port 443, at most two. It takes the place of MS-OXDISCO §3.1.5.4, the plain-HTTP redirect, which
@@ -298,8 +586,16 @@ Watches or changes traffic between MailCraft and its servers.
   the domain, and has the sign-in only after the owner's yes inside it too (AU3-V1, as §3.1.5.4 asks
   the user, and RFC 9525 §6.1.1 lets a name from the DNS be checked against only once the user has
   associated it). A forged or stale alias costs a question, never the password.
-- The one thing fetched over plain `http` is a picture the owner asked for, when that is the address
-  the message gives; nothing of the owner's travels with it.
+- The one thing that can be fetched over plain `http` is a picture the owner asked for whose address
+  is `http`: it is asked for over `https` first, and over `http` only when no encrypted
+  connection to its server can be made and the owner says so for that message; with that yes too, each
+  server a redirect leads to is asked over `https` first, and one that had less than ten seconds left to
+  answer there, once its name was looked up, isn't taken to have none; nothing of the owner's travels with it.
+- On Android the system fetches the revocation lists of Google Trust Services and Let's Encrypt over
+  plain `http`, the only way they are published: their certificates name no other check, and without
+  the list they were refused as revoked. A list is signed by its authority, so one changed on the way
+  is refused; somebody on the way can keep it from arriving (the connection is then refused) and sees
+  which list was asked for. No other host is reached unencrypted (`network_security_config.xml`).
 
 ### A hostile mailbox or import file
 
@@ -315,17 +611,48 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
 - Mail from an `.eml` or `.mbox` file is never put in an Outbox or a folder under one: with an
   Outbox in view it goes to the account's Drafts (as drafts, not queued), else its Inbox; naming an
   Outbox is refused (`crates/engine/src/io.rs`).
-- Autocomplete (`compose.suggest`) takes nobody from mail in Junk E-mail, counts a date after now as
-  now, and puts addresses the owner has written to (Sent Items) above those that only wrote. The
-  people the search box offers after `from:`, `to:` and `cc:` (#308) come from it, so the same
-  holds for them (and then the owner's own addresses, which it leaves out); nothing is asked of
-  a server for them.
+- Autocomplete (`compose.suggest`) skips Junk E-mail and Drafts, counts a date after now as now,
+  and ranks by how much each address was sent to lately from Sent Items or the Outbox (a send
+  counts half for every 90 days since it, #3178), without trusting
+  an incoming `From:` (a sender writes that line). When nobody was written to, contacts come ahead
+  of people only seen in mail that arrived. An address that a delivery report says doesn't exist
+  comes last. A report can be forged, so one counts only when it answers a message in Sent Items
+  that was addressed to that recipient and went out within a week of it, and never from Junk
+  E-mail: somebody who was sent a message can, that week, so put another of its recipients last,
+  and nothing more (nobody is hidden, and the next mail from the address or to it puts it back).
+  Whether the report passed a sender check isn't asked: that person's own address passes, and real
+  reports are often unsigned. What is in Sent Items is taken as sent by the
+  owner, a file imported there too; and the mail that puts an address back is taken by its `From:`,
+  which can be forged, as that only restores what would be suggested without the report. The status part is read in memory, at most
+  1 KB (`crates/engine/src/cmd/undeliverable.rs`). A new message's suggestions include the owner's own
+  addresses; the people the search box offers after `from:`, `to:` and `cc:` (#308) come from the
+  same ranking and then offer those addresses last. Nothing is asked of a server for them.
 - A reply, forward or reopened draft quotes an HTML original as its HTML reads
   (`quote_text`), never the text/plain alternative the sender wrote beside it, which the owner
   never saw.
 - A `.mailcraft` attachment is never opened from a message: it can only be saved
   (`crates/engine/src/opening.rs`), so a sender cannot put a mailbox with accounts of their
   choosing in front of the owner with one click.
+- On Linux and the BSDs an attachment is opened only when its kind is one the desktop knows by
+  name (`KNOWN` in `crates/engine/src/opening.rs`) and the same desktop, asked first (`gio info`,
+  `kmimetypefinder`), takes the written file for that kind; anything else can only be saved
+  (`apps/mailcraft/src/file_launcher.rs`). The desktop types a file by its first bytes when it
+  doesn't know the name, or knows two kinds for it, so what is in the file never chooses the
+  program. The types accepted for a kind include those of the doubled kinds ending in it
+  (`.tar.gz`), less some refused on purpose (a disk image `.img.xz`, compressed PostScript or
+  drawings). A file is never handed to `xdg-open`, which on a desktop it doesn't recognise goes by
+  the bytes alone. The desktop has five seconds to answer; with no answer, or neither program
+  installed, nothing is opened. Inside a Flatpak sandbox the portal types the file again with the
+  computer's own database, so a kind whose name has several types there (`opening::SEVERAL`, a
+  `.png` among them) is not opened at all, nor is a kind the database has known only a few years
+  (`opening::RECENT`: AVIF, HEIC, JPEG XL), which an older computer would type by its bytes; the
+  owner is told why and to save it. A computer whose database knows more types for a name than
+  the sandbox's remains a limit of the portal.
+- Markdown (whose viewers can show the web content in it) and keys, certificates, signatures and
+  requests (`.asc`, `.gpg`, `.pem`, `.p7m`, `.p12`, `.pfx`, `.key`, `.csr`, `.crl` and the like,
+  which their programs can take in when opened) are asked about first on every system, as web
+  pages and Office files with macros are (`opening::ACTIVE`); the window refuses to open one
+  without that yes by any route (`"confirmed": true` from the control channel).
 - The passwords and sign-ins held in memory belong to the mailbox they were given for: any
   mailbox that takes its place (File › Open, File › New) drops them all, since a file chooses its
   accounts' ids and servers (`MailApp::drop_secrets_if_replaced`).
@@ -349,18 +676,41 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   that file and a SHA-256 fingerprint of its accounts' addresses, kinds and servers: change either
   and the owner is asked again. The owner's own mailbox and one named with `--mailbox` are never
   unconfirmed, nor is a file with no account that connects to a server.
-- No rule moves mail into an Outbox, or a folder under one, whoever made it: `rules.add` and
-  `rules.fromMessage` refuse it, and applying rules skips such a target (a rule from a file or an
-  older version), so incoming mail is never relayed by the owner's SMTP account
-  (`Mailbox::is_send_queue`).
+- No rule moves or copies mail into an Outbox, or a folder under one, whoever made it: `rules.add`
+  and `rules.fromMessage` refuse it, and applying rules skips such a target (a rule from a file or
+  an older version), so incoming mail is never relayed by the owner's SMTP account
+  (`Mailbox::is_send_queue`). A rule never deletes mail permanently: its Delete puts mail in
+  Deleted Items, and mail there already, or of an account with none, stays where it is. A rule
+  that can't yet tell whether it applies to new mail not downloaded waits until the message is
+  here whole, and so does one that copies it into another account's folder; the rules after it
+  act meanwhile, but one that moves the message into another account waits with it, and nothing
+  is moved or copied into another account after a rule that still can't tell once the message is
+  here, or at Run Rules Now. Nothing is copied of mail its server had before it was read here (a
+  first download, older mail, a mailbox the server numbered anew), nor of mail moved into the
+  Inbox on another device while the folder it left still holds it here, known by its Message-ID;
+  one with no Message-ID, or whose folder was read without it first, is new mail and may be
+  copied again. The rules leave a shared mailbox's mail alone, Run Rules Now too. A sender
+  chooses part of what a rule reads: the words, the header and, for mail of an IMAP account or
+  brought in from a file, the categories, which the message's own `Keywords` header gives, as
+  classic Outlook keeps them on such mail; a Microsoft or Exchange server removes a sender's
+  categories as mail arrives unless its administrator says otherwise (`ClearCategories`), and a
+  Microsoft account's categories are its server's. So a rule that moves or copies mail into
+  another account by a category does so on a sender's say-so there, as one by a word does.
 - An agent is asked before it deletes a contact, task, event or category (class `delete`; none
   has a Deleted Items to come back from), and before an Undo or Redo that would put back the
   accounts, rules or signatures of before. The question shows the call in full: one too long to
   show (`MAX_QUESTION`) is refused, never cut; a calendar question names the event and the people
   it writes to. `ui.copyDiagnostics` is not available to agents.
-  Undo and redo swap the whole mailbox, so they are classed by what the step would bring back or
+  Undo and redo put back what the step changed (mail, contacts and events that downloads changed
+  since stay as they are now: #605, #1674), so they are classed by what the step would bring back or
   remove, strongest first: accounts, a meeting change that writes to people (`send`), contacts,
   events, tasks, calendars, categories or messages removed (`delete`), rules and signatures (`settings`).
+  On a Microsoft account whose categories are kept in step with Outlook, an agent is asked
+  (`send`) before it writes a category there: one kept on this computer only sent there, a rename
+  of one that is there already, a name new to the list (given to an item, or by a rule) or another
+  colour; so is an Undo or Redo that would make one there again or give one there another colour,
+  and one that would have a category deleted there is asked as `delete`; the question names the
+  category.
   A copy that the server of a Microsoft account (Outlook.com, Microsoft 365) or an Exchange
   server account has made goes to Deleted Items on undo and is not counted as a removal; on any
   other account (IMAP, JMAP, one on this computer) the copy is removed and `delete` is asked. A step
@@ -369,6 +719,9 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   covers `delete` for them; `--allow accounts` alone doesn't. The yes holds for that step and
   what it would take away when asked: another step meanwhile, or a message or contact that came
   down since, and the yes is refused.
+  An undo or redo that puts a message on its way onto another account's server again, or
+  changes the rules and leaves a rule switched on that copies or moves mail there, asks `send`
+  and names that server (#566).
   `ui.copySelection` (text the owner selected in a message) is never for agents, as
   `ui.copyLinkAddress` is; saving or sending an appointment in its window
   (`ui.eventWindow` `do`) runs later as the owner, so it asks `send` and the question names the
@@ -382,7 +735,14 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   `Bcc` together; `Reply-To` as many again), 500 categories and 4 MB of header fields
   (`crates/mime/src/parse.rs`, `header.rs`); the reading pane lists the first 50 names and draws 8
   category chips, and a quote under a reply or forward the first 100 names, each with a count of the
-  rest. An mbox import takes 200,000 messages and says it stopped (`crates/engine/src/io.rs`).
+  rest. An mbox import takes 200,000 messages and says how many it left (`crates/engine/src/io.rs`);
+  one read by its path (`crates/engine/src/import_mbox.rs`) holds one message at a time, of at most
+  512 MB, and 64 MB of the file besides, its content going to disk beyond that, and stops where the
+  headers would take more than their share of memory.
+  A folder of mbox files (`file.importFolderTree`, `crates/engine/src/import_tree.rs`) reads each
+  file the same way, with the headers' share counted over all of them: no cap on bytes where the
+  mailbox has a file, 1 GB where it has none, 500,000 messages in all, and what is left out is
+  said (`stopped`) and fails a script (#3368).
   A `.mailcraft` file is counted while it is read (`crates/model/src/load_limit.rs`): one that holds
   more items (messages, contacts, events, tasks, accounts, folders, categories) than four times the
   body budget allows at a kilobyte each is refused before it uses the memory. Loading keeps at most
@@ -411,7 +771,10 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   from `Debug` output (`SyncRequest`, `Tokens` in `crates/model/src/sync.rs`) and from error text. Access tokens are never stored.
   `ui.json` holds the key names of the entries MailCraft wrote, moved or read (`rememberedKeys`,
   names only), so that the full wipe and turning Remember sign-in off delete all of them, whichever
-  mailbox they were for, and report any that stay (AU2-18, AU3-18); removing an account deletes
+  mailbox they were for, and report any that stay (AU2-18, AU3-18). Those names are sealed with the
+  settings: while they can't be read (the credential store is locked, or has another key), turning it
+  off deletes the entries of the accounts of the mailbox that is open, says that others may remain, and
+  deletes the others once the names can be read, even if it is on again by then; removing an account deletes
   its entries under every name it may have had. A secret belongs to one confirmed account as it
   is: it is kept under that account's own name (its address and its servers, and for an Exchange
   server account the certificate it trusts besides the system's) and read and written by that
@@ -419,12 +782,15 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   confirms, and nothing is read from the store, and no server is contacted, for a mailbox whose
   servers are not confirmed, nor for one where two accounts share an address until the owner has
   confirmed it (AU3-02, AU3-03). A Microsoft or Google sign-in goes only to that provider's own mail
-  servers, never to this computer outside a test (AU3-19). Work started for a mailbox (a sign-in, the copy
+  servers, never to this computer outside a test (AU3-19). An own identity provider, whose token goes
+  to the account's own servers, never has an address Microsoft, Google, Yahoo or AOL is known to sign
+  people in at (`OAuth::check`). Work started for a mailbox (a sign-in, the copy
   before a switch to Graph) records `Session::openings()` and is dropped when another mailbox has
   taken its place; a mailbox waiting for confirmation starts no switch (AU2-15, AU2-16). So does
   every background job of the window, listed in one place (`crates/ui-egui/src/jobs.rs`): each
   Send/Receive (IMAP, Microsoft Graph, Exchange, JMAP, Inbox passes, shared mailboxes), the
-  calendar and its check, free and busy times, the to-dos, the rules and the automatic replies.
+  calendar and its check, free and busy times, the to-dos, the rules, the automatic replies and the
+  categories.
   When another mailbox takes the place of the open one they are all called off, an answer that
   still comes for the old one is let go of whole, and no answer is taken in for an account under
   the address of the account open now; a shared mailbox's sign-in is checked against its owner's
@@ -478,8 +844,13 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   one line of at most 1 MB, at most 256 things of at most 32 KB each, and each kept only when it
   is a `mailto:` link (which the compose command reads as RFC 6068 says, taking only the
   recipients, the subject and the body, without line breaks in a header) or the whole path of a
-  message, calendar, contact, mbox or `.mailcraft` file that is there and can be read, at most 32
-  message files at a time; anything else is dropped, and only how many is logged. A file is opened
+  message, calendar, contact, mbox, `.mailcraft` or `.mailcraftshare` file that is there and can be
+  read, at most 32 message files at a time; anything else is dropped, and only how many is logged. The desktop's
+  activation token the later start was given (`XDG_ACTIVATION_TOKEN`, else `DESKTOP_STARTUP_ID`;
+  Linux and the BSDs, #1059) goes with it as one more field, kept only as opaque text of at most 4 KB
+  without control characters or spaces, never logged, so that the window may come forward under
+  Wayland; a bad one is dropped and the links still open, and an older MailCraft ignores the
+  field. A file is opened
   once, without waiting (`O_NONBLOCK` on Unix), checked through that handle to be a regular file
   and read from it (`mailcraft_engine::io::read_regular_file`), so a pipe or device swapped in
   for it is refused rather than read or waited on; every open of a `.mailcraft` file
@@ -494,8 +865,15 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   every import too) and which, like the meeting-answer note, is never written into a saved file,
   an mbox, a server's copy or what is sent (`crates/mime/src/write.rs`). A calendar or
   contact file is imported only when the owner answers the window's question (an agent names no
-  file to import). Another user can't reach the window: the key file
-  is not theirs to read. A start that finds the lock held but nobody answering says MailCraft is
+  file to import). What another program shared (`*.mailcraftshare`, #3374) starts a new message with
+  the text and the files that are in it, and does nothing else: it names no path, so nothing on the
+  computer is attached that isn't in the file itself; a recipient, a sender or anything else it says
+  is not looked at; nothing is sent, opened or fetched, and the message being written is saved to
+  Drafts first. It is one file, read through one handle and taken whole or refused, with the sizes it
+  gives checked before anything of that size is read: at most 200 files, 64 MB each and 256 MB
+  together, 100,000 characters of text, 20 web addresses, each `http` or `https`; names lose their
+  folders and the text its control characters (`mailcraft_engine::shared`). No web address opens
+  one. Another user can't reach the window: the key file is not theirs to read. A start that finds the lock held but nobody answering says MailCraft is
   already open and does not open the mailbox twice; a crashed run's lock is gone, and its stale
   `.instance` is replaced. The sample mailbox and a run without preferences that names no
   `--mailbox` take no lock and don't listen at the start (`apps/mailcraft/src/single_instance.rs`). A
@@ -523,26 +901,36 @@ A malicious or vulnerable dependency, GitHub Action or build step.
   GPL, LGPL or AGPL), and only crates.io as a source. `Cargo.lock` is committed, and CI and the
   release build with `--locked`, so the lock that is audited is the one that ships. The same
   check runs daily on a schedule (`audit.yml`, the workspace and `fuzz/`'s own lock), and Dependabot
-  proposes crate updates weekly. `.github/CODEOWNERS` asks the owners to review the workflows,
+  alerts report known vulnerabilities in crates; crate updates are made by hand. `.github/CODEOWNERS` asks the owners to review the workflows,
   packaging, xtask, the lock files, the updater and the agent gate.
 - **Workflows:** every third-party action is pinned to a full commit SHA, kept current by Dependabot
-  with a week's cooldown; checkouts don't keep credentials; workflows get read-only permissions
+  with a week's cooldown (the shared `craft-common-actions` workflows by hand); checkouts don't keep credentials; workflows get read-only permissions
   unless a job needs more; the release passes its signing secrets by name, not `inherit`.
-- **Release signing:** the signing secrets are kept in the protected `release` environment (version
-  tags only, a maintainer's approval), and only the jobs that sign a pushed version tag, and the
-  one that makes the release, run in it; a dry run started by hand, on any ref, is unsigned and
-  gets no secrets. A pushed tag is built and signed only when its commit is on `main` and `ci-ok`
-  passed on it (checked by the first job, which the others need). Dependencies are compiled in a
+- **Release signing:** the signing secrets are kept in the protected `release` environment, which
+  accepts the branch `main` only and has required reviewers (the release allow-list), so each job
+  in it waits for one of them to approve it. That approval is the boundary: GitHub enforces it
+  outside the repository, while the workflows, the allow-list and `cargo xtask workflows` are
+  repository code that anything merged to `main` can change. Only the jobs that sign, and the one
+  that makes the release, run in it, on a release run alone. No tag starts a build: a release run
+  is started by hand on `main` by someone on the allow-list (`packaging/ci/release-gate.sh`, a
+  second check), and only when CI's own `ci-ok` passed on its commit and its version is not
+  published (checked by the first job, which the others need); every job that signs runs the
+  same gate first, so a re-run by anyone else stops too. A test build is unsigned and gets no
+  secrets. The draft has no tag; only a repository admin can publish it (the `v*` tag ruleset),
+  and immutable releases keep a published release as it was. The tag and the notes are not public
+  before Publish; the run's log and summary are, and its artifacts for at most a day. A stolen
+  account on the allow-list can start a run and approve it itself, so it could sign a draft of
+  `main`, but not publish it unless it is also an admin's. Dependencies are compiled in a
   step with no signing secret in its environment (Windows and macOS builds, and `xtask`, which
   signs the checksums), and the secrets reach only the step that signs; release builds use no build
-  cache. The workflow makes a draft release, which a maintainer publishes by hand.
+  cache. The workflow makes a draft release, which an admin publishes by hand.
   [zizmor](https://docs.zizmor.sh/) checks the workflows on every change to them, and
   [OpenSSF Scorecard](https://scorecard.dev/) scores the repository weekly.
 - **Build tools:** the shared workflows are pinned to full commit SHAs too, and every tool the
   release downloads by URL (nfpm, appimagetool and the AppImage runtime, the Artifact Signing
   client, rustup-init, wasm-opt) and WiX (a NuGet package) is an exact version checked against a recorded sha256 before
   use; trunk runs offline. Every release file gets a build provenance attestation
-  (`gh attestation verify <file> -R UCS-Care-Group/mailcraft`).
+  (`gh attestation verify <file> -R UCSLabs/mailcraft`).
 - Pure-Rust TLS (rustls), and no handwritten JavaScript.
 
 ## Assurance case
@@ -560,7 +948,7 @@ the file that holds it.
 **Trust boundaries.** Everything from outside is hostile and checked where it crosses in:
 messages and attachments (`crates/mime`, `crates/html`, `crates/ical`, `crates/vcard`,
 `crates/charset`); mail servers and Microsoft Graph (`crates/proto`, `crates/net`); the web, for
-pictures the owner asked for (`mailcraft_net::pictures::fetch`, the only way out); mailbox and
+pictures the owner asked for (`mailcraft_net::pictures::fetch`, the only way out but for the account's own server, `crates/jmap/src/pictures.rs`); mailbox and
 settings files (`crates/engine/src/store.rs`); commands from the control channel and MCP
 (`crates/engine`, the agent gate in `docs/mcp.md`).
 
@@ -611,8 +999,16 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
   S/MIME and OpenPGP signatures are checked where a message is read (S/MIME without a revocation
   check), but signing and encrypting what is sent, and opening encrypted mail, are not built
   (#30).
-- **The mailbox isn't encrypted at rest.** It relies on the operating system's disk encryption
-  (BitLocker, FileVault, LUKS, GELI).
+- **The mailbox isn't encrypted at rest unless its owner turns that on** (File › Info; desktop only).
+  Off, it relies on the operating system's disk encryption (BitLocker, FileVault, LUKS, GELI). On,
+  the mailbox file, content, header blocks and calendar documents are sealed (AES-256-GCM) under a
+  key in the system's credential store, against somebody who has the disk or a copy of the files.
+  It doesn't protect against a program running as the owner, who can ask that store; it doesn't
+  cover MailCraft's settings, downloaded pictures, opened attachments, logs, or what is exported or
+  saved; sizes, counts and times of files show; an earlier state of the whole mailbox put back isn't
+  noticed, but a file in the clear put in its place isn't opened until its owner says so. What couldn't
+  be removed, or may be another mailbox's, is listed in File › Info while it is there. What was in the clear before it was turned on is deleted, and may survive on an SSD, in
+  a snapshot or in a backup. With the key and the recovery key both lost, the mailbox is lost.
 - **Builds not signed by Windows or macOS.** Releases carry MailCraft's own signature over their
   checksums, which the program checks before it installs an update, but the Windows and macOS
   builds aren't code-signed yet, so the systems warn before running them; check a first download
@@ -629,18 +1025,68 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-23 | minor | Dependabot opens one grouped pull request for actions and none for crates: its alerts cover crates, not actions pinned by SHA |
+| 2026-12-23 | patch | GHSA-hjjv-cgj7-696q: any armour header in an inline signature's block, a program's own `Version:` too, and a `Hash:` line longer than a program writes, make the message at best partly signed |
+| 2026-12-23 | patch | A yes to a picture over plain `http` is only for servers without `https`, also where one leads to another |
+| 2026-12-23 | patch | a picture's server that had less than ten seconds left to answer over `https` isn't asked over `http` |
+| 2026-12-22 | patch | GHSA-fq73-px8r-vrp4: an OpenPGP or S/MIME signature is of the whole message only when the pane shows the text, HTML and files that were signed (files by name, type and bytes, a file sent as text also in LF lines) and nothing else; an inline one with anything unsigned in it that could hold a sender's words (an armour header, its base64, a dash, a character set, much blank space) is at best partly signed; a signature's part is never opened as TNEF; the header isn't signed |
+| 2026-12-22 | minor | The mailbox can be encrypted at rest, off by default: what that covers and what it does not |
+| 2026-12-22 | patch | B11: pictures over plain `http` only after `https` failed and the owner said so |
+| 2026-12-22 | patch | The minimum under the threat model is CASA and DASA |
+| 2026-12-22 | patch | Encrypted mailbox: a file in the clear put in its place, and what stays in the clear beside it |
+| 2026-12-22 | patch | Turning Remember sign-in off while the settings can't be read: what is deleted at once, and what later |
+| 2026-12-22 | patch | Plain `http` for a picture: only when no encrypted connection to its server can be made |
+| 2026-12-20 | patch | #3056: an account's aliases are the owner's own addresses, like the account's, for the sender warnings and reactions, and its send-as addresses (#1313) aren't; an alias's domain joins the organisation's unless it is a public mail provider's; an agent's question to change the list says so |
+| 2026-12-19 | patch | GHSA-pmw2-38rr-fqq9: an OpenPGP signature is checked over the parts, or the text, that the reading pane's own MIME reader finds, never another reading of the same bytes; an inline one only in a text shown as the body, in a character set whose bytes are its lines |
+| 2026-12-19 | minor | #1313: a sender address is an alias or a send-as address; only aliases count as the owner's own |
+| 2026-12-18 | patch | #2969: on Linux and the BSDs `$BROWSER` is tried for web pages only; a `mailto:` or `tel:` address goes to the desktops' openers, which ask the program set for its scheme |
+| 2026-12-18 | patch | #2842: a sender warning shows an address, a domain, a link's host and a signer's address whole, so the domain is never cut; names and link texts are still cut at 60 |
+| 2026-12-15 | patch | The CASA specification is the floor under this threat model (`casa-requirements.md`) |
+| 2026-12-13 | patch | #1524: a malicious picture host: pictures asked of the account's own server, and what stops them |
+| 2026-12-12 | patch | #2139: the rules' next second of work counts from when the turn that read the last one's first body ended, so a body that costs more than a second still leaves the window a second free before the next |
+| 2026-12-09 | minor | #2606: release signing: no tag starts a build; a release run is started by hand on `main` by someone on the allow-list, every signing job runs the same gate and waits for a required reviewer of the `release` environment (the boundary, enforced by GitHub), which accepts `main` only; only an admin publishes, immutable releases; the draft has no tag and the run's artifacts are kept a day at most |
+| 2026-11-23 | patch | What an agent, search, the word index, rules, a message list, a to-do and a meeting made from a message read is the text the reading pane shows in every look its `@media` gives it, one decision for all (phones too), never a text part beside HTML that the pane doesn't show; a body kept on disk is read first or reads as nothing; `cargo xtask text-part` lists the code that reads a text part as it is; a picture's alt text is read only as its stand-in shows it; a PGP or S/MIME signature of a part beside others counts only when the pane shows what was signed; text over a message's own picture is edged so that the picture can't hide it; a soft hyphen or zero-width space doesn't split a word for search; every list a search builds (phones, agents, the command line, the row after a Delete too) reads a bounded amount of HTML, newest first, keeps what it read for the next one and counts what it didn't get to, bodies on disk included; the snippets of `mail.list` are read within a bounded amount; the rules read arriving mail within a bounded amount each second, and a message that may not fit has all its rules wait, unrun, in the file, to run in order in a later second, with or without a server answer; a signature part without its message's bytes is said to be one only when the pane shows all of the message's words |
+| 2026-11-22 | patch | The quote of a reply or forward follows the reading pane's own reading of where hidden content starts and ends, whatever it is nested in, at the width and in the theme of the pane or window it was read in, as the other places that read it for one not read there, else only what every look shows |
+| 2026-11-22 | minor | SEC-2: on Linux and the BSDs an attachment opens only when its kind is one the desktop knows by name and the desktop, asked first (within five seconds), takes the file for that kind or a doubled kind ending in it; files are never handed to `xdg-open`; in a Flatpak sandbox a kind whose name has several types is not opened, and the owner is told why; Markdown, keys, certificates and signatures ask first everywhere |
+| 2026-11-21 | patch | #891: merging contacts keeps any agent mark until the owner edits the merged contact |
+| 2026-11-20 | patch | #1776: autocomplete skips Junk and Drafts, ranks by sends from Sent Items and the Outbox without trusting an incoming From, and a new message includes the owner's own addresses while search still offers them last |
+| 2026-11-18 | patch | #1674: the agent's classing of Undo and Redo: they put back what the step changed, no longer the whole mailbox |
+| 2026-11-17 | patch | #1568: a failed check gives way to Exchange Online's `compauth=none reason=905`, its word that it didn't enforce DMARC because the mail came through another service first (a filtering gateway), for a sender outside the account's own domain; no other `compauth=none` code does, such mail is still not vouched for, and the limit (a spoof of an outside domain sent past the gateway) is said |
+| 2026-11-17 | patch | #566 part 2: a rule by a category reads a sender's `Keywords` on IMAP mail, as Outlook does |
+| 2026-11-16 | minor | #1544: a reaction sent by one click: six fixed emoji, one recipient (the sender, never the Reply-To, shown beside the emoji), nothing quoted, refused for a message with a sender warning, for drafts, own mail, Junk E-mail and automated mail, held back by Undo Send, asked about for an agent |
+| 2026-11-15 | minor | #565: SVG pictures are attack surface: an `<img>` of one is read by a reader of our own (an allowlist, caps before and after usvg's tree, a stroke weighed by its width) with `resvg` built with none of its features, nothing it names is fetched or read, and it is read and drawn only on a thread of its own; fuzzed (`svg`) |
+| 2026-11-15 | patch | #891: what an agent opens with `file.open` is marked too, a server's update keeps the mark, and the People card says which contacts don't bring pictures and why |
+| 2026-11-15 | patch | Known limits: S/MIME and OpenPGP signatures are checked; encrypting and signing sent mail are not built |
+| 2026-11-14 | minor | #1393: People's Address Book downloads an Exchange server account's Offline Address Book from its own server alone, reads it with a capped reader of its own, and keeps of each person what a look-up keeps and their S/MIME certificates (capped, never trusted for being there), in memory alone |
+| 2026-11-14 | patch | #1262: Check Names and People's Address Book ask an Exchange server account's address list only on the owner's press or search, and read its answer within caps, keeping a name, an address, four short lines and two numbers of each person, in the window alone |
+| 2026-11-13 | minor | #834: mail in Junk E-mail is shown by names only, no attachment there is decoded for a picture; the choice between names and pictures is a checkbox in File › Options too |
+| 2026-11-12 | patch | #891: contacts an agent made or gave an address to don't count for pictures until the owner edits them; turning the contacts' switch on asks first |
+| 2026-11-12 | patch | #566 part 2: mail moved into the Inbox on another device is copied again when it has no Message-ID or its folder was read without it first |
+| 2026-11-12 | patch | #566 part 2: a rule moving new mail into another account waits too behind one that can't tell yet, and nothing is moved or copied into another account after one that still can't tell, or at Run Rules Now; a rule never deletes mail permanently: its Delete puts mail in Deleted Items, and mail there already, or of an account with none, stays |
+| 2026-11-12 | patch | #661: an agent is asked `send` before it writes a category to Outlook (sent there, renamed there, new to the list, another colour, or put back so by an undo or redo), and `delete` for an undo or redo that has one deleted there |
 | 2026-11-12 | minor | #1103: provider discovery asks the DNS for the domain's Autodiscover hosts (SRV record and `autodiscover.<domain>` alias) beside its exchangers; the Exchange search's alias step, in the place of MS-OXDISCO's plain-HTTP redirect and specified in autodiscover.md, asks the owner before the sign-in goes to the alias's host |
+| 2026-11-11 | patch | #566 part 2: a rule copying new mail into another account waits for it whole; nothing is copied of mail the server had before |
+| 2026-11-11 | patch | #566 part 2: a rule that can't tell yet waits for new mail whole; no rule for a shared mailbox's mail at Run Rules Now; an undo that sends mail or a rule onto another server asks `send` |
+| 2026-11-11 | patch | #661: the window's background jobs that are called off for another mailbox include the categories' |
 | 2026-11-11 | minor | #30 part 4: the owner's own private keys kept in the credential store (`key:openpgp:`, `key:smime:`; passphrase-protected, S/MIME on Linux and FreeBSD only) and the rules they pass; running GnuPG (fixed arguments, no shell, a time limit and a cap on its output, the direct trust model) |
+| 2026-11-08 | patch | #891: pictures in mail from a sender in the contacts download by themselves once the owner says so, by that ASCII address exactly and only for mail the server vouches for, never in Junk E-mail |
+| 2026-11-08 | minor | #836: an outgoing relay the owner marked as needing no sign-in is never shown the password, even when it offers a way to sign in; not for an account that signs in on its provider's page |
+| 2026-11-08 | minor | #834: a picture that comes as an attachment, shown as a picture at the owner's switch, is told by its bytes and decoded within the reading pane's caps off the window's thread; files kept on disk are brought in for it within caps |
+| 2026-11-08 | minor | #797: who mail says it is from: the account's own address or a sender address its owner listed; any other From never reaches the SMTP envelope, and a reply's From is chosen only among the owner's own addresses |
+| 2026-11-08 | patch | The HTML whitelist adds `direction` and the `dir` attribute, which only choose the side a paragraph stands at (a paragraph with neither reads left to right); nothing is run or fetched for them (#603) |
 | 2026-11-07 | patch | #843: a `.pst` distribution list's stream of members is read within caps |
 | 2026-11-07 | patch | AU3-11, AU3-12, AU3-13, AU3-14, AU3-15, AU3-V5: on Exchange Online only its own verdict above the hop where it took the mail in is read (with its id or none), only for mail it says came in, and a failure there without that word; a copy MailCraft puts on a server leaves every verdict behind; Safe Senders don't take mail its server failed out of Junk; a meeting a server keeps is changed only by its organizer's own message; links are judged in every look a message has, and a message with more looks than are checked says so; a part is shown in place only as a picture an `<img>` asks for |
 | 2026-11-07 | patch | AU3-08, AU3-09, AU3-10, AU3-21, AU3-26, AU3-V8, H6: every background job of the window answers only for the mailbox opening it was started under and is called off when another mailbox takes its place; no answer is relabelled with the account open now; a shared mailbox's sign-in is checked against its owner; a message handed to a server is marked as being sent on disk first, and one still marked at the next run is held, not sent again |
 | 2026-11-07 | patch | AU3-02, AU3-03, AU3-18, AU3-19: secrets are read and written by the account itself, an Exchange server account's name holds the certificate it trusts, a mailbox where two accounts share an address reads nothing until confirmed, every entry read is noted for the full wipe, removing an account deletes its entries under every name, and no build but a test's sends a Microsoft sign-in to this computer |
+| 2026-11-06 | minor | #509: send warnings (a lookalike recipient, compared as it reads without a `+tag` or Gmail's dots; outsiders who would see each other, never without an organisation) are the owner's to answer: refused without `confirmed`, asked in the window, an agent's own answer dropped; headless honours the call's `confirmed`; each recipient counted once, and more than 1,000 different ones a warning of its own (`tooManyRecipients`) |
+| 2026-11-05 | minor | #601: a picture behind a box is shown only from the message itself (`cid:`, `data:`); one on the web is never kept or fetched |
 | 2026-11-05 | minor | #602: under a reply or forward, the pictures written into a message (`data:`) that the reading pane shows go as parts of their own with Content-IDs naming nothing of the owner, within #533's checks and caps; the rest are left out and a `data:` address is never sent on |
 | 2026-11-05 | patch | #781 review: an Exchange stamp already in a mailbox file, which a move from another account may have carried in before, vouches for nothing; only one read by this version is believed |
 | 2026-11-04 | patch | #473 follow-up: only a Microsoft or an Exchange server account's copy goes to Deleted Items on undo; on any other account the copy is removed and Delete is asked. An undo that puts back the accounts and takes messages, drafts or contacts away is asked once, naming both, and a yes covers both; the owner's yes holds for the step and the items asked about only, not for one done or downloaded meanwhile |
 | 2026-11-04 | patch | #781 review: mail another program uploads to Exchange Online keeps a forged `Internal` stamp (observed for a Graph upload), the same limit a forged topmost `Authentication-Results` already has |
 | 2026-11-04 | patch | On Exchange Online, mail Exchange stamps as from inside the organisation (`X-MS-Exchange-Organization-AuthAs: Internal`), from the account's own domain, is vouched for though it has no DMARC verdict |
 | 2026-11-03 | patch | #473: an agent's undo or redo that removes a message needs Delete, as one that removes contacts, events or tasks does; a server account's copy goes to Deleted Items on undo and is not counted as a removal |
+| 2026-10-31 | minor | #566 part 2: a rule copies mail into no Outbox either |
 | 2026-10-31 | minor | #517: a mailbox file opened or saved to later in a window takes its lock first, and one another window has open is refused; the lock follows the mailbox the window has open |
 | 2026-10-29 | minor | #599: a message's `@media` is tested against the pane's width class and the theme only, within caps; what a sender hid is kept apart from the text for search, rules and agents, and not shown or quoted |
 | 2026-10-29 | patch | #599 review: `@media` is tested against the width the body is laid out at, to the pixel; a picture shown only under a dark or narrow `@media` is fetched when that look is shown, which tells its server the theme or width |

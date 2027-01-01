@@ -3,11 +3,12 @@
 use super::*;
 use crate::href::TrustedOrigin;
 use crate::http::Method;
+use crate::http::Secret;
 
 const COLL: &str = "https://dav.example.org/cal/owner/work/";
 
 fn ep() -> Endpoint {
-    Endpoint::new(TrustedOrigin::from_account_settings("https://dav.example.org").unwrap(), Some(Secret::basic("u", "p").unwrap()))
+    Endpoint::new(TrustedOrigin::from_account_settings("https://dav.example.org").unwrap(), Some(Secret::basic("u", "p").unwrap().into()))
 }
 fn body(r: &HttpRequest) -> String {
     String::from_utf8(r.body().to_vec()).unwrap()
@@ -42,6 +43,15 @@ fn every_body_is_well_formed_xml_in_the_right_shape() {
 #[test]
 fn calendar_query_asks_for_etags_only_in_a_time_range() {
     let e = ep();
+    // From the first event on, or to the last: with one of the two, not without both.
+    let at = Stamp::parse("20260101T000000Z").unwrap();
+    for (start, end, said) in
+        [(Some(&at), None, "<c:time-range start=\"20260101T000000Z\"/>"), (None, Some(&at), "<c:time-range end=\"20260101T000000Z\"/>")]
+    {
+        let r = e.calendar_query(COLL, start, end).unwrap();
+        assert!(String::from_utf8_lossy(r.body()).contains(said), "{said}");
+    }
+    assert_eq!(e.calendar_query(COLL, None, None).unwrap_err(), RequestError::Invalid);
     let r = e.calendar_query(COLL, &Stamp::parse("20260101T000000Z").unwrap(), &Stamp::parse("20270101T000000Z").unwrap()).unwrap();
     let b = body(&r);
     assert!(b.contains("<d:getetag/>") && !b.contains("calendar-data"));
@@ -116,15 +126,41 @@ fn creates_name_one_segment_and_never_overwrite() {
 #[test]
 fn changes_and_deletes_carry_if_match_and_checked_etags() {
     let e = ep();
-    let r = e.put_change(Kind::Calendar, COLL, "/cal/owner/work/a.ics", "W/\"abc\"", "BEGIN:VCALENDAR").unwrap();
-    assert_eq!(r.field("if-match"), Some("W/\"abc\""));
-    assert!(r.field("if-none-match").is_none());
-    let d = e.delete(COLL, "/cal/owner/work/a.ics", "\"abc\"").unwrap();
-    assert_eq!((d.method(), d.field("if-match")), (Method::Delete, Some("\"abc\"")));
-    for bad in ["", &"x".repeat(MAX_TOKEN + 1), "a\r\nb"] {
-        assert_eq!(e.delete(COLL, "/cal/owner/work/a.ics", bad).unwrap_err(), RequestError::Invalid);
-        assert_eq!(e.put_change(Kind::Calendar, COLL, "/cal/owner/work/a.ics", bad, "x").unwrap_err(), RequestError::Invalid);
+    let longest = format!("\"{}\"", "x".repeat(MAX_TOKEN - 2));
+    for etag in ["\"abc\"", "W/\"abc\"", "\"a,b\"", "\"\"", "\"é\"", "\"\u{85}\"", longest.as_str()] {
+        let r = e.put_change(Kind::Calendar, COLL, "/cal/owner/work/a.ics", etag, "BEGIN:VCALENDAR").unwrap();
+        assert_eq!(r.field("if-match"), Some(etag), "{etag:?}");
+        assert!(r.field("if-none-match").is_none());
+        let d = e.delete(COLL, "/cal/owner/work/a.ics", etag).unwrap();
+        assert_eq!((d.method(), d.field("if-match")), (Method::Delete, Some(etag)), "{etag:?}");
     }
+
+    let too_long = format!("\"{}\"", "x".repeat(MAX_TOKEN - 1));
+    for etag in [
+        "",
+        "*",
+        "\"stale\", *",
+        "\"one\", \"two\"",
+        "abc",
+        "\"abc",
+        "abc\"",
+        "\"a\"b\"",
+        "w/\"abc\"",
+        " W/\"abc\"",
+        "W/\"abc\" ",
+        "\"a b\"",
+        "\"a\r\nb\"",
+        "\"a\0b\"",
+        too_long.as_str(),
+    ] {
+        assert_eq!(
+            e.put_change(Kind::Calendar, COLL, "/cal/owner/work/a.ics", etag, "x").unwrap_err(),
+            RequestError::Invalid,
+            "PUT accepted {etag:?}"
+        );
+        assert_eq!(e.delete(COLL, "/cal/owner/work/a.ics", etag).unwrap_err(), RequestError::Invalid, "DELETE accepted {etag:?}");
+    }
+
     let big = "a".repeat(MAX_RESOURCE + 1);
     assert_eq!(e.put_change(Kind::Calendar, COLL, "/cal/owner/work/a.ics", "\"1\"", &big).unwrap_err(), RequestError::TooLarge);
 }
@@ -146,7 +182,7 @@ fn sync_tokens_are_escaped_and_checked_and_limits_clamped() {
 fn anonymous_probes_carry_no_credential_and_debug_hides_it() {
     let e = Endpoint::anonymous(Origin::parse("https://dav.example.org").unwrap());
     assert!(e.propfind_principal("/").unwrap().field("authorization").is_none());
-    assert!(ep().without_credential().options("/").unwrap().field("authorization").is_none());
+    assert!(e.options("/").unwrap().field("authorization").is_none());
     assert!(!format!("{:?}", ep()).contains("Basic"));
 }
 

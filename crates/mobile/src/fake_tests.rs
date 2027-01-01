@@ -76,7 +76,7 @@ impl SecretStore for FakeSecrets {
         // `fetch_update` is `try_update` from Rust 1.99 on, and this workspace builds from 1.95
         // (the CI pins 1.98.1), so the old name stays until that floor moves.
         #[allow(deprecated)]
-        let refuse = key.contains("index") && self.fail_index.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1)).is_ok();
+        let refuse = key.contains("index") && self.fail_index.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1)).is_ok();
         if refuse {
             return Err(HostError::Unsupported);
         }
@@ -113,6 +113,8 @@ pub(crate) struct FakePlatform {
     pub(crate) net: Mutex<NetworkKind>,
     /// The pages the core asked to be opened.
     pub(crate) opened: Mutex<Vec<String>>,
+    /// The files handed to another app: name and size.
+    pub(crate) files: Mutex<Vec<(String, usize)>>,
     /// The notifications the core asked to be shown (it raises events instead; none is expected).
     pub(crate) shown: Mutex<Vec<NotificationRecord>>,
 }
@@ -132,6 +134,7 @@ impl FakePlatform {
             no_store: std::sync::atomic::AtomicBool::new(false),
             net: Mutex::new(NetworkKind::Online { metered: true, data_saving: false }),
             opened: Mutex::new(Vec::new()),
+            files: Mutex::new(Vec::new()),
             shown: Mutex::new(Vec::new()),
         })
     }
@@ -168,8 +171,9 @@ impl Platform for FakePlatform {
         Err(HostError::Unsupported)
     }
 
-    fn open_file(&self, _name: String, _bytes: Vec<u8>) -> Result<(), HostError> {
-        Err(HostError::Unsupported)
+    fn open_file(&self, name: String, bytes: Vec<u8>) -> Result<(), HostError> {
+        self.files.lock().unwrap().push((name, bytes.len()));
+        Ok(())
     }
 
     fn open_link(&self, url: String) -> Result<(), HostError> {

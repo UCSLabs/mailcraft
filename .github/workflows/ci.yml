@@ -1,9 +1,17 @@
 # The gates every change must pass: formatting, clippy with warnings as errors, the tests, asset
 # attribution, crate layering, the wasm build and cargo-deny (`cargo xtask ci`), on the three desktop systems
-# (clippy and wasm on Linux only). Changes to documentation alone don't run it, nor changes under
-# .github/ alone (templates, the CodeQL set-up), save to the workflows, which `cargo xtask
-# workflows` reads; `ci-ok` reports on every pull request either way, and is the check that
+# (clippy and wasm on Linux only). `ci-ok` reports on every pull request, and is the check that
 # protection of main requires.
+#
+# Two tiers (CONTRIBUTING.md › Continuous integration). A pull request runs the cheap checks in
+# `quick` at once, and the tests of the packages it changes and of every package that depends on
+# them (`cargo xtask affected`, a nextest filter); a translation runs on Linux alone, the Android
+# app's own files and documentation run no Rust tests. The merge queue, a run by hand, and a pull
+# request labelled `full-ci` or changing what every package is built from run the whole suite.
+# macOS runs in the merge queue; every other run is Linux and Windows. A push to main of a
+# commit the merge queue passed (the very commit, `tested` below) runs the suite only on a system
+# (macOS included) that has no build cache for this lock file, to make one, which only a run on
+# main can leave for the others to read. Any other push to main runs the whole suite.
 name: CI
 
 on:
@@ -11,6 +19,11 @@ on:
     branches: [main]
     paths: ['**', '!docs/**', '!**/*.md', '!.github/**', 'ATTRIBUTION.md', '.github/workflows/**', '.github/scripts/**']
   pull_request:
+    # `labeled`: adding `full-ci` runs the whole suite at once. Any other label starts the pull
+    # request's own run again (one run per head, so `ci-ok` always comes from a real one).
+    types: [opened, synchronize, reopened, labeled]
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
 permissions:
@@ -20,131 +33,245 @@ env:
   # A dropped connection to crates.io is tried again rather than failing the run.
   CARGO_NET_RETRY: 10
 
+# A newer push to a pull request replaces its run; a run on main or in the merge queue always
+# finishes, so every merged commit is tested whole.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Whether a pull request changes anything but documentation (Markdown files and docs/;
-  # ATTRIBUTION.md counts as code, since `cargo xtask assets` reads it) and .github/ (nothing the
-  # build reads; the workflows count as code, since `cargo xtask workflows` reads them).
+  # What this run covers (`cargo xtask affected`, xtask/src/affected.rs): `rust` (the matrix and
+  # cargo-deny), `matrix` (Linux alone for a translation), `android_app`, `android_rust`, and
+  # `filter`, the nextest filter of a pull request's tests (empty: all of them). The log and the
+  # run's summary say what was selected and why.
   changes:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read # the merge queue's run on this commit (`tested`)
     outputs:
-      code: ${{ steps.diff.outputs.code }}
-      android: ${{ steps.diff.outputs.android }}
+      tested: ${{ steps.tested.outputs.tested }}
+      rust: ${{ steps.affected.outputs.rust }}
+      matrix: ${{ steps.affected.outputs.matrix }}
+      android_app: ${{ steps.affected.outputs.android_app }}
+      android_rust: ${{ steps.affected.outputs.android_rust }}
+      filter: ${{ steps.affected.outputs.filter }}
+    steps:
+      # A pull request's run checks out its merge commit: against the first parent (the tip of main
+      # it was merged into), only the pull request's own changes count.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+        with:
+          toolchain: 1.98.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        # xtask alone, shared with `quick`; written by main only.
+        with:
+          shared-key: xtask
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: false
+      - id: affected
+        env:
+          EVENT: ${{ github.event_name }}
+          FULL_CI: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+        run: |
+          set -euo pipefail
+          args=(--event "$EVENT" --base HEAD^1)
+          if [ "$FULL_CI" = true ]; then args+=(--full-ci); fi
+          cargo run --locked --package xtask -- affected "${args[@]}"
+
+      # Whether the merge queue's run of this workflow passed on this very commit. Anything else (no
+      # such run, a failed one, no answer) is a no, and everything runs. The run that merged the
+      # commit may take a moment longer to be marked as over than the merge does.
+      - id: tested
+        env:
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tested=false
+          if [ "$EVENT" = push ]; then
+            for _ in 1 2 3 4 5 6; do
+              run="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=merge_group&head_sha=$GITHUB_SHA" \
+                --jq '.workflow_runs[0] // empty | "\(.status) \(.conclusion)"' || true)"
+              case "$run" in
+                "completed success") tested=true; break ;;
+                "" | completed\ *) break ;;
+              esac
+              sleep 10
+            done
+          fi
+          echo "the merge queue passed $GITHUB_SHA: $tested" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "tested=$tested" >>"$GITHUB_OUTPUT"
+
+  # The checks that need no build of the workspace (seconds together): formatting, attribution,
+  # SPDX lines, test files, the workflows, the layering, the browser build's clock, the
+  # catalogues, and that the fragments join. On every pull request, documentation alone included,
+  # beside the matrix rather than before it, so a stale catalogue fails in a few minutes and a
+  # green pull request waits no longer. The matrix runs them again with the rest.
+  quick:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - id: diff
+          # The merge commit and what it merges into, to compare the security baseline with.
+          fetch-depth: 2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+        with:
+          toolchain: 1.98.1
+          components: rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        # `changes`' cache, read and never written here.
+        with:
+          shared-key: xtask
+          save-if: false
+      - run: cargo run --locked --package xtask -- ci
         env:
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "$EVENT" != pull_request ]; then echo code=true >> "$GITHUB_OUTPUT"; echo android=true >> "$GITHUB_OUTPUT"; exit 0; fi
-          files=$(git diff --name-only "$BASE"...HEAD)
-          # The Android app is built and linted only when it or what it is built from changes.
-          if printf '%s\n' "$files" | grep -qE '^(apps/mailcraft-android/|crates/mobile/|crates/host/|xtask/src/mobile|\.github/workflows/ci\.yml)'; then
-            echo android=true >> "$GITHUB_OUTPUT"
-          else
-            echo android=false >> "$GITHUB_OUTPUT"
-          fi
-          if printf '%s\n' "$files" | grep -qvE '^docs/|^\.github/|\.md$|^$' || printf '%s\n' "$files" | grep -qxE 'ATTRIBUTION\.md|\.github/workflows/.*\.ya?ml'; then
-            echo code=true >> "$GITHUB_OUTPUT"
-          else
-            echo code=false >> "$GITHUB_OUTPUT"
-          fi
+          XTASK_CI_ONLY: fmt,assets,baseline,spdx,test-files,text-part,account-list,workflows,layers,wasm-clock,i18n,release-notes,docs-log
+      # No CASA or DASA status is worse than before the change, unless the owner approved an
+      # exception (docs/casa-requirements.md).
+      - name: Security baseline, against the base
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        run: cargo run --locked --package xtask -- baseline --base HEAD^1
+
+  # No secret in the tree (gitleaks, .gitleaks.toml). The history is scanned weekly
+  # (security-baseline.yml), and GitHub's push protection stops what it knows before it lands.
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: packaging/ci/install-gitleaks.sh
+      # A change is held to the exceptions it started from too, not only to the ones it brings.
+      - env:
+          BASE: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'HEAD^1' || '' }}
+        run: packaging/ci/secret-scan.sh dir "$BASE"
+      - run: packaging/ci/secret-scan-tests.sh
 
   ci:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.rust == 'true'
+    # On a commit the merge queue passed this job only keeps the caches: one that fails is red here
+    # and doesn't fail `ci-ok`, which a release waits for.
+    continue-on-error: ${{ needs.changes.outputs.tested == 'true' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
+        # A system and the part of the tests it runs (`xtask/src/test_parts.rs`): in parts, a machine
+        # each, but for Linux in the merge queue, which builds the whole workspace together. Every
+        # system, whole, on a commit the merge queue passed: each has a cache to keep, and a part's
+        # build would leave out what the others need.
+        include: ${{ fromJSON(needs.changes.outputs.tested == 'true' && '[{"os":"ubuntu-24.04","part":"all"},{"os":"macos-latest","part":"all"},{"os":"windows-latest","part":"all"}]' || needs.changes.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
+    # Tests are built without debug information: less to compile, link and keep. A failed test still
+    # says its file and line; a backtrace doesn't. For the whole job, as the build cache's key has these
+    # in it.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_PROFILE_TEST_STRIP: symbols
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
         with:
           toolchain: 1.98.1
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         # Pull requests read main's cache but don't write their own: a cache per PR fills the
-        # repository's 10 GB and pushes out the caches that matter (FreeBSD's above all).
+        # repository's 10 GB and pushes out the caches that matter (FreeBSD's above all). On a commit
+        # the merge queue passed, only whether there is one: the steps below run when there isn't,
+        # and it is saved at the end.
+        id: cache
         with:
-          # The same cache as `fragments` reads.
+          lookup-only: ${{ needs.changes.outputs.tested == 'true' }}
           shared-key: ci
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          # A main run whose tests fail still keeps what it compiled for the next run.
-          cache-on-failure: true
+          # A failed run saves nothing: a half-filled cache would stay until the key changes.
+          cache-on-failure: false
+      # These are the two slowest test builds on Windows (#2688). Cargo's config also
+      # reaches Nextest and doctests launched by xtask. Set it after rust-cache keys the checkout.
+      - name: Set Windows test optimization
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $overrides = @'
+          [profile.test.package.mailcraft-engine]
+          opt-level = 0
+
+          [profile.test.package.mailcraft-ui-egui]
+          opt-level = 0
+          '@
+          Add-Content -Path .cargo/config.toml -Value ("`n" + $overrides)
       # Runs the test binaries side by side (`cargo xtask ci` uses it when it is there).
-      - uses: taiki-e/install-action@c509219cf42fba86913069efd0ade2458c59337b # v2.90.1
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        if: needs.changes.outputs.tested != 'true' || steps.cache.outputs.cache-hit != 'true'
         with:
           tool: cargo-nextest@0.9.150
       # Windowing and file-dialog headers the desktop app links against.
       - name: Linux build dependencies
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && (needs.changes.outputs.tested != 'true' || steps.cache.outputs.cache-hit != 'true')
         run: .github/scripts/apt-mirrors.sh && sudo apt-get install -y libxkbcommon-dev libwayland-dev libgtk-3-dev
       # Clippy and the wasm check run on Linux only: wasm is the same from any host, and the
       # tests still build every platform's code.
+      # On a pull request, XTASK_TEST_FILTER holds the tests `changes` selected; empty, all of them.
+      # A part only tests; the system's other checks run once, beside `rest`.
       - run: cargo run --locked --package xtask -- ci
+        if: needs.changes.outputs.tested != 'true' || steps.cache.outputs.cache-hit != 'true'
         env:
           XTASK_CI_SKIP: ${{ runner.os != 'Linux' && 'clippy,wasm,deny' || 'deny' }}
+          XTASK_CI_ONLY: ${{ matrix.part != 'all' && matrix.part != 'rest' && 'test' || '' }}
+          XTASK_TEST_FILTER: ${{ needs.changes.outputs.filter }}
+          XTASK_TEST_PART: ${{ matrix.part }}
+
+      # Through nextest over the whole workspace, as the step above built the tests: `cargo test -p
+      # mailcraft` alone leaves out the features other members' tests turn on (test-support,
+      # stand-in, test-writer), and built two dozen crates again (5 minutes). One at a time: the
+      # two tests share the one bus. Only when the whole suite runs (main, the merge queue,
+      # `full-ci`) or the app's own files changed. In parts, beside `rest`, which has the app, and
+      # with that part's packages (a test in `test_parts_tests.rs` holds the two lists together).
+      - name: Test GNOME account linking on an isolated session bus
+        if: runner.os == 'Linux' && (matrix.part == 'all' || matrix.part == 'rest') && (needs.changes.outputs.tested != 'true' || steps.cache.outputs.cache-hit != 'true') && (needs.changes.outputs.filter == '' || contains(needs.changes.outputs.filter, 'rdeps(=mailcraft)'))
+        env:
+          PACKAGES: ${{ matrix.part == 'rest' && '--workspace --exclude mailcraft-engine --exclude mailcraft-model --exclude mailcraft-ews --exclude mailcraft-ui-egui' || '--workspace' }}
+        run: |
+          # shellcheck disable=SC2086 # $PACKAGES is several arguments
+          dbus-run-session -- env MAILCRAFT_TEST_PRIVATE_BUS=1 cargo nextest run --locked $PACKAGES --no-fail-fast --run-ignored only --no-tests=fail -E 'binary_id(mailcraft::bin/mailcraft) & test(/private_bus_/)' --test-threads=1
 
   # cargo-deny (deny.toml): RustSec advisories, licences, duplicate crates, sources. Its own job,
   # since it needs no build; `ci` skips the step it would otherwise run.
   deny:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@c509219cf42fba86913069efd0ade2458c59337b # v2.90.1
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: cargo-deny@0.20.2
       - run: cargo run --locked --package xtask -- deny
 
-  # A pull request of documentation alone skips `ci`, but its fragments (`docs/log.d/`,
-  # `packaging/release-notes.d/`) are joined at release time: they are checked here, so that one
-  # that wouldn't join fails the pull request that adds it and not the release.
-  fragments:
-    needs: changes
-    if: needs.changes.outputs.code != 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
-        with:
-          toolchain: 1.98.1
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        # `ci`'s cache (main writes it), read and never written here.
-        with:
-          shared-key: ci
-          save-if: false
-      - run: cargo run --locked --package xtask -- docs-log --check
-      - run: cargo run --locked --package xtask -- release-notes > /dev/null
-
   # The phone binding (`mailcraft-mobile`) must keep building for Android: a check, no tests, with
-  # the NDK the runner image provides. Its own job and not behind `changes`: a change anywhere
-  # below it (the engine, the network crate, the model) can break it, so it runs on every pull
-  # request, and it is cheap (a check of one target).
+  # the NDK the runner image provides. When a package it is built from changes (the engine, the
+  # network crate, the model…), or the Android app, or the run covers everything (`changes`).
   android:
+    needs: changes
+    if: needs.changes.outputs.android_rust == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
         with:
           toolchain: 1.98.1
           targets: aarch64-linux-android
@@ -152,7 +279,7 @@ jobs:
         with:
           shared-key: android
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          cache-on-failure: true
+          cache-on-failure: false
       # The NDK's clang for C code in the build scripts (ring) and as the linker, at Android 10's
       # level (API 29), the least the app supports.
       - name: cargo check for Android
@@ -167,17 +294,17 @@ jobs:
   # Android with cargo-ndk, generates the Kotlin bindings, builds the debug and release apps, runs
   # Android Lint and detekt as errors and the unit tests, checks the licences of what ships and that
   # no Play Services or Firebase is in the tree. Only when the app, the binding or the host crate
-  # changes (`changes`).
+  # changes, or the run covers everything (`changes`).
   android-app:
     needs: changes
-    if: needs.changes.outputs.android == 'true'
+    if: needs.changes.outputs.android_app == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
         with:
           toolchain: 1.98.1
           targets: aarch64-linux-android,x86_64-linux-android
@@ -185,7 +312,18 @@ jobs:
         with:
           shared-key: android-app
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          cache-on-failure: true
+          cache-on-failure: false
+      # Gradle's downloads (plugins, dependencies, the wrapper) are kept, so a flaky repository
+      # fetch only hurts a run that changes them. Only main saves (like rust-cache above), so pull
+      # requests don't churn the repository's cache space; no secret reaches this job.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: gradle-cache
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/mailcraft-android/**/*.gradle.kts', 'apps/mailcraft-android/gradle/libs.versions.toml', 'apps/mailcraft-android/gradle/wrapper/gradle-wrapper.properties', 'apps/mailcraft-android/gradle.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
       - name: Android SDK pieces the app is built with
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
@@ -195,12 +333,29 @@ jobs:
       - name: cargo xtask mobile
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"  # Paparazzi 2 runs on 21; the app still targets 17
-          cargo run --locked --package xtask -- mobile
+          set -o pipefail
+          # One more try when Gradle could not download a plugin or dependency (a repository
+          # hiccup); any other failure fails at once.
+          cargo run --locked --package xtask -- mobile 2>&1 | tee "$RUNNER_TEMP/mobile.log" && exit 0
+          if grep -qiE 'could not resolve plugin artifact|Could not (GET|HEAD)' "$RUNNER_TEMP/mobile.log"; then
+            echo "::warning::Gradle download failed; trying once more"
+            cargo run --locked --package xtask -- mobile
+          else
+            exit 1
+          fi
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: success() && github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.gradle-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
-  # The one check main's protection requires: passes when every platform passed, or when there
-  # was nothing but documentation to check.
+  # The one check main's protection requires (and the merge queue's): passes when every job that
+  # ran passed; a job this run had no need of is skipped, and a skip counts as a pass. A failed or
+  # cancelled job, `changes` included, fails it.
   ci-ok:
-    needs: [changes, ci, deny, fragments, android, android-app]
+    needs: [changes, quick, secrets, ci, deny, android, android-app]
     if: always()
     runs-on: ubuntu-24.04
     steps:

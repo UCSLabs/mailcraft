@@ -66,7 +66,8 @@ fn probes_without_credentials_get_a_401_whose_dav_header_is_the_evidence() {
     let r = run(&s, anon.propfind_principal(&s.root_url()).unwrap());
     assert_eq!(r.status(), 401);
     assert!(!crate::status::is_dav_evidence(&r, s.origin(), &s.root_url()));
-    let wrong = Endpoint::new(TrustedOrigin::from_account_settings("https://dav.example.org").unwrap(), Some(Secret::basic(USER, "wrong").unwrap()));
+    let wrong =
+        Endpoint::new(TrustedOrigin::from_account_settings("https://dav.example.org").unwrap(), Some(Secret::basic(USER, "wrong").unwrap().into()));
     assert_eq!(run(&s, wrong.options(&s.root_url()).unwrap()).status(), 401);
     assert!(s.seen().iter().all(|x| !x.authorized));
 }
@@ -217,6 +218,57 @@ fn creates_changes_and_deletes_with_the_right_preconditions() {
     assert_eq!(classify(&run(&s, e.delete(&c, &url, &current).unwrap()), 0), Verdict::Gone);
     assert_eq!(s.writes(), 3);
     assert!(s.violations().is_empty());
+}
+
+#[test]
+fn wildcard_if_match_cannot_overwrite_a_concurrent_change() {
+    let (s, e) = server();
+    let c = s.collection_url("work");
+    let stale = s.put_directly("work", "a.ics", &event("original", "20260301T100000Z")).unwrap();
+    let concurrent = event("concurrent", "20260401T100000Z");
+    let current = s.put_directly("work", "a.ics", &concurrent).unwrap();
+    let url = format!("{c}a.ics");
+    let writes = s.writes();
+
+    let stale_response = run(&s, e.put_change(Kind::Calendar, &c, &url, &stale, &event("stale", "20260501T100000Z")).unwrap());
+    assert_eq!(stale_response.status(), 412);
+    assert_eq!(s.body_of("work", "a.ics"), Some(concurrent.clone()));
+    assert_eq!(s.writes(), writes);
+
+    let request = e.put_change(Kind::Calendar, &c, &url, "*", &event("wildcard", "20260601T100000Z"));
+    if let Ok(request) = &request {
+        let _ = run(&s, request.clone());
+    }
+    assert_eq!(s.body_of("work", "a.ics"), Some(concurrent));
+    assert_eq!(s.etag_of("work", "a.ics"), Some(current));
+    assert_eq!(s.writes(), writes);
+    assert!(matches!(request, Err(crate::request::RequestError::Invalid)));
+}
+
+#[test]
+fn wildcard_if_match_cannot_delete_a_concurrent_change() {
+    let (s, e) = server();
+    let c = s.collection_url("work");
+    let stale = s.put_directly("work", "a.ics", &event("original", "20260301T100000Z")).unwrap();
+    let concurrent = event("concurrent", "20260401T100000Z");
+    let current = s.put_directly("work", "a.ics", &concurrent).unwrap();
+    let url = format!("{c}a.ics");
+    let writes = s.writes();
+
+    let stale_response = run(&s, e.delete(&c, &url, &stale).unwrap());
+    assert_eq!(stale_response.status(), 412);
+    assert_eq!(s.count("work"), 1);
+    assert_eq!(s.body_of("work", "a.ics"), Some(concurrent));
+    assert_eq!(s.writes(), writes);
+
+    let request = e.delete(&c, &url, "*");
+    if let Ok(request) = &request {
+        let _ = run(&s, request.clone());
+    }
+    assert_eq!(s.count("work"), 1);
+    assert_eq!(s.etag_of("work", "a.ics"), Some(current));
+    assert_eq!(s.writes(), writes);
+    assert!(matches!(request, Err(crate::request::RequestError::Invalid)));
 }
 
 #[test]
@@ -501,5 +553,39 @@ fn a_time_range_must_be_utc() {
             "<c:calendar-query xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:prop><d:getetag/></d:prop><c:filter><c:comp-filter name=\"VCALENDAR\"><c:comp-filter name=\"VEVENT\"><c:time-range {range}/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"
         );
         assert_eq!(raw(&s, Method::Report, &c, &[("Content-Type", "application/xml"), ("Depth", "1")], &body).status(), 400, "{range}");
+    }
+}
+
+/// The stand-in as a server that schedules reads lines as they are written: a parameter's text in quotes
+/// is no parameter, names count in any case, and it says once what became of an answer.
+#[test]
+fn a_scheduling_server_reads_the_lines_as_written() {
+    let doc = |organizer: &str, cn: &str, stat: &str, title: &str| {
+        format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nbegin:vevent\r\nUID:m\r\nDTSTART:20260301T100000Z\r\nSUMMARY:{title}\r\n{organizer}:mailto:bo@example.org\r\nattendee;CN=\"{cn}\";partstat={stat}:MAILTO:{USER}\r\nend:vevent\r\nEND:VCALENDAR\r\n"
+        )
+    };
+    for organizer in ["organizer", "ORGANIZER;CN=\"A;SCHEDULE-AGENT=NONE\""] {
+        let (s, _) = server();
+        s.set_scheduling(true);
+        s.set_schedule_status(Some("1.2"));
+        let quoted = "Ada;PARTSTAT=OLD";
+        s.put_directly("work", "m.ics", &doc(organizer, quoted, "NEEDS-ACTION", "Plan")).unwrap();
+        let url = format!("{}m.ics", s.collection_url("work"));
+        let there = || String::from_utf8(raw(&s, Method::Get, &url, &[], "").body().to_vec()).unwrap();
+        let put = |body: &str| {
+            let etag = raw(&s, Method::Get, &url, &[], "").header("etag").unwrap().to_owned();
+            raw(&s, Method::Put, &url, &[("Content-Type", "text/calendar; charset=utf-8"), ("If-Match", &etag)], body).status()
+        };
+        assert_eq!(put(&doc(organizer, quoted, "NEEDS-ACTION", "Other")), 403, "another title");
+        assert_eq!(put(&doc(organizer, "Ada;PARTSTAT=NEW", "NEEDS-ACTION", "Plan")), 403, "another name");
+        assert!(s.replies().is_empty());
+        for stat in ["ACCEPTED", "DECLINED"] {
+            let body =
+                there().replace("partstat=NEEDS-ACTION", &format!("partstat={stat}")).replace("partstat=ACCEPTED", &format!("partstat={stat}"));
+            assert!(put(&body) < 300, "{stat}");
+            assert_eq!(there().matches("SCHEDULE-STATUS=\"1.2\"").count(), 1, "{}", there());
+        }
+        assert_eq!(s.replies().iter().map(|r| r.partstat.as_str()).collect::<Vec<_>>(), ["ACCEPTED", "DECLINED"]);
     }
 }

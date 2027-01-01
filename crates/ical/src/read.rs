@@ -11,13 +11,13 @@ use mailcraft_time::{Date, DateTime, Timestamp, Zone};
 use crate::IcsFile;
 use crate::lines::{ContentLine, Lines, prefix};
 use crate::rrule;
-use crate::values::{When, parse_duration, split_list, unescape_text};
+use crate::values::{When, format_date, format_local, format_utc, parse_duration, split_list, unescape_text};
 use crate::zones::{FileZones, MAX_NOTES, Source};
 
 /// Most events and to-dos read from one text.
 const MAX_COMPONENTS: usize = 20_000;
 const MAX_ATTENDEES: usize = 500;
-const MAX_EXDATES: usize = 5_000;
+pub(crate) const MAX_EXDATES: usize = 5_000;
 const MAX_CATEGORIES: usize = 500;
 /// Most alarms looked at per event or to-do.
 const MAX_ALARMS: usize = 16;
@@ -25,6 +25,9 @@ const MAX_ALARMS: usize = 16;
 const MAX_DEPTH: usize = 64;
 /// Longest keyword (`VEVENT`, `CANCELLED`, a `RECURRENCE-ID`) kept, in bytes.
 const MAX_KEYWORD: usize = 64;
+
+/// The most bytes of an organizer that each changed day of a series is given from it.
+const MAX_INHERITED: usize = 2_048;
 
 type OffsetAt<'a> = &'a dyn Fn(Timestamp) -> i32;
 
@@ -42,8 +45,14 @@ type OffsetAt<'a> = &'a dyn Fn(Timestamp) -> i32;
 ///
 /// A `VEVENT` with a `RECURRENCE-ID` (a changed instance of a series) comes back as its own
 /// single event with the uid `<uid>#<recurrence-id>`, and its day joins the `exceptions` of the
-/// series when that is in the same text. A component that lacks its `END` is still read; an event
-/// without a `DTSTART` is skipped.
+/// series when that is in the same text. When its `RECURRENCE-ID` is an instant (in UTC, or in a
+/// zone that says when it is), its `origin.original` is that instant; for a time without a zone, it
+/// is the instant the series in the same text has that day at, and for a day of a whole-day series
+/// in the same text midnight UTC of the day. One that names no organizer's address has its series'
+/// organizer. A component that lacks its
+/// `END` is still read; an event without a `DTSTART` is skipped. An event whose `RRULE` the model
+/// can't hold comes with the part of it that it can ([`mailcraft_model::Recurrence::partly`]), else
+/// without a rule, on the day it starts ([`Event::first_only`]).
 ///
 /// Work is bounded: at most 20 000 events and to-dos are read, 500 attendees and 5 000 excluded
 /// days per event, 64 time zones, and what a line holds beyond 1 MiB is dropped.
@@ -228,6 +237,13 @@ impl Reader<'_> {
                 let mut notes = Vec::new();
                 if let Some((event, changed)) = event.finish(self.offset_at, &mut notes) {
                     if let Some((series, at)) = changed {
+                        if self.file.events.is_empty() {
+                            self.file.first_day = Some(match at.when {
+                                When::Date(day) => format_date(day),
+                                _ if event.uid.ends_with(['Z', 'z']) => format_utc(at.written.to_timestamp(0)),
+                                _ => format_local(at.written),
+                            });
+                        }
                         self.changed.push((self.file.events.len(), series, at));
                     }
                     self.file.events.push(event);
@@ -258,15 +274,35 @@ impl Reader<'_> {
                 series.entry(event.uid.as_str()).or_insert(index);
             }
         }
-        let days: Vec<(usize, Date)> = self
+        let days: Vec<(usize, usize, Date)> = self
             .changed
             .iter()
-            .filter_map(|(_, uid, at)| {
+            .filter_map(|(changed, uid, at)| {
                 let index = *series.get(uid.as_str())?;
-                Some((index, series_day(self.file.events.get(index)?, at, self.offset_at)))
+                Some((*changed, index, series_day(self.file.events.get(index)?, at, self.offset_at)))
             })
             .collect();
-        for (index, day) in days {
+        for (changed, index, day) in days {
+            // What its series says of it and it doesn't: who organizes it, and, when its
+            // `RECURRENCE-ID` is a time without a zone, the instant that is (by the series' clock).
+            // (One far longer than any is cut, its name first: a file may have thousands of such days.)
+            let inherited = |who: &Address| {
+                let email = prefix(&who.email, MAX_INHERITED);
+                Address { name: prefix(&who.name, MAX_INHERITED.saturating_sub(email.len())).to_owned(), email: email.to_owned() }
+            };
+            let said = self.file.events.get(index).map(|series| {
+                // (A whole day is named by its midnight in UTC, whatever zone the calendar is shown in.)
+                let instant =
+                    if series.all_day { DateTime::at_midnight(day).to_timestamp(0) } else { series.occurrence_instant(day, self.offset_at) };
+                (series.organizer.as_ref().map(inherited), instant, series.all_day)
+            });
+            if let (Some((organizer, instant, whole_days)), Some(event)) = (said, self.file.events.get_mut(changed)) {
+                // (A name alone doesn't say who it is.)
+                if organizer.is_some() && event.organizer.as_ref().is_none_or(|who| who.email.trim().is_empty()) {
+                    event.organizer = organizer;
+                }
+                event.origin.original = event.origin.original.filter(|_| !whole_days).or(Some(instant));
+            }
             if let Some(event) = self.file.events.get_mut(index)
                 && event.exceptions.len() < MAX_EXDATES
                 && !event.exceptions.contains(&day)
@@ -355,8 +391,37 @@ fn series_day(series: &Event, at: &Stamp, offset_at: OffsetAt) -> Date {
             let first = zone.wall(series.instants(offset_at).0);
             series.occurrence_day(zone.instant(DateTime { date: day, ..first }), offset_at)
         }
+        // A whole day named by a midnight is the day as written, wherever the calendar is shown.
+        _ if series.all_day && at.written.seconds_of_day() == 0 => at.written.date,
         _ => at.when.local(offset_at).date,
     }
+}
+
+/// The day of `series` that `event`, a changed instance of it, stands in for: one the series leaves
+/// out. Its `RECURRENCE-ID`, as it was written, is the tail of the uid this reader gives it, and the
+/// instant it names (for a whole day, midnight UTC of the day) its `origin.original`. Without that
+/// instant it is none: any event can have such a uid, and the time alone doesn't say by which
+/// zone's clock it is.
+pub(crate) fn changed_day(series: &Event, event: &Event, offset_at: OffsetAt) -> Option<Date> {
+    let named = event.uid.strip_prefix(series.uid.as_str())?.strip_prefix('#')?;
+    let instant = event.origin.original?;
+    let seconds = instant;
+    let instant = When::Utc(DateTime::from_timestamp(seconds, 0));
+    let at = match When::parse(named)? {
+        // (A whole day's instant is midnight UTC of the day, however it was named. One that an
+        // earlier version saved may be another: it is the day that was here then.)
+        _ if series.all_day => Stamp::plain(instant),
+        When::Date(day) => Stamp::plain(When::Date(day)),
+        // (The day as written counts where the series has that occurrence at the instant: on a day
+        // the clocks skip, the instant alone is the day after. [`day_written`])
+        When::Local(written) if series.zone().is_none() && series.occurrence_instant(written.date, offset_at) == seconds => {
+            Stamp::plain(When::Local(written))
+        }
+        When::Local(written) => Stamp { when: instant, written, zone: series.zone() },
+        When::Utc(_) => Stamp::plain(instant),
+    };
+    let day = series_day(series, &at, offset_at);
+    series.exceptions.contains(&day).then_some(day)
 }
 
 /// The day of `series` whose occurrence the rule names `written` by the clock of the series'
@@ -413,7 +478,8 @@ fn person(line: &ContentLine) -> Option<Address> {
     let mailto = value.get(..7).filter(|scheme| scheme.eq_ignore_ascii_case("mailto:")).and_then(|_| value.get(7..));
     let email = match mailto {
         Some(rest) => rest,
-        None if value.contains(':') => "",
+        // (A calendar server may write a person as the path of a principal on it, #209.)
+        None if value.contains(':') || value.starts_with('/') => "",
         None => value,
     };
     let email = if email.trim().is_empty() { line.param("EMAIL").unwrap_or("") } else { email };
@@ -500,7 +566,7 @@ impl EventBuilder {
             }
             "RRULE" => {
                 // The first rule that is one counts.
-                if self.rule.is_none() && rrule::parse_rrule(&line.value).is_some() {
+                if self.rule.is_none() && rrule::is_rule(&line.value) {
                     self.rule = Some(prefix(line.value.trim(), 4096).to_string());
                 }
             }
@@ -649,6 +715,14 @@ impl EventBuilder {
             online: self.join,
             ..Default::default()
         };
+        // A changed instance named by an instant (in UTC, or by the clock of the zone its `TZID`
+        // names, read as a `DTSTART` is): that instant, whatever zone its series is in. For a
+        // whole day, midnight UTC of the day.
+        event.origin.original = self.instance.as_ref().and_then(|(_, at)| match at.when {
+            When::Utc(at) => Some(at.to_timestamp(0)),
+            When::Date(day) => Some(DateTime::at_midnight(day).to_timestamp(0)),
+            When::Local(_) => None,
+        });
         if let Some((begins, ends)) = instants {
             // Exactly then: also when the clock here shows that time twice.
             event.set_instants(begins, ends, offset_at);
@@ -657,7 +731,19 @@ impl EventBuilder {
             // The rule counts its days where the series repeats: an `UNTIL` in UTC is a day there.
             let there = event.zone();
             let in_zone = |instant: Timestamp| there.map_or_else(|| offset_at(instant), |zone| zone.offset_at(instant));
-            event.recurrence = self.rule.as_deref().and_then(|rule| rrule::parse_with(rule, Some(&in_zone)));
+            let first = there.map_or(event.start, |zone| zone.wall(event.instants(offset_at).0));
+            event.recurrence = self.rule.as_deref().and_then(|rule| rrule::parse_with(rule, Some((first, all_day)), Some(&in_zone)));
+            // (On the day it starts, which is surely one of its days, and on none that may not be.)
+            event.first_only = event.recurrence.is_none();
+            let days = match &event.recurrence {
+                None => Some("on the day it starts"),
+                Some(rule) if rule.partly => Some("on some of its days"),
+                Some(_) => None,
+            };
+            if let Some(days) = days {
+                let title: String = event.title.trim().chars().filter(|c| !c.is_control()).take(MAX_KEYWORD).collect();
+                notes.push(format!("\"{title}\" repeats in a way that can't be kept: it is only {days}."));
+            }
         }
         if series {
             let mut days: Vec<Date> = Vec::with_capacity(self.exceptions.len());
@@ -992,6 +1078,26 @@ END:VCALENDAR\r\n";
         let orphan = &file.events[2];
         assert_eq!(orphan.uid, "other@example.org#20261224");
         assert!(orphan.all_day);
+    }
+
+    #[test]
+    fn a_changed_instance_keeps_the_instant_its_own_zone_names() {
+        let named = |recurrence_id: &str| {
+            let e = event(&format!("UID:u\r\n{recurrence_id}\r\nDTSTART;TZID=America/New_York:20261022T100000"));
+            (e.uid, e.origin.original)
+        };
+        // 15:00 in Berlin (summer time there) is 13:00 UTC, while the event is written in New York.
+        let berlin = DateTime::new(d(2026, 10, 22), 13, 0, 0).unwrap().to_timestamp(0);
+        assert_eq!(named("RECURRENCE-ID;TZID=Europe/Berlin:20261022T150000"), ("u#20261022T150000".into(), Some(berlin)));
+        assert_eq!(named("RECURRENCE-ID:20261022T130000Z"), ("u#20261022T130000Z".into(), Some(berlin)));
+        // Floating, or in a zone nobody knows: no instant.
+        assert_eq!(named("RECURRENCE-ID:20261022T150000"), ("u#20261022T150000".into(), None));
+        assert_eq!(named("RECURRENCE-ID;TZID=Nowhere/Atlantis:20261022T150000").1, None);
+        // A whole day: midnight UTC.
+        let midnight = DateTime::at_midnight(d(2026, 10, 22)).to_timestamp(0);
+        assert_eq!(named("RECURRENCE-ID;VALUE=DATE:20261022"), ("u#20261022".into(), Some(midnight)));
+        // An event that is no changed instance has none.
+        assert_eq!(event("UID:u\r\nDTSTART:20261022T150000Z").origin.original, None);
     }
 
     #[test]

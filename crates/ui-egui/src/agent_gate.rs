@@ -14,7 +14,7 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::mpsc::Sender;
 
 use egui::vec2;
-use mailcraft_engine::agent::{self, Class, Verdict};
+use mailcraft_engine::agent::{self, Class, Unanswered, Verdict};
 use serde_json::{Value, json};
 
 use crate::MailApp;
@@ -52,11 +52,33 @@ pub struct Asking {
     /// The messages a Delete or Move names, with the folder each was in when the owner was asked
     /// (#503).
     counted: Vec<(u64, u64)>,
+    /// What the message a `compose.send` would send is warned about (#509): asked about every
+    /// time, whatever the agent was allowed, and answered by the owner alone.
+    pub warnings: Vec<mailcraft_model::send_warnings::SendWarning>,
+    /// The recipient lines of the message a `compose.send` would send, as the owner was asked
+    /// about them: a yes doesn't send to others (#509).
+    recipients: Value,
     /// What the question showed, kept here and never in the agent's params: the yes reaches that
     /// alone ([`agent::bind`], AU3-24).
     shown: agent::bind::Shown,
     /// And the windows as it saw them (AU3-20).
     windows: crate::windows::Seen,
+}
+
+impl Asking {
+    /// The agent's answer.
+    pub(crate) fn answer(&self, v: Value) {
+        let _ = self.reply.send(v);
+    }
+}
+
+/// The owner's answer to an agent's question.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    No,
+    Yes,
+    /// Yes, with the people outside the organisation moved to Bcc first (a send warned about them).
+    MoveToBcc,
 }
 
 /// The questions waiting, the first one on screen.
@@ -73,6 +95,23 @@ fn err(e: impl std::fmt::Display) -> Outcome {
 /// A request from an agent: `Some` when the gate settles it (refused, asked about, or run
 /// here), `None` when it goes on as anybody's (looking, a screenshot into the answer).
 pub fn screen(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> Option<Outcome> {
+    // The gate reads the mailbox, and the windows, as the command will find them: requests are
+    // handled before the frame follows the zone, and the computer may have been carried to
+    // another since the last one (#1674; `Session::run` settles it before anything else).
+    app.follow_zone();
+    // What an Encrypted message opened to is for the owner's eyes: a picture of the window is not
+    // given to an agent while one is on screen (#30 part 6, R23).
+    if req.method == "ui.screenshot" && app.decrypted_on_screen() {
+        return Some(err(tl!(
+            "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
+        )));
+    }
+    // Whatever an agent does is not the owner's choice of a message (`owner_chose`).
+    app.touch_control();
+    screen_request(app, req, allow)
+}
+
+fn screen_request(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> Option<Outcome> {
     let p = &req.params;
     let given = |k: &str| p.get(k).is_some_and(|v| !v.is_null());
     match req.method.as_str() {
@@ -111,42 +150,108 @@ fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, al
     if let Some(why) = overwrites(app, id, &params) {
         return err(why);
     }
+    // A send warning is the owner's to answer, every time (#509).
+    let (params, warnings) = crate::send_warnings::for_agent(app, id, params);
     match agent::check(&app.session, id, &params, allow) {
-        Verdict::Run => run(app, id, params, allow, None),
-        Verdict::Refuse(why) => err(why),
-        Verdict::Ask(class, what) => {
-            if app.asking.len() >= MOST {
-                return err("too many questions are waiting for the owner; nothing was done");
+        // A read of a message of which only the server's preview is here waits for it to be
+        // downloaded, and is answered then (`graph_fetch::agents`).
+        Verdict::Run if warnings.is_empty() => match crate::graph_fetch::agents::wait(app, &req.reply, id, &params, allow) {
+            Some(waits) => waits,
+            None => run(app, id, params, allow, None),
+        },
+        Verdict::Run => {
+            let what = agent::describe(&app.session, id, &params);
+            if what.chars().count() > agent::MAX_QUESTION {
+                return err(format!(
+                    "`{id}` is too large to show the owner in a question, and the owner is never asked about what they can't read in full: do it in smaller steps"
+                ));
             }
-            let Some(shown) = agent::bind::Shown::new(&app.session, id, &params, &what) else {
-                return err(format!("`{id}` isn't available to agents: what it acts on can't be shown to the owner"));
-            };
-            let counted = match counted(app, id, &params) {
-                Ok(counted) => counted,
-                Err(why) => return err(why),
-            };
-            let also = agent::also(&app.session, id, &params, class);
-            let (taken, items) = undo_takes(app, id);
-            let steps = app.session.undo_steps_moved();
-            app.asking.push_back(Asking {
-                id: id.to_string(),
-                counted,
-                params,
-                class,
-                also,
-                taken,
-                steps,
-                items,
-                what,
-                allow: allow.to_vec(),
-                reply: req.reply.clone(),
-                deadline: crate::now_ms() + WAIT_MS,
-                opening: app.session.openings(),
-                shown,
-                windows: crate::windows::seen(app),
-            });
-            Outcome::Pending
+            queue(app, req, id, params, (Class::Send, what), allow, warnings)
         }
+        Verdict::Refuse(why) => err(why),
+        Verdict::Ask(class, what) => queue(app, req, id, params, (class, what), allow, warnings),
+    }
+}
+
+/// Put the question about what an agent wants in line for the owner.
+fn queue(
+    app: &mut MailApp,
+    req: &ControlRequest,
+    id: &str,
+    mut params: Value,
+    (class, what): (Class, String),
+    allow: &[Class],
+    warnings: Vec<mailcraft_model::send_warnings::SendWarning>,
+) -> Outcome {
+    if app.asking.len() >= MOST {
+        return err("too many questions are waiting for the owner; nothing was done");
+    }
+    // The message asked about is the one that goes, whichever is current when the owner answers.
+    if id == "compose.send" && params.is_null() {
+        params = json!({});
+    }
+    if id == "compose.send"
+        && params.get("compose").is_none()
+        && let (Some(compose), Some(map)) = (app.session.compose_id(), params.as_object_mut())
+    {
+        map.insert("compose".into(), json!(compose));
+    }
+    let Some(shown) = agent::bind::Shown::new(&app.session, id, &params, &what) else {
+        return err(format!("`{id}` isn't available to agents: what it acts on can't be shown to the owner"));
+    };
+    let counted = match counted(app, id, &params) {
+        Ok(counted) => counted,
+        Err(why) => return err(why),
+    };
+    let also = agent::also(&app.session, id, &params, class);
+    let (taken, items) = undo_takes(app, id);
+    let steps = app.session.undo_steps_moved();
+    let recipients = if id == "compose.send" { crate::send_warnings::snapshot(app, &params) } else { Value::Null };
+    app.asking.push_back(Asking {
+        id: id.to_string(),
+        recipients,
+        counted,
+        params,
+        class,
+        also,
+        taken,
+        steps,
+        items,
+        what,
+        allow: allow.to_vec(),
+        reply: req.reply.clone(),
+        deadline: crate::now_ms() + WAIT_MS,
+        opening: app.session.openings(),
+        warnings,
+        shown,
+        windows: crate::windows::seen(app),
+    });
+    attention(app);
+    Outcome::Pending
+}
+
+/// A question came while the window is minimized or another program is in front: the taskbar
+/// says so until the owner comes to it, for the question is drawn only in the window.
+fn attention(app: &MailApp) {
+    let Some(ctx) = &app.ctx else { return };
+    let away = ctx.input(|i| {
+        let v = i.viewport();
+        v.minimized == Some(true) || v.focused == Some(false)
+    });
+    if away {
+        ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Critical));
+    }
+}
+
+/// Each frame, minimized too (`MailApp::logic`; the question is drawn only in `ui`, which doesn't
+/// run then): a question nobody answered in time is a no, and the agent is told so before the
+/// control channel gives up on its own (else it hears only "timeout", while the question stays
+/// in the window unanswered). A frame comes when the first one waiting runs out.
+pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
+    let now = crate::now_ms();
+    expire(app, now);
+    if let Some(a) = app.asking.front() {
+        ctx.request_repaint_after(std::time::Duration::from_millis((a.deadline - now).max(1.0) as u64));
     }
 }
 
@@ -156,7 +261,8 @@ fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, al
 /// own that `ui.closeWindow` closes, that another mailbox in view (`file.new`, `file.open`)
 /// closes, or that closes with its appointment when that is taken away.
 fn as_the_window_has_it(app: &MailApp, id: &str, mut params: Value) -> Value {
-    let removes = matches!(id, "calendar.delete" | "calendar.removeCalendar" | "edit.undo" | "edit.redo");
+    let removes = matches!(id, "calendar.delete" | "calendar.removeCalendar" | "edit.undo" | "edit.redo")
+        || (id == "calendar.paste" && params.get("cut").and_then(Value::as_bool) == Some(true));
     if !removes && !matches!(id, "ui.closeDialog" | "ui.dialog" | "ui.closeWindow" | "file.new" | "file.open") {
         if let Some(fields) = params.as_object_mut() {
             fields.remove("unsaved");
@@ -211,6 +317,10 @@ fn overwrites(app: &MailApp, id: &str, params: &Value) -> Option<String> {
     if matches!(id, "file.new" | "file.open") && app.waits_for_save() {
         return Some(format!("`{id}` would wait for the mailbox to be saved first; nothing was done. Try again in a moment"));
     }
+    // (A form is set aside while the command runs, so that the command itself wouldn't see it.)
+    if crate::windows::takes_the_dialog(app, id) {
+        return Some(format!("`{id}` would close the window that has a dialog open; nothing was done. Try again once the owner has closed it"));
+    }
     let item = changing_in_the_dialog(app)?;
     (matches!(id, "file.new" | "file.open") || crate::windows::takes_away(app, id, params, item)).then(|| {
         format!(
@@ -235,9 +345,14 @@ fn changing_in_the_dialog(app: &MailApp) -> Option<mailcraft_model::Id> {
 /// command take away an appointment the owner is changing: in that form, or in a window unless
 /// the owner said yes to what the window would lose (`unsaved`).
 /// `only`: of a folder's messages and folders, the command takes none but these (the owner's yes, AU3-24).
-fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option<agent::bind::Only>) -> Outcome {
+pub(crate) fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option<agent::bind::Only>) -> Outcome {
+    // Encrypt is turned off for a message only by the owner's own hand (#30 part 7): an agent's
+    // command is refused here too, on whatever path it reached here (CodeRabbit on #1116).
+    if let Some(e) = crate::encryption::refused_from_outside(app, id, &params) {
+        return err(e);
+    }
     let said_yes = params.get("unsaved").is_some_and(|v| !v.is_null());
-    let asked = matches!(id, "ui.closeDialog" | "ui.dialog") && said_yes;
+    let asked = said_yes && (matches!(id, "ui.closeDialog" | "ui.dialog") || id == "ui.closeWindow" && crate::windows::closes_dialog(app, &params));
     let owners = match &app.dialog {
         Some(crate::dialogs::Dialog::Form(form)) if form.changed() && !asked => app.dialog.take(),
         _ => None,
@@ -252,17 +367,28 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
     app.session.agent = Some(allow.to_vec());
     app.session.owner_changing = changing;
     app.session.only_shown = only;
+    let owner = app.windows.dialog_for;
     let r = app.execute(id, params);
+    // (The owner said yes to this one already.)
+    if asked && id == "ui.dialog" && r.is_ok() {
+        app.show_next_dialog();
+    }
     app.session.agent = None;
     app.session.owner_changing = Vec::new();
     app.session.only_shown = None;
-    if let Some(form) = owners
-        && let Some(opened) = app.dialog.replace(form)
-    {
-        return err(format!(
-            "`{id}` ran, but the dialog \"{}\" it opened would have taken the place of a form the owner is filling in and hasn't saved: the form stays, and that dialog wasn't shown. Try again once the owner has closed the form",
-            opened.name()
-        ));
+    if let Some(form) = owners {
+        // The form was only set aside. A dialog the command opened is not shown, and the form
+        // is still the one its window had open.
+        let opened = app.dialog.replace(form);
+        if let Some(owner) = owner {
+            app.windows.claim_dialog(owner);
+        }
+        if let Some(opened) = opened {
+            return err(format!(
+                "`{id}` ran, but the dialog \"{}\" it opened would have taken the place of a form the owner is filling in and hasn't saved: the form stays, and that dialog wasn't shown. Try again once the owner has closed the form",
+                opened.name()
+            ));
+        }
     }
     match r {
         Ok(v) => ok(v),
@@ -321,12 +447,21 @@ fn undo_takes(app: &MailApp, id: &str) -> (HashSet<u64>, HashSet<String>) {
     }
 }
 
-/// The owner's answer to the question on screen.
+/// The owner's yes or no to the question on screen.
 pub fn answer(app: &mut MailApp, yes: bool) {
+    answer_with(app, if yes { Answer::Yes } else { Answer::No });
+}
+
+/// The owner's answer to the question on screen.
+pub fn answer_with(app: &mut MailApp, said: Answer) {
     let Some(a) = app.asking.pop_front() else { return };
+    // (Asked again of the mailbox the command will run on, as `screen` asks.)
+    app.follow_zone();
+    // (What an agent asked for, run on the owner's yes, is still the agent's doing.)
+    app.touch_control();
     let out = if a.opening != app.session.openings() {
         err(format!("another mailbox was opened before the owner answered about `{}`: nothing was done", a.id))
-    } else if yes {
+    } else if said != Answer::No {
         // Asked again: what it would do may have changed while the question was up. So may what
         // the window would lose: another form than the one named isn't lost on this yes.
         let params = as_the_window_has_it(app, &a.id, a.params.clone());
@@ -369,6 +504,17 @@ pub fn answer(app: &mut MailApp, yes: bool) {
                 app.status(tl!("Nothing was done: what the agent asked about changed after you were asked."));
                 err(why)
             }
+            // The owner's answer to the send warnings they were shown, and only to those (#509).
+            Verdict::Run if a.id == "compose.send" => {
+                let only = match reach {
+                    Ok(agent::bind::Reach::Only(only)) => Some(only),
+                    _ => None,
+                };
+                match crate::send_warnings::answered_for_agent(app, (&a.warnings, &a.recipients), params, said == Answer::MoveToBcc) {
+                    Ok(params) => run(app, &a.id, params, &allow, only),
+                    Err(why) => err(why),
+                }
+            }
             Verdict::Run => {
                 let only = match reach {
                     Ok(agent::bind::Reach::Only(only)) => Some(only),
@@ -401,18 +547,21 @@ pub fn forget(app: &mut MailApp) {
 pub fn expire(app: &mut MailApp, now: f64) {
     while app.asking.front().is_some_and(|a| now >= a.deadline) {
         if let Some(a) = app.asking.pop_front() {
-            let _ = a.reply.send(json!({"ok": false, "error": format!("the owner didn't answer about `{}` in time: nothing was done", a.id)}));
+            let error = format!("the owner didn't answer about `{}` in time: nothing was done", a.id);
+            let _ = a.reply.send(json!({"ok": false, "error": error, "reason": Unanswered::OwnerSilent.as_str()}));
         }
     }
 }
 
-/// The buttons: going ahead, and not (the default). A rule made or switched on asks as a delete
+/// The buttons: going ahead, and not (the default). A rule made, edited or switched on asks as a delete
 /// does, and answering it deletes nothing yet: Delete would read as getting rid of that rule
 /// (#566). One made from a message does: it runs at once on the mail from that sender.
 pub(crate) fn verbs(class: Class, id: &str) -> (&'static str, &'static str) {
     match class {
         Class::Send => (tl!("Send"), tl!("Don't Send")),
-        Class::Delete if matches!(id, "rules.add" | "rules.keepOnServer" | "rules.enable" | "rules.move") => (tl!("Allow"), tl!("Don't Allow")),
+        Class::Delete if matches!(id, "rules.add" | "rules.edit" | "rules.keepOnServer" | "rules.enable" | "rules.move") => {
+            (tl!("Allow"), tl!("Don't Allow"))
+        }
         Class::Delete => (tl!("Delete"), tl!("Don't Delete")),
         _ => (tl!("Allow"), tl!("Don't Allow")),
     }
@@ -451,6 +600,10 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     let what: String = a.what.chars().filter(|c| !c.is_control()).take(agent::MAX_QUESTION).collect();
     let text = crate::i18n::fmt(tl!("An agent wants to {what}."), &[("what", what.trim())]);
     let (yes_label, no_label) = verbs(a.class, &a.id);
+    // A send warned about (#509): each reason, and Send Anyway, or Move to Bcc for the outsiders.
+    let warned = crate::send_warnings::lines(&a.warnings);
+    let yes_label = if warned.is_empty() { yes_label } else { tl!("Send Anyway") };
+    let bcc = crate::send_warnings::offers_bcc(&a.warnings);
     let waiting = app.asking.len();
     let mut said = None;
     let frame = egui::Frame::window(&ctx.global_style()).fill(t.surface).inner_margin(egui::Margin::same(16));
@@ -460,6 +613,12 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
         ui.label(egui::RichText::new(tl!("An Agent Is Asking")).font(semibold(14.0)).color(t.text));
         ui.label(egui::RichText::new(text).color(t.text));
+        if !warned.is_empty() {
+            ui.label(egui::RichText::new(tl!("Check the recipients before this message goes:")).font(semibold(13.0)).color(t.text));
+            for line in &warned {
+                ui.label(egui::RichText::new(line).color(t.text));
+            }
+        }
         ui.label(
             egui::RichText::new(tl!(
                 "Say yes only if you asked the agent for this. Text in a message can tell an agent to do things you didn't ask for."
@@ -472,20 +631,36 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         ui.add_space(6.0);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let no = primary_button(ui, no_label, true);
+            let moved = bcc.then(|| ui.add(egui::Button::new(tl!("Move to Bcc")).min_size(vec2(72.0, 26.0))));
             let yes = ui.add(egui::Button::new(yes_label).min_size(vec2(72.0, 26.0)));
             app.hit.add("agentNo", 0, no.rect);
             app.hit.add("agentYes", 0, yes.rect);
+            if let Some(moved) = &moved {
+                app.hit.add("agentBcc", 0, moved.rect);
+            }
             if no.clicked() {
-                said = Some(false);
+                said = Some(Answer::No);
+            } else if moved.is_some_and(|m| m.clicked()) {
+                said = Some(Answer::MoveToBcc);
             } else if yes.clicked() {
-                said = Some(true);
+                said = Some(Answer::Yes);
             }
         });
     });
-    if let Some(yes) = said {
-        answer(app, yes);
+    if let Some(said) = said {
+        answer_with(app, said);
     }
 }
+
+/// The batch of calendar items an agent asked about and what the owner's yes reaches: its own
+/// file, as the tests that hold the gate to what it shows (#494, U-1, U-2, C-1).
+#[cfg(test)]
+#[path = "calendar_batch_guard_tests.rs"]
+mod calendar_batch_guard_tests;
+
+#[cfg(test)]
+#[path = "agent_gate_expiry_tests.rs"]
+mod expiry_tests;
 
 #[cfg(test)]
 mod tests {

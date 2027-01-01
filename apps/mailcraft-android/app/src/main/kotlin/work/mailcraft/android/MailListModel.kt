@@ -33,7 +33,19 @@ internal data class MailQuery(
     val search: String = "",
     /** A search looks through every account, not the folder alone. */
     val everywhere: Boolean = false,
+    val unified: UnifiedFolder? = null,
 ) {
+    val acrossAccounts: Boolean get() = unified != null || (everywhere && search.isNotBlank())
+
+    fun sameFolder(other: MailQuery?): Boolean = folder == other?.folder && unified == other.unified
+
+    /** Whether the mail server has mail of this list that the phone doesn't keep: the list says so at its end. */
+    fun moreOnServer(accounts: List<AccountItem>): Boolean = accounts.any { account ->
+        account.folders.any {
+            it.moreOnServer && if (unified == null) it.id == folder else it.kind == unified.code && it.parent == null
+        }
+    }
+
     /** Whether anything narrows the list: what an empty result is then said to be about. */
     val narrowed: Boolean get() = filter != ListFilter.All || search.isNotBlank() || split.isNotEmpty()
 
@@ -41,7 +53,10 @@ internal data class MailQuery(
         /** Kept across a change of configuration; what can't be read is the start (folder 0: the Inbox). */
         val Saver: Saver<MailQuery, Any> = listSaver(
             save = {
-                listOf(it.folder.toLong(), it.filter.ordinal, it.split, it.conversations, it.search, it.everywhere)
+                listOf(
+                    it.folder.toLong(), it.filter.ordinal, it.split, it.conversations,
+                    it.search, it.everywhere, it.unified?.code.orEmpty(),
+                )
             },
             restore = { fromSaved(it) },
         )
@@ -53,6 +68,7 @@ internal data class MailQuery(
             conversations = saved.getOrNull(AT_CONVERSATIONS) as? Boolean ?: false,
             search = (saved.getOrNull(AT_SEARCH) as? String).orEmpty(),
             everywhere = saved.getOrNull(AT_EVERYWHERE) as? Boolean ?: false,
+            unified = UnifiedFolder.entries.firstOrNull { it.code == saved.getOrNull(AT_UNIFIED) },
         )
 
         private const val AT_FOLDER = 0
@@ -61,6 +77,7 @@ internal data class MailQuery(
         private const val AT_CONVERSATIONS = 3
         private const val AT_SEARCH = 4
         private const val AT_EVERYWHERE = 5
+        private const val AT_UNIFIED = 6
     }
 }
 
@@ -75,6 +92,7 @@ internal data class InboxRow(
     val flagged: Boolean = false,
     val hasAttachments: Boolean = false,
     val important: Boolean = false,
+    val lowImportance: Boolean = false,
     /** Messages the row stands for: more than one for a conversation. */
     val members: Int = 1,
     /** The ids of those messages (capped by the core), which a command on the row names. */
@@ -86,6 +104,8 @@ internal data class InboxRow(
     val categories: List<String> = emptyList(),
     val account: ULong = 0uL,
     val folder: ULong = 0uL,
+    /** The sender's address, for their picture when the owner turned sender images on. */
+    val address: String = "",
 )
 
 /** One tab of an Inbox split. */
@@ -94,8 +114,17 @@ internal data class SplitTabItem(val code: String, val name: String, val unread:
 /** A category the owner can put on mail, with its colour as `0xRRGGBB`. */
 internal data class CategoryItem(val name: String, val color: Int)
 
-/** A window of rows as the core answers it. */
-internal data class RowsWindow(val rev: ULong, val total: Int, val offset: Int, val rows: List<InboxRow>)
+/**
+ * A window of rows as the core answers it. [unsearched]: how many messages a search didn't get to
+ * in its time (not among the rows; told to the owner, never taken for no match).
+ */
+internal data class RowsWindow(
+    val rev: ULong,
+    val total: Int,
+    val offset: Int,
+    val rows: List<InboxRow>,
+    val unsearched: Int = 0,
+)
 
 /** The rows are fetched and kept in pages of this many. */
 internal const val PAGE_SIZE = 50
@@ -109,9 +138,20 @@ internal class ListSnapshot(
     val rev: ULong,
     val total: Int,
     private val pages: Map<Int, List<InboxRow>> = emptyMap(),
+    /** How many messages the search the latest window answered didn't get to ([RowsWindow.unsearched]). */
+    val unsearched: Int = 0,
 ) {
     fun row(index: Int): InboxRow? =
         if (index < 0) null else pages[index / PAGE_SIZE]?.getOrNull(index % PAGE_SIZE)
+
+    /** The place of the row that is, or holds, message [id] among the rows read so far; null if not among them. */
+    fun indexOf(id: ULong): Int? {
+        for ((page, rows) in pages) {
+            val at = rows.indexOfFirst { it.id == id || id in it.memberIds }
+            if (at >= 0) return page * PAGE_SIZE + at
+        }
+        return null
+    }
 
     /** Which of the pages that [first] to [last] touch are not here yet. */
     fun missing(first: Int, last: Int): List<Int> = pagesOf(first, last, total).filter { it !in pages }
@@ -119,8 +159,9 @@ internal class ListSnapshot(
     /** The window [window] added, when it is of this revision; one of a newer revision replaces all of this. */
     fun with(window: RowsWindow): ListSnapshot? = when {
         window.rev < rev -> null
-        window.rev > rev || window.total != total -> ListSnapshot(window.rev, window.total, pageOf(window))
-        else -> ListSnapshot(rev, total, pages + pageOf(window))
+        window.rev > rev || window.total != total ->
+            ListSnapshot(window.rev, window.total, pageOf(window), window.unsearched)
+        else -> ListSnapshot(rev, total, pages + pageOf(window), window.unsearched)
     }
 
     /** The pages held, for the tests. */
@@ -152,15 +193,21 @@ internal sealed interface ListNotice {
 
     data object Failed : ListNotice
 
-    /** [command] is the count of commands made when this one was: only that command's undo is offered. */
-    class Done(val triage: Triage, val count: Int, val command: Int = 0) : ListNotice
+    /**
+     * [command] is the count of commands made when this one was: only that command's undo is offered.
+     * One that deleted mail [forGood] can't be taken back: its server is told within seconds.
+     */
+    class Done(val triage: Triage, val count: Int, val command: Int = 0, val forGood: Boolean = false) : ListNotice
 
     /** Whether the notice offers to undo what it says. */
-    val undoable: Boolean get() = this is Done && triage.destructive
+    val undoable: Boolean get() = this is Done && triage.destructive && !forGood
 }
 
 /** A notice with a number, so that the same notice twice is two. */
 internal data class NoticeEvent(val seq: Int, val notice: ListNotice)
+
+/** The owner is asked before a Delete of [ids] that would remove [forGood] of them for good. */
+internal data class DeleteQuestion(val ids: List<ULong>, val forGood: Int)
 
 /** Everything the list screen draws, as plain values. */
 internal data class MailListUi(
@@ -179,6 +226,7 @@ internal data class MailListUi(
      * as this query has them.
      */
     val rowsOf: MailQuery? = null,
+    val question: DeleteQuestion? = null,
 ) {
     companion object {
         val Start = MailListUi(null, LoadState.Loading, ListSnapshot.Empty, emptyList(), false, null, null, false)
@@ -255,3 +303,54 @@ internal data class SwipeConfig(
         }
     }
 }
+
+/**
+ * What a search says of the messages it didn't get to in its time, as the desktop's list says it:
+ * they aren't listed, and aren't taken for ones that don't match. Null with no search, or none left.
+ */
+internal fun unsearchedLine(texts: Texts, ui: MailListUi): String? {
+    val n = ui.snapshot.unsearched
+    // (The query the rows on screen were read for: they and this line go together.)
+    if (n <= 0 || (ui.rowsOf ?: ui.query)?.search.isNullOrBlank()) return null
+    return texts.tn(
+        n.toULong(),
+        "{n} older message wasn't searched: there wasn't time to read it",
+        "{n} older messages weren't searched: there wasn't time to read them",
+    )
+}
+
+/** The rows either side of the open message, and where it is: what a swipe in the reading view moves to. */
+internal class Neighbours(val at: Int, val previous: InboxRow?, val next: InboxRow?)
+
+/**
+ * Finds the message the owner is reading in the list it was opened from. When it has left that list
+ * (reading it marked it read, in the Unread filter) its place is kept, so that the rows around it still
+ * are the ones either side of where it was.
+ */
+internal class SwipeOrder {
+    private var at = -1
+    private var gone = false
+
+    fun around(snapshot: ListSnapshot, id: ULong): Neighbours {
+        val found = snapshot.indexOf(id)
+        if (found != null) {
+            at = found
+            gone = false
+        } else if (at >= 0) {
+            gone = true
+        }
+        if (at < 0) return Neighbours(-1, null, null)
+        return Neighbours(at, snapshot.row(at - 1), snapshot.row(if (gone) at else at + 1))
+    }
+}
+
+/** What an empty list of [query] says. */
+internal fun emptyListText(texts: Texts, accounts: List<AccountItem>, query: MailQuery?): String = when {
+    query?.narrowed == true -> texts.t("No messages match.")
+    query?.moreOnServer(accounts) == true -> moreOnServerText(texts)
+    else -> texts.t("No messages.")
+}
+
+/** Why a list ends before the folder does. */
+internal fun moreOnServerText(texts: Texts): String =
+    texts.t("This phone keeps the newest mail. There is more on the mail server.")

@@ -19,15 +19,15 @@ on:
 
 concurrency:
   group: windows-arm64-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   windows-arm64:
-    # Pinned to a full commit SHA of the shared workflow's main branch; moved by hand, after reading the change.
-    uses: storytold/craft-common-actions/.github/workflows/windows-arm64.yml@293de72429d3ed5d9fa92aded5e500544c0fa28f # main # zizmor: ignore[ref-version-mismatch]
+    # Pinned to a full commit SHA of the shared workflow's main branch; it is moved by hand in a pull request of its own, and a person reads the change before merging.
+    uses: storytold/craft-common-actions/.github/workflows/windows-arm64.yml@54bbff3c23ce7cdc47b9c1673e822427f4a49853 # main # zizmor: ignore[ref-version-mismatch]
     with:
       app-name: mailcraft
       app-dir: MailCraft

@@ -3,10 +3,11 @@
 //! What the phone keeps of a mailbox (MB3.16): a phone can't hold years of a work mailbox, so it
 //! keeps less than a computer does, and its owner can change how much.
 //!
-//! - **The phone's defaults.** A Microsoft account added on the phone keeps one month of mail in
+//! - **The phone's defaults.** An account added on the phone keeps one month of mail in
 //!   full ([`PHONE_KEEP`]), fetches a message whole in the background only up to 1 MB
 //!   ([`PHONE_DOWNLOAD`]; attachments come when opened), and its mail older than the month isn't
-//!   listed at all, not even its headers ([`mailcraft_model::Mailbox::listed_since`]).
+//!   listed at all, not even its headers ([`mailcraft_model::Mailbox::listed_since`]); an IMAP
+//!   account's older mail is listed as headers and a preview, as far as Send/Receive reads a folder.
 //! - **Caps.** At most 500 MB of mail on the phone's disk, and a number of messages worked out
 //!   from what the platform says the app may hold in memory ([`DeviceLimits::phone`]).
 //! - **Once.** A mailbox kept on a phone before these defaults (its accounts at a computer's 12
@@ -97,7 +98,8 @@ impl From<KeepOffline> for KeepWindow {
 /// What the phone keeps of an account's mail: chosen in Add Account, changed later in Settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct DownloadSettings {
-    /// How far back the account's mail is on the phone, kept in full. Older mail isn't listed.
+    /// How far back the account's mail is on the phone, kept in full. Older mail isn't listed (an
+    /// IMAP account's is, as headers and a preview).
     pub window: KeepWindow,
     /// The most megabytes of mail the phone keeps, all accounts together.
     pub storage_mb: u64,
@@ -123,6 +125,35 @@ pub(crate) fn set_storage(session: &mut Session, megabytes: u64) -> Result<(), m
     use mailcraft_model::device_limits::{MAX_STORAGE, MIN_STORAGE};
     let bytes = megabytes.saturating_mul(1 << 20).clamp(MIN_STORAGE, MAX_STORAGE);
     session.run("account.deviceLimits", &serde_json::json!({"storage": bytes})).map(|_| ())
+}
+
+/// What the phone holds of mail, against its cap: for Settings.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct DeviceStorage {
+    /// The most megabytes of mail the phone keeps, all accounts together.
+    pub cap_mb: u64,
+    /// About how many bytes of mail are kept on the phone now (what the cap is measured by).
+    pub used_bytes: u64,
+    /// How many messages are kept.
+    pub messages: u64,
+    /// The caps Settings offers, smallest first, the present one among them.
+    pub choices_mb: Vec<u64>,
+}
+
+/// The caps offered, in megabytes (all within `account.deviceLimits`' bounds).
+const STORAGE_CHOICES_MB: [u64; 6] = [250, 500, 1024, 2048, 5120, 10240];
+
+/// What the phone holds now, against a cap of `cap_mb`.
+pub(crate) fn storage_of(session: &Session) -> DeviceStorage {
+    let cap = session.mailbox.device_limits.map_or(PHONE_STORAGE, |l| l.storage);
+    let cap_mb = cap >> 20;
+    let used_bytes = session.mailbox.messages.values().map(|m| mailcraft_engine::cmd::device_limits::local_bytes(m)).fold(0u64, u64::saturating_add);
+    let mut choices_mb = STORAGE_CHOICES_MB.to_vec();
+    if !choices_mb.contains(&cap_mb) {
+        choices_mb.push(cap_mb);
+        choices_mb.sort_unstable();
+    }
+    DeviceStorage { cap_mb, used_bytes, messages: u64::try_from(session.mailbox.messages.len()).unwrap_or(u64::MAX), choices_mb }
 }
 
 /// Messages one step of keeping within the limits thins or takes off the phone: a mailbox moved
@@ -161,9 +192,10 @@ impl Trimming {
     }
 }
 
-/// The Microsoft account `account` of the mailbox, not a shared mailbox (it follows its owner's).
+/// The account `account` of the mailbox, of a kind that keeps a window of its mail here and not a
+/// shared mailbox (it follows its owner's).
 fn own_account(session: &Session, account: u64) -> Result<(), crate::CoreError> {
-    let found = session.mailbox.accounts.iter().any(|a| a.id == account && a.kind == AccountKind::Microsoft && !a.is_shared());
+    let found = session.mailbox.accounts.iter().any(|a| a.id == account && a.kind.keeps_offline_window() && !a.is_shared());
     if found { Ok(()) } else { Err(crate::CoreError::BadRequest { reason: "there is no such account".to_string() }) }
 }
 
@@ -172,6 +204,26 @@ impl Core {
     /// What the phone keeps unless the owner chooses otherwise: what Add Account offers first.
     pub fn default_download_settings(&self) -> DownloadSettings {
         DownloadSettings::default()
+    }
+
+    /// What the phone holds of mail against its cap, for Settings.
+    pub async fn device_storage(&self) -> Result<DeviceStorage, crate::CoreError> {
+        self.call(|s| Ok(storage_of(s))).await
+    }
+
+    /// Set the phone's storage cap in megabytes (brought within 50 MB to 64 GB) through
+    /// `account.deviceLimits`, whatever the accounts' windows. A smaller cap takes the oldest mail
+    /// back to its headers, then off the phone (never off the server), between runs. Answers what
+    /// the phone holds now.
+    pub async fn set_storage_cap(&self, megabytes: u64) -> Result<DeviceStorage, crate::CoreError> {
+        let kept = self
+            .call(move |s| {
+                set_storage(s, megabytes)?;
+                Ok(storage_of(s))
+            })
+            .await?;
+        self.sync.trim_soon();
+        Ok(kept)
     }
 
     /// What the phone keeps of `account`'s mail: its window, and the phone's storage cap.

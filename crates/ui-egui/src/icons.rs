@@ -47,6 +47,10 @@ impl<'a> Pen<'a> {
         let o = pos2((corner.x * ppp).round(), (corner.y * ppp).round());
         Some(Pen { p, ppp, o, k, w: k.round().max(1.0), c, a })
     }
+    /// The same pen with a stroke twice as thick, for a mark that has to stand out.
+    fn heavy(&self) -> Self {
+        Pen { p: self.p, ppp: self.ppp, o: self.o, k: self.k, w: (2.0 * self.k).ceil().max(2.0), c: self.c, a: self.a }
+    }
     /// One grid unit in points.
     fn s(&self) -> f32 {
         self.k / self.ppp
@@ -457,6 +461,16 @@ impl Pen<'_> {
     }
 }
 
+/// The drawing on a message row's flag button: what the message has, so that one that isn't flagged
+/// never looks as if it were.
+pub(crate) fn row_flag(flag: mailcraft_model::FlagStatus) -> &'static str {
+    match flag {
+        mailcraft_model::FlagStatus::Flagged => "flag",
+        mailcraft_model::FlagStatus::Complete => "complete",
+        mailcraft_model::FlagStatus::None => "flagOff",
+    }
+}
+
 /// Paint icon `name` into `r`, drawn on a 20-unit grid in one stroke.
 ///
 /// `c` is the ink. `accent` marks the one part that is the action or the state that changed (a
@@ -492,6 +506,10 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.rounded(&[(2.5, 8.5), (10.0, 3.5), (17.5, 8.5), (17.5, 16.5), (2.5, 16.5)], true, 1.0, c);
             pen.line(&[(2.5, 8.5), (10.0, 13.0), (17.5, 8.5)]);
         }
+        "delivery" => {
+            pen.envelope(2.5, 3.5, 15.5, 13.0, c);
+            pen.check(15.5, 15.5, 0.7, green);
+        }
         "markAllRead" => {
             pen.rounded(&[(2.5, 8.5), (10.0, 3.5), (17.5, 8.5), (17.5, 16.5), (2.5, 16.5)], true, 1.0, c);
             pen.check(10.0, 12.0, 0.9, green);
@@ -518,6 +536,13 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             tail.draw(&pen, c);
             pen.head(16.5, 5.5, 0.0, 4.0, c);
             pen.envelope(11.5, 12.0, 18.0, 17.0, c);
+        }
+        // React (#1544): a face.
+        "react" => {
+            pen.circle(10.0, 10.0, 7.0, c);
+            pen.fcircle(7.5, 8.0, 0.9, c);
+            pen.fcircle(12.5, 8.0, 0.9, c);
+            pen.line(&[(6.5, 11.5), (8.0, 13.5), (12.0, 13.5), (13.5, 11.5)]);
         }
         "delete" | "deleted" | "discard" | "remove" => {
             pen.lid(false, c);
@@ -558,6 +583,12 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.line_c(&[(6.0, 11.0), (13.5, 11.0)], a);
             pen.head(13.5, 11.0, 0.0, 2.75, a);
         }
+        "cut" => {
+            pen.circle(5.5, 14.5, 2.5, c);
+            pen.circle(14.5, 14.5, 2.5, c);
+            pen.line(&[(7.0, 12.5), (15.5, 3.0)]);
+            pen.line(&[(13.0, 12.5), (4.5, 3.0)]);
+        }
         "copy" => {
             pen.rounded(&[(5.5, 13.5), (2.5, 13.5), (2.5, 2.5), (12.5, 2.5), (12.5, 4.5)], false, 1.0, c);
             pen.rect(7.5, 6.5, 17.5, 17.5, c);
@@ -567,7 +598,10 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.fill_shape((8.0, 7.0), &[(4.5, 3.5), (16.0, 3.5), (12.5, 7.5), (16.0, 11.5), (4.5, 11.5)], red);
             pen.line(&[(4.5, 2.5), (4.5, 17.5)]);
         }
-        "clearFlag" => {
+        // (On a button for a message that isn't flagged, too: an outline in the ink alone, so that
+        // the red and the filled shape both say one is. Not fainter, or it is lost on the shade of
+        // a button under the pointer.)
+        "flagOff" | "clearFlag" => {
             pen.closed(&[(4.5, 3.5), (16.0, 3.5), (12.5, 7.5), (16.0, 11.5), (4.5, 11.5)], c);
             pen.line(&[(4.5, 2.5), (4.5, 17.5)]);
         }
@@ -688,7 +722,7 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
         // A Digital signature (#30): a seal, a ring on two ribbon tails, with what its check
         // found inside: a tick (verified), a question (signer not verified), a cross (changed
         // after signing) or a bar (can't be checked).
-        "sealVerified" | "sealNotVerified" | "sealChanged" | "sealUnchecked" => {
+        "sealVerified" | "sealNotVerified" | "sealChanged" | "sealUnchecked" | "sealChecking" => {
             let (ring, mark) = match name {
                 "sealVerified" => (c, green),
                 "sealNotVerified" => (c, yellow),
@@ -711,7 +745,19 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
                     pen.line_c(&[(7.75, 5.75), (12.25, 10.25)], mark);
                     pen.line_c(&[(12.25, 5.75), (7.75, 10.25)], mark);
                 }
+                // (No mark: nothing is known yet.)
+                "sealChecking" => {}
                 _ => pen.line_c(&[(7.5, 8.0), (12.5, 8.0)], mark),
+            }
+        }
+        // Sign (#30): the seal of a Digital signature, empty, with a stroke of a pen across it:
+        // the message is to be signed, not yet checked.
+        "digitalSign" => {
+            pen.circle(10.0, 8.0, 5.75, c);
+            pen.line_c(&[(6.5, 12.5), (5.0, 18.0), (7.5, 16.5), (9.0, 18.0), (9.5, 14.0)], c);
+            pen.line_c(&[(13.5, 12.5), (15.0, 18.0), (12.5, 16.5), (11.0, 18.0), (10.5, 14.0)], c);
+            if !tiny {
+                pen.path().m(&pen, 7.0, 9.0).c(&pen, (8.0, 6.0), (9.0, 6.0), 9.5, 8.5).c(&pen, (10.0, 10.5), (11.5, 10.0), 13.0, 7.0).draw(&pen, a);
             }
         }
         // A sender warning: a triangle with an exclamation mark in it.
@@ -746,6 +792,12 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             let k = if name == "decline" { red } else { c };
             pen.line_c(&[(5.0, 5.0), (15.0, 15.0)], k);
             pen.line_c(&[(15.0, 5.0), (5.0, 15.0)], k);
+        }
+        // The standby sign for Exit (#3375): a ring open at the top, with the line through the
+        // opening. Drawn here, not taken from any mail program.
+        "exit" | "quit" => {
+            pen.arc(10.0, 10.5, 7.0, 312.0, 588.0, c);
+            pen.line(&[(10.0, 2.5), (10.0, 10.5)]);
         }
         "tentative" => pen.question(10.0, 10.0, 1.2, c),
         // Modules and navigation
@@ -964,6 +1016,30 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.line_c(&[(4.5, 17.5), (4.5, 13.0)], a);
             pen.head(4.5, 13.0, 270.0, 2.5, a);
         }
+        // Shade Alternate Rows (#1657): a list of four rows, the second and the fourth banded.
+        "shadeRows" => {
+            pen.rect(2.5, 2.5, 17.5, 17.5, c);
+            pen.frect(3.5, 6.5, 16.5, 10.0, a);
+            pen.frect(3.5, 13.5, 16.5, 16.5, a);
+        }
+        // Compact Rows (#2313): a row with its time at the end of the sender's line, and the two
+        // lines under it as wide as the row.
+        "compactRows" => {
+            pen.rect(2.5, 2.5, 17.5, 17.5, c);
+            pen.line(&[(5.0, 6.5), (10.0, 6.5)]);
+            pen.line_c(&[(12.0, 6.5), (15.0, 6.5)], a);
+            pen.line(&[(5.0, 10.0), (15.0, 10.0)]);
+            pen.line(&[(5.0, 13.5), (15.0, 13.5)]);
+        }
+        // Highlight Unread Messages (#2817): a list of three rows, the middle one with a bar down
+        // its left edge.
+        "highlightUnread" => {
+            pen.rect(2.5, 2.5, 17.5, 17.5, c);
+            pen.line(&[(8.0, 6.5), (15.0, 6.5)]);
+            pen.frect(4.5, 8.5, 6.5, 11.5, a);
+            pen.line_c(&[(8.0, 10.0), (15.0, 10.0)], a);
+            pen.line(&[(8.0, 13.5), (15.0, 13.5)]);
+        }
         // Zoom: a glass with a plus in it.
         "zoom" => {
             pen.circle(8.5, 8.5, 5.5, c);
@@ -1013,6 +1089,12 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.line(&[(10.0, 16.0), (10.0, 4.5)]);
             pen.line(&[(5.5, 9.0), (10.0, 4.5), (14.5, 9.0)]);
         }
+        // A handle to drag a row by (#3041): two short lines.
+        "grip" => {
+            let pen = pen.heavy();
+            pen.line(&[(5.5, 7.5), (14.5, 7.5)]);
+            pen.line(&[(5.5, 12.5), (14.5, 12.5)]);
+        }
         "moveDown" => {
             pen.line(&[(10.0, 4.0), (10.0, 15.5)]);
             pen.line(&[(5.5, 11.0), (10.0, 15.5), (14.5, 11.0)]);
@@ -1023,6 +1105,8 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.line(&[(12.5, 8.0), (12.5, 12.5), (8.0, 12.5)]);
         }
         "plus" | "add" => pen.plus(10.0, 10.0, 6.0, c),
+        // The contact form's plus, which adds a row (#3041).
+        "plusBold" => pen.heavy().plus(10.0, 10.0, 6.0, c),
         "minus" => pen.line(&[(4.0, 10.0), (16.0, 10.0)]),
         // Settings: three sliders, each set somewhere else.
         "options" | "settings" => {
@@ -1094,6 +1178,12 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
                 pen.circle(10.0, 8.0, 2.0, c);
             }
         }
+        // Snooze (#949): a clock with a Z over its corner.
+        "snooze" => {
+            pen.circle(8.0, 12.0, 6.0, c);
+            pen.line(&[(8.0, 8.5), (8.0, 12.0), (10.5, 13.5)]);
+            pen.line_c(&[(13.0, 2.5), (18.0, 2.5), (13.0, 8.0), (18.0, 8.0)], a);
+        }
         "clock" | "time" => {
             pen.circle(10.0, 10.0, 7.5, c);
             pen.line(&[(10.0, 5.5), (10.0, 10.0), (13.0, 12.0)]);
@@ -1117,6 +1207,11 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.rounded(&[(6.0, 3.0), (6.0, 5.5), (10.0, 10.0), (6.0, 14.5), (6.0, 17.0)], false, 1.0, c);
             pen.rounded(&[(14.0, 3.0), (14.0, 5.5), (10.0, 10.0), (14.0, 14.5), (14.0, 17.0)], false, 1.0, c);
             pen.line_c(&[(8.0, 15.5), (12.0, 15.5)], a);
+        }
+        "spelling" => {
+            pen.line(&[(3.0, 5.0), (17.0, 5.0)]);
+            pen.line(&[(3.0, 8.0), (11.0, 8.0)]);
+            pen.line_c(&[(3.0, 14.0), (5.0, 12.0), (7.0, 14.0), (9.0, 12.0), (11.0, 14.0), (13.0, 12.0), (15.0, 14.0), (17.0, 12.0)], a);
         }
         // Review › Word Count: lines of text and a tally of four strokes and one across them.
         "wordCount" => {
@@ -1249,6 +1344,12 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.line(&[(5.5, 9.0), (5.0, 12.5), (7.0, 13.5), (10.5, 12.0)]);
             pen.frect_r(3.5, 14.5, 16.5, 17.5, 1.0, a);
         }
+        // Format Text › Show/Hide ¶: a paragraph mark, a bowl and two stems.
+        "formattingMarks" => {
+            pen.circle(8.0, 7.2, 3.1, c);
+            pen.line(&[(10.4, 4.2), (10.4, 16.2)]);
+            pen.line(&[(13.0, 4.2), (13.0, 16.2)]);
+        }
         // Format Painter: a brush, its bristles the accent.
         "formatPainter" => {
             pen.rect(3.5, 3.0, 15.5, 7.5, c);
@@ -1263,6 +1364,21 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.text(14.5, 14.0, 10.0, "b", c, 0.0);
             pen.line_c(&[(4.5, 11.0), (4.5, 14.5), (9.5, 14.5)], a);
             pen.head(9.5, 14.5, 0.0, 2.0, a);
+        }
+        // Lines of text, long and short by turns, standing at the left, the middle or the right.
+        "alignLeft" | "alignCenter" | "alignRight" => {
+            let short = match name {
+                "alignLeft" => 2.5,
+                "alignCenter" => 5.5,
+                _ => 8.5,
+            };
+            for (i, y) in [4.0, 8.0, 12.0, 16.0].into_iter().enumerate() {
+                if i % 2 == 0 {
+                    pen.line(&[(2.5, y), (17.5, y)]);
+                } else {
+                    pen.line(&[(short, y), (short + 9.0, y)]);
+                }
+            }
         }
         "formatPlain" => {
             pen.line(&[(3.5, 5.5), (16.5, 5.5)]);
@@ -1299,6 +1415,7 @@ pub const NAMES: &[&str] = &[
     "new",
     "newMail",
     "read",
+    "delivery",
     "markRead",
     "toggleRead",
     "markAllRead",
@@ -1306,6 +1423,7 @@ pub const NAMES: &[&str] = &[
     "replyAll",
     "forward",
     "forwardAsAttachment",
+    "react",
     "delete",
     "deleted",
     "discard",
@@ -1318,8 +1436,10 @@ pub const NAMES: &[&str] = &[
     "notJunk",
     "move",
     "copy",
+    "cut",
     "flag",
     "toggleFlag",
+    "flagOff",
     "followUp",
     "clearFlag",
     "complete",
@@ -1365,6 +1485,8 @@ pub const NAMES: &[&str] = &[
     "close",
     "decline",
     "cancel",
+    "exit",
+    "quit",
     "tentative",
     "calendar",
     "appointment",
@@ -1404,6 +1526,8 @@ pub const NAMES: &[&str] = &[
     "sealNotVerified",
     "sealChanged",
     "sealUnchecked",
+    "sealChecking",
+    "digitalSign",
     "recurrence",
     "repeat",
     "scheduling",
@@ -1428,6 +1552,9 @@ pub const NAMES: &[&str] = &[
     "list",
     "changeView",
     "density",
+    "shadeRows",
+    "highlightUnread",
+    "compactRows",
     "zoom",
     "recentSearches",
     "reset",
@@ -1437,10 +1564,12 @@ pub const NAMES: &[&str] = &[
     "dropdown",
     "expanded",
     "collapsed",
+    "grip",
     "moveUp",
     "moveDown",
     "launcher",
     "plus",
+    "plusBold",
     "add",
     "minus",
     "options",
@@ -1458,8 +1587,10 @@ pub const NAMES: &[&str] = &[
     "address",
     "location",
     "clock",
+    "snooze",
     "time",
     "dateTime",
+    "spelling",
     "wordCount",
     "pending",
     "picture",
@@ -1493,6 +1624,10 @@ pub const NAMES: &[&str] = &[
     "symbol",
     "increaseIndent",
     "decreaseIndent",
+    "alignLeft",
+    "alignCenter",
+    "alignRight",
+    "formattingMarks",
     "showPassword",
     "hidePassword",
 ];

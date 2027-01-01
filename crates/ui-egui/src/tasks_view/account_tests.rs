@@ -18,6 +18,8 @@ fn the_counts_and_the_list_follow_the_choice() {
     let mut w = testing::window("view.tasks");
     let work = add(&mut w, "work@example.org");
     let ctx = w.state().ctx.clone().unwrap();
+    // The tasks alone: the flagged messages of the To-Do List are tested in `todo_tests` (#2369).
+    w.state_mut().execute("view.todoList", json!({"value": false})).unwrap();
     w.state_mut().execute("view.taskFilter", json!({"value": "all"})).unwrap();
     let everything = lists(w.state(), &ctx).counts[4];
     let params = json!({"title": "For work", "account": work});

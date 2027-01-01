@@ -88,8 +88,13 @@ impl Origin {
                 Some((host, port)) => (host.to_ascii_lowercase(), parse_port(port).ok_or(EndpointError::Malformed)?),
             }
         };
+        // A name with its root dot is the same name: one form for every check that follows.
+        let host = match host.strip_suffix('.') {
+            Some(bare) if !host.starts_with('[') => bare.to_owned(),
+            _ => host,
+        };
         let name_ok = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '[' | ']' | ':');
-        if host.is_empty() || host.starts_with('.') || !host.chars().all(name_ok) {
+        if host.is_empty() || host.starts_with('.') || host.ends_with('.') || host.contains("..") || !host.chars().all(name_ok) {
             return Err(EndpointError::Malformed);
         }
         Ok(Self { secure, host, port })
@@ -107,10 +112,10 @@ impl Origin {
     pub fn port(&self) -> u16 {
         self.port
     }
-    /// `localhost`, `127.0.0.0/8` or `[::1]`.
+    /// `localhost` and the names under it (RFC 6761 §6.3), `127.0.0.0/8` or `[::1]`.
     pub fn is_loopback(&self) -> bool {
         let host = self.host.as_str();
-        host == "localhost" || host == "[::1]" || {
+        host == "localhost" || host.ends_with(".localhost") || host == "[::1]" || {
             let mut parts = host.split('.');
             parts.next() == Some("127")
                 && parts.clone().count() == 3
@@ -188,7 +193,7 @@ impl Origin {
 
     /// The part of an address after the authority (path and query), the address having to be on
     /// this origin.
-    fn path_of(&self, url: &str) -> Result<String, HrefError> {
+    pub(crate) fn path_of(&self, url: &str) -> Result<String, HrefError> {
         let origin = Origin::parse(url).map_err(|_| HrefError::Malformed)?;
         if &origin != self {
             return Err(HrefError::OffOrigin);
@@ -218,6 +223,20 @@ impl Origin {
         let full = self.resolve(&self.base(), url)?;
         let path = self.path_of(&full)?;
         Ok(path.split('?').next().unwrap_or("/").to_owned())
+    }
+
+    /// Whether two addresses on this origin are one address in two spellings: a character of the
+    /// path that may stand bare is escaped in one and not in the other (`@` and `%40`), or the slash
+    /// at its end is missing. [`Origin::resolve`] keeps each as it was given, as what is stored is
+    /// matched with what the server says.
+    pub fn is_same(&self, a: &str, b: &str) -> bool {
+        let spelled_out = |url: &str| {
+            let url = self.resolve(&self.base(), url).ok()?;
+            let (path, query) = url.split_once('?').map_or((url.as_str(), None), |(path, query)| (path, Some(query.to_owned())));
+            let path = path.trim_end_matches('/').to_owned();
+            Some(("!$&'()*+,;=:@".chars().fold(path, |path, c| path.replace(c, &format!("%{:02X}", u32::from(c)))), query))
+        };
+        spelled_out(a).is_some_and(|a| spelled_out(b) == Some(a))
     }
 
     /// Whether `url` lies inside the collection `collection` (both on this origin, `url` below
@@ -268,6 +287,18 @@ fn unhex(b: u8) -> Option<u8> {
         b'A'..=b'F' => Some(b - b'A' + 10),
         _ => None,
     }
+}
+
+/// Whether two normalised addresses are spellings of one resource: with or without the slash at the end, and
+/// with punctuation that may stand bare escaped or not (`%40` and `@`), which normalising keeps as written.
+/// Not so in a query, where an escaped `&` is no `&`.
+pub fn same_resource(a: &str, b: &str) -> bool {
+    let plain = |url: &str| {
+        let (path, query) = url.split_once('?').map_or((url, None), |(path, query)| (path, Some(query.to_string())));
+        let bare = path.trim_end_matches('/').to_string();
+        ("!$&'()*+,;=:@".chars().fold(bare, |url, c| url.replace(&format!("%{:02X}", u32::from(c)), c.encode_utf8(&mut [0; 4]))), query)
+    };
+    plain(a) == plain(b)
 }
 
 /// Escapes one path segment (or a query when `query`): an escape of an unreserved character is

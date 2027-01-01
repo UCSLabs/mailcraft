@@ -22,9 +22,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{Value, json};
 
-use crate::auth_results::{self, Failed};
+use crate::auth_results::{self, Failed, Receiver};
 use crate::brands;
 use crate::confusables::{as_seen, hides, skeleton};
+use crate::send_warnings::Local;
 use crate::{Account, FolderKind, Message, provider};
 
 /// The most characters of a display name that are read.
@@ -38,7 +39,7 @@ const MAX_LINK_WARNINGS: usize = 20;
 const MAX_LINK_TEXT: usize = 2_048;
 /// A domain whose name (the part before its suffix: `lumen` of `lumen.example`) is shorter than
 /// this is never called a lookalike: short names are one letter from many others.
-const MIN_LOOKALIKE_NAME: usize = 5;
+pub(crate) const MIN_LOOKALIKE_NAME: usize = 5;
 
 /// How much a sender warning weighs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -190,10 +191,12 @@ pub fn dismissed(warnings: &[Warning], dismissed: &[String]) -> bool {
 /// What the warnings are measured against. Built by [`FactsBuilder`].
 #[derive(Clone, Debug, Default)]
 pub struct Facts {
-    /// The owner's own addresses, in lower case: every account's and shared mailbox's.
+    /// The owner's own addresses, in lower case: every account's and shared mailbox's, with the
+    /// other addresses each takes mail at ([`Account::takes_mail_at`]).
     own: HashSet<String>,
-    /// The domains of the owner's organisation: of those addresses, other than public mail
-    /// providers'. Empty for an owner with only personal accounts.
+    /// The domains of the owner's organisation ([`crate::organisation`]): of those addresses,
+    /// other than public mail providers', and those the owner added. Empty for an owner with only
+    /// personal accounts who added none.
     organisation: HashSet<String>,
     /// People by their name ([`name_key`]): the addresses that are theirs, and whether the name
     /// is the owner's own.
@@ -206,6 +209,11 @@ pub struct Facts {
     /// The same by skeleton, and by length in characters (for the edit distance).
     by_skeleton: HashMap<String, String>,
     by_len: BTreeMap<usize, Vec<(Vec<char>, String)>>,
+    /// Every known correspondent's address and the owner's own, in lower case; and the part
+    /// before the @ of each, by its domain ([`sender_domain`]): what the send warnings compare a
+    /// recipient with (`crate::send_warnings`).
+    pub(crate) recipients: HashSet<String>,
+    pub(crate) locals: HashMap<String, Vec<Local>>,
 }
 
 impl Facts {
@@ -218,6 +226,24 @@ impl Facts {
     pub fn organisation(&self) -> impl Iterator<Item = &str> {
         self.organisation.iter().map(String::as_str)
     }
+
+    /// Whether `domain` ([`sender_domain`]) is one of the owner's organisation's, or under one.
+    /// Never for an owner without an organisation.
+    pub fn is_inside(&self, domain: &str) -> bool {
+        self.organisation.iter().any(|ours| domain == *ours || domain.strip_suffix(ours.as_str()).is_some_and(|head| head.ends_with('.')))
+    }
+
+    /// Whether `address` (any case, its domain in either form) is a known correspondent's or the
+    /// owner's own.
+    pub fn knows(&self, address: &str) -> bool {
+        address_key(address).is_some_and(|key| self.recipients.contains(&key))
+    }
+
+    /// The known correspondent's domain that `domain` ([`sender_domain`]) looks like but isn't,
+    /// as a lookalike sender's is found.
+    pub fn lookalike_domain(&self, domain: &str) -> Option<String> {
+        lookalike(self, domain)
+    }
 }
 
 /// Gathers [`Facts`]: the owner's accounts, then every known correspondent.
@@ -228,17 +254,39 @@ pub struct FactsBuilder {
 }
 
 impl FactsBuilder {
-    /// The owner's own accounts and shared mailboxes.
+    /// The owner's own accounts and shared mailboxes, each with its aliases (#797): an alias is the
+    /// owner's own as much as the account's address, under the owner's name on the account. Its
+    /// own display name ("Support") is a role's, not the owner's. A send-as address is not the
+    /// owner's own (#1313): others send from it too. Then every address its server says its
+    /// mailbox takes mail at ([`Account::server_addresses`]), as the account's own.
     pub fn accounts<'a>(self, accounts: impl IntoIterator<Item = &'a Account>) -> Self {
-        self.accounts_by(accounts.into_iter().map(|a| (a.email.as_str(), a.display_name.as_str(), a.is_shared())))
+        self.accounts_by(accounts.into_iter().flat_map(|a| {
+            let own = std::iter::once((a.email.as_str(), a.display_name.as_str(), a.is_shared()));
+            own.chain(a.aliases().map(move |s| (s.email.as_str(), a.display_name.as_str(), false)))
+                .chain(a.server_addresses().map(move |address| (address, a.display_name.as_str(), a.is_shared())))
+        }))
     }
 
-    /// The same, each as its address, the owner's name on it, and whether it is a shared mailbox.
+    /// The domains the owner added to their organisation ([`crate::Mailbox::organisation_domains`]):
+    /// inside it, but no address of the owner's. Those that are no organisation's (a public mail
+    /// provider's, a suffix anybody may have a name under, what is no domain) are left out.
+    pub fn organisation_domains<'a>(mut self, domains: impl IntoIterator<Item = &'a str>) -> Self {
+        for domain in domains.into_iter().take(crate::organisation::MAX_ORGANISATION_DOMAINS) {
+            if let Ok(domain) = crate::organisation::organisation_domain(domain) {
+                self.facts.organisation.insert(domain);
+            }
+        }
+        self
+    }
+
+    /// Each address the owner takes mail at, the owner's name on it, and whether it is a shared
+    /// mailbox's.
     pub fn accounts_by<'a>(mut self, accounts: impl IntoIterator<Item = (&'a str, &'a str, bool)>) -> Self {
         for (address, name, shared) in accounts {
             let address = address.trim().to_lowercase();
             let Some(domain) = sender_domain(&address) else { continue };
             self.facts.own.insert(address.clone());
+            self.address(&address, &domain);
             if !provider::is_mail_provider(&domain) && !provider::is_public_suffix(&domain) {
                 self.facts.organisation.insert(domain.clone());
             }
@@ -259,11 +307,21 @@ impl FactsBuilder {
     pub fn known(&mut self, address: &str, name: &str) {
         let address = address.trim().to_lowercase();
         let Some(domain) = sender_domain(&address) else { return };
+        self.address(&address, &domain);
         if let Some(key) = name_key(name) {
             self.facts.people.entry(key).or_default().0.insert(address.clone());
         }
         self.facts.addresses.insert(address);
         self.known_domains.insert(domain);
+    }
+
+    /// `address` (in lower case), at `domain` ([`sender_domain`]), among those a recipient is
+    /// compared with.
+    fn address(&mut self, address: &str, domain: &str) {
+        let Some((local, _)) = address.rsplit_once('@') else { return };
+        if self.facts.recipients.insert(format!("{local}@{domain}")) {
+            self.facts.locals.entry(domain.to_string()).or_default().push(Local::new(local, domain));
+        }
     }
 
     pub fn build(mut self) -> Facts {
@@ -304,6 +362,14 @@ pub fn sender_domain(address: &str) -> Option<String> {
     normal_domain(domain)
 }
 
+/// `address` as addresses are compared: the part before the @ in lower case, then its domain as
+/// [`sender_domain`] reads it. `None` for what is no address.
+pub fn address_key(address: &str) -> Option<String> {
+    let address = address.trim().to_lowercase();
+    let (local, _) = address.rsplit_once('@').filter(|(local, _)| !local.is_empty())?;
+    Some(format!("{local}@{}", sender_domain(&address)?))
+}
+
 /// `domain` as domains are compared ([`sender_domain`]).
 pub(crate) fn normal_domain(domain: &str) -> Option<String> {
     let domain = domain.trim().trim_end_matches('.');
@@ -323,11 +389,16 @@ pub(crate) fn normal_domain(domain: &str) -> Option<String> {
 }
 
 /// The part of `domain` an organisation registers: its last two labels, or three under a suffix
-/// anybody may have a name of their own under (`lumen.co.uk`, `lumen.github.io`).
+/// anybody may have a name of their own under (`lumen.co.uk`, `lumen.github.io`), or four under
+/// one of three labels (`district.k12.ca.us`).
 pub fn registrable(domain: &str) -> &str {
     let from_end = |labels: usize| domain.rmatch_indices('.').nth(labels - 1).and_then(|(dot, _)| domain.get(dot + 1..)).unwrap_or(domain);
     let two = from_end(2);
-    if provider::is_public_suffix(two) { from_end(3) } else { two }
+    if !provider::is_public_suffix(two) {
+        return two;
+    }
+    let three = from_end(3);
+    if provider::is_public_suffix(three) { from_end(4) } else { three }
 }
 
 /// Whether `a` and `b` differ by at most one edit: a character put in, taken out or changed, or
@@ -439,13 +510,13 @@ fn name_parts(seen: &str) -> Vec<(usize, &str)> {
 /// (`postmaster@<tenant>.onmicrosoft.com`) keep their warning: anybody can make a tenant and
 /// name its `postmaster` "Microsoft Outlook" or "PayPal", and what would mark a real bounce (its
 /// content type, `Auto-Submitted`) is written by the sender too.
-fn brand_name(facts: &Facts, m: &Message, account: Option<&Account>, domain: &str) -> Option<Warning> {
+fn brand_name(facts: &Facts, m: &Message, to: Receiver<'_>, domain: &str) -> Option<Warning> {
     let seen = as_seen(&m.from.name, MAX_NAME_CHARS);
     let mine = registrable(domain);
     let address = m.from.email.trim().to_lowercase();
     let bounce = address.rsplit_once('@').is_some_and(|(local, _)| BOUNCE_SENDERS.contains(&local))
         && provider::is_mail_provider(mine)
-        && auth_results::vouched(account, m);
+        && auth_results::vouched(to, m);
     if via_list(&seen) && from_list(m)
         || facts.domains.contains(mine) && !provider::is_mail_provider(mine)
         || facts.addresses.contains(&address)
@@ -594,7 +665,7 @@ pub fn machine_made(name: &str) -> bool {
 
 /// `domain` written the way it goes over the wire (`xn--…` for letters outside ASCII), so that a
 /// lookalike shows for what it is.
-fn wire(domain: &str) -> String {
+pub(crate) fn wire(domain: &str) -> String {
     mailcraft_link::WebLink::parse(&format!("http://{domain}/")).map_or_else(|| domain.to_string(), |link| link.host().to_string())
 }
 
@@ -853,7 +924,7 @@ pub fn link_mismatches<'a>(links: impl IntoIterator<Item = (&'a str, &'a str)>) 
     out
 }
 
-/// The sender warnings of `m`, in the account `account` and a folder of `kind`, measured against
+/// The sender warnings of `m`, which came to `to`, in a folder of `kind`, measured against
 /// `facts`; with `links` (each link's text and where it goes) when the body was looked at. In
 /// order: warnings, cautions, then the External tag. Nothing for mail in Sent Items, Drafts or
 /// the Outbox. Mail from the owner's own addresses (a shared mailbox's too) is only checked for a
@@ -861,7 +932,7 @@ pub fn link_mismatches<'a>(links: impl IntoIterator<Item = (&'a str, &'a str)>) 
 /// it was not the owner who sent it.
 pub fn check<'a>(
     m: &Message,
-    account: Option<&Account>,
+    to: impl Into<Receiver<'a>>,
     kind: Option<FolderKind>,
     facts: &Facts,
     links: Option<impl IntoIterator<Item = (&'a str, &'a str)>>,
@@ -869,8 +940,9 @@ pub fn check<'a>(
     if matches!(kind, Some(FolderKind::Sent | FolderKind::Drafts | FolderKind::Outbox)) {
         return Vec::new();
     }
+    let to = to.into();
     let mut out = Vec::new();
-    if let Some(failed) = auth_results::failed_check(account, m) {
+    if let Some(failed) = auth_results::failed_check(to, m) {
         out.push(Warning::FailedCheck(failed));
     }
     if facts.is_own(&m.from.email) {
@@ -879,7 +951,7 @@ pub fn check<'a>(
     out.extend(name_hides(facts, m));
     let domain = sender_domain(&m.from.email);
     if let Some(domain) = &domain {
-        out.extend(brand_name(facts, m, account, domain));
+        out.extend(brand_name(facts, m, to, domain));
         if let Some(like) = lookalike(facts, domain) {
             out.push(Warning::LookalikeSender { domain: wire(registrable(domain)), like: wire(&like) });
         }
@@ -897,7 +969,7 @@ pub fn check<'a>(
     }
     if let Some(domain) = domain
         && !facts.organisation.is_empty()
-        && !facts.organisation.iter().any(|ours| domain == *ours || domain.strip_suffix(ours.as_str()).is_some_and(|head| head.ends_with('.')))
+        && !facts.is_inside(&domain)
     {
         out.push(Warning::External { domain: wire(&domain) });
     }
