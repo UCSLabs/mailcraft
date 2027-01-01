@@ -39,6 +39,7 @@ fn desk(name: &str) -> Desk {
     let id = s.run("account.add", &account).unwrap()["id"].as_u64().unwrap();
     let homes = json!({"id": id, "contactHomes": ["https://dav.example.org/card/ada/"], "calendarHomes": ["https://dav.example.org/cal/ada/"]});
     s.run("account.davSet", &homes).unwrap();
+    crate::cmd::dav_account::answer_sending(&mut s, id, Some(true), Some(true)).unwrap();
     let mut d = Desk { s, id, dir };
     d.read(true, "\"1\"", CARD);
     d.read(false, "\"1\"", PLAN);
@@ -290,19 +291,21 @@ fn an_event_without_its_document_is_asked_for_again_and_a_contact_without_its_ca
 
 /// A change made before the update goes up after it, also when the server's own version changed
 /// meanwhile: no server's events are read anew for this, which would take from the change the ETag
-/// it goes with. One that waits for its ETag is given it by the server's version it was made on.
+/// it goes with. One that waits for its ETag (and where every event is read anew for another reason,
+/// each does) is given it by the server's version it was made on.
 #[test]
 fn a_change_that_waits_is_never_given_up_for_marks() {
-    for (name, etag) in [("tagged", "\"1\""), ("bare", "")] {
+    for (name, reader, etag) in [("tagged", mailcraft_ical::READER, "\"1\""), ("bare", mailcraft_ical::READER, ""), ("read by an earlier one", 1, "")]
+    {
         let mut d = desk(name);
         let e = d.event();
         d.s.run("calendar.edit", &json!({"id": e, "title": "Plan B"})).unwrap();
-        if etag.is_empty() {
+        if name == "bare" {
             d.s.mailbox.event_changes[0].base.as_deref_mut().unwrap().origin.change_key.clear();
             d.s.mailbox.event_mut(e).unwrap().origin.change_key.clear();
             crate::dav_raw::drop_one(&d.s.path.clone().unwrap(), d.id, &format!("{WORK}p.ics"));
         }
-        d.s.mailbox.account_mut(d.id).unwrap().dav.as_mut().unwrap().reader = 1;
+        d.s.mailbox.account_mut(d.id).unwrap().dav.as_mut().unwrap().reader = reader;
         d.open();
         let base = |d: &Desk| d.s.mailbox.event_changes[0].base.clone().unwrap();
         // A run that brings nothing new.

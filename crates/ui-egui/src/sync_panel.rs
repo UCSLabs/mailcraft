@@ -318,9 +318,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
                     app.hit.add("syncPanelClose", 0, shut.rect);
                     close |= shut.clicked();
                     if stoppable {
-                        let r = ui
-                            .add(egui::Button::new(tl!("Stop")).min_size(vec2(60.0, 24.0)))
-                            .on_hover_text(tl!("Stop this Send/Receive; what has arrived stays"));
+                        let r = ui.add(egui::Button::new(tl!("Stop")).min_size(vec2(60.0, 24.0))).on_hover_text(app.stop_tip());
                         app.hit.add("syncStop", 0, r.rect);
                         stop |= r.clicked();
                     }
@@ -329,6 +327,10 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
                     }
                 });
             });
+            // (Lines no run takes away: the owner does, once read.)
+            if app.has_dav_said() && ui.link(RichText::new(tl!("Clear calendar and contact lines")).font(regular(12.0))).clicked() {
+                app.clear_dav_said();
+            }
             ui.add_space(2.0);
             if rows.is_empty() {
                 let none = if app.server_accounts().is_empty() {
