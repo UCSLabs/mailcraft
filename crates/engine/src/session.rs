@@ -1268,6 +1268,10 @@ pub struct Prefs {
     /// Working hours, for the calendar's shading (0–24).
     pub work_start: u8,
     pub work_end: u8,
+    /// The days with working hours of their own, in place of the ones above (#2831). One that is
+    /// no working day keeps them for when it is one again.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub day_hours: Vec<crate::cmd::calendar_settings::DayHours>,
     /// Opening a message in the reading pane marks it read.
     pub mark_read_on_open: bool,
     /// Which message is selected after the selected one is archived, deleted or moved (#1604).
@@ -1415,6 +1419,7 @@ impl Default for Prefs {
             work_days: vec![Weekday::Mon, Weekday::Tue, Weekday::Wed, Weekday::Thu, Weekday::Fri],
             work_start: 8,
             work_end: 17,
+            day_hours: Vec::new(),
             mark_read_on_open: true,
             after_removal: AfterRemoval::Heading,
             read_delay: 0,
@@ -2573,7 +2578,8 @@ impl Session {
     /// The clock the rules run by: now, in the zone the calendar is shown in, with a flag a rule
     /// sets falling due at the end of the working day.
     pub fn rule_clock(&self) -> mailcraft_model::RuleClock {
-        mailcraft_model::RuleClock { now: self.now(), zone: self.zone(), due_hour: self.prefs.work_end }
+        let (now, zone) = (self.now(), self.zone());
+        mailcraft_model::RuleClock { now, zone, due_at: crate::cmd::calendar_settings::flag_ends(self, zone.wall(now).date) }
     }
 
     /// The offset at `ts` of the zone the calendar is shown in, in minutes east of UTC.

@@ -59,6 +59,17 @@ fn the_right_click_menu_has_snooze_and_return_now() {
     assert!(snooze_of(&w, id).is_some_and(|z| !z.waiting()));
 }
 
+/// The dialog begins at the time the menu has for tomorrow, also on a day with hours of its own.
+#[test]
+fn the_dialog_begins_at_the_menus_tomorrow() {
+    let (mut w, _) = window();
+    w.state_mut().execute("file.options", json!({"workHours": {"thu": ["11:30", "13:00"]}})).unwrap();
+    let tomorrow = mailcraft_engine::cmd::snooze::choices(&w.state().session)[1].1;
+    let ask = super::Ask::open(w.state_mut()).unwrap();
+    assert_eq!(ask.at(w.state()).ok(), Some(tomorrow));
+    assert_eq!(ask.time, super::kit::clock_text(11 * 60 + 30, w.state().session.prefs.twelve_hour));
+}
+
 #[test]
 fn a_command_without_a_time_asks_for_one() {
     let (mut w, id) = window();

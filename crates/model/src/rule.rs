@@ -259,14 +259,15 @@ impl RuleParts {
     }
 }
 
-/// The clock a rule runs by: when "today" is for a flag it sets, and the hour its due day ends.
+/// The clock a rule runs by: when "today" is for a flag it sets, and when its due day ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RuleClock {
     pub now: Timestamp,
     /// The zone the calendar is shown in.
     pub zone: Zone,
-    /// The hour a flag falls due on its day: the end of the working day, as the ribbon's.
-    pub due_hour: u8,
+    /// When a flag falls due on its day, in minutes, for each of [`FlagDue::ALL`]: the end of that
+    /// day's work, as the ribbon's.
+    pub due_at: [u16; 4],
 }
 
 /// The text of `m` a rule reads: none of a message too large to download, whose text here is
@@ -642,7 +643,8 @@ impl FlagDue {
     /// The moment it falls due, by `clock`.
     pub fn due(self, clock: &RuleClock) -> Option<Timestamp> {
         let day = self.day(clock.zone.wall(clock.now).date);
-        DateTime::new(day, clock.due_hour.min(23), 0, 0).map(|wall| clock.zone.instant(wall))
+        let minutes = clock.due_at.get(FlagDue::ALL.iter().position(|due| *due == self)?)?;
+        Some(clock.zone.instant(DateTime::at_midnight(day).add_minutes(i64::from(*minutes).min(24 * 60 - 1))))
     }
 }
 

@@ -169,12 +169,12 @@ impl Ask {
         if ids.is_empty() || s.mailbox.snooze_refusal(&ids).is_some() {
             return None;
         }
-        let tomorrow = DateTime { date: s.today().add_days(1), hour: s.prefs.work_start.min(23), minute: 0, second: 0 };
+        let tomorrow = mailcraft_engine::cmd::calendar_settings::day_start(s, s.today().add_days(1));
         Some(Ask {
             ids,
             from_now: false,
             date: tomorrow.date.iso(),
-            time: kit::clock_text(u32::from(tomorrow.hour) * 60, s.prefs.twelve_hour),
+            time: kit::clock_text(u32::from(tomorrow.hour) * 60 + u32::from(tomorrow.minute), s.prefs.twelve_hour),
             days: "1".into(),
             hours: "0".into(),
             minutes: "0".into(),

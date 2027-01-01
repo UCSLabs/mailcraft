@@ -7164,7 +7164,7 @@ msgid "Encryption"
 msgstr "암호화"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "End"
 msgstr "종료"
@@ -21034,7 +21034,7 @@ msgid "Stand this calendar beside the others"
 msgstr "이 캘린더를 다른 캘린더 옆에 세워두세요"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "Start"
 msgstr "시작"
@@ -28087,6 +28087,12 @@ msgstr "근무 시간"
 #, fuzzy
 msgid "Working Offline"
 msgstr "오프라인으로 작업"
+
+#. interface
+#: crates/ui-egui/src/work_days.rs
+#, fuzzy
+msgid "Working days"
+msgstr "근무일"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs

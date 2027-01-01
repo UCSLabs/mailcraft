@@ -93,8 +93,10 @@ fn listed(folder: &str, id: &str, draft: bool) -> MessagePage {
 
 /// The pages of a run `after` seconds from the start, then its end when every folder was read.
 fn run(s: &mut Session, account: Id, after: i64, pages: &[MessagePage], whole: bool) {
-    let mut down =
-        Down { clock: Some(mailcraft_model::RuleClock { now: T + after, zone: mailcraft_time::Zone::system(), due_hour: 17 }), ..Default::default() };
+    let mut down = Down {
+        clock: Some(mailcraft_model::RuleClock { now: T + after, zone: mailcraft_time::Zone::system(), due_at: [17 * 60; 4] }),
+        ..Default::default()
+    };
     let mut index = ServerIndex::default();
     for page in pages {
         take_page(&mut s.mailbox, &mut index, account, page, &mut down);

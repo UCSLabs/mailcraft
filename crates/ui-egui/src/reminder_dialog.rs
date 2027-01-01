@@ -68,7 +68,7 @@ impl AddReminder {
             no_reply: target == Target::Composing,
             days: 3,
             date: tomorrow.iso(),
-            time: format!("{:02}:00", s.prefs.work_start.min(23)),
+            time: mailcraft_engine::cmd::calendar_settings::day_start(s, tomorrow).time_short(false),
             error: String::new(),
         })
     }

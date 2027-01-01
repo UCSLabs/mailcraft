@@ -1525,21 +1525,30 @@ mod event {
         }
     }
 
+    /// When an event on `day` starts unless somebody says: the next half hour today, the start of
+    /// the working day on another day.
+    fn usual_start(s: &Session, day: Date) -> DateTime {
+        let now = s.local_now();
+        if day == now.date {
+            DateTime::at_midnight(day).add_minutes((i64::from(now.minutes_of_day()) / 30 + 1) * 30)
+        } else {
+            mailcraft_engine::cmd::calendar_settings::day_start(s, day)
+        }
+    }
+
+    /// A time as a command has it, and whether it says a time of day.
+    fn read_time(text: Option<&str>) -> Option<(DateTime, bool)> {
+        text.and_then(|t| mailcraft_time::parse_iso(t).map(|(at, _)| (at, t.trim().contains(['T', 't', ' ']))))
+    }
+
     /// When a new event starts and ends, as an event keeps it (whole days end at the midnight
     /// after the last one): what `start` and `end` say (ISO; a date alone is fine, and names the
     /// last day of a whole-day event), else what `calendar.new` would pick: the next half hour
     /// today, the start of the working day on another day, half an hour long. The third time is
     /// a start with a time of day, for when the event stops being all day.
     fn new_span(s: &Session, start: Option<&str>, end: Option<&str>, all_day: bool) -> (DateTime, DateTime, DateTime) {
-        let now = s.local_now();
-        let clock = |day: Date| {
-            if day == now.date {
-                DateTime::at_midnight(day).add_minutes((i64::from(now.minutes_of_day()) / 30 + 1) * 30)
-            } else {
-                DateTime { hour: s.prefs.work_start.min(23), ..DateTime::at_midnight(day) }
-            }
-        };
-        let read = |text: Option<&str>| text.and_then(|t| mailcraft_time::parse_iso(t).map(|(at, _)| (at, t.trim().contains(['T', 't', ' ']))));
+        let clock = |day: Date| usual_start(s, day);
+        let read = read_time;
         let timed = match read(start) {
             Some((at, true)) => at,
             Some((at, false)) => clock(at.date),
@@ -2281,6 +2290,8 @@ mod event {
         end_date: String,
         end_time: String,
         all_day: bool,
+        /// The day whose usual start the time of a whole-day event is, until All day is cleared.
+        clock_day: Option<Date>,
         /// The length the event keeps when its start moves, for a timed event.
         minutes: i64,
         /// The same for whole days: the days after the first one.
@@ -2403,6 +2414,8 @@ mod event {
             }
             f.zones = !all_day && !f.start_zone.is_empty();
             f.set_span(start, end, all_day, clock, s.prefs.twelve_hour);
+            // (A time that was said stays.)
+            f.clock_day = f.clock_day.filter(|_| !read_time(p.get("start").and_then(Value::as_str)).is_some_and(|(_, said)| said));
             // What it opened with is nothing to ask about when its window closes.
             f.baseline = f.fields();
             f
@@ -2473,7 +2486,7 @@ mod event {
                 (f.zones, f.had_zones, f.start_zone, f.end_zone) = (true, true, zone.id(), ends_in.id());
                 f.repeat = Repeat::of(e.recurrence.as_ref(), first.date);
             }
-            let clock = DateTime { hour: s.prefs.work_start.min(23), ..DateTime::at_midnight(start.date) };
+            let clock = mailcraft_engine::cmd::calendar_settings::day_start(s, start.date);
             f.set_span(start, end, e.all_day, clock, s.prefs.twelve_hour);
             f.baseline = f.fields();
             // Opened to take up another time somebody proposed: that time is in its fields, for
@@ -2514,6 +2527,7 @@ mod event {
         /// is the start a whole-day event gets when it stops being all day.
         fn set_span(&mut self, start: DateTime, end: DateTime, all_day: bool, clock: DateTime, twelve: bool) {
             self.all_day = all_day;
+            self.clock_day = all_day.then_some(start.date);
             self.start_date = start.date.iso();
             self.last_start = Some(start.date);
             if all_day {
@@ -2741,6 +2755,16 @@ mod event {
                 }
             } else if start.minutes_until(end) >= 0 {
                 self.minutes = start.minutes_until(end);
+            }
+        }
+
+        /// The time a whole-day event gets once it has one, by the day it is on now: nobody gave
+        /// it the one it opened with.
+        fn settle_clock(&mut self, s: &Session) {
+            if let Some(opened) = self.clock_day.take()
+                && let Some(day) = Date::parse_iso(&self.start_date).filter(|day| *day != opened)
+            {
+                self.start_time = usual_start(s, day).time_short(s.prefs.twelve_hour);
             }
         }
 
@@ -3482,6 +3506,9 @@ mod event {
                 ui.add_space(8.0);
                 let mut all_day = self.all_day;
                 if ui.checkbox(&mut all_day, tl!("All day")).changed() {
+                    if !all_day {
+                        self.settle_clock(s);
+                    }
                     self.set_all_day(all_day, default_reminder, twelve);
                 }
             });
@@ -4492,7 +4519,7 @@ mod task {
     use mailcraft_engine::Session;
     use mailcraft_engine::cmd::{tasks, tasks_remote};
     use mailcraft_model::{Id, Importance, Recurrence, TaskRepeat};
-    use mailcraft_time::{Date, time_short};
+    use mailcraft_time::{Date, DateTime};
     use serde_json::{Map, Value, json};
 
     use super::event::{Left, RecurrenceDialog, Repeat, rule_json};
@@ -4553,8 +4580,8 @@ mod task {
         today: Date,
         /// The Task Recurrence dialog, while it is open over the form.
         recurrence: Option<RecurrenceDialog>,
-        /// The hour a reminder gets when only its day is given (the start of the working day).
-        day_start: u8,
+        /// The working hours: a reminder with only its day given gets the time work starts then.
+        work: mailcraft_engine::cmd::calendar_settings::WorkHours,
         error: String,
         focus: bool,
         /// The fields as the form opened; OK sends what differs from them.
@@ -4567,7 +4594,8 @@ mod task {
     impl TaskForm {
         /// A new task, prefilled from `p` (`title`, `due`, `start`, `notes`, `importance`).
         pub fn new(s: &Session, p: &Value) -> TaskForm {
-            let mut f = TaskForm { day_start: s.prefs.work_start.min(23), today: s.today(), focus: true, ..Default::default() };
+            let mut f =
+                TaskForm { work: mailcraft_engine::cmd::calendar_settings::work_hours(s), today: s.today(), focus: true, ..Default::default() };
             // What OK sends is what differs from an empty form.
             f.baseline = f.fields();
             let text = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
@@ -4604,7 +4632,7 @@ mod task {
                 own: t.repeat.as_ref().map(|r| r.rule.clone()),
                 followed: t.due,
                 today: s.today(),
-                day_start: s.prefs.work_start.min(23),
+                work: mailcraft_engine::cmd::calendar_settings::work_hours(s),
                 focus: true,
                 ..Default::default()
             };
@@ -4743,13 +4771,18 @@ mod task {
             self.title.trim()
         }
 
+        /// When work starts on `day`.
+        fn work_starts(&self, day: Date) -> DateTime {
+            DateTime::at_midnight(day).add_minutes(self.work.start_on(day.weekday()))
+        }
+
         /// What `tasks.new` gets as the reminder: `2026-10-16T09:00`, or `null` for none. A day
         /// without a time is reminded at the start of the working day.
         fn reminder(&self) -> Value {
             let (date, time) = (self.remind_date.trim(), self.remind_time.trim());
             match (date.is_empty(), time.is_empty(), Date::parse_iso(date)) {
                 (true, true, _) => Value::Null,
-                (false, true, Some(day)) => json!(format!("{}T{:02}:00", day.iso(), self.day_start)),
+                (false, true, Some(day)) => json!(format!("{}T{}", day.iso(), self.work_starts(day).time_short(false))),
                 _ => json!(stamp(date, time)),
             }
         }
@@ -4830,6 +4863,9 @@ mod task {
         /// Lay out the form. Returns `true` when the dialog should close.
         pub fn show(&mut self, app: &mut MailApp, ui: &mut Ui) -> bool {
             self.hold_place(&app.session);
+            if let Some(day) = Date::parse_iso(&self.remind_date) {
+                self.work = mailcraft_engine::cmd::calendar_settings::work_hours_on(&app.session, day);
+            }
             let mut pass = Pass::new(ui, &app.session, &mut self.focus);
             let today = pass.today;
             let mailbox = &app.session.mailbox;
@@ -4890,8 +4926,11 @@ mod task {
                 row(ui, tl!("Reminder"), |ui| {
                     let timed = !self.remind_time.trim().is_empty();
                     // A day picked for the reminder brings a time with it.
-                    if pass.date(ui, "remind_date", &mut self.remind_date, timed) && !timed && Date::parse_iso(&self.remind_date).is_some() {
-                        self.remind_time = time_short(self.day_start, 0, pass.twelve);
+                    if pass.date(ui, "remind_date", &mut self.remind_date, timed)
+                        && !timed
+                        && let Some(day) = Date::parse_iso(&self.remind_date)
+                    {
+                        self.remind_time = mailcraft_engine::cmd::calendar_settings::day_start(&app.session, day).time_short(pass.twelve);
                     }
                     pass.time(ui, "remind_time", &mut self.remind_time, false, None);
                     date_note(ui, &self.remind_date, timed);

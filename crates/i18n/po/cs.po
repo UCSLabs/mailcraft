@@ -7181,7 +7181,7 @@ msgid "Encryption"
 msgstr "Šifrování"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "End"
 msgstr "Konec"
@@ -21100,7 +21100,7 @@ msgid "Stand this calendar beside the others"
 msgstr "Postavit tento kalendář vedle ostatních"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "Start"
 msgstr "Začátek"
@@ -28215,6 +28215,12 @@ msgstr "Pracovní doba"
 #, fuzzy
 msgid "Working Offline"
 msgstr "Práce offline"
+
+#. interface
+#: crates/ui-egui/src/work_days.rs
+#, fuzzy
+msgid "Working days"
+msgstr "Pracovní dny"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs

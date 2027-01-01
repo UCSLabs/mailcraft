@@ -7176,7 +7176,7 @@ msgid "Encryption"
 msgstr "Salaus"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "End"
 msgstr "Loppu"
@@ -21066,7 +21066,7 @@ msgid "Stand this calendar beside the others"
 msgstr "Aseta tämä kalenteri muiden rinnalle"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/work_days.rs
 #, fuzzy
 msgid "Start"
 msgstr "Alku"
@@ -28148,6 +28148,12 @@ msgstr "Työajat"
 #, fuzzy
 msgid "Working Offline"
 msgstr "Offline-tilassa"
+
+#. interface
+#: crates/ui-egui/src/work_days.rs
+#, fuzzy
+msgid "Working days"
+msgstr "Työpäivät"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
