@@ -935,13 +935,12 @@ fn quoted_parts(m: &Message, html: &str) -> (Vec<Attachment>, Vec<Attachment>) {
     (pictures, files)
 }
 
-/// The `References` of an answer to `m`: its own, then its Message-ID. A long thread's stay
-/// bounded: the root and the latest ones.
+/// The `References` of an answer to `m`: its own, then its Message-ID (after the one it was sent
+/// with, which the people it went to know it by). A long thread's stay bounded: the root and the
+/// latest ones.
 pub(super) fn references_of(m: &Message) -> Vec<String> {
     let mut references = m.references.clone();
-    if !m.message_id.is_empty() {
-        references.push(m.message_id.clone());
-    }
+    references.extend([&m.sent_id, &m.message_id].into_iter().filter(|id| !id.is_empty()).cloned());
     if references.len() > 20 {
         let tail = references.split_off(references.len() - 19);
         references.truncate(1);

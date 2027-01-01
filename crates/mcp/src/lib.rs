@@ -157,4 +157,6 @@ mod shown_text_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod text_after_file_tests;
+#[cfg(test)]
 mod undo_zone_tests;
