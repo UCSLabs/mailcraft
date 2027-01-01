@@ -233,16 +233,21 @@ fn the_language_follows_the_messages_spelling_language() {
 
 type Window = egui_kittest::Harness<'static, MailApp>;
 
-/// "Thiss is mine." being written in a window drawn in full, with `spelling` or without, and
-/// `problem` found in it.
+/// "Thiss is mine." being written in a window drawn in full ([`drawn_with`]).
 fn drawn(problem: Problem, spelling: bool) -> Window {
+    drawn_with("Thiss is mine.", problem, spelling)
+}
+
+/// `text`, which begins "Thiss is mine.", being written in a window drawn in full, with `spelling`
+/// or without, and `problem` found in it.
+fn drawn_with(text: &str, problem: Problem, spelling: bool) -> Window {
     let (mut app, asked) = window();
     if spelling {
         app.services.spelling = Some(Box::new(crate::spelling::BundledChecker));
     }
     app.execute("ui.grammar", json!({"local": true})).unwrap();
     app.execute("mail.new", json!({})).unwrap();
-    app.execute("compose.set", json!({"body": "Thiss is mine."})).unwrap();
+    app.execute("compose.set", json!({"body": text})).unwrap();
     let mut harness =
         egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(
             |ui, app: &mut MailApp| {
@@ -366,6 +371,28 @@ fn escape_from_a_grammar_suggestion_gives_the_text_the_keyboard_back() {
     h.run_steps(3);
     assert!(h.query_by_label("That one").is_none(), "the menu is shut");
     assert!(h.ctx.memory(|m| m.has_focus(id)));
+}
+
+#[test]
+fn words_too_long_to_replace_are_explained_with_nothing_to_choose() {
+    use egui_kittest::kittest::Queryable;
+    use mailcraft_model::rich::MAX_FIND;
+    for (length, offered) in [(MAX_FIND, true), (MAX_FIND + 1, false)] {
+        let problem = Problem { to: length, message: "Say it shorter.".into(), replacements: vec![String::new()], ..thiss() };
+        let text = format!("Thiss is mine. {}", "na ".repeat(100));
+        let mut h = drawn_with(&text, problem, false);
+        let at = place(&h, 0, 5).center();
+        right_click(&mut h, at);
+        assert!(h.query_by_label("Say it shorter.").is_some(), "{length}: what was found is said");
+        assert_eq!(h.query_by_label("Remove these words").is_some(), offered, "{length}");
+        assert_eq!(h.query_by_label("No grammar suggestions").is_some(), !offered, "{length}");
+        if offered {
+            let before = body(h.state()).chars().count();
+            h.get_by_label("Remove these words").click();
+            h.run_steps(3);
+            assert_eq!(body(h.state()).chars().count(), before - length, "what is offered works");
+        }
+    }
 }
 
 #[test]

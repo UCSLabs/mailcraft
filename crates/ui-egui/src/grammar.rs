@@ -22,7 +22,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use egui::{Context, Ui};
 use mailcraft_engine::grammar::{self as owned, Withheld};
 use mailcraft_model::grammar::{Failure, Found, GrammarJob, Problem, languagetool_language};
-use mailcraft_model::rich::{LINE_BREAK, OBJECT};
+use mailcraft_model::rich::{LINE_BREAK, MAX_FIND, OBJECT};
 use serde_json::{Value, json};
 
 use crate::MailApp;
@@ -116,6 +116,14 @@ pub(crate) struct Menu {
     words: String,
     checked: String,
     language: String,
+}
+
+impl Menu {
+    /// Whether a suggestion can go in place of the words: plain text on one line, no longer than
+    /// `compose.replaceText` takes.
+    fn replaceable(&self) -> bool {
+        !self.words.contains([OBJECT, LINE_BREAK, '\n']) && self.words.chars().count() <= MAX_FIND
+    }
 }
 
 /// The language a check is asked in: the message's spelling language (`en_GB` is `en-GB`, the
@@ -306,14 +314,14 @@ pub(crate) fn menu_at(app: &MailApp, problems: &[Problem], at: usize) -> Option<
 }
 
 /// The menu's own items: what the server said, and its suggestions. A suggestion is offered only
-/// for words of plain text (not over a picture or a line break). What was chosen goes into
-/// `chosen`; `true` while one of the items has the keyboard.
+/// for words it can replace ([`Menu::replaceable`]). What was chosen goes into `chosen`; `true`
+/// while one of the items has the keyboard.
 pub(crate) fn show_menu(menu: &Menu, ui: &mut Ui, chosen: &mut Option<String>) -> bool {
     let mut keyboard = false;
     let message = if menu.problem.message.is_empty() { tl!("Grammar or style").to_string() } else { menu.problem.message.clone() };
     ui.add(egui::Label::new(egui::RichText::new(message).italics()).wrap());
-    let plain = !menu.words.contains([OBJECT, LINE_BREAK, '\n']);
-    if plain {
+    let replaceable = menu.replaceable();
+    if replaceable {
         for word in &menu.problem.replacements {
             let label = if word.is_empty() { tl!("Remove these words").to_string() } else { word.clone() };
             let response = ui.button(label);
@@ -324,7 +332,7 @@ pub(crate) fn show_menu(menu: &Menu, ui: &mut Ui, chosen: &mut Option<String>) -
             }
         }
     }
-    if !plain || menu.problem.replacements.is_empty() {
+    if !replaceable || menu.problem.replacements.is_empty() {
         ui.label(tl!("No grammar suggestions"));
     }
     ui.separator();
@@ -337,7 +345,7 @@ pub(crate) fn show_menu(menu: &Menu, ui: &mut Ui, chosen: &mut Option<String>) -
 pub(crate) fn apply(app: &mut MailApp, ctx: &Context, menu: &Menu, word: &str) -> bool {
     let now = owned::to_check(&app.session).ok().flatten().map(|tc| tc.text);
     let same = now.as_deref() == Some(menu.checked.as_str()) && language(app, ctx) == menu.language;
-    if !same || menu.words.contains([OBJECT, LINE_BREAK, '\n']) {
+    if !same || !menu.replaceable() {
         app.status(tl!("The message changed since it was checked; the suggestion wasn't used."));
         return false;
     }
