@@ -775,7 +775,10 @@ fn list_notices(app: &mut MailApp, ui: &mut Ui) {
         }
     }
     // While the word index is being built, what it hasn't got yet is searched more slowly (R6.2).
-    if !app.session.view.search.trim().is_empty() && matches!(app.session.word_index(), mailcraft_engine::WordIndex::Building { .. }) {
+    // (Not while its file is read back, a moment.)
+    if !app.session.view.search.trim().is_empty()
+        && matches!(app.session.word_index(), mailcraft_engine::WordIndex::Building { total, .. } if total > 0)
+    {
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
         ui.painter().rect_filled(r, 0.0, t.panel);
         let text = tl!("Still indexing: some older mail is searched more slowly");
@@ -1198,20 +1201,20 @@ struct Previews {
 /// blank, so that a list scrolled into old mail doesn't stop to read a screenful of bodies at once.
 const MAX_PREVIEW_READS: usize = 4;
 
-/// What a preview was made from: the message, held weakly, and how much was asked for. A
-/// message is never written on in place while it is held so (`Arc::make_mut` moves it), and its
-/// place can't be taken by another while the line remembers it, so a message changed, however
-/// often while off screen, is never taken for the one the line was made from.
-type PreviewOf = (std::sync::Weak<Message>, usize);
+/// What a preview was made from: the message, by its stamp, and how much was asked for. A
+/// message changed, however often while off screen, has another stamp, and is never taken for
+/// the one the line was made from.
+type PreviewOf = (mailcraft_model::Stamp, usize);
 
 /// Most previews kept: a few screens of rows.
 const MAX_PREVIEWS: usize = 512;
 
-/// What is remembered of the words of messages that are gone, or that `gone` says are, is let go of.
-pub(crate) fn forget_previews(ctx: &egui::Context, gone: impl Fn(&Message) -> bool) {
+/// What is remembered of the words of messages that are gone, or whose ids `gone` says are, is let
+/// go of.
+pub(crate) fn forget_previews(ctx: &egui::Context, gone: impl Fn(Id) -> bool) {
     ctx.data_mut(|data| {
         let kept = data.get_temp_mut_or_default::<Previews>(egui::Id::unique("message_list_previews"));
-        kept.lines.retain(|_, ((of, _), _)| of.upgrade().is_some_and(|m| !gone(&m)));
+        kept.lines.retain(|id, ((of, _), _)| of.alive() && !gone(*id));
     });
 }
 
@@ -1224,7 +1227,7 @@ pub(crate) fn remembered_preview(ctx: &egui::Context, id: Id) -> Option<String> 
 
 /// The first words of `m` for its row, as `make` makes them ([`mailcraft_engine::list::row_preview`],
 /// which reads a body kept on disk), remembered.
-fn preview(ui: &Ui, m: &Arc<Message>, max_chars: usize, make: impl FnOnce(&Message, usize) -> String) -> Arc<str> {
+fn preview(ui: &Ui, m: &mailcraft_model::Mail, max_chars: usize, make: impl FnOnce(&Message, usize) -> String) -> Arc<str> {
     let pass = ui.ctx().cumulative_pass_nr();
     let mut later = false;
     let line = ui.data_mut(|data| {
@@ -1236,7 +1239,7 @@ fn preview(ui: &Ui, m: &Arc<Message>, max_chars: usize, make: impl FnOnce(&Messa
             kept.lines.clear();
         }
         match kept.lines.get(&m.id) {
-            Some(((made_of, chars), line)) if std::ptr::eq(made_of.as_ptr(), Arc::as_ptr(m)) && *chars == max_chars => line.clone(),
+            Some(((made_of, chars), line)) if made_of.is(m) && *chars == max_chars => line.clone(),
             _ => {
                 if m.body_is_kept() {
                     if kept.pass != pass {
@@ -1249,7 +1252,7 @@ fn preview(ui: &Ui, m: &Arc<Message>, max_chars: usize, make: impl FnOnce(&Messa
                     kept.reads += 1;
                 }
                 let line: Arc<str> = make(m, max_chars).into();
-                kept.lines.insert(m.id, ((Arc::downgrade(m), max_chars), line.clone()));
+                kept.lines.insert(m.id, ((m.stamp(), max_chars), line.clone()));
                 line
             }
         }
@@ -1826,7 +1829,7 @@ pub(super) fn paint_date(ui: &Ui, at: Pos2, room: Option<f32>, date: &str, font:
 }
 
 /// The row's lines: who, the subject, the time, the marks and the preview (not in columns, #344).
-fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: Rect, look: &LineLook) {
+fn row_lines(app: &mut MailApp, ui: &mut Ui, m: mailcraft_model::Mail, row: &Row, rect: Rect, look: &LineLook) {
     let LineLook {
         resp,
         unread,
@@ -2848,9 +2851,9 @@ mod tests {
         let kept = |id: u64| {
             let r = mailcraft_model::ContentRef { sha256: [id as u8; 32], len: 64 };
             let kept = Box::new(mailcraft_model::KeptBody { text: Some(r), ..Default::default() });
-            Arc::new(Message { id, kept: Some(kept), ..Default::default() })
+            mailcraft_model::Mail::new(Message { id, kept: Some(kept), ..Default::default() })
         };
-        let messages: Vec<Arc<Message>> = (1..=10).map(kept).collect();
+        let messages: Vec<mailcraft_model::Mail> = (1..=10).map(kept).collect();
         let made = std::cell::Cell::new(0);
         egui::__run_test_ui(|ui| {
             for m in &messages {
@@ -2866,8 +2869,14 @@ mod tests {
     /// Lines are remembered for the rows in view, not for a mailbox's worth of scrolling.
     #[test]
     fn remembered_previews_are_few() {
-        let messages: Vec<Arc<Message>> = (1..=3 * MAX_PREVIEWS as u64)
-            .map(|id| Arc::new(Message { id, body: Body { text: format!("Message number {id} says hello"), html: None }, ..Default::default() }))
+        let messages: Vec<mailcraft_model::Mail> = (1..=3 * MAX_PREVIEWS as u64)
+            .map(|id| {
+                mailcraft_model::Mail::new(Message {
+                    id,
+                    body: Body { text: format!("Message number {id} says hello"), html: None },
+                    ..Default::default()
+                })
+            })
             .collect();
         egui::__run_test_ui(|ui| {
             for m in &messages {
@@ -2879,13 +2888,13 @@ mod tests {
             let first = messages.last().unwrap();
             assert!(Arc::ptr_eq(&preview(ui, first, 40, list_preview), &preview(ui, first, 40, list_preview)));
             assert_eq!(preview(ui, first, 14, list_preview).chars().count(), 15);
-            let changed = Arc::new(Message { body: Body { text: "Other words".into(), html: None }, ..(**first).clone() });
+            let changed = mailcraft_model::Mail::new(Message { body: Body { text: "Other words".into(), html: None }, ..(**first).clone() });
             assert_eq!(&*preview(ui, &changed, 40, list_preview), "Other words");
             // Replaced while off screen, and the message the line was made from let go of: one
             // with a body of the same length, wherever it is put, has its own line.
             drop(changed);
             for words in ["Fresh words", "Third words"] {
-                let again = Arc::new(Message { body: Body { text: words.into(), html: None }, ..(**first).clone() });
+                let again = mailcraft_model::Mail::new(Message { body: Body { text: words.into(), html: None }, ..(**first).clone() });
                 assert_eq!(&*preview(ui, &again, 40, list_preview), words);
             }
         });

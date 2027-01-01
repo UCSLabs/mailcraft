@@ -292,8 +292,7 @@ pub fn apply(s: &mut Session, result: GraphSearchResult) -> CmdResult {
         }
     };
     // What this mailbox has here already: shown once, among the local results.
-    let here: HashSet<&str> =
-        mb.messages.values().filter(|m| m.account == account).filter_map(|m| m.server.as_ref().map(|s| s.id.as_str())).collect();
+    let here: HashSet<_> = mb.messages.known().filter(|k| k.account == account).filter_map(|k| k.server).collect();
     let held: HashSet<&str> = s.server_search.results.iter().filter(|r| r.account == account).map(|r| r.found.server.id.as_str()).collect();
     let local = s.search_query().for_server().local;
     let mut taken: Vec<ServerResult> = Vec::new();
@@ -301,7 +300,12 @@ pub fn apply(s: &mut Session, result: GraphSearchResult) -> CmdResult {
     let room = MAX_RESULTS.saturating_sub(s.server_search.results.len());
     for found in result.messages.iter().take(1_000) {
         let id = found.server.id.as_str();
-        if id.is_empty() || here.contains(id) || held.contains(id) || !seen.insert(id.to_string()) || taken.len() >= room {
+        if id.is_empty()
+            || here.contains(&mailcraft_model::messages::name_hash(id))
+            || held.contains(id)
+            || !seen.insert(id.to_string())
+            || taken.len() >= room
+        {
             continue;
         }
         // In a folder this mailbox has (a hidden folder's, or one not listed yet, is passed over).
@@ -360,8 +364,7 @@ pub fn open(s: &mut Session, index: usize) -> Result<Id, CmdError> {
         None => {
             let server_id = result.found.server.id.clone();
             // Brought here meanwhile (a run, or opened before): that one.
-            let there =
-                s.mailbox.messages.values().find(|m| m.account == account && m.server.as_ref().is_some_and(|sv| sv.id == server_id)).map(|m| m.id);
+            let there = s.mailbox.messages.on_server(account, &server_id).next().map(|m| m.id);
             match there {
                 Some(id) => id,
                 None => {

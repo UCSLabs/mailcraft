@@ -258,9 +258,8 @@ struct Key {
 }
 
 struct Entry {
-    /// The message the blocks were made from. Keeping it keeps its address its own: a message
-    /// that is edited is a new one.
-    message: Arc<Message>,
+    /// The message the blocks were made from. A message that is edited is a new one.
+    message: mailcraft_model::Mail,
     place: Place,
     doc: Arc<Doc>,
     /// The body width and theme last looked at, and the look `doc` has for them (a look that
@@ -326,10 +325,10 @@ impl Store {
 
     /// The entry for `message` shown at `place`, parsing its body when it is not known yet
     /// (`can_download`: for a window that can download pictures, see [`Doc::of_where`]).
-    fn entry(&mut self, message: &Arc<Message>, place: Place, frame: u64, can_download: bool, env: Env) -> Option<&mut Entry> {
+    fn entry(&mut self, message: &mailcraft_model::Mail, place: Place, frame: u64, can_download: bool, env: Env) -> Option<&mut Entry> {
         let shows = |e: &Entry| {
             // Flagging or filing a message makes a new one of it; its body is still the same.
-            Arc::ptr_eq(&e.message, message) || (e.message.id == message.id && same_body(&e.message, message))
+            mailcraft_model::Mail::same(&e.message, message) || (e.message.id == message.id && same_body(&e.message, message))
         };
         let index = match self.entries.iter().position(|e| e.place == place && shows(e)) {
             Some(index) => index,
@@ -387,14 +386,14 @@ impl Store {
 
 /// The message's display blocks, kept from one frame to the next.
 #[cfg(test)]
-pub fn doc(ctx: &egui::Context, message: &Arc<Message>, place: Place) -> Arc<Doc> {
+pub fn doc(ctx: &egui::Context, message: &mailcraft_model::Mail, place: Place) -> Arc<Doc> {
     doc_where(ctx, message, place, false)
 }
 
 /// The same, for a window that can download pictures or not ([`Doc::of_where`]), in a wide pane
 /// in the light theme.
 #[cfg(test)]
-pub fn doc_where(ctx: &egui::Context, message: &Arc<Message>, place: Place, can_download: bool) -> Arc<Doc> {
+pub fn doc_where(ctx: &egui::Context, message: &mailcraft_model::Mail, place: Place, can_download: bool) -> Arc<Doc> {
     doc_in(ctx, message, place, can_download, Env::default())
 }
 
@@ -415,7 +414,7 @@ impl Entry {
     /// of its media lists says something else for it. Another look is taken from those kept, or
     /// made (and the look in use is kept); one that has the same blocks as the one in use leaves
     /// them, and the layout, as they are. How many times blocks were made.
-    fn fit(&mut self, message: &Arc<Message>, can_download: bool, env: Env) -> usize {
+    fn fit(&mut self, message: &mailcraft_model::Mail, can_download: bool, env: Env) -> usize {
         if !self.doc.responsive || self.env == env {
             self.env = env;
             return 0;
@@ -453,7 +452,7 @@ impl Entry {
 /// The message's blocks for the body width and theme `env`, kept from one frame to the next, fitted
 /// to it ([`Entry::fit`]).
 #[cfg(test)]
-pub fn doc_in(ctx: &egui::Context, message: &Arc<Message>, place: Place, can_download: bool, env: Env) -> Arc<Doc> {
+pub fn doc_in(ctx: &egui::Context, message: &mailcraft_model::Mail, place: Place, can_download: bool, env: Env) -> Arc<Doc> {
     let store = Store::of(ctx);
     let mut store = store.lock().unwrap_or_else(|e| e.into_inner());
     let store = &mut *store;
@@ -469,7 +468,7 @@ pub fn doc_in(ctx: &egui::Context, message: &Arc<Message>, place: Place, can_dow
 /// The message's blocks as they are kept, for what the header says of its pictures: made, when
 /// there are none, for a guess at the body's width ([`env_of`]), and not changed to another look
 /// here, which [`show`] does once it knows the width it lays out at.
-pub fn doc_shown(ctx: &egui::Context, message: &Arc<Message>, place: Place, can_download: bool, env: Env) -> Arc<Doc> {
+pub fn doc_shown(ctx: &egui::Context, message: &mailcraft_model::Mail, place: Place, can_download: bool, env: Env) -> Arc<Doc> {
     let store = Store::of(ctx);
     let mut store = store.lock().unwrap_or_else(|e| e.into_inner());
     match store.entry(message, place, images::frame(ctx), can_download, env) {
@@ -486,10 +485,16 @@ type FoundMarks = HashMap<usize, Vec<std::ops::Range<usize>>>;
 /// `key`: found in its texts read in order, joined as they are copied, so a phrase a paragraph's
 /// end splits is found too. Worked out again only when another message, layout or search is in
 /// view, or the layout grows.
-fn found_in_texts(ctx: &egui::Context, message: &Arc<Message>, key: Option<Key>, laid: &Laid, found: &crate::search_marks::Found) -> Arc<FoundMarks> {
-    // (The message by its address as well as its id: an edited message is a new one.)
-    type Kept = ((usize, u64, Option<Key>, usize), crate::search_marks::Found, Arc<FoundMarks>);
-    let key = (Arc::as_ptr(message) as usize, message.id, key, laid.items.len());
+fn found_in_texts(
+    ctx: &egui::Context,
+    message: &mailcraft_model::Mail,
+    key: Option<Key>,
+    laid: &Laid,
+    found: &crate::search_marks::Found,
+) -> Arc<FoundMarks> {
+    // (The message by its stamp as well as its id: an edited message has a new one.)
+    type Kept = ((mailcraft_model::Stamp, u64, Option<Key>, usize), crate::search_marks::Found, Arc<FoundMarks>);
+    let key = (message.stamp(), message.id, key, laid.items.len());
     let slot = egui::Id::unique("reading_found_in_texts");
     if let Some((kept, kept_found, marks)) = ctx.data(|d| d.get_temp::<Kept>(slot))
         && kept == key
@@ -524,7 +529,7 @@ fn found_in_texts(ctx: &egui::Context, message: &Arc<Message>, key: Option<Key>,
 /// be selected and copied ([`select`]); nothing else in a message is interactive and nothing in
 /// it runs. Pictures from the web are shown when `access` says the owner asked for them, as far
 /// as they have come.
-pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place, access: Access) {
+pub fn show(app: &mut MailApp, ui: &mut Ui, message: &mailcraft_model::Mail, place: Place, access: Access) {
     let ctx = ui.ctx().clone();
     let light = on_light_page(app, place);
     // The light half of the palette in force: High Contrast's when it is on.

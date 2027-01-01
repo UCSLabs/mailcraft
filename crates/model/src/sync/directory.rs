@@ -102,8 +102,8 @@ impl DirectoryPerson {
             return None;
         }
         Some(Self {
-            name: address.name,
-            email: address.email,
+            name: address.name.to_string(),
+            email: address.email.to_string(),
             kind: self.kind,
             company: one_line(&self.company, MAX_FIELD),
             department: one_line(&self.department, MAX_FIELD),

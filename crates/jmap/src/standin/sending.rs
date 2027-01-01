@@ -376,8 +376,8 @@ impl Data {
         let (mail_from, rcpt_to) = match entry.get("envelope") {
             // The server's own, from the message's fields (RFC 8621 §7).
             None | Some(Value::Null) => {
-                let from = if identity.email.starts_with("*@") { message.from.email.clone() } else { identity.email.clone() };
-                (from, message.recipients().map(|address| address.email.clone()).take(MAX_ENVELOPE).collect::<Vec<String>>())
+                let from = if identity.email.starts_with("*@") { message.from.email.to_string() } else { identity.email.clone() };
+                (from, message.recipients().map(|address| address.email.to_string()).take(MAX_ENVELOPE).collect::<Vec<String>>())
             }
             Some(envelope) => {
                 let address = |value: &Value| {

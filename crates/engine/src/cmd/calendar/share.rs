@@ -478,7 +478,7 @@ fn as_message(e: &Event, at: mailcraft_time::Timestamp) -> Message {
         date: at,
         received: at,
         body: Body { text: format!("{}\n{}", e.location, e.description), html: None },
-        categories: e.categories.clone(),
+        categories: e.categories.clone().into(),
         importance: e.importance,
         read: true,
         ..Default::default()

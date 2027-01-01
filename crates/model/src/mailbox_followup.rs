@@ -136,7 +136,7 @@ fn norm(email: &str) -> String {
 impl Mailbox {
     /// Whether any message has a reminder (cheap enough to ask every minute).
     pub fn has_follow_ups(&self) -> bool {
-        self.messages.values().any(|m| m.follow_up.is_some_and(|f| !f.dismissed))
+        self.messages.with(crate::messages::Trait::FollowUp).any(|m| m.follow_up.is_some_and(|f| !f.dismissed))
     }
 
     /// Whether `m` is mail the owner sent (in Sent Items or waiting in the Outbox), with someone
@@ -172,13 +172,13 @@ impl Mailbox {
             return Err(invalid("a draft can't have a reminder: send it first, or use Follow Up in the message itself"));
         }
         let at = at.min(now.saturating_add(MAX_FOLLOW_UP_AHEAD));
-        let watermark = self.messages.keys().next_back().copied().unwrap_or(0);
+        let watermark = self.messages.last_id().unwrap_or(0);
         let mut done = 0;
         for id in ids {
             let m = self.message_mut(*id)?;
             let mut f = FollowUp::new(at, if_no_reply, watermark);
             f.days = if if_no_reply { days } else { 0 };
-            m.follow_up = Some(f);
+            m.follow_up = Some(f).into();
             if !if_no_reply {
                 m.flag = FlagStatus::Flagged;
                 m.flag_due = Some(at);
@@ -195,7 +195,7 @@ impl Mailbox {
             if self.message(*id).is_some_and(|m| m.follow_up.is_some())
                 && let Ok(m) = self.message_mut(*id)
             {
-                m.follow_up = None;
+                m.follow_up = None.into();
                 cleared += 1;
             }
         }
@@ -207,7 +207,7 @@ impl Mailbox {
     pub fn dismiss_follow_up(&mut self, ids: &[Id]) -> usize {
         let mut n = 0;
         for id in ids {
-            if self.message(*id).and_then(|m| m.follow_up).is_some_and(|f| f.raised.is_some() && !f.dismissed)
+            if self.message(*id).and_then(|m| *m.follow_up).is_some_and(|f| f.raised.is_some() && !f.dismissed)
                 && let Ok(m) = self.message_mut(*id)
                 && let Some(f) = m.follow_up.as_mut()
             {
@@ -222,7 +222,7 @@ impl Mailbox {
     pub fn postpone_follow_up(&mut self, ids: &[Id], until: Timestamp) -> usize {
         let mut n = 0;
         for id in ids {
-            if self.message(*id).and_then(|m| m.follow_up).is_some_and(|f| f.raised.is_some() && !f.dismissed)
+            if self.message(*id).and_then(|m| *m.follow_up).is_some_and(|f| f.raised.is_some() && !f.dismissed)
                 && let Ok(m) = self.message_mut(*id)
                 && let Some(f) = m.follow_up.as_mut()
             {
@@ -236,8 +236,11 @@ impl Mailbox {
     /// The messages whose reminder is showing at `now` (raised, not dismissed, not put off), the
     /// earliest first, at most 100.
     pub fn due_follow_ups(&self, now: Timestamp) -> Vec<Id> {
-        let mut due: Vec<(Timestamp, Id)> =
-            self.messages.values().filter_map(|m| m.follow_up.filter(|f| f.showing(now)).map(|f| (f.at, m.id))).collect();
+        let mut due: Vec<(Timestamp, Id)> = self
+            .messages
+            .with(crate::messages::Trait::FollowUp)
+            .filter_map(|m| m.follow_up.filter(|f| f.showing(now)).map(|f| (f.at, m.id)))
+            .collect();
         due.sort_unstable();
         due.truncate(100);
         due.into_iter().map(|(_, id)| id).collect()
@@ -247,7 +250,7 @@ impl Mailbox {
     /// raise, or to end (its flag was cleared elsewhere, its message deleted). A walk of the
     /// reminders alone, so that nothing is copied or looked through while nothing is due.
     pub fn follow_up_work(&self, now: Timestamp) -> bool {
-        self.messages.values().any(|m| {
+        self.messages.with(crate::messages::Trait::FollowUp).any(|m| {
             m.follow_up.filter(|f| !f.dismissed).is_some_and(|f| {
                 let ended = (!f.if_no_reply || f.raised.is_some()) && m.flag != FlagStatus::Flagged;
                 ended || self.in_deleted_or_gone(m) || (f.raised.is_none() && f.at <= now && !self.unsent(m))
@@ -342,13 +345,14 @@ impl Mailbox {
         if !self.follow_up_work(now) {
             return settled;
         }
-        let with: Vec<Id> = self.messages.values().filter(|m| m.follow_up.is_some_and(|f| !f.dismissed)).map(|m| m.id).collect();
+        let with: Vec<Id> =
+            self.messages.with(crate::messages::Trait::FollowUp).filter(|m| m.follow_up.is_some_and(|f| !f.dismissed)).map(|m| m.id).collect();
         // Due, "if nobody replies": looked through the mail once, for all of them.
         let mut asking: Vec<(Id, Id)> = Vec::new();
         let mut due: Vec<Id> = Vec::new();
         for id in with {
             let Some(m) = self.message(id) else { continue };
-            let Some(f) = m.follow_up else { continue };
+            let Some(f) = *m.follow_up else { continue };
             if ((!f.if_no_reply || f.raised.is_some()) && m.flag != FlagStatus::Flagged) || self.in_deleted_or_gone(m) {
                 settled.ended.push(id);
                 continue;
@@ -371,7 +375,7 @@ impl Mailbox {
         }
         for id in settled.ended.iter().chain(&settled.cancelled) {
             if let Ok(m) = self.message_mut(*id) {
-                m.follow_up = None;
+                m.follow_up = None.into();
             }
         }
         for id in &settled.raised {
@@ -433,7 +437,7 @@ impl Mailbox {
         else {
             return;
         };
-        m.follow_up = Some(self.follow_ups_pending.remove(i).follow_up);
+        m.follow_up = Some(self.follow_ups_pending.remove(i).follow_up).into();
     }
 
     /// Let go of reminders kept too many, too long or with a `Message-ID` too long (a file can
@@ -452,11 +456,11 @@ impl Mailbox {
     /// the flag's date and stay.
     pub fn follow_up_due_chosen(&mut self, ids: &[Id], due: Timestamp, now: Timestamp) {
         for id in ids {
-            if self.message(*id).and_then(|m| m.follow_up).is_none_or(|f| f.if_no_reply) {
+            if self.message(*id).and_then(|m| *m.follow_up).is_none_or(|f| f.if_no_reply) {
                 continue;
             }
             if let Ok(m) = self.message_mut(*id) {
-                m.follow_up = (due > now).then(|| FollowUp { at: due, ..FollowUp::new(due, false, 0) });
+                m.follow_up = (due > now).then(|| FollowUp { at: due, ..FollowUp::new(due, false, 0) }).into();
             }
         }
     }

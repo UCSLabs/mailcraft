@@ -436,11 +436,11 @@ pub fn import_opened(s: &mut Session, name: &str, bytes: &[u8]) -> Result<Value,
     if m.received == 0 {
         m.received = if m.date != 0 { m.date } else { s.now() };
     }
-    let (mut m, mut unchecked) = (std::sync::Arc::new(m), 0);
+    let (mut m, mut unchecked) = (mailcraft_model::Mail::new(m), 0);
     if !has_room(&mut s.mailbox, &mut m, sealed, &mut unchecked) {
         return Err(fail("this mailbox has no room left for another Encrypted message"));
     }
-    let id = s.mailbox.add_message(std::sync::Arc::unwrap_or_clone(m))?;
+    let id = s.mailbox.add_message(mailcraft_model::Mail::into_message(m))?;
     show_opened(s, id);
     Ok(json!({"format": "eml", "messages": 1, "ids": [id], "folder": folder, "opened": id, "already": false, "unchecked": unchecked}))
 }
@@ -581,7 +581,7 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                 Ok(MboxItem::Message(bytes)) => Some(read_message(&bytes)),
                 _ => None,
             });
-            let messages = one.into_iter().chain(many).map(|(m, sealed)| (std::sync::Arc::new(m), sealed));
+            let messages = one.into_iter().chain(many).map(|(m, sealed)| (mailcraft_model::Mail::new(m), sealed));
             put_mail(s, name, format, folder, messages, NotIn::default(), |_| ())
         }
         Format::Ics => {
@@ -781,11 +781,11 @@ pub(crate) fn read_message(bytes: &[u8]) -> (mailcraft_model::Message, Sealed) {
 /// Whether `m` may come in: not when it would be an Encrypted message without its bytes. One that
 /// comes in without the check of its signature is counted in `unchecked`, and lets go of its bytes
 /// here, before what it names on disk is taken as the mailbox's.
-pub(crate) fn has_room(mb: &mut Mailbox, m: &mut std::sync::Arc<mailcraft_model::Message>, sealed: Sealed, unchecked: &mut usize) -> bool {
+pub(crate) fn has_room(mb: &mut Mailbox, m: &mut mailcraft_model::Mail, sealed: Sealed, unchecked: &mut usize) -> bool {
     let kept = sealed == Sealed::No || m.original.as_ref().is_some_and(|o| mb.room_for_original(o.size()));
     if !kept && sealed == Sealed::Signed {
         *unchecked += 1;
-        std::sync::Arc::make_mut(m).original = None;
+        mailcraft_model::Mail::make_mut(m).original = None.into();
     }
     kept || sealed == Sealed::Signed
 }
@@ -807,7 +807,7 @@ fn put_mail(
     name: &str,
     format: Format,
     aimed: Id,
-    messages: impl Iterator<Item = (std::sync::Arc<mailcraft_model::Message>, Sealed)>,
+    messages: impl Iterator<Item = (mailcraft_model::Mail, Sealed)>,
     not_in: NotIn,
     comes_in: impl Fn(&mailcraft_model::Message),
 ) -> Result<Value, CmdError> {
@@ -859,7 +859,7 @@ fn put_mail(
         }
         here.add(&m);
         comes_in(&m);
-        let mut m = std::sync::Arc::unwrap_or_clone(m);
+        let mut m = mailcraft_model::Mail::into_message(m);
         m.id = 0;
         m.uid = 0;
         m.folder = folder;

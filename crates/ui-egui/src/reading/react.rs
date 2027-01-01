@@ -27,7 +27,7 @@ const NAME_LIMIT: usize = 40;
 /// [`NAME_LIMIT`] characters, the address whole; the address alone when the name shows nothing.
 pub(crate) fn shown(a: &mailcraft_model::Address) -> String {
     let name = crate::forms::kit::shown(&a.name, NAME_LIMIT);
-    if name.is_empty() { a.email.clone() } else { format!("{name} <{}>", a.email) }
+    if name.is_empty() { a.email.to_string() } else { format!("{name} <{}>", a.email) }
 }
 
 pub(super) fn label() -> &'static str {

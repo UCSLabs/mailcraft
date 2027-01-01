@@ -45,8 +45,8 @@ fn what_is_written_is_a_draft_and_what_came_is_not() {
         from("ada@mail.example", "own"),
         from("shop@mail.example", "another address"),
         from("", "nobody yet"),
-        Message { headers: received(), ..from("bo@example.net", "came") },
-        Message { headers: received(), ..from("Ada@Mail.example", "own, by way of a server") },
+        Message { headers: received().into(), ..from("bo@example.net", "came") },
+        Message { headers: received().into(), ..from("Ada@Mail.example", "own, by way of a server") },
         // Read by a version that kept its lines out of memory: whether it came can't be told.
         Message { header_block: kept.clone(), ..from("bo@example.net", "not known") },
         Message { header_block: kept, hops_kept: true, ..from("shop@mail.example", "no hops") },
@@ -72,7 +72,7 @@ fn what_cannot_be_written_on_stays_a_message() {
     let signature = Attachment { name: "smime.p7s".into(), mime: "application/pkcs7-signature".into(), ..Default::default() };
     let (s, _) = drafts_of(vec![
         Message { not_downloaded: 200 * 1024 * 1024, ..from("ada@mail.example", "too large") },
-        Message { original: sealed, ..from("ada@mail.example", "sealed") },
+        Message { original: sealed.into(), ..from("ada@mail.example", "sealed") },
         Message { attachments: vec![signature], ..from("ada@mail.example", "signed") },
     ]);
     assert!(!is_draft(&s, "too large") && !is_draft(&s, "sealed") && !is_draft(&s, "signed"));

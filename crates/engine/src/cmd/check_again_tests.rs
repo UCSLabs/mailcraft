@@ -244,7 +244,7 @@ fn past_the_mailboxs_cap_an_original_isnt_kept_and_can_be_checked_again_later() 
     let folder = s.mailbox.message(id).unwrap().folder;
     let full = mailcraft_model::ContentRef { sha256: [7; 32], len: mailcraft_model::MAX_ORIGINALS };
     let original = Some(mailcraft_model::Original { data: std::sync::Arc::default(), kept: Some(full) });
-    let other = s.mailbox.add_message(mailcraft_model::Message { folder, original, ..Default::default() }).unwrap();
+    let other = s.mailbox.add_message(mailcraft_model::Message { folder, original: original.into(), ..Default::default() }).unwrap();
     assert!(s.mailbox.message(other).unwrap().has_original());
     s.run("mail.checkAgain", &json!({"id": id})).unwrap();
     imap_again::take_again(&mut s.mailbox, id, mailcraft_mime_model::parse_fetched(SIGNED));
@@ -255,7 +255,7 @@ fn past_the_mailboxs_cap_an_original_isnt_kept_and_can_be_checked_again_later() 
     let new = s.mailbox.add_message(read).unwrap();
     assert!(s.mailbox.message(new).unwrap().original.is_none());
     // Once there is room, Check again fetches it.
-    s.mailbox.message_mut(other).unwrap().original = None;
+    s.mailbox.message_mut(other).unwrap().original = None.into();
     assert!(s.enabled("mail.checkAgain"));
     s.run("mail.checkAgain", &json!({"id": id})).unwrap();
     imap_again::take_again(&mut s.mailbox, id, mailcraft_mime_model::parse_fetched(SIGNED));
@@ -265,7 +265,7 @@ fn past_the_mailboxs_cap_an_original_isnt_kept_and_can_be_checked_again_later() 
 #[test]
 fn the_size_of_a_message_counts_its_original() {
     let m = mailcraft_mime_model::parse_fetched(SIGNED);
-    let without = mailcraft_model::Message { original: None, ..m.clone() };
+    let without = mailcraft_model::Message { original: None.into(), ..m.clone() };
     assert_eq!(m.size(), without.size() + SIGNED.len() as u64);
 }
 
@@ -299,11 +299,11 @@ fn a_message_not_downloaded_yet_isnt_checked_again() {
 #[test]
 fn an_original_taken_again_counts_only_what_it_adds() {
     let (mut s, id) = read_before(AccountKind::Imap, SIGNED);
-    s.mailbox.message_mut(id).unwrap().original = mailcraft_model::Original::new(SIGNED.to_vec());
+    s.mailbox.message_mut(id).unwrap().original = mailcraft_model::Original::new(SIGNED.to_vec()).into();
     let folder = s.mailbox.message(id).unwrap().folder;
     let rest = mailcraft_model::ContentRef { sha256: [7; 32], len: mailcraft_model::MAX_ORIGINALS - SIGNED.len() as u64 };
     let original = Some(mailcraft_model::Original { data: std::sync::Arc::default(), kept: Some(rest) });
-    s.mailbox.add_message(mailcraft_model::Message { folder, original, ..Default::default() }).unwrap();
+    s.mailbox.add_message(mailcraft_model::Message { folder, original: original.into(), ..Default::default() }).unwrap();
     assert!(!s.mailbox.room_for_original(1));
     // Downloaded again (#650), the same bytes come: the mailbox holds no more than before.
     s.mailbox.message_mut(id).unwrap().refetch = true;
@@ -342,7 +342,7 @@ const UNPROTECTED: &[u8] =
 /// [`read_before`], the message keeping the bytes it came as.
 fn kept_whole(kind: AccountKind) -> (Session, Id) {
     let (mut s, id) = read_before(kind, SIGNED);
-    s.mailbox.message_mut(id).unwrap().original = mailcraft_model::Original::new(SIGNED.to_vec());
+    s.mailbox.message_mut(id).unwrap().original = mailcraft_model::Original::new(SIGNED.to_vec()).into();
     (s, id)
 }
 

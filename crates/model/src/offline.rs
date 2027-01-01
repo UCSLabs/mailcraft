@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 use mailcraft_time::{DateTime, Timestamp};
 use serde::{Deserialize, Serialize};
 
+use crate::messages::{Known, name_hash};
 use crate::sync::ImapFetchKey;
 use crate::{AccountKind, FolderKind, Id, Mailbox, Message};
 
@@ -242,12 +243,7 @@ impl OfflineWindow {
             return true;
         }
         let folder = self.folders.get(&m.folder);
-        if folder.is_some_and(|f| f.always) || m.draft || !m.held.is_empty() || m.incomplete || m.moving_out.is_some() || m.server_draft.is_some() {
-            return true;
-        }
-        // Put back after a refused copy (#451): the server may not have it any more, and what is
-        // here may become all there is of it.
-        if m.not_downloaded > 0 || m.refetch || m.returned > 0 || (!self.moving.is_empty() && self.moving.contains(&m.id)) {
+        if folder.is_some_and(|f| f.always) || m.kept_whole() || (!self.moving.is_empty() && self.moving.contains(&m.id)) {
             return true;
         }
         if !self.imap.is_empty() && self.imap.contains(&m.account) {
@@ -258,6 +254,25 @@ impl OfflineWindow {
         let Some(server) = m.server.as_ref().filter(|s| !s.gone && !s.id.is_empty()) else { return true };
         // Moved here and not there yet: the server's copy is elsewhere, under another id.
         !folder.and_then(|f| f.server.as_ref()).is_some_and(|(account, id)| *account == m.account && *id == server.folder)
+    }
+
+    /// [`OfflineWindow::within`] of a message put away, by what is known of it: the same answer.
+    pub fn within_known(&self, k: &Known) -> bool {
+        let Some(since) = self.since.get(&k.account) else { return true };
+        if k.age == 0 || k.age >= *since {
+            return true;
+        }
+        let folder = self.folders.get(&k.folder);
+        if folder.is_some_and(|f| f.always) || k.kept_whole || self.moving.contains(&k.id) {
+            return true;
+        }
+        if self.imap.contains(&k.account) {
+            return k.uid == 0;
+        }
+        if k.gone || k.server.is_none_or(|id| id == name_hash("")) {
+            return true;
+        }
+        !folder.and_then(|f| f.server.as_ref()).is_some_and(|(account, id)| *account == k.account && Some(name_hash(id)) == k.server_folder)
     }
 
     /// Whether `m` was received at `since` or later, by its received date or else the date it was
@@ -282,8 +297,14 @@ impl Mailbox {
         if m.uid == 0 || !self.account(m.account).is_some_and(|a| a.kind == AccountKind::Imap) {
             return None;
         }
-        let f = self.folder(m.folder).filter(|f| f.account == m.account && !f.remote.is_empty())?;
-        Some(ImapFetchKey { remote: f.remote.clone(), uid_validity: f.uid_validity, uid: m.uid })
+        self.imap_key_of(m.account, m.folder, m.uid)
+    }
+
+    /// [`Mailbox::imap_key`] of the message with number `uid` in `folder`, of the IMAP account
+    /// `account`.
+    pub fn imap_key_of(&self, account: Id, folder: Id, uid: u32) -> Option<ImapFetchKey> {
+        let f = self.folder(folder).filter(|f| uid != 0 && f.account == account && !f.remote.is_empty())?;
+        Some(ImapFetchKey { remote: f.remote.clone(), uid_validity: f.uid_validity, uid })
     }
 
     /// Whether `m` is not fetched whole yet and its server can give it: by its server id, or by

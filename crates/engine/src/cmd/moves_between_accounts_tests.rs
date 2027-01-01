@@ -290,7 +290,7 @@ fn a_move_between_microsoft_mailboxes_undone_leaves_the_second_servers_stamps_be
     let stamp = (mailcraft_model::auth_results::AUTH_AS.to_string(), "Internal".to_string());
     let here = s.mailbox.message_mut(m).unwrap();
     assert!(here.moving_out.is_none(), "{:?}", here.moving_out);
-    here.headers = vec![stamp];
+    here.headers = vec![stamp].into();
     s.run("edit.undo", &json!({})).unwrap();
     let back = s.mailbox.message(m).unwrap();
     assert_eq!((back.account, back.headers.len()), (mine, 0));
@@ -645,7 +645,7 @@ fn where_an_imap_server_says_it_put_a_message_is_believed_only_as_far_as_it_can_
 /// `m` as the server has the copy `asked` put there of `message`: carrying its marker.
 fn carrying(asked: &SyncRequest, message: Id, m: Message) -> Message {
     let marker = asked.places.iter().find(|p| p.message.id == message).unwrap().marker.clone();
-    Message { headers: vec![(mailcraft_mime::PLACE_HEADER.to_string(), marker)], ..m }
+    Message { headers: vec![(mailcraft_mime::PLACE_HEADER.to_string(), marker)].into(), ..m }
 }
 
 #[test]
@@ -1377,7 +1377,7 @@ fn waiting_for_its_copy() -> (Session, Id, Id, Id, SyncRequest) {
 }
 
 fn marker(s: &Session, id: Id) -> String {
-    s.mailbox.message(id).unwrap().placed.clone()
+    s.mailbox.message(id).unwrap().placed.to_string()
 }
 
 #[test]
@@ -1588,7 +1588,7 @@ fn a_copy_made_on_microsofts_server_doesnt_say_who_got_a_blind_copy() {
     let (mut s, _, kept) = imap();
     let ms = microsoft(&mut s, OWNER);
     let to = vec![Address::new("Bob", "bob@example.org")];
-    let rota = Message { folder: kept, to, bcc: vec![Address::new("Eve", "eve@example.net")], ..from_server(0, "Rota") };
+    let rota = Message { folder: kept, to, bcc: vec![Address::new("Eve", "eve@example.net")].into(), ..from_server(0, "Rota") };
     let rota = s.mailbox.add_message(rota).unwrap();
     s.run("mail.copy", &json!({"ids": [rota], "folder": s.mailbox.folder_of_kind(ms, FolderKind::Inbox).unwrap()})).unwrap();
     let places = graph_mail_request(&s, ms).unwrap().places;

@@ -179,7 +179,7 @@ fn mail_written_in_a_shared_mailbox_is_from_it_kept_in_its_drafts_and_sent_throu
     s.run("compose.send", &json!({})).unwrap();
     let outbox = s.mailbox.folder_of_kind(shared, FolderKind::Outbox).unwrap();
     let sent: Vec<_> = s.mailbox.messages_in(outbox).map(|m| (m.subject.clone(), m.from.email.clone())).collect();
-    assert_eq!(sent, [("Hello".to_string(), SHARED.to_string())]);
+    assert_eq!(sent, [("Hello".to_string(), SHARED.into())]);
     let theirs = graph_mail_request(&s, shared).unwrap();
     assert_eq!(theirs.sends.len(), 1, "{theirs:?}");
     assert!(graph_mail_request(&s, owner).unwrap().sends.is_empty());
@@ -207,7 +207,7 @@ fn a_reply_to_mail_in_a_shared_mailbox_is_from_it_and_made_there_as_an_answer() 
     // Made as an answer of the message in the shared mailbox, by its own id there.
     assert_eq!(draft.of.as_ref().map(|of| of.id.as_str()), Some("AAkA1"));
     assert!(graph_mail_request(&s, owner).unwrap().drafts.is_empty());
-    assert_eq!(s.mailbox.message(draft.message).map(|m| m.from.email.clone()), Some(SHARED.to_string()));
+    assert_eq!(s.mailbox.message(draft.message).map(|m| m.from.email.to_string()), Some(SHARED.to_string()));
 }
 
 #[test]

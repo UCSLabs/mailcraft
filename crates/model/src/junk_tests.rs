@@ -239,7 +239,7 @@ fn a_safe_senders_address_takes_mail_out_of_junk_only_when_its_server_finds_no_f
     mb.junk_lists_mut(account).add(JunkList::Safe, "friend@bank.example");
     let mut arrived = |results: Option<&str>| {
         let mut m = Message { folder: junk, from: Address::new("Friend", "friend@bank.example"), uid: 7, subject: "Hi".into(), ..Default::default() };
-        m.headers = results.map(|value| vec![("Authentication-Results".to_string(), value.to_string())]).unwrap_or_default();
+        m.headers = results.map(|value| vec![("Authentication-Results".to_string(), value.to_string())]).unwrap_or_default().into();
         mb.add_message(m).unwrap()
     };
     let dmarc = arrived(Some("mx.lumen.example; spf=fail smtp.mailfrom=attacker.example; dmarc=fail header.from=bank.example"));

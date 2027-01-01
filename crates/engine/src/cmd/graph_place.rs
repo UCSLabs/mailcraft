@@ -120,7 +120,11 @@ pub(crate) fn held_for_this_computer(s: &Session, account: Id) -> Vec<String> {
         mailcraft_model::Pending::Move { message, .. } if p.account() == account => Some(*message),
         _ => None,
     });
-    let out = mb.messages.values().filter(|m| m.moving_out.as_ref().is_some_and(|o| o.account == account)).map(|m| m.id);
+    let out = mb
+        .messages
+        .with(mailcraft_model::messages::Trait::MovingOut)
+        .filter(|m| m.moving_out.as_ref().is_some_and(|o| o.account == account))
+        .map(|m| m.id);
     moved.chain(out).filter_map(|id| mb.message(id)).filter(|m| local(m)).take(MAX_PLACES).filter_map(|m| s.held_notice(m).flatten()).collect()
 }
 
@@ -203,12 +207,7 @@ pub fn place_done(mb: &mut Mailbox, account: Id, done: &PlaceDone, refusals: &mu
         (MessageOutcome::Done { folder, .. }, Some(made)) => {
             let folder = if folder.is_empty() { change.to.clone() } else { folder.clone() };
             // Come down meanwhile (its make's answer was lost, and the delta brought it): this is it.
-            let twins: Vec<Id> = mb
-                .messages
-                .values()
-                .filter(|o| o.account == account && o.id != id && o.server.as_ref().is_some_and(|s| s.id == made))
-                .map(|o| o.id)
-                .collect();
+            let twins: Vec<Id> = mb.messages.on_server(account, &made).filter(|o| o.id != id).map(|o| o.id).collect();
             for twin in twins {
                 let _ = mb.forget_message(twin);
             }
@@ -216,13 +215,13 @@ pub fn place_done(mb: &mut Mailbox, account: Id, done: &PlaceDone, refusals: &mu
             let flag = change.flag.clone().unwrap_or_default();
             m.server = Some(ServerMessage {
                 id: made,
-                folder,
+                folder: folder.into(),
                 read: Some(change.read),
                 flag: flag.status,
                 flag_start: flag.start,
                 flag_due: flag.due,
                 flag_completed: flag.completed,
-                categories: change.categories.clone(),
+                categories: change.categories.clone().into(),
                 importance: change.importance,
                 ..Default::default()
             });
@@ -289,7 +288,8 @@ pub(crate) fn settle_moves_into(s: &mut Session, going: &HashSet<Id>) {
             put_back(&mut s.mailbox, id, false, None);
             continue;
         }
-        let original = s.mailbox.message(id).and_then(|m| m.moving_out.clone()).filter(|out| !out.left && !going.contains(&out.account));
+        let original =
+            s.mailbox.message(id).and_then(|m| m.moving_out.clone().into_option()).filter(|out| !out.left && !going.contains(&out.account));
         if let Some(out) = original {
             s.mailbox.queued.push(Queued::DeleteMessage { account: out.account, id: out.id, kept: None });
         }
@@ -308,7 +308,7 @@ pub(crate) fn put_back(mb: &mut Mailbox, id: Id, copy: bool, from: Option<Id>) {
 
 fn goes_back(mb: &mut Mailbox, id: Id, copy: bool, from: Option<Id>) {
     let Some(m) = mb.message(id) else { return };
-    let out = m.moving_out.clone().filter(|out| mb.is_graph(out.account) && !out.id.is_empty() && !out.left);
+    let out = m.moving_out.clone().into_option().filter(|out| mb.is_graph(out.account) && !out.id.is_empty() && !out.left);
     match out {
         Some(out) => {
             let folder = mb.folder_by_server(out.account, &out.folder).or_else(|| mb.folder_of_kind(out.account, FolderKind::Inbox));
@@ -316,7 +316,7 @@ fn goes_back(mb: &mut Mailbox, id: Id, copy: bool, from: Option<Id>) {
             let Ok(m) = mb.message_mut(id) else { return };
             let server = ServerMessage {
                 id: out.id,
-                folder: out.folder,
+                folder: out.folder.into(),
                 read: out.read,
                 flag: m.flag,
                 flag_due: m.flag_due,
@@ -324,7 +324,7 @@ fn goes_back(mb: &mut Mailbox, id: Id, copy: bool, from: Option<Id>) {
                 importance: m.importance,
                 ..Default::default()
             };
-            (m.server, m.moving_out, m.returned) = (Some(server), None, RETURNED_LISTINGS);
+            (m.server, m.moving_out, m.returned) = (Some(server), None.into(), RETURNED_LISTINGS);
             m.lies_in(folder, out.account, 0, None);
         }
         None if copy => {
@@ -401,6 +401,6 @@ pub(crate) fn kept_instead(mb: &mut Mailbox, id: Id) -> bool {
     let Some(account) = mb.folder(folder).map(|f| f.account) else { return false };
     let Ok(m) = mb.message_mut(id) else { return false };
     m.lies_in(folder, account, 0, None);
-    (m.server, m.moving_out, m.returned) = (None, None, 0);
+    (m.server, m.moving_out, m.returned) = (None, None.into(), 0);
     true
 }

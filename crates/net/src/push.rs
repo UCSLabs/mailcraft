@@ -1231,7 +1231,7 @@ impl<'a> Push<'a> {
             let parts;
             let message = if !signed && message.original_bytes().is_some_and(mailcraft_mime::has_binary) {
                 log::info!("message {}: a part of it is binary, so the copy put on the server is written from its parts", message.id);
-                parts = mailcraft_model::Message { original: None, ..message.clone() };
+                parts = mailcraft_model::Message { original: None.into(), ..message.clone() };
                 &parts
             } else {
                 message

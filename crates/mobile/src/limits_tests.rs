@@ -135,7 +135,7 @@ fn what_the_phone_holds_counts_its_messages() {
     let (mut s, account) = before_the_limits();
     let mut m = mailcraft_model::Message { account, subject: "Hello".into(), ..Default::default() };
     m.id = 7;
-    s.mailbox.messages.insert(7, std::sync::Arc::new(m));
+    s.mailbox.messages.insert(7, mailcraft_model::Mail::new(m));
     let held = crate::limits::storage_of(&s);
     assert_eq!(held.messages, 1);
     assert!(held.used_bytes >= mailcraft_engine::cmd::device_limits::HEADER_BYTES, "{held:?}");

@@ -814,7 +814,7 @@ fn message(to: &str, bcc: &str) -> Box<Message> {
         subject: "Quarterly".into(),
         from: Address::new("Ada", "ada@example.org"),
         to: vec![Address::new("Zoe", to)],
-        bcc: if bcc.is_empty() { vec![] } else { vec![Address::new("", bcc)] },
+        bcc: if bcc.is_empty() { vec![].into() } else { vec![Address::new("", bcc)].into() },
         date: 1_791_993_600,
         message_id: "m1@example.org".into(),
         body: mailcraft_model::Body { text: "Numbers attached.".into(), ..Default::default() },
@@ -1315,7 +1315,7 @@ fn encrypted_bcc(to: &[&str], bcc: &[&str]) -> Box<Message> {
         subject: "Rota".into(),
         from: Address::new("Ada", "ada@example.org"),
         to: people(to),
-        bcc: people(bcc),
+        bcc: people(bcc).into(),
         date: 1_791_993_600,
         message_id: "rota@example.org".into(),
         encrypt: Some(true),
@@ -1328,8 +1328,9 @@ fn encrypted_bcc(to: &[&str], bcc: &[&str]) -> Box<Message> {
                 own: false,
             }],
             own_address: "ada@example.org".into(),
-        }),
-        original: Some(body(0xAA)),
+        })
+        .into(),
+        original: Some(body(0xAA)).into(),
         blind_copies: bcc
             .iter()
             .enumerate()
@@ -1420,7 +1421,7 @@ fn a_send_again_gives_those_who_had_theirs_nothing_more() {
     let standin = StandIn::new();
     let mut message = encrypted_bcc(&["zoe@example.org"], &["erin@example.org", "finn@example.org"]);
     // Erin's went in a run that was stopped: only Finn's is made now, and the message is sent without Erin.
-    message.blind_sent = vec!["erin@example.org".into()];
+    message.blind_sent = vec!["erin@example.org".into()].into();
     message.blind_copies.retain(|c| c.address != "erin@example.org");
     let result = run(&standin, &bcc_send(message));
     assert_eq!(result.sent[0].outcome, SendOutcome::Sent);

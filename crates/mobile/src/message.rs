@@ -64,7 +64,7 @@ fn pane(width: f32, dark: bool) -> (Env, u16) {
     (env, env.width())
 }
 
-fn load(s: &Session, id: Id) -> Result<std::sync::Arc<Message>, CoreError> {
+fn load(s: &Session, id: Id) -> Result<mailcraft_model::Mail, CoreError> {
     // The body alone: an attachment's bytes (or a signed original) are not read to show a message.
     s.loaded_message_where(id, |_| false).map_err(|_| failed(s.interface_language.t("the message could not be read")))
 }
@@ -88,7 +88,7 @@ impl Core {
             if let Some(now) = s.mailbox.message(m.id).filter(|now| {
                 now.attachments.len() == m.attachments.len() && now.attachments.iter().zip(&m.attachments).any(|(x, y)| x.inline != y.inline)
             }) {
-                for (a, marked) in std::sync::Arc::make_mut(&mut m).attachments.iter_mut().zip(&now.attachments) {
+                for (a, marked) in mailcraft_model::Mail::make_mut(&mut m).attachments.iter_mut().zip(&now.attachments) {
                     a.inline = marked.inline;
                 }
             }

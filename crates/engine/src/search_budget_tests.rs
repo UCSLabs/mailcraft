@@ -30,7 +30,7 @@ fn mailbox(tag: &str) -> (Session, Vec<Id>) {
     let mut s = Session::at(sample::mailbox(now(), 0), now(), 0);
     let inbox = s.view.folder;
     for m in s.mailbox.messages.values_mut() {
-        std::sync::Arc::make_mut(m).body.html = None;
+        mailcraft_model::Mail::make_mut(m).body.html = None;
     }
     let template = s.mailbox.messages.values().find(|m| m.folder == inbox && !m.draft).map(|m| (**m).clone()).unwrap();
     let sheet = "<style>@media (max-width:600px){.c{color:#123}} @media (prefers-color-scheme: dark){.c{color:#eee}}</style>";
@@ -45,7 +45,7 @@ fn mailbox(tag: &str) -> (Session, Vec<Id>) {
             text: String::new(),
             html: Some(format!("{sheet}<p>Your invoice {tag} {i} (a search's)</p>{}", para.repeat(KB * 1024 / para.len()))),
         };
-        (m.attachments, m.hidden_text, m.kept) = (Vec::new(), String::new(), None);
+        (m.attachments, m.hidden_text, m.kept) = (Vec::new(), Default::default(), None);
         ids.push(s.mailbox.add_message(m).unwrap());
     }
     s.search_time = std::time::Duration::from_secs(3600);
@@ -114,7 +114,7 @@ fn a_search_with_no_budget_reads_only_what_it_has_read_before() {
 fn a_search_for_attachments_keeps_to_the_budget() {
     let (mut s, ids) = mailbox("budget-files");
     for id in &ids {
-        let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(id).unwrap());
+        let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(id).unwrap());
         let html = m.body.html.take().unwrap();
         m.body.html = Some(format!("{html}<p hidden><img src=\"cid:logo@a.example\"></p>"));
         let logo = mailcraft_model::Attachment::new("logo.png", "image/png", b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec());

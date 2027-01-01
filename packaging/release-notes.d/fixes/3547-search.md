@@ -1,0 +1,1 @@
+- MailCraft uses less memory while you don't search: the search index is read when you search, and let go of two minutes after ([#3547](https://github.com/UCSLabs/mailcraft/issues/3547)).

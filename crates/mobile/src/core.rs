@@ -196,6 +196,7 @@ impl Core {
         // What the device can spare caps what the session keeps of mail content: the lowest of the
         // live cores' budgets (a device that says nothing adds none: the engine's own cap stands).
         let device_budget = host.platform().memory_budget();
+        mailcraft_engine::store::searches_read_bodies();
         let budget_id = enter_budget(device_budget);
         let events = Queue::new();
         let sink = EventSink { queue: events.clone() };

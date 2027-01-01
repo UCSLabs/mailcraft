@@ -98,7 +98,7 @@ fn the_note_is_the_one_a_walk_over_every_message_gives() {
     // A message moved out of the Outbox, the counts made after it.
     let id: Id = s.mailbox.messages.values().filter(|m| m.send_at.is_some()).map(|m| m.id).next().unwrap();
     let inbox = s.mailbox.folders.iter().find(|f| f.kind == FolderKind::Inbox).map(|f| f.id).unwrap();
-    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).folder = inbox;
+    mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).folder = inbox;
     s.mailbox_changed();
     assert_eq!(s.send_later_note(), note_before(&s), "moved, not counted yet");
     let _ = s.folder_counts();

@@ -301,7 +301,7 @@ fn rules_that_wait_never_read_a_body_that_couldnt_be_read() {
     assert!(m.kept.as_deref().is_some_and(|k| k.failed), "its read failed");
     assert_eq!((m.folder, m.rules_waiting.is_some()), (inbox, true));
     // Nor once the notice is all its body is, with nothing left on disk to bring in.
-    let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+    let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
     m.body = mailcraft_model::Body { text: crate::store_placeholder().to_string(), html: None };
     m.kept = Some(Box::new(mailcraft_model::KeptBody { failed: true, ..Default::default() }));
     assert!(!m.body_is_kept());
@@ -640,7 +640,7 @@ fn a_pending_draft_and_an_outbox_message_reopened_from_disk_go_up_with_their_rea
     };
     // Never up yet: everything goes. Up before, then retitled: only the subject goes.
     let mut fresh = message(drafts, "Fresh");
-    fresh.server_draft = Some(ServerDraft { marker: "mailcraft-draft-a".into(), pending: true, saves: 1, ..Default::default() });
+    fresh.server_draft = Some(ServerDraft { marker: "mailcraft-draft-a".into(), pending: true, saves: 1, ..Default::default() }).into();
     let mut retitled = message(drafts, "Before");
     retitled.server = Some(mailcraft_model::sync::ServerMessage { id: "AAkA-retitled".into(), ..Default::default() });
     retitled.server_draft = Some(ServerDraft {
@@ -649,7 +649,8 @@ fn a_pending_draft_and_an_outbox_message_reopened_from_disk_go_up_with_their_rea
         pending: true,
         saves: 2,
         ..Default::default()
-    });
+    })
+    .into();
     retitled.subject = "After".into();
     let mut sending = message(outbox, "Going");
     sending.draft = false;
@@ -1134,7 +1135,7 @@ fn mail_set_aside_with_a_deleted_folder_keeps_its_content_through_a_rename_a_sav
         subject: "Plans".into(),
         server: Some(ServerMessage { id: "m1".into(), folder: "pr".into(), read: Some(true), ..Default::default() }),
         read: true,
-        categories: vec!["Old".into()],
+        categories: vec!["Old".into()].into(),
         ..Default::default()
     };
     m.body.text = long_text(2400);
@@ -1155,7 +1156,7 @@ fn mail_set_aside_with_a_deleted_folder_keeps_its_content_through_a_rename_a_sav
     s.forget_history();
     for _ in 0..2 {
         if let Some(m) = s.mailbox.messages.values_mut().next() {
-            std::sync::Arc::make_mut(m).read ^= true;
+            mailcraft_model::Mail::make_mut(m).read ^= true;
         }
         save(&path, &s.mailbox).unwrap();
     }
@@ -1229,7 +1230,7 @@ fn mail_set_aside_by_a_listing_taken_without_a_command_keeps_its_content_through
     s.forget_history();
     for _ in 0..2 {
         if let Some(m) = s.mailbox.messages.values_mut().next() {
-            std::sync::Arc::make_mut(m).read ^= true;
+            mailcraft_model::Mail::make_mut(m).read ^= true;
         }
         save(&path, &s.mailbox).unwrap();
     }
@@ -1252,7 +1253,7 @@ fn mail_set_aside_by_a_listing_taken_without_a_command_keeps_its_content_through
     // Seen again, it is a new copy no file names yet (CodeRabbit on #2401): a sweep before the
     // next save, after another change to it from the server, leaves its content alone.
     if let Some(m) = s.mailbox.messages.get_mut(&id) {
-        std::sync::Arc::make_mut(m).pinned ^= true;
+        mailcraft_model::Mail::make_mut(m).pinned ^= true;
     }
     sweep(&path, Duration::ZERO).unwrap();
     assert!(blob_file(&path, &file).exists(), "the content of mail seen again is kept until a save names it");

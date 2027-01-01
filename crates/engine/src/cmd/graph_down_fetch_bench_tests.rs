@@ -56,7 +56,7 @@ fn mailbox(folders: usize, messages: usize, fetched_every: usize, keep: KeepOffl
         let received = NOW - (n as i64 % (15 * 365)) * DAY;
         let server = ServerMessage {
             id: format!("AAMkAGI2TG93BBB{n:0>137}"),
-            folder: format!("AAMkAGI2TG93AAA{f:0>105}"),
+            folder: format!("AAMkAGI2TG93AAA{f:0>105}").into(),
             size: 20_000,
             ..Default::default()
         };
@@ -99,7 +99,7 @@ fn fetch_bench() {
         });
         // (Without the walk for messages being moved out, which #2596 makes cheap.)
         let of_account = median_ms(|| {
-            std::hint::black_box(fetch_queue_of_account(&mb, account, 25, NOW, &|_| false, None));
+            std::hint::black_box(fetch_queue_of_account(&mb, account, 25, NOW, &HashSet::new(), None));
         });
         let window = median_ms(|| {
             std::hint::black_box(OfflineWindow::of(&mb, NOW));

@@ -9,7 +9,6 @@
 //! as alone ([`Message::original_wanted`]): nothing else of it changes. A message a part was
 //! removed from here ([`Message::parts_removed`]) is never checked again.
 
-use mailcraft_model::sync::DraftState;
 use mailcraft_model::{AccountKind, ContentRef, Id, Mailbox, Message, ORIGINAL_TRIES, Pending};
 use serde_json::{Value, json};
 
@@ -106,14 +105,14 @@ pub(crate) fn lost(kind: Option<AccountKind>, m: &mut Message) -> bool {
 /// older mail once it is opened. (Not as Check again asks for an IMAP message's original,
 /// [`ask`], whose download leaves its files as they are.) It reads as unavailable meanwhile. One
 /// no server has whole (a part removed here, a local one), or already being asked for otherwise,
-/// stays as it is. So does a draft changed here since its server had it ([`changed_here`]), unless
+/// stays as it is. So does a draft changed here since its server had it ([`Message::draft_changed_here`]), unless
 /// its words went with the files (`gone` says which did): the words the server has, earlier ones,
 /// are then all there are, and are asked for alone ([`wants_words`]). One whose original its own
 /// server is asked for alone ([`lost`], Check again) is asked for whole instead, which brings the
 /// original too: what is taken for the original alone would leave its text and files missing. Each
 /// is named in the log, by its id alone. Whether the server was asked.
 pub(crate) fn content_lost(kind: Option<AccountKind>, m: &mut Message, gone: impl Fn(&ContentRef) -> bool) -> bool {
-    let changed = m.draft && changed_here(m);
+    let changed = m.draft && m.draft_changed_here();
     let original_alone = m.original_wanted && asked_of_own(kind, m);
     let asked_otherwise = (m.original_wanted || m.refetch || m.unfetched) && !original_alone;
     if (changed && !words_gone(m, gone)) || m.parts_removed || asked_otherwise || !held_whole(kind, m) {
@@ -130,23 +129,10 @@ pub(crate) fn content_lost(kind: Option<AccountKind>, m: &mut Message, gone: imp
     true
 }
 
-/// Whether the draft `m` has changes its server hasn't: they wait to go up, the server refused them,
-/// or it was saved here in an account whose drafts don't go up (no saves are counted there), which
-/// leaves it without the header lines it came with.
-fn changed_here(m: &Message) -> bool {
-    let sd = m.server_draft.as_ref();
-    let came = m.hops_kept || !m.headers.is_empty() || !m.header_block.is_empty();
-    let refused = |was: &DraftState| {
-        let same_files = was.attachments.iter().map(|a| &a.name).eq(m.attachments.iter().map(|a| &a.name));
-        !same_files || (&was.subject, &was.to, &was.cc, &was.bcc) != (&m.subject, &m.to, &m.cc, &m.bcc)
-    };
-    sd.is_some_and(|sd| sd.pending || (sd.saves > 0 && sd.synced.as_ref().is_some_and(refused))) || (!came && sd.is_none_or(|sd| sd.saves == 0))
-}
-
 /// Whether the draft `m`, changed here, waits for its server's words alone ([`content_lost`]): the
 /// rest of it is its owner's, and stays.
 pub(crate) fn wants_words(m: &Message) -> bool {
-    m.draft && m.unfetched && m.server_draft.as_ref().is_some_and(|sd| sd.earlier) && changed_here(m)
+    m.wants_words()
 }
 
 /// Take the words of `read`, the version its server has, for the draft `m` that waits for them
@@ -227,7 +213,7 @@ pub(crate) fn source_copy(mb: &Mailbox, id: Id) -> Option<(Id, bool)> {
 /// move called off), with no copy of its own on a server. Let go of, so that Check again may be
 /// asked, and so that it waits for nothing.
 pub(crate) fn settle(mb: &mut Mailbox) {
-    let stale: Vec<Id> = mb.messages.values().filter(|m| stale(mb, m)).map(|m| m.id).collect();
+    let stale: Vec<Id> = mb.messages.with(mailcraft_model::messages::Trait::Original).filter(|m| stale(mb, m)).map(|m| m.id).collect();
     for id in stale {
         if let Ok(m) = mb.message_mut(id) {
             (m.original_wanted, m.refetch) = (false, false);

@@ -4517,8 +4517,9 @@ pub(crate) fn overstep(before: &Mailbox, after: &Mailbox, allow: &[Class]) -> Op
         if !outboxes.is_empty() {
             let new_out = after
                 .messages
-                .iter()
-                .any(|(id, m)| outboxes.contains(&m.folder) && !before.messages.get(id).is_some_and(|b| outboxes.contains(&b.folder)));
+                .all_at_hand()
+                .filter(|m| outboxes.contains(&m.folder()))
+                .any(|m| !before.messages.get(&m.id()).is_some_and(|b| outboxes.contains(&b.folder)));
             if new_out {
                 return Some(Class::Send);
             }
@@ -4526,7 +4527,7 @@ pub(crate) fn overstep(before: &Mailbox, after: &Mailbox, allow: &[Class]) -> Op
     }
     if !allow.contains(&Class::Delete) {
         // Drafts are left out here: `edit.undo` and `edit.redo` refuse earlier, drafts too (#473).
-        let gone = before.messages.iter().any(|(id, m)| !m.draft && !after.messages.contains_key(id));
+        let gone = before.messages.all_at_hand().any(|m| !m.draft() && !after.messages.contains_key(&m.id()));
         if gone {
             return Some(Class::Delete);
         }

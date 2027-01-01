@@ -1173,7 +1173,7 @@ mod tests {
             subject: "Budget review: Q4".into(),
             body: crate::Body { text: "Numbers attached. See the engine estimate.".into(), html: None },
             attachments: vec![Attachment::new("estimate.xlsx", "application/octet-stream", vec![1, 2, 3])],
-            categories: vec!["Blue category".into()],
+            categories: vec!["Blue category".into()].into(),
             // 2026-10-11T23:30:00Z
             date: 1_791_761_400,
             ..Default::default()
@@ -1266,7 +1266,7 @@ mod tests {
         );
         assert_eq!(split.local.len(), 4, "the address (#301), is:unread, -lunch, category:red");
         assert!(!split.local.matches(&msg(), 0), "its category is blue");
-        let unread_red = Message { categories: vec!["Red".into()], ..msg() };
+        let unread_red = Message { categories: vec!["Red".into()].into(), ..msg() };
         assert!(split.local.matches(&unread_red, 0));
         // Accents and case as typed; punctuation at a word's ends trimmed; an address whole.
         assert_eq!(Query::parse("Gvožđar, (ada@example.org).").for_server().terms, [words(None, &["Gvožđar"]), words(None, &["ada@example.org"])]);

@@ -25,7 +25,7 @@ fn session() -> (Session, Id, Id, Id) {
 fn arriving(s: &mut Session, inbox: Id, from: &str, subject: &str) -> Id {
     let to = vec![Address::new("Me", ME)];
     let categories = vec!["Red category".to_string()];
-    let m = Message { folder: inbox, from: Address::new("", from), to, subject: subject.into(), categories, ..Default::default() };
+    let m = Message { folder: inbox, from: Address::new("", from), to, subject: subject.into(), categories: categories.into(), ..Default::default() };
     s.mailbox.add_message(m).unwrap()
 }
 
@@ -248,9 +248,9 @@ fn a_category_exception_holds_for_the_name_in_any_scripts_case() {
     });
     s.run("rules.add", &rule).unwrap();
     let same = arriving(&mut s, inbox, "ada@example.org", "Report one");
-    s.mailbox.message_mut(same).unwrap().categories = vec!["Büro".into()];
+    s.mailbox.message_mut(same).unwrap().categories = vec!["Büro".into()].into();
     let capitals = arriving(&mut s, inbox, "ada@example.org", "Report two");
-    s.mailbox.message_mut(capitals).unwrap().categories = vec!["BÜRO".into()];
+    s.mailbox.message_mut(capitals).unwrap().categories = vec!["BÜRO".into()].into();
     let other = arriving(&mut s, inbox, "ada@example.org", "Report three");
     s.run("rules.run", &serde_json::json!({"folder": inbox})).unwrap();
     assert!(here(&s, same), "the exception holds for the same spelling");
@@ -598,7 +598,7 @@ fn a_long_category_exception_is_refused_not_cut() {
     });
     let made = s.run("rules.add", &rule);
     let m = arriving(&mut s, inbox, "ada@example.org", "Report");
-    s.mailbox.message_mut(m).unwrap().categories = vec![long.clone()];
+    s.mailbox.message_mut(m).unwrap().categories = vec![long.clone()].into();
     if made.is_ok() {
         let kept = s.mailbox.rules.last().map(|r| r.exceptions.clone());
         s.run("rules.run", &json!({"folder": inbox})).unwrap();
@@ -753,7 +753,7 @@ fn a_rename_follows_an_exception_naming_the_category_in_another_scripts_case() {
         from: Address::new("", "newsletter@example.org"),
         to,
         subject: "Issue 12, keep this one".into(),
-        categories: vec!["Работа".into()],
+        categories: vec!["Работа".into()].into(),
         ..Default::default()
     };
     let kept = s.mailbox.add_message(m).unwrap();
@@ -782,7 +782,7 @@ fn a_rename_keeps_an_exception_spelt_in_another_case_of_a_non_ascii_letter() {
             "actions": [{"type": "delete"}]});
         s.run("rules.add", &rule).unwrap();
         let kept = arriving(&mut s, inbox, "newsletter@example.org", "Issue 12, keep this one");
-        s.mailbox.message_mut(kept).unwrap().categories = vec![on_mail.to_string()];
+        s.mailbox.message_mut(kept).unwrap().categories = vec![on_mail.to_string()].into();
         s.run("rules.run", &json!({"folder": inbox})).unwrap();
         assert!(here(&s, kept), "rule {in_rule}, mail {on_mail}: the exception keeps it");
         s.run("category.rename", &json!({"account": account, "from": "Büro", "to": "Archiv"})).unwrap();
@@ -814,7 +814,7 @@ fn a_rename_in_an_accounts_own_list_keeps_an_every_account_rules_exception() {
     s.run("rules.add", &rule).unwrap();
     s.mailbox.rules[0].account = 0;
     let kept = arriving(&mut s, inbox, "newsletter@example.org", "Issue 12, keep this one");
-    s.mailbox.message_mut(kept).unwrap().categories = vec!["Büro".to_string()];
+    s.mailbox.message_mut(kept).unwrap().categories = vec!["Büro".to_string()].into();
     s.run("rules.run", &json!({"folder": inbox})).unwrap();
     assert!(here(&s, kept), "the exception keeps it");
     s.run("category.rename", &json!({"account": account, "from": "Büro", "to": "Archiv"})).unwrap();
@@ -840,7 +840,7 @@ fn a_rename_that_would_overfill_an_exception_is_refused_and_changes_nothing() {
         "actions": [{"type": "delete"}]});
     s.run("rules.add", &rule).unwrap();
     let kept = arriving(&mut s, inbox, "newsletter@example.org", "Issue 12, keep this one");
-    s.mailbox.message_mut(kept).unwrap().categories = vec!["Kept 3".into()];
+    s.mailbox.message_mut(kept).unwrap().categories = vec!["Kept 3".into()].into();
     let before = (s.mailbox.rules.clone(), s.mailbox.categories_of(account).to_vec());
     assert!(s.run("category.rename", &json!({"account": account, "from": "Kept 3", "to": "Archive"})).is_err());
     assert_eq!((s.mailbox.rules.clone(), s.mailbox.categories_of(account).to_vec()), before);

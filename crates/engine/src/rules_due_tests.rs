@@ -3,16 +3,14 @@
 //! What [`RulesDue`] keeps of the map of messages, chunk by chunk (#2142): when a whole chunk goes,
 //! and whether any message has a snooze, against the walk through them all that it stands for.
 
-use std::sync::Arc;
-
 use mailcraft_model::messages::CHUNK;
 use mailcraft_model::{Id, Mailbox, Message, Messages, RulesWaiting, Snooze};
 use proptest::prelude::*;
 
 use crate::rules_due::RulesDue;
 
-fn message(id: Id, waits: bool) -> Arc<Message> {
-    Arc::new(Message { id, rules_waiting: waits.then(|| Box::new(RulesWaiting::default())), ..Default::default() })
+fn message(id: Id, waits: bool) -> mailcraft_model::Mail {
+    mailcraft_model::Mail::new(Message { id, rules_waiting: waits.then(|| Box::new(RulesWaiting::default())), ..Default::default() })
 }
 
 /// Mail whose rules wait, gone with every other message of its chunk (deleted for good, say): what
@@ -40,9 +38,9 @@ fn a_chunk_gone_takes_its_waiting_mail_along() {
     assert_eq!(due.checked(), checked + 1);
 }
 
-fn snoozed(id: Id, returned: Option<i64>) -> Arc<Message> {
+fn snoozed(id: Id, returned: Option<i64>) -> mailcraft_model::Mail {
     let snooze = Snooze { returned, ..Default::default() };
-    Arc::new(Message { id, snooze: Some(snooze), ..Default::default() })
+    mailcraft_model::Mail::new(Message { id, snooze: Some(snooze).into(), ..Default::default() })
 }
 
 /// A look at a mailbox with no snooze that hasn't changed goes through no message, and one after a
@@ -88,7 +86,7 @@ proptest! {
                 1 => { mb.messages.insert(id, snoozed(id, None)); }
                 2 => { mb.messages.insert(id, snoozed(id, Some(1))); }
                 3 => { mb.messages.remove(&id); }
-                4 => if let Ok(m) = mb.message_mut(id) { m.snooze = None; },
+                4 => if let Ok(m) = mb.message_mut(id) { m.snooze = None.into(); },
                 _ => std::mem::swap(&mut earlier, &mut mb.messages),
             }
             if look {

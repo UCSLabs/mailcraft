@@ -493,7 +493,7 @@ fn email_names(graph: &Graph<'_>, item: &str) -> Result<HashMap<String, String>,
         .take(MAX_ENTRIES)
         .map(person)
         .filter(|a| !a.email.trim().is_empty() && !a.name.trim().is_empty())
-        .map(|a| (a.email.trim().to_ascii_lowercase(), a.name))
+        .map(|a| (a.email.trim().to_ascii_lowercase(), a.name.to_string()))
         .collect())
 }
 

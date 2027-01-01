@@ -147,14 +147,14 @@ pub fn hold_unsigned(mb: &mut Mailbox, account: Id, unsigned: &[Unsigned], lang:
         let required = mb
             .message(u.message)
             .filter(|m| m.sign != Some(false))
-            .and_then(|m| signing_decided(mb, m.clone()).sign_with.or_else(|| (!u.encrypting).then(no_usable_key)));
+            .and_then(|m| signing_decided(mb, m.clone()).sign_with.into_option().or_else(|| (!u.encrypting).then(no_usable_key)));
         let Ok(m) = mb.message_mut(u.message) else { continue };
         if m.account != account || Some(m.folder) != outbox {
             continue;
         }
         m.sending = false;
         if m.sign_with.is_none() {
-            m.sign_with = required;
+            m.sign_with = required.into();
         }
         changed = true;
         let why: String = u.why.chars().filter(|c| !c.is_control()).take(300).collect();
@@ -213,7 +213,7 @@ fn signing_decided(mb: &Mailbox, mut m: mailcraft_model::Message) -> mailcraft_m
         && let Some(account) = mb.account(m.account).filter(|a| a.signing.signs(sign))
     {
         let key = if can_sign(account) { account.signing.key.as_ref().and_then(SigningKey::checked) } else { None };
-        m.sign_with = Some(key.unwrap_or_else(no_usable_key));
+        m.sign_with = Some(key.unwrap_or_else(no_usable_key)).into();
     }
     m
 }

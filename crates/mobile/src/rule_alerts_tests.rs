@@ -261,7 +261,7 @@ fn a_rules_alert_for_mail_fetched_whole_is_a_notification_as_the_owner_wants_the
     let c3 = id_of(&core, "c3");
     block_on(core.call(move |s| {
         if let Some(m) = s.mailbox.messages.get_mut(&c3) {
-            Arc::make_mut(m).gmail_category = Some(GmailCategory::Promotions);
+            mailcraft_model::Mail::make_mut(m).gmail_category = Some(GmailCategory::Promotions);
         }
         Ok(())
     }))

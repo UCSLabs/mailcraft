@@ -11,7 +11,7 @@ fn streamed_export_keeps_every_mailbox_field_and_message() {
     let mut mailbox = crate::sample::mailbox(1_700_000_000, 0);
     let id = *mailbox.messages.keys().next().unwrap();
     let message = mailbox.message_mut(id).unwrap();
-    message.headers = vec![("List-Id".into(), "<synthetic.example.org>".into()), ("X-Synthetic".into(), "kept header".into())];
+    message.headers = vec![("List-Id".into(), "<synthetic.example.org>".into()), ("X-Synthetic".into(), "kept header".into())].into();
     message.split_headers();
     assert!(!message.header_block.data.is_empty());
     // Removing a header while its block is outside can leave a tombstone, never exported.
@@ -41,9 +41,9 @@ fn a_limit_stops_before_loading_the_rest_of_the_mailbox() {
         &mailbox,
         |id| {
             calls.set(calls.get() + 1);
-            let mut message = Message::clone(mailbox.messages.get(&id).unwrap());
+            let mut message = mailcraft_model::Message::clone(mailbox.messages.get(&id).unwrap());
             message.body.text = "\"".repeat(10_000); // JSON escaping counts too.
-            Ok(Arc::new(message))
+            Ok(mailcraft_model::Mail::new(message))
         },
         limit,
     )

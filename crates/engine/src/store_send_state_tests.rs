@@ -27,12 +27,13 @@ fn with_send_state() -> Mailbox {
         format: SignatureFormat::Smime,
         recipients: vec![EncryptTo { address: "rowan@example.org".into(), fingerprint: "AB".repeat(32), key: Arc::new(vec![1, 2, 3]), own: false }],
         own_address: "avery@example.org".into(),
-    });
-    queued.sign_with = Some(SigningKey { format: SignatureFormat::Smime, fingerprint: "CD".repeat(32), label: "Avery".into() });
-    mb.messages.insert(ids[0], Arc::new(queued));
+    })
+    .into();
+    queued.sign_with = Some(SigningKey { format: SignatureFormat::Smime, fingerprint: "CD".repeat(32), label: "Avery".into() }).into();
+    mb.messages.insert(ids[0], mailcraft_model::Mail::new(queued));
     let mut draft = Message::clone(mb.message(ids[1]).unwrap());
     (draft.draft, draft.local_only) = (true, true);
-    mb.messages.insert(ids[1], Arc::new(draft));
+    mb.messages.insert(ids[1], mailcraft_model::Mail::new(draft));
     mb
 }
 
@@ -88,7 +89,7 @@ fn a_file_of_the_format_before_only_read_is_written_whole_in_this_one_at_its_nex
     let id = *mb.messages.keys().next().unwrap();
     let mut m = Message::clone(mb.message(id).unwrap());
     (m.draft, m.local_only) = (true, true);
-    mb.messages.insert(id, Arc::new(m));
+    mb.messages.insert(id, mailcraft_model::Mail::new(m));
     assert!(save(&path, &mb).unwrap().compacted);
     assert_eq!(crate::store_before::format_on_disk(&path), Some(INDEX_VERSION));
 }

@@ -85,7 +85,7 @@ fn session(folders: usize, messages: usize, changed: bool) -> (Session, Id) {
         let server_folder = if moved { server_of(&mb, ids.get((n + 1) % ids.len()).copied().unwrap_or_default()) } else { here };
         let server = ServerMessage {
             id: if changed && n % 41 == 0 { String::new() } else { format!("AAMkM{n:0>140}") },
-            folder: server_folder,
+            folder: server_folder.into(),
             read: Some(true),
             gone: changed && n % 43 == 0,
             refused_move: (changed && n % 59 == 0).then_some(folder),

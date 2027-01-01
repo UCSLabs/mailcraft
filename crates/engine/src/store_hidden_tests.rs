@@ -17,8 +17,8 @@ fn with_hidden(hidden: &str) -> (Mailbox, Id) {
     let mut mb = mailbox(24);
     let id = first_with(&mb, |m| m.body.text.len() > INLINE_MAX);
     let mut m = Message::clone(mb.message(id).unwrap());
-    m.hidden_text = hidden.to_string();
-    mb.messages.insert(id, Arc::new(m));
+    m.hidden_text = hidden.into();
+    mb.messages.insert(id, mailcraft_model::Mail::new(m));
     (mb, id)
 }
 
@@ -71,10 +71,10 @@ fn a_long_hidden_text_leaves_the_record_comes_back_and_goes_with_a_thinned_messa
 
     // Thinned: it goes with the body, and the content file is no longer named by the message.
     let mut thin = Message::clone(whole(&path).message(id).unwrap());
-    let names_before = content_names(id, &Arc::new(thin.clone()));
+    let names_before = content_names(id, &mailcraft_model::Mail::new(thin.clone()));
     crate::cmd::graph_down::thin_message(&mut thin, "preview".into());
     assert!(thin.hidden_text.is_empty() && thin.kept.is_none());
-    let names_after = content_names(id, &Arc::new(thin));
+    let names_after = content_names(id, &mailcraft_model::Mail::new(thin));
     let hidden_ref = ContentRef { sha256: Digest::of(long_hidden().as_bytes()).0, len: long_hidden().len() as u64 };
     assert!(names_before.contains(&hidden_ref) && !names_after.contains(&hidden_ref));
 }
@@ -204,8 +204,8 @@ fn a_missing_hidden_file_is_no_notice_on_any_open() {
     for (budget, launch) in [
         (1 << 30, Launch::default()),
         (1, Launch::default()),
-        (1 << 30, Launch { checks_later: true, rows: Some(3) }),
-        (1 << 30, Launch { checks_later: true, rows: None }),
+        (1 << 30, Launch { checks_later: true, rows: Some(3), ..Launch::default() }),
+        (1 << 30, Launch { checks_later: true, rows: None, ..Launch::default() }),
     ] {
         let opened = opens(budget, launch);
         assert_eq!(opened.unavailable, 0, "{budget} {launch:?}");
@@ -234,7 +234,8 @@ fn a_missing_hidden_file_is_no_failure_when_the_bodies_are_read_later() {
     fs::remove_file(blob_file(&path, long_hidden().as_bytes())).unwrap();
     clear_cache();
     *lock(&shared(&path).state) = State::default();
-    let opened = with_budget(1 << 30, || open_as(&path, &OpenProgress::default(), Launch { checks_later: true, rows: Some(0) }).unwrap());
+    let opened =
+        with_budget(1 << 30, || open_as(&path, &OpenProgress::default(), Launch { checks_later: true, rows: Some(0), ..Launch::default() }).unwrap());
     assert!(opened.notice().is_none());
     let (missing, read) = content_later(&path);
     assert_eq!(missing.count, 0, "{:?}", missing.refs);
@@ -288,7 +289,7 @@ fn a_file_that_is_no_picture_is_listed_while_the_body_is_kept_outside() {
     assert!(m.attachments[0].inline, "a part with a Content-ID in multipart/related");
     let query = mailcraft_model::search::Query::parse("has:attachment");
     assert!(m.has_attachments() && query.matches(&m, 0));
-    mb.messages.insert(id, Arc::new(m));
+    mb.messages.insert(id, mailcraft_model::Mail::new(m));
     let tmp = Temp::new("kept-cid");
     let path = tmp.file();
     save(&path, &mb).unwrap();

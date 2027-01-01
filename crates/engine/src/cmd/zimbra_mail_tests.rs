@@ -862,7 +862,7 @@ fn hostile_pieces_are_held_to_their_sizes() {
     assert!(s.run("sync.applyZimbra", &json!({"result": odd.clone()})).is_err());
     // Past the model's check, a piece that had to be cut keeps no token.
     odd.pages[0].messages.remove(0);
-    odd.pages[0].messages[0].server.categories = vec!["\u{7}".into()];
+    odd.pages[0].messages[0].server.categories = vec!["\u{7}".into()].into();
     apply(&mut s, odd);
     assert!(subjects(&s, account, "Inbox").contains(&"Line break".to_string()));
 }

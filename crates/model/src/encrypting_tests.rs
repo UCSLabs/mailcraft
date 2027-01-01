@@ -11,7 +11,7 @@ fn message(to: &[&str], bcc: &[&str], sent: &[&str]) -> Message {
     Message {
         message_id: "rota.1@example.org".into(),
         to: people(to),
-        bcc: people(bcc),
+        bcc: people(bcc).into(),
         blind_copies: bcc.iter().filter(|a| !sent.contains(a)).map(|a| BlindCopy { address: (*a).to_string(), original: body.clone() }).collect(),
         blind_sent: sent.iter().map(|a| (*a).to_string()).collect(),
         ..Message::default()
@@ -76,7 +76,7 @@ fn a_bcc_copys_message_id_names_its_message() {
 fn a_bcc_recipient_who_had_theirs_is_never_sent_another_even_with_a_copy_kept() {
     let mut m = message(&["zoe@example.org"], &["erin@example.org", "finn@example.org"], &[]);
     m.blind_copies[0].address = " Erin@Example.org".into();
-    m.blind_sent = vec!["erin@example.org".into()];
+    m.blind_sent = vec!["erin@example.org".into()].into();
     let to: Vec<String> = m.blind_messages(true).into_iter().map(|(a, _)| a).collect();
     assert_eq!(to, ["finn@example.org"]);
     assert_eq!(m.blind_addresses(), ["finn@example.org"]);

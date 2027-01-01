@@ -33,7 +33,7 @@ fn secret_mailbox(messages: usize) -> Mailbox {
         m.body.text = if n % 2 == 0 { SECRETS[2].into() } else { format!("{} {n}\n", SECRETS[2]).repeat(200) };
         m.body.html = Some(format!("<p>{} {n}</p>", SECRETS[3]).repeat(150));
         m.attachments.push(Attachment::new(format!("{}.txt", SECRETS[4]), "text/plain", format!("{} {n}\n", SECRETS[4]).repeat(300).into_bytes()));
-        mb.messages.insert(*id, Arc::new(m));
+        mb.messages.insert(*id, mailcraft_model::Mail::new(m));
     }
     mb.add_contact(mailcraft_model::Contact { display_name: SECRETS[5].into(), ..Default::default() });
     mb
@@ -127,7 +127,7 @@ fn assert_is(path: &Path, mb: &Mailbox) {
 
 fn read_one(mb: &mut Mailbox, n: usize) {
     let id = *mb.messages.keys().nth(n).unwrap();
-    let m = Arc::make_mut(mb.messages.get_mut(&id).unwrap());
+    let m = mailcraft_model::Mail::make_mut(mb.messages.get_mut(&id).unwrap());
     m.read = !m.read;
 }
 
@@ -1425,7 +1425,7 @@ fn a_content_folder_made_anew_with_header_lines_alone_is_whole() {
         let path = tmp.file();
         let mut mb = secret_mailbox(8);
         for (n, m) in mb.messages.values_mut().enumerate() {
-            std::sync::Arc::make_mut(m).header_block.data = format!("X-Old: {n} {}\r\n", "old ".repeat(700 + 40 * n)).into_bytes().into();
+            mailcraft_model::Mail::make_mut(m).header_block.data = format!("X-Old: {n} {}\r\n", "old ".repeat(700 + 40 * n)).into_bytes().into();
         }
         save(&path, &mb).unwrap();
         if sealed {
@@ -1441,10 +1441,10 @@ fn a_content_folder_made_anew_with_header_lines_alone_is_whole() {
         let mut m = Message::clone(now.messages.values().next().unwrap());
         (m.id, m.body, m.kept) = (id, Default::default(), None);
         m.body.text = "Short.".into();
-        (m.attachments, m.original, m.hidden_text) = (Vec::new(), None, String::new());
+        (m.attachments, m.original, m.hidden_text) = (Vec::new(), None.into(), String::new().into());
         m.header_block = Default::default();
         m.header_block.data = format!("X-New: {}\r\n", "new ".repeat(1_500)).into_bytes().into();
-        now.messages.insert(id, std::sync::Arc::new(m));
+        now.messages.insert(id, mailcraft_model::Mail::new(m));
         save(&path, &now).unwrap();
         let packs = pack::on_disk(&dir);
         assert!(packs.len() == 1 && fs::read_dir(&dir).unwrap().flatten().all(|e| !e.path().is_dir()), "{why}, a pack alone");

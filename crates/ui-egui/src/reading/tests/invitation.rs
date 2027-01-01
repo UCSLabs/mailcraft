@@ -1173,7 +1173,7 @@ fn the_bars_command_takes_anything_and_never_panics() {
 fn the_bars_command_says_why_as_the_engine_does() {
     let (mut app, _, ids) = mail_app(vec![Meeting::default().mail()]);
     let plain = deliver(&mut app, 1, vec![super::message(1, ("Jo", "jo@example.org"), "Lunch?", None, "Lunch?".into())])[0];
-    let message = Arc::make_mut(app.session.mailbox.messages.get_mut(&ids[0]).unwrap());
+    let message = mailcraft_model::Mail::make_mut(app.session.mailbox.messages.get_mut(&ids[0]).unwrap());
     message.attachments.clear();
     message.unfetched = true;
     for (id, why) in [

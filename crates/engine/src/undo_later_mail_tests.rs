@@ -76,7 +76,7 @@ fn undo_keeps_a_category_it_listed_that_a_rule_gave_later_mail() {
         }
         s.run("category.set", &json!({"name": "Project", "color": "#2E8B57"})).unwrap();
         let categories = if by_a_rule { vec![] } else { vec!["Project".to_string()] };
-        arrives(&mut s, a, Some(inbox), 6, vec![Message { categories, ..received(6, "Weekly") }]);
+        arrives(&mut s, a, Some(inbox), 6, vec![Message { categories: categories.into(), ..received(6, "Weekly") }]);
         assert!(s.mailbox.message(with_subject(&s, "Weekly").unwrap()).unwrap().has_category("Project"));
         let color = |s: &Session| s.mailbox.category("Project").map(|c| c.color);
 

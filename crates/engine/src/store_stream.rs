@@ -107,7 +107,7 @@ struct Build {
     version: u32,
     /// Everything but the four collections, as JSON, for the model to read.
     rest: serde_json::Map<String, Value>,
-    messages: BTreeMap<Id, Arc<Message>>,
+    messages: BTreeMap<Id, mailcraft_model::Mail>,
     contacts: BTreeMap<Id, Arc<Contact>>,
     events: BTreeMap<Id, Arc<Event>>,
     tasks: BTreeMap<Id, Arc<Task>>,
@@ -314,7 +314,7 @@ fn move_out(mut m: Message, keep: &mut dyn FnMut(Arc<Vec<u8>>) -> Result<Content
     if m.hidden_text.len() > INLINE_MAX && m.hidden_text.len() <= mailcraft_model::MAX_HIDDEN_TEXT {
         let hidden = std::mem::take(&mut m.hidden_text);
         gone = gone.saturating_add(hidden.len() as u64);
-        kept.hidden = Some(keep(Arc::new(hidden.into_bytes()))?);
+        kept.hidden = Some(keep(Arc::new(hidden.into_inner().into_bytes()))?);
     }
     // (A log of records names no more attachments of a message than this.)
     for a in m.attachments.iter_mut().take(MAX_PARTS) {
@@ -348,7 +348,7 @@ fn move_out(mut m: Message, keep: &mut dyn FnMut(Arc<Vec<u8>>) -> Result<Content
 /// every sweep as [`stash`] says, and held for as long as the messages are. A message of which a
 /// virus scanner refuses a part keeps all of its content in memory, as a save would leave the part
 /// out. After an error the messages are as they were. `written` keeps what was written here.
-pub(crate) fn stash_messages(written: &Written, messages: &mut [Arc<Message>]) -> Result<(), String> {
+pub(crate) fn stash_messages(written: &Written, messages: &mut [mailcraft_model::Mail]) -> Result<(), String> {
     let path = written.path.as_path();
     let file = resolve(path);
     let done = while_form_stays(|| {
@@ -366,7 +366,7 @@ pub(crate) fn stash_messages(written: &Written, messages: &mut [Arc<Message>]) -
                 Ok(r.to_model())
             });
             Some(match moved {
-                Ok((m, _)) => Ok(Some(Arc::new(m))),
+                Ok((m, _)) => Ok(Some(mailcraft_model::Mail::new(m))),
                 Err(e) if refused => {
                     log::warn!("a virus scanner refused a part of a message as it was written ({e}); the message is held in memory");
                     Ok(None)
@@ -376,7 +376,7 @@ pub(crate) fn stash_messages(written: &Written, messages: &mut [Arc<Message>]) -
         }))
     })?;
     let done = done.into_iter().map(|one| one.flatten().unwrap_or_else(|| Err("the content couldn't be written".into())));
-    let lean: Vec<Option<Arc<Message>>> = done.collect::<Result<_, String>>()?;
+    let lean: Vec<Option<mailcraft_model::Mail>> = done.collect::<Result<_, String>>()?;
     for (m, lean) in messages.iter_mut().zip(lean) {
         if let Some(lean) = lean {
             *m = lean;
@@ -388,11 +388,11 @@ pub(crate) fn stash_messages(written: &Written, messages: &mut [Arc<Message>]) -
 
 /// What [`stash_messages`] leaves of `messages`, with nothing written: their content is let go of,
 /// and what stands for it names none (a look at what an import would bring).
-pub(crate) fn lighten(messages: &mut [Arc<Message>]) {
+pub(crate) fn lighten(messages: &mut [mailcraft_model::Mail]) {
     for m in messages {
         let named = &mut |bytes: Arc<Vec<u8>>| Ok(ContentRef { sha256: [0; 32], len: bytes.len() as u64 });
         if let Ok((lean, _)) = move_out(Message::clone(m), named) {
-            *m = Arc::new(lean);
+            *m = mailcraft_model::Mail::new(lean);
         }
     }
 }
@@ -440,9 +440,10 @@ impl<'de> Visitor<'de> for Collection<'_> {
                     let mut m: Message = map.next_value_seed(load_limit::Counted::default())?;
                     m.split_headers();
                     match move_out(m, &mut |bytes| build.queue(bytes)) {
-                        Ok((m, gone)) => {
+                        Ok((mut m, gone)) => {
+                            m.fit();
                             build.keep::<A::Error>(build.taken_since(start).saturating_sub(gone))?;
-                            build.messages.insert(id, Arc::new(m));
+                            build.messages.insert(id, mailcraft_model::Mail::new(m));
                         }
                         Err(why) => return Err(build.fail(why)),
                     };

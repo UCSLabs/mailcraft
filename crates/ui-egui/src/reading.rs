@@ -159,7 +159,7 @@ impl Place {
 /// the room `ui` has: as [`show_message`], through the same display blocks, but read-only and
 /// asking nothing of the mailbox: its own pictures (`cid:`) are shown, pictures on the web are
 /// never fetched for it, and it has no invitation or sharing bar, no sender picture from the web.
-pub fn show_file_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place) {
+pub fn show_file_message(app: &mut MailApp, ui: &mut Ui, m: &mailcraft_model::Mail, place: Place) {
     let ctx = ui.ctx().clone();
     remote::tick(app, &ctx);
     select::begin(app, ui, m, place, true);
@@ -258,7 +258,7 @@ pub(crate) fn earlier_draft_said() -> &'static str {
 
 /// One message in the room `ui` has: its header, its attachments, and its body, which scrolls.
 /// The reading pane shows the selected message with it, and a message window its own.
-pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place) {
+pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &mailcraft_model::Mail, place: Place) {
     let ctx = ui.ctx().clone();
     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
     if crate::attachment_preview::showing(app, m.id) {
@@ -485,11 +485,11 @@ pub(crate) fn show_quote(app: &mut MailApp, ui: &mut Ui) {
 /// pictures are allowed by), with the quote's HTML for a body and the pictures the quote takes
 /// along. Kept from frame to frame while the quote stays the same, for each message being
 /// written (the windows of several share the context), and let go of with it.
-fn quote_message(app: &MailApp, ctx: &egui::Context) -> Option<Arc<Message>> {
+fn quote_message(app: &MailApp, ctx: &egui::Context) -> Option<mailcraft_model::Mail> {
     let c = app.session.compose.as_ref()?;
     let quote = c.quote.as_ref()?;
     let key = quotes_key();
-    let mut kept: Vec<(u64, Arc<Message>)> = ctx.data(|d| d.get_temp(key)).unwrap_or_default();
+    let mut kept: Vec<(u64, mailcraft_model::Mail)> = ctx.data(|d| d.get_temp(key)).unwrap_or_default();
     let source = c.source.and_then(|id| app.session.mailbox.messages.get(&id));
     // The quote's own pictures (those the original showed, for an answer; those written into it,
     // #602), and, but for an answer, the message's attachments: a forward carries the original's
@@ -503,7 +503,7 @@ fn quote_message(app: &MailApp, ctx: &egui::Context) -> Option<Arc<Message>> {
     let same_part = |a: &mailcraft_model::Attachment, b: &mailcraft_model::Attachment| {
         a.content_id == b.content_id && a.name == b.name && Arc::ptr_eq(&a.data, &b.data)
     };
-    let same = |m: &Arc<Message>| {
+    let same = |m: &mailcraft_model::Mail| {
         m.body.html.as_deref() == Some(quote.html.as_str())
             && m.id == source.map_or(0, |s| s.id)
             && m.attachments.len() == quote.pictures.len().saturating_add(attached.len())
@@ -517,7 +517,7 @@ fn quote_message(app: &MailApp, ctx: &egui::Context) -> Option<Arc<Message>> {
     m.attachments = pictures().cloned().collect();
     // Its body is the quote's, whole: nothing of it waits on disk.
     m.kept = None;
-    let m = Arc::new(m);
+    let m = mailcraft_model::Mail::new(m);
     // This one's old quote goes (what is kept for a message no longer being written went at the
     // start of the frame, [`let_go_of_quotes`]).
     kept.retain(|(id, _)| *id != c.id);
@@ -536,10 +536,11 @@ fn quotes_key() -> egui::Id {
 fn let_go_of_quotes(app: &MailApp, ctx: &egui::Context) {
     let key = quotes_key();
     ctx.data_mut(|d| {
-        let Some(kept) = d.get_temp::<Vec<(u64, Arc<Message>)>>(key) else { return };
-        let left: Vec<(u64, Arc<Message>)> = kept.into_iter().filter(|(id, _)| app.session.all_composing().any(|open| open.id == *id)).collect();
+        let Some(kept) = d.get_temp::<Vec<(u64, mailcraft_model::Mail)>>(key) else { return };
+        let left: Vec<(u64, mailcraft_model::Mail)> =
+            kept.into_iter().filter(|(id, _)| app.session.all_composing().any(|open| open.id == *id)).collect();
         if left.is_empty() {
-            d.remove::<Vec<(u64, Arc<Message>)>>(key);
+            d.remove::<Vec<(u64, mailcraft_model::Mail)>>(key);
         } else {
             d.insert_temp(key, left);
         }
@@ -548,7 +549,7 @@ fn let_go_of_quotes(app: &MailApp, ctx: &egui::Context) {
 
 /// `m` shown read-only through the display blocks, as at `place` ([`Place::Preview`]): its own
 /// pictures only, nothing from the web.
-pub(crate) fn show_plain_view(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place) {
+pub(crate) fn show_plain_view(app: &mut MailApp, ui: &mut Ui, m: &mailcraft_model::Mail, place: Place) {
     view::show(app, ui, m, place, Access::Blocked);
 }
 
@@ -655,7 +656,7 @@ fn recipients_button(ui: &mut Ui, t: &Tokens, open: bool, tip: &str) -> egui::Re
     response.on_hover_text(tip)
 }
 
-fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictures: impl FnOnce(&mut MailApp, &mut Ui, &Tokens)) {
+fn header(app: &mut MailApp, ui: &mut Ui, m: &mailcraft_model::Mail, place: Place, pictures: impl FnOnce(&mut MailApp, &mut Ui, &Tokens)) {
     let t = Tokens::get(ui.ctx());
     // The texts that can be selected are laid out here and painted once the pointer has had its
     // say ([`select::header`]).
@@ -950,7 +951,7 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
 
 /// Info lines under the header: the flag, importance, what was done with the message, its
 /// pictures on the web (`pictures` lays that line out), categories.
-fn notes(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, draft: bool, t: &Tokens, pictures: impl FnOnce(&mut MailApp, &mut Ui, &Tokens)) {
+fn notes(app: &mut MailApp, ui: &mut Ui, m: &mailcraft_model::Mail, draft: bool, t: &Tokens, pictures: impl FnOnce(&mut MailApp, &mut Ui, &Tokens)) {
     let mut lines: Vec<(&str, String)> = Vec::new();
     match m.flag {
         FlagStatus::Flagged => {

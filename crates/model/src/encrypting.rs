@@ -221,9 +221,9 @@ impl Message {
         }
         // (With messages of their own to send, the Bcc line goes whole. With none left to send, only
         // those who have had theirs: a message that goes unencrypted keeps the rest of its Bcc line.)
-        let mut bcc = if self.blind_copies.is_empty() { self.bcc.clone() } else { Vec::new() };
+        let mut bcc = if self.blind_copies.is_empty() { self.bcc.clone() } else { Vec::new().into() };
         bcc.retain(|a| !self.blind_sent.contains(&a.email.trim().to_lowercase()));
-        Cow::Owned(Message { bcc, blind_copies: Vec::new(), ..self.clone() })
+        Cow::Owned(Message { bcc, blind_copies: Vec::new().into(), ..self.clone() })
     }
 
     /// The messages the Bcc recipients are each sent ([`Message::blind_copies`]): this message with
@@ -244,21 +244,23 @@ impl Message {
             .filter(|(_, copy)| !self.blind_sent.contains(&copy.address.trim().to_lowercase()))
             .map(|(place, copy)| {
                 let at = all.iter().position(|a| *a == copy.address.trim().to_lowercase()).unwrap_or(all.len().saturating_add(place));
-                let to = Address { name: String::new(), email: copy.address.clone() };
-                let mut m = Message { original: Some(copy.original.clone()), blind_copies: Vec::new(), ..self.clone() };
+                let to = Address { name: String::new().into(), email: copy.address.clone().into() };
+                let mut m = Message { original: Some(copy.original.clone()).into(), blind_copies: Vec::new().into(), ..self.clone() };
                 // Its own Message-ID: a server or a client that takes two messages with one for the
                 // same is not to merge or drop one of them (and the message itself keeps its own).
                 m.message_id = blind_message_id(&self.message_id, at);
                 // (It is Encrypted to this recipient and the owner alone: what says so is its plan.)
-                m.encrypt_with = own.map(|e| Encryption {
-                    format: e.format,
-                    recipients: e.recipients.iter().filter(|r| r.own || r.address == copy.address).cloned().collect(),
-                    own_address: e.own_address.clone(),
-                });
+                m.encrypt_with = own
+                    .map(|e| Encryption {
+                        format: e.format,
+                        recipients: e.recipients.iter().filter(|r| r.own || r.address == copy.address).cloned().collect(),
+                        own_address: e.own_address.clone(),
+                    })
+                    .into();
                 if alone {
-                    (m.to, m.cc, m.bcc) = (vec![to], Vec::new(), Vec::new());
+                    (m.to, m.cc, m.bcc) = (vec![to], Vec::new(), Default::default());
                 } else {
-                    m.bcc = vec![to];
+                    m.bcc = vec![to].into();
                 }
                 (copy.address.clone(), m)
             })

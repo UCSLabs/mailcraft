@@ -113,6 +113,7 @@ pub fn rows(app: &MailApp, kind: PickKind, query: &str) -> Vec<(Id, String, Stri
     let q = query.trim();
     match kind {
         PickKind::Message => {
+            mb.messages.wake(None);
             let mut v: Vec<&mailcraft_model::Message> = mb
                 .messages
                 .values()
@@ -133,7 +134,7 @@ pub fn rows(app: &MailApp, kind: PickKind, query: &str) -> Vec<(Id, String, Stri
             .into_iter()
             .take(MAX_ROWS)
             .filter_map(|id| mb.contact(id))
-            .map(|c| (c.id, crate::people_view::shown_name(c), c.address().map(|a| a.email).unwrap_or_default()))
+            .map(|c| (c.id, crate::people_view::shown_name(c), c.address().map(|a| a.email.to_string()).unwrap_or_default()))
             .collect(),
     }
 }

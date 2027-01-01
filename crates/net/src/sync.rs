@@ -588,11 +588,11 @@ fn send_outbox(run: &mut Run, host: Host) -> Vec<Message> {
                 let marker = puts_copy.then(|| sent_copy_marker(signed)).flatten();
                 if let Some(marker) = marker {
                     run.out.filing.push((message.id, marker.clone()));
-                    if let Some(original) = message.original.clone().filter(|o| signed && !o.data.is_empty()) {
+                    if let Some(original) = message.original.clone().into_option().filter(|o| signed && !o.data.is_empty()) {
                         let filing = SignedFiling { message: message.id, original, attachments: message.attachments.len() };
                         run.out.signed_filing.push(filing);
                     }
-                    message.placed = marker;
+                    message.placed = marker.into();
                 }
                 sent.push(message);
                 run.hand_over(SyncStep::new(SyncStage::Sending, "", at + 1, waiting));
@@ -1999,7 +1999,7 @@ fn too_large(header: Fetched, size: u64, largest: u64) -> Message {
     let mut message = message_from(header);
     message.attachments.clear();
     // (Its header alone is no original of it, #30.)
-    message.original = None;
+    message.original = None.into();
     message.body = Body {
         text: format!(
             "{NOT_DOWNLOADED_NOTE} it is {} on the server, and MailCraft takes messages of up to {}.\n\n\
@@ -2042,7 +2042,7 @@ fn only_the_start(start: Start, size: u64) -> Message {
     message.attachments_on_server = mixed || message.has_attachments();
     message.unfetched = true;
     // (Its start alone is no original of it, #30: it comes with the whole message when opened.)
-    message.original = None;
+    message.original = None.into();
     message
 }
 
@@ -2509,7 +2509,7 @@ impl FolderSync<'_> {
                         message_from(start.fetched)
                     };
                     if self.labels {
-                        message.gmail_labels = present.get(&uid).and_then(|m| m.gmail_labels.as_deref()).map(tidy_labels).unwrap_or_default();
+                        message.gmail_labels = present.get(&uid).and_then(|m| m.gmail_labels.as_deref()).map(tidy_labels).unwrap_or_default().into();
                     }
                     if let Some(sorted) = &sorted {
                         message.gmail_category = sorted.get(&uid).copied();
@@ -3443,8 +3443,7 @@ mod tests {
         );
         assert!(m.body.html.is_none() && m.attachments.is_empty());
         // Its mark says how large it is, once: a sender can't plant another.
-        let marks: Vec<&str> =
-            m.headers.iter().filter(|(name, _)| name.eq_ignore_ascii_case(NOT_DOWNLOADED)).map(|(_, size)| size.as_str()).collect();
+        let marks: Vec<&str> = m.headers.iter().filter(|(name, _)| name.eq_ignore_ascii_case(NOT_DOWNLOADED)).map(|(_, size)| size).collect();
         assert_eq!(marks, ["62914561"]);
         assert!(m.all_headers().iter().any(|(name, value)| name == "X-Other" && value == "kept"));
         // A header that is none still makes a message that says what it is.

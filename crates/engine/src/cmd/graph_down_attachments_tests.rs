@@ -212,7 +212,7 @@ fn a_draft_goes_by_its_own_files() {
         server: Some(ServerMessage { id: "D-1".into(), folder: "F-dr".into(), ..Default::default() }),
         // What a page said before its file was taken off here.
         server_attachments: Some(false),
-        server_draft: Some(mailcraft_model::sync::ServerDraft { marker: "mailcraft-draft-1".into(), ..Default::default() }),
+        server_draft: Some(mailcraft_model::sync::ServerDraft { marker: "mailcraft-draft-1".into(), ..Default::default() }).into(),
         ..Default::default()
     };
     let id = s.mailbox.add_message(m).unwrap();

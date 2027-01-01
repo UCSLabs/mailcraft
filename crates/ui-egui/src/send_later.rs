@@ -10,8 +10,6 @@
 //! commands (`compose.delay`, `compose.sendLater`, `mail.setSendTime`, `mail.cancelSend`,
 //! `compose.undoSend`); what is sent, and when, is the engine's.
 
-use std::sync::Arc;
-
 use egui::Ui;
 use mailcraft_model::{Id, Message};
 use mailcraft_time::DateTime;
@@ -271,7 +269,7 @@ fn note_text(app: &MailApp) -> Option<String> {
 
 /// The line over a message waiting in the Outbox for its Send time: when it goes, and the ways to
 /// change that.
-pub(crate) fn queued_bar(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>) {
+pub(crate) fn queued_bar(app: &mut MailApp, ui: &mut Ui, m: &mailcraft_model::Mail) {
     let Some(at) = m.send_at.filter(|_| crate::send_later::waits(app, m)) else { return };
     let t = Tokens::get(ui.ctx());
     let id = m.id;

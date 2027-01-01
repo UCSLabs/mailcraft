@@ -14,7 +14,7 @@ fn a_message_too_large_has_its_size_on_the_server() {
     let m = too_large(fetched, 62_914_560, MAX_MESSAGE);
     assert_eq!((m.not_downloaded, m.list_size()), (62_914_560, Some(62_914_560)));
     // The sender's header of that name is replaced by the size the server gave.
-    let marks: Vec<&str> = m.headers.iter().filter(|(name, _)| name.eq_ignore_ascii_case(NOT_DOWNLOADED)).map(|(_, v)| v.as_str()).collect();
+    let marks: Vec<&str> = m.headers.iter().filter(|(name, _)| name.eq_ignore_ascii_case(NOT_DOWNLOADED)).map(|(_, v)| v).collect();
     assert_eq!(marks, ["62914560"]);
     // Whatever size a server claims is kept as it said.
     assert_eq!(too_large(Fetched { uid: 8, ..Default::default() }, u64::MAX, 0).list_size(), Some(u64::MAX));

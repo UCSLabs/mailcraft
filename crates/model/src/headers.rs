@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::{ContentRef, Message};
+use crate::{ContentRef, HeaderLines, Message};
 
 /// The header names the program reads by name, which stay on the message ([`is_working`]).
 ///
@@ -118,14 +118,34 @@ pub fn may_stay(name: &str, value: &str) -> bool {
 
 /// Whether `headers` stand as [`split`] leaves them: each line may stay ([`may_stay`]) or ends a
 /// run of `Authentication-Results` (#2393). A message loaded whose lines do is not split again.
-pub fn stay_as_split(headers: &[(String, String)]) -> bool {
+pub fn stay_as_split(headers: &HeaderLines) -> bool {
     let mut after_results = false;
+    let one_click = offers_one_click(headers.iter().map(|(name, _)| name));
     headers.iter().all(|(name, value)| {
         let results = name.eq_ignore_ascii_case("Authentication-Results");
         let follows = std::mem::replace(&mut after_results, false);
         after_results = in_results_run(follows, results, name);
-        (follows && !results) || may_stay(name, value)
+        (follows && !results) || (may_stay(name, value) && !idle_signature(name, one_click))
     })
+}
+
+/// Whether `headers` hold a signature nothing asks for ([`split`] leaves none on a message whose
+/// block has room for it).
+pub fn hold_idle_signature(headers: &HeaderLines) -> bool {
+    let one_click = offers_one_click(headers.iter().map(|(name, _)| name));
+    headers.iter().any(|(name, _)| idle_signature(name, one_click))
+}
+
+/// Whether a message with lines of these names offers to be left in one click (RFC 8058).
+fn offers_one_click<'a>(mut names: impl Iterator<Item = &'a str>) -> bool {
+    names.any(|name| name.eq_ignore_ascii_case("List-Unsubscribe-Post"))
+}
+
+/// Whether a line with this name is a signature nothing asks for: only a message that offers to
+/// be left in one click has its signatures read (`unsubscribe::signed_for_one_click`), and on any
+/// other they are the largest thing its lines hold, so they go to its block (#2883).
+fn idle_signature(name: &str, one_click: bool) -> bool {
+    !one_click && name.eq_ignore_ascii_case("DKIM-Signature")
 }
 
 /// Whether every header line with this name stays on the message ([`is_working`]).
@@ -296,7 +316,8 @@ impl<'de> Deserialize<'de> for HeaderBlock {
 /// header block.
 /// The block is held to [`MAX_BLOCK_LINES`] and [`MAX_HEADER_BLOCK`]: a line that would take it
 /// past either stays on the message, so that no line is ever left out.
-pub fn split(all: Vec<(String, String)>) -> (Vec<(String, String)>, HeaderBlock) {
+pub fn split(all: Vec<(String, String)>) -> (HeaderLines, HeaderBlock) {
+    let one_click = offers_one_click(all.iter().map(|(name, _)| name.as_str()));
     let mut working = Vec::new();
     let mut block = Vec::new();
     // `[` and `]`; each line adds itself and a comma.
@@ -324,32 +345,37 @@ pub fn split(all: Vec<(String, String)>) -> (Vec<(String, String)>, HeaderBlock)
         let follows = std::mem::replace(&mut after_results, false);
         after_results = in_results_run(follows, results, &name);
         let ends_results = follows && !results;
-        if hop || ends_results || is_working(&name, &value) || block.len() >= MAX_BLOCK_LINES || size.saturating_add(one) > MAX_HEADER_BLOCK {
+        if hop
+            || ends_results
+            || (is_working(&name, &value) && !idle_signature(&name, one_click))
+            || block.len() >= MAX_BLOCK_LINES
+            || size.saturating_add(one) > MAX_HEADER_BLOCK
+        {
             working.push((name, value));
         } else {
             size = size.saturating_add(one);
             block.push(HeaderLine { at, name, value });
         }
     }
-    (working, HeaderBlock::of(&block))
+    (working.into(), HeaderBlock::of(&block))
 }
 
 /// The lines that stayed on a message and those of its block as one list, each block line back in
 /// its place: what [`split`] was given, for a message unchanged since. A line put on the message
 /// since goes where its place now falls; a place past the end is the end.
-pub fn merge(working: &[(String, String)], block: &[HeaderLine]) -> Vec<(String, String)> {
+pub fn merge(working: &HeaderLines, block: &[HeaderLine]) -> Vec<(String, String)> {
     let mut out = Vec::with_capacity(working.len().saturating_add(block.len()));
     let mut rest = working.iter();
     for line in block {
         while out.len() < line.at {
             match rest.next() {
-                Some(h) => out.push(h.clone()),
+                Some((name, value)) => out.push((name.to_string(), value.to_string())),
                 None => break,
             }
         }
         out.push((line.name.clone(), line.value.clone()));
     }
-    out.extend(rest.cloned());
+    out.extend(rest.map(|(name, value)| (name.to_string(), value.to_string())));
     out
 }
 
@@ -357,11 +383,7 @@ impl Message {
     /// The value of the first header line named `name` that stays on the message (the name is one
     /// of [`WORKING`], or MailCraft's own), at most `auth_results::MAX_HEADERS_READ` looked at.
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .take(crate::auth_results::MAX_HEADERS_READ)
-            .find(|(have, _)| have.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
+        self.headers.iter().take(crate::auth_results::MAX_HEADERS_READ).find(|(have, _)| have.eq_ignore_ascii_case(name)).map(|(_, value)| value)
     }
 
     /// The values of every header line named `name` that stays on the message, in order.
@@ -370,7 +392,7 @@ impl Message {
             .iter()
             .take(crate::auth_results::MAX_HEADERS_READ)
             .filter(move |(have, _)| have.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
+            .map(|(_, value)| value)
     }
 
     /// Whether a header line named `name` stays on the message.
@@ -394,9 +416,7 @@ impl Message {
         }
         if self.header_block.data.is_empty() {
             if self.header_block.kept.is_some() {
-                for line in self.headers.iter_mut().filter(|(have, _)| have.eq_ignore_ascii_case(name)) {
-                    *line = (REMOVED.to_string(), String::new());
-                }
+                self.headers = self.headers.iter().map(|line| if line.0.eq_ignore_ascii_case(name) { (REMOVED, "") } else { line }).collect();
             } else {
                 self.headers.retain(|(have, _)| !have.eq_ignore_ascii_case(name));
             }
@@ -411,7 +431,7 @@ impl Message {
     /// memory. A block kept outside memory is not among them: whoever writes the message out
     /// brings it in first (`Session::loaded_message` in the engine).
     pub fn all_headers(&self) -> Vec<(String, String)> {
-        let mut all = if self.header_block.data.is_empty() { self.headers.clone() } else { merge(&self.headers, &self.header_block.lines()) };
+        let mut all = if self.header_block.data.is_empty() { self.headers.to_vec() } else { merge(&self.headers, &self.header_block.lines()) };
         all.retain(|(name, _)| name != REMOVED);
         all
     }
@@ -441,12 +461,19 @@ impl Message {
     /// message then reads as one this version split. Whether any were. A block kept outside
     /// memory is left as it is (it is brought in first: `Session::lift_working_headers`).
     pub fn lift_working(&mut self) -> bool {
-        if self.header_block.data.is_empty() || !self.header_block.lines().iter().any(|line| is_working(&line.name, &line.value)) {
+        if self.header_block.data.is_empty() || !self.lifts_any() {
             return false;
         }
         let all = self.all_headers();
         (self.headers, self.header_block) = split(all);
         true
+    }
+
+    /// Whether a line of the block in memory belongs on the message ([`Message::lift_working`]).
+    fn lifts_any(&self) -> bool {
+        let lines = self.header_block.lines();
+        let one_click = offers_one_click(self.headers.iter().map(|(name, _)| name).chain(lines.iter().map(|line| line.name.as_str())));
+        lines.iter().any(|line| is_working(&line.name, &line.value) && !idle_signature(&line.name, one_click))
     }
 
     /// [`Message::all_headers`] put back on the message, with no block: as a file written for a
@@ -456,7 +483,7 @@ impl Message {
             self.headers.retain(|(name, _)| name != REMOVED);
             return;
         }
-        self.headers = self.all_headers();
+        self.headers = self.all_headers().into();
         self.header_block = HeaderBlock::default();
     }
 }

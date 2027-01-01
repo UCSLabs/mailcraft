@@ -122,7 +122,7 @@ fn answer(s: &mut Session, kind: Kind, account: Id, mime: &[u8]) -> u64 {
 }
 
 fn recipients(s: &Session, id: Id) -> Vec<String> {
-    s.mailbox.message(id).unwrap().to.iter().map(|a| a.email.clone()).collect()
+    s.mailbox.message(id).unwrap().to.iter().map(|a| a.email.to_string()).collect()
 }
 
 /// v01: the background asks for the draft, the owner opens it (fetched at once), takes Bob off,

@@ -23,7 +23,7 @@ fn window() -> (Window, Id) {
 }
 
 fn snooze_of(w: &Window, id: Id) -> Option<Snooze> {
-    w.state().session.mailbox.message(id).and_then(|m| m.snooze)
+    w.state().session.mailbox.message(id).and_then(|m| *m.snooze)
 }
 
 fn snoozed_folder(w: &Window, id: Id) -> Id {
@@ -130,7 +130,7 @@ fn the_mark_says_both_times_of_a_message_that_came_back_early_or_late() {
     let due = super::when(w.state(), until);
     for (came, both) in [(until - 7200, true), (until - 1, true), (until, false), (until + 60, false), (until + super::LATE, true)] {
         let m = w.state_mut().session.mailbox.message_mut(id).unwrap();
-        (m.read, m.snooze) = (false, Some(Snooze { until, returned: Some(came), ..Default::default() }));
+        (m.read, m.snooze) = (false, Some(Snooze { until, returned: Some(came), ..Default::default() }).into());
         let m = w.state().session.mailbox.message(id).unwrap().clone();
         let back = super::when(w.state(), came);
         let want = if both { format!("Came back {back}, due {due}") } else { format!("Snoozed until {due}") };
@@ -228,7 +228,7 @@ fn a_message_listed_twice_in_columns_has_its_whole_mark_under_the_pointer_in_bot
     let (mut w, id) = window();
     w.state_mut().run("mail.snooze", json!({"ids": [id], "until": testing::now() + 86_400})).unwrap();
     let m = w.state_mut().session.mailbox.message_mut(id).unwrap();
-    (m.categories, m.subject, m.pinned) = (vec!["Aa".into(), "Ab".into()], "Zeppelin".into(), false);
+    (m.categories, m.subject, m.pinned) = (vec!["Aa".into(), "Ab".into()].into(), "Zeppelin".into(), false);
     w.state_mut().session.mailbox_changed();
     w.state_mut().execute("view.readingPane", json!({"value": "off"})).unwrap();
     let few = json!([{"column": "from", "width": 120}, {"column": "subject", "width": 120}]);
@@ -451,7 +451,7 @@ fn a_mark_in_a_narrow_subject_column_leaves_room_for_the_subject() {
     let (mut w, id) = window();
     let until = testing::now() + 86_400;
     let m = w.state_mut().session.mailbox.message_mut(id).unwrap();
-    (m.read, m.snooze) = (false, Some(Snooze { until, returned: Some(until - 7200), ..Default::default() }));
+    (m.read, m.snooze) = (false, Some(Snooze { until, returned: Some(until - 7200), ..Default::default() }).into());
     w.state_mut().session.mailbox_changed();
     let few = json!([{"column": "from", "width": 120}, {"column": "subject", "width": 120}]);
     w.state_mut().run("view.columns", json!({"enabled": true, "items": few})).unwrap();

@@ -22,7 +22,7 @@ fn long_message() -> (Window, u64) {
     app.autosave = false;
     app.session.driver.set_auto_sync(false);
     let id = app.session.rows().first().map(|r| r.id).unwrap();
-    let m = std::sync::Arc::make_mut(app.session.mailbox.messages.get_mut(&id).unwrap());
+    let m = mailcraft_model::Mail::make_mut(app.session.mailbox.messages.get_mut(&id).unwrap());
     m.body.html = None;
     m.body.text = (1..=300).map(|n| format!("Line {n} of a long message.\n")).collect();
     let mut harness = window(app, (1280.0, 900.0));

@@ -24,7 +24,7 @@ fn of(uid: u32, labels: &[&str]) -> GmailLabels {
 }
 
 fn new_labels(delta: &mailcraft_model::sync::FolderDelta) -> Vec<(u32, Vec<String>)> {
-    delta.new.iter().map(|m| (m.uid, m.gmail_labels.clone())).collect()
+    delta.new.iter().map(|m| (m.uid, m.gmail_labels.to_vec())).collect()
 }
 
 #[test]

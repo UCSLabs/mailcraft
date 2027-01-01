@@ -42,7 +42,7 @@ fn message(id: u64) -> Message {
         id,
         from: Address::new("Ada", "ada@example.org"),
         to: vec![Address::new("Kit", "kit@example.net")],
-        bcc: vec![Address::new("Bea", "bea@example.net")],
+        bcc: vec![Address::new("Bea", "bea@example.net")].into(),
         subject: "Rota".into(),
         date: NOW,
         message_id: format!("rota.{id}@example.org"),
@@ -244,7 +244,7 @@ fn bcc_copies_that_went_are_kept_across_a_cut_off() {
     // Sent again with that remembered: only the message for the rest.
     let smtp = Fake::smtp(world());
     let mut m = crate::tests::encrypted_for_bcc();
-    (m.blind_copies, m.blind_sent) = (Vec::new(), vec!["erin@example.org".into()]);
+    (m.blind_copies, m.blind_sent) = (Default::default(), vec!["erin@example.org".into()].into());
     let all = run(&server, Some(&route(&smtp)), vec![up(m, "")]);
     assert_eq!(only(&all).outcome, SendOutcome::Sent, "{:?}", all.errors);
     let world = smtp.world();
@@ -281,8 +281,8 @@ fn what_cant_go_as_it_is_is_held_and_never_handed_over() {
     let smtp = Fake::smtp(world());
     let key = mailcraft_model::signing::SigningKey::new(mailcraft_model::digital_signature::SignatureFormat::Smime, &"AB".repeat(32), "Ada").unwrap();
     let partial = Message { unfetched: true, ..message(5) };
-    let unsigned = Message { sign_with: Some(key), ..message(6) };
-    let clear = Message { encrypt: Some(true), encrypt_with: None, ..message(7) };
+    let unsigned = Message { sign_with: Some(key).into(), ..message(6) };
+    let clear = Message { encrypt: Some(true), encrypt_with: None.into(), ..message(7) };
     let all = run(&server, Some(&route(&smtp)), vec![up(partial, ""), up(unsigned, ""), up(clear, "")]);
     let why = |id: u64| match all.sent.iter().find(|d| d.message == id).map(|d| d.outcome.clone()) {
         Some(SendOutcome::Held { lost: false, why }) => why,
@@ -419,7 +419,7 @@ fn the_message_id_outlook_com_gave_comes_back_with_the_send() {
 fn a_message_with_nobody_left_to_send_to_does_not_take_the_message_id_of_the_one_before() {
     let server = StandIn::start().unwrap();
     let smtp = Fake::smtp(SmtpWorld { queued_as: "<first@outlook.example>".into(), ..world() });
-    let nobody_left = Message { to: Vec::new(), blind_sent: vec!["bea@example.net".into()], ..message(6) };
+    let nobody_left = Message { to: Vec::new(), blind_sent: vec!["bea@example.net".into()].into(), ..message(6) };
     let all = run(&server, Some(&route(&smtp)), vec![up(message(5), ""), up(nobody_left, "")]);
     let filed: Vec<_> = all.sent.iter().map(|d| (d.message, d.outcome.clone(), d.filed_as.as_str())).collect();
     assert_eq!(filed, [(5, SendOutcome::Sent, "first@outlook.example"), (6, SendOutcome::Sent, "")], "{:?}", all.errors);

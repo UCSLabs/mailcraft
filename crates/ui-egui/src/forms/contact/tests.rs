@@ -416,7 +416,7 @@ fn a_row_is_dragged_down_and_up_by_its_handle() {
     save(&mut w);
     let c = w.state().session.mailbox.contact(lin).unwrap();
     assert_eq!(c.emails.iter().map(|e| e.value.as_str()).collect::<Vec<_>>(), ["b@example.org", "a@example.org", "c@example.org"]);
-    assert_eq!(c.address().map(|a| a.email), Some("b@example.org".to_string()));
+    assert_eq!(c.address().map(|a| a.email.to_string()), Some("b@example.org".to_string()));
     assert_eq!(c.phones.iter().map(|p| p.value.as_str()).collect::<Vec<_>>(), ["222", "111"]);
 }
 

@@ -58,7 +58,7 @@ fn with_listed(encrypted: bool, listed: GraphMessage, mime: Vec<u8>) -> (Session
     (s, account, id)
 }
 
-fn row(s: &Session, id: Id) -> Option<std::sync::Arc<Message>> {
+fn row(s: &Session, id: Id) -> Option<mailcraft_model::Mail> {
     s.row_view(s.mailbox.message(id).unwrap())
 }
 

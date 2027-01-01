@@ -67,7 +67,7 @@ fn attachment_and_flag_sorts_reverse_and_keep_pins_on_top() {
     let ids: Vec<_> = s.rows().iter().take(4).map(|r| r.id).collect();
     assert_eq!(ids.len(), 4);
     for m in s.mailbox.messages.values_mut() {
-        let m = std::sync::Arc::make_mut(m);
+        let m = mailcraft_model::Mail::make_mut(m);
         m.pinned = false;
         m.flag = FlagStatus::None;
         m.attachments.clear();
@@ -134,7 +134,7 @@ fn an_invitations_calendar_part_is_not_a_file() {
 fn arranged_by_attachments_an_invitation_counts_as_without() {
     let mut s = session();
     for m in s.mailbox.messages.values_mut() {
-        let m = std::sync::Arc::make_mut(m);
+        let m = mailcraft_model::Mail::make_mut(m);
         m.pinned = false;
         m.attachments.clear();
         m.attachments_on_server = false;

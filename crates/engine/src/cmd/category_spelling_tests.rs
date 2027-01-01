@@ -58,9 +58,9 @@ fn every_item_categorized_here_gets_the_servers_spelling() {
     }
     let carried = [
         s.mailbox.message(message).unwrap().categories.clone(),
-        s.mailbox.events.get(&event).unwrap().categories.clone(),
-        s.mailbox.contacts.get(&contact).unwrap().categories.clone(),
-        s.mailbox.tasks.get(&task).unwrap().categories.clone(),
+        s.mailbox.events.get(&event).unwrap().categories.clone().into(),
+        s.mailbox.contacts.get(&contact).unwrap().categories.clone().into(),
+        s.mailbox.tasks.get(&task).unwrap().categories.clone().into(),
     ];
     for categories in carried {
         assert_eq!(categories, SPELLINGS);
@@ -114,7 +114,7 @@ fn a_messages_category_with_a_tab_is_the_lists() {
     s.run("sync.applyCategories", &json!({"download": download})).unwrap();
     assert_eq!(list(&s, a), ["Team C"]);
     let inbox = s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap();
-    let m = s.mailbox.add_message(Message { folder: inbox, categories: vec!["Team\tC".into()], ..Default::default() }).unwrap();
+    let m = s.mailbox.add_message(Message { folder: inbox, categories: vec!["Team\tC".into()].into(), ..Default::default() }).unwrap();
     assert_eq!(s.mailbox.category_of(a, "Team\tC").map(|c| c.color), Some(Rgb(0x2E, 0x8B, 0x57)));
     // Put on as the list has it, it is there already, as the server spells it.
     s.run("mail.categorize", &json!({"id": m, "category": "Team C", "value": true})).unwrap();
@@ -141,7 +141,7 @@ fn a_new_case_on_the_server_leaves_a_messages_tab_spelling_as_it_is() {
     };
     s.run("sync.applyCategories", &json!({"download": listed("Team\tC")})).unwrap();
     let inbox = s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap();
-    let m = s.mailbox.add_message(Message { folder: inbox, categories: vec!["Team\tC".into()], ..Default::default() }).unwrap();
+    let m = s.mailbox.add_message(Message { folder: inbox, categories: vec!["Team\tC".into()].into(), ..Default::default() }).unwrap();
     s.run("sync.applyCategories", &json!({"download": listed("TEAM\tC")})).unwrap();
     assert_eq!(list(&s, a), ["TEAM C"]);
     assert_eq!(s.mailbox.message(m).unwrap().categories, ["Team\tC"]);

@@ -210,7 +210,7 @@ fn queued(app: &mut MailApp, account: Id, subject: &str) -> Id {
 /// A new message in `account`'s Inbox, as a piece of a Graph run brings it.
 fn new_mail(account: Id, email: &str) -> GraphMailResult {
     let message = GraphMessage {
-        server: ServerMessage { id: "m-new".into(), folder: format!("in-{account}"), ..Default::default() },
+        server: ServerMessage { id: "m-new".into(), folder: format!("in-{account}").into(), ..Default::default() },
         subject: "From the closed mailbox".into(),
         received: NOW,
         sent: NOW,

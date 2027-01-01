@@ -170,7 +170,7 @@ fn a_draft_of_a_microsoft_account_takes_it_up() {
     let mut m = mailcraft_model::Message {
         id: 7,
         draft: true,
-        server_draft: Some(mailcraft_model::sync::ServerDraft { marker: "m".into(), ..Default::default() }),
+        server_draft: Some(mailcraft_model::sync::ServerDraft { marker: "m".into(), ..Default::default() }).into(),
         ..Default::default()
     };
     assert_eq!(super::graph_drafts::draft_up(&m).unwrap().delivery_receipt, None);

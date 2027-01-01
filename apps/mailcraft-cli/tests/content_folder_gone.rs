@@ -142,7 +142,7 @@ impl Rig {
         assert!(self.s.mailbox.messages.values().all(|m| !m.unfetched));
         let id = self.note(1).id;
         let m = self.s.mailbox.message_mut(id).unwrap();
-        (m.read, m.flag, m.categories) = (true, FlagStatus::Flagged, vec!["Blue category".into()]);
+        (m.read, m.flag, m.categories) = (true, FlagStatus::Flagged, vec!["Blue category".into()].into());
         store::save(&self.tmp.file(), &self.s.mailbox).unwrap();
         self.open();
         self

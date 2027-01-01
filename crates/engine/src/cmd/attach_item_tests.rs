@@ -34,7 +34,7 @@ fn a_message_is_attached_whole_without_its_bcc() {
             folder: inbox,
             from: Address::new("Ada", "ada@example.org"),
             to: vec![Address::new("Avery", "avery@lumen.example")],
-            bcc: vec![Address::new("Hidden", "hidden@example.org")],
+            bcc: vec![Address::new("Hidden", "hidden@example.org")].into(),
             subject: "Plans".into(),
             date: 1_791_000_000,
             body: mailcraft_model::Body { text: "The plan, attached.".into(), html: None },

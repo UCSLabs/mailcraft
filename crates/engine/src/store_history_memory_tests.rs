@@ -22,7 +22,7 @@ fn held_with_steps(s: &Session) -> u64 {
     let all =
         s.mailbox.messages.values().chain(steps().flat_map(|u| u.mailbox.messages.values())).chain(steps().flat_map(|u| u.touched.noted_messages()));
     for m in all {
-        if !messages.insert(Arc::as_ptr(m) as usize) {
+        if !messages.insert(std::ptr::from_ref::<Message>(m) as usize) {
             continue;
         }
         held += (m.body.text.len() + m.body.html.as_ref().map_or(0, String::len) + m.hidden_text.len()) as u64;
@@ -270,7 +270,7 @@ fn a_slice_counts_what_it_could_not_let_go_of() {
         s.load_where(*id, |_| true).unwrap();
         let m = s.mailbox.message_mut(*id).unwrap();
         m.body.text.push_str("Changed here, not saved.\n");
-        (m.body.html, m.attachments, m.original) = (None, Vec::new(), None);
+        (m.body.html, m.attachments, m.original) = (None, Vec::new(), None.into());
     }
     let first = s.let_go_of_content(None, &HashSet::new(), 3);
     assert!(first.is_some(), "a slice of 3 stops after 3 looked at");
@@ -294,7 +294,7 @@ fn what_is_let_go_of_isnt_kept_by_the_counts() {
         s.load_where(*id, |_| true).unwrap();
     }
     let counted = s.folder_counts();
-    let whole: Vec<std::sync::Weak<Message>> = kept.iter().map(|id| Arc::downgrade(s.mailbox.messages.get(id).unwrap())).collect();
+    let whole: Vec<mailcraft_model::Stamp> = kept.iter().map(|id| s.mailbox.messages.get(id).unwrap().stamp()).collect();
     let mut from = None;
     loop {
         from = s.let_go_of_content(from, &HashSet::new(), 3);
@@ -303,7 +303,7 @@ fn what_is_let_go_of_isnt_kept_by_the_counts() {
         }
     }
     assert!(kept.iter().all(|id| s.mailbox.message(*id).unwrap().body_is_kept()), "every body went back to the disk");
-    assert!(whole.iter().all(|m| m.upgrade().is_none()), "no message brought whole is held any more");
+    assert!(whole.iter().all(|m| !m.alive()), "no message brought whole is held any more");
     // The counts stand, and are still carried through what changes next.
     assert_eq!(*s.folder_counts(), *counted);
     s.mailbox.message_mut(kept[0]).unwrap().read = !s.mailbox.message(kept[0]).unwrap().read;
@@ -357,4 +357,117 @@ fn a_change_not_yet_told_is_counted_after_content_is_let_go_of() {
     }
     s.mailbox_changed();
     assert_eq!(*s.folder_counts(), crate::counts::FolderCounts::of(&s.mailbox), "after letting go of content");
+}
+
+/// Two messages in windows of their own hold more than the budget together: neither puts the other
+/// out, whichever is drawn (#3548 review). Closed, they go as any other.
+#[test]
+fn messages_shown_in_windows_do_not_put_each_other_out() {
+    let tmp = Temp::new("shown-apart");
+    let path = tmp.file();
+    let mb = mailbox(40);
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    let kept: Vec<Id> = newest_first(&mb).into_iter().filter(|id| s.mailbox.message(*id).unwrap().body_is_kept()).collect();
+    s.loaded_budget = 1;
+    s.sel.messages = vec![kept[2]];
+    s.shown_apart = kept[..2].iter().copied().collect();
+    for _ in 0..3 {
+        for id in &kept[..3] {
+            s.load_where(*id, |_| true).unwrap();
+        }
+        assert!(kept[..3].iter().all(|id| !s.mailbox.message(*id).unwrap().body_is_kept()));
+    }
+    s.shown_apart.clear();
+    s.load_where(kept[3], |_| true).unwrap();
+    assert!(kept[..2].iter().all(|id| s.mailbox.message(*id).unwrap().body_is_kept()));
+}
+
+/// Mail put away and older than its account keeps offline goes back to its preview (#3548 review), in
+/// the file too, and is put away again so; what is newer stays whole.
+#[test]
+fn packed_mail_is_thinned_as_any_other() {
+    let tmp = Temp::new("packed-thinned");
+    let path = tmp.file();
+    let mut s = Session::new(mailbox(20));
+    let account =
+        s.run("account.add", &json!({"email": "bob@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
+    s.run("account.edit", &json!({"id": account, "keepOffline": "1m"})).unwrap();
+    let inbox = s.mailbox.folder_of_kind(account, mailcraft_model::FolderKind::Inbox).unwrap();
+    let folder = s.mailbox.folder_mut(inbox).unwrap();
+    (folder.remote, folder.uid_validity) = ("INBOX".into(), 7);
+    let long = |n: u32| format!("Figures {n}. ") + &"Nothing else of note this week. ".repeat(100);
+    let now = s.now();
+    let mail = |s: &mut Session, uid: u32, days: i64| {
+        let mut m = Message { account, folder: inbox, uid, received: now - days * 86_400, subject: format!("Report {uid}"), ..Default::default() };
+        m.body.text = long(uid);
+        s.mailbox.add_message(m).unwrap()
+    };
+    // (Enough of them to be worth packing: fewer than 64 stay as they are.)
+    let old: Vec<Id> = (1..=90).map(|uid| mail(&mut s, uid, 400)).collect();
+    let new = mail(&mut s, 91, 1);
+    // (Opened again: a long body in memory isn't packed, one on disk is no hindrance.)
+    save(&path, &s.mailbox).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    assert!(old.iter().all(|id| s.mailbox.message(*id).unwrap().body_is_kept()));
+    let put_away = |s: &mut Session| {
+        s.look_at_mail(1);
+        s.look_at_mail(1);
+        while s.put_mail_away(usize::MAX) {}
+        assert!(s.mailbox.messages.chunks().values().all(|c| c.is_away()));
+    };
+    put_away(&mut s);
+    assert_eq!(s.run("account.thinOffline", &json!({"account": account})).unwrap()["thinned"], 90);
+    put_away(&mut s);
+    save(&path, &s.mailbox).unwrap();
+    clear_cache();
+    let read = whole(&path);
+    for mb in [&s.mailbox, &read] {
+        assert!(old.iter().all(|id| mb.message(*id).is_some_and(|m| m.unfetched && m.body.text.len() < 1_000)));
+        assert!(!mb.message(new).unwrap().unfetched);
+    }
+    assert_eq!(read.message(new).unwrap().body.text, long(91));
+}
+
+/// Mail put away, then opened, changed, saved, let go of, opened again from the file and undone is
+/// the mail it was (#3548 review).
+#[test]
+fn packed_mail_is_saved_let_go_of_and_undone_as_any_other() {
+    let tmp = Temp::new("packed-round");
+    let path = tmp.file();
+    let mb = mailbox(200);
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    let put_away = |s: &mut Session| {
+        s.look_at_mail(1);
+        s.look_at_mail(1);
+        while s.put_mail_away(usize::MAX) {}
+        assert!(s.mailbox.messages.chunks().values().all(|c| c.is_away()));
+    };
+    put_away(&mut s);
+    let kept: Vec<Id> = newest_first(&mb).into_iter().filter(|id| s.mailbox.message(*id).unwrap().body_is_kept()).collect();
+    s.loaded_budget = 1;
+    for id in &kept[..5] {
+        put_away(&mut s);
+        s.load_where(*id, |_| true).unwrap();
+        s.run("mail.flag", &json!({"id": id})).unwrap();
+    }
+    put_away(&mut s);
+    save(&path, &s.mailbox).unwrap();
+    clear_cache();
+    let read = whole(&path);
+    for (id, m) in mb.messages.iter() {
+        let now = read.message(*id).unwrap();
+        assert_eq!((&now.subject, &now.body, now.flag != m.flag), (&m.subject, &m.body, kept[..5].contains(id)));
+    }
+    while s.can_undo() {
+        put_away(&mut s);
+        s.run("edit.undo", &json!({})).unwrap();
+    }
+    for (id, m) in mb.messages.iter() {
+        assert_eq!((s.mailbox.message(*id).unwrap().flag, text_of(&s, *id)), (m.flag, m.body.text.clone()));
+    }
 }

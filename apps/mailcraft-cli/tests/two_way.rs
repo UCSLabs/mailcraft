@@ -973,9 +973,10 @@ fn signed_plans(r: &mut Rig, remove_before_signing: bool) -> (Id, SyncRequest) {
         format: mailcraft_model::digital_signature::SignatureFormat::Smime,
         fingerprint: "A".repeat(64),
         label: "Test certificate".into(),
-    });
+    })
+    .into();
     let signed = if remove_before_signing { SIGNED_WITHOUT_ATTACHMENT } else { SIGNED_PLANS };
-    request.outbox[0].original = mailcraft_model::Original::new(signed.to_vec());
+    request.outbox[0].original = mailcraft_model::Original::new(signed.to_vec()).into();
     (id, request)
 }
 
@@ -997,7 +998,7 @@ fn an_imap_sent_copy_retry_requires_the_original_signed_bytes() {
         let stored = serde_json::to_vec(&r.s.mailbox).unwrap();
         r.s = Session::at(serde_json::from_slice(&stored).unwrap(), 1_800_000_000, 0);
         if lose_original {
-            r.s.mailbox.message_mut(id).unwrap().original = None;
+            r.s.mailbox.message_mut(id).unwrap().original = None.into();
         }
 
         r.imap.world().hang_up_on = None;

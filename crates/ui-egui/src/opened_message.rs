@@ -16,7 +16,6 @@
 use std::sync::Arc;
 
 use egui::Ui;
-use mailcraft_model::Message;
 use serde_json::{Value, json};
 
 use crate::MailApp;
@@ -28,7 +27,7 @@ pub const MAX_BYTES: u64 = 64 << 20;
 
 /// A message file read, ready for a window: its message and its bytes.
 pub(crate) struct Opened {
-    pub message: Arc<Message>,
+    pub message: mailcraft_model::Mail,
     pub bytes: Arc<Vec<u8>>,
 }
 
@@ -38,7 +37,7 @@ pub(crate) fn read(path: &str) -> Result<Opened, String> {
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string());
     let bytes = read_capped(file).map_err(|e| format!("{name}: {e}"))?;
     let message = mailcraft_engine::io::parse_unfiled(&name, &bytes).map_err(|e| e.to_string())?;
-    Ok(Opened { message: Arc::new(message), bytes: Arc::new(bytes) })
+    Ok(Opened { message: mailcraft_model::Mail::new(message), bytes: Arc::new(bytes) })
 }
 
 #[cfg(not(target_arch = "wasm32"))]

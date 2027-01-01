@@ -40,7 +40,11 @@ pub fn pending(mb: &Mailbox, account: Id) -> usize {
 /// The drafts of `account` that wait to go up, each with what is known of it on the server.
 pub(super) fn waiting(mb: &Mailbox, account: Id) -> impl Iterator<Item = (&Message, &ServerDraft)> {
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
-    mb.messages.values().map(AsRef::as_ref).filter(move |m| waits_to_go(m, account, outbox)).filter_map(|m| m.server_draft.as_ref().map(|d| (m, d)))
+    mb.messages
+        .with(mailcraft_model::messages::Trait::Draft)
+        .map(AsRef::as_ref)
+        .filter(move |m| waits_to_go(m, account, outbox))
+        .filter_map(|m| m.server_draft.as_ref().map(|d| (m, d)))
 }
 
 /// Whether `m` is a draft of `account` whose change waits to go ([`waiting`]), `outbox` being the
@@ -95,9 +99,9 @@ pub fn draft_up(m: &Message) -> Option<DraftUp> {
         body: differs(&|was| was.body == now.body).then(|| DraftBody::of(m)),
         to: differs(&|was| was.to == now.to).then(|| m.to.clone()),
         cc: differs(&|was| was.cc == now.cc).then(|| m.cc.clone()),
-        bcc: differs(&|was| was.bcc == now.bcc).then(|| m.bcc.clone()),
+        bcc: differs(&|was| was.bcc == now.bcc).then(|| m.bcc.to_vec()),
         // (Nothing to say of where replies go, for a draft the server never had: none is set.)
-        reply_to: differs(&|was| was.reply_to == now.reply_to).then(|| m.reply_to.clone()).filter(|r| synced.is_some() || !r.is_empty()),
+        reply_to: differs(&|was| was.reply_to == now.reply_to).then(|| m.reply_to.to_vec()).filter(|r| synced.is_some() || !r.is_empty()),
         importance: differs(&|was| was.importance == now.importance).then_some(m.importance),
         // (Nor of a read receipt, for a draft the server never had that asks for none.)
         read_receipt: differs(&|was| was.read_receipt == now.read_receipt).then_some(m.read_receipt).filter(|on| synced.is_some() || *on),
@@ -124,8 +128,8 @@ pub fn draft_up_whole(m: &Message) -> Option<DraftUp> {
         body: Some(DraftBody::of(m)),
         to: Some(m.to.clone()),
         cc: Some(m.cc.clone()),
-        bcc: Some(m.bcc.clone()),
-        reply_to: Some(m.reply_to.clone()),
+        bcc: Some(m.bcc.to_vec()),
+        reply_to: Some(m.reply_to.to_vec()),
         importance: Some(m.importance),
         read_receipt: Some(m.read_receipt),
         delivery_receipt: Some(m.delivery_receipt),
@@ -168,7 +172,7 @@ pub fn clear_copies(mb: &Mailbox, account: Id, now: i64) -> Vec<String> {
     let kept: Vec<&String> = mb.clear_markers.iter().filter(|c| c.account == account).map(|c| &c.marker).collect();
     let of_messages = mb
         .messages
-        .values()
+        .with(mailcraft_model::messages::Trait::Draft)
         .filter(|m| m.account == account && may_have_clear_copy(mb, m, now))
         .filter_map(|m| m.server_draft.as_ref().map(|sd| &sd.marker))
         .filter(|marker| !kept.contains(marker));
@@ -252,7 +256,7 @@ pub fn clear_copies_done(
     let marker = &looked.marker;
     let ids: Vec<Id> = mb
         .messages
-        .values()
+        .with(mailcraft_model::messages::Trait::Draft)
         .filter(|m| m.account == account && may_have_clear_copy(mb, m, now) && m.server_draft.as_ref().is_some_and(|sd| sd.marker == *marker))
         .map(|m| m.id)
         .collect();
@@ -260,12 +264,7 @@ pub fn clear_copies_done(
     // The server's copy a message knew of was one of them: it has none now (nothing is taken away
     // when it goes, which would take the copy out of Deleted Items for good). Whether its own look
     // or the mailbox's list found it (#2222).
-    let had_one: Vec<Id> = mb
-        .messages
-        .values()
-        .filter(|m| m.account == account && m.server.as_ref().is_some_and(|server| looked.taken.contains(&server.id)))
-        .map(|m| m.id)
-        .collect();
+    let had_one: Vec<Id> = looked.taken.iter().flat_map(|id| mb.messages.on_server(account, id)).map(|m| m.id).collect();
     for id in had_one {
         if let Ok(m) = mb.message_mut(id) {
             m.server = None;
@@ -342,7 +341,7 @@ fn clear_copy_of_one_sent(mb: &mut Mailbox, account: Id, done: &DraftDone, lang:
     if done.id.is_empty() || marker.is_empty() {
         return false;
     }
-    let Some(sent) = mb.messages.values().find(|m| {
+    let Some(sent) = mb.messages.with(mailcraft_model::messages::Trait::Draft).find(|m| {
         m.account == account
             && m.server_draft.as_ref().is_some_and(|sd| sd.marker == *marker)
             && (m.encrypt == Some(true) || m.encrypt_with.is_some() || m.local_only)
@@ -386,11 +385,11 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
         if let Ok(m) = mb.message_mut(change.message)
             && m.server_draft.as_ref().is_some_and(|sd| sd.marker == change.marker)
         {
-            m.server_draft = None;
+            m.server_draft = None.into();
         }
         return true;
     }
-    let Some(sd) = m.server_draft.clone().filter(|sd| sd.marker == change.marker) else { return false };
+    let Some(sd) = m.server_draft.clone().into_option().filter(|sd| sd.marker == change.marker) else { return false };
     let subject: String = m.subject.chars().filter(|c| !c.is_control()).take(60).collect();
     let subject = if subject.trim().is_empty() { lang.t("(no subject)").to_string() } else { subject };
     let drafts_there =
@@ -418,12 +417,7 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
     }
     if !done.id.is_empty() {
         // Come down meanwhile (its make's answer was lost, and the delta brought it): that is this one.
-        let twins: Vec<Id> = mb
-            .messages
-            .values()
-            .filter(|o| o.account == account && o.id != change.message && o.server.as_ref().is_some_and(|s| s.id == done.id))
-            .map(|o| o.id)
-            .collect();
+        let twins: Vec<Id> = mb.messages.on_server(account, &done.id).filter(|o| o.id != change.message).map(|o| o.id).collect();
         for twin in twins {
             let _ = mb.forget_message(twin);
         }
@@ -437,13 +431,13 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
                     server.change_key = done.change_key.clone();
                 }
                 if !folder.is_empty() {
-                    server.folder = folder;
+                    server.folder = folder.into();
                 }
             }
             None => {
                 m.server = Some(ServerMessage {
                     id: done.id.clone(),
-                    folder,
+                    folder: folder.into(),
                     read: Some(m.read),
                     flag: m.flag,
                     flag_due: m.flag_due,
@@ -494,7 +488,7 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
     }
     let complete = !done.id.is_empty() && done.fields && (change.attachments.is_none() || done.attachments.is_some());
     let sd = ServerDraft { synced, pending: sd.pending && !(complete && sd.saves == change.saves), ..sd };
-    m.server_draft = Some(sd);
+    m.server_draft = Some(sd).into();
     true
 }
 
@@ -542,7 +536,7 @@ mod tests {
         s.run("mail.new", &json!({"account": account, "to": "kit@example.org", "subject": "One"})).unwrap();
         let draft = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
         let first = s.mailbox.message(draft).unwrap().clone();
-        let sd = first.server_draft.clone().unwrap();
+        let sd = first.server_draft.clone().into_option().unwrap();
         assert!(sd.pending && sd.saves == 1 && !sd.marker.is_empty());
         assert_eq!(super::pending(&s.mailbox, account), 1);
         let before = crate::cmd::account::waiting_changes(&s, account);
@@ -554,7 +548,7 @@ mod tests {
         let again = s.mailbox.message(draft).unwrap();
         assert_eq!(again.server.as_ref().unwrap().id, "AAkA-draft");
         assert_eq!(again.message_id, first.message_id);
-        let sd2 = again.server_draft.clone().unwrap();
+        let sd2 = again.server_draft.clone().into_option().unwrap();
         assert_eq!((sd2.marker.as_str(), sd2.saves, sd2.pending), (sd.marker.as_str(), 2, true));
         let up = super::draft_up(again).unwrap();
         assert_eq!((up.id.as_str(), up.subject.as_deref()), ("AAkA-draft", Some("Two")));

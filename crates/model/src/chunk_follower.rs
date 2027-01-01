@@ -39,16 +39,16 @@
 //! purpose because it couldn't be finished, is read again and never taken for up to date.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 
-use crate::messages::Chunk;
+use crate::messages::{Chunk, ChunkStamp};
 use crate::{Id, Messages};
 
 /// What was worked out from each chunk of a map of messages (a `T`), kept until the chunk changes
 /// (see the module).
 pub struct ChunkFollower<T> {
     /// By the chunk's key in [`Messages::chunks`]: the chunk as it was read, and what was kept.
-    kept: BTreeMap<Id, (Weak<Chunk>, T)>,
+    kept: BTreeMap<Id, (ChunkStamp, T)>,
 }
 
 impl<T> Default for ChunkFollower<T> {
@@ -84,7 +84,7 @@ impl<T> ChunkFollower<T> {
         let gone = gone.iter().filter_map(|key| self.kept.remove(key)).map(|(_, kept)| kept).collect();
         let mut changed = Vec::new();
         for (key, chunk) in chunks {
-            if self.kept.get(key).is_some_and(|(read, _)| std::ptr::eq(read.as_ptr(), Arc::as_ptr(chunk))) {
+            if self.kept.get(key).is_some_and(|(read, _)| read.is(chunk)) {
                 continue;
             }
             changed.push(ChangedChunk { chunk, was: self.kept.remove(key).map(|(_, kept)| kept) });
@@ -95,8 +95,8 @@ impl<T> ChunkFollower<T> {
     /// Keeps `value`, worked out from every message of `chunk`, until the chunk changes.
     pub fn keep(&mut self, chunk: &Arc<Chunk>, value: T) {
         // (No chunk of a map is ever empty.)
-        if let Some((id, _)) = chunk.first_key_value() {
-            self.kept.insert(Messages::chunk_key(*id), (Arc::downgrade(chunk), value));
+        if let Some(id) = chunk.first_id() {
+            self.kept.insert(Messages::chunk_key(id), (chunk.stamp(), value));
         }
     }
 

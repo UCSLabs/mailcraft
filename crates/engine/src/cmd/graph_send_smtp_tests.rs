@@ -29,7 +29,7 @@ fn queue_reply(s: &mut Session, account: Id, server_draft: bool) -> Id {
         folder: outbox,
         from: Address::new("Ada", "ada@example.org"),
         to: vec![Address::new("Kit", "kit@example.net")],
-        bcc: vec![Address::new("Bea", "bea@example.net")],
+        bcc: vec![Address::new("Bea", "bea@example.net")].into(),
         subject: "RE: Rota".into(),
         date: 1_790_000_000,
         message_id: "reply.1@example.org".into(),
@@ -40,7 +40,7 @@ fn queue_reply(s: &mut Session, account: Id, server_draft: bool) -> Id {
     if server_draft {
         m.server = Some(ServerMessage { id: "AAMk-draft-1".into(), ..Default::default() });
         m.server_draft =
-            Some(ServerDraft { marker: "mailcraft-draft-t-1-1".into(), of: Some(DraftOf::default()), pending: true, ..Default::default() });
+            Some(ServerDraft { marker: "mailcraft-draft-t-1-1".into(), of: Some(DraftOf::default()), pending: true, ..Default::default() }).into();
     }
     s.mailbox.add_message(m).unwrap()
 }
@@ -263,7 +263,7 @@ fn a_message_sent_signed_over_smtp_is_not_kept_here_in_the_clear() {
     let (mut s, account) = personal();
     let id = queue_reply(&mut s, account, false);
     s.mailbox.message_mut(id).unwrap().sign_with =
-        Some(SigningKey { format: SignatureFormat::Smime, fingerprint: "AB".repeat(32), label: String::new() });
+        Some(SigningKey { format: SignatureFormat::Smime, fingerprint: "AB".repeat(32), label: String::new() }).into();
     assert!(asked(&mut s, account).contains(&id));
     assert!(!s.mailbox.message(id).unwrap().sent_clear);
     answered(&mut s, account, id, SendOutcome::Sent, "");

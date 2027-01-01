@@ -823,7 +823,7 @@ fn sending(answer: Result<Tokens, String>) -> (MailApp, Id, Id, Id, Answers, Job
     app.session.view.folder = app.session.mailbox.folder_of_kind(shared, FolderKind::Inbox).unwrap();
     app.execute("mail.new", json!({"to": "kit@example.net", "subject": "Rota"})).unwrap();
     let id = app.execute("compose.send", json!({})).unwrap()["id"].as_u64().unwrap();
-    assert_eq!(app.session.mailbox.message(id).map(|m| (m.account, m.from.email.clone())), Some((shared, SHARED.to_string())));
+    assert_eq!(app.session.mailbox.message(id).map(|m| (m.account, m.from.email.to_string())), Some((shared, SHARED.to_string())));
     let asked: SendSignIns = Default::default();
     let log = asked.clone();
     app.services.sign_in = Some(Box::new(move |req: SignInRequest| {

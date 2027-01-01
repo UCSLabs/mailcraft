@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::{MailIdentity, Mailbox, ONLY_SERVER_FOLDERS, Pending, Queued, Waits, awaits_its_copy, invalid, kept_for_put_back, not_found};
-use crate::{FolderKind, Id, Message, ModelError};
+use crate::{FolderKind, Id, ModelError};
 
 // How many times `Mailbox::move_each` was called on this thread: for the tests of what moves
 // messages in one go, like `ThreadIndex::work`.
@@ -214,7 +214,7 @@ impl Mailbox {
 
     /// Remove `id` for good as part of the removal `r` ([`Mailbox::remove_message`]); what is
     /// done for every message removed at once is left to [`Mailbox::end_removal`].
-    pub(super) fn remove_one(&mut self, id: Id, r: &mut Removal) -> Result<Arc<Message>, ModelError> {
+    pub(super) fn remove_one(&mut self, id: Id, r: &mut Removal) -> Result<crate::Mail, ModelError> {
         let (was_in, account, uid, message_id, seen, awaiting) = {
             let m = self.message(id).ok_or(not_found("message", id))?;
             (
@@ -273,7 +273,7 @@ impl Mailbox {
         if let Some(server) = m.server.as_ref().filter(|s| own && !s.gone && self.queues_deletions(m.account)) {
             deletes.push((m.account, server.id.clone()));
         }
-        if let Some(out) = &m.moving_out {
+        if let Some(out) = &*m.moving_out {
             deletes.push((out.account, out.id.clone()));
         }
         r.unplaced.insert(id);

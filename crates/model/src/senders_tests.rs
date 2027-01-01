@@ -137,24 +137,24 @@ fn mail_to_an_alias_in_bcc_is_answered_from_it_by_its_delivery_headers() {
     let m = Message {
         from: customer.clone(),
         to: to(&["list@example.net"]),
-        headers: headers(&[("X-Original-To", "support@product.example"), ("Delivered-To", "ada@example.org")]),
+        headers: headers(&[("X-Original-To", "support@product.example"), ("Delivered-To", "ada@example.org")]).into(),
         ..Default::default()
     };
     assert_eq!(a.reply_from(&m), "Support@Product.example");
-    let m = Message { from: customer.clone(), headers: headers(&[("delivered-to", "<ada@company.example>")]), ..Default::default() };
+    let m = Message { from: customer.clone(), headers: headers(&[("delivered-to", "<ada@company.example>")]).into(), ..Default::default() };
     assert_eq!(a.reply_from(&m), "ada@company.example");
     // To and Cc come first.
     let m = Message {
         from: customer.clone(),
         to: to(&["ada@example.org"]),
-        headers: headers(&[("Delivered-To", "ada@company.example")]),
+        headers: headers(&[("Delivered-To", "ada@company.example")]).into(),
         ..Default::default()
     };
     assert_eq!(a.reply_from(&m), "");
     // Only those two headers, and a plus address only as it is.
     let m = Message {
         from: customer,
-        headers: headers(&[("Received", "for support@product.example"), ("Delivered-To", "support+x@product.example")]),
+        headers: headers(&[("Received", "for support@product.example"), ("Delivered-To", "support+x@product.example")]).into(),
         ..Default::default()
     };
     assert_eq!(a.reply_from(&m), "");
@@ -176,21 +176,22 @@ fn a_planted_delivery_header_lower_down_never_picks_the_reply_address() {
             ("X-Original-To", "ada@example.org"),
             ("X-Original-To", "ada@company.example"),
             ("Delivered-To", "support@product.example"),
-        ]),
+        ])
+        .into(),
         ..Default::default()
     };
     assert_eq!(a.reply_from(&m), "");
     // The same for Delivered-To alone.
     let m = Message {
         from: customer.clone(),
-        headers: headers(&[("Delivered-To", "ada@example.org"), ("delivered-to", "ada@company.example")]),
+        headers: headers(&[("Delivered-To", "ada@example.org"), ("delivered-to", "ada@company.example")]).into(),
         ..Default::default()
     };
     assert_eq!(a.reply_from(&m), "");
     // A topmost value that is no sender address of the account is not looked past either.
     let m = Message {
         from: customer.clone(),
-        headers: headers(&[("X-Original-To", "list@example.net"), ("X-Original-To", "ada@company.example")]),
+        headers: headers(&[("X-Original-To", "list@example.net"), ("X-Original-To", "ada@company.example")]).into(),
         ..Default::default()
     };
     assert_eq!(a.reply_from(&m), "");
@@ -198,14 +199,14 @@ fn a_planted_delivery_header_lower_down_never_picks_the_reply_address() {
     // came with the message.
     let m = Message {
         from: customer.clone(),
-        headers: headers(&[("Delivered-To", "ada@example.org"), ("X-Original-To", "ada@company.example")]),
+        headers: headers(&[("Delivered-To", "ada@example.org"), ("X-Original-To", "ada@company.example")]).into(),
         ..Default::default()
     };
     assert_eq!(a.reply_from(&m), "");
     // The topmost alias still wins.
     let m = Message {
         from: customer,
-        headers: headers(&[("X-Original-To", "support@product.example"), ("X-Original-To", "ada@company.example")]),
+        headers: headers(&[("X-Original-To", "support@product.example"), ("X-Original-To", "ada@company.example")]).into(),
         ..Default::default()
     };
     assert_eq!(a.reply_from(&m), "Support@Product.example");
@@ -219,7 +220,7 @@ fn delivery_headers_below_a_received_header_are_never_read() {
     // A server that writes no delivery header: the one below the Received lines came with the message.
     let m = Message {
         from: customer.clone(),
-        headers: headers(&[("Received", "from a"), ("Received", "from b"), ("X-Original-To", "ada@company.example")]),
+        headers: headers(&[("Received", "from a"), ("Received", "from b"), ("X-Original-To", "ada@company.example")]).into(),
         ..Default::default()
     };
     assert_eq!(a.reply_from(&m), "");
@@ -227,14 +228,14 @@ fn delivery_headers_below_a_received_header_are_never_read() {
     // nor a sender address: the X-Original-To below its Received line is not looked at.
     let m = Message {
         from: customer.clone(),
-        headers: headers(&[("Delivered-To", "ada@mail.internal.example"), ("Received", "from a"), ("X-Original-To", "ada@company.example")]),
+        headers: headers(&[("Delivered-To", "ada@mail.internal.example"), ("Received", "from a"), ("X-Original-To", "ada@company.example")]).into(),
         ..Default::default()
     };
     assert_eq!(a.reply_from(&m), "");
     // Above the first Received, an alias is still found.
     let m = Message {
         from: customer,
-        headers: headers(&[("X-Original-To", "support@product.example"), ("Received", "from a"), ("X-Original-To", "ada@company.example")]),
+        headers: headers(&[("X-Original-To", "support@product.example"), ("Received", "from a"), ("X-Original-To", "ada@company.example")]).into(),
         ..Default::default()
     };
     assert_eq!(a.reply_from(&m), "Support@Product.example");
@@ -371,7 +372,7 @@ fn mail_to_a_send_as_address_is_answered_from_the_accounts_own() {
     // From a colleague who sent as the list, and by the delivery headers.
     let m = Message { from: Address::new("", "team@company.example"), to: to(&["customer@example.net"]), ..Default::default() };
     assert_eq!(a.reply_from(&m), "");
-    let m = Message { from: customer, headers: vec![("X-Original-To".into(), "team@company.example".into())], ..Default::default() };
+    let m = Message { from: customer, headers: vec![("X-Original-To".into(), "team@company.example".into())].into(), ..Default::default() };
     assert_eq!(a.reply_from(&m), "");
     // An account with send-as addresses only.
     let only = Account { sender_addresses: vec![send_as("team@company.example")], ..ada() };

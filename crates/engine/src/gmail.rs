@@ -20,6 +20,7 @@ use std::sync::Arc;
 use mailcraft_model::{FolderKind, GmailCategory, Id, Message, ThreadIndex, ThreadKey};
 
 use crate::Session;
+use crate::list::Brief;
 
 /// Whether mail can be moved between Gmail's categories in this build (#911): the model's switch,
 /// which `mailcraft-net` holds to as well. [`Session::gmail_category_moves`] starts as this.
@@ -112,7 +113,7 @@ pub fn in_view(s: &Session) -> Option<GmailCategory> {
 fn sorted(s: &Session, folder: Id) -> bool {
     match s.fresh_counts() {
         Some(counts) => GmailCategory::SEARCHED.iter().any(|c| counts.gmail(folder, *c).total > 0),
-        None => s.mailbox.messages.values().any(|m| m.folder == folder && m.gmail_category.is_some_and(|c| c != GmailCategory::Primary)),
+        None => Brief::in_folders(s, &HashSet::from([folder])).iter().any(|m| m.gmail_category.is_some_and(|c| c != GmailCategory::Primary)),
     }
 }
 
@@ -129,7 +130,7 @@ pub(crate) struct Shown {
 impl Shown {
     /// For the list in view; `None` when it shows no category. `messages` are the folder's,
     /// looked through for the conversations when the list groups them.
-    pub(crate) fn of<'a>(s: &Session, messages: impl Iterator<Item = &'a Message>) -> Option<Shown> {
+    pub(crate) fn of(s: &Session, messages: impl Iterator<Item = Brief>) -> Option<Shown> {
         let category = in_view(s)?;
         let folder = s.view.folder;
         let threads = s.view.conversations.then(|| {
@@ -142,7 +143,7 @@ impl Shown {
 
     /// Whether the list keeps `m`: what isn't in the Inbox (a search of more than it) stays as it
     /// is; of the Inbox's, those in the category or a conversation of it.
-    pub(crate) fn keeps(&self, m: &Message) -> bool {
+    pub(crate) fn keeps(&self, m: &Brief) -> bool {
         if m.folder != self.folder || m.gmail_category == Some(self.category) {
             return true;
         }

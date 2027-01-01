@@ -23,10 +23,7 @@ pub const MAX_AGAIN: usize = 200;
 
 /// Whether `m` holds a character that couldn't be read, in its subject, names or text.
 pub(crate) fn unreadable(m: &Message) -> bool {
-    const MARK: char = char::REPLACEMENT_CHARACTER;
-    let names = std::iter::once(&m.from).chain(&m.to).chain(&m.cc).chain(&m.reply_to).map(|a| a.name.as_str());
-    let texts = [m.subject.as_str(), m.body.text.as_str(), m.body.html.as_deref().unwrap_or("")];
-    names.chain(texts).any(|text| text.contains(MARK))
+    m.holds_unreadable()
 }
 
 /// The messages of IMAP accounts that the server has (they have a UID) and whose subject, names
@@ -41,9 +38,9 @@ pub fn mark_unreadable(mb: &mut Mailbox) -> usize {
         return 0;
     }
     let imap: Vec<Id> = mb.accounts.iter().filter(|a| a.kind == AccountKind::Imap).map(|a| a.id).collect();
-    let mut marked = 0usize;
-    for m in mb.messages.values_mut() {
-        let candidate = m.uid != 0
+    // (Those found first: mail with none stays as it is, and put away.)
+    let candidate = |m: &Message| {
+        m.uid != 0
             && imap.contains(&m.account)
             && !m.refetch
             && !m.refetched
@@ -51,13 +48,16 @@ pub fn mark_unreadable(mb: &mut Mailbox) -> usize {
             && !m.unfetched
             && !m.incomplete
             && m.not_downloaded == 0
-            && m.moving_out.is_none();
-        if candidate && unreadable(m) {
-            std::sync::Arc::make_mut(m).refetch = true;
-            marked = marked.saturating_add(1);
+            && m.moving_out.is_none()
+    };
+    let found: Vec<Id> =
+        mb.messages.with(mailcraft_model::messages::Trait::Unreadable).filter(|m| candidate(m) && unreadable(m)).map(|m| m.id).collect();
+    for id in &found {
+        if let Some(m) = mb.messages.get_mut(id) {
+            mailcraft_model::Mail::make_mut(m).refetch = true;
         }
     }
-    marked
+    found.len()
 }
 
 /// The UIDs to have downloaded again, per folder, at most [`MAX_AGAIN`] in all (the rest are
@@ -68,8 +68,12 @@ pub fn wanted(mb: &Mailbox, account: Id, now: Timestamp) -> HashMap<Id, Vec<u32>
     // time further off than the longest wait was set by a clock that was ahead: due now.)
     let due = |m: &Message| m.original_retry <= now || m.original_retry > now.saturating_add(LONGEST_WAIT);
     // In folder and UID order, so that which are asked for first doesn't change from run to run.
-    let mut marked: Vec<(Id, u32)> =
-        mb.messages.values().filter(|m| m.refetch && m.uid != 0 && m.account == account && due(m)).map(|m| (m.folder, m.uid)).collect();
+    let mut marked: Vec<(Id, u32)> = mb
+        .messages
+        .with(mailcraft_model::messages::Trait::Refetch)
+        .filter(|m| m.refetch && m.uid != 0 && m.account == account && due(m))
+        .map(|m| (m.folder, m.uid))
+        .collect();
     // And the bytes a message being moved into another account came as (#30), from the copy it
     // came from, which waits here to go ([`crate::cmd::mail::check_again::ask_source`]).
     marked.extend(moved_out(mb, account).into_iter().filter(|(_, id)| mb.message(*id).is_some_and(due)).map(|(at, _)| at));
@@ -94,7 +98,7 @@ pub fn take_again(mb: &mut Mailbox, id: Id, mut read: Message) {
     let mut no_room = 0;
     let needs = read.original.as_ref().map_or(0, |o| o.size().saturating_sub(replaced));
     if read.original.is_some() && !mb.room_for_original(needs) {
-        read.original = None;
+        read.original = None.into();
         no_room = needs.max(1);
     }
     let keeps_header = mb.message(id).is_some_and(|m| mb.keeps_header_as_it_came(m.account));
@@ -140,7 +144,7 @@ pub fn take_again(mb: &mut Mailbox, id: Id, mut read: Message) {
     };
     names(&mut m.to, read.to);
     names(&mut m.cc, read.cc);
-    names(&mut m.reply_to, read.reply_to);
+    names(&mut m.reply_to, read.reply_to.into_inner());
     m.body = read.body;
     m.hidden_text = read.hidden_text;
     // The lines of its header read into it, for a rule with words in the header: from the same

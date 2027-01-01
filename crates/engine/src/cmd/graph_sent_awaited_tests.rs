@@ -48,7 +48,7 @@ fn send(s: &mut Session, account: Id, server: &str, way: Way) -> Id {
             date: T - 60,
             read: true,
             server: Some(ServerMessage { id: server.into(), folder: "FD".into(), read: Some(true), ..Default::default() }),
-            server_draft: Some(ServerDraft { marker: "mc-1".into(), ..Default::default() }),
+            server_draft: Some(ServerDraft { marker: "mc-1".into(), ..Default::default() }).into(),
             ..Default::default()
         })
         .unwrap();
@@ -435,7 +435,7 @@ fn a_draft_sent_keeps_no_copy_of_its_signature() {
         .add_message(Message {
             folder: outbox,
             server: Some(ServerMessage { id: "AAkD1".into(), folder: "FD".into(), ..Default::default() }),
-            server_draft: Some(ServerDraft { marker: "mc-1".into(), ..Default::default() }),
+            server_draft: Some(ServerDraft { marker: "mc-1".into(), ..Default::default() }).into(),
             signature: Some(Box::new(mailcraft_model::KeptSignature { html: "<p>Avery</p>".into(), at: 0 })),
             ..Default::default()
         })
@@ -459,7 +459,7 @@ fn a_draft_whose_answer_was_lost_keeps_no_copy_of_its_signature_once_it_is_found
                     folder: outbox,
                     sending: true,
                     server: Some(ServerMessage { id: "AAkD1".into(), folder: "FD".into(), ..Default::default() }),
-                    server_draft: Some(ServerDraft { marker: "mc-1".into(), pending, ..Default::default() }),
+                    server_draft: Some(ServerDraft { marker: "mc-1".into(), pending, ..Default::default() }).into(),
                     signature: Some(Box::new(mailcraft_model::KeptSignature { html: "<p>Avery</p>".into(), at: 0 })),
                     ..Default::default()
                 })

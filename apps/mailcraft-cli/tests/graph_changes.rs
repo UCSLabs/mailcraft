@@ -654,7 +654,7 @@ fn a_move_whose_answer_was_lost_is_looked_for_before_it_is_asked_again() {
     assert_eq!(since.iter().filter(|r| r.target.ends_with("/move")).count(), 1, "moved once");
     assert!(since.iter().any(|r| r.method == "GET" && r.path.last() == Some(&moved)), "looked for by its id");
     drop(state);
-    assert_eq!(rig.s.mailbox.message(rig.here("File me")).unwrap().server.as_ref().map(|s| s.folder.clone()), Some(archive));
+    assert_eq!(rig.s.mailbox.message(rig.here("File me")).unwrap().server.as_ref().map(|s| s.folder.clone()), Some(archive.into()));
     assert_eq!(unpushed(&rig.s, rig.account), 0);
 }
 

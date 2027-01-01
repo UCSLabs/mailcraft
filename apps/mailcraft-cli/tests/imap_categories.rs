@@ -107,7 +107,7 @@ impl Rig {
     }
 
     fn categories(&self, subject: &str) -> Vec<String> {
-        self.s.mailbox.message(self.id(subject)).unwrap().categories.clone()
+        self.s.mailbox.message(self.id(subject)).unwrap().categories.to_vec()
     }
 
     fn there(&self, raw: &str, uid: u32) -> String {

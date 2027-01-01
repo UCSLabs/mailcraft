@@ -30,7 +30,7 @@ fn message(s: &mut Session, files: Vec<Attachment>, html: Option<&str>) -> Id {
         date: 1_791_000_000,
         body: Body { text: "The plans.".into(), html: html.map(str::to_string) },
         attachments: files,
-        headers: vec![("X-Mailer".into(), "Example Mail 1.0".into())],
+        headers: vec![("X-Mailer".into(), "Example Mail 1.0".into())].into(),
         ..Default::default()
     };
     s.mailbox.add_message(m).unwrap()
@@ -152,7 +152,8 @@ fn details_are_the_header_lines_and_what_they_say_of_the_way_it_came() {
             line("X-MS-Exchange-Organization-AuthSource", "mx.example.org"),
             line("X-MS-Exchange-Organization-SCL", "0"),
             line("X-Odd", "a\u{202e}b"),
-        ],
+        ]
+        .into(),
         ..Default::default()
     };
     let id = s.mailbox.add_message(traced).unwrap();
@@ -224,7 +225,7 @@ fn details_keep_the_server_a_line_came_from_when_the_line_before_names_another()
             ),
             line("X-Originating-IP", "[10.0.0.5]"),
             line("X-MS-Exchange-Organization-Antispam-Report", "DV:3.3.16631.866;SID:SenderIDStatus Neutral;OrigIP:192.0.2.2"),
-        ],
+        ].into(),
         ..Default::default()
     };
     let id = s.mailbox.add_message(traced).unwrap();
@@ -336,7 +337,8 @@ fn stamp_keys(kind: AccountKind, fresh: bool, on_server: bool) -> Vec<String> {
             line("X-MS-Exchange-Organization-AuthAs", "Internal"),
             line("X-MS-Exchange-Organization-SCL", "-1"),
             line("X-MS-Exchange-Organization-Antispam-Report", "OrigIP:192.0.2.2"),
-        ],
+        ]
+        .into(),
         ..Default::default()
     };
     let id = s.mailbox.add_message(m).unwrap();
@@ -484,7 +486,7 @@ fn numbered_names() {
 fn categorize_takes_off_a_category_written_in_another_case() {
     let mut s = session();
     let m = message(&mut s, Vec::new(), None);
-    s.mailbox.message_mut(m).unwrap().categories = vec!["BÜRO".into()];
+    s.mailbox.message_mut(m).unwrap().categories = vec!["BÜRO".into()].into();
     s.run("mail.categorize", &json!({"ids": [m], "category": "Büro"})).unwrap();
     assert!(s.mailbox.message(m).unwrap().categories.is_empty(), "{:?}", s.mailbox.message(m).unwrap().categories);
 }

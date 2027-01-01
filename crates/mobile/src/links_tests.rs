@@ -105,7 +105,7 @@ fn read(headers: &[(&str, &str)], attachments: Vec<Attachment>) -> MessageView {
         let folder = mb.folder_of_kind(account, FolderKind::Inbox).unwrap();
         let mut m = Message { account, folder, subject: "Offer".into(), ..Message::default() };
         m.body = mailcraft_model::Body { text: WRITTEN.into(), html: None };
-        m.headers = headers;
+        m.headers = headers.into();
         m.attachments = attachments;
         mb.add_message(m).unwrap();
         Session::at(mb, now(), 0)

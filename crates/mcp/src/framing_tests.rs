@@ -62,20 +62,20 @@ fn fixture() -> Fixture {
             message_id: format!("{}@example.org", marked("messageId")),
             // An address the search can look for (mail.findFromSender); the name holds the markers.
             from: Address::new(marked("from"), "hostile@example.org"),
-            reply_to: vec![addr("replyTo")],
+            reply_to: vec![addr("replyTo")].into(),
             to: vec![addr("to")],
             cc: vec![addr("cc")],
-            bcc: vec![addr("bcc")],
+            bcc: vec![addr("bcc")].into(),
             subject: marked("subject"),
             date: now(),
             received: now(),
             body: Body { text: marked("body"), html: Some(format!("<p>{}</p>", marked("html"))) },
-            hidden_text: marked("hiddenText"),
+            hidden_text: marked("hiddenText").into(),
             attachments: vec![Attachment::new(marked("attachment"), "text/plain", marked("bytes").into_bytes())],
-            categories: vec![marked("category")],
+            categories: vec![marked("category")].into(),
             // A Gmail account's labels of it (#1153), names a server gave.
-            gmail_labels: vec![marked("gmailLabel")],
-            headers: vec![(marked("headerName"), marked("headerValue"))],
+            gmail_labels: vec![marked("gmailLabel")].into(),
+            headers: vec![(marked("headerName"), marked("headerValue"))].into(),
             ..Default::default()
         })
         .unwrap();
@@ -334,7 +334,8 @@ fn unsubscribing() -> (Session, Id) {
             ("List-Unsubscribe".into(), list.into()),
             // The hop at which the server took it in: its verdict lies above.
             ("Received".into(), "from mail.news.example (mail.news.example [198.51.100.7]) by mx.lumen.example with ESMTPS id 1".into()),
-        ],
+        ]
+        .into(),
         hops_kept: true,
         ..Default::default()
     };

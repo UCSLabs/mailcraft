@@ -82,7 +82,7 @@ fn headings_say_which_are_the_owners_categories() {
     let (mut s, [a, b, c, d]) = arranged();
     // Categories named like the program's own headings.
     for (id, name) in [(a, "Pinned"), (b, "No category"), (c, "Today"), (d, "Today")] {
-        s.mailbox.message_mut(id).unwrap().categories = vec![name.into()];
+        s.mailbox.message_mut(id).unwrap().categories = vec![name.into()].into();
     }
     let rows = s.rows();
     let owners: Vec<&str> = rows.iter().filter(|r| r.category).filter_map(|r| r.group.as_deref()).collect();
@@ -121,7 +121,7 @@ fn capitals_make_no_second_heading() {
 #[test]
 fn a_heading_has_the_spelling_of_its_accounts_own_list() {
     let (mut s, [first, ..]) = arranged();
-    s.mailbox.message_mut(first).unwrap().categories = vec!["TRAVEL".to_string()];
+    s.mailbox.message_mut(first).unwrap().categories = vec!["TRAVEL".to_string()].into();
     s.mailbox.set_category(0, "travel", mailcraft_model::Rgb(1, 2, 3)).unwrap();
     // An account's own list, its server's spelling; and another account's, which isn't in view.
     let (account, other) = (s.mailbox.message(first).unwrap().account, s.mailbox.alloc_id());

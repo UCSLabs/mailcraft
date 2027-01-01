@@ -111,3 +111,58 @@ fn what_is_equal_in_the_arrangement_stays_newest_first() {
         assert_eq!(listed, expected, "arranged by {sort}: newest first within what is equal");
     }
 }
+
+/// A body that turns out not to be readable says so in its place, which is another size: a list
+/// arranged by size, first or further on, is worked out again (#3599 review). Opening one that
+/// changes nothing of the order works out nothing.
+#[test]
+fn a_body_that_cant_be_read_moves_in_a_list_arranged_by_size() {
+    for (sort, then) in [("size", json!([])), ("importance", json!([{"by": "size", "descending": true}]))] {
+        let mut s = Session::at(crate::sample::mailbox(NOW, 0), NOW, 0);
+        s.prefs.show_groups = false;
+        s.view.conversations = false;
+        let inbox = s.mailbox.inbox().unwrap();
+        let ids: Vec<_> = s.mailbox.messages_in(inbox).map(|m| m.id).collect();
+        for id in &ids {
+            let m = s.mailbox.message_mut(*id).unwrap();
+            (m.importance, m.pinned, m.read) = (Importance::Normal, false, true);
+        }
+        let gone = ids[0];
+        let m = s.mailbox.message_mut(gone).unwrap();
+        (m.body, m.attachments) = (Default::default(), Vec::new());
+        m.kept = Some(Box::new(mailcraft_model::KeptBody {
+            text: Some(mailcraft_model::ContentRef { sha256: [7; 32], len: 50_000_000 }),
+            ..Default::default()
+        }));
+        s.mailbox_changed();
+        s.view.folder = inbox;
+        s.run("view.sort", &json!({"by": sort, "descending": true, "then": then})).unwrap();
+        assert_eq!(s.rows()[0].id, gone, "{sort}: the largest");
+        let (rev, builds) = (s.rev(), s.list_builds());
+        assert!(s.load_where(gone, |_| false).is_err());
+        assert_eq!(s.rev(), rev);
+        assert_ne!(s.rows()[0].id, gone, "{sort}: a line of text now");
+        assert_eq!(s.list_builds(), builds + 1);
+    }
+}
+
+/// Opening mail works out the list again only where it may change it (#3599 review): not one by
+/// date, nor one by attachments, which goes by no content ([`sorts_with_files`]).
+#[test]
+fn what_is_brought_in_works_out_only_a_list_that_reads_it() {
+    for (filter, sort, then, again) in [
+        ("all", "date", json!([]), 0),
+        ("all", "attachments", json!([{"by": "size", "descending": true}]), 0),
+        ("all", "date", json!([{"by": "attachments", "descending": true}]), 0),
+        ("attachments", "date", json!([]), 1),
+    ] {
+        let mut s = Session::at(crate::sample::mailbox(NOW, 0), NOW, 0);
+        s.run("view.filter", &json!({"value": filter})).unwrap();
+        s.run("view.sort", &json!({"by": sort, "descending": true, "then": then})).unwrap();
+        s.rows();
+        let builds = s.list_builds();
+        s.loads += 1;
+        s.rows();
+        assert_eq!(s.list_builds(), builds + again, "{filter} {sort} {then}");
+    }
+}

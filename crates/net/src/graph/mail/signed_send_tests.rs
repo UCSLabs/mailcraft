@@ -45,7 +45,7 @@ fn message(signed: bool) -> (Message, Vec<u8>) {
         date: NOW,
         message_id: "rota.1@example.org".into(),
         body: Body { text: "Hello Kit,\n\nThe rota is attached. \nFrom Monday on.\n".into(), html: Some("<p>Hello Kit,</p>".into()) },
-        sign_with: Some(key()),
+        sign_with: Some(key()).into(),
         ..Message::default()
     };
     let entity = mailcraft_mime_model::signable(&m);
@@ -54,7 +54,7 @@ fn message(signed: bool) -> (Message, Vec<u8>) {
     }
     let body = mailcraft_mime::multipart_signed(&entity, mailcraft_mime::SignatureKind::Smime, "sha-256", &[0x30, 0x03, 0x02, 0x01, 0x01])
         .unwrap_or_else(|e| panic!("{e}"));
-    (Message { original: Original::new(body), ..m }, entity)
+    (Message { original: Original::new(body).into(), ..m }, entity)
 }
 
 #[test]

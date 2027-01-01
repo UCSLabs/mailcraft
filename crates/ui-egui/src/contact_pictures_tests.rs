@@ -48,7 +48,8 @@ fn mail(folder: Id, from: &str, vouched: bool) -> Message {
         headers: vec![
             ("Authentication-Results".into(), format!("mx.example.org; dmarc={verdict} header.from={}", from.rsplit('@').next().unwrap_or(""))),
             ("Received".into(), INTAKE.into()),
-        ],
+        ]
+        .into(),
         hops_kept: true,
         ..Default::default()
     }
@@ -56,7 +57,7 @@ fn mail(folder: Id, from: &str, vouched: bool) -> Message {
 
 /// The owner's own copy of mail sent from `from`: no server took it in, so none says anything of it.
 fn own_mail(folder: Id, from: &str) -> Message {
-    Message { headers: Vec::new(), ..mail(folder, from, false) }
+    Message { headers: Default::default(), ..mail(folder, from, false) }
 }
 
 fn app(mailbox: Mailbox) -> MailApp {
@@ -486,7 +487,7 @@ fn a_forgery_of_the_owners_other_domain_shows_no_recipients_picture() {
     let forged = Message {
         account,
         to: vec![Address::new("Ada", "ada@example.org")],
-        headers: vec![("Authentication-Results".into(), RESULTS.into()), ("Received".into(), EDGE.into())],
+        headers: vec![("Authentication-Results".into(), RESULTS.into()), ("Received".into(), EDGE.into())].into(),
         fresh_stamps: true,
         ..mail(inbox, "avery@corvid.example", false)
     };

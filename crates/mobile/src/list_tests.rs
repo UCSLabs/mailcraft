@@ -436,7 +436,7 @@ fn a_phone_search_reads_within_a_budget_and_says_what_it_left() {
     let each = block_on(core.call(move |s| {
         // (The sample's own mail as text alone, so that the counts are these messages'.)
         for m in s.mailbox.messages.values_mut() {
-            Arc::make_mut(m).body.html = None;
+            mailcraft_model::Mail::make_mut(m).body.html = None;
         }
         let mut each = 0u64;
         for i in 0..MESSAGES {

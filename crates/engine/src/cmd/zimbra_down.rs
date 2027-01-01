@@ -64,7 +64,7 @@ fn bounded_message(m: &mut GraphMessage) -> bool {
 fn bounded_page(page: &mut ZimbraMessagePage) -> bool {
     let before = page.messages.len() + page.removed.len();
     if !page.folder.is_empty() {
-        let folder = page.folder.clone();
+        let folder = page.folder.clone().into();
         page.messages.iter_mut().for_each(|m| m.server.folder.clone_from(&folder));
     }
     page.messages.retain_mut(bounded_message);

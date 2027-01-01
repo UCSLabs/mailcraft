@@ -464,7 +464,7 @@ fn a_download_called_off_by_work_offline_stays_called_off_once_back_online() {
 #[test]
 fn details_answer_from_the_header_that_is_here_when_the_message_cannot_be_downloaded() {
     let (mut app, ids, jobs) = window(1);
-    app.session.mailbox.message_mut(ids[0]).unwrap().headers = vec![("Return-Path".into(), "<bounce@example.org>".into())];
+    app.session.mailbox.message_mut(ids[0]).unwrap().headers = vec![("Return-Path".into(), "<bounce@example.org>".into())].into();
     let header = |v: &Value| {
         assert_eq!(v["ok"], true, "{v}");
         assert!(v["result"]["source"].as_str().unwrap().contains("bounce@example.org"), "{v}");

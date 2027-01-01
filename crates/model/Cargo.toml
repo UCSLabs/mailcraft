@@ -19,6 +19,8 @@ serde = { workspace = true }
 # An account of a kind this version doesn't know is kept as its file has it, field for field, to
 # be written back so (`Account::as_written`).
 serde_json = { workspace = true }
+# The messages of a chunk nobody reads, packed small in memory (`chunk`).
+flate2 = { workspace = true }
 thiserror = { workspace = true }
 # Passwords and tokens are overwritten when they are let go of (`secret`).
 zeroize = { version = "1", default-features = false, features = ["alloc"] }

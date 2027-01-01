@@ -989,7 +989,7 @@ fn remembered(app: &mut MailApp, ui: &mut Ui, senders: Vec<String>, domains: Vec
 }
 
 /// The message a command is about: the one it names, else the one being read.
-fn subject(app: &MailApp, p: &Value) -> Result<Arc<Message>, String> {
+fn subject(app: &MailApp, p: &Value) -> Result<mailcraft_model::Mail, String> {
     let id = match p.get("message") {
         None | Some(Value::Null) => app.session.reading().ok_or_else(|| tl!("Select a message first").to_string())?,
         Some(id) => id.as_u64().ok_or_else(|| "`message` is a message's id".to_string())?,
@@ -1120,7 +1120,7 @@ fn always(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     }
     let named = match p.get("sender") {
         None | Some(Value::Null) => subject(app, p)?.from.email.clone(),
-        Some(text) => text.as_str().ok_or_else(|| "`sender` is an address".to_string())?.to_string(),
+        Some(text) => text.as_str().ok_or_else(|| "`sender` is an address".to_string())?.to_string().into(),
     };
     let Some(address) = sender(&named) else {
         // An entry from before addresses were kept in ASCII only can still be taken off.

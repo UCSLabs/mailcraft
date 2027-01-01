@@ -466,7 +466,7 @@ pub(crate) fn seal_draft(s: &Session, m: &mut Message) -> Result<(), String> {
     for format in [first, second] {
         match sealer.seal(format, &address, &entity, s.now()) {
             Ok(body) => {
-                m.original = Some(mailcraft_model::Original::new(body).ok_or_else(|| "the draft is too large to keep Encrypted".to_string())?);
+                m.original = Some(mailcraft_model::Original::new(body).ok_or_else(|| "the draft is too large to keep Encrypted".to_string())?).into();
                 m.body = mailcraft_model::Body { text: s.interface_language.t("This draft is kept Encrypted.").to_string(), html: None };
                 m.attachments.clear();
                 m.hidden_text.clear();
@@ -511,16 +511,16 @@ pub fn decided(mb: &Mailbox, mut m: Message, now: i64) -> Message {
         recipients.retain(|r| visible.contains(r) || !m.blind_sent.contains(r));
         let blind = m.blind_addresses();
         m.encrypt_with = match plan_with(mb, account, &recipients, &blind, m.sign_with.as_ref(), m.encrypt, now) {
-            Will::Encrypted { to, .. } => Some(to),
+            Will::Encrypted { to, .. } => Some(to).into(),
             // Several keys for a recipient since it was queued: held for the owner to choose, never
             // sent in the clear, whatever governed it.
             // (Refused too: every recipient has a key but it is past what is Encrypted. Held,
             // never sent in the clear, CodeRabbit on #1116.)
             Will::Conflict { .. } | Will::Refused(_) => {
                 m.encrypt = Some(true);
-                None
+                None.into()
             }
-            _ => None,
+            _ => None.into(),
         };
     }
     m

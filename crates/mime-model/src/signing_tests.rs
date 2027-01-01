@@ -17,7 +17,7 @@ fn message(format: SignatureFormat) -> Message {
         to: vec![Address::new("Bob", "bob@example.org")],
         subject: "Plans".into(),
         body: Body { text: "Hello Bob,\n".into(), html: None },
-        sign_with: SigningKey::new(format, &"AB".repeat(32), "Ada"),
+        sign_with: SigningKey::new(format, &"AB".repeat(32), "Ada").into(),
         ..Message::default()
     }
 }
@@ -28,7 +28,7 @@ fn signed_as(m: &Message, kind: mailcraft_mime::SignatureKind) -> Message {
         mailcraft_mime::SignatureKind::OpenPgp => ("pgp-sha256", ARMOURED.as_bytes().to_vec()),
     };
     let body = mailcraft_mime::multipart_signed(&signable(m), kind, micalg, &signature).unwrap();
-    Message { original: Original::new(body), ..m.clone() }
+    Message { original: Original::new(body).into(), ..m.clone() }
 }
 
 #[test]
@@ -42,5 +42,5 @@ fn only_a_whole_signature_of_the_keys_form_lets_it_go() {
     assert!(signature_missing(&signed_as(&smime, OpenPgp)), "signed in the other form");
     assert!(signature_missing(&signed_as(&pgp, Smime)), "signed in the other form");
     // Not to be signed: never missing.
-    assert!(!signature_missing(&Message { sign_with: None, ..smime }));
+    assert!(!signature_missing(&Message { sign_with: None.into(), ..smime }));
 }

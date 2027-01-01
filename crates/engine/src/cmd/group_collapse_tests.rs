@@ -323,7 +323,7 @@ fn a_collapsed_groups_row_marks_nothing_read() {
     let (mut s, group) = inbox();
     run(&mut s, "view.collapseGroup", json!({"group": group}));
     let head = s.rows().iter().find(|r| r.folded.is_some()).cloned().unwrap();
-    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&head.id).unwrap()).read = false;
+    mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&head.id).unwrap()).read = false;
     s.prefs.mark_read_on_open = true;
     let unread = |s: &Session| !s.mailbox.message(head.id).unwrap().read;
     run(&mut s, "mail.select", json!({"id": head.id}));
@@ -769,7 +769,7 @@ fn no_command_acts_on_a_collapsed_groups_row() {
     run(&mut s, "view.collapseGroup", json!({"group": group}));
     let head = s.rows().iter().find(|r| r.folded.is_some()).cloned().unwrap();
     let theirs: BTreeSet<Id> = head.members.iter().copied().collect();
-    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&head.id).unwrap()).read = false;
+    mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&head.id).unwrap()).read = false;
     run(&mut s, "mail.select", json!({"id": head.id}));
     assert!(s.on_collapsed_group());
 
@@ -936,7 +936,7 @@ fn left_under_an_open_conversation_collapses_the_conversations_group() {
     let older = *rows[at].members.iter().find(|m| **m != head).expect("a conversation of more than one");
     let day = 24 * 60 * 60;
     let moved = s.mailbox.message(head).unwrap().received - 40 * day;
-    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&older).unwrap()).received = moved;
+    mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&older).unwrap()).received = moved;
     s.mailbox_changed();
     assert_ne!(crate::list::group_of(&s, older), Some(group.clone()), "its own date is another group's");
 
@@ -1048,7 +1048,7 @@ fn the_group_is_the_rows_even_when_another_message_heads_it() {
     // The message picked is moved well back, so its own heading is another group's.
     let day = 24 * 60 * 60;
     let moved = s.mailbox.message(head).unwrap().received - 40 * day;
-    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&older).unwrap()).received = moved;
+    mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&older).unwrap()).received = moved;
     s.mailbox_changed();
     let shown = crate::list::group_of(&s, head).expect("the row's own group");
     assert_ne!(crate::list::group_of(&s, older), Some(shown.clone()), "the two messages are in different groups now");
@@ -1126,7 +1126,7 @@ fn a_sender_named_pinned_is_not_the_pinned_group() {
     let unpinned: Vec<Id> = s.mailbox.messages.values().filter(|m| m.folder == folder && !m.pinned).map(|m| m.id).collect();
     assert!(s.mailbox.messages.values().any(|m| m.folder == folder && m.pinned), "the sample's Inbox has a pinned message");
     for id in &unpinned {
-        let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(id).unwrap());
+        let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(id).unwrap());
         m.from = mailcraft_model::Address::new("Pinned".to_string(), m.from.email.clone());
     }
     s.mailbox_changed();
@@ -1141,7 +1141,7 @@ fn every_sender_called(s: &mut Session, name: &str) {
     let folder = s.view.folder;
     let unpinned: Vec<Id> = s.mailbox.messages.values().filter(|m| m.folder == folder && !m.pinned).map(|m| m.id).collect();
     for id in &unpinned {
-        let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(id).unwrap());
+        let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(id).unwrap());
         m.from = mailcraft_model::Address::new(name.to_string(), m.from.email.clone());
     }
     s.mailbox_changed();
@@ -1393,7 +1393,7 @@ fn save_picture_without_an_id_takes_nothing_from_a_collapsed_groups_row() {
     let (mut s, group) = inbox();
     run(&mut s, "view.collapseGroup", json!({"group": group}));
     let head = s.rows().iter().find(|r| r.folded.is_some()).cloned().unwrap();
-    let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&head.id).unwrap());
+    let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&head.id).unwrap());
     let mut a = mailcraft_model::Attachment::new("logo.png", "image/png", b"\x89PNG\r\n\x1a\nbytes".to_vec());
     a.content_id = "logo@example.org".into();
     a.inline = true;

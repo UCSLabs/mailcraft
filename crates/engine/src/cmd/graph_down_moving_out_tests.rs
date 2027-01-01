@@ -14,9 +14,9 @@ fn walked(mb: &Mailbox, account: Id) -> HashSet<String> {
     mb.messages.values().filter_map(|m| m.moving_out.as_ref().filter(|out| out.account == account).map(|out| out.id.clone())).collect()
 }
 
-fn message(id: Id, out_of: Option<(Id, &str)>) -> Arc<Message> {
+fn message(id: Id, out_of: Option<(Id, &str)>) -> mailcraft_model::Mail {
     let moving_out = out_of.map(|(account, id)| Out { account, id: id.into(), ..Default::default() });
-    Arc::new(Message { id, moving_out, ..Default::default() })
+    mailcraft_model::Mail::new(Message { id, moving_out: moving_out.into(), ..Default::default() })
 }
 
 /// What was found in a chunk is asked of again as long as nothing in it changed, whatever happens
@@ -63,7 +63,7 @@ proptest! {
                 0 => { mb.messages.insert(id, message(id, None)); }
                 1 => { mb.messages.insert(id, message(id, Some((account, ["A", "B", "C"][name])))); }
                 2 => { mb.messages.remove(&id); }
-                3 => if let Ok(m) = mb.message_mut(id) { m.moving_out = None; },
+                3 => if let Ok(m) = mb.message_mut(id) { m.moving_out = None.into(); },
                 _ => std::mem::swap(&mut earlier, &mut mb.messages),
             }
             if look {

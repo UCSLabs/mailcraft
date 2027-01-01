@@ -57,10 +57,10 @@ proptest! {
             match op {
                 Op::Put(id, out, a, b) => {
                     let m = Message { id, account, folder: folder(out), to: vec![person(a)], cc: vec![person(b)], ..Default::default() };
-                    messages.insert(id, Arc::new(m));
+                    messages.insert(id, mailcraft_model::Mail::new(m));
                 }
-                Op::Read(id) => if let Some(m) = messages.get_mut(&id) { Arc::make_mut(m).read ^= true; },
-                Op::Move(id, out) => if let Some(m) = messages.get_mut(&id) { Arc::make_mut(m).folder = folder(out); },
+                Op::Read(id) => if let Some(m) = messages.get_mut(&id) { mailcraft_model::Mail::make_mut(m).read ^= true; },
+                Op::Move(id, out) => if let Some(m) = messages.get_mut(&id) { mailcraft_model::Mail::make_mut(m).folder = folder(out); },
                 Op::Remove(id) => { messages.remove(&id); }
                 Op::Copy => copy = messages.clone(),
                 Op::Swap => std::mem::swap(&mut copy, messages),

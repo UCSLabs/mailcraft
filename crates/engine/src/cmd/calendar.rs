@@ -1655,7 +1655,7 @@ fn free_busy(s: &mut Session, v: &Value) -> CmdResult {
         return Err(bad("`to` is after `from`, and no more than 62 days after"));
     }
     let named: Vec<String> = match v.get("people") {
-        Some(Value::String(line)) => Address::parse_list(line).into_iter().map(|a| a.email).collect(),
+        Some(Value::String(line)) => Address::parse_list(line).into_iter().map(|a| a.email.to_string()).collect(),
         Some(_) => p::strings(v, "people").unwrap_or_default(),
         None => Vec::new(),
     };

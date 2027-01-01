@@ -468,7 +468,7 @@ fn mail_is_uploaded_imported_into_sent_and_submitted_over_http() {
         id: 41,
         from: Address::new("Ada", "ada@example.org"),
         to: vec![Address::new("", "bob@example.org")],
-        bcc: vec![Address::new("", "erin@example.org")],
+        bcc: vec![Address::new("", "erin@example.org")].into(),
         subject: "Lunch".into(),
         message_id: "lunch-1@example.org".into(),
         date: 1_791_993_600,

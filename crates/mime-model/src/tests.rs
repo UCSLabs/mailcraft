@@ -36,7 +36,7 @@ fn expected(m: &Message, opts: &WriteOptions) -> Message {
     // What the HTML hides, with the alt text of a picture the pane draws.
     let hidden_text = html.as_deref().map(|h| mailcraft_html::text_and_hidden(h).1).unwrap_or_default();
     Message {
-        hidden_text,
+        hidden_text: hidden_text.into(),
         message_id: m.message_id.clone(),
         in_reply_to: m.in_reply_to.clone(),
         references: m.references.clone(),
@@ -44,7 +44,7 @@ fn expected(m: &Message, opts: &WriteOptions) -> Message {
         reply_to: m.reply_to.clone(),
         to: m.to.clone(),
         cc: m.cc.clone(),
-        bcc: if opts.include_bcc { m.bcc.clone() } else { Vec::new() },
+        bcc: if opts.include_bcc { m.bcc.clone() } else { Vec::new().into() },
         subject: m.subject.clone(),
         date: m.date,
         received: m.date,
@@ -67,7 +67,7 @@ fn expected(m: &Message, opts: &WriteOptions) -> Message {
 /// `m` without the lines of its header read into it ([`Message::read_header`]): those a writer
 /// writes (its Date, its MIME-Version, its own boundary) are its, not the message's.
 fn unread(m: Message) -> Message {
-    Message { read_header: String::new(), ..m }
+    Message { read_header: String::new().into(), ..m }
 }
 
 #[test]
@@ -191,16 +191,16 @@ fn message() -> impl Strategy<Value = Message> {
             in_reply_to,
             references,
             from,
-            reply_to,
+            reply_to: reply_to.into(),
             to,
             cc,
-            bcc,
+            bcc: bcc.into(),
             subject,
             date,
             // Not carried by the format: must not come back.
             received: date.wrapping_add(99),
             body: Body { text, html },
-            hidden_text: String::new(),
+            hidden_text: String::new().into(),
             attachments,
             read,
             flag,
@@ -209,9 +209,9 @@ fn message() -> impl Strategy<Value = Message> {
             // Not a header: a delivery receipt asked for here must not come back from the bytes.
             delivery_receipt: true,
             reaction: false,
-            categories,
+            categories: categories.into(),
             answered,
-            headers,
+            headers: headers.into(),
             header_block: Default::default(),
             read_header: "X-Priority: 9 (not carried)\n".into(),
             read_header_cut: false,
@@ -232,11 +232,11 @@ fn message() -> impl Strategy<Value = Message> {
             agent_started: true,
             always_cc: vec![a("", "not-carried@example.org")],
             pinned: true,
-            snooze: Some(mailcraft_model::Snooze { until: 1_900_000_000, after_id: 5, from: 7, ..Default::default() }),
-            warnings_dismissed: vec!["external".into()],
+            snooze: Some(mailcraft_model::Snooze { until: 1_900_000_000, after_id: 5, from: 7, ..Default::default() }).into(),
+            warnings_dismissed: vec!["external".into()].into(),
             forwarded: true,
             flag_due: Some(1),
-            follow_up: None,
+            follow_up: None.into(),
             synced: Some(mailcraft_model::sync::RemoteFlags { uid: 11, read: true, ..Default::default() }),
             keywords: mailcraft_model::keywords::ServerKeywords { words: vec!["not-carried".into()], ..Default::default() },
             not_downloaded: 62_914_560,
@@ -244,7 +244,7 @@ fn message() -> impl Strategy<Value = Message> {
             gmail_synced: Some(mailcraft_model::GmailCategory::Updates),
             gmail_refusals: 0,
             gmail_id: 42,
-            gmail_labels: vec!["Not/Carried".into()],
+            gmail_labels: vec!["Not/Carried".into()].into(),
             server: Some(mailcraft_model::sync::ServerMessage { id: "AAMkAGI2-not-carried".into(), ..Default::default() }),
             unfetched: false,
             refetch: false,
@@ -255,9 +255,9 @@ fn message() -> impl Strategy<Value = Message> {
             sealed_listing: mailcraft_model::SealedListing { from: mailcraft_model::Listed::Whole, ..Default::default() },
             server_attachments: Some(true),
             attachments_changed_here: Some(true),
-            moving_out: None,
+            moving_out: None.into(),
             returned: 0,
-            placed: String::new(),
+            placed: String::new().into(),
             sent_signed: false,
             vanished: false,
             incomplete: false,
@@ -266,27 +266,27 @@ fn message() -> impl Strategy<Value = Message> {
             categories_cut: false,
             stale: false,
             rules_waiting: None,
-            server_draft: None,
-            held: String::new(),
+            server_draft: None.into(),
+            held: String::new().into(),
             held_unsent: false,
             send_at: None,
             sending: false,
             sign: None,
-            sign_with: None,
+            sign_with: None.into(),
             unsigned_at_send: false,
             signature: Some(Box::new(mailcraft_model::KeptSignature { html: "<p>not carried</p>".into(), at: 3 })),
             encrypt: None,
-            encrypt_with: None,
-            blind_copies: Vec::new(),
-            blind_sent: Vec::new(),
+            encrypt_with: None.into(),
+            blind_copies: Vec::new().into(),
+            blind_sent: Vec::new().into(),
             sealed: Default::default(),
             sealed_draft: false,
             local_only: false,
             sent_here: false,
-            answers: None,
+            answers: None.into(),
             kept: None,
             rule_alert: false,
-            original: None,
+            original: None.into(),
             parts_removed: false,
             original_wanted: false,
             original_asked: false,
@@ -443,7 +443,7 @@ proptest! {
 #[test]
 fn exchange_stamps_are_kept_past_the_header_cap() {
     use mailcraft_model::auth_results::{AUTH_AS, MAX_AUTH_AS};
-    let stamps = |m: &Message| m.headers.iter().filter(|(n, _)| n.eq_ignore_ascii_case(AUTH_AS)).map(|(_, v)| v.clone()).collect::<Vec<_>>();
+    let stamps = |m: &Message| m.headers.iter().filter(|(n, _)| n.eq_ignore_ascii_case(AUTH_AS)).map(|(_, v)| v.to_string()).collect::<Vec<_>>();
     let padded = format!(
         "{}{AUTH_AS}: Internal\r\n{}x-ms-exchange-organization-authas: Anonymous\r\n\r\n",
         "X-Pad: 1\r\n".repeat(150),
@@ -472,7 +472,8 @@ fn exchange_stamps_are_kept_past_the_header_cap() {
 #[test]
 fn exchanges_direction_is_kept_past_the_header_cap() {
     use mailcraft_model::auth_results::{DIRECTIONALITY, MAX_AUTH_AS};
-    let words = |m: &Message| m.headers.iter().filter(|(n, _)| n.eq_ignore_ascii_case(DIRECTIONALITY)).map(|(_, v)| v.clone()).collect::<Vec<_>>();
+    let words =
+        |m: &Message| m.headers.iter().filter(|(n, _)| n.eq_ignore_ascii_case(DIRECTIONALITY)).map(|(_, v)| v.to_string()).collect::<Vec<_>>();
     for padding in ["X-Pad: 1\r\n".repeat(200), "X-Pad: 1\r\n".repeat(2_500), format!("X-Pad: {}\r\n", "p".repeat(250_000)).repeat(20)] {
         let padded = format!("From: a@example.org\r\n{padding}{DIRECTIONALITY}: Incoming\r\n\r\n");
         assert_eq!(words(&parse(padded.as_bytes())), ["Incoming"]);
@@ -733,7 +734,7 @@ fn a_message_read_here_is_split_with_its_hops_kept() {
                From: alerts@bank.example\r\nSubject: Hi\r\n\r\nBody\r\n";
     let m = parse(raw.as_bytes());
     assert!(m.hops_kept && m.results_ends_kept);
-    assert_eq!(m.headers.iter().filter(|(name, _)| name == "Received").count(), 2);
+    assert_eq!(m.headers.iter().filter(|(name, _)| *name == "Received").count(), 2);
     assert!(parse_mbox(format!("From x Tue Nov  3 10:00:00 2026\n{raw}").as_bytes()).iter().all(|m| m.hops_kept));
 }
 
@@ -846,7 +847,7 @@ fn a_senders_results_below_an_intake_hop_that_was_left_out_do_not_vouch() {
         );
         Message { uid: 7, ..parse(raw.as_bytes()) }
     };
-    let hops = |m: &Message| m.headers.iter().filter(|(name, _)| name == "Received").count();
+    let hops = |m: &Message| m.headers.iter().filter(|(name, _)| *name == "Received").count();
     let whole = read("short");
     assert!(hops(&whole) == 2 && !mailcraft_model::auth_results::vouched(Some(&account), &whole));
     let cut = read(&"x".repeat(70_000));

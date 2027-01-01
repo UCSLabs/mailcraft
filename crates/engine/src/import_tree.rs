@@ -12,7 +12,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use mailcraft_model::{FolderKind, Id, Mailbox, Message};
+use mailcraft_model::{FolderKind, Id, Mailbox};
 use serde_json::{Value, json};
 
 use crate::cmd::imported_dupes::Twins;
@@ -86,7 +86,7 @@ pub struct ParsedFile {
     name: String,
     /// Its messages. Past [`HELD`] bytes of them their content is on disk (or, for a preview, let
     /// go of), and these hold their headers.
-    messages: Vec<std::sync::Arc<Message>>,
+    messages: Vec<mailcraft_model::Mail>,
     /// What each of them needs the bytes it came as for.
     sealed: Vec<crate::io::Sealed>,
 }
@@ -489,7 +489,7 @@ fn child(mb: &mut Mailbox, account: Id, parent: Option<Id>, name: &str, made: &m
 /// What one file gave.
 #[derive(Default)]
 struct FileRead {
-    messages: Vec<std::sync::Arc<Message>>,
+    messages: Vec<mailcraft_model::Mail>,
     sealed: Vec<crate::io::Sealed>,
     /// More messages than `limit` (or than the headers may hold): the rest were not read.
     more: bool,
@@ -526,7 +526,7 @@ fn stream(input: impl std::io::BufRead, limit: usize, spill: &mut Spill, progres
         }
         progress.messages.fetch_add(1, Ordering::Relaxed);
         let (m, sealed) = crate::io::read_message(&bytes);
-        out.messages.push(std::sync::Arc::new(m));
+        out.messages.push(mailcraft_model::Mail::new(m));
         out.sealed.push(sealed);
         spill.added(&mut out.messages, &mut batch, bytes.len() as u64)?;
     }
@@ -806,7 +806,7 @@ pub fn finish(s: &mut Session, parsed: Parsed, dry: bool) -> Result<Value, CmdEr
             if let Some(written) = &parsed.written {
                 written.comes_in(&m);
             }
-            let mut m = std::sync::Arc::unwrap_or_clone(m);
+            let mut m = mailcraft_model::Mail::into_message(m);
             m.id = 0;
             m.uid = 0;
             m.folder = at;

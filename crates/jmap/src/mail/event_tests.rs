@@ -113,7 +113,7 @@ fn a_meeting_of_draft_35_is_read_by_its_calendar_addresses() {
     // A server from before: `replyTo`, when there is no `organizerCalendarAddress`.
     e.as_object_mut().unwrap().remove("organizerCalendarAddress");
     e["replyTo"] = json!({"imip": "mailto:bo@example.org"});
-    assert_eq!(read_as(&e).organizer.map(|o| o.email), Some("bo@example.org".to_string()));
+    assert_eq!(read_as(&e).organizer.map(|o| o.email.to_string()), Some("bo@example.org".to_string()));
 }
 
 /// An alert the server mails is not the device's to show (draft-35 §6); one that says nothing of
@@ -182,7 +182,10 @@ fn a_cancelled_or_tentative_event_an_html_text_and_no_start() {
     let r = json!({"start": "2026-01-01T10:00:00", "replyTo": {"imip": "mailto:bo@example.org"}, "isOrigin": true,
         "participants": {"x": {"email": ME, "participationStatus": "accepted"}}});
     let e = read(&r, "R", &Reading { own: false, ..reading() }).unwrap();
-    assert_eq!((e.organizer.map(|o| o.email), e.response, e.is_organizer), (Some("bo@example.org".to_string()), Response::Accepted, None));
+    assert_eq!(
+        (e.organizer.map(|o| o.email.to_string()), e.response, e.is_organizer),
+        (Some("bo@example.org".to_string()), Response::Accepted, None)
+    );
 }
 
 #[test]

@@ -64,7 +64,7 @@ fn a_message_sent_with_encrypt_on_carries_every_recipients_key_and_the_owners() 
     assert_eq!(on["form"], json!("smime"));
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
     let m = outbox_message(&s, a, id);
-    let to = m.encrypt_with.expect("encrypted at Send");
+    let to = m.encrypt_with.clone().into_option().expect("encrypted at Send");
     assert_eq!(to.format, SignatureFormat::Smime);
     let named: Vec<(&str, bool)> = to.recipients.iter().map(|r| (r.address.as_str(), r.own)).collect();
     assert_eq!(named, [("maya@lumen.example", false), ("ada@mail.example", true)]);
@@ -80,7 +80,7 @@ fn without_the_owners_own_key_in_the_store_the_host_is_told_to_find_it() {
     write(&mut s, a, "maya@lumen.example");
     s.run("compose.encrypt", &json!({"value": true})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
-    let to = outbox_message(&s, a, id).encrypt_with.unwrap();
+    let to = outbox_message(&s, a, id).encrypt_with.clone().into_option().unwrap();
     assert!(to.own_wanted());
     assert_eq!(to.own_address, "ada@mail.example");
 }
@@ -239,7 +239,7 @@ fn openpgp_keys_are_encrypted_to_with_the_owners_own() {
     write(&mut s, a, "maya@lumen.example");
     s.run("compose.encrypt", &json!({"value": true})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
-    let to = outbox_message(&s, a, id).encrypt_with.unwrap();
+    let to = outbox_message(&s, a, id).encrypt_with.clone().into_option().unwrap();
     assert_eq!(to.format, SignatureFormat::OpenPgp);
     assert_eq!(
         to.recipients.iter().map(|r| (r.address.as_str(), r.own)).collect::<Vec<_>>(),
@@ -442,7 +442,7 @@ fn a_reply_to_an_encrypted_message_is_encrypted_by_default() {
         to: vec![mailcraft_model::Address::new("Ada", "ada@mail.example")],
         subject: "Secret".into(),
         message_id: "secret@lumen.example".into(),
-        original: Original::new(body),
+        original: Original::new(body).into(),
         ..Default::default()
     };
     m.body.text = "(encrypted)".into();
@@ -860,7 +860,7 @@ fn a_sent_encrypted_message_keeps_the_encrypted_message_and_never_the_clear_text
 #[test]
 fn a_header_too_large_to_read_past_is_not_put_over_a_sent_body() {
     let body = Original::new(mailcraft_mime::smime_enveloped(b"0\x03\x02\x01\x01").unwrap()).unwrap();
-    let with = |fields: usize| Message { headers: vec![("X-Note".into(), "a".into()); fields], ..Default::default() };
+    let with = |fields: usize| Message { headers: vec![("X-Note".into(), "a".into()); fields].into(), ..Default::default() };
     let kept = |fields| super::account::under_its_header(&with(fields), body.clone());
     assert!(kept(5) != body && mailcraft_mime::is_encrypted(&kept(5).data));
     assert!(kept(5_000) == body);
@@ -1108,7 +1108,7 @@ fn a_draft_kept_here_keeps_the_marker_of_its_latest_save() {
     let (ups, _) = crate::cmd::graph_drafts::draft_changes(&s, a, 10);
     s.run("compose.encrypt", &json!({"value": true})).unwrap();
     s.run("compose.saveDraft", &json!({})).unwrap();
-    let kept = s.mailbox.message(id).unwrap().server_draft.clone().unwrap();
+    let kept = s.mailbox.message(id).unwrap().server_draft.clone().into_option().unwrap();
     // (A later save's marker, as when one set out again: stands for whatever saved last.)
     s.mailbox.message_mut(id).unwrap().server_draft.as_mut().unwrap().marker = "mailcraft-draft-later".into();
     let done = mailcraft_model::sync::DraftDone { change: ups[0].clone(), id: "AAMkAD-made".into(), fields: true, ..Default::default() };
@@ -1138,7 +1138,8 @@ fn every_marker_gets_its_turn() {
     let markers: Vec<String> = (0..11).map(|n| crate::cmd::graph_drafts::marker("ab12cd34ab12cd34", n, 9)).collect();
     for marker in &markers {
         let sd = mailcraft_model::sync::ServerDraft { marker: marker.clone(), ..Default::default() };
-        let m = Message { folder: outbox, account: a, subject: "Rota".into(), encrypt: Some(true), server_draft: Some(sd), ..Default::default() };
+        let m =
+            Message { folder: outbox, account: a, subject: "Rota".into(), encrypt: Some(true), server_draft: Some(sd).into(), ..Default::default() };
         s.mailbox.add_message(m).unwrap();
     }
     let first = crate::cmd::graph_mail::graph_mail_request(&s, a).unwrap().clear_copies;
@@ -1395,14 +1396,21 @@ fn a_clear_copy_whose_answer_was_lost_is_looked_for_by_its_marker_and_said() {
     s.mailbox.draft_tag = "ab12cd34ab12cd34".into();
     let marker = crate::cmd::graph_drafts::marker("ab12cd34ab12cd34", 7, 9);
     let sd = mailcraft_model::sync::ServerDraft { marker: marker.clone(), ..Default::default() };
-    let m = Message { folder: outbox, account: a, subject: "Rota".into(), encrypt: Some(true), server_draft: Some(sd.clone()), ..Default::default() };
+    let m = Message {
+        folder: outbox,
+        account: a,
+        subject: "Rota".into(),
+        encrypt: Some(true),
+        server_draft: Some(sd.clone()).into(),
+        ..Default::default()
+    };
     let id = s.mailbox.add_message(m).unwrap();
     // (A message sent in the clear isn't looked for.)
-    let clear = Message { folder: outbox, account: a, subject: "Plain".into(), server_draft: Some(sd), ..Default::default() };
+    let clear = Message { folder: outbox, account: a, subject: "Plain".into(), server_draft: Some(sd).into(), ..Default::default() };
     s.mailbox.add_message(clear).unwrap();
     // Across a restart: the marker is saved with the message.
     let saved: Message = serde_json::from_value(serde_json::to_value(s.mailbox.message(id).unwrap()).unwrap()).unwrap();
-    assert_eq!(saved.server_draft.unwrap().marker, marker);
+    assert_eq!(saved.server_draft.clone().into_option().unwrap().marker, marker);
     let request = crate::cmd::graph_mail::graph_mail_request(&s, a).unwrap();
     assert_eq!(request.clear_copies, std::slice::from_ref(&marker));
     let email = s.mailbox.account(a).unwrap().email.clone();
@@ -1487,7 +1495,7 @@ fn a_clear_copy_the_server_keeps_is_said() {
     s.mailbox.draft_tag = "ab12cd34ab12cd34".into();
     let marker = crate::cmd::graph_drafts::marker("ab12cd34ab12cd34", 7, 9);
     let sd = mailcraft_model::sync::ServerDraft { marker: marker.clone(), ..Default::default() };
-    let m = Message { folder: outbox, account: a, subject: "Rota".into(), encrypt: Some(true), server_draft: Some(sd), ..Default::default() };
+    let m = Message { folder: outbox, account: a, subject: "Rota".into(), encrypt: Some(true), server_draft: Some(sd).into(), ..Default::default() };
     let id = s.mailbox.add_message(m).unwrap();
     let email = s.mailbox.account(a).unwrap().email.clone();
     let result = mailcraft_model::sync::GraphMailResult { account: a, email, cleared: vec![looked(&marker, &[], 1)], ..Default::default() };
@@ -1516,7 +1524,7 @@ fn a_late_save_is_looked_for_until_it_can_no_longer_arrive() {
     s.mailbox.draft_tag = "ab12cd34ab12cd34".into();
     let marker = crate::cmd::graph_drafts::marker("ab12cd34ab12cd34", 7, 9);
     let sd = mailcraft_model::sync::ServerDraft { marker: marker.clone(), ..Default::default() };
-    let m = Message { folder: outbox, account: a, subject: "Rota".into(), encrypt: Some(true), server_draft: Some(sd), ..Default::default() };
+    let m = Message { folder: outbox, account: a, subject: "Rota".into(), encrypt: Some(true), server_draft: Some(sd).into(), ..Default::default() };
     let id = s.mailbox.add_message(m).unwrap();
     let email = s.mailbox.account(a).unwrap().email.clone();
     let apply = |s: &mut Session, result: mailcraft_model::sync::GraphMailResult| crate::cmd::graph_mail::apply_graph_mail(s, result).unwrap();
@@ -1561,7 +1569,7 @@ fn a_message_back_in_drafts_is_looked_for_afresh() {
         account: a,
         subject: "Rota".into(),
         encrypt: Some(true),
-        server_draft: Some(sd),
+        server_draft: Some(sd).into(),
         send_at: Some(NOW + 3600),
         ..Default::default()
     };
@@ -1591,7 +1599,7 @@ fn an_encrypted_message_taken_back_to_drafts_never_goes_up_clear() {
             body: mailcraft_model::Body { text: "The vault code is 4417.".into(), html: None },
             to: vec![mailcraft_model::Address::new("", "maya@lumen.example")],
             encrypt: Some(true),
-            server_draft: Some(sd),
+            server_draft: Some(sd).into(),
             send_at: Some(NOW + 3600),
             ..Default::default()
         };
@@ -1751,11 +1759,11 @@ fn a_send_never_carries_a_marker_still_looked_for() {
     s.run("compose.saveDraft", &json!({})).unwrap();
     s.run("compose.encrypt", &json!({"value": true})).unwrap();
     let id = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
-    let kept = s.mailbox.message(id).unwrap().server_draft.clone().unwrap().marker;
+    let kept = s.mailbox.message(id).unwrap().server_draft.clone().into_option().unwrap().marker;
     assert!(!kept.is_empty() && s.mailbox.message(id).unwrap().local_only);
     s.run("compose.encrypt", &json!({"value": false})).unwrap();
     let sent = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
-    let marker = s.mailbox.message(sent).and_then(|m| m.server_draft.clone()).map(|sd| sd.marker).unwrap_or_default();
+    let marker = s.mailbox.message(sent).and_then(|m| m.server_draft.clone().into_option()).map(|sd| sd.marker).unwrap_or_default();
     assert_ne!(marker, kept, "a marker of its own");
     assert!(s.mailbox.clear_markers.iter().any(|c| c.account == a && c.marker == kept), "{:?}", s.mailbox.clear_markers);
 }
@@ -1771,7 +1779,7 @@ fn a_draft_refused_for_want_of_room_leaves_the_draft_before_it() {
     let inbox = s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap();
     let full = mailcraft_model::ContentRef { sha256: [7; 32], len: mailcraft_model::MAX_ORIGINALS };
     let original = Some(Original { data: std::sync::Arc::new(Vec::new()), kept: Some(full) });
-    s.mailbox.add_message(Message { folder: inbox, original, ..Default::default() }).unwrap();
+    s.mailbox.add_message(Message { folder: inbox, original: original.into(), ..Default::default() }).unwrap();
     s.run("compose.encrypt", &json!({"value": true})).unwrap();
     assert!(s.run("compose.saveDraft", &json!({})).is_err());
     let m = s.mailbox.message(plain).expect("the draft before stays");
@@ -1806,7 +1814,7 @@ fn a_marker_is_kept_only_for_a_message_the_run_encrypts_signing_first() {
     let sd = mailcraft_model::sync::ServerDraft { marker: "m-2222".into(), ..Default::default() };
     let id = s
         .mailbox
-        .add_message(Message { folder: outbox, account: a, to, sign: Some(true), date: NOW, server_draft: Some(sd), ..Default::default() })
+        .add_message(Message { folder: outbox, account: a, to, sign: Some(true), date: NOW, server_draft: Some(sd).into(), ..Default::default() })
         .unwrap();
     assert!(!crate::cmd::graph_drafts::keep_marker(&mut s.mailbox, a, id, NOW));
     assert!(s.mailbox.clear_markers.is_empty());
@@ -1823,7 +1831,7 @@ fn a_message_that_can_be_read_again_is_recorded_as_encrypted_in_the_same_run() {
     let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
     let to = vec![mailcraft_model::Address::new("Maya", "maya@lumen.example")];
     let held = crate::cmd::graph_send::UNREADABLE_HELD.to_string();
-    let id = s.mailbox.add_message(Message { folder: outbox, account: a, to, held, date: NOW, ..Default::default() }).unwrap();
+    let id = s.mailbox.add_message(Message { folder: outbox, account: a, to, held: held.into(), date: NOW, ..Default::default() }).unwrap();
     assert_eq!(crate::cmd::graph_send::hold_what_cannot_go(&mut s, a), None);
     let m = s.mailbox.message(id).unwrap();
     assert_eq!((m.held.as_str(), m.encrypt), ("", Some(true)));
@@ -1851,7 +1859,7 @@ fn a_saved_draft_is_kept_as_the_sent_copy_only_when_it_went_clear() {
             subject: "Rota".into(),
             to: vec![mailcraft_model::Address::new("Maya", "maya@lumen.example")],
             server: Some(mailcraft_model::sync::ServerMessage { id: "AAkD1".into(), folder: "FD".into(), ..Default::default() }),
-            server_draft: Some(mailcraft_model::sync::ServerDraft { marker: "mc-1".into(), ..Default::default() }),
+            server_draft: Some(mailcraft_model::sync::ServerDraft { marker: "mc-1".into(), ..Default::default() }).into(),
             ..Default::default()
         };
         let id = s.mailbox.add_message(m).unwrap();
@@ -1927,7 +1935,7 @@ fn a_message_to_be_signed_with_no_key_is_planned_as_the_window_planned_it() {
         Message { account: a, to: vec![mailcraft_model::Address::new("", "maya@lumen.example")], encrypt: Some(true), ..Default::default() },
         NOW,
     );
-    assert!(queued.sign_with.is_some_and(|k| k.checked().is_none()), "still to be signed, and held for it");
+    assert!(queued.sign_with.clone().into_option().is_some_and(|k| k.checked().is_none()), "still to be signed, and held for it");
     assert!(queued.encrypt_with.is_none(), "not Encrypted in a form the window didn't say");
 }
 
@@ -1978,7 +1986,10 @@ fn a_refused_message_whose_bcc_recipients_had_theirs_says_so() {
     let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
     let bcc = vec![mailcraft_model::Address::new("", "erin@lumen.example")];
     let to = vec![mailcraft_model::Address::new("", "maya@lumen.example")];
-    let id = s.mailbox.add_message(Message { folder: outbox, account: a, to, bcc, subject: "Rota".into(), date: NOW, ..Default::default() }).unwrap();
+    let id = s
+        .mailbox
+        .add_message(Message { folder: outbox, account: a, to, bcc: bcc.into(), subject: "Rota".into(), date: NOW, ..Default::default() })
+        .unwrap();
     let email = s.mailbox.account(a).unwrap().email.clone();
     let result = SyncResult {
         account: a,
@@ -2003,7 +2014,8 @@ fn a_marker_without_this_mailboxs_tag_is_not_looked_for() {
     let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
     for marker in ["mailcraft-draft-7-2".to_string(), crate::cmd::graph_drafts::marker(&tag, 8, 2)] {
         let sd = mailcraft_model::sync::ServerDraft { marker, ..Default::default() };
-        let m = Message { folder: outbox, account: a, subject: "Rota".into(), encrypt: Some(true), server_draft: Some(sd), ..Default::default() };
+        let m =
+            Message { folder: outbox, account: a, subject: "Rota".into(), encrypt: Some(true), server_draft: Some(sd).into(), ..Default::default() };
         s.mailbox.add_message(m).unwrap();
     }
     let looked = crate::cmd::graph_drafts::clear_copies(&s.mailbox, a, NOW);

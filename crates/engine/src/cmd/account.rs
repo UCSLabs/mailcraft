@@ -572,7 +572,7 @@ fn always_cc(typed: &str) -> Result<Vec<Address>, CmdError> {
         if list.len() >= MAX_ALWAYS_CC {
             return Err(failed!("Always Cc takes at most {n} addresses", n = MAX_ALWAYS_CC));
         }
-        address.name = clean_name(&address.name).unwrap_or_default();
+        address.name = clean_name(&address.name).unwrap_or_default().into();
         list.push(address);
     }
     Ok(list)
@@ -1489,7 +1489,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     // read it; it is read as it is here (#566).
     let fetches_again = matches!(s.mailbox.account(id).map(|x| x.kind), Some(AccountKind::Microsoft | AccountKind::Exchange | AccountKind::Jmap));
     if !fetches_again {
-        let waiting: Vec<Id> = s.mailbox.messages.values().filter(|m| m.account == id && m.stale).map(|m| m.id).collect();
+        let waiting: Vec<Id> = s.mailbox.messages.of_account(id).filter(|m| m.stale).map(|m| m.id).collect();
         for m in waiting {
             s.mailbox.message_mut(m)?.stale = false;
         }
@@ -1913,16 +1913,18 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
     let mut known: HashMap<Id, Vec<u32>> = HashMap::new();
     let mut outbox = Vec::new();
     let clock = s.now();
-    for m in s.mailbox.messages.values() {
+    for m in outbox_folder.into_iter().flat_map(|f| s.mailbox.messages.in_folder(f)) {
         // Only what was queued with Send goes; a message moved here is held until Send Again (#607).
         // (Never a preview: it would go out as the message, #653. Opening it fetches the rest.)
         // (Not what waits for its Send time, #950.)
-        if Some(m.folder) == outbox_folder && m.held.is_empty() && !m.only_a_part_here() && !m.waits_until(clock) {
+        if m.held.is_empty() && !m.only_a_part_here() && !m.waits_until(clock) {
             outbox.push(m.as_ref().clone());
         }
-        if m.uid != 0 {
-            known.entry(m.folder).or_default().push(m.uid);
-        }
+    }
+    // (By the folder, whatever account a message says it is of: the server has it there.)
+    let its: HashSet<Id> = s.mailbox.folders.iter().filter(|f| f.account == account).map(|f| f.id).collect();
+    for k in s.mailbox.messages.known().filter(|k| k.uid != 0 && its.contains(&k.folder)) {
+        known.entry(k.folder).or_default().push(k.uid);
     }
     // What waits to be moved or deleted on the server is there still: known, so that it doesn't
     // come down again. The account's folders by the mailbox they follow, the first of each,
@@ -2012,7 +2014,7 @@ fn gmail_moves(s: &Session, account: Id) -> Vec<GmailMove> {
     }
     let inbox = mb.folder_of_kind(account, FolderKind::Inbox);
     mb.messages
-        .values()
+        .with(mailcraft_model::messages::Trait::GmailMove)
         .filter(|m| m.account == account && Some(m.folder) == inbox)
         .filter_map(|m| m.gmail_move_waiting().map(|category| GmailMove { message: m.id, id: m.gmail_id, category }))
         .take(MAX_GMAIL_MOVES)
@@ -2052,7 +2054,7 @@ fn gmail_refused(mb: &mut Mailbox, account: Id, (refused, unsent): (&[GmailMove]
     if !refused.is_empty() {
         // The account's moves waiting, by Gmail's id: the copies here of one Gmail message.
         let mut copies: HashMap<u64, Vec<(Id, mailcraft_model::GmailCategory)>> = HashMap::new();
-        for m in mb.messages.values().filter(|m| m.account == account && m.gmail_id != 0) {
+        for m in mb.messages.with(mailcraft_model::messages::Trait::GmailMove).filter(|m| m.account == account && m.gmail_id != 0) {
             if let Some(category) = m.gmail_move_waiting() {
                 copies.entry(m.gmail_id).or_default().push((m.id, category));
             }
@@ -2243,14 +2245,10 @@ pub(super) fn keyword_changes(mb: &Mailbox, m: &Message) -> Option<(Vec<String>,
 /// owner's answer to whether they go to its server.
 pub(crate) fn categories_wait(mb: &Mailbox, account: &Account) -> bool {
     let listed = |name: &str| mb.category_of(account.id, name).is_some();
-    let waits = |m: &Message| {
-        let (add, remove) = keywords::changes(m, listed);
-        add.iter().chain(&remove).any(|word| keywords::category_of(word).is_some())
-    };
     account.kind == AccountKind::Imap
         && account.incoming.is_some()
         && account.categories_on_server().is_none()
-        && mb.messages.values().any(|m| m.account == account.id && m.synced.is_some() && waits(m))
+        && mb.messages.with(mailcraft_model::messages::Trait::Categories).any(|m| m.account == account.id && keywords::category_waits(m, listed))
 }
 
 /// The owner's own answer to whether the categories of the IMAP account `account` go to its mail
@@ -2361,7 +2359,11 @@ fn remote_ops(s: &Session, account: Id, limit: usize, asking: bool) -> (Vec<Remo
             }
         }
     }
-    for m in mb.messages.values() {
+    // (Asked again and again while nothing changes: mail put away with nothing to say stays so.)
+    use mailcraft_model::messages::Trait;
+    let kept_there = mb.account(account).is_some_and(|a| a.categories_on_server() == Some(true));
+    let asked: &[Trait] = if kept_there { &[Trait::Flags, Trait::ForwardedMark, Trait::Categories] } else { &[Trait::Flags, Trait::ForwardedMark] };
+    for m in mb.messages.with_any(asked) {
         let Some(base) = m.synced.filter(|base| m.uid != 0 && base.uid == m.uid && m.account == account) else { continue };
         let (flags, words) = (flag_changes(m, base), keyword_changes(mb, m));
         if flags.is_none() && words.is_none() {
@@ -3007,14 +3009,15 @@ struct OnServer {
     /// The Message-IDs of the account's mail in its folders, as the run first needs them
     /// ([`OnServer::had`]), and as its later pieces have them from the first
     /// ([`crate::Session::run_had`]); none of what the owner sent or is writing.
-    had: Option<HashSet<String>>,
+    had: Option<HashSet<std::num::NonZeroU64>>,
 }
 
 impl OnServer {
     fn of(mb: &Mailbox, account: Id) -> OnServer {
-        let by_uid = mb.messages.values().filter(|m| m.account == account && m.uid != 0).map(|m| ((m.folder, m.uid), m.id)).collect();
+        let by_uid = mb.messages.known().filter(|k| k.account == account && k.uid != 0).map(|k| ((k.folder, k.uid), k.id)).collect();
         let by_remote = mb.folders.iter().filter(|f| f.account == account && !f.remote.is_empty()).map(|f| (f.remote.clone(), f.id)).collect();
-        let returned = mb.messages.values().filter(|m| m.account == account && m.returned > 0).map(|m| m.id).collect();
+        let returned =
+            mb.messages.with(mailcraft_model::messages::Trait::Gone).filter(|m| m.account == account && m.returned > 0).map(|m| m.id).collect();
         OnServer { by_uid, by_remote, expected: HashMap::new(), placing: HashMap::new(), placed: false, leaving: HashSet::new(), returned, had: None }
     }
 
@@ -3024,18 +3027,19 @@ impl OnServer {
     /// folder it left (`mailcraft_net::sync`), so it is still where it was. Not the owner's own
     /// sent mail, or a draft, which a message to themselves comes back as (#566).
     fn had(&mut self, mb: &Mailbox, account: Id, id: &str) -> bool {
-        !id.is_empty() && self.had.get_or_insert_with(|| message_ids(mb, account)).contains(id)
+        !id.is_empty() && self.had.get_or_insert_with(|| message_ids(mb, account)).contains(&mailcraft_model::messages::name_hash(id))
     }
 
     /// Work out `expected`, `placing` and `leaving`, once the finished changes are taken in.
     fn expect(&mut self, mb: &Mailbox, account: Id) {
-        for m in mb.messages.values().filter(|m| m.account == account && m.uid == 0 && m.synced.is_some()) {
+        for m in mb.messages.with(mailcraft_model::messages::Trait::Unnumbered).filter(|m| m.account == account && m.synced.is_some()) {
             self.expected.entry(m.folder).or_default().push(m.id);
         }
         // The copy of a sent message waiting to go up is looked for in Sent Items, wherever the
         // message is here now: moved on meanwhile, it follows the copy ([`matched`], #2657).
         if let Some(sent_items) = mb.folder_of_kind(account, FolderKind::Sent) {
-            let taken = mb.messages.values().filter(|m| m.account == account && m.uid == 0 && sent_copy(&m.placed)).map(|m| m.id);
+            let taken =
+                mb.messages.with(mailcraft_model::messages::Trait::Unnumbered).filter(|m| m.account == account && sent_copy(&m.placed)).map(|m| m.id);
             for id in waiting_sent_copies(mb, account).into_iter().chain(taken.collect::<Vec<_>>()) {
                 let expected = self.expected.entry(sent_items).or_default();
                 if mb.message(id).is_some_and(|m| m.account == account && m.uid == 0) && !expected.contains(&id) {
@@ -3066,7 +3070,7 @@ impl OnServer {
 /// is saved whole (#3106). One that has a header with it (a received one sent again) stays as it is,
 /// as does one whose header is so large that what it is would no longer be read after it.
 pub(super) fn under_its_header(m: &Message, body: mailcraft_model::Original) -> mailcraft_model::Original {
-    let whole = Message { original: Some(body.clone()), draft: false, ..m.clone() };
+    let whole = Message { original: Some(body.clone()).into(), draft: false, ..m.clone() };
     if mailcraft_mime::sender(&body.data) != mailcraft_mime::Sender::Missing || !mailcraft_mime_model::writes_original(&whole) {
         return body;
     }
@@ -3095,15 +3099,15 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
         if mb.message(*id).is_some_and(|m| m.account == account && m.folder == outbox) && mb.move_message(*id, sent_items).is_ok() {
             moved += 1;
             // Sent: it isn't to be signed again (its signed copy is the server's, #30).
-            if let Ok(m) = mb.message_mut(*id) {
+            if let Ok(m) = mb.message_to_empty(*id) {
                 // (Encrypted at Send, and what it went as isn't here: the run's slot for it was lost,
                 // as with a copy of the message read again from the file. Never kept in the clear.
                 // One the run Encrypted under the account's setting was recorded as to be Encrypted
                 // when the run began (`hold_kept_encrypted`): the setting as it is now says nothing
                 // of how it went, #2222.)
                 let protected = m.encrypt_with.is_some() || m.encrypt == Some(true);
-                m.sign_with = None;
-                m.encrypt_with = None;
+                m.sign_with = None.into();
+                m.encrypt_with = None.into();
                 // An Encrypted message is kept as it went (#30 part 7): the Encrypted message,
                 // never the clear text it was made from, so that a copy moved to another account
                 // or an archive carries that too. What it says until it can be decrypted here
@@ -3116,7 +3120,7 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
                     // (Kept marked so, as its bytes aren't here to say it, so that Resend and Send
                     // Again never take the note for its text, CodeRabbit on #1116.)
                     m.sealed_draft = sealed.is_none();
-                    m.original = sealed.map(|body| under_its_header(m, body));
+                    m.original = sealed.map(|body| under_its_header(m, body)).into();
                     m.body = mailcraft_model::Body {
                         text: lang.t("This message was Encrypted when it was sent. It can't be opened here yet.").to_string(),
                         html: None,
@@ -3156,7 +3160,7 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
             && !mb.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { message, .. } if message == id))
             && let Some(m) = mb.message_mut(*id).ok().filter(|m| fresh(m))
         {
-            m.placed = marker.clone();
+            m.placed = marker.clone().into();
             mb.queued.push(Queued::PlaceMessage { account, message: *id, marker: marker.clone(), copy: false, from: None, tries: 0, stored: false });
         }
     }
@@ -3171,7 +3175,7 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
             && m.uid == 0
             && (!m.parts_removed || m.attachments.len() == signed.attachments)
         {
-            m.original = Some(under_its_header(m, signed.original.clone()));
+            m.original = Some(under_its_header(m, signed.original.clone())).into();
         }
     }
     // The server's copy is marked as read.
@@ -3319,7 +3323,7 @@ fn sent_copy_kept_here(mb: &mut Mailbox, account: Id, id: Id) -> bool {
         && m.account == account
         && m.uid == 0
     {
-        (m.synced, m.placed) = (None, String::new());
+        (m.synced, m.placed) = (None, Default::default());
     }
     true
 }
@@ -3340,7 +3344,7 @@ fn sent_copy_given_up(mb: &mut Mailbox, account: Id, id: Id) -> bool {
         && m.account == account
         && m.uid == 0
     {
-        m.placed = marker;
+        m.placed = marker.into();
         m.synced.get_or_insert(RemoteFlags { read: true, ..Default::default() });
     }
     true
@@ -3753,7 +3757,7 @@ fn places_finished(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, plac
                 if uid == 0 {
                     // The server didn't say where: expected there, as the message carrying the
                     // copy's marker.
-                    m.placed = marker;
+                    m.placed = marker.into();
                     continue;
                 }
                 m.uid = uid;
@@ -3784,7 +3788,7 @@ fn places_finished(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, plac
                         // Given up on, it is still known when it comes down ([`matched`]): "may be
                         // there", marker and `synced` both (the rules: above `nowhere_for_sent_copies`).
                         if let (Some(marker), Ok(m)) = (marker, mb.message_mut(done.message)) {
-                            m.placed = marker;
+                            m.placed = marker.into();
                             m.synced.get_or_insert(RemoteFlags { read: true, ..Default::default() });
                         }
                     }
@@ -3847,14 +3851,13 @@ fn moved_in_for_good(mb: &mut Mailbox, account: Id) {
 }
 
 /// The `Message-ID`s of `account`'s mail outside Sent Items, Drafts and the Outbox: what it had,
-/// should one of them turn up in the Inbox as new, moved there on another device (#566).
-pub(crate) fn message_ids(mb: &Mailbox, account: Id) -> HashSet<String> {
-    let theirs = |f: Id| mb.folder(f).is_some_and(|f| !matches!(f.kind, FolderKind::Sent | FolderKind::Drafts | FolderKind::Outbox));
-    mb.messages
-        .values()
-        .filter(|m| m.account == account && !m.draft && !m.message_id.is_empty() && theirs(m.folder))
-        .map(|m| m.message_id.clone())
-        .collect()
+/// should one of them turn up in the Inbox as new, moved there on another device (#566). By
+/// [`mailcraft_model::messages::name_hash`], and without unpacking the mail put away.
+pub(crate) fn message_ids(mb: &Mailbox, account: Id) -> HashSet<std::num::NonZeroU64> {
+    let kept_out = |f: &&Folder| matches!(f.kind, FolderKind::Sent | FolderKind::Drafts | FolderKind::Outbox);
+    let theirs: HashSet<Id> = mb.folders.iter().filter(|f| !kept_out(f)).map(|f| f.id).collect();
+    let known = mb.messages.chunks().values().flat_map(|chunk| chunk.known());
+    known.filter(|m| m.account == account && !m.draft && theirs.contains(&m.folder)).filter_map(|m| m.message_id).collect()
 }
 
 /// The move out of another account that waits for `id`, by which its original goes once the
@@ -3969,7 +3972,7 @@ fn matched(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, theirs: &Mess
             }
             _ => None,
         });
-        waits.or_else(|| sent_copy(&m.placed).then(|| m.placed.clone())).filter(|_| in_sent_items)
+        waits.or_else(|| sent_copy(&m.placed).then(|| m.placed.to_string())).filter(|_| in_sent_items)
     };
     let waiting = |id: &Id| {
         mb.message(*id).filter(|m| m.account == account && m.uid == 0 && ((m.folder == folder && m.synced.is_some()) || sent_marker(m).is_some()))
@@ -4042,8 +4045,11 @@ fn renumbered(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, folder: I
     // (An original a copy left here isn't looked for once the message is back in this folder: a
     // deletion found by its Message-ID could then reach the message itself.)
     let originals = pending.iter().any(|p| matches!(p, Pending::Delete { original: true, .. }) && p.account() == account && p.source().0 == remote);
-    let back: HashSet<&str> =
-        if originals { mb.messages.values().filter(|m| m.folder == folder).map(|m| m.message_id.as_str()).collect() } else { HashSet::new() };
+    let back: HashSet<&str> = if originals {
+        mb.messages.in_folder(folder).filter(|m| m.folder == folder).map(|m| m.message_id.as_str()).collect()
+    } else {
+        HashSet::new()
+    };
     pending.retain_mut(|p| {
         if p.account() != account || p.source().0 != remote {
             return true;
@@ -4142,7 +4148,7 @@ fn waited_for(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, (folder, 
     // Every copy the mailbox has of each Message-ID: the messages here (`Some`), and those on
     // their way out of it by a change still to go up (`None`).
     let mut copies: HashMap<String, Vec<Option<Id>>> = HashMap::new();
-    for m in mb.messages.values().filter(|m| m.folder == folder && m.uid != 0 && !m.message_id.is_empty()) {
+    for m in mb.messages.in_folder(folder).filter(|m| m.folder == folder && m.uid != 0 && !m.message_id.is_empty()) {
         copies.entry(m.message_id.clone()).or_default().push(Some(m.id));
     }
     for p in mb.pending.iter().filter(|p| p.account() == account && p.source().0 == remote && p.source().1 != 0) {
@@ -4230,8 +4236,12 @@ fn keep_vanished(mb: &mut Mailbox, on_server: &OnServer, folder: Id, counts: &mu
         return;
     }
     let deleted = mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Deleted);
-    let came: HashSet<String> =
-        mb.messages.values().filter(|m| m.folder == folder && m.uid != 0 && !m.message_id.is_empty()).map(|m| m.message_id.clone()).collect();
+    let came: HashSet<String> = mb
+        .messages
+        .in_folder(folder)
+        .filter(|m| m.folder == folder && m.uid != 0 && !m.message_id.is_empty())
+        .map(|m| m.message_id.clone())
+        .collect();
     for id in gone {
         let Ok(m) = mb.message_mut(id) else { continue };
         (m.synced, m.vanished) = (None, false);
@@ -4420,7 +4430,7 @@ fn adopt_listed(
             .collect()
     };
     let has_mail: HashSet<Id> = if listed.iter().any(|f| f.holds_only) {
-        mb.messages.values().filter(|m| m.account == account).map(|m| m.folder).collect()
+        mb.messages.known().filter(|k| k.account == account).map(|k| k.folder).collect()
     } else {
         HashSet::new()
     };
@@ -4862,7 +4872,7 @@ fn take_in(
         }
         m.draft |= drafts && super::unmarked_drafts::is_draft(mb, &m);
         // Gmail's labels of it, cleaned again: a result can say anything (#1153).
-        m.gmail_labels = mailcraft_model::gmail::tidy_labels(&m.gmail_labels);
+        m.gmail_labels = mailcraft_model::gmail::tidy_labels(&m.gmail_labels).into();
         if let Some(id) = matched(mb, on_server, folder, &m) {
             counts.matched += 1;
             // The copy here takes what Gmail says of the one on the server.
@@ -4971,7 +4981,7 @@ fn take_in(
             if mb.message(id).is_some_and(|m| m.folder == folder && m.gmail_labels != labels)
                 && let Ok(m) = mb.message_mut(id)
             {
-                m.gmail_labels = labels;
+                m.gmail_labels = labels.into();
             }
         }
     }

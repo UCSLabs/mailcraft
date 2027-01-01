@@ -657,7 +657,7 @@ pub(super) fn address_of(value: &Value) -> Option<Address> {
     let at = value.get("emailAddress")?;
     let email = capped(at, "address", 320);
     let name = mailcraft_names::incoming(text(at, "name"), 256).unwrap_or_default();
-    (!email.is_empty() || !name.is_empty()).then_some(Address { name, email })
+    (!email.is_empty() || !name.is_empty()).then_some(Address { name: name.into(), email: email.into() })
 }
 
 fn people(value: &Value, name: &str) -> Vec<Address> {
@@ -735,7 +735,7 @@ fn entry_of(value: &Value, folder: &str) -> Option<Entry> {
     let categories_cut = listed("categories") > MAX_CATEGORIES;
     let server = ServerMessage {
         id,
-        folder: folder.to_string(),
+        folder: folder.into(),
         read,
         // Graph says neither of the marks a JMAP server keeps as keywords.
         answered: false,

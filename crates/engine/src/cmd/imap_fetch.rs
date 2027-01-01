@@ -61,6 +61,10 @@ pub fn imap_fetch_request(s: &Session, account: Id, message: Option<Id>, most: u
     Ok(ImapFetchRequest { account: a.clone(), ids, background: message.is_none(), ..Default::default() })
 }
 
+fn outboxes(mb: &Mailbox) -> Vec<Id> {
+    mb.folders.iter().filter(|f| f.kind == mailcraft_model::FolderKind::Outbox).map(|f| f.id).collect()
+}
+
 /// The next `most` messages of `account` that are only their headers and preview here and within
 /// its mail to keep offline at `now`, newest first, but those `passed_over` this session and those
 /// that came no later than `after` ([`super::device_limits::whole_after`]).
@@ -73,12 +77,14 @@ pub fn fetch_queue(
     after: Option<(Timestamp, Id)>,
 ) -> Vec<String> {
     let window = OfflineWindow::of(mb, now);
+    // (By what is known of each, so that the mail put away isn't unpacked for every batch, #2883.)
+    let outboxes = outboxes(mb);
     let mut waiting: Vec<(Timestamp, String)> = mb
         .messages
-        .values()
-        .filter(|m| m.account == account && super::graph_down::still_to_fetch(mb, m) && window.within(m))
-        .filter(|m| Some(super::device_limits::age(m)) > after)
-        .filter_map(|m| mb.imap_key(m).map(|key| (m.received, key.write())))
+        .known()
+        .filter(|k| k.account == account && k.to_fetch && !outboxes.contains(&k.folder) && window.within_known(k))
+        .filter(|k| Some((k.age, k.id)) > after)
+        .filter_map(|k| mb.imap_key_of(account, k.folder, k.uid).map(|key| (k.received(), key.write())))
         .filter(|(_, key)| !passed_over.contains(&(account, key.clone())))
         .collect();
     waiting.sort_by_key(|(received, _)| std::cmp::Reverse(*received));
@@ -91,9 +97,9 @@ pub fn fetch_queue(
 pub fn full_counts(mb: &Mailbox, account: Id, now: Timestamp) -> FullCounts {
     let window = OfflineWindow::of(mb, now);
     let mut counts = FullCounts::default();
-    for m in mb.messages.values().filter(|m| m.account == account && m.uid != 0 && window.within(m)) {
+    for k in mb.messages.known().filter(|k| k.account == account && k.uid != 0 && window.within_known(k)) {
         counts.all = counts.all.saturating_add(1);
-        counts.waiting = counts.waiting.saturating_add(usize::from(m.unfetched));
+        counts.waiting = counts.waiting.saturating_add(usize::from(k.unfetched));
     }
     counts
 }
@@ -119,11 +125,12 @@ pub fn apply_imap_fetch(s: &mut Session, mut result: GraphFetchResult) -> CmdRes
     let by_key: HashMap<ImapFetchKey, Id> = if result.fetched.is_empty() {
         HashMap::new()
     } else {
+        let outboxes = outboxes(&s.mailbox);
         s.mailbox
             .messages
-            .values()
-            .filter(|m| m.account == account && super::graph_down::still_to_fetch(&s.mailbox, m))
-            .filter_map(|m| s.mailbox.imap_key(m).map(|key| (key, m.id)))
+            .known()
+            .filter(|k| k.account == account && k.to_fetch && !outboxes.contains(&k.folder))
+            .filter_map(|k| s.mailbox.imap_key_of(account, k.folder, k.uid).map(|key| (key, k.id)))
             .collect()
     };
     // In the order they came, and a set beside it: `result.fetched` is as long as the host sends.

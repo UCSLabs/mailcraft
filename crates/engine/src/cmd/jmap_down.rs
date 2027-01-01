@@ -26,7 +26,6 @@
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 
 use mailcraft_model::sync::{
     FolderListing, GraphFetchResult, GraphFolder, GraphMessage, JmapKnown, JmapMailResult, MAX_JMAP_WINDOW, MAX_LISTED_FOLDERS, MessagePage,
@@ -70,8 +69,20 @@ pub(crate) fn is_id(id: &str) -> bool {
 /// the mailboxes `only` names, when it names some (a run that reads a few).
 pub(crate) fn known(mb: &Mailbox, account: Id, only: Option<&[String]>, most: usize) -> Vec<JmapKnown> {
     let wanted = |mailbox: &str| only.is_none_or(|only| only.iter().any(|id| id == mailbox));
+    // The newest of each mailbox, by what is known of each message: only those are read (#2883).
+    let mut newest: HashMap<_, Vec<(i64, Id)>> = HashMap::new();
+    let named: Option<HashSet<_>> = only.map(|only| only.iter().map(|id| mailcraft_model::messages::name_hash(id)).collect());
+    let read = |folder: &Option<_>| named.as_ref().is_none_or(|named| folder.is_some_and(|f| named.contains(&f)));
+    for k in mb.messages.known().filter(|k| k.account == account && k.server.is_some() && read(&k.server_folder)) {
+        newest.entry(k.server_folder).or_default().push((k.received(), k.id));
+    }
+    let mut ids: Vec<Id> = Vec::new();
+    for mut there in newest.into_values() {
+        there.sort_unstable_by_key(|&at| Reverse(at));
+        ids.extend(there.into_iter().take(most).map(|(_, id)| id));
+    }
     let mut by_mailbox: HashMap<&str, Vec<(i64, Id, &str)>> = HashMap::new();
-    for m in mb.messages.values().filter(|m| m.account == account) {
+    for m in ids.into_iter().filter_map(|id| mb.message(id)) {
         let Some(server) = m.server.as_ref() else { continue };
         if is_id(&server.id) && is_id(&server.folder) && wanted(server.folder.as_str()) {
             by_mailbox.entry(server.folder.as_str()).or_default().push((m.received, m.id, server.id.as_str()));
@@ -96,19 +107,19 @@ pub(crate) fn known(mb: &Mailbox, account: Id, only: Option<&[String]>, most: us
 pub(crate) fn fetch_queue(mb: &Mailbox, account: Id, most: usize, passed_over: &HashSet<(Id, String)>) -> Vec<String> {
     let Some(inbox) = mb.folder_of_kind(account, FolderKind::Inbox) else { return Vec::new() };
     let limit = mb.account(account).and_then(|a| a.download_in_full.limit());
-    let mut newest: Vec<&Message> = mb
-        .messages
-        .values()
-        .map(Arc::as_ref)
-        .filter(|m| m.account == account && m.folder == inbox && m.server.as_ref().is_some_and(|s| !s.gone && is_id(&s.id)))
-        .collect();
-    newest.sort_unstable_by_key(|m| Reverse((m.received, m.id)));
+    // (By what is known of each, so that the mail put away isn't unpacked for every batch, #2883.)
+    let mut newest: Vec<mailcraft_model::messages::Known> =
+        mb.messages.known().filter(|k| k.account == account && k.folder == inbox && k.server.is_some() && !k.gone).collect();
+    newest.sort_unstable_by_key(|k| Reverse((k.received(), k.id)));
     newest
         .into_iter()
+        // (One whose id isn't one has its place among them too: only a file somebody made has any.)
         .take(BACKGROUND_NEWEST)
+        .filter(|k| k.to_fetch)
+        .filter_map(|k| mb.message(k.id))
         .filter(|m| super::graph_down::still_to_fetch(mb, m) && !m.incomplete)
         .filter_map(|m| m.server.as_ref())
-        .filter(|s| limit.is_none_or(|limit| s.size <= limit) && !passed_over.contains(&(account, s.id.clone())))
+        .filter(|s| is_id(&s.id) && limit.is_none_or(|limit| s.size <= limit) && !passed_over.contains(&(account, s.id.clone())))
         .take(most)
         .map(|s| s.id.clone())
         .collect()
@@ -141,7 +152,7 @@ pub(crate) fn person(a: &Address) -> Option<Address> {
     if email.contains([',', ';', '<', '>', '"']) {
         return None;
     }
-    (!name.is_empty() || !email.is_empty()).then_some(Address { name, email })
+    (!name.is_empty() || !email.is_empty()).then_some(Address { name: name.into(), email: email.into() })
 }
 
 pub(crate) fn people(list: &[Address]) -> Vec<Address> {
@@ -176,7 +187,7 @@ fn bounded_message(m: &mut GraphMessage, folder: &str) -> bool {
     let (to, cc) = (people(&m.to), people(&m.cc));
     m.cut |= to.len() < m.to.len() || cc.len() < m.cc.len() || longer(&m.subject, MAX_TEXT);
     let server = &mut m.server;
-    server.folder = folder.to_string();
+    server.folder = folder.into();
     if server.flag != FlagStatus::Flagged {
         server.flag = FlagStatus::None;
     }
@@ -371,7 +382,7 @@ pub(crate) fn take_window(mb: &mut Mailbox, index: &mut ServerIndex, account: Id
 
 /// Whether `m` is a message of `account` whose server said it is gone from a mailbox of `read`.
 fn swept(m: &Message, account: Id, read: &HashSet<String>) -> bool {
-    m.account == account && m.server.as_ref().is_some_and(|server| server.gone && read.contains(&server.folder))
+    m.account == account && m.server.as_ref().is_some_and(|server| server.gone && read.contains(server.folder.as_str()))
 }
 
 /// A draft that is here whole: it may have been changed here, and what is written in a draft
@@ -389,13 +400,13 @@ pub(crate) fn sweep(mb: &mut Mailbox, account: Id, read: &HashSet<String>, down:
         return;
     }
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
-    for m in mb.messages.values_mut() {
+    for m in mb.messages.with_mut(mailcraft_model::messages::Trait::Gone) {
         if (Some(m.folder) == outbox || draft_here(m)) && swept(m, account, read) {
-            Arc::make_mut(m).server = None;
+            mailcraft_model::Mail::make_mut(m).server = None;
         }
     }
     let before = mb.messages.len();
-    mb.messages.retain(|_, m| !swept(m, account, read));
+    mb.messages.remove_with(mailcraft_model::messages::Trait::Gone, |m| swept(m, account, read));
     down.removed = down.removed.saturating_add(before.saturating_sub(mb.messages.len()));
 }
 
@@ -415,7 +426,7 @@ pub(crate) fn keep_what_is_only_here(mb: &mut Mailbox, account: Id, listing: &Fo
     }
     let listed: HashSet<&str> = listing.folders.iter().map(|f| f.id.as_str()).collect();
     let only_here: HashSet<Id> =
-        mb.messages.values().filter(|m| m.account == account && (m.server.is_none() || draft_here(m))).map(|m| m.folder).collect();
+        mb.messages.known().filter(|k| k.account == account && (k.server.is_none() || (k.draft && !k.unfetched))).map(|k| k.folder).collect();
     // The folders whose mailbox is gone, by the id the server gave the mailbox; and which of them stay.
     let mut dropped: HashMap<String, Id> = HashMap::new();
     let mut kept: HashSet<Id> = HashSet::new();
@@ -441,7 +452,7 @@ pub(crate) fn keep_what_is_only_here(mb: &mut Mailbox, account: Id, listing: &Fo
     let before = mb.messages.len();
     // In a folder that stays: what lay in its mailbox goes with it, but a draft here whole.
     mb.messages.retain(|_, m| {
-        let lay_there = m.server.as_ref().is_some_and(|server| dropped.get(&server.folder) == Some(&m.folder));
+        let lay_there = m.server.as_ref().is_some_and(|server| dropped.get(server.folder.as_str()) == Some(&m.folder));
         !(kept.contains(&m.folder) && m.account == account && lay_there && !draft_here(m))
     });
     let gone = before.saturating_sub(mb.messages.len());
@@ -449,9 +460,9 @@ pub(crate) fn keep_what_is_only_here(mb: &mut Mailbox, account: Id, listing: &Fo
     // is this computer's now.
     let doomed: HashSet<Id> = gone_too.difference(&kept).copied().collect();
     for m in mb.messages.values_mut() {
-        let of_one = m.account == account && m.server.as_ref().is_some_and(|server| dropped.contains_key(&server.folder));
+        let of_one = m.account == account && m.server.as_ref().is_some_and(|server| dropped.contains_key(server.folder.as_str()));
         if of_one && !doomed.contains(&m.folder) {
-            Arc::make_mut(m).server = None;
+            mailcraft_model::Mail::make_mut(m).server = None;
         }
     }
     for f in mb.folders.iter_mut().filter(|f| kept.contains(&f.id)) {

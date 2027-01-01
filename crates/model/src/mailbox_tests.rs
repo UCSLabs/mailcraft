@@ -1,6 +1,5 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-use std::sync::Arc;
 
 use crate::mailbox::{MAX_ACCOUNTS, MAX_CATEGORIES, MAX_FOLDERS};
 use crate::*;
@@ -150,8 +149,8 @@ fn snapshots_share_messages_until_one_changes() {
     let b = mb.add_message(mail(inbox, "Two", 2)).unwrap();
     let snapshot = mb.clone();
     mb.message_mut(a).unwrap().read = true;
-    assert!(!Arc::ptr_eq(mb.messages.get(&a).unwrap(), snapshot.messages.get(&a).unwrap()));
-    assert!(Arc::ptr_eq(mb.messages.get(&b).unwrap(), snapshot.messages.get(&b).unwrap()));
+    assert!(!crate::Mail::same(mb.messages.get(&a).unwrap(), snapshot.messages.get(&a).unwrap()));
+    assert!(crate::Mail::same(mb.messages.get(&b).unwrap(), snapshot.messages.get(&b).unwrap()));
     assert!(!snapshot.message(a).unwrap().read);
 }
 
@@ -222,7 +221,7 @@ fn rules_run_on_new_mail() {
 fn categories_rename_and_remove_everywhere() {
     let (mut mb, _) = mailbox();
     let inbox = mb.inbox().unwrap();
-    let m = mb.add_message(Message { categories: vec!["Red category".into()], ..mail(inbox, "x", 1) }).unwrap();
+    let m = mb.add_message(Message { categories: vec!["Red category".into()].into(), ..mail(inbox, "x", 1) }).unwrap();
     let c = mb.add_contact(Contact { first: "Bob".into(), categories: vec!["red CATEGORY".into(), "Other".into()], ..Default::default() });
     mb.rename_category(0, "red category", "Urgent").unwrap();
     assert_eq!(mb.message(m).unwrap().categories, ["Urgent"]);
@@ -982,7 +981,7 @@ fn a_file_from_before_the_jmap_setting_reads_and_writes_as_it_was() {
         folder: "F1".into(),
         read: Some(true),
         flag: FlagStatus::Flagged,
-        categories: vec!["Red".into()],
+        categories: vec!["Red".into()].into(),
         importance: Importance::High,
         gone: true,
         size: 2048,
@@ -1272,13 +1271,13 @@ fn exchange_stamps_stay_behind_when_mail_goes_to_another_server() {
     let (mut mb, _, a) = synced_mailbox();
     mb.accounts[0].kind = AccountKind::Imap;
     let stamp = || (auth_results::AUTH_AS.to_string(), "Internal".to_string());
-    mb.message_mut(a).unwrap().headers = vec![stamp(), ("X-Other".into(), "1".into())];
+    mb.message_mut(a).unwrap().headers = vec![stamp(), ("X-Other".into(), "1".into())].into();
     let other = mb.add_account(Account { email: "work@example.org".into(), kind: AccountKind::Imap, ..Default::default() });
     let other_inbox = mb.folder_of_kind(other, FolderKind::Inbox).unwrap();
     mb.folder_mut(other_inbox).unwrap().remote = "INBOX".into();
     let copy = mb.copy_message(a, other_inbox).unwrap();
-    assert_eq!(mb.message(copy).unwrap().headers, [("X-Other".to_string(), "1".to_string())]);
-    assert_eq!(mb.message(a).unwrap().headers.first(), Some(&stamp()));
+    assert_eq!(mb.message(copy).unwrap().headers.to_vec(), [("X-Other".to_string(), "1".to_string())]);
+    assert_eq!(mb.message(a).unwrap().headers.to_vec().first(), Some(&stamp()));
     mb.move_message(a, other_inbox).unwrap();
     assert_eq!(mb.message(a).map(|m| (m.account, m.headers.len())), Some((other, 1)));
 }
@@ -1292,7 +1291,7 @@ fn exchange_stamps_saved_before_781_vouch_for_nothing() {
     (mb.accounts[0].kind, mb.accounts[0].email) = (AccountKind::Microsoft, "owner@lumen.example".into());
     let m = mb.message_mut(a).unwrap();
     m.from = Address::new("Forger", "boss@lumen.example");
-    m.headers = vec![(auth_results::AUTH_AS.to_string(), "Internal".to_string())];
+    m.headers = vec![(auth_results::AUTH_AS.into(), "Internal".to_string())].into();
     let saved = |mb: &Mailbox| serde_json::to_vec(mb).unwrap();
     let vouched = |mb: &Mailbox| mb.message(a).is_some_and(|m| auth_results::vouched(mb.account(m.account), m));
     // As a build from before wrote it: nothing says how the stamp was read.

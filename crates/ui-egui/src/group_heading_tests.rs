@@ -135,7 +135,7 @@ fn shots() {
     let back = [(2026, 8, 3), (2026, 6, 15), (2026, 2, 10), (2025, 11, 20)];
     for ((_, id), (y, mo, d)) in oldest.iter().zip(back) {
         let at = mailcraft_time::DateTime::new(mailcraft_time::Date::new(y, mo, d).unwrap(), 9, 30, 0).unwrap().to_timestamp(0);
-        let m = std::sync::Arc::make_mut(mb.messages.get_mut(id).unwrap());
+        let m = mailcraft_model::Mail::make_mut(mb.messages.get_mut(id).unwrap());
         (m.date, m.received) = (at, at);
     }
     let mut w = testing::window_on(mb, "view.mail");

@@ -288,7 +288,7 @@ impl Reader<'_> {
             // (One far longer than any is cut, its name first: a file may have thousands of such days.)
             let inherited = |who: &Address| {
                 let email = prefix(&who.email, MAX_INHERITED);
-                Address { name: prefix(&who.name, MAX_INHERITED.saturating_sub(email.len())).to_owned(), email: email.to_owned() }
+                Address { name: prefix(&who.name, MAX_INHERITED.saturating_sub(email.len())).to_owned().into(), email: email.to_owned().into() }
             };
             let said = self.file.events.get(index).map(|series| {
                 // (A whole day is named by its midnight in UTC, whatever zone the calendar is shown in.)

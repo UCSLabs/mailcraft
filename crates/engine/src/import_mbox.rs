@@ -23,11 +23,10 @@
 use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Read as _};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use mailcraft_mime_model::{MboxItem, MboxReader};
-use mailcraft_model::{AccountKind, Id, Message};
+use mailcraft_model::{AccountKind, Id};
 use serde_json::Value;
 
 use crate::cmd::fail;
@@ -94,7 +93,7 @@ pub struct Read {
     pub(crate) name: String,
     pub(crate) folder: Id,
     pub(crate) keep_at: Option<PathBuf>,
-    pub(crate) messages: Vec<Arc<Message>>,
+    pub(crate) messages: Vec<mailcraft_model::Mail>,
     /// What each of them needs the bytes it came as for.
     pub(crate) sealed: Vec<crate::io::Sealed>,
     /// Left out as they are in the folder already, or twice in the file.
@@ -222,7 +221,7 @@ pub(crate) fn read_from(input: impl BufRead, job: Job, progress: &Progress) -> R
         progress.messages.fetch_add(1, Ordering::Relaxed);
         let (mut m, sealed) = crate::io::read_message(&bytes);
         if !keep_header {
-            (m.read_header, m.read_header_cut) = (String::new(), false);
+            (m.read_header, m.read_header_cut) = (String::new().into(), false);
         }
         if have.holds(&m) {
             out.already += 1;
@@ -240,7 +239,7 @@ pub(crate) fn read_from(input: impl BufRead, job: Job, progress: &Progress) -> R
         if sealed != crate::io::Sealed::Encrypted {
             have.add(&m);
         }
-        out.messages.push(Arc::new(m));
+        out.messages.push(mailcraft_model::Mail::new(m));
         out.sealed.push(sealed);
         spill.added(&mut out.messages, &mut batch, bytes.len() as u64)?;
         drop(bytes);

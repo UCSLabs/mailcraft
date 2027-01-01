@@ -2467,7 +2467,7 @@ fn a_renamed_category_still_excepts_mail_a_server_rule_tagged() {
         folder: inbox,
         from: Address::new("Boss", "boss@example.org"),
         subject: "Contract".into(),
-        categories: vec!["Keep".into()],
+        categories: vec!["Keep".into()].into(),
         ..Default::default()
     };
     let m = s.mailbox.add_message(m).unwrap();
@@ -2839,7 +2839,7 @@ fn a_rename_while_run_rules_now_is_asked_doesnt_ride_the_yes() {
     );
     let archive = s.mailbox.folder_of_kind(account, FolderKind::Archive).unwrap();
     let tagged = s.mailbox.add_message(Message { folder: archive, subject: "Tax return".into(), ..Default::default() }).unwrap();
-    s.mailbox.message_mut(tagged).unwrap().categories = vec!["Trash".into()];
+    s.mailbox.message_mut(tagged).unwrap().categories = vec!["Trash".into()].into();
     let params = json!({"folder": archive});
     let Verdict::Ask(Class::Send, what) = check(&s, "rules.run", &params, &[]) else { panic!("asked as a send") };
     let shown = Shown::new(&s, "rules.run", &params, &what).unwrap();
@@ -2903,7 +2903,7 @@ fn a_rename_waits_while_a_rule_naming_it_is_on_its_way_to_the_server() {
             folder: inbox,
             from: Address::new("Boss", "boss@example.org"),
             subject: "Contract".into(),
-            categories: vec!["Keep".into()],
+            categories: vec!["Keep".into()].into(),
             ..Default::default()
         };
         let kept = s.mailbox.add_message(kept).unwrap();

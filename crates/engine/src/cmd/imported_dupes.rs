@@ -140,7 +140,7 @@ fn only_here(m: &Message) -> bool {
 fn marks(m: &Message) -> (bool, &mailcraft_model::FlagStatus, Option<i64>, Vec<&str>, bool, Option<mailcraft_model::Snooze>) {
     let mut categories: Vec<&str> = m.categories.iter().map(String::as_str).collect();
     categories.sort_unstable();
-    (m.read, &m.flag, m.flag_due, categories, m.pinned, m.snooze)
+    (m.read, &m.flag, m.flag_due, categories, m.pinned, *m.snooze)
 }
 
 /// What the clean-up finds: the copies it removes, sorted by id, and how many it keeps because

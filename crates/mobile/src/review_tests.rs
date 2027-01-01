@@ -348,7 +348,13 @@ fn a_category_heading_says_it_is_one() {
         let mut mailbox = sample::mailbox(now(), 0);
         let inbox = mailbox.inbox().unwrap();
         mailbox
-            .add_message(Message { folder: inbox, subject: "Tagged".into(), date: now() - 5, categories: vec!["Today".into()], ..Default::default() })
+            .add_message(Message {
+                folder: inbox,
+                subject: "Tagged".into(),
+                date: now() - 5,
+                categories: vec!["Today".into()].into(),
+                ..Default::default()
+            })
             .unwrap();
         let mut session = Session::at(mailbox, now(), 0);
         session.view.sort = mailcraft_engine::SortBy::Categories;

@@ -847,7 +847,7 @@ fn signature(app: &mut MailApp, ui: &mut Ui) {
     // The last few signatures shown (one a window being written; at least one for each window
     // open, so that none misses every frame), under one key: not one entry in
     // egui's memory for every signature ever shown.
-    type Kept = Vec<(egui::Id, std::sync::Arc<mailcraft_model::Message>)>;
+    type Kept = Vec<(egui::Id, mailcraft_model::Mail)>;
     const KEPT: usize = 4;
     let key = egui::Id::unique("mailcraft-compose-signature");
     let part_ids: Vec<_> = parts.iter().map(|p| (&p.content_id, std::sync::Arc::as_ptr(&p.data))).collect();
@@ -857,7 +857,7 @@ fn signature(app: &mut MailApp, ui: &mut Ui) {
         Some((_, m)) => m.clone(),
         None => {
             // As it is sent: cleaned.
-            let m = std::sync::Arc::new(crate::signatures::html_message_with_parts(&html, &parts));
+            let m = mailcraft_model::Mail::new(crate::signatures::html_message_with_parts(&html, &parts));
             let mut known = known;
             if known.len() >= KEPT.max(app.windows.len().saturating_add(2)) {
                 known.remove(0);

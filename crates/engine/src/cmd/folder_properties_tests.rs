@@ -164,7 +164,7 @@ fn sizes_not_known_here_are_counted_apart() {
     // Gone from the server before it came: not known either.
     add(&mut s, inbox, Message { body: Body { text: "preview".into(), html: None }, server: server(0), incomplete: true, ..Default::default() });
     // An IMAP server's message too large to download: the size its mark gives isn't believed.
-    let mark = Message { headers: vec![(NOT_DOWNLOADED.to_string(), "size=999999999".to_string())], read: true, ..Default::default() };
+    let mark = Message { headers: vec![(NOT_DOWNLOADED.to_string(), "size=999999999".to_string())].into(), read: true, ..Default::default() };
     add(&mut s, here, mark);
     // Whole here, and marked to be fetched again for an unreadable character (#185): the
     // server said no size, but what is here is all of it.

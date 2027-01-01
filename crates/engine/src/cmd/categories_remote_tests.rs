@@ -1874,8 +1874,8 @@ fn the_gate_names_what_the_jobs_then_delete_in_outlook() {
 fn server_message(s: &mut Session, account: Id, categories: &[&str]) -> Id {
     let folder = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
     let categories: Vec<String> = categories.iter().map(|c| c.to_string()).collect();
-    let server = ServerMessage { id: "m-1".into(), folder: "inbox".into(), categories: categories.clone(), ..Default::default() };
-    s.mailbox.add_message(Message { folder, categories, server: Some(server), ..Default::default() }).unwrap()
+    let server = ServerMessage { id: "m-1".into(), folder: "inbox".into(), categories: categories.clone().into(), ..Default::default() };
+    s.mailbox.add_message(Message { folder, categories: categories.into(), server: Some(server), ..Default::default() }).unwrap()
 }
 
 /// The server's answer to the message's change of categories.
@@ -2320,7 +2320,7 @@ fn a_read_of_many_names_in_other_letters_respells_many_items_in_one_pass() {
     for i in 0..items {
         // (Each its own of the list, and one that is on no list.)
         let categories = vec![name(i % max), format!("{} kept elsewhere", name(i % max))];
-        s.mailbox.add_message(Message { folder, categories, ..Default::default() }).unwrap();
+        s.mailbox.add_message(Message { folder, categories: categories.into(), ..Default::default() }).unwrap();
     }
     let started = std::time::Instant::now();
     read(&mut s, a, (0..max).map(|i| tag(&name(i).to_uppercase(), GREEN)).collect());
@@ -2393,7 +2393,7 @@ fn mail_in_the_outbox_is_sent_not_changed_and_nothing_waits_for_it() {
     let (mut s, a) = rig(vec![tag("Red category", RED), tag("Old", GREEN)], true);
     let m = server_message(&mut s, a, &["Old"]);
     let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
-    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&m).unwrap()).folder = outbox;
+    mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&m).unwrap()).folder = outbox;
     s.run("category.rename", &json!({"account": a, "from": "Old", "to": "New"})).unwrap();
     let sent = changes(&mut s, a);
     took(&mut s, a, &sent);
@@ -2411,8 +2411,9 @@ fn a_rename_or_a_removal_leaves_a_shared_mailboxs_items_and_other_peoples_calend
         let own = server_message(&mut s, a, &["Old"]);
         // A message of the shared mailbox that its server has, and an event of its calendar.
         let folder = s.mailbox.folder_of_kind(shared, FolderKind::Inbox).unwrap();
-        let there = ServerMessage { id: "m-2".into(), folder: "inbox".into(), categories: vec!["Old".into()], ..Default::default() };
-        let theirs = s.mailbox.add_message(Message { folder, categories: vec!["Old".into()], server: Some(there), ..Default::default() }).unwrap();
+        let there = ServerMessage { id: "m-2".into(), folder: "inbox".into(), categories: vec!["Old".into()].into(), ..Default::default() };
+        let theirs =
+            s.mailbox.add_message(Message { folder, categories: vec!["Old".into()].into(), server: Some(there), ..Default::default() }).unwrap();
         let shared_event = server_event(&mut s, shared, &["Old"]);
         // And an event of a colleague's calendar that the owner's account lists.
         let colleague = server_event(&mut s, a, &["Old"]);
@@ -2452,7 +2453,7 @@ fn on_the_list_the_rest_share_a_rename_reaches_a_shared_mailboxs_items_as_everyb
     let shared = s.run("account.addSharedMailbox", &json!({"account": a, "address": "team@example.org"})).unwrap()["id"].as_u64().unwrap();
     assert_eq!(s.mailbox.category_list_owner(shared), None, "the list the rest share");
     let folder = s.mailbox.folder_of_kind(shared, FolderKind::Inbox).unwrap();
-    let theirs = s.mailbox.add_message(Message { folder, categories: vec!["Old".into()], ..Default::default() }).unwrap();
+    let theirs = s.mailbox.add_message(Message { folder, categories: vec!["Old".into()].into(), ..Default::default() }).unwrap();
     s.run("category.rename", &json!({"from": "Old", "to": "New"})).unwrap();
     assert_eq!(s.mailbox.message(theirs).unwrap().categories, ["New"]);
 }
@@ -3532,7 +3533,7 @@ fn a_rename_that_widens_a_rules_condition_asks_for_what_the_rule_gives() {
     });
     let rename = json!({"account": a, "from": "Old local", "to": "New local"});
     let inbox = s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap();
-    let tagged = || Message { folder: inbox, account: a, categories: vec!["New local".into()], ..Default::default() };
+    let tagged = || Message { folder: inbox, account: a, categories: vec!["New local".into()].into(), ..Default::default() };
     let mut before = s.mailbox.clone();
     let early = before.add_message(tagged()).unwrap();
     assert!(before.apply_rules(early, &s.rule_clock()).is_empty(), "the rule doesn't take it yet");
@@ -3570,7 +3571,13 @@ fn a_rename_that_leaves_a_rule_for_every_account_giving_the_old_name_asks_as_a_s
         let inbox = s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap();
         let m = s
             .mailbox
-            .add_message(Message { folder: inbox, account: a, subject: "x".into(), categories: vec!["New local".into()], ..Default::default() })
+            .add_message(Message {
+                folder: inbox,
+                account: a,
+                subject: "x".into(),
+                categories: vec!["New local".into()].into(),
+                ..Default::default()
+            })
             .unwrap();
         s.mailbox.apply_rules(m, &s.rule_clock());
         assert!(s.mailbox.categories_to_write(a).iter().any(|(n, made)| n == "Old local" && *made), "{:?}", s.mailbox.categories_to_write(a));
@@ -3604,7 +3611,7 @@ fn a_rename_that_widens_an_exception_before_a_rule_that_gives_a_category_asks_as
     let inbox = s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap();
     let m = s
         .mailbox
-        .add_message(Message { folder: inbox, account: a, subject: "x".into(), categories: vec!["New local".into()], ..Default::default() })
+        .add_message(Message { folder: inbox, account: a, subject: "x".into(), categories: vec!["New local".into()].into(), ..Default::default() })
         .unwrap();
     s.mailbox.apply_rules(m, &s.rule_clock());
     assert!(s.mailbox.categories_to_write(a).iter().any(|(n, made)| n == "Zed" && *made), "{:?}", s.mailbox.categories_to_write(a));
@@ -3701,7 +3708,7 @@ fn made_by_rules(s: &Session, a: Id) -> std::collections::BTreeSet<String> {
     let inbox = probe.folder_of_kind(a, FolderKind::Inbox).unwrap();
     let email = probe.account(a).unwrap().email.clone();
     let mut ids: Vec<Id> = probe.messages.values().filter(|m| m.folder == inbox).map(|m| m.id).collect();
-    let to = vec![mailcraft_model::Address { name: String::new(), email }];
+    let to = vec![mailcraft_model::Address { name: String::new().into(), email: email.into() }];
     ids.push(probe.add_message(Message { folder: inbox, account: a, subject: "x".into(), to, ..Default::default() }).unwrap());
     for id in ids {
         probe.apply_rules(id, &s.rule_clock());
@@ -3749,7 +3756,7 @@ fn a_change_of_the_lists_that_has_the_rules_make_a_category_in_outlook_is_asked_
         s.mailbox.rules = vec![Rule { id: 9001, name: "R".into(), enabled: true, account, conditions, actions, ..Default::default() }];
         // Mail already here with the category, which a rename renames.
         let inbox = s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap();
-        s.mailbox.add_message(Message { folder: inbox, account: a, categories: vec!["Old local".into()], ..Default::default() }).unwrap();
+        s.mailbox.add_message(Message { folder: inbox, account: a, categories: vec!["Old local".into()].into(), ..Default::default() }).unwrap();
         let params = match call {
             "category.rename" => json!({"account": a, "from": "Old local", "to": "New local"}),
             "category.remove" => json!({"account": a, "name": "Old local"}),
@@ -3776,7 +3783,7 @@ fn a_redo_of_a_rename_whose_new_name_a_rule_looks_for_names_the_category() {
         ..Default::default()
     }];
     let inbox = s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap();
-    let m = s.mailbox.add_message(Message { folder: inbox, account: a, categories: vec!["Old local".into()], ..Default::default() }).unwrap();
+    let m = s.mailbox.add_message(Message { folder: inbox, account: a, categories: vec!["Old local".into()].into(), ..Default::default() }).unwrap();
     let rename = json!({"account": a, "from": "Old local", "to": "New local"});
     s.run("category.rename", &rename).unwrap();
     s.run("edit.undo", &json!({})).unwrap();

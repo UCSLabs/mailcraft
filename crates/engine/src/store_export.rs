@@ -5,13 +5,17 @@
 
 use std::cell::Cell;
 use std::io::Write;
-use std::sync::Arc;
 
-use mailcraft_model::{Id, Mailbox, Message};
+use mailcraft_model::{Id, Mailbox};
 use serde::ser::{Error as _, SerializeMap};
 use serde::{Serialize, Serializer};
 
-pub(super) fn write(out: &mut impl Write, mailbox: &Mailbox, load: impl Fn(Id) -> Result<Arc<Message>, String>, limit: u64) -> Result<u64, String> {
+pub(super) fn write(
+    out: &mut impl Write,
+    mailbox: &Mailbox,
+    load: impl Fn(Id) -> Result<mailcraft_model::Mail, String>,
+    limit: u64,
+) -> Result<u64, String> {
     // Keep the model's serialization of every other field, including fields added later. Only
     // the message map is replaced by a serializer that brings in one message and releases it.
     let mut shell = mailbox.clone();
@@ -38,7 +42,7 @@ struct Messages<'a, F> {
     message_left: &'a Cell<Option<u64>>,
 }
 
-impl<F: Fn(Id) -> Result<Arc<Message>, String>> Serialize for Messages<'_, F> {
+impl<F: Fn(Id) -> Result<mailcraft_model::Mail, String>> Serialize for Messages<'_, F> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(Some(self.mailbox.messages.len()))?;
         for id in self.mailbox.messages.keys() {

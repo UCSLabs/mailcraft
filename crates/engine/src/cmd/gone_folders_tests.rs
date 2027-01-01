@@ -108,13 +108,13 @@ fn said(v: &Value) -> Vec<String> {
 fn a_folder_whose_mail_has_a_copy_elsewhere_goes_and_its_categories_go_to_the_copy() {
     let mut r = rig();
     let old_mail = r.server_mail(r.old, 1, "a");
-    r.s.mailbox.message_mut(old_mail).unwrap().categories = vec!["Red".into()];
+    r.s.mailbox.message_mut(old_mail).unwrap().categories = vec!["Red".into()].into();
     r.s.mailbox.message_mut(old_mail).unwrap().pinned = true;
     let copy = r.server_mail(r.new, 5, "a");
     let said = r.gone_twice();
     assert!(r.s.mailbox.folder(r.old).is_none() && r.s.mailbox.message(old_mail).is_none());
     let c = r.s.mailbox.message(copy).unwrap();
-    assert_eq!((c.categories.clone(), c.pinned), (vec!["Red".to_string()], true));
+    assert_eq!((c.categories.clone(), c.pinned), (vec!["Red".to_string()].into(), true));
     assert!(said.iter().any(|l| l.contains("removed") && l.contains("\"Old\"")), "{said:?}");
 }
 
@@ -127,7 +127,7 @@ fn a_gmail_copy_is_found_by_gmails_id() {
         let m = r.s.mailbox.message_mut(id).unwrap();
         (m.gmail_id, m.message_id) = (42, String::new());
     }
-    r.s.mailbox.message_mut(old_mail).unwrap().categories = vec!["Blue".into()];
+    r.s.mailbox.message_mut(old_mail).unwrap().categories = vec!["Blue".into()].into();
     r.gone_twice();
     assert!(r.s.mailbox.folder(r.old).is_none());
     assert_eq!(r.s.mailbox.message(copy).unwrap().categories, ["Blue"]);
@@ -264,7 +264,7 @@ fn anything_still_owed_to_the_server_keeps_the_folder_as_it_is() {
             // A copy made there, waiting to go up.
             2 => r.s.mailbox.queued.push(Queued::CopyMessage { account, id: "x".into(), to: "Old".into(), copy: m, marker: "x".into() }),
             // Being moved out of its account.
-            3 => r.s.mailbox.message_mut(m).unwrap().moving_out = Some(MovingOut { account, id: "x".into(), ..Default::default() }),
+            3 => r.s.mailbox.message_mut(m).unwrap().moving_out = Some(MovingOut { account, id: "x".into(), ..Default::default() }).into(),
             // A deletion out of its mailbox, waiting to go up.
             _ => r.s.mailbox.pending.push(Pending::Delete {
                 account,
@@ -504,7 +504,7 @@ fn a_copy_that_isnt_one_keeps_the_mail_here() {
             }
             "moving out" => {
                 let account = r.account;
-                r.s.mailbox.message_mut(copy).unwrap().moving_out = Some(MovingOut { account, id: "x".into(), ..Default::default() });
+                r.s.mailbox.message_mut(copy).unwrap().moving_out = Some(MovingOut { account, id: "x".into(), ..Default::default() }).into();
             }
             "delete waiting" => r.s.mailbox.pending.push(Pending::Delete {
                 account: r.account,
@@ -530,8 +530,8 @@ fn what_cant_go_to_the_copy_as_it_is_keeps_the_mail_here() {
         let copy = r.server_mail(r.new, 5, "a");
         match what {
             "follow-up" => {
-                r.s.mailbox.message_mut(m).unwrap().follow_up = Some(FollowUp { at: NOW + 60, ..Default::default() });
-                r.s.mailbox.message_mut(copy).unwrap().follow_up = Some(FollowUp { at: NOW + 120, ..Default::default() });
+                r.s.mailbox.message_mut(m).unwrap().follow_up = Some(FollowUp { at: NOW + 60, ..Default::default() }).into();
+                r.s.mailbox.message_mut(copy).unwrap().follow_up = Some(FollowUp { at: NOW + 120, ..Default::default() }).into();
             }
             "due date" => {
                 r.s.mailbox.message_mut(m).unwrap().flag_due = Some(NOW + 60);
@@ -539,8 +539,8 @@ fn what_cant_go_to_the_copy_as_it_is_keeps_the_mail_here() {
             }
             "importance" => r.s.mailbox.message_mut(m).unwrap().importance = Importance::High,
             _ => {
-                r.s.mailbox.message_mut(m).unwrap().categories = vec!["Red".into()];
-                r.s.mailbox.message_mut(copy).unwrap().categories = vec!["Blue".into()];
+                r.s.mailbox.message_mut(m).unwrap().categories = vec!["Red".into()].into();
+                r.s.mailbox.message_mut(copy).unwrap().categories = vec!["Blue".into()].into();
             }
         }
         r.gone_twice();
@@ -565,7 +565,7 @@ fn a_preview_kept_here_is_marked_incomplete_and_forgets_gmail() {
     let mut r = rig();
     let m = r.server_mail(r.old, 1, "a");
     let p = r.s.mailbox.message_mut(m).unwrap();
-    (p.unfetched, p.gmail_id, p.gmail_labels) = (true, 42, vec!["Old".into()]);
+    (p.unfetched, p.gmail_id, p.gmail_labels) = (true, 42, vec!["Old".into()].into());
     r.gone_twice();
     assert!(r.kept_here());
     let p = r.s.mailbox.message(m).unwrap();
@@ -592,7 +592,7 @@ fn a_snoozed_message_has_no_copy_to_go_to() {
     let mut r = rig();
     let m = r.server_mail(r.old, 1, "a");
     r.server_mail(r.new, 5, "a");
-    r.s.mailbox.message_mut(m).unwrap().snooze = Some(Snooze { until: NOW + 3600, ..Default::default() });
+    r.s.mailbox.message_mut(m).unwrap().snooze = Some(Snooze { until: NOW + 3600, ..Default::default() }).into();
     let f = r.s.mailbox.folder_mut(r.old).unwrap();
     (f.unlisted, f.unlisted_runs) = (true, 2);
     let (said, changed) = super::gone_folders::settle(&mut r.s.mailbox, r.account, mailcraft_i18n::Lang::English);
@@ -607,11 +607,11 @@ fn what_is_kept_only_here_goes_to_the_copy() {
     let copy = r.server_mail(r.new, 5, "a");
     let here = r.s.mailbox.message_mut(m).unwrap();
     // (Completed is this computer's alone: the server has it as not flagged.)
-    (here.flag, here.flag_due, here.warnings_dismissed) = (FlagStatus::Complete, Some(NOW + 60), vec!["link".into()]);
+    (here.flag, here.flag_due, here.warnings_dismissed) = (FlagStatus::Complete, Some(NOW + 60), vec!["link".into()].into());
     r.gone_twice();
     assert!(r.s.mailbox.message(m).is_none());
     let c = r.s.mailbox.message(copy).unwrap();
-    assert_eq!((c.flag, c.flag_due, c.warnings_dismissed.clone()), (FlagStatus::Complete, Some(NOW + 60), vec!["link".to_string()]));
+    assert_eq!((c.flag, c.flag_due, c.warnings_dismissed.clone()), (FlagStatus::Complete, Some(NOW + 60), vec!["link".to_string()].into()));
 }
 
 #[test]
@@ -621,8 +621,8 @@ fn two_messages_here_go_to_one_copy_only_when_they_agree() {
         let first = r.server_mail(r.old, 1, "a");
         let second = r.server_mail(r.old, 2, "a");
         let copy = r.server_mail(r.new, 5, "a");
-        r.s.mailbox.message_mut(first).unwrap().categories = vec!["Red".into()];
-        r.s.mailbox.message_mut(second).unwrap().categories = vec![if agree { "Red" } else { "Blue" }.into()];
+        r.s.mailbox.message_mut(first).unwrap().categories = vec!["Red".into()].into();
+        r.s.mailbox.message_mut(second).unwrap().categories = vec![if agree { "Red" } else { "Blue" }.into()].into();
         r.gone_twice();
         assert_eq!(r.s.mailbox.message(copy).unwrap().categories, ["Red"], "agree {agree}");
         if agree {
@@ -796,10 +796,10 @@ fn a_reply_not_sent_yet_answers_the_copy() {
         forward: true,
         also: vec![mailcraft_model::Answers { message: also, message_id: "<b@example.org>".into(), forward: true, also: vec![] }],
     };
-    let draft = r.s.mailbox.add_message(Message { account: r.account, folder: drafts, answers: Some(answers), ..Default::default() }).unwrap();
+    let draft = r.s.mailbox.add_message(Message { account: r.account, folder: drafts, answers: Some(answers).into(), ..Default::default() }).unwrap();
     r.gone_twice();
     assert!(r.s.mailbox.folder(r.old).is_none());
-    let a = r.s.mailbox.message(draft).unwrap().answers.clone().unwrap();
+    let a = r.s.mailbox.message(draft).unwrap().answers.clone().into_option().unwrap();
     assert_eq!((a.message, a.also.first().map(|a| a.message)), (copy, Some(also_copy)));
 }
 
@@ -816,7 +816,7 @@ fn what_a_tree_left_as_it_is_would_have_given_a_copy_goes_nowhere() {
     }
     r.server_mail(at, 1, "only");
     let red = r.server_mail(r.old, 2, "a");
-    r.s.mailbox.message_mut(red).unwrap().categories = vec!["Red".into()];
+    r.s.mailbox.message_mut(red).unwrap().categories = vec!["Red".into()].into();
     // `Later` went too, with the same message, and nothing kept here of it.
     let later = r.s.mailbox.add_folder(r.account, None, "Later").unwrap();
     let f = r.s.mailbox.folder_mut(later).unwrap();

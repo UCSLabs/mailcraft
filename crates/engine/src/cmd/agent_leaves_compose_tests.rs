@@ -241,7 +241,7 @@ fn people_email_saves_the_owners_message_first_and_opens_beside_it() {
     let r = run(&mut s, "people.email", json!({"id": contact}));
     assert!(draft_with(&s, "Mine").is_some(), "the owner's message put aside is saved first");
     assert_eq!(s.compose_id(), r["compose"].as_u64());
-    assert!(s.compose.as_ref().unwrap().to.contains(&address));
+    assert!(s.compose.as_ref().unwrap().to.contains(address.as_str()));
     let mine = s.composing.iter().find(|c| c.subject == "Mine").expect("still open, as it was");
     assert!(!mine.dirty && mine.body.text().to_plain().contains("Half a thought"));
 }

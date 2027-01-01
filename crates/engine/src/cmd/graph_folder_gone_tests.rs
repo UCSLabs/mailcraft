@@ -142,13 +142,13 @@ fn a_category_renamed_while_mail_is_set_aside_is_renamed_on_it() {
     let listed = s.run("category.list", &json!({"account": account})).unwrap();
     let color = listed["colors"].get(0).and_then(Value::as_str).unwrap_or("#E74856").to_string();
     s.run("category.set", &json!({"name": "Old", "color": color, "account": account})).unwrap();
-    s.mailbox.message_mut(whole).unwrap().categories = vec!["Old".into()];
+    s.mailbox.message_mut(whole).unwrap().categories = vec!["Old".into()].into();
     take(&mut s, account, listing(vec![folder("in", "Inbox", FolderKind::Inbox), folder("ar", "Archive", FolderKind::Archive)]));
     assert!(s.mailbox.message(whole).is_none());
     s.run("category.rename", &json!({"from": "Old", "to": "New", "account": account})).unwrap();
     let page = MessagePage { folder: "ar".into(), messages: vec![there("m1", "ar", "Plans")], ..Default::default() };
     take(&mut s, account, GraphMailResult { pages: vec![page], partial: true, ..Default::default() });
-    assert_eq!(s.mailbox.message(whole).map(|m| m.categories.clone()), Some(vec!["New".to_string()]));
+    assert_eq!(s.mailbox.message(whole).map(|m| m.categories.clone()), Some(vec!["New".to_string()].into()));
 }
 
 /// CodeRabbit on #2401: JMAP accounts and Exchange archives take their listings through
@@ -194,19 +194,19 @@ fn undoing_a_category_rename_while_mail_is_set_aside_undoes_it_on_that_mail() {
     let listed = s.run("category.list", &json!({"account": account})).unwrap();
     let color = listed["colors"].get(0).and_then(Value::as_str).unwrap_or("#E74856").to_string();
     s.run("category.set", &json!({"name": "Old", "color": color, "account": account})).unwrap();
-    s.mailbox.message_mut(whole).unwrap().categories = vec!["Old".into()];
+    s.mailbox.message_mut(whole).unwrap().categories = vec!["Old".into()].into();
     take(&mut s, account, listing(vec![folder("in", "Inbox", FolderKind::Inbox), folder("ar", "Archive", FolderKind::Archive)]));
     s.run("category.rename", &json!({"from": "Old", "to": "New", "account": account})).unwrap();
     let parked = |s: &Session| s.mailbox.gone_with_folders.get(&(account, "m1".to_string())).map(|m| m.categories.clone());
-    assert_eq!(parked(&s), Some(vec!["New".to_string()]));
+    assert_eq!(parked(&s), Some(vec!["New".to_string()].into()));
     s.run("edit.undo", &json!({})).unwrap();
-    assert_eq!(parked(&s), Some(vec!["Old".to_string()]), "the rename undone on mail set aside");
+    assert_eq!(parked(&s), Some(vec!["Old".to_string()].into()), "the rename undone on mail set aside");
     s.run("edit.redo", &json!({})).unwrap();
-    assert_eq!(parked(&s), Some(vec!["New".to_string()]), "and redone");
+    assert_eq!(parked(&s), Some(vec!["New".to_string()].into()), "and redone");
     s.run("edit.undo", &json!({})).unwrap();
     let page = MessagePage { folder: "ar".into(), messages: vec![there("m1", "ar", "Plans")], ..Default::default() };
     take(&mut s, account, GraphMailResult { pages: vec![page], partial: true, ..Default::default() });
-    assert_eq!(s.mailbox.message(whole).map(|m| m.categories.clone()), Some(vec!["Old".to_string()]));
+    assert_eq!(s.mailbox.message(whole).map(|m| m.categories.clone()), Some(vec!["Old".to_string()].into()));
 }
 
 /// CodeRabbit on #2401: undoing the addition of an account whose mail waits set aside takes that

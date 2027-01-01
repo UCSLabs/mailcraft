@@ -17,12 +17,11 @@
 //! no other is being opened (one at a time: one decryption in memory, one question for a PIN or
 //! passphrase on the screen at once). Any other message waits, and its bar offers Open.
 
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
 use mailcraft_engine::decrypt::{DecryptJob, Decryption, Failure, Plain};
-use mailcraft_model::{Id, Message};
+use mailcraft_model::Id;
 
 use crate::MailApp;
 
@@ -71,12 +70,12 @@ impl MailApp {
 
     /// The message `id` as it opens, when it is an Encrypted one and has been opened: begins
     /// opening it when that is due.
-    pub(crate) fn opened_view(&mut self, ctx: &egui::Context, id: Id) -> Option<Arc<Message>> {
+    pub(crate) fn opened_view(&mut self, ctx: &egui::Context, id: Id) -> Option<mailcraft_model::Mail> {
         self.opened_view_at(ctx, id, crate::now_ms())
     }
 
     /// [`MailApp::opened_view`] at the time `now` (milliseconds).
-    pub(crate) fn opened_view_at(&mut self, ctx: &egui::Context, id: Id, now: f64) -> Option<Arc<Message>> {
+    pub(crate) fn opened_view_at(&mut self, ctx: &egui::Context, id: Id, now: f64) -> Option<mailcraft_model::Mail> {
         self.session.encryption_of(id)?;
         self.tick_decrypting(ctx);
         if matches!(self.session.decryption(id), Decryption::Waiting(_))
@@ -201,7 +200,7 @@ impl MailApp {
         if gone != self.decryption_gen {
             self.decryption_gen = gone;
             crate::reading::forget_layouts(ctx, |m| self.session.decrypted_view_gone(m));
-            crate::mail_view::forget_previews(ctx, |m| self.session.decrypted_view_gone(m));
+            crate::mail_view::forget_previews(ctx, |id| self.session.decryption_gone(id));
             self.session.layouts_dropped();
         }
     }

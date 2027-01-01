@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::messages::Messages;
+use crate::messages::{Messages, Trait};
 use bulk::Removal;
 
 #[path = "mailbox_bulk.rs"]
@@ -2036,7 +2036,7 @@ pub struct Mailbox {
     /// every folder was read is gone. Held as it was, so that the content it keeps on disk is
     /// kept. Not in the file.
     #[serde(skip)]
-    pub gone_with_folders: BTreeMap<(Id, String), Arc<Message>>,
+    pub gone_with_folders: BTreeMap<(Id, String), crate::Mail>,
     /// The copies an Exchange server kept in Drafts of sends it refused, beyond the one a held
     /// message knows (#2231 review), by account and server id: listed in Drafts afresh after that
     /// message has gone, they are not drafts of the owner's. Each is the account, the server id and
@@ -3402,7 +3402,7 @@ impl Mailbox {
         let folder = self.folder(m.folder).ok_or(not_found("folder", m.folder))?;
         m.account = folder.account;
         if (!m.read_header.is_empty() || m.read_header_cut) && !self.keeps_header_as_it_came(m.account) {
-            (m.read_header, m.read_header_cut) = (String::new(), false);
+            (m.read_header, m.read_header_cut) = (Default::default(), false);
         }
         // Within what the mailbox keeps of originals in all (#30). Not of a message kept
         // Encrypted, whose bytes are all it holds: refused, never kept as only its note (CodeRabbit
@@ -3411,7 +3411,7 @@ impl Mailbox {
             if m.sealed_draft {
                 return Err(ModelError::Invalid("this mailbox has no room left for another Encrypted message".into()));
             }
-            m.original = None;
+            m.original = None.into();
         }
         if m.id == 0 || self.messages.contains_key(&m.id) {
             m.id = self.alloc_id();
@@ -3425,7 +3425,8 @@ impl Mailbox {
         } else {
             self.tasks_awaiting_message.remove(&(m.account, m.message_id.clone()))
         };
-        self.messages.insert(id, Arc::new(m));
+        m.fit();
+        self.messages.insert(id, crate::Mail::new(m));
         for task in waiting.into_iter().flatten() {
             if let Some(t) = self.tasks.get_mut(&task).filter(|t| t.message.is_none()) {
                 Arc::make_mut(t).message = Some(id);
@@ -3441,11 +3442,18 @@ impl Mailbox {
     }
 
     pub fn message(&self, id: Id) -> Option<&Message> {
-        self.messages.get(&id).map(Arc::as_ref)
+        self.messages.get(&id).map(crate::Mail::as_ref)
     }
 
     pub fn message_mut(&mut self, id: Id) -> Result<&mut Message, ModelError> {
-        self.messages.get_mut(&id).map(Arc::make_mut).ok_or(not_found("message", id))
+        self.messages.get_mut(&id).map(crate::Mail::make_mut).ok_or(not_found("message", id))
+    }
+
+    /// [`Mailbox::message_mut`], to take from the message what it held (its text now Encrypted, a file
+    /// removed): how it was isn't kept in memory to pack its neighbours with, only in the copies of
+    /// the mailbox that are to have it, such as an Undo step.
+    pub fn message_to_empty(&mut self, id: Id) -> Result<&mut Message, ModelError> {
+        self.messages.get_to_empty(&id).map(crate::Mail::make_mut).ok_or(not_found("message", id))
     }
 
     /// Message `id` has been sent: the original it answers or forwards ([`Message::answers`]) is
@@ -3453,9 +3461,9 @@ impl Mailbox {
     /// (#360); `id` no longer waits to do so (#154). Nothing for a message that answers nothing,
     /// or for an original that is gone. Whether anything changed.
     pub fn mark_answered(&mut self, id: Id) -> bool {
-        let Some(answers) = self.message(id).and_then(|m| m.answers.clone()) else { return false };
+        let Some(answers) = self.message(id).and_then(|m| m.answers.clone().into_option()) else { return false };
         if let Ok(m) = self.message_mut(id) {
-            m.answers = None;
+            m.answers = None.into();
         }
         for original in std::iter::once(&answers).chain(&answers.also) {
             self.mark_original(id, original);
@@ -3479,16 +3487,16 @@ impl Mailbox {
         }
     }
 
-    pub fn messages_in(&self, folder: Id) -> impl Iterator<Item = &Arc<Message>> {
-        self.messages.values().filter(move |m| m.folder == folder)
+    pub fn messages_in(&self, folder: Id) -> impl Iterator<Item = &crate::Mail> {
+        self.messages.in_folder(folder)
     }
 
     pub fn count(&self, folder: Id) -> usize {
-        self.messages_in(folder).count()
+        self.messages.all_at_hand().filter(|m| m.folder() == folder).count()
     }
 
     pub fn unread_count(&self, folder: Id) -> usize {
-        self.messages_in(folder).filter(|m| !m.read).count()
+        self.messages.all_at_hand().filter(|m| m.folder() == folder && !m.read()).count()
     }
 
     /// The number a folder shows beside its name: unread messages, or everything for Drafts and
@@ -3606,7 +3614,7 @@ impl Mailbox {
         }
         let tree: HashSet<Id> = self.subtree(id).into_iter().collect();
         self.folders.iter().any(|g| tree.contains(&g.id) && g.server.is_some())
-            || self.messages.values().any(|m| tree.contains(&m.folder) && m.server.is_some())
+            || self.messages.all_at_hand().any(|m| tree.contains(&m.folder()) && m.on_server())
     }
 
     /// Whether emptying the folder `id` would take a folder that holds what a JMAP account's
@@ -3636,14 +3644,14 @@ impl Mailbox {
     /// moves it started ([`Mailbox::move_each`]). A move that is refused ends nothing that being
     /// moved on ends: the mark of snoozed mail that came back (#949), the rules that wait.
     fn move_anyway(&mut self, id: Id, folder: Id, waits: Waits) -> Result<(), ModelError> {
-        let was = self.message(id).map(|m| (m.folder, m.snooze, m.returned, m.rules_waiting.clone()));
+        let was = self.message(id).map(|m| (m.folder, *m.snooze, m.returned, m.rules_waiting.clone()));
         let moved = self.move_now(id, folder, waits);
         if moved.is_err()
             && let Some((was_in, snooze, returned, rules)) = was
-            && self.message(id).is_some_and(|m| m.folder == was_in && (m.snooze, m.returned, &m.rules_waiting) != (snooze, returned, &rules))
+            && self.message(id).is_some_and(|m| m.folder == was_in && (*m.snooze, m.returned, &m.rules_waiting) != (snooze, returned, &rules))
         {
             let m = self.message_mut(id)?;
-            (m.snooze, m.returned, m.rules_waiting) = (snooze, returned, rules);
+            (m.snooze, m.returned, m.rules_waiting) = (snooze.into(), returned, rules);
         }
         moved
     }
@@ -3682,7 +3690,7 @@ impl Mailbox {
             // It came back and is moved on, or deleted: its owner has dealt with it, so its mark
             // and its place on top end, and no return is in flight any more (#949). (The return
             // itself is marked after its move.)
-            self.message_mut(id)?.snooze = None;
+            self.message_mut(id)?.snooze = None.into();
         }
         let m = self.message(id).ok_or(not_found("message", id))?;
         if m.returned > 0 {
@@ -3917,7 +3925,7 @@ impl Mailbox {
             }
         }
         let imap = first.into_iter().filter(|(id, account)| self.message(*id).is_some_and(|m| m.account != *account)).map(|(id, _)| id);
-        self.messages.values().filter(|m| m.moving_out.is_some()).map(|m| m.id).chain(imap).collect()
+        self.messages.with(crate::messages::Trait::MovingOut).filter(|m| m.moving_out.is_some()).map(|m| m.id).chain(imap).collect()
     }
 
     /// Whether a server has the original of `id` elsewhere than where it lies here: it is being
@@ -4080,7 +4088,7 @@ impl Mailbox {
         let copy = crate::sync::MovingOut {
             account: m.account,
             id: server.id.clone(),
-            folder: server.folder.clone(),
+            folder: server.folder.to_string(),
             read: server.read,
             ..Default::default()
         };
@@ -4101,10 +4109,10 @@ impl Mailbox {
             return;
         }
         if let Ok(m) = self.message_mut(id) {
-            m.moving_out = Some(copy);
+            m.moving_out = Some(copy).into();
         }
         // (An original on an IMAP server goes by its own account's move out of it.)
-        if let Some(original) = original.filter(|out| !out.left) {
+        if let Some(original) = original.into_option().filter(|out| !out.left) {
             self.queued.push(Queued::DeleteMessage { account: original.account, id: original.id, kept: None });
         }
     }
@@ -4157,13 +4165,13 @@ impl Mailbox {
         // (An Exchange server account's too: a message kept as sent, whose copy was listed while it
         // was elsewhere, CodeRabbit on #2964.)
         if self.keeps_changes_for_server(to_account)
-            && let Some(out) = m.moving_out.clone().filter(|out| out.account == to_account && !out.left)
+            && let Some(out) = m.moving_out.clone().into_option().filter(|out| out.account == to_account && !out.left)
         {
             // Where the server has it isn't known here when it wasn't said: the next run moves it
             // where it is now.
             let server = crate::sync::ServerMessage {
                 id: out.id,
-                folder: out.folder,
+                folder: out.folder.into(),
                 read: out.read,
                 flag: m.flag,
                 flag_due: m.flag_due,
@@ -4175,7 +4183,7 @@ impl Mailbox {
             // A copy an IMAP server was given of it already goes from there again.
             self.imap_side(id, folder, to_account, remote, waits)?;
             let m = self.message_mut(id)?;
-            (m.server, m.moving_out) = (Some(server), None);
+            (m.server, m.moving_out) = (Some(server), None.into());
             m.lies_in(folder, to_account, 0, None);
             // Its run may be removing the server's copy: should that answer be lost, it is kept
             // here rather than forgotten.
@@ -4213,10 +4221,11 @@ impl Mailbox {
                 m.moving_out = Some(crate::sync::MovingOut {
                     account: from_account,
                     id: server.id,
-                    folder: server.folder,
+                    folder: server.folder.to_string(),
                     read: server.read,
                     ..Default::default()
-                });
+                })
+                .into();
             }
             m.server = None;
             crate::auth_results::forget_stamps(m);
@@ -4239,8 +4248,14 @@ impl Mailbox {
         let (uid, synced) = self.imap_side(id, folder, to_account, remote, waits)?;
         let m = self.message_mut(id)?;
         if !server.gone && !first {
-            m.moving_out =
-                Some(crate::sync::MovingOut { account: from_account, id: server.id, folder: server.folder, read: server.read, ..Default::default() });
+            m.moving_out = Some(crate::sync::MovingOut {
+                account: from_account,
+                id: server.id,
+                folder: server.folder.to_string(),
+                read: server.read,
+                ..Default::default()
+            })
+            .into();
         }
         m.server = None;
         m.lies_in(folder, to_account, uid, synced);
@@ -4322,11 +4337,11 @@ impl Mailbox {
             let source = m.server.as_ref().map(|s| s.id.clone()).unwrap_or_default();
             let mut copy = m.clone();
             (copy.id, copy.folder, copy.account, copy.uid, copy.synced) = (0, folder, to_account, 0, None);
-            (copy.server, copy.moving_out, copy.returned, copy.rule_alert) = (None, None, 0, false);
+            (copy.server, copy.moving_out, copy.returned, copy.rule_alert) = (None, None.into(), 0, false);
             copy.rules_waiting = None;
             // (Made on the other server from what is here: nothing of it waits to be fetched again.)
             copy.stale = false;
-            (copy.snooze, copy.follow_up) = (None, None);
+            (copy.snooze, copy.follow_up) = (None.into(), None.into());
             // (What the server it was copied from said isn't said by this one.)
             copy.keywords.elsewhere();
             copy.placed.clear();
@@ -4363,9 +4378,9 @@ impl Mailbox {
         copy.synced = None;
         copy.keywords.elsewhere();
         copy.server = None;
-        copy.moving_out = None;
+        copy.moving_out = None.into();
         // (A copy is not snoozed, and has no reminder.)
-        (copy.snooze, copy.follow_up) = (None, None);
+        (copy.snooze, copy.follow_up) = (None.into(), None.into());
         // (Put back after a refused copy is said of the message, not of a copy of it, and so is
         // the copy on a server it waits for.)
         copy.returned = 0;
@@ -4400,7 +4415,7 @@ impl Mailbox {
         let mut r = Removal::start(self);
         let removed = self.remove_one(id, &mut r);
         self.end_removal(r);
-        removed.map(Arc::unwrap_or_clone)
+        removed.map(crate::Mail::into_message)
     }
 
     /// Remove a message without a word to the server: for a synchronisation taking out what the
@@ -4455,7 +4470,7 @@ impl Mailbox {
     /// The message of `account` set aside with a folder its server no longer lists
     /// ([`Mailbox::set_aside_gone_with_folders`]) that the server now lists by `id` in another
     /// folder: once, and only while no message has its id here.
-    pub fn take_gone_with_folder(&mut self, account: Id, id: &str) -> Option<Arc<Message>> {
+    pub fn take_gone_with_folder(&mut self, account: Id, id: &str) -> Option<crate::Mail> {
         if id.is_empty() || self.gone_with_folders.is_empty() {
             return None;
         }
@@ -4547,7 +4562,7 @@ impl Mailbox {
         if !self.pending.is_empty() {
             self.pending.retain(|p| !matches!(p, Pending::Move { message, .. } if *message == id));
         }
-        Ok(Arc::unwrap_or_clone(m))
+        Ok(crate::Mail::into_message(m))
     }
 
     /// Delete a message: it moves to Deleted Items, or is removed for good when it already is
@@ -5834,13 +5849,13 @@ impl Mailbox {
         // not a change the rules that acted may have read, so it keeps what waits (#566).
         let unchanged: Vec<Id> = self
             .messages
-            .values()
+            .with(Trait::Waiting)
             .filter(|m| m.rules_waiting.as_ref().and_then(|w| w.marked.as_ref()).is_some_and(|then| *then == crate::Marks::of(m)))
             .map(|m| m.id)
             .collect();
         let named_by_rules: Vec<Id> = self
             .messages
-            .values()
+            .with(Trait::Waiting)
             .filter(|m| m.rules_waiting.as_ref().is_some_and(|w| w.categorized.iter().any(|name| same_category(name, from))) && m.has_category(from))
             .map(|m| m.id)
             .collect();
@@ -5997,12 +6012,12 @@ impl Mailbox {
             Some((account, others)) => !others && uses(*account),
             None => uses(0),
         };
-        for m in self.messages.values_mut().filter(|m| !m.categories.is_empty() && uses(m.account)) {
-            f(&mut Arc::make_mut(m).categories);
+        for m in self.messages.with_mut(Trait::Categorized).filter(|m| uses(m.account)) {
+            f(&mut crate::Mail::make_mut(m).categories);
         }
         // Mail set aside with a folder its server no longer lists comes back as it is now (#2400).
         for m in self.gone_with_folders.values_mut().filter(|m| !m.categories.is_empty() && uses(m.account)) {
-            f(&mut Arc::make_mut(m).categories);
+            f(&mut crate::Mail::make_mut(m).categories);
         }
         for c in self.contacts.values_mut().filter(|c| !c.categories.is_empty() && uses(c.origin.account)) {
             f(&mut Arc::make_mut(c).categories);
@@ -6145,7 +6160,8 @@ impl Mailbox {
         let mut found = HashSet::new();
         // (The owner's own items: a change of the list rewrites no other mailbox's.)
         let outboxes: HashSet<Id> = self.folders.iter().filter(|f| f.kind == FolderKind::Outbox).map(|f| f.id).collect();
-        let messages = self.messages.values().filter_map(|m| {
+        // (One whose categories are those there leaves none.)
+        let messages = self.messages.with(Trait::Edited).filter_map(|m| {
             let there = m.server.as_ref().filter(|s| !s.gone && !s.id.is_empty())?;
             (m.account == owner && !outboxes.contains(&m.folder)).then_some((there.categories.as_slice(), m.categories.as_slice()))
         });
@@ -6595,7 +6611,7 @@ impl Mailbox {
     /// list (a server wrote them), at most `MAX_REMOTE_CATEGORIES`.
     fn category_names_of(&self, owner: Id) -> Vec<String> {
         let mine = |account: Id| self.junk_owner(account) == owner;
-        let messages = self.messages.values().filter(|m| mine(m.account)).map(|m| &m.categories);
+        let messages = self.messages.values().filter(|m| mine(m.account)).map(|m| &*m.categories);
         let contacts = self.contacts.values().filter(|c| mine(c.origin.account)).map(|c| &c.categories);
         let events = self.events.values().filter(|e| mine(self.event_account(e))).map(|e| &e.categories);
         let tasks = self.tasks.values().filter(|t| mine(t.origin.account)).map(|t| &t.categories);
@@ -7103,7 +7119,7 @@ impl Mailbox {
         let misnamed: Vec<Id> = self.messages.iter().filter(|(k, m)| m.id != **k).map(|(k, _)| *k).collect();
         for k in &misnamed {
             if let Some(m) = self.messages.get_mut(k) {
-                Arc::make_mut(m).id = *k;
+                crate::Mail::make_mut(m).id = *k;
             }
         }
         let rekeyed = misnamed.len()
@@ -7355,7 +7371,7 @@ impl Mailbox {
         }
         for (id, account) in rehoused {
             if let Some(m) = self.messages.get_mut(&id) {
-                Arc::make_mut(m).account = account;
+                crate::Mail::make_mut(m).account = account;
             }
         }
         if !homeless.is_empty() {
@@ -7368,9 +7384,9 @@ impl Mailbox {
                 // copy of it (#451). Where its server has it isn't known any more.
                 Some((folder, account)) => {
                     if let Some(m) = self.messages.get_mut(&id) {
-                        let m = Arc::make_mut(m);
+                        let m = crate::Mail::make_mut(m);
                         if m.account != account {
-                            (m.server, m.moving_out) = (None, None);
+                            (m.server, m.moving_out) = (None, None.into());
                         }
                         m.lies_in(folder, account, 0, None);
                     }
@@ -7412,7 +7428,7 @@ impl Mailbox {
             .collect();
         for id in sent_copies {
             if let Some(m) = self.messages.get_mut(&id) {
-                let m = Arc::make_mut(m);
+                let m = crate::Mail::make_mut(m);
                 m.no_longer_draft();
             }
         }
@@ -7425,7 +7441,7 @@ impl Mailbox {
         for m in self.messages.values_mut() {
             // What the sender hid is kept to a few KB; a hostile file's is cut at a character.
             if m.hidden_text.len() > crate::MAX_HIDDEN_TEXT {
-                let m = Arc::make_mut(m);
+                let m = crate::Mail::make_mut(m);
                 let mut end = crate::MAX_HIDDEN_TEXT;
                 while end > 0 && !m.hidden_text.is_char_boundary(end) {
                     end -= 1;
@@ -7437,7 +7453,7 @@ impl Mailbox {
             // hostile file's are said to be cut, as a message's are when they are read
             // ([`crate::Message::read_header_cut`]), so a rule with words in the header can't tell.
             if m.read_header.len() > crate::MAX_READ_HEADER {
-                let m = Arc::make_mut(m);
+                let m = crate::Mail::make_mut(m);
                 let mut end = crate::MAX_READ_HEADER;
                 while end > 0 && !m.read_header.is_char_boundary(end) {
                     end -= 1;
@@ -7448,11 +7464,11 @@ impl Mailbox {
                 cut_lines += 1;
             }
             if !m.keywords.is_tidy() {
-                Arc::make_mut(m).keywords.tidy();
+                crate::Mail::make_mut(m).keywords.tidy();
             }
             let twice = m.uid != 0 && !on_server.insert((m.folder, m.uid));
             if twice || m.synced.is_some_and(|s| s.uid != m.uid) {
-                let m = Arc::make_mut(m);
+                let m = crate::Mail::make_mut(m);
                 if twice {
                     m.uid = 0;
                 }

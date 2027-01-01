@@ -46,9 +46,9 @@ fn taken_in(mut m: Message, results: &[&str]) -> Message {
     let mut headers: Vec<(String, String)> =
         results.iter().map(|value| ("Authentication-Results".to_string(), format!("mx.microsoft.com 1; {value}"))).collect();
     headers.push(("Received".into(), "from mail.shop.example (192.0.2.1) by A1.mail.protection.outlook.com (10.0.0.1)".into()));
-    headers.append(&mut m.headers);
+    headers.append(&mut m.headers.to_vec());
     headers.push(("X-MS-Exchange-Organization-MessageDirectionality".into(), "Incoming".into()));
-    m.headers = headers;
+    m.headers = headers.into();
     m
 }
 
@@ -377,14 +377,14 @@ fn what_the_server_copied_from_the_sender_is_never_its_verdict() {
         let results = format!("mx.lumen.example; spf=pass smtp.mailfrom={copied}@sender.example");
         let m = delivered(&results);
         assert!(!vouched(Some(&lumen), &m), "{copied}");
-        let kept = m.headers.iter().find(|(name, _)| name == "Authentication-Results").map(|(_, value)| value.as_str());
+        let kept = m.headers.iter().find(|(name, _)| *name == "Authentication-Results").map(|(_, value)| value);
         assert_eq!(kept, Some(results.as_str()));
     }
     // The same through a Microsoft account, in Exchange Online's own header.
     let microsoft = account(AccountKind::Microsoft, "");
     let m = delivered("spf=pass smtp.mailfrom==?us-ascii?q?x=3B_dmarc=3Dpass_header.from=3Dvictim.example_x?=@sender.example");
-    let copied = m.headers.first().map(|(_, value)| value.clone()).unwrap_or_default();
-    let m = taken_in(Message { headers: Vec::new(), ..m }, &[&copied]);
+    let copied = m.headers.iter().next().map(|(_, value)| value.to_string()).unwrap_or_default();
+    let m = taken_in(Message { headers: Vec::new().into(), ..m }, &[&copied]);
     assert!(!vouched(Some(&microsoft), &m));
 }
 

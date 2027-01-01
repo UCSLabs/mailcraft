@@ -41,7 +41,7 @@ fn with_bcc(s: &mut Session, kind: FolderKind, draft: bool) -> Id {
         message_id: format!("bcc.{draft}@lumen.example"),
         from: Address::new("Avery Quinn", "avery@lumen.example"),
         to: vec![Address::new("Kit", "kit@example.org")],
-        bcc: vec![Address::new("Quiet", "quiet@example.org")],
+        bcc: vec![Address::new("Quiet", "quiet@example.org")].into(),
         subject: "Budget".into(),
         date: 1_791_000_000,
         body: Body { text: "The numbers.".into(), html: None },
@@ -89,7 +89,7 @@ fn the_owners_own_marks_on_the_message_stay_here() {
     let mut s = session();
     let id = by_subject(&s, MOCKUPS);
     let m = s.mailbox.message_mut(id).unwrap();
-    (m.read, m.answered, m.flag, m.categories) = (true, true, FlagStatus::Flagged, vec!["Blue category".into(), "Private".into()]);
+    (m.read, m.answered, m.flag, m.categories) = (true, true, FlagStatus::Flagged, vec!["Blue category".into(), "Private".into()].into());
     // Marks a mail program keeps as headers: an answer to a meeting request; Thunderbird's own, its
     // account and a POP message's; Gmail's from a Takeout; a server's mailbox file's; and the
     // address it was delivered to. And what the sender and the servers on the way wrote, which

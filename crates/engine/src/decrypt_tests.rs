@@ -219,7 +219,7 @@ fn a_result_for_bytes_the_message_no_longer_has_is_let_go_of() {
     let id = ids[0];
     let t = s.begin_decrypt(id).unwrap().token;
     // The bytes it came as went (a part was removed): what the host opened is no longer it.
-    s.mailbox.message_mut(id).unwrap().original = None;
+    s.mailbox.message_mut(id).unwrap().original = None.into();
     s.finish_decrypt(id, t, Ok(plain(SECRET)));
     assert!(s.decrypted_message(id).is_none());
     // A message that is gone too.
@@ -351,7 +351,7 @@ fn files_beside_an_encrypted_part_are_listed_first_and_the_view_says_how_many() 
     let id = ids[0];
     let mut extra = mailcraft_model::Attachment { name: "price list.pdf".into(), mime: "application/pdf".into(), ..Default::default() };
     extra.data = std::sync::Arc::new(b"%PDF".to_vec());
-    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).attachments.push(extra);
+    mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).attachments.push(extra);
     open(&mut s, id, plain(SECRET));
     assert_eq!(s.decrypted_outside(id).files, 1);
     let shown = s.decrypted_message(id).unwrap();
@@ -380,7 +380,7 @@ fn an_opened_message_whose_bytes_were_replaced_is_not_shown_as_opened() {
     let mut again = mailcraft_mime_model::parse_fetched(&smime("alice@smime.example", "Vault, sent again"));
     again.id = id;
     again.folder = s.mailbox.message(id).unwrap().folder;
-    *s.mailbox.messages.get_mut(&id).unwrap() = std::sync::Arc::new(again);
+    *s.mailbox.messages.get_mut(&id).unwrap() = mailcraft_model::Mail::new(again);
     assert!(s.decrypted_message(id).is_none(), "the old plaintext under the new headers");
     assert_eq!(s.decrypted_authenticated(id), None);
     assert_eq!(s.decryption(id), Decryption::Waiting(SignatureFormat::Smime));
@@ -413,7 +413,7 @@ fn what_an_opened_message_shows_of_the_mailbox_stays_as_the_mailbox_has_it() {
     // The same view while nothing changes (the window doesn't lay it out again).
     let a = s.decrypted_message(id).unwrap();
     let b = s.decrypted_message(id).unwrap();
-    assert!(std::sync::Arc::ptr_eq(&a, &b));
+    assert!(mailcraft_model::Mail::same(&a, &b));
 }
 
 #[test]
@@ -427,7 +427,7 @@ fn a_failure_is_for_the_bytes_it_was_for() {
     let mut again = mailcraft_mime_model::parse_fetched(&smime("alice@smime.example", "Vault, resent"));
     again.id = id;
     again.folder = s.mailbox.message(id).unwrap().folder;
-    *s.mailbox.messages.get_mut(&id).unwrap() = std::sync::Arc::new(again);
+    *s.mailbox.messages.get_mut(&id).unwrap() = mailcraft_model::Mail::new(again);
     assert_eq!(s.decryption(id), Decryption::Waiting(SignatureFormat::Smime));
     assert!(s.begin_decrypt(id).is_some());
 }
@@ -480,7 +480,7 @@ fn a_file_sent_beside_the_encryption_is_never_a_picture_for_the_encrypted_text()
     let mut extra = mailcraft_model::Attachment::new("logo.png", "image/png", b"ATTACKER".to_vec());
     extra.content_id = "logo@x".into();
     extra.inline = true;
-    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).attachments.push(extra);
+    mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).attachments.push(extra);
     open(&mut s, id, plain(SECRET));
     let shown = s.decrypted_message(id).unwrap();
     let outside = shown.attachments.iter().find(|a| a.name == "logo.png").unwrap();
@@ -498,7 +498,7 @@ fn a_save_does_not_make_an_opened_message_ask_again_but_other_bytes_do_and_are_l
     let real = crate::words::sha256(&s.mailbox.message(id).unwrap().original.as_ref().unwrap().data);
     let kept = |sha256: [u8; 32]| mailcraft_model::ContentRef { sha256, len: size };
     {
-        let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+        let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
         let o = m.original.as_mut().unwrap();
         o.data = std::sync::Arc::new(Vec::new());
         o.kept = Some(kept(real));
@@ -508,7 +508,7 @@ fn a_save_does_not_make_an_opened_message_ask_again_but_other_bytes_do_and_are_l
     // Other bytes (read back from the server, in memory again): not the same message. Its
     // plaintext is let go of, not kept.
     {
-        let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+        let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
         let o = m.original.as_mut().unwrap();
         o.kept = None;
         o.data = std::sync::Arc::new(smime("alice@smime.example", "Vault elsewhere"));
@@ -529,7 +529,7 @@ fn other_bytes_of_the_same_size_in_memory_are_not_the_opened_message() {
     let at = other.len() / 2;
     other[at] = if other[at] == b'x' { b'y' } else { b'x' };
     {
-        let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+        let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
         m.original.as_mut().unwrap().data = std::sync::Arc::new(other);
     }
     assert!(s.decrypted_message(id).is_none(), "old plaintext shown for other bytes of the same size");
@@ -541,7 +541,7 @@ fn swap_same_size(s: &mut Session, id: Id) {
     let mut other = s.mailbox.message(id).unwrap().original.as_ref().unwrap().data.as_ref().clone();
     let at = other.len() / 2;
     other[at] = if other[at] == b'x' { b'y' } else { b'x' };
-    let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+    let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
     m.original.as_mut().unwrap().data = std::sync::Arc::new(other);
 }
 
@@ -579,7 +579,7 @@ fn where_the_bytes_are_kept_besides_memory_doesnt_change_what_an_opened_message_
     let id = ids[0];
     open(&mut s, id, plain(SECRET));
     {
-        let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+        let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
         let o = m.original.as_mut().unwrap();
         o.kept = Some(mailcraft_model::ContentRef { sha256: [9; 32], len: o.data.len() as u64 });
     }
@@ -596,14 +596,14 @@ fn bytes_that_couldnt_be_read_are_asked_for_again_and_not_taken_as_unencrypted()
     let kept = mailcraft_model::ContentRef { sha256: crate::words::sha256(&data), len: data.len() as u64 };
     // Kept outside, and not there to read (no content folder).
     {
-        let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
-        m.original = Some(mailcraft_model::Original { data: std::sync::Arc::new(Vec::new()), kept: Some(kept) });
+        let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+        m.original = Some(mailcraft_model::Original { data: std::sync::Arc::new(Vec::new()), kept: Some(kept) }).into();
     }
     assert_eq!(s.encryption_of(id), None);
     assert_eq!(s.decryption(id), Decryption::NoOriginal);
     // The same bytes come back: told from them, not from the failed read.
     {
-        let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+        let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
         m.original.as_mut().unwrap().data = data;
     }
     assert_eq!(s.encryption_of(id), Some(SignatureFormat::Smime));
@@ -619,7 +619,7 @@ fn an_opened_message_replaced_by_one_that_isnt_encrypted_is_let_go_of_at_once() 
     let mut plain_mail = mailcraft_mime_model::parse_fetched(b"From: alice@smime.example\r\nSubject: Vault\r\n\r\nHello.\r\n");
     plain_mail.id = id;
     plain_mail.folder = s.mailbox.message(id).unwrap().folder;
-    *s.mailbox.messages.get_mut(&id).unwrap() = std::sync::Arc::new(plain_mail);
+    *s.mailbox.messages.get_mut(&id).unwrap() = mailcraft_model::Mail::new(plain_mail);
     assert_eq!(s.decryption(id), Decryption::NotEncrypted);
     assert!(s.decryptions_let_go() > gone, "the plaintext was kept");
     assert!(s.opened_decryptions().is_empty());
@@ -629,7 +629,7 @@ fn an_opened_message_replaced_by_one_that_isnt_encrypted_is_let_go_of_at_once() 
         open(&mut s, ids[0], plain(SECRET));
         let gone = s.decryptions_let_go();
         if change == 0 {
-            std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&ids[0]).unwrap()).draft = true;
+            mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&ids[0]).unwrap()).draft = true;
         } else {
             s.mailbox.messages.remove(&ids[0]);
         }
@@ -646,8 +646,8 @@ fn the_view_doesnt_keep_the_stored_message_it_was_made_from_alive() {
     let old = s.mailbox.messages.get(&id).unwrap().clone();
     assert!(s.decrypted_message(id).is_some());
     // The mailbox puts another copy in its place (a flag set): the old one is held by nobody but this test.
-    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).categories.push("Red".into());
-    assert_eq!(std::sync::Arc::strong_count(&old), 1, "the view's cache kept the old stored message");
+    mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).categories.push("Red".into());
+    assert!(!mailcraft_model::Mail::shared(&old), "the view's cache kept the old stored message");
     assert_eq!(s.decrypted_message(id).unwrap().categories, vec!["Red".to_string()]);
 }
 
@@ -672,7 +672,7 @@ fn a_signature_verdict_inside_is_not_kept_past_the_trust_it_rested_on() {
 fn add_clear_file(s: &mut Session, id: Id) {
     let mut extra = mailcraft_model::Attachment { name: "price list.pdf".into(), mime: "application/pdf".into(), ..Default::default() };
     extra.data = std::sync::Arc::new(b"%PDF".to_vec());
-    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).attachments.push(extra);
+    mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).attachments.push(extra);
 }
 
 /// CodeRabbit and review of #1116: a signature inside an S/MIME message with a file in the clear

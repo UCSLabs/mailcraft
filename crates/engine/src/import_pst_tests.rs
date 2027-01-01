@@ -795,7 +795,7 @@ fn another_import_waits_while_one_runs() {
 fn a_message_is_measured_by_all_it_holds() {
     let mut m = Message::default();
     let small = crate::import_pst::item::held(&m);
-    m.to = (0..1000).map(|i| mailcraft_model::Address { name: "x".repeat(100), email: format!("p{i}@example.org") }).collect();
+    m.to = (0..1000).map(|i| mailcraft_model::Address { name: "x".repeat(100).into(), email: format!("p{i}@example.org").into() }).collect();
     m.headers = (0..1000).map(|i| (format!("X-H{i}"), "v".repeat(100))).collect();
     m.references = vec!["<r@example.org>".repeat(10); 100];
     assert!(crate::import_pst::item::held(&m) > small + 200_000, "{}", crate::import_pst::item::held(&m));

@@ -132,7 +132,7 @@ pub(crate) fn show_in_window(app: &mut MailApp, bytes: std::sync::Arc<Vec<u8>>, 
     app.windows.room_for_file(bytes.len(), depth)?;
     let m = mailcraft_engine::cmd::mail::attached::message_file(&bytes).map_err(|e| e.to_string())?;
     let subject = m.subject.clone();
-    let window = app.windows.add_file(std::sync::Arc::new(m), bytes, depth)?;
+    let window = app.windows.add_file(mailcraft_model::Mail::new(m), bytes, depth)?;
     app.status(crate::i18n::fmt(tl!("Opening {name}"), &[("name", &subject)]));
     Ok(json!({"window": window, "opened": true}))
 }

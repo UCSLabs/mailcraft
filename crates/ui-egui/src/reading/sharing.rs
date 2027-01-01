@@ -11,8 +11,6 @@
 //! not. Nothing in the message is run or followed; only its headers and its sender's address are
 //! read, and the address is checked as for Open Shared Calendar before anything is sent.
 
-use std::sync::Arc;
-
 use egui::Ui;
 use mailcraft_model::Message;
 use mailcraft_model::remote::{opened_address, opened_id};
@@ -48,7 +46,7 @@ fn account_for(app: &MailApp, m: &Message) -> Option<u64> {
 }
 
 /// The bar, when the message is one: who shared, and the button.
-pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>) {
+pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &mailcraft_model::Mail) {
     if !is_calendar_share(m) {
         return;
     }

@@ -81,7 +81,7 @@ fn journal_head(j: &JournalEntry) -> Value {
     // (The kind and the people are the file's words: `subject`, `from` and `value` are framed for agents.)
     json!({"id": j.id, "subject": j.subject, "value": j.activity, "snippet": snippet(&j.text), "start": when(j.start), "end": when(j.end),
         "minutes": j.minutes, "categories": j.categories,
-        "from": j.people.iter().map(|a| if a.name.is_empty() { a.email.clone() } else { format!("{} <{}>", a.name, a.email) }).collect::<Vec<_>>()})
+        "from": j.people.iter().map(|a| if a.name.is_empty() { a.email.to_string() } else { format!("{} <{}>", a.name, a.email) }).collect::<Vec<_>>()})
 }
 
 fn list_journal(s: &mut Session, v: &Value) -> CmdResult {

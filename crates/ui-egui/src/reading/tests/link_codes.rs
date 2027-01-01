@@ -33,7 +33,8 @@ fn app() -> (MailApp, u64) {
                 ("Authentication-Results".into(), "mx.example.org; dkim=pass header.d=news.example; dmarc=pass header.from=news.example".into()),
                 ("List-Unsubscribe".into(), format!("<{LIST}>")),
                 ("Received".into(), "from mail.news.example by mx.example.org with ESMTPS id 1".into()),
-            ],
+            ]
+            .into(),
             body: Body {
                 html: Some(format!(
                     "<p><a href=\"{}\">See the offer</a></p><p><a href=\"{LIST}\">Leave the list</a></p>",

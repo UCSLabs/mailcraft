@@ -493,7 +493,7 @@ fn other_bytes_under_a_message_the_owner_chose_are_not_opened_on_that_choice() {
     assert!(!app.decryption_needs_owner(id));
     // The same id gets other bytes of the same length (a re-download).
     {
-        let m = Arc::make_mut(app.session.mailbox.messages.get_mut(&id).unwrap());
+        let m = mailcraft_model::Mail::make_mut(app.session.mailbox.messages.get_mut(&id).unwrap());
         let o = m.original.as_mut().unwrap();
         let mut other = o.data.as_ref().clone();
         let at = other.len() / 2;

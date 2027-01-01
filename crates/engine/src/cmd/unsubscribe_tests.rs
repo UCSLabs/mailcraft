@@ -37,7 +37,7 @@ fn with(headers: &[(&str, &str)]) -> (Session, Id) {
         subject: "This week".into(),
         message_id: "week@news.example".into(),
         date: 100,
-        headers: headers.iter().map(|(h, v)| ((*h).into(), (*v).into())).chain([("Received".into(), INTAKE.into())]).collect(),
+        headers: headers.iter().map(|(h, v)| (h.to_string(), v.to_string())).chain([("Received".into(), INTAKE.into())]).collect(),
         // Split as a message read by this version is.
         hops_kept: true,
         ..Default::default()
@@ -96,7 +96,7 @@ fn by_mail_the_request_goes_to_the_outbox_of_the_account_that_received_it() {
     assert_eq!(s.mailbox.messages_in(outbox).count(), 0, "nothing is sent without \"send\"");
     let said = run(&mut s, id, json!({"send": true})).unwrap();
     assert_eq!(said["sent"], true);
-    let sent: Vec<&std::sync::Arc<Message>> = s.mailbox.messages_in(outbox).collect();
+    let sent: Vec<&mailcraft_model::Mail> = s.mailbox.messages_in(outbox).collect();
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].from.email, "avery@lumen.example");
     assert_eq!(sent[0].to.iter().map(|a| a.email.as_str()).collect::<Vec<_>>(), ["leave@news.example"]);
@@ -132,13 +132,13 @@ fn a_message_with_a_sender_warning_offers_nothing() {
     let (mut s, id) = with(&[("Authentication-Results", PASSED), ("List-Unsubscribe", "<https://news.example/u/7f3a>")]);
     // The same list, under a name that shows another address (#508).
     if let Some(m) = s.mailbox.messages.get_mut(&id) {
-        std::sync::Arc::make_mut(m).from.name = "billing@bank.example".into();
+        mailcraft_model::Mail::make_mut(m).from.name = "billing@bank.example".into();
     }
     assert!(run(&mut s, id, json!({})).is_err_and(|e| e.contains("warning")));
     // A warning about its links alone (the banner the reading pane shows) counts too.
     let (mut s, id) = with(&[("Authentication-Results", PASSED), ("List-Unsubscribe", "<https://news.example/u/7f3a>")]);
     if let Some(m) = s.mailbox.messages.get_mut(&id) {
-        std::sync::Arc::make_mut(m).body.html = Some(r#"<p><a href="https://collect.example/x">https://news.example/account</a></p>"#.into());
+        mailcraft_model::Mail::make_mut(m).body.html = Some(r#"<p><a href="https://collect.example/x">https://news.example/account</a></p>"#.into());
     }
     assert!(run(&mut s, id, json!({})).is_err_and(|e| e.contains("warning")));
 }
@@ -151,7 +151,7 @@ fn a_lists_copy_of_a_post_from_the_owners_alias_offers_its_way() {
     let passed = "mx.lumen.example; spf=pass smtp.mailfrom=news.example; dkim=pass header.d=studio.example; dmarc=pass header.from=studio.example";
     let (mut s, id) = with(&[("Authentication-Results", passed), ("List-Unsubscribe", "<mailto:leave@news.example>")]);
     if let Some(m) = s.mailbox.messages.get_mut(&id) {
-        std::sync::Arc::make_mut(m).from = Address::new("Avery Quinn", "avery.quinn@studio.example");
+        mailcraft_model::Mail::make_mut(m).from = Address::new("Avery Quinn", "avery.quinn@studio.example");
     }
     assert!(run(&mut s, id, json!({})).is_err_and(|e| e.contains("warning")));
     let account = s.mailbox.message(id).map(|m| m.account).unwrap();
@@ -196,7 +196,7 @@ fn inbox(senders: &[(&str, &str, bool, i64)]) -> (Session, Vec<Id>) {
                 subject: format!("issue {n}"),
                 message_id: format!("{n}@{domain}"),
                 date: *date,
-                headers,
+                headers: headers.into(),
                 hops_kept: true,
                 ..Default::default()
             }

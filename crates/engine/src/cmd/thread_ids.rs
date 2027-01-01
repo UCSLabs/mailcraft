@@ -25,7 +25,7 @@ use mailcraft_model::{Id, Mailbox};
 pub(crate) fn to_ask(mb: &Mailbox, account: Id) -> Vec<String> {
     let mut waiting: Vec<(i64, Id, &str)> = mb
         .messages
-        .values()
+        .with(mailcraft_model::messages::Trait::Threadless)
         .filter(|m| m.account == account)
         .filter_map(|m| {
             let server = m.server.as_ref()?;
@@ -63,10 +63,12 @@ pub(crate) fn take(mb: &mut Mailbox, account: Id, said: &[ThreadOf]) -> bool {
         return false;
     }
     let by_id: HashMap<&str, &ThreadOf> = said.iter().take(MAX_THREAD_ASKS).map(|t| (t.id.as_str(), t)).collect();
+    let names: std::collections::HashSet<_> = by_id.keys().map(|id| mailcraft_model::messages::name_hash(id)).collect();
     let mine: Vec<(Id, String, bool)> = mb
         .messages
-        .values()
-        .filter(|m| m.account == account)
+        .known()
+        .filter(|k| k.account == account && k.server.is_some_and(|id| names.contains(&id)))
+        .filter_map(|k| mb.messages.get(&k.id))
         .filter_map(|m| {
             let server = m.server.as_ref().filter(|s| s.thread.is_empty())?;
             by_id.get(server.id.as_str()).map(|t| (m.id, thread_id(&t.thread), t.refused))

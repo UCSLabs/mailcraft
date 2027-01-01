@@ -14,7 +14,7 @@ fn words(list: &[&str]) -> Vec<String> {
 
 /// A message with the categories `here`, whose server last said `there`.
 fn message(here: &[&str], there: &[&str]) -> Message {
-    Message { categories: words(here), keywords: ServerKeywords { words: words(there), ..Default::default() }, ..Default::default() }
+    Message { categories: words(here).into(), keywords: ServerKeywords { words: words(there), ..Default::default() }, ..Default::default() }
 }
 
 fn unlisted(_: &str) -> Option<String> {
@@ -84,7 +84,7 @@ fn what_the_server_does_not_keep_stays_here_until_the_owner_changes_it() {
     m.keywords.took(&[], &[], &words(&["Work"]));
     assert_eq!(changes(&m, |_| true), Default::default());
     take_in(&mut m, &[], false, unlisted);
-    assert_eq!((m.categories.clone(), changes(&m, |_| true)), (words(&["Work"]), Default::default()), "a listing without it takes nothing off");
+    assert_eq!((m.categories.to_vec(), changes(&m, |_| true)), (words(&["Work"]), Default::default()), "a listing without it takes nothing off");
     m.keywords.ask_again("WORK");
     assert_eq!(changes(&m, |_| true).0, words(&["Work"]));
 }
@@ -117,7 +117,7 @@ fn the_forwarded_mark_goes_both_ways() {
 #[test]
 fn a_fresh_listing_can_clear_the_forwarded_mark_before_arrival() {
     for cut in [false, true] {
-        let mut m = Message { uid: 7, forwarded: true, categories: vec!["Header".into()], ..Default::default() };
+        let mut m = Message { uid: 7, forwarded: true, categories: vec!["Header".into()].into(), ..Default::default() };
         m.keywords.words = vec![FORWARDED.into()];
         let mut whole = SyncResult { folders: vec![FolderDelta { new: vec![m], ..Default::default() }], ..Default::default() };
         let listed = if cut { vec![MessageKeywords { uid: 7, words: vec![], cut }] } else { vec![] };
@@ -135,7 +135,7 @@ fn a_fresh_listing_can_clear_the_forwarded_mark_before_arrival() {
 
 #[test]
 fn a_keyword_taken_off_before_arrival_takes_the_header_category_too() {
-    let mut m = Message { categories: words(&["Work", "Header"]), ..Default::default() };
+    let mut m = Message { categories: words(&["Work", "Header"]).into(), ..Default::default() };
     m.keywords.words = words(&["work"]);
     refresh_arrival(&mut m, &[], false);
 
@@ -191,7 +191,7 @@ fn a_category_given_before_a_move_survives_a_mailbox_that_drops_it() {
     // It goes up where the message was, and isn't where it is now.
     m.keywords.took(&words(&["Work", "$Forwarded"]), &[], &[]);
     take_in(&mut m, &[], false, unlisted);
-    assert_eq!((m.categories.clone(), m.forwarded), (words(&["Work"]), true));
+    assert_eq!((m.categories.to_vec(), m.forwarded), (words(&["Work"]), true));
     assert_eq!(changes(&m, |_| true).0, words(&["Work", "$Forwarded"]));
 }
 
@@ -246,7 +246,7 @@ fn categories_a_message_came_with_are_not_sent() {
     // However many it came with.
     let mut names: Vec<String> = (0..499).map(|n| format!("filler {n}")).collect();
     names.push("Red category".into());
-    let mut m = Message { categories: names, ..Default::default() };
+    let mut m = Message { categories: names.into(), ..Default::default() };
     arrived(&mut m, &[], unlisted);
     assert_eq!(changes(&m, |_| true), Default::default());
 }
@@ -315,7 +315,7 @@ fn a_file_with_anything_in_it_is_tidied() {
 #[test]
 fn many_names_cost_what_each_costs_and_not_each_against_each() {
     let names: Vec<String> = (0..500).map(|n| format!("filler number {n}")).collect();
-    let mut m = Message { categories: names.clone(), ..Default::default() };
+    let mut m = Message { categories: names.clone().into(), ..Default::default() };
     arrived(&mut m, &words(&["work"]), unlisted);
     let lists: Vec<Vec<String>> = (0..2).map(|k| (0..MAX_KEYWORDS).map(|n| format!("k{k}.{n}")).collect()).collect();
     let t = std::time::Instant::now();

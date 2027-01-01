@@ -180,7 +180,7 @@ pub struct Decrypted {
     bytes: usize,
     /// The view last made: the stored message it was made from (only to tell it is still the
     /// same one: never kept alive by this), and it.
-    view: Mutex<Option<(std::sync::Weak<Message>, Arc<Message>)>>,
+    view: Mutex<Option<(mailcraft_model::Stamp, mailcraft_model::Mail)>>,
 }
 
 /// What an opened message rests on: the bytes it came as (their size and SHA-256).
@@ -533,20 +533,20 @@ impl Session {
     /// (its flag, categories, answered marks) with the text and files from the encryption in the
     /// place of the encrypted ones, after the files that were beside it unencrypted. No command,
     /// search, rule or agent reads it (#30 R22, R23).
-    pub fn decrypted_message(&self, id: Id) -> Option<Arc<Message>> {
+    pub fn decrypted_message(&self, id: Id) -> Option<mailcraft_model::Mail> {
         let d = self.opened(id)?;
         let stored = self.mailbox.messages.get(&id)?;
         let mut cached = d.view.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((from, view)) = cached.as_ref()
-            && from.upgrade().is_some_and(|from| Arc::ptr_eq(&from, stored))
+            && from.is(stored)
         {
             return Some(view.clone());
         }
         let mut view = Message::clone(stored);
-        view.original = None;
+        view.original = None.into();
         view.kept = None;
         view.unfetched = false;
-        view.hidden_text = d.hidden_text.clone();
+        view.hidden_text = d.hidden_text.clone().into();
         view.parts_cut |= d.parts_cut;
         view.attachments = d.outside_files.iter().chain(d.attachments.iter()).cloned().collect();
         view.body = d.body.clone();
@@ -559,15 +559,15 @@ impl Session {
                 }
             }
         }
-        let view = Arc::new(view);
-        *cached = Some((Arc::downgrade(stored), view.clone()));
+        let view = mailcraft_model::Mail::new(view);
+        *cached = Some((stored.stamp(), view.clone()));
         Some(view)
     }
 
     /// What the window's list says of the text and files of `m`, when its server stores every message
     /// encrypted and can't say: what `m` opened to, while it is open. `None` for any other message, and
     /// for one that isn't open, whose row says neither ([`Message::parts_sealed`]).
-    pub fn row_view(&self, m: &Message) -> Option<Arc<Message>> {
+    pub fn row_view(&self, m: &Message) -> Option<mailcraft_model::Mail> {
         m.parts_sealed.then(|| self.decrypted_message(m.id)).flatten()
     }
 
@@ -636,7 +636,12 @@ impl Session {
 
     /// Whether `m` is the view of a message that was opened and has since been let go of.
     pub fn decrypted_view_gone(&self, m: &Message) -> bool {
-        m.original.is_none() && self.decryptions.released.contains(&m.id) && self.opened(m.id).is_none()
+        m.original.is_none() && self.decryption_gone(m.id)
+    }
+
+    /// Whether message `id` was opened and has since been let go of.
+    pub fn decryption_gone(&self, id: Id) -> bool {
+        self.decryptions.released.contains(&id) && self.opened(id).is_none()
     }
 
     /// The window dropped what it kept of the views that were let go of.
@@ -732,11 +737,11 @@ impl Session {
             signed_on,
             body,
             attachments,
-            hidden_text: read.hidden_text,
+            hidden_text: read.hidden_text.into_inner(),
             parts_cut: read.parts_cut,
             cc: read.cc,
-            bcc: read.bcc,
-            reply_to: read.reply_to,
+            bcc: read.bcc.into_inner(),
+            reply_to: read.reply_to.into_inner(),
             signature,
             format,
             authenticated: plain.authenticated,

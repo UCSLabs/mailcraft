@@ -15,7 +15,7 @@ fn answer() -> Message {
         draft: true,
         in_reply_to: "agenda-2@example.org".into(),
         references: vec!["agenda-1@example.org".into(), "agenda-2@example.org".into()],
-        server_draft: Some(ServerDraft { marker: "m".into(), ..Default::default() }),
+        server_draft: Some(ServerDraft { marker: "m".into(), ..Default::default() }).into(),
         ..Default::default()
     }
 }

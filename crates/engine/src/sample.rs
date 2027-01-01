@@ -104,7 +104,7 @@ pub fn mailbox(now: Timestamp, offset: i32) -> Mailbox {
     );
     b.edit(id, |m| {
         m.read = false;
-        m.categories = vec!["Blue category".into()];
+        m.categories = vec!["Blue category".into()].into();
         m.attachments = vec![Attachment::new(
             "homepage-round-3-notes.txt",
             "text/plain",
@@ -195,7 +195,7 @@ pub fn mailbox(now: Timestamp, offset: i32) -> Mailbox {
         b.at(8, 9, 30),
         "Hi everyone,\n\nOpen enrollment starts Monday and runs for two weeks. If you change nothing, your current choices carry over, except the flexible spending amount, which resets to zero.\n\nI'm holding two drop-in sessions next week for questions.\n\nSofia",
     );
-    b.edit(id, |m| m.categories = vec!["Green category".into()]);
+    b.edit(id, |m| m.categories = vec!["Green category".into()].into());
     let id = b.mail(
         inbox,
         HANNAH,

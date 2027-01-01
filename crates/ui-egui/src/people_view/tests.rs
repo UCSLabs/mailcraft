@@ -523,7 +523,7 @@ fn the_cards_email_button_is_as_the_others_in_its_row() {
     // And it writes to the contact.
     testing::click(&mut w, email.center(), egui::PointerButton::Primary, 1);
     let to = w.state().session.mailbox.contact(id).unwrap().address().unwrap().email.clone();
-    assert!(w.state().session.compose.as_ref().is_some_and(|c| c.to.contains(&to)));
+    assert!(w.state().session.compose.as_ref().is_some_and(|c| c.to.contains(&*to)));
 }
 
 #[test]

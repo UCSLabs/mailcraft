@@ -48,7 +48,7 @@ fn session(others: usize) -> Session {
         (m.date, m.received) = (now() - 60 * (i as i64 + 1), 0);
         let word = if i % 50 == 0 { "invoice" } else { "notes" };
         m.body = Body { text: format!("The {word} for week {i}, as agreed."), html: None };
-        (m.attachments, m.hidden_text, m.kept) = (Vec::new(), String::new(), None);
+        (m.attachments, m.hidden_text, m.kept) = (Vec::new(), Default::default(), None);
         s.mailbox.add_message(m).unwrap();
     }
     s.search_time = std::time::Duration::from_secs(3600);

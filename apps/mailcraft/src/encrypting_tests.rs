@@ -68,7 +68,7 @@ fn message(id: u64) -> Message {
 
 /// [`message`] with Kit written to blind.
 fn with_bcc(id: u64) -> Message {
-    Message { bcc: vec![Address::new("", "kit@lumen.example")], ..message(id) }
+    Message { bcc: vec![Address::new("", "kit@lumen.example")].into(), ..message(id) }
 }
 
 fn plan(format: SignatureFormat, recipients: Vec<(&str, Vec<u8>, bool)>) -> Encryption {
@@ -108,7 +108,7 @@ fn an_openpgp_message_is_encrypted_to_the_recipients_and_the_owner() {
     let mut m = message(4417);
     m.to.push(Address::new("Kit", "kit@lumen.example"));
     m.encrypt_with =
-        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("kit@lumen.example", public(&kit), false)]));
+        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("kit@lumen.example", public(&kit), false)])).into();
     // The owner's own key isn't in the plan: found by the host, here handed in.
     let own = |format: SignatureFormat, address: &str, _: Option<&str>, _: i64| {
         assert_eq!((format, address), (SignatureFormat::OpenPgp, "ada@mail.example"));
@@ -151,7 +151,8 @@ fn an_openpgp_bcc_recipient_gets_a_message_of_their_own_and_is_in_nobody_elses()
     m.encrypt_with = Some(plan(
         SignatureFormat::OpenPgp,
         vec![("maya@lumen.example", public(&maya), false), ("kit@lumen.example", public(&kit), false), ("ada@mail.example", public(&ada), true)],
-    ));
+    ))
+    .into();
     encrypt_with(&mut m, NOW, &mut seeded(30), &no_own).unwrap();
     let entity = mailcraft_mime_model::signable(&m);
     // The message to everybody else: Maya and the owner read it, Kit can't.
@@ -192,11 +193,12 @@ fn an_openpgp_bcc_recipient_gets_a_message_of_their_own_and_is_in_nobody_elses()
 fn a_bcc_recipient_who_had_theirs_is_in_nobody_elses_when_it_is_sent_again() {
     let (maya, ada, kit) = (secret("Maya <maya@lumen.example>", 71), secret("Ada <ada@mail.example>", 72), secret("Kit <kit@lumen.example>", 73));
     let mut m = with_bcc(31);
-    m.blind_sent = vec!["kit@lumen.example".into()];
+    m.blind_sent = vec!["kit@lumen.example".into()].into();
     m.encrypt_with = Some(plan(
         SignatureFormat::OpenPgp,
         vec![("maya@lumen.example", public(&maya), false), ("kit@lumen.example", public(&kit), false), ("ada@mail.example", public(&ada), true)],
-    ));
+    ))
+    .into();
     encrypt_with(&mut m, NOW, &mut seeded(31), &no_own).unwrap();
     assert!(m.blind_copies.is_empty(), "Kit is sent no other");
     assert!(read(&m, &maya).is_some());
@@ -249,7 +251,8 @@ fn an_smime_bcc_recipient_gets_a_message_of_their_own_and_is_in_nobody_elses() {
             ("kit@lumen.example", SMIME_KIT.to_vec(), false),
             ("ada@mail.example", SMIME_OWNER.to_vec(), true),
         ],
-    ));
+    ))
+    .into();
     encrypt_with(&mut m, SMIME_NOW, &mut seeded(31), &no_own).unwrap();
     // The message to everybody else names Maya's and the owner's certificates, never Kit's.
     let main = enveloped_der(m.original_bytes().unwrap());
@@ -273,7 +276,7 @@ fn a_bcc_recipient_with_no_key_in_the_plan_holds_the_message_and_makes_nothing()
     let maya = secret("Maya <maya@lumen.example>", 71);
     let mut m = with_bcc(32);
     m.encrypt_with =
-        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("ada@mail.example", public(&maya), true)]));
+        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("ada@mail.example", public(&maya), true)])).into();
     let why = encrypt_with(&mut m, NOW, &mut seeded(32), &no_own).unwrap_err();
     assert!(why.contains("Bcc recipient"), "{why}");
     assert!(m.blind_copies.is_empty() && m.original.is_none());
@@ -284,9 +287,9 @@ fn a_bcc_recipient_with_no_key_in_the_plan_holds_the_message_and_makes_nothing()
 fn the_owner_among_the_bcc_recipients_is_encrypted_for_with_their_own_key_alone() {
     let (maya, ada) = (secret("Maya <maya@lumen.example>", 71), secret("Ada <ada@mail.example>", 72));
     let mut m = message(33);
-    m.bcc = vec![Address::new("Ada", "ada@mail.example")];
+    m.bcc = vec![Address::new("Ada", "ada@mail.example")].into();
     m.encrypt_with =
-        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("ada@mail.example", public(&ada), true)]));
+        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("ada@mail.example", public(&ada), true)])).into();
     encrypt_with(&mut m, NOW, &mut seeded(33), &no_own).unwrap();
     assert_eq!(m.blind_copies.len(), 1);
     assert!(read(&m, &ada).is_some() && read_bytes(&m.blind_copies[0].original.data, &ada).is_some());
@@ -298,7 +301,7 @@ fn what_the_sent_copy_is_handed_back_and_the_clear_text_never_is() {
     let (maya, ada) = (secret("Maya <maya@lumen.example>", 71), secret("Ada <ada@mail.example>", 72));
     let mut m = message(34);
     m.encrypt_with =
-        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("ada@mail.example", public(&ada), true)]));
+        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("ada@mail.example", public(&ada), true)])).into();
     // The copy the run is handed shares its slot with the message in the Outbox.
     let waiting = m.clone();
     assert!(waiting.sealed.take().is_none(), "nothing before it is encrypted");
@@ -315,7 +318,7 @@ fn the_owners_own_key_in_the_plan_is_not_looked_for_again() {
     let (maya, ada) = (secret("Maya <maya@lumen.example>", 74), secret("Ada <ada@mail.example>", 75));
     let mut m = message(2);
     m.encrypt_with =
-        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("ada@mail.example", public(&ada), true)]));
+        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("ada@mail.example", public(&ada), true)])).into();
     encrypt_with(&mut m, NOW, &mut seeded(2), &no_own).unwrap();
     assert!(read(&m, &ada).is_some(), "Sent Items stays readable");
 }
@@ -324,7 +327,7 @@ fn the_owners_own_key_in_the_plan_is_not_looked_for_again() {
 fn without_the_owners_own_key_it_is_held_and_never_sent_in_the_clear() {
     let maya = secret("Maya <maya@lumen.example>", 76);
     let mut m = message(3);
-    m.encrypt_with = Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false)]));
+    m.encrypt_with = Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false)])).into();
     let why = encrypt_with(&mut m, NOW, &mut seeded(3), &no_own).unwrap_err();
     assert!(why.contains("none of your own keys"), "{why}");
     assert!(m.original.is_none());
@@ -346,13 +349,13 @@ fn without_the_owners_own_key_it_is_held_and_never_sent_in_the_clear() {
 fn signed_first_then_encrypted_with_the_signed_part_inside() {
     let (maya, ada) = (secret("Maya <maya@lumen.example>", 77), secret("Ada <ada@mail.example>", 78));
     let mut m = message(5);
-    m.sign_with = SigningKey::new(SignatureFormat::OpenPgp, &"AB".repeat(20), "Ada");
+    m.sign_with = SigningKey::new(SignatureFormat::OpenPgp, &"AB".repeat(20), "Ada").into();
     m.encrypt_with =
-        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("ada@mail.example", public(&ada), true)]));
+        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("ada@mail.example", public(&ada), true)])).into();
     // What the signing step made (a stand-in signature: the order is what is looked at).
     let entity = mailcraft_mime_model::signable(&m);
     let signed = mailcraft_mime::multipart_signed(&entity, mailcraft_mime::SignatureKind::OpenPgp, "pgp-sha256", FAKE_SIGNATURE.as_bytes()).unwrap();
-    m.original = Original::new(signed);
+    m.original = Original::new(signed).into();
     encrypt_with(&mut m, NOW, &mut seeded(5), &no_own).unwrap();
     let inside = read(&m, &maya).expect("maya reads it");
     let parts = mailcraft_mime::signed_parts(&inside).expect("what is inside is the signed message");
@@ -368,9 +371,9 @@ fn signed_first_then_encrypted_with_the_signed_part_inside() {
 fn to_be_signed_and_not_signed_is_never_encrypted_alone() {
     let maya = secret("Maya <maya@lumen.example>", 79);
     let mut m = message(6);
-    m.sign_with = SigningKey::new(SignatureFormat::OpenPgp, &"AB".repeat(20), "Ada");
+    m.sign_with = SigningKey::new(SignatureFormat::OpenPgp, &"AB".repeat(20), "Ada").into();
     m.encrypt_with =
-        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("ada@mail.example", public(&maya), true)]));
+        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("ada@mail.example", public(&maya), true)])).into();
     let why = encrypt_with(&mut m, NOW, &mut seeded(6), &no_own).unwrap_err();
     assert!(why.contains("Digitally signed"), "{why}");
     assert!(mailcraft_mime_model::signature_missing(&m) && mailcraft_mime_model::encryption_missing(&m));
@@ -393,7 +396,7 @@ fn a_source_of_random_numbers_that_fails_makes_nothing() {
     let maya = secret("Maya <maya@lumen.example>", 80);
     let mut m = message(9);
     m.encrypt_with =
-        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("ada@mail.example", public(&maya), true)]));
+        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("ada@mail.example", public(&maya), true)])).into();
     let err = encrypt_with(&mut m, NOW, &mut |_: &mut [u8]| false, &no_own).unwrap_err();
     assert!(err.contains("random"), "{err}");
     assert!(m.original.is_none() && mailcraft_mime_model::encryption_missing(&m));
@@ -403,9 +406,10 @@ fn a_source_of_random_numbers_that_fails_makes_nothing() {
 fn a_plan_that_cant_be_read_is_never_used() {
     let mut m = message(10);
     m.encrypt_with =
-        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", b"not a key".to_vec(), false), ("ada@mail.example", b"x".to_vec(), true)]));
+        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", b"not a key".to_vec(), false), ("ada@mail.example", b"x".to_vec(), true)]))
+            .into();
     assert!(encrypt_with(&mut m, NOW, &mut seeded(10), &no_own).is_err());
-    m.encrypt_with = Some(plan(SignatureFormat::OpenPgp, vec![]));
+    m.encrypt_with = Some(plan(SignatureFormat::OpenPgp, vec![])).into();
     assert!(encrypt_with(&mut m, NOW, &mut seeded(10), &no_own).unwrap_err().contains("can't be read"));
     assert!(mailcraft_mime_model::encryption_missing(&m));
 }
@@ -413,7 +417,7 @@ fn a_plan_that_cant_be_read_is_never_used() {
 #[test]
 fn an_smime_message_is_enveloped_data_in_the_form_mail_programs_read() {
     let mut m = message(11);
-    m.encrypt_with = Some(plan(SignatureFormat::Smime, vec![("maya@lumen.example", SMIME_MAYA.to_vec(), false)]));
+    m.encrypt_with = Some(plan(SignatureFormat::Smime, vec![("maya@lumen.example", SMIME_MAYA.to_vec(), false)])).into();
     let own = |format: SignatureFormat, _: &str, _: Option<&str>, _: i64| {
         assert_eq!(format, SignatureFormat::Smime);
         Ok(SMIME_OWNER.to_vec())
@@ -430,7 +434,7 @@ fn an_smime_message_is_enveloped_data_in_the_form_mail_programs_read() {
     assert!(der.windows(9).any(|w| w == [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x03]), "an EnvelopedData");
     // A certificate that isn't for encrypting stops it, and nothing is sent.
     let mut bad = message(12);
-    bad.encrypt_with = Some(plan(SignatureFormat::Smime, vec![("maya@lumen.example", b"not a certificate".to_vec(), false)]));
+    bad.encrypt_with = Some(plan(SignatureFormat::Smime, vec![("maya@lumen.example", b"not a certificate".to_vec(), false)])).into();
     assert!(encrypt_with(&mut bad, SMIME_NOW, &mut seeded(12), &own).is_err());
     assert!(mailcraft_mime_model::encryption_missing(&bad));
 }
@@ -440,9 +444,9 @@ fn encrypting_again_makes_it_again_from_the_message_as_it_is() {
     let (maya, ada) = (secret("Maya <maya@lumen.example>", 81), secret("Ada <ada@mail.example>", 82));
     let mut m = message(13);
     m.encrypt_with =
-        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("ada@mail.example", public(&ada), true)]));
+        Some(plan(SignatureFormat::OpenPgp, vec![("maya@lumen.example", public(&maya), false), ("ada@mail.example", public(&ada), true)])).into();
     // Whatever bytes it held (an earlier send's, a signature by someone else) are let go of.
-    m.original = Original::new(b"MIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\nold\r\n".to_vec());
+    m.original = Original::new(b"MIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\nold\r\n".to_vec()).into();
     encrypt_with(&mut m, SMIME_NOW, &mut seeded(13), &no_own).unwrap();
     assert_eq!(read(&m, &maya).as_deref(), Some(mailcraft_mime_model::signable(&message(13)).as_slice()));
 }

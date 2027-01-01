@@ -64,7 +64,7 @@ fn offline(s: &mut Session, v: &Value) -> CmdResult {
 /// Messages waiting in the Outboxes of every account.
 pub fn outbox(s: &Session) -> usize {
     let mb = &s.mailbox;
-    mb.messages.values().filter(|m| mb.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox)).count()
+    mb.folders.iter().filter(|f| f.kind == FolderKind::Outbox).map(|f| mb.messages_in(f.id).count()).sum()
 }
 
 #[cfg(test)]

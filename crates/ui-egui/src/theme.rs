@@ -715,13 +715,13 @@ const SYSTEM_FONT_RAISE: f32 = 0.064;
 /// The most of a fallback face that is read: a collection of Chinese, Japanese and Korean faces
 /// is about twenty megabytes.
 #[cfg(not(target_arch = "wasm32"))]
-const FALLBACK_FONT_CAP: u64 = 32 * 1024 * 1024;
+pub(crate) const FALLBACK_FONT_CAP: u64 = 32 * 1024 * 1024;
 
 /// The most of all the fallback faces together, and how many of them are read.
 #[cfg(not(target_arch = "wasm32"))]
-const FALLBACK_FONTS_CAP: u64 = 64 * 1024 * 1024;
+pub(crate) const FALLBACK_FONTS_CAP: u64 = 64 * 1024 * 1024;
 #[cfg(not(target_arch = "wasm32"))]
-const FALLBACK_FONTS_MAX: usize = 8;
+pub(crate) const FALLBACK_FONTS_MAX: usize = 8;
 
 #[cfg(all(not(windows), not(target_arch = "wasm32")))]
 pub(crate) use mailcraft_engine::system_fonts::font_dirs;
@@ -775,17 +775,18 @@ pub const EMOJI_FACES: &[&str] = &["NotoColorEmoji.ttf", "Noto-COLRv1.ttf", "Twe
 ///
 /// Behind every font of the interface come the system's fallback faces ([`FALLBACK_FACES`]), for
 /// the letters none of the others has: Chinese, Japanese, Korean, Hebrew, Arabic, Thai… (#217,
-/// #452). They are last, so that nothing the other fonts draw changes. The browser has none.
+/// #452). They are last, so that nothing the other fonts draw changes, and read only when a letter
+/// needs them ([`crate::fallback_fonts`]): [`SystemFont::load`] has none. The browser has none.
 #[derive(Clone, Default)]
 pub struct SystemFont {
     regular: Option<Arc<FontData>>,
     semibold: Option<Arc<FontData>>,
     bold: Option<Arc<FontData>>,
     fallbacks: Vec<Arc<FontData>>,
-    /// The system's colour emoji face ([`EMOJI_FACES`]), when there is one.
+    /// The system's colour emoji face ([`EMOJI_FACES`]), when it was asked for with the others.
     emoji: Option<Arc<FontData>>,
     /// The installed face of each of the six families the composer offers first (#582), by family
-    /// and whether it is the bold face; read at start, a few hundred kilobytes each.
+    /// and whether it is the bold face, when they were asked for with the others.
     document: Vec<(Built, bool, Arc<FontData>)>,
 }
 
@@ -826,7 +827,9 @@ impl SystemFont {
         SystemFont::default()
     }
 
-    /// What this system has, read once and kept for the life of the program.
+    /// The interface's own faces of this system, read once and kept for the life of the program.
+    /// The colour emoji face and the fallback faces are read when a letter needs them
+    /// ([`crate::fallback_fonts`]), a message's fonts when one is drawn in them ([`crate::fonts`]).
     pub fn load() -> Self {
         static LOADED: std::sync::OnceLock<SystemFont> = std::sync::OnceLock::new();
         LOADED.get_or_init(Self::read).clone()
@@ -840,19 +843,13 @@ impl SystemFont {
             .filter_map(std::env::var_os)
             .map(|root| std::path::PathBuf::from(root).join("Fonts"))
             .find(|dir| dir.is_dir())
-            .map(|dir| {
-                Self::from_dir(&dir)
-                    .with_fallbacks_from(std::slice::from_ref(&dir), FALLBACK_FACES)
-                    .with_emoji_from(std::slice::from_ref(&dir), EMOJI_FACES)
-                    .with_document_faces(&[dir])
-            })
+            .map(|dir| Self::from_dir(&dir))
             .unwrap_or_default()
     }
 
     #[cfg(all(not(windows), not(target_arch = "wasm32")))]
     fn read() -> Self {
-        let dirs = font_dirs();
-        SystemFont::none().with_fallbacks_from(&dirs, FALLBACK_FACES).with_emoji_from(&dirs, EMOJI_FACES).with_document_faces(&dirs)
+        SystemFont::none()
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -870,28 +867,7 @@ impl SystemFont {
     /// [`Self::with_fallbacks_from`] with at most `cap` bytes read of each face.
     #[cfg(not(target_arch = "wasm32"))]
     fn with_fallbacks_capped(mut self, dirs: &[std::path::PathBuf], faces: &[&[&str]], cap: u64) -> Self {
-        let found = find_font_files(dirs, faces);
-        let mut used: Vec<&std::path::PathBuf> = Vec::new();
-        let mut total: u64 = 0;
-        for group in faces {
-            if self.fallbacks.len() >= FALLBACK_FONTS_MAX {
-                break;
-            }
-            for name in group.iter() {
-                let Some(path) = found.get(&name.to_lowercase()) else { continue };
-                // A face read for an earlier script covers this one.
-                if used.contains(&path) {
-                    break;
-                }
-                let Some(bytes) = read_font(path, cap.min(FALLBACK_FONTS_CAP.saturating_sub(total))) else { continue };
-                total = total.saturating_add(bytes.len() as u64);
-                used.push(path);
-                // The first face of a collection: `FontData::from_owned` takes face 0 (the face
-                // the interface's language wants is put in front later, `cjk_face`).
-                self.fallbacks.push(Arc::new(regular_weight(FontData::from_owned(bytes))));
-                break;
-            }
-        }
+        self.fallbacks = crate::fallback_fonts::all(dirs, faces, cap);
         self
     }
 
@@ -971,7 +947,7 @@ impl SystemFont {
 
 /// A font file's bytes, when it is there, no bigger than `cap` bytes and laid out as a font.
 #[cfg(not(target_arch = "wasm32"))]
-fn read_font(path: &std::path::Path, cap: u64) -> Option<Vec<u8>> {
+pub(crate) fn read_font(path: &std::path::Path, cap: u64) -> Option<Vec<u8>> {
     read_face(path, cap, 0)
 }
 
@@ -1101,10 +1077,38 @@ pub fn install_fonts(ctx: &egui::Context) {
     install_fonts_with(ctx, &SystemFont::load());
 }
 
+/// Some letters of the script the system's locale is written in, when the interface's own fonts
+/// lack it: the owner's mail is likely in it, whatever the interface's language, and its face is
+/// then there from the first frame.
+pub fn letters_of_locale(locale: Option<&str>) -> &'static str {
+    let language = locale.unwrap_or_default().split(['-', '_', '.', '@']).next().unwrap_or_default().to_ascii_lowercase();
+    match language.as_str() {
+        "zh" => "中文國",
+        "ja" => "日本かな",
+        "ko" => "한국어",
+        "th" => "ไทย",
+        "hi" | "mr" | "ne" => "हिंदी",
+        "bn" => "বাংলা",
+        "ta" => "தமிழ",
+        "ar" | "fa" | "ur" => "العربية",
+        "he" | "iw" | "yi" => "עברית",
+        "ka" => "ქართული",
+        "hy" => "հայերեն",
+        _ => "",
+    }
+}
+
 /// [`install_fonts`], with the face of `region` in front of the fallbacks (the interface is in
 /// that language, #1870, #3358: [`prefer_cjk`]).
-pub fn install_fonts_preferring(ctx: &egui::Context, region: Option<Cjk>) {
+///
+/// The system's fallback faces are read when a letter needs them, from here on; those `language`
+/// needs (the name of the interface's language, in itself) at once.
+pub fn install_fonts_preferring(ctx: &egui::Context, region: Option<Cjk>, language: &str) {
     let mut fonts = font_definitions();
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::fallback_fonts::install(ctx, &mut fonts, language);
+    #[cfg(target_arch = "wasm32")]
+    let _ = language;
     let face = region.and_then(|r| cjk_face(&fonts, r).map(|face| (r, face)));
     prefer_cjk(&mut fonts, face.as_ref().map(|(r, f)| (*r, f)));
     ctx.set_fonts(fonts);
@@ -1231,6 +1235,21 @@ pub fn font_definitions_with(system: &SystemFont) -> FontDefinitions {
     fonts
 }
 
+/// The folders the system's fallback faces are looked for in.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn fallback_dirs() -> Vec<std::path::PathBuf> {
+    #[cfg(windows)]
+    return ["WINDIR", "SystemRoot"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .map(|root| std::path::PathBuf::from(root).join("Fonts"))
+        .filter(|dir| dir.is_dir())
+        .take(1)
+        .collect();
+    #[cfg(not(windows))]
+    font_dirs()
+}
+
 /// The name prefix of the face drawn in front of the system's fallback faces (#1870, #3358): the
 /// slot is [`Cjk::slot`], so the name says which face is in it.
 pub const CJK_FACE: &str = "SystemCjk";
@@ -1322,7 +1341,7 @@ fn cjk_face_index(bytes: &[u8], tag: &str) -> Option<u32> {
 /// `data` drawn at the regular weight when it is a variable font with a weight axis: egui draws
 /// the font's default, and Noto Sans CJK's variable collection has ExtraLight (100) as that
 /// (#3358). A static font, or one with no weight axis, is as it was.
-fn regular_weight(data: FontData) -> FontData {
+pub(crate) fn regular_weight(data: FontData) -> FontData {
     let wanted =
         data.variation_axes().into_iter().find(|axis| axis.tag.to_be_bytes() == *b"wght").map(|axis| 400.0_f32.clamp(axis.range.min, axis.range.max));
     match wanted {
@@ -1340,21 +1359,7 @@ pub fn japanese_face() -> Option<Arc<FontData>> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         static LOADED: std::sync::OnceLock<Option<Arc<FontData>>> = std::sync::OnceLock::new();
-        LOADED
-            .get_or_init(|| {
-                #[cfg(windows)]
-                let dirs: Vec<std::path::PathBuf> = ["WINDIR", "SystemRoot"]
-                    .into_iter()
-                    .filter_map(std::env::var_os)
-                    .map(|root| std::path::PathBuf::from(root).join("Fonts"))
-                    .filter(|dir| dir.is_dir())
-                    .take(1)
-                    .collect();
-                #[cfg(not(windows))]
-                let dirs = font_dirs();
-                japanese_face_from(&dirs)
-            })
-            .clone()
+        LOADED.get_or_init(|| japanese_face_from(&fallback_dirs())).clone()
     }
     #[cfg(target_arch = "wasm32")]
     None
@@ -1428,12 +1433,17 @@ pub fn set_cjk_preferred(ctx: &egui::Context, region: Option<Cjk>) {
     if ctx.cumulative_pass_nr() == 0 {
         return;
     }
-    // Looked for once for each change of region, not once a frame.
+    // Looked for once for each change of region, not once a frame, and again when a fallback face
+    // has been read since: it may be the collection that has the region's.
     let asked = egui::Id::unique("cjk-asked");
-    if ctx.data(|d| d.get_temp::<Option<Cjk>>(asked)) == Some(region) {
+    #[cfg(not(target_arch = "wasm32"))]
+    let faces = crate::fallback_fonts::loaded(ctx);
+    #[cfg(target_arch = "wasm32")]
+    let faces = 0usize;
+    if ctx.data(|d| d.get_temp::<(Option<Cjk>, usize)>(asked)) == Some((region, faces)) {
         return;
     }
-    ctx.data_mut(|d| d.insert_temp(asked, region));
+    ctx.data_mut(|d| d.insert_temp(asked, (region, faces)));
     let mut fonts = ctx.fonts(|f| f.definitions().clone());
     let face = region.and_then(|r| cjk_face(&fonts, r).map(|face| (r, face)));
     if prefer_cjk(&mut fonts, face.as_ref().map(|(r, f)| (*r, f))) {

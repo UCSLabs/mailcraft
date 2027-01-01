@@ -132,7 +132,7 @@ fn round_trip(duplicate: bool, hidden: bool, without_local_metadata: bool) {
     assert_wire(s.mailbox.message(draft).unwrap(), &expected);
     if without_local_metadata {
         // A server or older draft may retain the quote marker without local answer metadata.
-        s.mailbox.message_mut(draft).unwrap().answers = None;
+        s.mailbox.message_mut(draft).unwrap().answers = None.into();
     }
     run(&mut s, "compose.close", json!({"compose": compose}));
     run(&mut s, "mail.editDraft", json!({"id": draft}));

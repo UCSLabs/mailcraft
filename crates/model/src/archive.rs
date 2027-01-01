@@ -149,9 +149,10 @@ impl Mailbox {
     /// (the one being taken away: the others' moves go on, #1834 review).
     pub(crate) fn put_back_moves_into(&mut self, only: Option<Id>) -> bool {
         let back: Vec<(Id, Id, Id)> = self
-            .messages
-            .values()
-            .filter(|m| only.is_none_or(|archive| m.account == archive))
+            .archives()
+            .into_iter()
+            .filter(|a| only.is_none_or(|archive| *a == archive))
+            .flat_map(|a| self.messages.of_account(a))
             .filter_map(|m| {
                 let owner = self.archive_owner(m.account)?.id;
                 // (Not mail the server no longer has: it would come back here, #1834 review.)
@@ -219,7 +220,7 @@ impl Mailbox {
         changed |= self.put_back_moves_into_archives();
         let before = (self.folders.len(), self.messages.len());
         self.folders.retain(|f| !archives.contains(&f.account));
-        self.messages.retain(|_, m| !archives.contains(&m.account));
+        self.messages.remove_of(|account| archives.contains(&account));
         // (What was still to go up goes with the mail it was about.)
         let waiting = (self.pending.len(), self.queued.len());
         self.pending.retain(|p| !archives.contains(&p.account()));
@@ -241,7 +242,7 @@ impl Mailbox {
         let archives = self.archives();
         let holds = |id: &Id| archives.contains(id);
         let anything = self.folders.iter().any(|f| holds(&f.account))
-            || self.messages.values().any(|m| holds(&m.account))
+            || archives.iter().any(|id| self.messages.of_account(*id).next().is_some())
             || self.pending.iter().any(|p| holds(&p.account()))
             || self.queued.iter().any(|q| holds(&q.account()))
             || self.accounts.iter().any(|a| a.is_archive() && a.ews.as_ref().is_some_and(|e| *e != EwsServer::default()));
@@ -253,7 +254,7 @@ impl Mailbox {
         // server still has it.)
         copy.put_back_moves_into_archives();
         copy.folders.retain(|f| !holds(&f.account));
-        copy.messages.retain(|_, m| !holds(&m.account));
+        copy.messages.remove_of(|account| holds(&account));
         copy.pending.retain(|p| !holds(&p.account()));
         copy.queued.retain(|q| !holds(&q.account()));
         for account in copy.accounts.iter_mut().filter(|a| a.is_archive()) {

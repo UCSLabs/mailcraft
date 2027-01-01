@@ -1971,6 +1971,7 @@ dependencies = [
 name = "mailcraft-model"
 version = "0.20.0-rc.1"
 dependencies = [
+ "flate2",
  "mailcraft-charset",
  "mailcraft-html",
  "mailcraft-i18n",

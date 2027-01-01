@@ -282,7 +282,7 @@ pub(crate) fn outbox(s: &crate::Session, account: Id) -> impl Iterator<Item = &m
     let folder = mb.folder_of_kind(account, mailcraft_model::FolderKind::Outbox);
     let here: Vec<&mailcraft_model::Message> = match (folder, s.fresh_counts()) {
         (Some(f), Some(counts)) => counts.ids(f).iter().filter_map(|id| mb.message(*id)).collect(),
-        (Some(f), None) => mb.messages_in(f).map(std::sync::Arc::as_ref).collect(),
+        (Some(f), None) => mb.messages_in(f).map(mailcraft_model::Mail::as_ref).collect(),
         (None, _) => Vec::new(),
     };
     here.into_iter().filter(move |m| m.held.is_empty() && !m.waits_until(now))

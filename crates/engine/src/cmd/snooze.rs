@@ -235,7 +235,8 @@ pub(crate) fn after(s: &mut Session) -> Vec<String> {
     problems.extend(settled.gave_up.iter().map(|id| of(s, id, text)));
     let mut changed = settled.any();
     let mb = &s.mailbox;
-    let waiting: Vec<&Message> = mb.messages.values().map(|m| m.as_ref()).filter(|m| m.snooze.is_some_and(|z| z.waiting())).collect();
+    let waiting: Vec<&Message> =
+        mb.messages.with(mailcraft_model::messages::Trait::Snooze).map(|m| m.as_ref()).filter(|m| m.snooze.is_some_and(|z| z.waiting())).collect();
     let back = match waiting.iter().filter_map(|m| m.snooze.map(|z| z.after_id)).min() {
         Some(oldest) => arrived_for(mb, &waiting, oldest, &filled),
         None => Vec::new(),
@@ -271,7 +272,7 @@ fn arrived_for(mb: &Mailbox, waiting: &[&Message], oldest: Id, filled: &[Id]) ->
     let snoozed: HashMap<Id, Option<Id>> = mb.accounts.iter().map(|a| (a.id, mb.snoozed_folder(a.id))).collect();
     let emails: HashMap<Id, &str> = mb.accounts.iter().map(|a| (a.id, a.email.trim())).collect();
     let filled: HashSet<Id> = filled.iter().copied().collect();
-    let after_id = |id: Id| mb.message(id).and_then(|m| m.snooze).map_or(Id::MAX, |z| z.after_id);
+    let after_id = |id: Id| mb.message(id).and_then(|m| *m.snooze).map_or(Id::MAX, |z| z.after_id);
     let mut back: HashSet<Id> = HashSet::new();
     for m in mb.messages.range(from..).map(|(_, m)| m).filter(|m| !m.draft && !filled.contains(&m.id)) {
         let Some(kind) = kinds.get(&m.folder) else { continue };

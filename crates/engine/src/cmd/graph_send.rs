@@ -201,7 +201,7 @@ fn hold_unreadable(s: &mut Session, account: Id) -> (bool, bool) {
             continue;
         }
         if let Ok(m) = s.mailbox.message_mut(id) {
-            m.held = if readable { String::new() } else { UNREADABLE_HELD.to_string() };
+            m.held = if readable { String::new().into() } else { UNREADABLE_HELD.into() };
             s.dirty = true;
             newly |= !readable;
             back |= readable;
@@ -648,7 +648,8 @@ pub fn mark_sending(mb: &mut Mailbox, account: Id, ids: &[Id]) -> bool {
 /// The answer of a run of `account` was taken in: what it sent is gone, and what it didn't send
 /// is known not to have gone, so no mark is left on its messages. Whether anything changed.
 pub fn sending_answered(mb: &mut Mailbox, account: Id) -> bool {
-    let marked: Vec<Id> = mb.messages.values().filter(|m| m.account == account && m.sending).map(|m| m.id).collect();
+    let marked: Vec<Id> =
+        mb.messages.with(mailcraft_model::messages::Trait::Sending).filter(|m| m.account == account && m.sending).map(|m| m.id).collect();
     for id in &marked {
         if let Ok(m) = mb.message_mut(*id) {
             m.sending = false;
@@ -665,7 +666,8 @@ pub fn sending_answered(mb: &mut Mailbox, account: Id) -> bool {
 pub fn hold_unanswered(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang, said: &mut Vec<String>) -> bool {
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
     let jmap = mb.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Jmap);
-    let mut marked: Vec<Id> = mb.messages.values().filter(|m| m.account == account && m.sending).map(|m| m.id).collect();
+    let mut marked: Vec<Id> =
+        mb.messages.with(mailcraft_model::messages::Trait::Sending).filter(|m| m.account == account && m.sending).map(|m| m.id).collect();
     marked.sort_unstable();
     for id in &marked {
         // (Its Bcc recipients' own messages may have gone before it stopped: CodeRabbit on #1116.)
@@ -875,7 +877,7 @@ fn send_again(s: &mut Session, v: &Value) -> CmdResult {
     m.clear_held();
     m.sending = false;
     if key.is_some() {
-        m.sign_with = key;
+        m.sign_with = key.into();
     }
     s.mailbox_changed();
     Ok(json!({"id": id, "held": false}))

@@ -139,7 +139,8 @@ fn message(n: usize, from: (&str, &str), subject: &str, html: Option<String>, te
         headers: vec![
             ("Authentication-Results".into(), format!("mx.example.org; dmarc=pass header.from={}", from.1.rsplit('@').next().unwrap_or(""))),
             ("Received".into(), INTAKE.into()),
-        ],
+        ]
+        .into(),
         // Split as a message read by this version is.
         hops_kept: true,
         ..Message::default()
@@ -951,27 +952,27 @@ fn a_pre_wrap_html_mail_keeps_its_lines() {
 #[test]
 fn a_body_is_parsed_once_and_again_when_it_changes() {
     in_frame(false, |ctx| {
-        let m = Arc::new(Message { id: 7, ..corpus_message("gmail reply") });
+        let m = mailcraft_model::Mail::new(Message { id: 7, ..corpus_message("gmail reply") });
         let first = super::view::doc(ctx, &m, Place::Pane);
         assert!(Arc::ptr_eq(&first, &super::view::doc(ctx, &m, Place::Pane)));
         // Flagging a message makes a new message of it; its body is the same one.
-        let flagged = Arc::new(Message { flag: mailcraft_model::FlagStatus::Flagged, read: false, ..(*m).clone() });
+        let flagged = mailcraft_model::Mail::new(Message { flag: mailcraft_model::FlagStatus::Flagged, read: false, ..(*m).clone() });
         assert!(Arc::ptr_eq(&first, &super::view::doc(ctx, &flagged, Place::Pane)));
         // A changed body is parsed again, and what was kept of the old one is dropped.
         let mut edited = (*m).clone();
         edited.body.html = Some("<p>Changed</p>".into());
-        let second = super::view::doc(ctx, &Arc::new(edited), Place::Pane);
+        let second = super::view::doc(ctx, &mailcraft_model::Mail::new(edited), Place::Pane);
         assert!(!Arc::ptr_eq(&first, &second));
         assert_eq!((second.blocks.len(), super::view::kept_count(ctx)), (1, 1));
         // So is one whose attached bytes changed, though it reads the same.
         let mut m = corpus_message("screenshots");
         m.id = 8;
-        let before = super::view::doc(ctx, &Arc::new(m.clone()), Place::Pane);
+        let before = super::view::doc(ctx, &mailcraft_model::Mail::new(m.clone()), Place::Pane);
         m.attachments[0].data = Arc::new(png(4, 4));
-        assert!(!Arc::ptr_eq(&before, &super::view::doc(ctx, &Arc::new(m), Place::Pane)));
+        assert!(!Arc::ptr_eq(&before, &super::view::doc(ctx, &mailcraft_model::Mail::new(m), Place::Pane)));
         // Only the last few messages read are kept.
         for id in 100..140 {
-            super::view::doc(ctx, &Arc::new(Message { id, ..(*flagged).clone() }), Place::Pane);
+            super::view::doc(ctx, &mailcraft_model::Mail::new(Message { id, ..(*flagged).clone() }), Place::Pane);
         }
         assert!(super::view::kept_count(ctx) <= 4);
     });
@@ -1800,11 +1801,11 @@ fn a_remembered_sender_needs_the_servers_word() {
     let mut plain = web_message(0, shop, "No verdict", &web_pictures("a.shop.example", 1));
     plain.headers.clear();
     let mut failed = web_message(1, shop, "Failed", &web_pictures("b.shop.example", 1));
-    failed.headers = verdict("mx.example.org; dmarc=fail header.from=shop.example");
+    failed.headers = verdict("mx.example.org; dmarc=fail header.from=shop.example").into();
     // The server's line is on top; one lower down is the sender's own.
     failed.headers.push(("Authentication-Results".into(), "forged.example; dmarc=pass header.from=shop.example".into()));
     let mut wrong = web_message(2, shop, "Another domain", &web_pictures("c.shop.example", 1));
-    wrong.headers = verdict("mx.example.org; dmarc=pass header.from=elsewhere.example");
+    wrong.headers = verdict("mx.example.org; dmarc=pass header.from=elsewhere.example").into();
     let good = web_message(3, shop, "Vouched", &web_pictures("d.shop.example", 1));
     let (mut app, ids) = app_with(vec![plain, failed, wrong, good]);
     app.ui.picture_senders = vec![shop.into()];
@@ -1863,7 +1864,7 @@ fn with_contacts(app: &mut MailApp, addresses: &[&str]) {
 fn a_contacts_pictures_come_by_themselves_once_the_owner_says() {
     let ada = "ada@kite.example";
     let mut forged = web_message(2, ada, "Not vouched", &web_pictures("c.kite.example", 1));
-    forged.headers = vec![("Authentication-Results".into(), "mx.example.org; dmarc=fail header.from=kite.example".into())];
+    forged.headers = vec![("Authentication-Results".into(), "mx.example.org; dmarc=fail header.from=kite.example".into())].into();
     let (mut app, ids) = app_with(vec![
         web_message(0, "Ada@Kite.Example", "From a contact", &web_pictures("a.kite.example", 1)),
         web_message(1, "bob@kite.example", "Same domain, no contact", &web_pictures("b.kite.example", 1)),
@@ -2078,7 +2079,7 @@ fn the_quote_of_a_reply_fetches_when_the_switch_is_on() {
 #[test]
 fn the_quote_of_a_reply_to_a_contact_fetches_when_the_server_vouches() {
     let mut forged = web_message(1, "ada@kite.example", "Not vouched", &web_pictures("b.kite.example", 1));
-    forged.headers = vec![("Authentication-Results".into(), "mx.example.org; dmarc=fail header.from=kite.example".into())];
+    forged.headers = vec![("Authentication-Results".into(), "mx.example.org; dmarc=fail header.from=kite.example".into())].into();
     for (message, id, fetched) in [(web_message(0, "ada@kite.example", "Offer", &web_pictures("a.kite.example", 1)), 0, 1), (forged, 1, 0)] {
         let (mut app, ids) = app_with(vec![message]);
         app.ui.download_pictures_from_contacts = true;

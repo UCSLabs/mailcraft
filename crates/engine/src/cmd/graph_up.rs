@@ -21,9 +21,9 @@
 //! kind of change (S20); one the server no longer has the message for leaves here with it (S17).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, PoisonError};
 
-use mailcraft_model::messages::Chunk;
+use mailcraft_model::messages::{AtHand, Chunk, ChunkStamp, Known, Trait, name_hash};
 use mailcraft_model::sync::{CategoriesUp, FlagUp, GraphMessage, MessageChange, MessageChangeDone, MessageOutcome, ServerMessage, same_category};
 use mailcraft_model::{AccountKind, FlagStatus, Folder, FolderKind, Id, Mailbox, Message, Queued};
 use mailcraft_time::{DateTime, Timestamp};
@@ -46,7 +46,7 @@ pub(super) fn counts(s: &Session, account: Id) -> (usize, usize) {
 
 /// [`message_changes`], and the drafts waiting to go. The messages are walked chunk by chunk
 /// (`Messages::chunks`), and what each chunk held for `account` is kept
-/// ([`WalkMemo`]): a chunk that is the same allocation as at the last walk holds the same messages,
+/// ([`WalkMemo`]): a chunk with the stamp it had at the last walk holds the same messages,
 /// so its count is the one found then, and one that held no change isn't looked into again (#2594:
 /// the count is asked after every change to the mailbox, and walked every message each time).
 fn walk(s: &Session, account: Id, limit: usize) -> (Vec<MessageChange>, usize, usize) {
@@ -59,7 +59,7 @@ fn walk(s: &Session, account: Id, limit: usize) -> (Vec<MessageChange>, usize, u
     let sent_items = mb.folder_of_kind(account, FolderKind::Sent);
     let chunks = mb.messages.chunks();
     let known = s.walk_memo.known(account, WalkContext::of(s, account), chunks);
-    let mut found: Vec<(Id, Weak<Chunk>, Found)> = Vec::new();
+    let mut found: Vec<(Id, ChunkStamp, Found)> = Vec::new();
     let mut moving_out: HashSet<Id> = known.iter().filter(|(_, f)| f.moving_out).map(|(k, _)| *k).collect();
     let mut drafts = 0usize;
     // Where each folder's mail goes on the server, worked out once per folder: [`destination`]
@@ -76,6 +76,21 @@ fn walk(s: &Session, account: Id, limit: usize) -> (Vec<MessageChange>, usize, u
             noted.count = noted.count.saturating_add(f.changes);
             drafts = drafts.saturating_add(f.drafts);
             continue;
+        }
+        // (Mail put away is unpacked only where a message may have something to say.)
+        if let AtHand::Known(all) = chunk.at_hand() {
+            let mut moved = |k: &Known| {
+                k.account == account && k.server.is_some() && !k.gone && {
+                    let to = destinations.entry(k.folder).or_insert_with(|| destination(mb, account, k.folder)).as_ref();
+                    to.is_some_and(|(to, _)| Some(name_hash(to)) != k.server_folder)
+                }
+            };
+            let of_it = chunk.may_be_of(account) && (chunk.may_have(Trait::Edited) || chunk.may_have(Trait::Draft) || all.iter().any(&mut moved));
+            if !of_it && !chunk.may_have(Trait::MovingOut) {
+                moving_out.remove(key);
+                found.push((*key, chunk.stamp(), Found::default()));
+                continue;
+            }
         }
         let mut here = Found::default();
         for m in chunk.values() {
@@ -114,7 +129,7 @@ fn walk(s: &Session, account: Id, limit: usize) -> (Vec<MessageChange>, usize, u
         } else {
             moving_out.remove(key);
         }
-        found.push((*key, Arc::downgrade(chunk), here));
+        found.push((*key, chunk.stamp(), here));
     }
     s.walk_memo.note(account, found);
     let mut deletes: Vec<&str> = Vec::new();
@@ -237,11 +252,11 @@ impl WalkContext {
 /// ([`message_changes`]). In memory only; asked through `&Session`, hence the lock.
 #[derive(Debug, Default)]
 pub(crate) struct WalkMemo {
-    kept: Mutex<HashMap<Id, (WalkContext, BTreeMap<Id, (Weak<Chunk>, Found)>)>>,
+    kept: Mutex<HashMap<Id, (WalkContext, BTreeMap<Id, (ChunkStamp, Found)>)>>,
 }
 
 impl WalkMemo {
-    /// What is known of `account`'s chunks as they are now: of each that is the same allocation as
+    /// What is known of `account`'s chunks as they are now: of each with the stamp it had
     /// when it was walked under the same `context`. The rest is forgotten.
     fn known(&self, account: Id, context: WalkContext, chunks: &BTreeMap<Id, Arc<Chunk>>) -> HashMap<Id, Found> {
         let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
@@ -250,12 +265,12 @@ impl WalkMemo {
             *was = context;
             found.clear();
         }
-        found.retain(|key, (seen, _)| chunks.get(key).is_some_and(|chunk| std::ptr::eq(seen.as_ptr(), Arc::as_ptr(chunk))));
+        found.retain(|key, (seen, _)| chunks.get(key).is_some_and(|chunk| seen.is(chunk)));
         found.iter().map(|(key, (_, f))| (*key, *f)).collect()
     }
 
     /// What a walk found in the chunks it looked into.
-    fn note(&self, account: Id, walked: Vec<(Id, Weak<Chunk>, Found)>) {
+    fn note(&self, account: Id, walked: Vec<(Id, ChunkStamp, Found)>) {
         let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
         let (_, found) = kept.entry(account).or_default();
         for (key, seen, f) in walked {
@@ -332,8 +347,8 @@ fn update_of(m: &Message, server: &ServerMessage, today: Timestamp, now: Timesta
             ..Default::default()
         },
     });
-    let categories =
-        (!same_categories(&m.categories, &server.categories)).then(|| CategoriesUp { synced: server.categories.clone(), here: m.categories.clone() });
+    let categories = (!same_categories(&m.categories, &server.categories))
+        .then(|| CategoriesUp { synced: server.categories.to_vec(), here: m.categories.to_vec() });
     // (A draft's importance goes up with the draft: R3.4.1.)
     let importance = (m.server_draft.is_none() && m.importance != server.importance).then_some(m.importance);
     if read.is_none() && flag.is_none() && categories.is_none() && importance.is_none() {
@@ -510,9 +525,9 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
                         let now = now.clone().unwrap_or_else(|| up.here.clone());
                         // Changed again here meanwhile: that goes up next time.
                         if m.categories == up.here {
-                            m.categories = now.clone();
+                            m.categories = now.clone().into();
                         }
-                        server.categories = now;
+                        server.categories = now.into();
                     }
                     if let Some(importance) = importance {
                         server.importance = *importance;
@@ -562,7 +577,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
             let Some(server) = m.server.as_mut() else { return false };
             match &done.outcome {
                 MessageOutcome::Done { folder, id: now, .. } => {
-                    server.folder = if folder.is_empty() { to.clone() } else { folder.clone() };
+                    server.folder = if folder.is_empty() { to.clone().into() } else { folder.clone().into() };
                     server.refused_move = None;
                     // An Exchange server gives a moved message an id of its own in its new folder
                     // (a Microsoft account's ids stay: it says none).
@@ -613,8 +628,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
         MessageChange::Copy { copy, id, to, to_folder, .. } => {
             let to_name = folder_name(mb, account, to, *to_folder);
             mb.queued.retain(|q| !matches!(q, Queued::CopyMessage { account: a, copy: c, .. } if *a == account && c == copy));
-            let source =
-                mb.messages.values().find(|m| m.account == account && m.server.as_ref().is_some_and(|s| s.id == *id)).and_then(|m| m.server.clone());
+            let source = mb.messages.on_server(account, id).next().and_then(|m| m.server.clone());
             match &done.outcome {
                 MessageOutcome::Done { folder, id: made, .. } if !made.is_empty() => {
                     let folder = if folder.is_empty() { to.clone() } else { folder.clone() };
@@ -629,7 +643,14 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
                                 ..Default::default()
                             });
                             // (A refusal was the source's move's, not the copy's: #1928 review.)
-                            m.server = Some(ServerMessage { id: made.clone(), folder, gone: false, refused_move: None, filing: None, ..base });
+                            m.server = Some(ServerMessage {
+                                id: made.clone(),
+                                folder: folder.into(),
+                                gone: false,
+                                refused_move: None,
+                                filing: None,
+                                ..base
+                            });
                         }
                         // Gone here meanwhile (or moved out of the account): the server's copy goes too.
                         _ => mb.queued.push(Queued::DeleteMessage { account, id: made.clone(), kept: None }),
@@ -687,7 +708,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
                 return true;
             }
             // Removed, gone already, or refused: either way the copy here is the one there is.
-            m.moving_out = None;
+            m.moving_out = None.into();
             if let (Some(why), MessageOutcome::Refused { .. }) = (why, &done.outcome) {
                 let subject = m.subject.clone();
                 refusals.note(Kind::MovedOut, why, &subject, None);
@@ -707,7 +728,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
 pub(super) fn put_back(mb: &mut Mailbox, account: Id, id: &str, kept: Option<Box<Message>>, there: Option<&GraphMessage>) -> String {
     let subject = kept.as_ref().map(|m| m.subject.clone()).or_else(|| there.map(|t| t.subject.clone())).unwrap_or_default();
     // Back already (it came down again meanwhile): nothing to do.
-    if mb.messages.values().any(|m| m.account == account && m.server.as_ref().is_some_and(|s| s.id == id)) {
+    if mb.messages.on_server(account, id).next().is_some() {
         return subject;
     }
     let there = there.filter(|t| t.server.id == id);
@@ -716,7 +737,7 @@ pub(super) fn put_back(mb: &mut Mailbox, account: Id, id: &str, kept: Option<Box
     match (kept, server, folder) {
         (Some(kept), Some(server), Some(folder)) => {
             let mut m = *kept;
-            (m.folder, m.uid, m.synced, m.moving_out) = (folder, 0, None, None);
+            (m.folder, m.uid, m.synced, m.moving_out) = (folder, 0, None, None.into());
             m.read = server.read.unwrap_or(m.read);
             (m.flag, m.flag_due, m.importance) = (server.flag, server.flag_due, server.importance);
             m.categories = server.categories.clone();
@@ -750,7 +771,7 @@ pub fn missing(mb: &mut Mailbox, account: Id, ids: &[String]) -> usize {
         if let Ok(m) = mb.message_mut(found)
             && m.unfetched
         {
-            (m.moving_out, m.incomplete) = (None, true);
+            (m.moving_out, m.incomplete) = (None.into(), true);
             marked += 1;
         }
     }

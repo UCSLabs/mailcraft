@@ -5,11 +5,14 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use mailcraft_model::chunk_follower::{ChangedChunk, ChunkFollower};
 use mailcraft_model::search::{Query, Read};
 use mailcraft_model::shown::ShownBudget;
 use mailcraft_model::{FlagStatus, FolderKind, Id, Importance, Message, SearchFavorite, ThreadIndex, ThreadKey};
 use mailcraft_time::{Date, DateGroup, Timestamp};
 use serde::Serialize;
+
+use mailcraft_model::messages::{AtHand, Known, OneAtHand};
 
 use crate::{Filter, Scope, Session, SortBy, SortKey};
 
@@ -61,9 +64,115 @@ pub struct Row {
     pub folded: Option<usize>,
 }
 
+/// What a list arranged by date says of a message: known of the mail put away in memory too
+/// ([`mailcraft_model::messages::Known`]), which such a list, worked out again at each change, leaves
+/// as it is (#2883).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Brief {
+    pub id: Id,
+    pub account: Id,
+    pub folder: Id,
+    pub gmail_category: Option<mailcraft_model::GmailCategory>,
+    when: Timestamp,
+    flag: FlagStatus,
+    importance: Importance,
+    pinned: bool,
+    read: bool,
+    came_back: bool,
+    unfetched: bool,
+}
+
+impl Brief {
+    pub(crate) fn of(m: &Message) -> Brief {
+        Brief {
+            id: m.id,
+            account: m.account,
+            folder: m.folder,
+            gmail_category: m.gmail_category,
+            when: when(m),
+            flag: m.flag,
+            importance: m.importance,
+            pinned: m.pinned,
+            read: m.read,
+            came_back: m.came_back(),
+            unfetched: m.unfetched,
+        }
+    }
+
+    fn known(k: &Known) -> Brief {
+        Brief {
+            id: k.id,
+            account: k.account,
+            folder: k.folder,
+            gmail_category: k.gmail_category,
+            when: k.age,
+            flag: k.flag,
+            importance: k.importance,
+            pinned: k.pinned,
+            read: k.read,
+            came_back: k.came_back,
+            unfetched: k.unfetched,
+        }
+    }
+
+    /// [`on_top`], of what is known of it.
+    fn on_top(&self, sort: SortBy) -> bool {
+        self.pinned || (sort == SortBy::Date && self.came_back)
+    }
+
+    /// Of the message `id`.
+    fn find(mb: &mailcraft_model::Mailbox, id: Id) -> Option<Brief> {
+        mb.messages.one_at_hand(id).map(|m| Brief::at_hand(&m))
+    }
+
+    /// Of the messages in `folders`: from the folders' own lists when the session has them counted
+    /// ([`Session::fresh_counts`], as [`looked_at`] does), else past the chunks that have none.
+    pub(crate) fn in_folders(s: &Session, folders: &HashSet<Id>) -> Vec<Brief> {
+        let mb = &s.mailbox;
+        let mut out = Vec::new();
+        if let Some(counts) = s.fresh_counts() {
+            for folder in folders {
+                mb.messages.each_at_hand(counts.ids(*folder), |m| out.push(Brief::at_hand(&m)));
+            }
+        } else {
+            for chunk in mb.messages.chunks().values().filter(|c| folders.iter().any(|f| c.may_be_in(*f))) {
+                Brief::of_chunk(chunk, &mut out);
+            }
+        }
+        out.retain(|m| folders.contains(&m.folder));
+        out
+    }
+
+    /// Of the messages in no folder of `folders`.
+    fn outside(mb: &mailcraft_model::Mailbox, folders: &HashSet<Id>) -> Vec<Brief> {
+        let mut out = Vec::new();
+        mb.messages.chunks().values().for_each(|chunk| Brief::of_chunk(chunk, &mut out));
+        out.retain(|m| !folders.contains(&m.folder));
+        out
+    }
+
+    fn of_chunk(chunk: &mailcraft_model::messages::Chunk, out: &mut Vec<Brief>) {
+        match chunk.at_hand() {
+            AtHand::Known(known) => out.extend(known.iter().map(Brief::known)),
+            AtHand::Whole(held) => out.extend(held.values().map(|m| Brief::of(m))),
+        }
+    }
+
+    fn at_hand(m: &OneAtHand<'_>) -> Brief {
+        match m {
+            OneAtHand::Known(k) => Brief::known(k),
+            OneAtHand::Whole(m) => Brief::of(m),
+        }
+    }
+}
+
 impl Row {
     /// The row of one message, `copy` of its rows.
     pub(crate) fn of(m: &Message, copy: u16) -> Row {
+        Row::of_brief(&Brief::of(m), copy)
+    }
+
+    fn of_brief(m: &Brief, copy: u16) -> Row {
         Row {
             id: m.id,
             members: vec![m.id],
@@ -230,7 +339,7 @@ pub(crate) fn group_of_row(s: &Session, rows: &[Row], row: &Row) -> Option<Strin
 
 /// Whether any message `row` stands for is snoozed mail that came back and hasn't been read.
 fn came_back(s: &Session, row: &Row) -> bool {
-    row.members.iter().any(|id| s.mailbox.message(*id).is_some_and(|m| m.came_back()))
+    row.members.iter().any(|id| Brief::find(&s.mailbox, *id).is_some_and(|m| m.came_back))
 }
 
 /// Whether a list sorted by `sort` first has `m` on top, under Pinned: pinned mail, and in a
@@ -258,12 +367,12 @@ struct Headings<'a, F: Fn(Timestamp) -> i32> {
 }
 
 impl<F: Fn(Timestamp) -> i32> Headings<'_, F> {
-    fn of(&mut self, m: &Message) -> Option<Heading> {
+    fn of(&mut self, m: &Brief) -> Option<Heading> {
         let s = self.s;
         match s.view.sort {
-            sort if on_top(m, sort) => Some(Heading::Pinned),
+            sort if m.on_top(sort) => Some(Heading::Pinned),
             SortBy::Date => {
-                let at = when(m);
+                let at = m.when;
                 let day = mailcraft_time::DateTime::from_timestamp(at, (self.offsets)(at)).date;
                 if let Some((was, group)) = self.last
                     && was == day
@@ -274,7 +383,9 @@ impl<F: Fn(Timestamp) -> i32> Headings<'_, F> {
                 self.last = Some((day, group));
                 Some(Heading::Date(group))
             }
-            _ => group_label(s, m).map(Heading::Words),
+            SortBy::Importance => Some(Heading::Words(importance_label(m.importance))),
+            SortBy::Subject | SortBy::Size | SortBy::Attachments | SortBy::Flag | SortBy::Read | SortBy::Categories => None,
+            SortBy::From => s.mailbox.message(m.id).and_then(|m| group_label(s, m)).map(Heading::Words),
         }
     }
 }
@@ -298,18 +409,20 @@ fn group_label(s: &Session, m: &Message) -> Option<String> {
         SortBy::Date => Some(date_group(s, m, s.today()).heading()),
         // In Sent Items, Drafts and the Outbox, who the mail is to, as it is sorted.
         SortBy::From => Some(crate::columns::person(&s.mailbox, m)),
-        SortBy::Importance => Some(
-            match m.importance {
-                Importance::High => "High",
-                Importance::Normal => "Normal",
-                Importance::Low => "Low",
-            }
-            .to_string(),
-        ),
+        SortBy::Importance => Some(importance_label(m.importance)),
         // Each row of a message arranged by categories has a heading of its own (`by_category`).
         SortBy::Categories => None,
         SortBy::Subject | SortBy::Size | SortBy::Attachments | SortBy::Flag | SortBy::Read => None,
     }
+}
+
+fn importance_label(importance: Importance) -> String {
+    match importance {
+        Importance::High => "High",
+        Importance::Normal => "Normal",
+        Importance::Low => "Low",
+    }
+    .to_string()
 }
 
 /// The heading of the things that have no category, in a list arranged by categories.
@@ -381,6 +494,7 @@ pub fn in_view(s: &Session) -> impl Fn(&Message) -> bool + '_ {
 pub(crate) fn messages_in_view(s: &Session) -> Box<dyn Iterator<Item = &Message> + '_> {
     let (everywhere, folders) = view_folders(s);
     if everywhere {
+        s.mailbox.messages.wake(None);
         return Box::new(s.mailbox.messages.values().map(|m| m.as_ref()).filter(move |m| !folders.contains(&m.folder)));
     }
     let mut out = looked_at(s, everywhere, &folders);
@@ -448,15 +562,47 @@ impl SavedSearchUnread {
     }
 }
 
+/// How long one go at a saved search's count may take: the window waits for it while it draws. What
+/// was counted by then is kept ([`UnreadCount`]), and the next go is made from there.
+const COUNT_READS: std::time::Duration = std::time::Duration::from_millis(15);
+
+/// What a saved search's count keeps from one go to the next ([`saved_search_unread_on`]): what it
+/// found in each chunk of the mail, so that only those changed since are read again.
+#[derive(Default)]
+pub struct UnreadCount {
+    /// What was searched for and where, by which what is kept was found.
+    asked: Option<(String, bool, Vec<Id>)>,
+    kept: ChunkFollower<usize>,
+    /// The chunk the time ran out in: the last message it was told of, and how many it found.
+    part: Option<(mailcraft_model::messages::ChunkStamp, Id, usize)>,
+    went_on: bool,
+}
+
+impl UnreadCount {
+    /// Whether the last go told of a message the ones before it hadn't: undecided, another go gets
+    /// further.
+    pub fn went_on(&self) -> bool {
+        self.went_on
+    }
+}
+
+/// How many unread messages a search saved in Favorites finds (#2626), counted in one go
+/// ([`saved_search_unread_on`]).
+pub fn saved_search_unread(s: &Session, fav: &SearchFavorite) -> Option<SavedSearchUnread> {
+    saved_search_unread_on(s, fav, &mut UnreadCount::default())
+}
+
 /// How many unread messages a search saved in Favorites finds (#2626): its query searched with its
 /// scope from its folder, as a click on its row lists it, but for the filter in view, which a
-/// saved search doesn't keep. A message whose body it would have to bring in from disk to tell,
-/// or that the session's search budget runs out on, ends the count as undecided
-/// ([`SavedSearchUnread::Undecided`]), so a partial count is never taken for the whole one and no
-/// more bodies are searched for a number the row won't show.
+/// saved search doesn't keep. A body kept on disk is read there to tell, not brought into memory.
+/// It goes on from what `count` keeps, for [`COUNT_READS`] at the most. While a message is left that
+/// it had no time for, whose body can't be read, or that the session's search budget runs out on,
+/// the count is undecided ([`SavedSearchUnread::Undecided`]), so a partial count is never taken for
+/// the whole one.
 /// `None` for a search that needs a folder and has none (its folder was removed: a click searches
 /// the folder in view then), or that is empty.
-pub fn saved_search_unread(s: &Session, fav: &SearchFavorite) -> Option<SavedSearchUnread> {
+pub fn saved_search_unread_on(s: &Session, fav: &SearchFavorite, count: &mut UnreadCount) -> Option<SavedSearchUnread> {
+    count.went_on = false;
     let scope = crate::session::parse_enum::<Scope>(&fav.scope).unwrap_or(Scope::Folder);
     let folder = fav.folder;
     let query = Query::parse(&fav.query).on(s.today(), s.prefs.week_start);
@@ -464,21 +610,73 @@ pub fn saved_search_unread(s: &Session, fav: &SearchFavorite) -> Option<SavedSea
         return None;
     }
     let (everywhere, folders) = folders_of(s, vec![folder], scope);
-    let out_of_time = s.search_clock();
+    let mut places: Vec<Id> = folders.iter().copied().collect();
+    places.sort_unstable();
+    let asked = (format!("{}|{:?}|{}|{}", s.today().to_days(), s.prefs.week_start, s.zone_key(), fav.query), everywhere, places);
+    if count.asked.as_ref() != Some(&asked) {
+        *count = UnreadCount { asked: Some(asked), ..UnreadCount::default() };
+    }
+    let (search_out, reads_out) = (s.search_clock(), std::cell::RefCell::new(s.clock_of(COUNT_READS)));
+    // (Not before this go told of a message: one alone may take longer than a go to be read, and
+    // would never be told of.)
+    let told = std::cell::Cell::new(false);
+    let out_of_time = || search_out() || (told.get() && reads_out.borrow()());
     let _pass = mailcraft_model::shown::remembered::pass();
     let mut budget = ShownBudget { work: s.search_work, out_of_time: &out_of_time };
     let offset = |at| s.offset_at(at);
-    let unread = looked_at(s, everywhere, &folders).into_iter().filter(|m| !m.read);
-    let mut found = 0;
-    for m in unread {
-        let read = |need| if m.body_is_kept() { Read::default() } else { Read::within(m, need, &mut budget) };
-        match query.matches_within(m, offset, |_| None, read) {
-            Some(true) => found += 1,
-            Some(false) => {}
-            None => return Some(SavedSearchUnread::Undecided),
+    let wanted = |m: &Brief| !m.read && folders.contains(&m.folder) != everywhere;
+    let mut part = count.part.take();
+    for ChangedChunk { chunk, .. } in count.kept.step(&s.mailbox.messages).changed {
+        // (One message at least in each go, or a chunk with none to look at, however long its
+        // chunk took to be read.)
+        if count.went_on && out_of_time() {
+            count.part = part;
+            return Some(SavedSearchUnread::Undecided);
         }
+        if !chunk.each_of_them().any(|m| wanted(&Brief::at_hand(&m))) {
+            count.kept.keep(chunk, 0);
+            count.went_on = true;
+            told.set(true);
+            continue;
+        }
+        let (mut last, mut found) = match part.take_if(|(at, ..)| at.is(chunk)) {
+            Some((_, last, found)) => (Some(last), found),
+            None => (None, 0),
+        };
+        let from = last;
+        // (Put away, it is unpacked for this alone.)
+        let mail = chunk.passing();
+        // (What a go is for is telling of messages: unpacking the first it needs isn't in its time.)
+        if !told.get() {
+            *reads_out.borrow_mut() = s.clock_of(COUNT_READS);
+        }
+        for m in mail.values().filter(|m| from.is_none_or(|from| m.id > from) && wanted(&Brief::of(m))) {
+            // (Asked at each one: a chunk holds a thousand, and a body in memory with no HTML takes
+            // nothing of the budget that looks at the clock.)
+            if count.went_on && out_of_time() {
+                count.part = last.map(|last| (chunk.stamp(), last, found)).or(part);
+                return Some(SavedSearchUnread::Undecided);
+            }
+            let read = |need| if m.body_is_kept() { Read::default() } else { Read::within(m, need, &mut budget) };
+            let mut hit = query.matches_within(m, offset, |_| None, read);
+            if hit.is_none() && m.body_is_kept() {
+                // (One that can't be read stays undecided.)
+                hit = s
+                    .loaded_message_where(m.id, |_| false)
+                    .ok()
+                    .and_then(|m| query.matches_within(&m, offset, |_| None, |need| Read::within(&m, need, &mut budget)));
+            }
+            let Some(hit) = hit else {
+                count.part = last.map(|last| (chunk.stamp(), last, found)).or(part);
+                return Some(SavedSearchUnread::Undecided);
+            };
+            (last, count.went_on) = (Some(m.id), true);
+            told.set(true);
+            found += usize::from(hit);
+        }
+        count.kept.keep(chunk, found);
     }
-    Some(SavedSearchUnread::Found(found))
+    Some(SavedSearchUnread::Found(count.kept.values().sum()))
 }
 
 /// The messages the list looks at ([`in_view`]): those of the folders looked in, from the
@@ -489,9 +687,13 @@ fn looked_at<'a>(s: &'a Session, everywhere: bool, folders: &HashSet<Id>) -> Vec
     let mb = &s.mailbox;
     match s.fresh_counts() {
         Some(counts) if !everywhere => {
+            folders.iter().for_each(|f| mb.messages.wake(Some(counts.ids(*f))));
             folders.iter().flat_map(|f| mb.messages.get_sorted(counts.ids(*f))).map(|m| m.as_ref()).filter(|m| folders.contains(&m.folder)).collect()
         }
-        _ => mb.messages.values().map(|m| m.as_ref()).filter(|m| folders.contains(&m.folder) != everywhere).collect(),
+        _ => {
+            mb.messages.wake(None);
+            mb.messages.values().map(|m| m.as_ref()).filter(|m| folders.contains(&m.folder) != everywhere).collect()
+        }
     }
 }
 
@@ -534,6 +736,17 @@ fn filtered(s: &Session, m: &Message, me: &[&str]) -> bool {
     }
 }
 
+/// [`filtered`], when what is known of a message says it: to me and with attachments, only the
+/// message itself does (`None`).
+fn filtered_brief(s: &Session, m: &Brief) -> Option<bool> {
+    match s.view.filter {
+        Filter::All => Some(true),
+        Filter::Unread => Some(!m.read),
+        Filter::Flagged => Some(m.flag == FlagStatus::Flagged),
+        Filter::Attachments | Filter::ToMe => None,
+    }
+}
+
 /// Of `ids`, those the list in view lists now, without building it (#428): in the folder in view,
 /// and matching the filter or kept. For a list with no search: what a search finds, only the
 /// list can say.
@@ -542,9 +755,11 @@ pub(crate) fn lists(s: &Session, ids: &[Id]) -> std::collections::HashSet<Id> {
     let me = me(s);
     let kept = s.kept();
     // (The folder's messages are looked through only for conversations of a Gmail category.)
-    let gmail = crate::gmail::Shown::of(s, s.mailbox.messages.values().map(|m| m.as_ref()));
+    let gmail = crate::gmail::Shown::of(s, std::iter::once_with(|| Brief::in_folders(s, &HashSet::from([s.view.folder]))).flatten());
     let shows = |m: &Message| {
-        in_view(m) && ((gmail.as_ref().is_none_or(|g| g.keeps(m)) && filtered(s, m, &me)) || kept.as_ref().is_some_and(|kept| kept.contains(&m.id)))
+        in_view(m)
+            && ((gmail.as_ref().is_none_or(|g| g.keeps(&Brief::of(m))) && filtered(s, m, &me))
+                || kept.as_ref().is_some_and(|kept| kept.contains(&m.id)))
     };
     ids.iter().copied().filter(|id| s.mailbox.message(*id).is_some_and(shows)).collect()
 }
@@ -573,9 +788,31 @@ pub(crate) fn listing(
     let kept = s.kept();
     let mut kept_only = Vec::new();
     let mut unfetched = 0usize;
+    // Arranged by what is known of each message, with no search: the mail put away stays so.
+    let light = query.is_empty()
+        && s.view.then_by.is_empty()
+        && matches!(s.view.sort, SortBy::Date | SortBy::Importance)
+        && matches!(s.view.filter, Filter::All | Filter::Unread | Filter::Flagged);
+    if light {
+        let looked = if everywhere { Brief::outside(mb, &folders) } else { Brief::in_folders(s, &folders) };
+        let gmail = crate::gmail::Shown::of(s, looked.iter().copied());
+        let mut shown = Vec::with_capacity(looked.len());
+        for m in looked {
+            unfetched = unfetched.saturating_add(usize::from(m.unfetched));
+            if gmail.as_ref().is_none_or(|g| g.keeps(&m)) && filtered_brief(s, &m) == Some(true) {
+                shown.push(m);
+            } else if kept.as_ref().is_some_and(|kept| kept.contains(&m.id)) {
+                kept_only.push(m.id);
+                shown.push(m);
+            }
+        }
+        shown.sort_unstable_by(|a, b| by_dates(s.view.sort, s.view.sort_descending, a, b));
+        let rows = arranged(s, &shown, &me, kept.as_deref(), &mut kept_only, true);
+        return (rows, kept_only, unfetched, 0);
+    }
     let looked = looked_at(s, everywhere, &folders);
     // A Gmail category of the Inbox shows the Inbox's mail Gmail put in it (#911).
-    let gmail = crate::gmail::Shown::of(s, looked.iter().copied());
+    let gmail = crate::gmail::Shown::of(s, looked.iter().map(|m| Brief::of(m)));
     let offsets = s.offsets();
     let offset = |at| offsets(at);
     // Whether each matches, as far as can be said without reading a body's HTML (`None`: that is
@@ -584,7 +821,7 @@ pub(crate) fn listing(
         .into_iter()
         .map(|m| {
             unfetched = unfetched.saturating_add(usize::from(m.unfetched));
-            let hit = if !(gmail.as_ref().is_none_or(|g| g.keeps(m)) && filtered(s, m, &me)) {
+            let hit = if !(gmail.as_ref().is_none_or(|g| g.keeps(&Brief::of(m))) && filtered(s, m, &me)) {
                 Some(false)
             } else if query.is_empty() {
                 Some(true)
@@ -647,13 +884,23 @@ pub(crate) fn listing(
         return (by_category(s, &shown, desc), kept_only, unfetched, unsearched);
     }
 
+    let shown: Vec<Brief> = shown.into_iter().map(Brief::of).collect();
+    let rows = arranged(s, &shown, &me, kept.as_deref(), &mut kept_only, query.is_empty());
+    (rows, kept_only, unfetched, unsearched)
+}
+
+/// The rows of the messages `shown`, in their order: the conversations of a list that groups them,
+/// and the headings. `kept` are the messages listed while they are selected ([`listing`]), and
+/// `no_search` whether nothing is searched for.
+fn arranged(s: &Session, shown: &[Brief], me: &[&str], kept: Option<&HashSet<Id>>, kept_only: &mut Vec<Id>, no_search: bool) -> Vec<Row> {
+    let mb = &s.mailbox;
     let mut out: Vec<Row> = Vec::new();
     if s.view.conversations && s.view.sort == SortBy::Date {
         // One row per conversation, where its newest (or, ascending, oldest) message sorts: the
         // messages of one thread with one topic (#795).
         let threads = s.threads();
         let mut index: HashMap<(Id, ThreadKey), usize> = HashMap::new();
-        for m in &shown {
+        for m in shown {
             match index.entry((m.account, threads.key(m.id))) {
                 std::collections::hash_map::Entry::Occupied(at) => {
                     if let Some(row) = out.get_mut(*at.get()) {
@@ -663,16 +910,16 @@ pub(crate) fn listing(
                 }
                 std::collections::hash_map::Entry::Vacant(at) => {
                     at.insert(out.len());
-                    out.push(Row::of(m, 0));
+                    out.push(Row::of_brief(m, 0));
                 }
             }
         }
         // Without a search, the rest of each conversation, in the account's other folders: a
         // reply in Sent Items is part of it (#503). (A search lists what it finds where it looks.)
-        if query.is_empty() {
-            elsewhere(s, &me, kept.as_deref(), (&threads, &index), &mut out, &mut kept_only);
+        if no_search {
+            elsewhere(s, me, kept, (&threads, &index), &mut out, kept_only);
         }
-        let newest = |id: &Id| std::cmp::Reverse(mb.message(*id).map(|m| (when(m), m.id)));
+        let newest = |id: &Id| std::cmp::Reverse(Brief::find(mb, *id).map(|m| (m.when, m.id)));
         for row in &mut out {
             // Newest first inside a conversation, and the row shows the newest.
             // (Each one's key worked out once: a lookup at every comparison took a third of the
@@ -691,26 +938,26 @@ pub(crate) fn listing(
             out = opened(s, &threads, out);
         }
     } else {
-        out.extend(shown.iter().map(|m| Row::of(m, 0)));
+        out.extend(shown.iter().map(|m| Row::of_brief(m, 0)));
     }
 
     // Show in Groups off: the sorted rows, no headings. (A message under its open conversation is
     // under its conversation's heading.) A row of each message `shown` has, in its order, is
-    // that message's, without looking it up.
+    // that message's, without looking it up (arranged by From, its heading reads the message).
     if s.prefs.show_groups {
-        let direct = out.len() == shown.len() && out.iter().zip(&shown).all(|(r, m)| r.id == m.id);
+        let direct = out.len() == shown.len() && out.iter().zip(shown).all(|(r, m)| r.id == m.id);
         let mut last: Option<Heading> = None;
         let mut headings = Headings { s, today: s.today(), offsets: s.offsets(), last: None };
         // Where the rows go on without a heading after a group (arranged by subject or size, the
         // rows after Pinned): no group goes on there (#929).
         let mut no_heading = HashSet::new();
         // (Looked through once: most lists have no snoozed mail that came back.)
-        let back = s.view.sort == SortBy::Date && shown.iter().any(|m| m.came_back());
+        let back = s.view.sort == SortBy::Date && shown.iter().any(|m| m.came_back);
         for (i, row) in out.iter_mut().enumerate().filter(|(_, r)| r.under.is_none()) {
-            let m = if direct { shown.get(i).copied() } else { mb.message(row.id) };
+            let m = if direct { shown.get(i).copied() } else { Brief::find(mb, row.id) };
             // (A conversation's row is on top for any of its messages, not only its newest.)
             let top = back && came_back(s, row);
-            let heading = if top { Some(Heading::Pinned) } else { m.and_then(|m| headings.of(m)) };
+            let heading = if top { Some(Heading::Pinned) } else { m.and_then(|m| headings.of(&m)) };
             if heading != last {
                 row.group = heading.as_ref().map(Heading::label);
                 row.group_key = heading.as_ref().map(|h| h.key(s.view.sort));
@@ -730,7 +977,7 @@ pub(crate) fn listing(
             out = folded(s, out, &no_heading);
         }
     }
-    (out, kept_only, unfetched, unsearched)
+    out
 }
 
 /// `rows` with each group the owner collapsed in the folder in view as one row (#929): its first
@@ -874,19 +1121,21 @@ fn sort_by_keys(mb: &mailcraft_model::Mailbox, shown: &mut Vec<&Message>, primar
 /// rather than read from both messages at each of the two million comparisons a list of
 /// 100,000 makes.
 fn sort_by_dates(shown: &mut Vec<&Message>, sort: SortBy, desc: bool) {
-    let mut keyed: Vec<(bool, Timestamp, Importance, Id, &Message)> =
-        shown.iter().map(|m| (on_top(m, sort), when(m), m.importance, m.id, *m)).collect();
-    keyed.sort_unstable_by(|a, b| {
-        let key = match sort {
-            SortBy::Importance => a.2.cmp(&b.2).then(a.1.cmp(&b.1)),
-            SortBy::Categories => b.1.cmp(&a.1),
-            _ => a.1.cmp(&b.1),
-        };
-        let key = if desc && sort != SortBy::Categories { key.reverse() } else { key };
-        b.0.cmp(&a.0).then(key).then(b.3.cmp(&a.3))
-    });
+    let mut keyed: Vec<(Brief, &Message)> = shown.iter().map(|m| (Brief::of(m), *m)).collect();
+    keyed.sort_unstable_by(|a, b| by_dates(sort, desc, &a.0, &b.0));
     shown.clear();
-    shown.extend(keyed.into_iter().map(|k| k.4));
+    shown.extend(keyed.into_iter().map(|k| k.1));
+}
+
+/// Which of two messages comes first in [`sort_by_dates`].
+fn by_dates(sort: SortBy, desc: bool, a: &Brief, b: &Brief) -> std::cmp::Ordering {
+    let key = match sort {
+        SortBy::Importance => a.importance.cmp(&b.importance).then(a.when.cmp(&b.when)),
+        SortBy::Categories => b.when.cmp(&a.when),
+        _ => a.when.cmp(&b.when),
+    };
+    let key = if desc && sort != SortBy::Categories { key.reverse() } else { key };
+    b.on_top(sort).cmp(&a.on_top(sort)).then(key).then(b.id.cmp(&a.id))
 }
 
 /// The messages of the conversations of `rows` in the account's other folders (#503), as the
@@ -908,34 +1157,25 @@ fn elsewhere(
     let mb = &s.mailbox;
     // Each account's folder in view: one, or every account's of a kind (#625).
     let here: Vec<Id> = crate::unified::in_view(s).unwrap_or_else(|| vec![s.view.folder]);
+    // The other folders of their accounts, each with its account: all of them looked through once.
+    let mut others: HashMap<Id, Id> = HashMap::new();
     for folder in here {
         let Some(account) = mb.folder(folder).map(|f| f.account) else { continue };
         let skips = mb.conversation_skips(account, folder);
-        // The account's other folders, from their own lists when the session has them counted
-        // ([`Session::fresh_counts`]), else from a walk over every message.
-        let others: Vec<&Message> = match s.fresh_counts() {
-            Some(counts) => mb
-                .folders
-                .iter()
-                .filter(|f| f.account == account && f.id != folder && !skips.contains(&f.id))
-                .flat_map(|f| counts.ids(f.id))
-                .filter_map(|id| mb.message(*id))
-                .collect(),
-            None => mb.messages.values().map(|m| m.as_ref()).collect(),
-        };
-        for m in others {
-            if m.account != account || m.folder == folder || skips.contains(&m.folder) {
-                continue;
-            }
-            let hit = filtered(s, m, me);
-            if !hit && !kept.is_some_and(|kept| kept.contains(&m.id)) {
-                continue;
-            }
-            if let Some(row) = index.get(&(m.account, threads.key(m.id))).and_then(|i| rows.get_mut(*i)) {
-                row.others.push(m.id);
-                if !hit {
-                    kept_only.push(m.id);
-                }
+        others.extend(mb.folders.iter().filter(|f| f.account == account && f.id != folder && !skips.contains(&f.id)).map(|f| (f.id, account)));
+    }
+    for m in Brief::in_folders(s, &others.keys().copied().collect()) {
+        // (Looked for first: few of them are of a conversation listed.)
+        let of_account = others.get(&m.folder) == Some(&m.account);
+        let Some(row) = index.get(&(m.account, threads.key(m.id))).filter(|_| of_account) else { continue };
+        let hit = filtered_brief(s, &m).unwrap_or_else(|| mb.message(m.id).is_some_and(|m| filtered(s, m, me)));
+        if !hit && !kept.is_some_and(|kept| kept.contains(&m.id)) {
+            continue;
+        }
+        if let Some(row) = rows.get_mut(*row) {
+            row.others.push(m.id);
+            if !hit {
+                kept_only.push(m.id);
             }
         }
     }
@@ -949,7 +1189,7 @@ fn opened(s: &Session, threads: &ThreadIndex, rows: Vec<Row>) -> Vec<Row> {
     let open: HashSet<&(Id, ThreadKey)> = s.view.open.iter().collect();
     let mut out = Vec::with_capacity(rows.len());
     for mut row in rows {
-        row.open = row.conversation() && mb.message(row.id).is_some_and(|m| open.contains(&(m.account, threads.key(m.id))));
+        row.open = row.conversation() && Brief::find(mb, row.id).is_some_and(|m| open.contains(&(m.account, threads.key(m.id))));
         if !row.open {
             out.push(row);
             continue;

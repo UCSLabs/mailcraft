@@ -471,3 +471,22 @@ fn the_list_arrives_when_it_is_made_and_can_be_made_again() {
     // real window it is, until the list arrives.
     assert!(!coming(&ctx));
 }
+
+/// The composer's six fonts are read when text is drawn in them (#3547), under their own names or
+/// in the open face that is like them.
+#[test]
+fn the_composers_fonts_are_read_when_they_are_drawn() {
+    for (asked, file, family) in
+        [("Calibri", "Calibri", "calibri"), ("Courier New", "Liberation Mono", "liberation mono"), ("Verdana", "DejaVu Sans", "dejavu sans")]
+    {
+        let dir = FontsDir::new(&format!("six-{family}"));
+        dir.put("f.ttf", &renamed(REGULAR, file));
+        let ctx = context(&dir);
+        assert_eq!(Store::counts(&ctx).0, 0, "{asked}");
+        let html = format!("<p style=\"font-family:'{asked}'\">Hello there</p>");
+        families(&ctx, &html);
+        pass(&ctx, |_| {});
+        assert_eq!(families(&ctx, &html), vec![family_of(family, false)], "{asked}");
+        assert_eq!(Store::counts(&ctx).0, 1, "{asked}");
+    }
+}

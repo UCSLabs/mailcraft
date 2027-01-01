@@ -43,7 +43,7 @@ fn message(s: &mut Session, account: Id, from: &str, to: &[&str], cc: &[&str], r
         from: a(from),
         to: list(to),
         cc: list(cc),
-        reply_to: list(reply_to),
+        reply_to: list(reply_to).into(),
         subject: "Contact form".into(),
         date: 1_791_000_000,
         body: mailcraft_model::Body { text: "Please call me back.".into(), html: None },
@@ -341,7 +341,7 @@ fn a_sent_copy_with_somebody_else_in_bcc_is_not_one_sent_to_itself() {
     let (mut s, owner) = session();
     s.run("account.add", &json!({"email": OFFICE, "kind": "microsoft"})).unwrap();
     let id = message(&mut s, owner, OWNER, &[OWNER], &[], &[OFFICE]);
-    s.mailbox.message_mut(id).unwrap().bcc = list(&["customer@example.net"]);
+    s.mailbox.message_mut(id).unwrap().bcc = list(&["customer@example.net"]).into();
     let (to, cc) = reply(&mut s, "mail.reply", id);
     assert_eq!((to.as_str(), cc.as_str()), (OWNER, ""), "the reply goes to the sender, and Bcc is never answered");
 }

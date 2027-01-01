@@ -19,7 +19,7 @@ fn run(s: &mut Session, id: &str, params: Value) -> Value {
 
 fn senders(s: &mut Session) -> Vec<String> {
     let rows = s.rows();
-    rows.iter().map(|r| s.mailbox.message(r.id).unwrap().from.email.clone()).collect()
+    rows.iter().map(|r| s.mailbox.message(r.id).unwrap().from.email.to_string()).collect()
 }
 
 /// The sender of the selected message, or of the one `id` names, by address, in every mailbox.
@@ -52,7 +52,7 @@ fn mail_from_the_sender_of_the_selected_message_or_of_the_one_named() {
     s.mailbox.message_mut(other).unwrap().from.email = "ada@[192.0.2.1]".into();
     let said = s.run("mail.findFromSender", &json!({"id": other})).unwrap_err().to_string();
     assert!(said.contains("as a whole address"), "{said}");
-    s.mailbox.message_mut(other).unwrap().from.email.clear();
+    s.mailbox.message_mut(other).unwrap().from.email = Default::default();
     let said = s.run("mail.findFromSender", &json!({"id": other})).unwrap_err().to_string();
     assert!(said.contains("no sender address"), "{said}");
     assert_eq!(s.view.search, format!("from:{other_sender}"));

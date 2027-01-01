@@ -3,8 +3,6 @@
 //! The online archive of an Exchange server account (#1818): one each, only an Exchange server
 //! account's, gone with its owner, and nothing of its folders or mail written to the file.
 
-use std::sync::Arc;
-
 use crate::*;
 
 fn exchange(mb: &mut Mailbox, email: &str) -> Id {
@@ -22,7 +20,7 @@ fn mailbox() -> (Mailbox, Id) {
 fn archived(mb: &mut Mailbox, archive: Id) -> Id {
     let folder = mb.add_folder(archive, None, "2019").unwrap();
     let id = mb.alloc_id();
-    mb.messages.insert(id, Arc::new(Message { id, account: archive, folder, subject: "Budget 2019".into(), ..Default::default() }));
+    mb.messages.insert(id, crate::Mail::new(Message { id, account: archive, folder, subject: "Budget 2019".into(), ..Default::default() }));
     folder
 }
 
@@ -168,8 +166,10 @@ fn on_owners_server(mb: &mut Mailbox, owner: Id) -> (Id, Id) {
     mb.folder_mut(inbox).unwrap().server = Some(ServerFolder { id: "INBOX-ID".into(), ..Default::default() });
     let id = mb.alloc_id();
     let server = crate::sync::ServerMessage { id: "ITEM-1".into(), folder: "INBOX-ID".into(), ..Default::default() };
-    mb.messages
-        .insert(id, Arc::new(Message { id, account: owner, folder: inbox, subject: "Kickoff".into(), server: Some(server), ..Default::default() }));
+    mb.messages.insert(
+        id,
+        crate::Mail::new(Message { id, account: owner, folder: inbox, subject: "Kickoff".into(), server: Some(server), ..Default::default() }),
+    );
     (id, inbox)
 }
 
@@ -182,14 +182,16 @@ fn mail_from_elsewhere_is_neither_moved_nor_copied_into_the_archive() {
     let year = archived(&mut mb, archive);
     let local_inbox = mb.folder_of_kind(mb.accounts[0].id, FolderKind::Inbox).unwrap();
     let id = mb.alloc_id();
-    mb.messages.insert(id, Arc::new(Message { id, account: mb.accounts[0].id, folder: local_inbox, subject: "Mine".into(), ..Default::default() }));
+    mb.messages
+        .insert(id, crate::Mail::new(Message { id, account: mb.accounts[0].id, folder: local_inbox, subject: "Mine".into(), ..Default::default() }));
     assert_eq!(mb.move_messages(&[id], year).unwrap_err().to_string(), ModelError::Invalid(INTO_ARCHIVE.into()).to_string());
     assert_eq!(mb.message(id).unwrap().folder, local_inbox, "left where it was");
     assert!(matches!(mb.copy_message(id, year), Err(ModelError::Invalid(why)) if why == COPY_INTO_ARCHIVE));
     // Nor a message of the owner's that no server has (only here).
     let inbox = mb.folder_of_kind(owner, FolderKind::Inbox).unwrap();
     let draft = mb.alloc_id();
-    mb.messages.insert(draft, Arc::new(Message { id: draft, account: owner, folder: inbox, subject: "Here only".into(), ..Default::default() }));
+    mb.messages
+        .insert(draft, crate::Mail::new(Message { id: draft, account: owner, folder: inbox, subject: "Here only".into(), ..Default::default() }));
     assert!(mb.move_messages(&[draft], year).is_err());
     // A copy from the owner's mailbox neither: its server makes none there.
     let (kickoff, _) = on_owners_server(&mut mb, owner);
@@ -229,7 +231,7 @@ fn a_move_into_the_archive_not_made_yet_is_put_back_not_lost() {
     mb.move_messages(&[kickoff], year).unwrap();
     let folder_id = "YEAR-ID".to_string();
     mb.folder_mut(year).unwrap().server = Some(ServerFolder { id: folder_id.clone(), ..Default::default() });
-    Arc::make_mut(mb.messages.get_mut(&kickoff).unwrap()).server.as_mut().unwrap().folder = folder_id;
+    crate::Mail::make_mut(mb.messages.get_mut(&kickoff).unwrap()).server.as_mut().unwrap().folder = folder_id.into();
     mb.remove_archive(archive).unwrap();
     assert!(mb.message(kickoff).is_none());
 }
@@ -268,7 +270,7 @@ fn only_the_archive_taken_away_has_its_moves_put_back() {
     mb.folder_mut(inbox_b).unwrap().server = Some(ServerFolder { id: "BOB-INBOX".into(), ..Default::default() });
     let id = mb.alloc_id();
     let server = crate::sync::ServerMessage { id: "BOB-1".into(), folder: "BOB-INBOX".into(), ..Default::default() };
-    mb.messages.insert(id, Arc::new(Message { id, account: second, folder: inbox_b, server: Some(server), ..Default::default() }));
+    mb.messages.insert(id, crate::Mail::new(Message { id, account: second, folder: inbox_b, server: Some(server), ..Default::default() }));
     let year_b = archived(&mut mb, b);
     mb.move_messages(&[id], year_b).unwrap();
     mb.remove_archive(a).unwrap();
@@ -314,7 +316,7 @@ fn a_move_into_the_archive_of_mail_the_server_says_is_gone_isnt_put_back() {
     let year = archived(&mut mb, archive);
     let (kickoff, _) = on_owners_server(&mut mb, owner);
     mb.move_messages(&[kickoff], year).unwrap();
-    Arc::make_mut(mb.messages.get_mut(&kickoff).unwrap()).server.as_mut().unwrap().gone = true;
+    crate::Mail::make_mut(mb.messages.get_mut(&kickoff).unwrap()).server.as_mut().unwrap().gone = true;
     assert!(mb.for_disk().message(kickoff).is_none(), "not written back");
     mb.remove_archive(archive).unwrap();
     assert!(mb.message(kickoff).is_none(), "not put back");

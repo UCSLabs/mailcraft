@@ -4,8 +4,6 @@
 //! the messages it deletes for good (#473).
 //! A refused undo or redo leaves the undo and redo stacks as they were (#767).
 
-use std::sync::Arc;
-
 use mailcraft_model::{FolderKind, Id};
 use serde_json::json;
 
@@ -37,7 +35,7 @@ fn arrive(s: &mut Session) -> Id {
     late.id = s.mailbox.messages.keys().max().unwrap() + 1_000;
     late.subject = "Later".into();
     let id = late.id;
-    s.mailbox.messages.insert(id, Arc::new(late));
+    s.mailbox.messages.insert(id, mailcraft_model::Mail::new(late));
     id
 }
 
@@ -109,7 +107,7 @@ fn a_copy_is_asked_about_beside_untouched_mail_of_another_account() {
     elsewhere.id = s.mailbox.messages.keys().max().unwrap() + 1_000;
     elsewhere.account = elsewhere.account.wrapping_add(77);
     let kept = elsewhere.id;
-    s.mailbox.messages.insert(kept, Arc::new(elsewhere));
+    s.mailbox.messages.insert(kept, mailcraft_model::Mail::new(elsewhere));
     s.run("mail.copy", &json!({"ids": [m], "folder": other})).unwrap();
     assert!(asks_delete(&s, "edit.undo"));
     assert!(s.undo());
@@ -126,7 +124,7 @@ fn a_step_that_copies_one_message_and_moves_another_asks_for_delete() {
     if let Some(step) = s.history.last_mut()
         && let Some(then) = step.mailbox.messages.get_mut(&mover)
     {
-        Arc::make_mut(then).folder = other;
+        mailcraft_model::Mail::make_mut(then).folder = other;
     }
     assert!(asks_delete(&s, "edit.undo"));
 }

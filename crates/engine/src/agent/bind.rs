@@ -26,9 +26,8 @@
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, Hash, Hasher, RandomState};
-use std::sync::Arc;
 
-use mailcraft_model::{Id, Message, Rule};
+use mailcraft_model::{Id, Rule};
 use mailcraft_time::Date;
 use serde_json::Value;
 
@@ -306,7 +305,7 @@ struct Held {
 /// changes them). What only a server changes (what it last said, its stamps, a read mark) is no
 /// change to the rules ([`mailcraft_model::Mailbox::rules_read_alike`]).
 #[derive(Clone, Default, PartialEq, Eq)]
-struct AsShown(HashMap<Id, Arc<Message>>);
+struct AsShown(HashMap<Id, mailcraft_model::Mail>);
 
 impl std::fmt::Debug for AsShown {
     // (Their count alone: nothing of the mail goes into a debug line.)
@@ -320,7 +319,7 @@ impl AsShown {
     fn changed(&self, s: &Session, ids: &HashSet<Id>) -> bool {
         let mb = &s.mailbox;
         ids.iter().any(|id| match (self.0.get(id), mb.messages.get(id)) {
-            (Some(then), Some(now)) => !Arc::ptr_eq(then, now) && !mb.rules_read_alike(then, now, s.zone()),
+            (Some(then), Some(now)) => !mailcraft_model::Mail::same(then, now) && !mb.rules_read_alike(then, now, s.zone()),
             _ => true,
         })
     }
@@ -507,7 +506,7 @@ fn held(s: &Session, id: &str, params: &Value) -> Option<Held> {
     let mut as_shown = AsShown::default();
     let mut rules = Vec::new();
     let (messages, folders) = if id == "rules.run" {
-        as_shown.0 = s.mailbox.messages.values().filter(|m| m.folder == folder).map(|m| (m.id, Arc::clone(m))).collect();
+        as_shown.0 = s.mailbox.messages.in_folder(folder).filter(|m| m.folder == folder).map(|m| (m.id, m.clone())).collect();
         // (Over an online archive's mail, its owner's rules, which are what runs there: #2276.)
         let ruled = s.mailbox.rules_owner(account);
         rules = s.mailbox.rules_in_order(ruled).into_iter().filter_map(|i| s.mailbox.rules.get(i)).map(as_ruled).collect();

@@ -969,7 +969,14 @@ impl Session {
     /// Note the opaque signed messages a build before #30's read (nothing but the file they came
     /// as): a mailbox was just opened. Nothing is read here; [`Session::read_opaque_again`] does.
     pub(crate) fn find_opaque_to_read_again(&mut self) {
-        let found: Vec<Id> = self.mailbox.messages.values().filter(|m| read_bare(m)).map(|m| m.id).take(MAX_TO_READ_AGAIN).collect();
+        let found: Vec<Id> = self
+            .mailbox
+            .messages
+            .with(mailcraft_model::messages::Trait::AsItCame)
+            .filter(|m| read_bare(m))
+            .map(|m| m.id)
+            .take(MAX_TO_READ_AGAIN)
+            .collect();
         self.signatures.to_read_again.clear();
         found.into_iter().for_each(|id| self.signatures.to_read_again.push(id));
     }

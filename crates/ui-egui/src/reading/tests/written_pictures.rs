@@ -270,9 +270,9 @@ fn each_message_being_written_has_its_own_quoted_original() {
     assert_eq!(bytes(&first), vec![std::sync::Arc::new(png(20, 20))]);
     assert_eq!(bytes(&second), vec![std::sync::Arc::new(png(30, 30))]);
     // Each is kept for its own message while it stays the same.
-    assert!(std::sync::Arc::ptr_eq(&carried(&app), &first));
+    assert!(mailcraft_model::Mail::same(&carried(&app), &first));
     switch(&mut app);
-    assert!(std::sync::Arc::ptr_eq(&carried(&app), &second));
+    assert!(mailcraft_model::Mail::same(&carried(&app), &second));
     // Its picture changed for one of the same count: the original is made again.
     app.session.compose.as_mut().unwrap().quote.as_mut().unwrap().pictures = vec![picture("chart.png", 40)];
     assert_eq!(bytes(&carried(&app)), vec![std::sync::Arc::new(png(40, 40))]);
@@ -306,9 +306,9 @@ fn a_closed_message_lets_go_of_its_quoted_original() {
     let ctx = egui::Context::default();
     let carried = crate::reading::quote_message(&app, &ctx).unwrap();
     crate::reading::tick(&mut app, &ctx);
-    assert!(std::sync::Arc::strong_count(&carried) > 1, "kept while it is being written");
+    assert!(mailcraft_model::Mail::shared(&carried), "kept while it is being written");
     app.execute("compose.close", serde_json::json!({"discard": true})).unwrap();
     assert_eq!(app.session.all_composing().count(), 0);
     crate::reading::tick(&mut app, &ctx);
-    assert_eq!(std::sync::Arc::strong_count(&carried), 1, "the closed message's original is let go of");
+    assert!(!mailcraft_model::Mail::shared(&carried), "the closed message's original is let go of");
 }

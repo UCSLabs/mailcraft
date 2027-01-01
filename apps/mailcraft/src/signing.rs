@@ -297,8 +297,8 @@ pub(crate) type Signer<'a> = dyn Fn(&SigningKey, &[u8]) -> Result<(mailcraft_mim
 /// [`sign_part`] with `signer` making the signature over the entity: everything else is the send's
 /// own (the tests hand it a key holder of their own).
 pub(crate) fn sign_by(m: &mut Message, signer: &Signer<'_>) -> Result<(), String> {
-    let Some(key) = m.sign_with.clone() else { return Ok(()) };
-    m.original = None;
+    let Some(key) = m.sign_with.clone().into_option() else { return Ok(()) };
+    m.original = None.into();
     let key = key.checked().ok_or_else(|| mailcraft_engine::cmd::signing::NO_USABLE_KEY.to_string())?;
     let entity = mailcraft_mime_model::signable(m);
     let (kind, micalg, signature) = signer(&key, &entity)?;
@@ -308,9 +308,9 @@ pub(crate) fn sign_by(m: &mut Message, signer: &Signer<'_>) -> Result<(), String
 /// Keep the signed body as the bytes `m` goes as, and check it now is a signed message.
 pub(crate) fn finish(m: &mut Message, entity: &[u8], kind: mailcraft_mime::SignatureKind, micalg: &str, signature: &[u8]) -> Result<(), String> {
     let body = mailcraft_mime::multipart_signed(entity, kind, micalg, signature).map_err(|e| e.to_string())?;
-    m.original = Original::new(body);
+    m.original = Original::new(body).into();
     if mailcraft_mime_model::signature_missing(m) {
-        m.original = None;
+        m.original = None.into();
         return Err("the signed message couldn't be kept to send (it may be too large)".into());
     }
     Ok(())

@@ -72,7 +72,7 @@ fn a_draft_changed_here_and_sent_elsewhere_keeps_the_sent_copy_as_sent() {
     {
         let m = mb.message_mut(here).unwrap();
         m.subject = "Quarterly figures, revised".into();
-        m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, ..Default::default() });
+        m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, ..Default::default() }).into();
     }
     let mut sent = page("FS", "AAkD1", Some(false));
     sent.messages[0].server.change_key = "CK2".into();
@@ -91,7 +91,7 @@ fn a_draft_changed_here_and_sent_elsewhere_keeps_the_sent_copy_as_sent() {
     let mut index = ServerIndex::default();
     take_page(&mut mb, &mut index, account, &page("FD", "AAkD2", Some(true)), &mut Down::default());
     let here = only_in(&mb, account, "FD").id;
-    mb.message_mut(here).unwrap().server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, ..Default::default() });
+    mb.message_mut(here).unwrap().server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, ..Default::default() }).into();
     let mut moved = page("FS", "AAkD2", Some(true));
     moved.messages[0].server.change_key = "CK2".into();
     take_page(&mut mb, &mut index, account, &moved, &mut Down::default());
@@ -181,7 +181,7 @@ fn a_draft_written_here_and_moved_into_sent_items_stays_a_draft_when_the_mailbox
     let id = only_in(&mb, account, "FD").id;
     {
         let m = mb.message_mut(id).unwrap();
-        m.server_draft = Some(mailcraft_model::sync::ServerDraft { marker: "mailcraft-draft-1-1".into(), ..Default::default() });
+        m.server_draft = Some(mailcraft_model::sync::ServerDraft { marker: "mailcraft-draft-1-1".into(), ..Default::default() }).into();
     }
     mb.move_message(id, sent).unwrap();
     take_page(&mut mb, &mut index, account, &page("FS", "AAkD1", Some(true)), &mut Down::default());
@@ -280,7 +280,7 @@ fn a_draft_sent_here_and_still_listed_in_drafts_stays_queued_in_the_outbox() {
         (m.folder, m.draft, m.unfetched) = (outbox, false, false);
         m.subject = "Quarterly figures, final".into();
         m.to = vec![Address::new("Kit", "kit@example.org"), Address::new("Lee", "lee@example.org")];
-        m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, marker: "mc-1".into(), ..Default::default() });
+        m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, marker: "mc-1".into(), ..Default::default() }).into();
     }
     for key in ["CK1", "CK2"] {
         let mut listed = page("FD", "AAkD1", Some(true));
@@ -316,7 +316,7 @@ fn a_draft_sent_here_is_never_a_draft_again_while_the_server_files_it() {
         // As compose leaves it when the owner sends it.
         let m = mb.message_mut(id).unwrap();
         (m.folder, m.draft, m.unfetched) = (outbox, false, false);
-        m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, marker: "mc-1".into(), ..Default::default() });
+        m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, marker: "mc-1".into(), ..Default::default() }).into();
     }
     let done = mailcraft_model::sync::SendDone {
         message: id,
@@ -382,7 +382,7 @@ fn a_draft_sent_here_and_listed_in_sent_items_is_not_taken_back_to_drafts_by_a_l
     {
         let m = mb.message_mut(id).unwrap();
         (m.folder, m.draft, m.unfetched) = (outbox, false, false);
-        m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, marker: "mc-1".into(), ..Default::default() });
+        m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, marker: "mc-1".into(), ..Default::default() }).into();
     }
     let done = mailcraft_model::sync::SendDone {
         message: id,
@@ -626,7 +626,7 @@ fn queued_draft(mb: &mut Mailbox, account: Id) -> Id {
     let id = only_in(mb, account, "FD").id;
     let m = mb.message_mut(id).unwrap();
     (m.folder, m.draft, m.unfetched) = (outbox, false, false);
-    m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, marker: "mc-1".into(), ..Default::default() });
+    m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, marker: "mc-1".into(), ..Default::default() }).into();
     id
 }
 
@@ -654,7 +654,7 @@ fn a_draft_sent_as_its_own_bytes_is_never_kept_here_as_the_sent_copy() {
     {
         let m = mb.message_mut(id).unwrap();
         (m.folder, m.draft, m.unfetched) = (outbox, false, false);
-        m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, marker: "mc-1".into(), ..Default::default() });
+        m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, marker: "mc-1".into(), ..Default::default() }).into();
     }
     let done = mailcraft_model::sync::SendDone {
         message: id,
@@ -680,7 +680,7 @@ fn the_servers_copy_of_a_plain_draft_changed_twice_is_plain_too() {
         let here = only_in(&mb, account, "FD").id;
         let m = mb.message_mut(here).unwrap();
         m.draft_plain = plain;
-        m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, ..Default::default() });
+        m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, ..Default::default() }).into();
         let mut there = page("FS", "AAkD1", Some(draft));
         there.messages[0].server.change_key = "CK2".into();
         take_page(&mut mb, &mut index, account, &there, &mut Down::default());

@@ -200,6 +200,8 @@ mod ews_send_while_reading_tests;
 pub mod ews_setup;
 #[cfg(test)]
 mod ews_sign_in_again_tests;
+#[cfg(not(target_arch = "wasm32"))]
+mod fallback_fonts;
 pub mod favorites_sync;
 #[cfg(test)]
 mod field_drag_tests;
@@ -7918,7 +7920,8 @@ impl MailApp {
         if self.styled {
             theme::set_cjk_preferred(ctx, region);
         } else {
-            theme::install_fonts_preferring(ctx, region);
+            let letters = theme::letters_of_locale(self.services.system_locale.as_deref());
+            theme::install_fonts_preferring(ctx, region, &format!("{}{letters}", self.language().native_name()));
             // Mod with -, = and 0 would also scale the whole window; interface size is in Options.
             ctx.options_mut(|o| o.zoom_with_keyboard = false);
             // On macOS Command+Q goes through the native Quit menu item. On other desktop

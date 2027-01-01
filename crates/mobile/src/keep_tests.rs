@@ -226,7 +226,7 @@ fn the_sending_mark_is_on_disk_before_the_send_job_starts() {
     block_on(core.call(|s| {
         // The message waits unmarked: the run marks it, and the file must hear of it first.
         for m in s.mailbox.messages.values_mut().filter(|m| m.subject == "Going out") {
-            std::sync::Arc::make_mut(m).sending = false;
+            mailcraft_model::Mail::make_mut(m).sending = false;
         }
         Ok(())
     }))

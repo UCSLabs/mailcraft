@@ -4,7 +4,7 @@
 //! the topics it touched, and they come out as a build over every message does.
 
 use mailcraft_model::sync::ServerMessage;
-use mailcraft_model::{FolderKind, Id, Mailbox, Message, ThreadIndex};
+use mailcraft_model::{FolderKind, Id, Linked, Mailbox, Message, ThreadIndex};
 use proptest::prelude::*;
 
 use crate::Session;
@@ -349,9 +349,32 @@ fn messages_of_a_shared_hash_are_put_by_their_topic() {
     };
     let (a, b, c) = (add(inboxes[0], "Plans"), add(inboxes[0], "Invoice"), add(inboxes[1], "Plans"));
     let mut into = Vec::new();
-    crate::conversations::by_topic(vec![(&a, a.topic_key()), (&b, b.topic_key()), (&c, c.topic_key())], &mut into);
+    crate::conversations::by_topic([&a, &b, &c].map(|m| (Linked::of(m), m.topic_key())).into(), &mut into);
     assert_eq!(into.len(), 3);
     let mut into = Vec::new();
-    crate::conversations::by_topic(vec![(&a, a.topic_key()), (&a, a.topic_key())], &mut into);
+    crate::conversations::by_topic([&a, &a].map(|m| (Linked::of(m), m.topic_key())).into(), &mut into);
     assert_eq!(into.len(), 1);
+}
+
+/// Mail put away is grouped as it was in memory, and stays put away (#2883).
+#[test]
+fn mail_put_away_stays_so_while_its_conversations_are_worked_out() {
+    let (mut s, inboxes) = mailbox();
+    for i in 0..3_000 {
+        let (message_id, in_reply_to) = (format!("<m{i}@example.org>"), format!("<m{}@example.org>", i - i % 7));
+        let subject = format!("Re: Plan {}", i / 7);
+        s.mailbox.add_message(Message { folder: inboxes[0], subject, message_id, in_reply_to, ..Default::default() }).unwrap();
+    }
+    let built = ThreadIndex::build(s.mailbox.messages.values().map(|m| m.as_ref()));
+    s.look_at_mail(1);
+    s.look_at_mail(1);
+    while s.put_mail_away(usize::MAX) {}
+    // (The last few messages are too few to be packed.)
+    let open = |s: &Session| s.mailbox.messages.chunks().values().filter(|c| !c.is_away()).count();
+    let before = open(&s);
+    let threads = s.threads();
+    assert!(before <= 1 && open(&s) == before);
+    let ids: Vec<Id> = s.mailbox.messages.ids().collect();
+    assert!(ids.len() >= 3_000 && ids.iter().all(|id| threads.key(*id) == built.key(*id)));
+    assert!(ids.iter().any(|id| threads.key(*id).0 != *id));
 }

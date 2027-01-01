@@ -308,7 +308,7 @@ async fn changes<E: HttpExchange>(
             // The ids, not their count: one folder made while another was deleted between the two
             // listings leaves the count unchanged.
             if mail.iter().all(|id| before.contains(*id)) {
-                not_mail.extend(messages.iter().map(|m| m.server.folder.clone()).filter(|f| !mail.contains(f.as_str())));
+                not_mail.extend(messages.iter().map(|m| m.server.folder.to_string()).filter(|f| !mail.contains(f.as_str())));
                 break;
             }
         }

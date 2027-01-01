@@ -815,7 +815,13 @@ fn mail_moved_in_from_a_microsoft_account_keeps_its_move_out() {
         mailcraft_model::sync::MovingOut { account: account + 100, id: "G1".into(), folder: "GF".into(), read: None, left: false, listing: false };
     let id = s
         .mailbox
-        .add_message(Message { account, folder: copy, subject: "From Microsoft".into(), moving_out: Some(moving.clone()), ..Default::default() })
+        .add_message(Message {
+            account,
+            folder: copy,
+            subject: "From Microsoft".into(),
+            moving_out: Some(moving.clone()).into(),
+            ..Default::default()
+        })
         .unwrap();
     took(&mut s, account, mailcraft_model::sync::EwsMailResult { account, ..outbox_left_out() });
     let local = s.mailbox.local_account();
@@ -874,7 +880,7 @@ fn a_kept_encrypted_drafts_clear_copy_is_looked_for_on_an_exchange_server() {
         subject: "Rota".into(),
         draft: true,
         local_only: true,
-        server_draft: Some(sd),
+        server_draft: Some(sd).into(),
         ..Default::default()
     };
     let id = s.mailbox.add_message(m).unwrap();

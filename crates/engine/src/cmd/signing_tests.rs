@@ -34,7 +34,7 @@ fn a_message_sent_with_sign_on_carries_the_accounts_key() {
     assert_eq!(on["key"], json!("Ada"));
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
     let m = sync_request(&s, a).unwrap().outbox.into_iter().find(|m| m.id == id).unwrap();
-    assert_eq!(m.sign_with.unwrap().fingerprint, FP.to_ascii_uppercase());
+    assert_eq!(m.sign_with.clone().into_option().unwrap().fingerprint, FP.to_ascii_uppercase());
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn a_message_to_be_signed_without_a_usable_key_is_never_handed_out_unsigned() {
         s.mailbox.account_mut(a).unwrap().signing = signing.clone();
         s.mailbox.message_mut(id).unwrap().sign = sign;
         let m = sync_request(&s, a).unwrap().outbox.into_iter().find(|m| m.id == id).unwrap();
-        let key = m.sign_with.clone().expect("never handed out without a key to sign with");
+        let key = m.sign_with.clone().into_option().expect("never handed out without a key to sign with");
         assert!(key.checked().is_none(), "{signing:?}: nothing can sign with it");
         assert!(mailcraft_mime_model::signature_missing(&m), "{signing:?}: every sending path refuses it");
     }
@@ -167,7 +167,7 @@ fn a_message_to_be_signed_without_a_usable_key_is_never_handed_out_unsigned() {
     // Send Again (#704): it goes out to be signed again, still not unsigned.
     s.run("mail.sendAgain", &json!({"id": id})).unwrap();
     let m = sync_request(&s, a).unwrap().outbox.into_iter().find(|m| m.id == id).unwrap();
-    assert!(m.sign_with.is_some_and(|k| k.checked().is_none()), "Send Again doesn't send it unsigned");
+    assert!(m.sign_with.clone().into_option().is_some_and(|k| k.checked().is_none()), "Send Again doesn't send it unsigned");
 }
 
 /// Review of #1036: a message held already (for another reason) that a run couldn't sign keeps
@@ -202,7 +202,7 @@ fn send_again_signs_with_the_key_chosen_since() {
     s.run("account.setSigning", &json!({"account": a, "key": {"format": "smime", "fingerprint": other, "label": "Ada (new card)"}})).unwrap();
     s.run("mail.sendAgain", &json!({"id": id})).unwrap();
     let m = sync_request(&s, a).unwrap().outbox.into_iter().find(|m| m.id == id).unwrap();
-    assert_eq!(m.sign_with.unwrap().fingerprint, other.to_ascii_uppercase());
+    assert_eq!(m.sign_with.clone().into_option().unwrap().fingerprint, other.to_ascii_uppercase());
     // No key now: still to be signed, with one nothing signs with.
     s.mailbox.message_mut(id).unwrap().held = "held again".into();
     s.mailbox.account_mut(a).unwrap().signing = Default::default();
@@ -293,7 +293,7 @@ fn a_message_sent_unsigned_isnt_signed_when_always_is_turned_on_before_it_goes()
     assert!(kept.unsigned_at_send, "the record is kept in the file");
     kept.sign = Some(true);
     let m = sync_request(&back, a).unwrap().outbox.into_iter().find(|m| m.id == id).unwrap();
-    assert_eq!(m.sign_with.map(|k| k.fingerprint), Some(FP.to_ascii_uppercase()), "Sign on wins over the record");
+    assert_eq!(m.sign_with.clone().into_option().map(|k| k.fingerprint), Some(FP.to_ascii_uppercase()), "Sign on wins over the record");
 }
 
 /// #2168: so for a Microsoft account, whose run hands out its Outbox otherwise.

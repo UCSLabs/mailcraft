@@ -142,7 +142,7 @@ fn a_message_goes_to_graph_in_base64() {
         (read.subject.as_str(), read.from.email.as_str(), read.message_id.as_str()),
         ("Tea on Thursday?", "ada@example.org", "mc.1.1@example.org")
     );
-    assert_eq!((read.to, read.cc, read.bcc), (message().to, message().cc, Vec::new()));
+    assert_eq!((read.to, read.cc, read.bcc), (message().to, message().cc, Default::default()));
     assert_eq!(read.body.text.trim(), "Four o'clock, the usual place.");
 
     // A message that was never dated is dated as it goes.
@@ -156,14 +156,14 @@ fn a_message_goes_to_graph_in_base64() {
 fn blind_copies_are_named_to_graph_in_the_message() {
     let server = FakeHttp::answering(ACCEPTED.to_vec());
     let blind = vec![Address::new("Eve Hart", "eve@example.org"), Address::new("", "dee@example.org")];
-    let message = Message { bcc: blind.clone(), ..message() };
+    let message = Message { bcc: blind.clone().into(), ..message() };
     send_at(&server.url(""), TOKEN, &message, &SendOptions::default()).unwrap();
     // Graph has no envelope: the field is the only way it learns who else the message is for.
     let sent = sent_message(&server.request(0));
     let text = String::from_utf8(sent.clone()).unwrap();
     assert!(text.contains("\r\nBcc: ") && text.contains("eve@example.org") && text.contains("dee@example.org"), "{text}");
     let read = mailcraft_mime_model::parse(&sent);
-    assert_eq!((read.to, read.cc, read.bcc), (message.to.clone(), message.cc.clone(), blind.clone()));
+    assert_eq!((read.to, read.cc, read.bcc), (message.to.clone(), message.cc.clone(), blind.clone().into()));
     // Once, to everybody: not a second time for those it names.
     assert_eq!(server.asked(), 1);
 
@@ -171,7 +171,7 @@ fn blind_copies_are_named_to_graph_in_the_message() {
     let only = Message { to: Vec::new(), cc: Vec::new(), ..message };
     send_at(&server.url(""), TOKEN, &only, &SendOptions::default()).unwrap();
     let read = mailcraft_mime_model::parse(&sent_message(&server.request(1)));
-    assert_eq!((read.to.len(), read.cc.len(), read.bcc), (0, 0, blind));
+    assert_eq!((read.to.len(), read.cc.len(), read.bcc), (0, 0, blind.into()));
 }
 
 #[test]
@@ -277,7 +277,7 @@ fn nothing_that_was_sent_comes_back_in_an_error() {
         answer("403 Forbidden", "", &json!({"error": {"code": code, "message": format!("{token} may not send {body}")}}).to_string())
     };
     let server = FakeHttp::start(careless);
-    let secret = Message { bcc: vec![Address::new("", "eve@example.org")], subject: "The secret plan".into(), ..message() };
+    let secret = Message { bcc: vec![Address::new("", "eve@example.org")].into(), subject: "The secret plan".into(), ..message() };
     for n in 0..7 {
         let error = send_at(&server.url(""), TOKEN, &secret, &SendOptions::default()).unwrap_err();
         let named = if n == 6 { " (ErrorAccessDenied)" } else { "" };
@@ -317,11 +317,11 @@ fn what_cannot_be_sent_is_refused_before_graph_is_asked() {
         "a@b@c",
         "bo@example.org,eve@example.org",
     ] {
-        let stranger = vec![Address { name: String::new(), email: bad.to_string() }];
+        let stranger = vec![Address { name: String::new().into(), email: bad.into() }];
         for message in [
             Message { to: stranger.clone(), ..message() },
             Message { cc: stranger.clone(), ..message() },
-            Message { bcc: stranger.clone(), ..message() },
+            Message { bcc: stranger.clone().into(), ..message() },
         ] {
             let why = config(send_at(&base, TOKEN, &message, &options));
             assert!(
@@ -807,7 +807,7 @@ fn hostile_calendar_answers_give_events_or_nothing() {
     assert_eq!((event.title.chars().count(), event.description.chars().count(), event.attendees.len()), (500, 100_000, MAX_PEOPLE));
     assert!(event.title.starts_with("Budget  review") && !event.title.contains('\r') && !event.location.contains('\u{0}'), "{:?}", event.location);
     // A name of one line is kept; an address that isn't one is not.
-    assert_eq!(event.organizer, Some(Address { name: "Bo Bcc: eve@example.org".into(), email: String::new() }));
+    assert_eq!(event.organizer, Some(Address { name: "Bo Bcc: eve@example.org".into(), email: String::new().into() }));
 }
 
 #[test]
@@ -2671,15 +2671,16 @@ fn an_encrypted_message_with_a_bcc_recipient_who_has_no_message_of_their_own_is_
     let server = FakeHttp::answering(ACCEPTED.to_vec());
     let sealed = || mailcraft_model::Original::new(mailcraft_mime::smime_enveloped(&[0x30, 0x03, 0x02, 0x01, 0x01]).unwrap()).unwrap();
     let message = Message {
-        bcc: vec![Address::new("", "erin@example.org"), Address::new("", "finn@example.org")],
+        bcc: vec![Address::new("", "erin@example.org"), Address::new("", "finn@example.org")].into(),
         encrypt: Some(true),
         encrypt_with: Some(Encryption {
             format: SignatureFormat::Smime,
             recipients: vec![EncryptTo { address: "bo@example.org".into(), fingerprint: "AB".into(), key: Arc::new(vec![1]), own: false }],
             own_address: "owner@example.org".into(),
-        }),
-        original: Some(sealed()),
-        blind_copies: vec![BlindCopy { address: "erin@example.org".into(), original: sealed() }],
+        })
+        .into(),
+        original: Some(sealed()).into(),
+        blind_copies: vec![BlindCopy { address: "erin@example.org".into(), original: sealed() }].into(),
         ..message()
     };
     match send_at(&server.url(""), TOKEN, &message, &SendOptions::default()) {

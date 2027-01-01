@@ -5,8 +5,6 @@
 //! opened, or why it wasn't, with Try Again. What was Digitally signed inside it has its own bar
 //! ([`super::signature`]), so a message that is both says both.
 
-use std::sync::Arc;
-
 use egui::Ui;
 use mailcraft_engine::decrypt::{Decryption, Failure, Outside};
 use mailcraft_model::Message;
@@ -18,7 +16,7 @@ use crate::MailApp;
 use crate::theme::{Tokens, regular, semibold};
 
 /// The message as it opens, when it is an Encrypted one that has been (see [`MailApp::opened_view`]).
-pub(super) fn view(app: &mut MailApp, ctx: &egui::Context, id: u64) -> Option<Arc<Message>> {
+pub(super) fn view(app: &mut MailApp, ctx: &egui::Context, id: u64) -> Option<mailcraft_model::Mail> {
     app.opened_view(ctx, id)
 }
 

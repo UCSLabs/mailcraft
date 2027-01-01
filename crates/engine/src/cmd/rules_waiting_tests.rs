@@ -602,7 +602,7 @@ fn a_fetch_runs_rules_that_waited_for_time_as_they_would_have_run() {
     s.run("rules.add", &out).unwrap();
     arrives(&mut s, account, "Plan");
     let m = here(&s, account, "N1").id;
-    let message = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&m).unwrap());
+    let message = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&m).unwrap());
     let waiting = message.rules_waiting.as_mut().unwrap();
     (waiting.deferred, waiting.rules) = (true, vec![mailcraft_model::RuleWaiting { rule: s.mailbox.rules[0].id, delete_only: false }]);
     s.run("mail.flag", &json!({"id": m})).unwrap();

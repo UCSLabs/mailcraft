@@ -121,7 +121,7 @@ fn a_message_is_whole_only_when_nothing_of_it_is_missing() {
     let (core, _, _) = core_with(run, false);
     let m1 = id_of(&core, "m1");
     block_on(core.call(move |s| {
-        let m = s.mailbox.messages.get_mut(&m1).map(Arc::make_mut).unwrap();
+        let m = s.mailbox.messages.get_mut(&m1).map(mailcraft_model::Mail::make_mut).unwrap();
         m.unfetched = false;
         m.incomplete = true;
         Ok(())
@@ -129,14 +129,14 @@ fn a_message_is_whole_only_when_nothing_of_it_is_missing() {
     .unwrap();
     assert!(!block_on(core.message(m1, 360.0, false)).unwrap().whole, "still incomplete");
     block_on(core.call(move |s| {
-        let m = s.mailbox.messages.get_mut(&m1).map(Arc::make_mut).unwrap();
+        let m = s.mailbox.messages.get_mut(&m1).map(mailcraft_model::Mail::make_mut).unwrap();
         (m.incomplete, m.not_downloaded) = (false, 10_000);
         Ok(())
     }))
     .unwrap();
     assert!(!block_on(core.message(m1, 360.0, false)).unwrap().whole, "too large to download");
     block_on(core.call(move |s| {
-        let m = s.mailbox.messages.get_mut(&m1).map(Arc::make_mut).unwrap();
+        let m = s.mailbox.messages.get_mut(&m1).map(mailcraft_model::Mail::make_mut).unwrap();
         m.not_downloaded = 0;
         Ok(())
     }))

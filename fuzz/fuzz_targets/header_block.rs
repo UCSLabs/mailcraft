@@ -12,7 +12,7 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
         assert!(block.data.len() <= MAX_HEADER_BLOCK);
         let lines = block.lines();
         assert!(lines.len() <= MAX_BLOCK_LINES);
-        let working = vec![("List-Id".to_string(), "<list.example.org>".to_string())];
+        let working = vec![("List-Id".to_string(), "<list.example.org>".to_string())].into();
         let all = mailcraft_model::headers::merge(&working, &lines);
         assert_eq!(all.len(), lines.len() + 1);
     }

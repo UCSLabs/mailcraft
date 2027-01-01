@@ -159,7 +159,7 @@ fn always_move_messages_from_this_sender_adds_the_rule_only_when_asked_then_runs
     h.run_steps(4);
     let mb = &h.state().session.mailbox;
     let rule = mb.rules.last().unwrap();
-    assert_eq!(rule.conditions, [mailcraft_model::Condition::From(vec![sender])]);
+    assert_eq!(rule.conditions, [mailcraft_model::Condition::From(vec![sender.to_string()])]);
     assert_eq!(rule.actions, [mailcraft_model::Action::MoveTo(to)]);
     // Then the rules ran over the Inbox, as the menu said: the message is there now.
     assert_eq!(mb.message(m).unwrap().folder, to);

@@ -1116,7 +1116,9 @@ fn conversation_question(app: &MailApp, ids: &[u64]) -> Option<Question> {
     // What of them stays: in this folder, and in the others the conversation is read from (not
     // Deleted Items or Junk E-mail), whatever the tab lists.
     let (mut stays_here, mut stays_elsewhere) = (false, false);
-    for m in mb.messages.values().filter(|m| accounts.contains(&m.account) && !picked.contains(&m.id)) {
+    let members: HashSet<Id> = asking.iter().flat_map(|r| threads.members(r.id)).collect();
+    let members = members.iter().filter_map(|id| mb.message(*id));
+    for m in members.filter(|m| accounts.contains(&m.account) && !picked.contains(&m.id)) {
         if !keys.contains(&(m.account, threads.key(m.id))) {
             continue;
         }

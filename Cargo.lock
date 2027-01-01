@@ -3576,7 +3576,6 @@ dependencies = [
  "mailcraft-openpgp",
  "mailcraft-proto",
  "mailcraft-smime",
- "mailcraft-spell",
  "mailcraft-time",
  "mailcraft-ui-egui",
  "muda",
@@ -3899,6 +3898,7 @@ dependencies = [
 name = "mailcraft-model"
 version = "0.20.0-rc.1"
 dependencies = [
+ "flate2",
  "mailcraft-charset",
  "mailcraft-html",
  "mailcraft-i18n",

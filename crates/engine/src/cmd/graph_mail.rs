@@ -138,7 +138,7 @@ pub const FULL_SWEEP_EVERY: i64 = 60 * 60;
 /// those, late but never lost.
 fn full_sweep_due(s: &Session, account: Id) -> bool {
     let due = s.graph_swept.get(&account).is_none_or(|at| s.now().saturating_sub(*at) >= FULL_SWEEP_EVERY);
-    due || s.mailbox.messages.values().any(|m| m.account == account && m.server.as_ref().is_some_and(|server| server.gone))
+    due || s.mailbox.messages.with(mailcraft_model::messages::Trait::Gone).any(|m| m.account == account && m.server.as_ref().is_some_and(|server| server.gone))
         // Mail set aside with a folder the server deleted may be in a folder passed over (#2401).
         // (Not for ever: a folder that never finishes would force a full run every time, #2401.)
         || (s.graph_aside_full.get(&account).copied().unwrap_or(0) < MAX_ASIDE_FULL_RUNS

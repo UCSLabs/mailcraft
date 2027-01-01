@@ -30,7 +30,7 @@ pub(super) fn with_exchange_headers(messages: usize) -> Mailbox {
         let mut m = Message::clone(mb.message(id).unwrap());
         (m.headers, m.header_block) = mailcraft_model::headers::split(exchange_headers(n));
         m.hops_kept = true;
-        mb.messages.insert(id, Arc::new(m));
+        mb.messages.insert(id, mailcraft_model::Mail::new(m));
     }
     mb
 }
@@ -83,7 +83,7 @@ pub(super) fn block_bytes(mb: &Mailbox) -> u64 {
         let mut m = Message::clone(m);
         m.split_headers();
         let data = &m.header_block.data;
-        if data.len() > INLINE_MAX && seen.insert(Digest::of(data)) {
+        if data.len() > BLOCK_INLINE_MAX && seen.insert(Digest::of(data)) {
             total += data.len() as u64;
         }
     }
@@ -97,8 +97,8 @@ fn format_3(path: &Path, messages: usize) -> Mailbox {
     let ids: Vec<Id> = mb.messages.keys().copied().collect();
     for (n, id) in ids.into_iter().enumerate() {
         let mut m = Message::clone(mb.message(id).unwrap());
-        m.headers = exchange_headers(n);
-        mb.messages.insert(id, Arc::new(m));
+        m.headers = exchange_headers(n).into();
+        mb.messages.insert(id, mailcraft_model::Mail::new(m));
     }
     save(path, &mb).unwrap();
     let mut bytes = fs::read(path).unwrap();
@@ -242,7 +242,7 @@ proptest! {
 
 /// Opened as the window opens a file, without the save `open_for_window` makes after it.
 fn open_window(path: &Path) -> Opened {
-    open_as(path, &OpenProgress::default(), Launch { checks_later: false, rows: Some(OPENING_ROWS) }).unwrap()
+    open_as(path, &OpenProgress::default(), Launch { checks_later: false, rows: Some(OPENING_ROWS), ..Launch::default() }).unwrap()
 }
 
 /// Every content file beside the mailbox at `path`, made a day old: past any sweep's grace.
@@ -412,7 +412,7 @@ fn a_message_split_before_is_written_out_without_its_verdicts() {
     for id in &ids {
         let mut m = Message::clone(mb.message(*id).unwrap());
         m.hops_kept = false;
-        mb.messages.insert(*id, Arc::new(m));
+        mb.messages.insert(*id, mailcraft_model::Mail::new(m));
     }
     let tmp = Temp::new("headers-split-before");
     let path = tmp.file();
@@ -501,9 +501,9 @@ fn run_rules_now_reads_the_header_lines_kept_beside_the_mailbox_file() {
     // A word in no line: each message is brought in, read and put back as it was.
     let (mut s, _) = session_on(&path, &mb, 3);
     s.mailbox.rules[0].conditions = vec![Condition::HeaderContains(vec!["no-such-line".into()])];
-    let before: Vec<Arc<Message>> = ids.iter().map(|id| s.mailbox.messages.get(id).unwrap().clone()).collect();
+    let before: Vec<mailcraft_model::Mail> = ids.iter().map(|id| s.mailbox.messages.get(id).unwrap().clone()).collect();
     assert_eq!(s.run("rules.run", &json!({"folder": inbox})).unwrap()["matched"], json!(0));
-    assert!(ids.iter().zip(&before).all(|(id, was)| Arc::ptr_eq(s.mailbox.messages.get(id).unwrap(), was)), "the mail as it was");
+    assert!(ids.iter().zip(&before).all(|(id, was)| mailcraft_model::Mail::same(s.mailbox.messages.get(id).unwrap(), was)), "the mail as it was");
 }
 
 /// Run Rules Now brings in the header block for "except if it is an automatic reply" too: a block
@@ -568,7 +568,7 @@ fn split_by_an_earlier_version() -> (Mailbox, Id, Vec<(String, String)>) {
         .collect();
     m.header_block = mailcraft_model::HeaderBlock::of(&lines);
     m.read = true;
-    mb.messages.insert(id, Arc::new(m));
+    mb.messages.insert(id, mailcraft_model::Mail::new(m));
     (mb, id, all)
 }
 
@@ -723,4 +723,166 @@ fn a_read_mark_put_into_a_step_keeps_its_header_block_through_a_fresh_pack() {
         assert_eq!((m.folder, m.read), (inbox, true), "{delay} s: back, and read");
         assert_eq!(s.loaded_message(second).unwrap().all_headers(), all, "{delay} s: every line, from the block the step holds");
     }
+}
+
+#[test]
+fn a_short_block_is_kept_in_the_pack_too_and_a_tiny_one_in_the_record() {
+    let mut mb = mailbox(2);
+    let ids: Vec<Id> = mb.messages.keys().copied().collect();
+    for (id, len) in ids.iter().zip([300usize, 10]) {
+        let mut m = Message::clone(mb.message(*id).unwrap());
+        m.headers = vec![("X-Mailer".into(), "a".repeat(len))].into();
+        m.split_headers();
+        mb.messages.insert(*id, mailcraft_model::Mail::new(m));
+    }
+    let tmp = Temp::new("headers-short");
+    let path = tmp.file();
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let opened = open(&path).unwrap().mailbox;
+    let (short, tiny) = (opened.message(ids[0]).unwrap(), opened.message(ids[1]).unwrap());
+    assert!(short.header_block.data.is_empty() && short.header_block.kept.is_some());
+    assert!(!tiny.header_block.data.is_empty() && tiny.header_block.kept.is_none());
+    let mut whole = opened.clone();
+    load_all(&path, &mut whole).unwrap();
+    assert_eq!(whole.message(ids[0]).unwrap().all_headers(), mb.message(ids[0]).unwrap().all_headers());
+}
+
+/// A file as a version before #2883 wrote it: short blocks in the records, and the signatures of
+/// every message on it, its block without them in a pack.
+fn before_2883(path: &Path) -> Mailbox {
+    let mut mb = mailbox(6);
+    let ids: Vec<Id> = mb.messages.keys().copied().collect();
+    let l = |name: &str, value: String| (name.to_string(), value);
+    for (n, id) in ids.iter().enumerate() {
+        let mut m = Message::clone(mb.message(*id).unwrap());
+        let mut all = vec![l("Received", format!("from a{n}.example by b.example")), l("DKIM-Signature", format!("d=example.org; b={n:0>500}"))];
+        all.push(l("X-Filler", format!("{n:0>w$}", w = if n % 2 == 0 { 300 } else { 4000 })));
+        all.push(l("DKIM-Signature", format!("d=example.net; b={n:0>400}")));
+        if n == 5 {
+            all.push(l("List-Unsubscribe-Post", "List-Unsubscribe=One-Click".into()));
+        }
+        let stays = |name: &str| name != "X-Filler";
+        let block: Vec<_> = all.iter().enumerate().filter(|(_, (name, _))| !stays(name)).collect();
+        let block: Vec<_> =
+            block.into_iter().map(|(at, (name, value))| mailcraft_model::HeaderLine { at, name: name.clone(), value: value.clone() }).collect();
+        m.header_block = mailcraft_model::HeaderBlock::of(&block);
+        m.headers = all.into_iter().filter(|(name, _)| stays(name)).collect();
+        mb.messages.insert(*id, mailcraft_model::Mail::new(m));
+    }
+    TEST_BLOCK_INLINE.set(INLINE_MAX);
+    save(path, &mb).unwrap();
+    TEST_BLOCK_INLINE.set(BLOCK_INLINE_MAX);
+    clear_cache();
+    mb
+}
+
+#[test]
+fn the_window_takes_idle_signatures_and_short_blocks_out_of_the_records_once_and_loses_no_line() {
+    let tmp = Temp::new("headers-lightened");
+    let path = tmp.file();
+    let mb = before_2883(&path);
+    let was = fs::read(&path).unwrap();
+    // An opening that only reads the file leaves it, and every line, as they are.
+    let read = whole(&path);
+    assert!(mb.messages.iter().all(|(id, m)| read.message(*id).unwrap().all_headers() == m.all_headers()));
+    assert_eq!(fs::read(&path).unwrap(), was);
+    clear_cache();
+    open_for_window(&path, &OpenProgress::default()).unwrap();
+    let now = fs::read(&path).unwrap();
+    assert!(now.len() < was.len());
+    clear_cache();
+    let opened = open_for_window(&path, &OpenProgress::default()).unwrap().mailbox;
+    assert_eq!(fs::read(&path).unwrap(), now, "once");
+    let signed: Vec<Id> = opened.messages.values().filter(|m| m.has_header("DKIM-Signature")).map(|m| m.id).collect();
+    assert_eq!(signed, vec![*mb.messages.keys().last().unwrap()], "only the one left in one click");
+    assert!(opened.messages.values().all(|m| m.header_block.none_in_memory()));
+    let back = whole(&path);
+    for (id, m) in &mb.messages {
+        assert_eq!(back.message(*id).unwrap().all_headers(), m.all_headers());
+    }
+}
+
+#[test]
+fn a_message_whose_block_is_gone_keeps_its_signatures() {
+    let tmp = Temp::new("headers-lightened-gone");
+    let path = tmp.file();
+    let mb = before_2883(&path);
+    for pack in packs(&path) {
+        fs::write(pack, b"damaged").unwrap();
+    }
+    open_for_window(&path, &OpenProgress::default()).unwrap();
+    clear_cache();
+    let back = open(&path).unwrap().mailbox;
+    for (id, m) in mb.messages.iter().filter(|(_, m)| m.header_block.data.len() > INLINE_MAX) {
+        assert_eq!(back.message(*id).unwrap().header_values("DKIM-Signature").count(), 2, "{:?}", m.header_block);
+    }
+}
+
+/// Signatures that don't fit the block with its other lines stay on the message, and the file is
+/// written no more at each opening for them; nor is it for a line taken off a message.
+#[test]
+fn a_message_that_cannot_be_made_lighter_is_not_written_at_every_opening() {
+    let tmp = Temp::new("headers-heavy");
+    let path = tmp.file();
+    let mut mb = before_2883(&path);
+    let id = *mb.messages.keys().next().unwrap();
+    let m = mailcraft_model::Mail::make_mut(mb.messages.get_mut(&id).unwrap());
+    let filler: Vec<_> = (0..260).map(|at| mailcraft_model::HeaderLine { at, name: "X-Filler".into(), value: "f".repeat(1000) }).collect();
+    m.header_block = mailcraft_model::HeaderBlock::of(&filler);
+    let all = m.all_headers();
+    save(&path, &mb).unwrap();
+    clear_cache();
+    open_for_window(&path, &OpenProgress::default()).unwrap();
+    let now = fs::read(&path).unwrap();
+    for _ in 0..2 {
+        clear_cache();
+        open_for_window(&path, &OpenProgress::default()).unwrap();
+        assert!(fs::read(&path).unwrap() == now, "written again");
+    }
+    assert_eq!(whole(&path).message(id).unwrap().all_headers(), all);
+}
+
+/// Damage found while the file is written whole, by reading all the mail for it, stops the new
+/// file from taking the place of the one there.
+#[test]
+fn damage_found_while_saving_leaves_the_file_as_it_was() {
+    let tmp = Temp::new("headers-damage");
+    let path = tmp.file();
+    let mb = mailbox(3);
+    for at in 1..=2 {
+        TEST_DAMAGED_AT.set(at);
+        assert!(save(&path, &mb).is_err() && !path.exists(), "asked {at} times");
+    }
+    save(&path, &mb).unwrap();
+    assert_eq!(whole(&path).messages.len(), mb.messages.len());
+    // And while only what changed is added to it.
+    let was = fs::read(&path).unwrap();
+    let mut changed = mb.clone();
+    let id = *mb.messages.keys().next().unwrap();
+    changed.message_mut(id).unwrap().subject = "Changed".into();
+    TEST_DAMAGED_AT.set(2);
+    assert!(save(&path, &changed).is_err() && fs::read(&path).unwrap() == was);
+    TEST_DAMAGED_AT.set(0);
+    save(&path, &changed).unwrap();
+    assert_eq!(whole(&path).message(id).unwrap().subject, "Changed");
+}
+
+/// Where there is no room to write the file whole, it opens as it is and nothing is left beside it.
+#[test]
+fn a_file_that_cannot_be_written_lighter_opens_as_it_is() {
+    let tmp = Temp::new("headers-no-room");
+    let path = tmp.file();
+    let mb = before_2883(&path);
+    let (was, beside) = (fs::read(&path).unwrap(), packs(&path).len());
+    for _ in 0..2 {
+        clear_cache();
+        TEST_DAMAGED_AT.set(2);
+        let opened = open_for_window(&path, &OpenProgress::default()).unwrap().mailbox;
+        assert!(fs::read(&path).unwrap() == was);
+        assert_eq!((opened.messages.len(), packs(&path).len()), (mb.messages.len(), beside));
+    }
+    TEST_DAMAGED_AT.set(0);
+    let back = whole(&path);
+    assert!(mb.messages.iter().all(|(id, m)| back.message(*id).unwrap().all_headers() == m.all_headers()));
 }

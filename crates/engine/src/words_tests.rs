@@ -4,7 +4,6 @@
 //! another version, or junk (R6.2).
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use mailcraft_model::{Address, Attachment, Body, Message, words};
 
@@ -299,10 +298,10 @@ fn a_message_counts_its_words_up_to_the_limit() {
 #[test]
 fn a_message_seen_is_known_by_itself_until_it_is_replaced() {
     let mut index = Index::new(None);
-    let m = Arc::new(messages().remove(0));
+    let m = mailcraft_model::Mail::new(messages().remove(0));
     index.insert(Doc::of(&m, &m.body.text), Some(&m));
     assert!(index.seen(&m));
-    let copy = Arc::new(Message::clone(&m));
+    let copy = mailcraft_model::Mail::new(Message::clone(&m));
     assert!(!index.seen(&copy));
     index.note_seen(&copy);
     assert!(index.seen(&copy) && !index.seen(&m));
@@ -612,6 +611,34 @@ mod in_step {
         assert!(s.rows().iter().any(|r| r.members.contains(&budget)), "found all the same");
     }
 
+    /// #3547: mail deleted while its words were left on the disk unread (by the command line, say)
+    /// takes them with it, also when no list is drawn: the window opened hidden.
+    #[test]
+    fn words_of_mail_gone_since_leave_the_disk_with_no_list_drawn() {
+        let tmp = Temp::new("hidden");
+        let (path, _, _) = kept(&tmp);
+        let mut s = session(&path);
+        let rota = id_of(&s, "Rota");
+        assert_eq!(finds(&mut s, "nightingale"), [rota]);
+        drop(s);
+        let mut mb = crate::store::open(&path).unwrap().mailbox;
+        mb.messages.remove(&rota);
+        crate::store::save(&path, &mb).unwrap();
+        let mut s = session(&path);
+        s.leave_words_on_disk();
+        while !s.words_checked() {
+            std::thread::yield_now();
+        }
+        assert!(s.words().is_some(), "read by the start itself, not by the wait below");
+        let on_disk = std::fs::read(crate::store::words_file(&path)).unwrap();
+        assert!(!on_disk.windows(11).any(|w| w == b"nightingale"), "gone with nothing else asked for");
+        s.wait_for_word_index();
+        assert!(s.let_go_of_words(), "as the window's look out of sight does");
+        let words = std::fs::read(crate::store::words_file(&path)).unwrap();
+        assert!(!words.windows(11).any(|w| w == b"nightingale"));
+        assert!(words.windows(7).any(|w| w == b"zymurgy"), "the others stay");
+    }
+
     #[test]
     fn removing_an_account_takes_its_words_off_the_disk() {
         let tmp = Temp::new("account");
@@ -654,6 +681,86 @@ mod in_step {
         assert!(!holds(&file), "gone at the first step");
         assert_eq!(finds(&mut s, "zymurgy").len(), 1);
         assert!(finds(&mut s, "nightingale").is_empty());
+    }
+
+    #[test]
+    fn a_mailbox_just_opened_leaves_its_word_index_on_disk_until_a_search() {
+        let tmp = Temp::new("left");
+        let (path, _, _) = kept(&tmp);
+        // Not on disk yet: it is made as ever.
+        let mut s = session(&path);
+        s.leave_words_on_disk();
+        s.wait_for_word_index();
+        assert_eq!(s.word_index(), crate::WordIndex::Complete);
+        drop(s);
+        assert!(crate::store::words_file(&path).is_file());
+
+        let mut s = session(&path);
+        s.leave_words_on_disk();
+        let _ = s.rows();
+        looked_at(&mut s);
+        let _ = s.rows();
+        assert_eq!(s.word_index(), crate::WordIndex::Off);
+        let meeting = id_of(&s, "Meeting");
+        assert_eq!(finds(&mut s, "zymurgy"), [meeting]);
+        s.wait_for_word_index();
+        assert_eq!(s.word_index(), crate::WordIndex::Complete);
+        s.leave_words_on_disk();
+        assert_eq!(s.word_index(), crate::WordIndex::Complete, "in use already");
+    }
+
+    /// Whether the index left on disk may stay there is known, and taken in.
+    fn looked_at(s: &mut Session) {
+        for _ in 0..5_000 {
+            if s.words_checked() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        panic!("the look at the index never ended");
+    }
+
+    #[test]
+    fn an_index_that_doesnt_keep_well_is_read_as_the_mailbox_opens() {
+        let tmp = Temp::new("keeps");
+        let (path, _, work) = kept(&tmp);
+        let file = crate::store::words_file(&path);
+        let holds = |file: &std::path::Path| std::fs::read(file).unwrap().windows(11).any(|w| w == b"nightingale");
+        assert_eq!(finds(&mut session(&path), "nightingale").len(), 1);
+        let whole = std::fs::read(&file).unwrap();
+        let opened = |path: &std::path::Path| {
+            let mut s = session(path);
+            s.leave_words_on_disk();
+            looked_at(&mut s);
+            let _ = s.rows();
+            s.word_index() != crate::WordIndex::Off
+        };
+        assert!(!opened(&path));
+        // Cut short, of another version, or with a record of no kind there is.
+        let mut other = whole.clone();
+        other[8] ^= 1;
+        let mut odd = whole.clone();
+        odd.extend([0, 0, 0, 0, 99, 0, 0, 0, 0, 0, 0, 0, 0]);
+        for bad in [whole[..whole.len() - 3].to_vec(), whole[..9].to_vec(), Vec::new(), other, odd] {
+            std::fs::write(&file, bad).unwrap();
+            assert!(opened(&path));
+        }
+        // An account removed where no index is kept: its words go without a search.
+        std::fs::write(&file, whole).unwrap();
+        let mut cli = session(&path);
+        cli.index_words = false;
+        cli.run("account.remove", &json!({"id": work})).unwrap();
+        cli.run("file.save", &json!({})).unwrap();
+        drop(cli);
+        assert!(holds(&file));
+        let mut s = session(&path);
+        s.leave_words_on_disk();
+        looked_at(&mut s);
+        assert!(s.words().is_some(), "read by the start itself, not by the wait below");
+        s.wait_for_word_index();
+        assert!(!holds(&file));
+        drop(s);
+        assert!(!opened(&path), "in step again");
     }
 
     #[test]
@@ -767,6 +874,56 @@ mod in_step {
         s.wake_words();
         let _ = s.rows();
         assert_eq!(s.list_builds(), builds_steady);
+    }
+
+    /// The box given the keyboard calls the index back: what is typed next waits for it as a search
+    /// that brings it back itself does, and no later one does (#3600 review).
+    #[test]
+    fn the_first_search_after_the_index_was_called_back_waits_for_it() {
+        let tmp = Temp::new("woken");
+        let (path, _, _) = kept(&tmp);
+        let mut s = session(&path);
+        s.wait_for_word_index();
+        s.wake_words();
+        assert!(!s.words_woken(), "it was there");
+        assert!(s.let_go_of_words());
+        s.view.search.clear();
+        s.wake_words();
+        let _ = s.rows();
+        assert!(s.words_woken(), "a list without a search doesn't wait");
+        let _ = finds(&mut s, "zymurgy");
+        assert!(!s.words_woken(), "once");
+
+        // Typed before any list was drawn: compared with the mailbox by the time it is answered.
+        assert!(s.let_go_of_words());
+        s.wake_words();
+        s.view.search = "nightingale ".into();
+        let _ = s.rows();
+        assert!(s.words().unwrap().compared());
+        assert!(!s.words_woken());
+
+        // Called back, and then another mailbox: its first search waits for nothing of the old one's.
+        s.wait_for_word_index();
+        assert!(s.let_go_of_words());
+        s.view.search.clear();
+        s.wake_words();
+        let _ = s.rows();
+        assert!(s.words_woken());
+        let other = Temp::new("woken-other");
+        s.path = Some(kept(&other).0);
+        let _ = s.retiring_word_index_mailbox();
+        assert!(!s.words_woken());
+    }
+
+    /// A background that ends badly is over all the same: nobody asks after it for ever (#3600 review).
+    #[test]
+    fn a_background_that_ends_badly_is_over() {
+        let tmp = Temp::new("badly");
+        let (path, _, _) = kept(&tmp);
+        let mut words = Words::unread(&path);
+        words.build(|_| panic!("on purpose"), true);
+        words.wait();
+        assert!(!words.building() && words.compared());
     }
 
     #[test]
@@ -1176,7 +1333,7 @@ fn the_fingerprint_follows_what_the_sender_hid() {
     let other = Message { hidden_text: "another line".into(), ..plain.clone() };
     assert_ne!(fingerprint(&plain), fingerprint(&hiding));
     assert_ne!(fingerprint(&hiding), fingerprint(&other));
-    assert_eq!(fingerprint(&plain), fingerprint(&Message { hidden_text: String::new(), ..plain.clone() }));
+    assert_eq!(fingerprint(&plain), fingerprint(&Message { hidden_text: String::new().into(), ..plain.clone() }));
 }
 
 #[test]

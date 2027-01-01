@@ -225,7 +225,7 @@ fn a_header_exception_on_mail_read_before_the_lines_were_kept_cant_be_told() {
         actions: vec![Action::Delete],
         ..Default::default()
     };
-    let m = Message { subject: "Report".into(), headers: vec![("X-Mailer".into(), "Harbor".into())], ..Default::default() };
+    let m = Message { subject: "Report".into(), headers: vec![("X-Mailer".into(), "Harbor".into())].into(), ..Default::default() };
     assert!(m.read_header.is_empty());
     assert!(!rule.matches(&m), "acts past an exception it can't tell");
     assert!(rule.undecided_in(&m, &crate::Matching::default()));
@@ -253,7 +253,7 @@ fn a_rename_meanwhile_keeps_a_waiting_copy_into_another_account() {
         };
         mb.rules.push(copy);
         let m = listed(&mut mb, inbox);
-        mb.message_mut(m).unwrap().categories = vec!["Work".into()];
+        mb.message_mut(m).unwrap().categories = vec!["Work".into()].into();
         mb.apply_rules(m, &clock());
         assert!(mb.message(m).unwrap().rules_waiting.is_some(), "the copy waits for the message");
         if rename {

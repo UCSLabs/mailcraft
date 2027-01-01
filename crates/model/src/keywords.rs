@@ -350,6 +350,15 @@ pub fn changes(m: &Message, listed: impl Fn(&str) -> bool) -> (Vec<String>, Vec<
     (add, remove)
 }
 
+/// Whether [`changes`] has a category to add or to take away.
+pub fn category_waits(m: &Message, listed: impl Fn(&str) -> bool) -> bool {
+    if m.categories.is_empty() && m.keywords.words.is_empty() {
+        return false;
+    }
+    let (add, remove) = changes(m, listed);
+    add.iter().chain(&remove).any(|word| category_of(word).is_some())
+}
+
 /// [`changes`], but for the categories: what goes to the server of an account whose owner hasn't
 /// said yes to those ([`Account::categories_on_server`]).
 pub fn forwarded_change(m: &Message) -> (Vec<String>, Vec<String>) {

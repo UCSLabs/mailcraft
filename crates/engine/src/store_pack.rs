@@ -616,6 +616,11 @@ impl Writer {
         Ok(())
     }
 
+    /// The content folder its packs are in.
+    pub(super) fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     /// The pack written to.
     pub(super) fn pack(&self) -> Option<u32> {
         self.pack

@@ -429,7 +429,7 @@ fn person_text(who: &Person) -> String {
 /// A person's name as the bar shows it, as names are shown (#454): the address when the name
 /// shows nothing.
 fn shown_name(who: &Person, max: usize) -> String {
-    mailcraft_model::Address { name: who.name.clone(), email: who.email.clone() }.shown_name(max)
+    mailcraft_model::Address { name: who.name.clone().into(), email: who.email.clone().into() }.shown_name(max)
 }
 
 // ---- the question a plain click on an answer asks ----
@@ -922,7 +922,7 @@ fn day_strip(ui: &Ui, rect: Rect, info: &Info, when: &When, t: &Tokens, twelve_h
 
 /// The bar above the body of a message that carries a meeting. Nothing is laid out for any
 /// other message.
-pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place) {
+pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &mailcraft_model::Mail, place: Place) {
     let ctx = ui.ctx().clone();
     let Some(info) = info(app, &ctx, m).filter(|info| info.shown()) else { return };
     let t = Tokens::get(&ctx);

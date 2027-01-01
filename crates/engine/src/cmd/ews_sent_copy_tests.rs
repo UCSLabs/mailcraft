@@ -130,7 +130,7 @@ fn a_reply_sent_signed_is_not_kept_here_in_the_clear() {
     let (mut s, account, original, _) = setup();
     let id = reply_queued(&mut s, original);
     s.mailbox.message_mut(id).unwrap().sign_with =
-        Some(SigningKey { format: SignatureFormat::Smime, fingerprint: "AB".repeat(32), label: String::new() });
+        Some(SigningKey { format: SignatureFormat::Smime, fingerprint: "AB".repeat(32), label: String::new() }).into();
     assert!(asked(&mut s, account).contains(&id));
     went(&mut s, account, id);
 
@@ -162,7 +162,7 @@ fn queued_elsewhere(s: &mut Session, account: Id, held: bool) -> Id {
         to: vec![Address::new("Zoe", "zoe@example.org")],
         subject: "Accepted: Kickoff".into(),
         read: true,
-        held: if held { "held".into() } else { String::new() },
+        held: if held { "held".into() } else { String::new().into() },
         ..Default::default()
     };
     let id = s.mailbox.add_message(m).unwrap();
@@ -458,7 +458,7 @@ fn a_request_leaves_alone_how_a_message_in_flight_went() {
     // A later request would sign it: the run carrying it sent it clear.
     for send in &mut sends {
         if let Some(mime) = send.mime.as_mut() {
-            mime.sign_with = Some(SigningKey { format: SignatureFormat::Smime, fingerprint: "AB".repeat(32), label: String::new() });
+            mime.sign_with = Some(SigningKey { format: SignatureFormat::Smime, fingerprint: "AB".repeat(32), label: String::new() }).into();
         }
     }
     super::super::graph_send::note_sends(&mut s, &sends);

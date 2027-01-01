@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use mailcraft_model::{Mailbox, Message};
+use mailcraft_model::Mailbox;
 use mailcraft_pst::test_writer::{self as w, AttachSpec, FileSpec, FolderSpec, Layout, MessageSpec};
 use mailcraft_pst::{Encryption, Format, PS_PUBLIC_STRINGS};
 use mailcraft_time::{Date, DateTime, Timestamp};
@@ -117,7 +117,7 @@ pub(crate) fn import(s: &mut Session, pst: &str) -> Result<Json, crate::CmdError
     run_staged(s, pst, None, false, &json!({}))
 }
 
-pub(crate) fn messages(s: &Session) -> Vec<&Arc<Message>> {
+pub(crate) fn messages(s: &Session) -> Vec<&mailcraft_model::Mail> {
     s.mailbox.messages.values().collect()
 }
 

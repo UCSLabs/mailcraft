@@ -57,7 +57,7 @@ pub(crate) fn returns(app: &MailApp, m: &Message) -> String {
 /// `members` that came back and hasn't been read.
 pub(crate) fn mark(app: &MailApp, head: &Message, members: &[Id]) -> Option<String> {
     let back = std::iter::once(head).chain(members.iter().filter_map(|id| app.session.mailbox.message(*id))).find(|m| m.came_back());
-    if let Some(z) = back.and_then(|m| m.snooze) {
+    if let Some(z) = back.and_then(|m| *m.snooze) {
         let came = z.returned.unwrap_or(z.until);
         return Some(if came < z.until || came.saturating_sub(z.until) >= LATE {
             crate::i18n::fmt(tl!("Came back {back}, due {due}"), &[("back", &when(app, came)), ("due", &when(app, z.until))])

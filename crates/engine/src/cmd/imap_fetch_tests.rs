@@ -197,7 +197,7 @@ fn a_preview_is_not_sent_as_the_message() {
     // One that got there some other way (a file from before, a listing) isn't sent again
     // either, nor sent by a run that is told of nothing else.
     let m = s.mailbox.message_mut(old).unwrap();
-    (m.folder, m.held) = (outbox, MOVED_INTO_OUTBOX.to_string());
+    (m.folder, m.held) = (outbox, MOVED_INTO_OUTBOX.into());
     let refused = s.run("mail.sendAgain", &json!({"id": old})).unwrap_err();
     assert!(refused.to_string().contains("isn't downloaded yet"), "{refused}");
     s.mailbox.message_mut(old).unwrap().held.clear();
@@ -465,6 +465,25 @@ fn an_imap_message_marked_too_large_can_still_be_fetched() {
     let m = s.mailbox.message(ids[0]).unwrap();
     assert!(!m.partly_here() && m.body.text.contains("fetched again"));
     s.run("mail.forward", &json!({"id": ids[0]})).unwrap();
+}
+
+/// A draft changed here whose words were lost is asked for in the background too, and takes them
+/// from what comes, its owner's change staying (#3255).
+#[test]
+fn a_changed_draft_that_lost_its_words_is_fetched_in_the_background() {
+    let (mut s, account, ids) = aged("all", &[1]);
+    let m = s.mailbox.message_mut(ids[0]).unwrap();
+    (m.draft, m.unfetched, m.body) = (true, true, Body::default());
+    let subject = m.subject.clone();
+    m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, earlier: true, saves: 1, ..Default::default() }).into();
+    m.to = vec![mailcraft_model::Address::new("Cy", "cy@example.org")];
+    let request = super::imap_fetch::imap_fetch_request(&s, account, None, 10).unwrap();
+    assert_eq!(request.ids, [key(1)]);
+    let fetched = vec![GraphFetched { id: key(1), mime: mime("Day 1") }];
+    super::imap_fetch::apply_imap_fetch(&mut s, GraphFetchResult { account, fetched, ..Default::default() }).unwrap();
+    let m = s.mailbox.message(ids[0]).unwrap();
+    assert!(!m.unfetched && m.body.text.contains("fetched again"));
+    assert_eq!((m.subject == subject, &*m.to[0].email, m.server_draft.as_ref().unwrap().pending), (true, "cy@example.org", true));
 }
 
 /// Too large and here only as the note that says so, it isn't forwarded: the note would go out as

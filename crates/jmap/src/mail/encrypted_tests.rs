@@ -200,8 +200,8 @@ fn a_field_the_server_lists_goes_before_the_encrypted_messages_header() {
         "cc": [{"name": null, "email": "cy@example.org"}], "messageId": ["listed@example.org"]
     });
     let said = |m: &GraphMessage| {
-        let email = |list: &[Address]| list.iter().map(|a| a.email.clone()).collect::<Vec<_>>().join(" ");
-        [m.from.email.clone(), email(&m.to), email(&m.cc), m.subject.clone(), m.message_id.clone()]
+        let email = |list: &[Address]| list.iter().map(|a| a.email.to_string()).collect::<Vec<_>>().join(" ");
+        [m.from.email.to_string(), email(&m.to), email(&m.cc), m.subject.clone(), m.message_id.clone()]
     };
     let (listed, outer) = (
         ["zoe@example.org", ME, "cy@example.org", "Minutes", "listed@example.org"],

@@ -95,7 +95,7 @@ impl PlaceUp {
             moved,
             subject: m.subject.clone(),
             from: m.from.clone(),
-            reply_to: m.reply_to.clone(),
+            reply_to: m.reply_to.to_vec(),
             to_list: m.to.clone(),
             cc: m.cc.clone(),
             message_id: m.message_id.clone(),
@@ -107,7 +107,7 @@ impl PlaceUp {
             importance: m.importance,
             read_receipt: m.read_receipt,
             delivery_receipt: m.delivery_receipt,
-            categories: m.categories.clone(),
+            categories: m.categories.to_vec(),
             attachments: m.attachments.iter().map(AttachmentUp::of).collect(),
         }
     }

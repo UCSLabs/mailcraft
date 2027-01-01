@@ -151,7 +151,7 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   everything but content as a log of records (format 5, `crates/engine/src/store_index.rs`): the
   rest of the mailbox, and one record per message, contact, event or task; bodies and attachments
   over a kilobyte are write-once files named by their SHA-256 in `mailbox.mailcraft.blobs/`
-  (`crates/engine/src/store.rs`). So is a message's header block over a kilobyte: the header
+  (`crates/engine/src/store.rs`). So is a message's header block over 128 bytes: the header
   lines nothing in the program reads by name (`mailcraft_model::headers`: those it reads by name
   are `WORKING`, which a test holds to the source), kept apart and in order, read only by View
   Source and what writes a message whole (`Session::loaded_message`). The blocks are packed one
@@ -172,8 +172,8 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   send in the clear what was to go Encrypted, so it calls the file one from a newer MailCraft; a
   file in format 4 is written in 5 as one in 3 is, kept beside it the same way. A save appends the records of what changed and a commit in one
   flushed write, on a background thread: a read mark costs a few hundred bytes however large the
-  mailbox. What was last written is remembered item by item (its fingerprint, and a weak pointer
-  to the copy in memory that it is), so a save looks only at items whose copy changed; when the
+  mailbox. What was last written is remembered item by item (its fingerprint, and the stamp of
+  the state in memory that it is, `mailcraft_model::Stamp`), so a save looks only at items whose copy changed; when the
   appended records outgrow the mailbox, the file is written whole to a temporary file and renamed
   over. Opening reads records to the last commit and parses items on several threads. A save a
   crash cut short is records no commit closes, and isn't read. A later save with a damaged record
@@ -193,8 +193,16 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   beside it as `<file>.format1` or `.format2`, which is what MailCraft 0.4.3 and earlier can open
   (they call a format-3 file not a mailbox); a file that begins as ours but in a form newer than
   this program reads is said to be from a newer MailCraft. A self-contained single file is still what the browser, exports
-  and `file.saveAs` use. Everything is in memory while the app runs, which is the next limit
-  (R6.1, see `docs/gaps.md`). An account of a kind this program doesn't know (one a newer
+  and `file.saveAs` use. Every message's record is in memory while the app runs, which is the next
+  limit (R6.1, see `docs/gaps.md`). In the desktop window, records nothing read for a while are held
+  packed, up to a thousand together (`mailcraft_model::messages::Chunk`, #2883): packed on a thread of
+  their own, compared with what they were before they take their place, and unpacked by whatever reads
+  one. What a download, a run or a count asks of all the mail over and over is answered by a short
+  summary of each message kept beside the pack (`Known`, `Trait`). Bodies get 8 MB in the window, whose
+  searches are answered by the word index; the index itself is let go of after two minutes without a
+  search, and read back from its file, on a thread of its own, once the search box is given the keyboard or
+  something is searched for. Whether it may stay on disk as the mailbox opens (it holds no message that is
+  gone, and lacks few that are there) is looked at on a thread too (`words::keeps_well`). An account of a kind this program doesn't know (one a newer
   MailCraft added: `AccountKind::Unknown`) doesn't stop the file from opening: only what says
   which account it is is read, the rest is kept as the file has it (`Account::as_written`) and
   written back so in every form, and nothing here sends, receives or changes its settings: going

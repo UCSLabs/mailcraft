@@ -444,7 +444,7 @@ fn attached_messages_open_in_windows_so_many_deep_and_no_more() {
 #[test]
 fn message_windows_hold_so_much_in_all_and_no_more() {
     let (mut app, _, _) = app(Attachment::new("The plans.eml", "message/rfc822", plans()));
-    let message = Arc::new(Message::default());
+    let message = mailcraft_model::Mail::new(Message::default());
     let bytes = |n: usize| Arc::new(vec![0u8; n]);
     let first = app.windows.add_file(message.clone(), bytes(200 << 20), 1).unwrap();
     let e = app.windows.add_file(message.clone(), bytes(57 << 20), 1).unwrap_err();
@@ -517,7 +517,7 @@ fn the_windows_being_laid_out_count_against_the_bounds() {
     assert_eq!(file_windows(&app).len(), crate::windows::MAX_WINDOWS);
     // As much as they may hold.
     app.run("ui.closeWindow", json!({"all": true})).unwrap();
-    app.windows.add_file(Arc::new(Message::default()), Arc::new(vec![0u8; crate::windows::MAX_FILE_HELD]), 1).unwrap();
+    app.windows.add_file(mailcraft_model::Mail::new(Message::default()), Arc::new(vec![0u8; crate::windows::MAX_FILE_HELD]), 1).unwrap();
     let e = crate::windows::while_laid_out(&mut app, open).unwrap_err();
     assert!(e.contains("hold too much"), "{e}");
     assert_eq!(file_windows(&app).len(), 1);

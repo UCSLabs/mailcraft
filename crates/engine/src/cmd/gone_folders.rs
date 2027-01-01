@@ -157,7 +157,8 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
     let mut by_message_id: HashMap<&str, Vec<Id>> = HashMap::new();
     let mut held: HashMap<Id, Vec<Id>> = HashMap::new();
     // (Every message in a gone folder, whatever account it says it is of.)
-    for m in mb.messages.values() {
+    let in_these = mb.messages.known().filter(|k| holds_copies.contains_key(&k.folder) || gone.contains(&k.folder));
+    for m in in_these.filter_map(|k| mb.messages.get(&k.id)) {
         if let Some(remote) = holds_copies.get(&m.folder)
             && m.uid != 0
             && !waiting.contains(&m.id)
@@ -365,7 +366,7 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
                 m.left_gmail_inbox();
                 // What is only a preview here can't be fetched any more.
                 m.incomplete |= m.unfetched || m.not_downloaded > 0;
-                (m.server, m.moving_out, m.returned) = (None, None, 0);
+                (m.server, m.moving_out, m.returned) = (None, None.into(), 0);
             }
         }
     }
@@ -489,7 +490,7 @@ fn content(m: &Message) -> Option<Vec<Part<'_>>> {
         part(m.body.html.as_deref().unwrap_or_default().as_bytes(), kept.and_then(|k| k.html)),
         part(m.hidden_text.as_bytes(), kept.and_then(|k| k.hidden)),
     ];
-    if let Some(original) = &m.original {
+    if let Some(original) = &*m.original {
         out.push(part(&original.data, original.kept));
     }
     out.extend(m.attachments.iter().map(|a| part(&a.data, a.kept)));
@@ -513,13 +514,13 @@ struct Local {
 impl Local {
     fn of(m: &Message) -> Local {
         Local {
-            categories: m.categories.clone(),
-            follow_up: m.follow_up,
+            categories: m.categories.to_vec(),
+            follow_up: *m.follow_up,
             flag: m.flag,
             flag_due: m.flag_due,
             importance: m.importance,
             pinned: m.pinned,
-            warnings_dismissed: m.warnings_dismissed.clone(),
+            warnings_dismissed: m.warnings_dismissed.to_vec(),
         }
     }
 
@@ -535,7 +536,7 @@ impl Local {
                 return None;
             }
         }
-        out.follow_up = merged(m.follow_up, out.follow_up)?;
+        out.follow_up = merged(*m.follow_up, out.follow_up)?;
         out.flag_due = merged(m.flag_due, out.flag_due)?;
         out.flag = match (m.flag, out.flag) {
             (a, b) if a == b => b,
@@ -556,8 +557,8 @@ impl Local {
     }
 
     fn put(self, c: &mut Message) {
-        (c.categories, c.follow_up, c.flag, c.flag_due) = (self.categories, self.follow_up, self.flag, self.flag_due);
-        (c.importance, c.pinned, c.warnings_dismissed) = (self.importance, self.pinned, self.warnings_dismissed);
+        (c.categories, c.follow_up, c.flag, c.flag_due) = (self.categories.into(), self.follow_up.into(), self.flag, self.flag_due);
+        (c.importance, c.pinned, c.warnings_dismissed) = (self.importance, self.pinned, self.warnings_dismissed.into());
     }
 }
 

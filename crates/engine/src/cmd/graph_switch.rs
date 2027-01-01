@@ -284,7 +284,7 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
         })
         .collect();
     let unsure = |m: &mailcraft_model::Message| m.uid == 0 && (waits.contains(&m.id) || sent_copy(&m.placed));
-    for m in mb.messages.values().filter(|m| m.account == account) {
+    for m in mb.messages.of_account(account) {
         if on_imap(m) && !unsure(m) {
             drop.push(m.id);
         } else if leaving.contains(&m.folder) || Some(m.folder) == outbox {
@@ -315,7 +315,8 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
             pending: true,
             saves: 1,
             ..Default::default()
-        });
+        })
+        .into();
     }
     // What only is here, in a local folder.
     let in_leaving = mb.messages.values().filter(|m| leaving.contains(&m.folder)).count();
@@ -332,7 +333,7 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
             }
         }
         for m in mb.messages.values_mut().filter(|m| m.folder == kept.folder || leaving.contains(&m.folder)) {
-            let m = std::sync::Arc::make_mut(m);
+            let m = mailcraft_model::Mail::make_mut(m);
             m.account = kept.account;
             // Snoozed and only here: its Snoozed folder is none any more, so it is back now (#949).
             if let Some(z) = m.snooze.as_mut().filter(|z| z.waiting()) {

@@ -2591,8 +2591,8 @@ pub(super) fn tidy(event: &mut Event) {
     event.categories = event.categories.iter().filter_map(|c| mailcraft_names::incoming(c, MAX_LINE)).take(MAX_CATEGORIES).collect();
     event.attendees.truncate(MAX_ATTENDEES);
     for person in event.organizer.iter_mut().chain(event.attendees.iter_mut().map(|a| &mut a.address)) {
-        person.name = line(&person.name);
-        person.email = plain(&person.email, MAX_LINE);
+        person.name = line(&person.name).into();
+        person.email = plain(&person.email, MAX_LINE).into();
     }
     if let Some(online) = event.online.as_mut() {
         online.join_url = plain(&online.join_url, MAX_KEY);

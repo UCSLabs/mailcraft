@@ -44,7 +44,7 @@ fn from(name: &str, email: &str) -> Message {
 fn with_results(mut m: Message, value: &str) -> Message {
     // Above the hop at which the server took the message in, where it writes its own.
     let intake = "from mail.sender.example (mail.sender.example [198.51.100.7]) by mx.lumen.example with ESMTPS id 1";
-    m.headers = vec![("Authentication-Results".into(), value.into()), ("Received".into(), intake.into())];
+    m.headers = vec![("Authentication-Results".into(), value.into()), ("Received".into(), intake.into())].into();
     m.hops_kept = true;
     m
 }
@@ -78,15 +78,21 @@ fn a_dmarc_fail_from_the_own_server_is_a_warning() {
     m.headers.push(("Received".into(), "from mail.shop.example (192.0.2.1) by A1.mail.protection.outlook.com (10.0.0.1)".into()));
     m.headers.push(("X-MS-Exchange-Organization-MessageDirectionality".into(), "Incoming".into()));
     assert_eq!(failed_check(Some(&microsoft), &m), Some(Failed::Dmarc));
+    // Its lines, the first saying `value`.
+    let first = |m: &Message, value: &str| {
+        let mut lines = m.headers.to_vec();
+        lines[0].1 = value.into();
+        lines
+    };
     // Without an id, as Exchange writes it for consumer mailboxes, it is Exchange's too.
-    m.headers[0].1 = "spf=fail smtp.mailfrom=shop.example; dmarc=fail action=oreject header.from=shop.example".into();
+    m.headers = first(&m, "spf=fail smtp.mailfrom=shop.example; dmarc=fail action=oreject header.from=shop.example").into();
     assert_eq!(failed_check(Some(&microsoft), &m), Some(Failed::Dmarc));
     // Another id, or not above that hop, it is not.
-    m.headers[0].1 = "mx.shop.example; dmarc=fail action=oreject header.from=shop.example".into();
+    m.headers = first(&m, "mx.shop.example; dmarc=fail action=oreject header.from=shop.example").into();
     assert_eq!(failed_check(Some(&microsoft), &m), None);
-    m.headers[0].1 = "spf=fail smtp.mailfrom=shop.example; dmarc=fail action=oreject header.from=shop.example".into();
-    let below = m.headers.remove(0);
-    m.headers.push(below);
+    let mut lines = first(&m, "spf=fail smtp.mailfrom=shop.example; dmarc=fail action=oreject header.from=shop.example");
+    lines.rotate_left(1);
+    m.headers = lines.into();
     assert_eq!(failed_check(Some(&microsoft), &m), None);
 }
 
@@ -566,11 +572,11 @@ fn a_list_writing_a_members_name_is_not_a_hidden_name() {
     // An address in the name of a list's mail, with the list's own header, is the member's.
     let mut m = from("maya@lumen.example via Lumen Team", "team@groups.example");
     assert!(kinds(&m).contains(&"nameHidesAddress"));
-    m.headers = vec![("List-Id".into(), "Lumen Team <team.groups.example>".into())];
+    m.headers = vec![("List-Id".into(), "Lumen Team <team.groups.example>".into())].into();
     assert!(!kinds(&m).contains(&"nameHidesAddress"));
     // Without the "via", a list's mail in a contact's name is still warned of.
     let mut m = from("Maya Okafor", "team@groups.example");
-    m.headers = vec![("List-Post".into(), "<mailto:team@groups.example>".into())];
+    m.headers = vec![("List-Post".into(), "<mailto:team@groups.example>".into())].into();
     assert!(kinds(&m).contains(&"nameHidesAddress"));
 }
 
@@ -873,7 +879,7 @@ fn every_brand_a_name_names_is_looked_at_and_run_together_names_too() {
 fn a_brand_name_is_not_said_for_a_list_or_a_correspondent() {
     // A list writing a member's name.
     let mut m = from("Maya via PayPal Users", "list@groups.example");
-    m.headers = vec![("List-Id".into(), "<paypal-users.groups.example>".into())];
+    m.headers = vec![("List-Id".into(), "<paypal-users.groups.example>".into())].into();
     assert!(!kinds(&m).contains(&"brandName"));
     // A name that says "via" without the list's headers is no list's: it can't hide a brand.
     assert!(kinds(&from("PayPal via Billing", "service@billing-alerts.example")).contains(&"brandName"));
@@ -1062,7 +1068,7 @@ proptest! {
         let facts = facts();
         let account = imap("avery@lumen.example", "Avery Quinn");
         let mut m = from(&name, &email);
-        m.headers = vec![("Authentication-Results".into(), header.clone())];
+        m.headers = vec![("Authentication-Results".into(), header.clone())].into();
         let _ = check(&m, Some(&account), Some(FolderKind::Inbox), &facts, Some([(text.as_str(), href.as_str())]));
         let _ = skeleton(&name);
         let _ = sender_domain(&email);

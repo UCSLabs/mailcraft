@@ -112,7 +112,7 @@ fn a_value_of_marks_offers_the_categories_that_hold_it() {
     assert!(offered("category:#").is_empty());
     assert_eq!(offered("category:").len(), 3, "nothing typed: all of them");
     for name in offered("category:&") {
-        let m = Message { categories: vec![name.clone()], ..Default::default() };
+        let m = Message { categories: vec![name.clone()].into(), ..Default::default() };
         assert!(Query::parse("category:&").matches(&m, 0), "{name} is found by what was typed");
     }
 }
@@ -122,8 +122,8 @@ fn a_value_of_marks_offers_the_categories_that_hold_it() {
 #[test]
 fn a_category_taken_finds_its_mail() {
     let q = taken("category:green", &first("category:green"));
-    let green = Message { categories: vec!["Green category".into()], ..Default::default() };
-    let red = Message { categories: vec!["Red category".into()], ..Default::default() };
+    let green = Message { categories: vec!["Green category".into()].into(), ..Default::default() };
+    let red = Message { categories: vec!["Red category".into()].into(), ..Default::default() };
     let query = Query::parse(&q);
     assert!(query.matches(&green, 0) && !query.matches(&red, 0));
     assert_eq!(keyword_spans(&q).len(), 1);
@@ -180,7 +180,7 @@ fn a_mailboxs_odd_categories_are_left_out() {
     // Quotes and backslashes in a name are written so the search reads the name back.
     let q = taken("category:a", &suggestions("category:a", 10, &[named("a \"b\" \\c")]).remove(0));
     assert_eq!(q, "category:\"a \\\"b\\\" \\\\c\" ");
-    let m = Message { categories: vec!["a \"b\" \\c".into()], ..Default::default() };
+    let m = Message { categories: vec!["a \"b\" \\c".into()].into(), ..Default::default() };
     assert!(Query::parse(&q).matches(&m, 0));
 }
 
@@ -223,7 +223,7 @@ proptest::proptest! {
                 let _ = Query::parse(&taken(&q, &s));
                 // A category, taken, finds what has it (and with a `-` before it, leaves it out).
                 if s.color.is_some() {
-                    let m = Message { categories: vec![s.label.clone()], ..Default::default() };
+                    let m = Message { categories: vec![s.label.clone()].into(), ..Default::default() };
                     proptest::prop_assert_eq!(Query::parse(&s.text).matches(&m, 0), !s.text.starts_with('-'), "{:?}", s.text);
                 }
             }

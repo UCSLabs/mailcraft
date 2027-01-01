@@ -27,7 +27,7 @@ fn swap_many(s: &mut Session, p: &Value) -> CmdResult {
     *HELD.lock().unwrap() = s.swaps.as_ref().map_or(0, Swaps::len);
     let mut o = (**s.mailbox.messages.get(&other).unwrap()).clone();
     o.read = !o.read;
-    s.mailbox.messages.insert(other, Arc::new(o));
+    s.mailbox.messages.insert(other, mailcraft_model::Mail::new(o));
     match p["how"].as_str() {
         Some("ok") => Ok(json!({})),
         Some("fail") => Err(CmdError::Failed("asked to".into())),

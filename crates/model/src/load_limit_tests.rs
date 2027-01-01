@@ -98,8 +98,8 @@ fn a_charge_refused_inside_a_lenient_field_refuses_the_read() {
         subject: "Kept".into(),
         synced: Some(crate::sync::RemoteFlags { uid: 7, ..Default::default() }),
         server: Some(Default::default()),
-        moving_out: Some(Default::default()),
-        answers: Some(Default::default()),
+        moving_out: Some(Default::default()).into(),
+        answers: Some(Default::default()).into(),
         ..Default::default()
     };
     let json = format!(r#"{{"version":1,"messages":{{"1":{}}}}}"#, serde_json::to_string(&message).unwrap());

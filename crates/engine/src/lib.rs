@@ -135,8 +135,8 @@ pub use mailcraft_mime_model as mime;
 pub use mailcraft_model as model;
 pub use mailcraft_time as time;
 pub use session::{
-    AfterRemoval, BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, InsertedSignature, ListDates,
-    MAX_SELECTED_EVENTS, MAX_THEN_BY, Missing, Module, Pane, Part, PeopleSort, Prefs, Quote, READ_DELAY_MAX, ReadIn, RefusedDocument,
+    AfterRemoval, BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, InsertedSignature, LOADED_MAX,
+    ListDates, MAX_SELECTED_EVENTS, MAX_THEN_BY, Missing, Module, Pane, Part, PeopleSort, Prefs, Quote, READ_DELAY_MAX, ReadIn, RefusedDocument,
     RefusedDocuments, Scope, SelectedEvent, Selection, Session, SignatureEdit, SortBy, SortKey, Stays, TaskFilter, TaskSort, ViewState, WordIndex,
     clean_then_by,
 };

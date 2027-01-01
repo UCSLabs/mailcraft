@@ -96,7 +96,7 @@ fn a_5xx_refusal_cannot_be_taken_back() {
 fn a_hold_with_a_bcc_copy_gone_is_not_takeable() {
     let (mut s, a) = imap();
     let id = queued(&mut s, a);
-    s.mailbox.message_mut(id).unwrap().blind_sent = vec!["bo@example.org".into()];
+    s.mailbox.message_mut(id).unwrap().blind_sent = vec!["bo@example.org".into()].into();
     apply(
         &mut s,
         SyncResult { account: a, refused_unsent: vec![(id, "\"maya@@lumen\" isn't an address mail can be sent to".into())], ..Default::default() },
@@ -154,7 +154,7 @@ fn held_recoverable_needs_every_guard() {
     let base = s.mailbox.message(id).unwrap().clone();
     assert!(crate::cmd::send_later::held_recoverable(&s, &base), "the recoverable baseline");
     let mut m = base.clone();
-    m.blind_sent = vec!["bo@example.org".into()];
+    m.blind_sent = vec!["bo@example.org".into()].into();
     assert!(!crate::cmd::send_later::held_recoverable(&s, &m), "not once a Bcc copy went");
     let mut m = base.clone();
     m.sending = true;

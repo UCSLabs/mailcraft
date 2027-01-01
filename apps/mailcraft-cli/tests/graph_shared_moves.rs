@@ -339,7 +339,7 @@ fn undo_of_a_move_between_mailboxes_before_and_after_it_reached_the_servers() {
 fn a_message_not_downloaded_yet_is_refused_with_why_and_stays() {
     let (_server, mut s, owner, shared, ids) = set_up();
     let mine = here(&s, owner, &ids[0]);
-    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&mine).unwrap()).unfetched = true;
+    mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&mine).unwrap()).unfetched = true;
     let e = s.run("mail.move", &json!({"ids": [mine], "folder": inbox(&s, shared)})).unwrap_err().to_string();
     assert!(e.contains("isn't downloaded yet"), "{e}");
     let e = s.run("mail.copy", &json!({"ids": [mine], "folder": inbox(&s, shared)})).unwrap_err().to_string();

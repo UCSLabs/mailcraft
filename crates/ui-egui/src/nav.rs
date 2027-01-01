@@ -1141,47 +1141,89 @@ fn saved_search_on(fav: &SearchFavorite, query: &str, scope: &str, folder: Id, e
     if exact { fav.folder == folder } else { fav.folder == 0 || fav.folder == folder }
 }
 
+/// How often a saved search whose count gets no further is tried, and the seconds between two.
+const COUNT_TRIES: u8 = 8;
+const COUNT_AGAIN: f64 = 1.0;
+
+/// The seconds between two goes at a count that gets further each time: a big mailbox takes many,
+/// and the window is to answer between them.
+const COUNT_ON: f64 = 0.1;
+
+/// What is next for a saved search's count kept beside its row ([`saved_search_count`]).
+#[derive(Clone, Copy)]
+enum Next {
+    /// Nothing until the mailbox changes: it is the whole count.
+    Whole,
+    /// Another go at this time, after so many that got no further.
+    At(f64, u8),
+    /// Tried enough, a message still undecided: another go once content came in or went
+    /// ([`mailcraft_engine::Session::loads`], as of then), as its body may be readable now.
+    Stuck(u64),
+}
+
 /// What a saved search's row shows beside its name: the unread mail it finds
-/// ([`mailcraft_engine::list::saved_search_unread`]), worked out again only when the mailbox, the
-/// bodies it holds in memory, the day, the first day of the week, the zone dates are searched in
+/// ([`mailcraft_engine::list::saved_search_unread`]), worked out again only when the mailbox, the day, the first day of the week, the zone dates are searched in
 /// or the search changes, not at every frame. One search is counted a frame: the others show what
 /// they last counted and are counted in the frames after, so marking a message read never counts
-/// every saved search at once. A count that met a message it couldn't decide (a body on disk, or
-/// the search budget ran out) shows no number rather than one lower than the list: it is kept
-/// under its key only so the search isn't counted again every frame, and is counted again when
-/// the key changes, as when bodies come back into memory.
+/// every saved search at once. Only the mail changed since
+/// is read again for it ([`mailcraft_engine::list::UnreadCount`]). A count that met a message it
+/// couldn't decide (there was no time for it, its body can't be read from disk, or the search budget
+/// ran out) shows no number rather than one lower than the list, and goes on a little later from
+/// where it was; one that gets no further is tried [`COUNT_TRIES`] times, a second apart, and then
+/// stays so until the mailbox changes, or a message is opened: its body may be the one that couldn't
+/// be read. (Opening one changes nothing of a whole count: the bodies in memory aren't in the key.)
 fn saved_search_count(app: &MailApp, ctx: &egui::Context, fav: &SearchFavorite) -> Count {
     let s = &app.session;
-    let key = format!(
-        "{}|{}|{}|{:?}|{}|{}|{}|{}",
-        s.rev(),
-        s.loads(),
-        s.today().to_days(),
-        s.prefs.week_start,
-        s.zone_key(),
-        fav.scope,
-        fav.folder,
-        fav.query
-    );
+    let key = format!("{}|{}|{:?}|{}|{}|{}|{}", s.rev(), s.today().to_days(), s.prefs.week_start, s.zone_key(), fav.scope, fav.folder, fav.query);
     let slot = egui::Id::unique(("saved_search_unread", fav.id));
-    let kept = ctx.data(|d| d.get_temp::<(String, Count)>(slot));
-    if let Some((kept, count)) = &kept
+    let kept = ctx.data(|d| d.get_temp::<(String, Count, Next)>(slot));
+    let now = ctx.input(|i| i.time);
+    let mut tries = 0;
+    if let Some((kept, count, next)) = &kept
         && *kept == key
     {
-        return *count;
+        match next {
+            Next::At(at, tried) if now >= *at => tries = *tried,
+            Next::At(at, _) => {
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64((at - now).clamp(0.02, COUNT_AGAIN)));
+                return *count;
+            }
+            // (One go, and more only while each gets further.)
+            Next::Stuck(loads) if *loads != s.loads() => tries = COUNT_TRIES,
+            Next::Stuck(_) | Next::Whole => return *count,
+        }
     }
     let frame = ctx.cumulative_frame_nr();
     let counted = egui::Id::unique("saved_search_counted_in_frame");
     if ctx.data(|d| d.get_temp::<u64>(counted)) == Some(frame) {
         ctx.request_repaint();
-        return kept.map_or(Count::Nothing, |(_, count)| count);
+        return kept.map_or(Count::Nothing, |(_, count, ..)| count);
     }
     ctx.data_mut(|d| d.insert_temp(counted, frame));
-    let count = match mailcraft_engine::list::saved_search_unread(s, fav).and_then(|n| n.found()) {
+    let memo = egui::Id::unique(("saved_search_counted", fav.id));
+    let memo = ctx.data_mut(|d| d.get_temp_mut_or_default::<std::sync::Arc<std::sync::Mutex<mailcraft_engine::list::UnreadCount>>>(memo).clone());
+    let mut memo = memo.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let unread = mailcraft_engine::list::saved_search_unread_on(s, fav, &mut memo);
+    let count = match unread.and_then(|n| n.found()) {
         Some(n) if n > 0 => Count::Unread(n),
         _ => Count::Nothing,
     };
-    ctx.data_mut(|d| d.insert_temp(slot, (key, count)));
+    let wait = if memo.went_on() { COUNT_ON } else { COUNT_AGAIN };
+    // (One past its tries gets no new ones for getting further: only as long as it does.)
+    tries = match memo.went_on() {
+        true if tries < COUNT_TRIES => 0,
+        true => COUNT_TRIES,
+        false => tries.saturating_add(1),
+    };
+    let next = if unread.is_none_or(|n| n.found().is_some()) {
+        Next::Whole
+    } else if tries < COUNT_TRIES || memo.went_on() {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
+        Next::At(now + wait, tries)
+    } else {
+        Next::Stuck(s.loads())
+    };
+    ctx.data_mut(|d| d.insert_temp(slot, (key, count, next)));
     count
 }
 

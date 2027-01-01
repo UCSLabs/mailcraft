@@ -1202,7 +1202,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // one sent by Bcc alone, isn't asked again.)
                 self.recipients(&mut messages).await?;
             }
-            messages.iter_mut().for_each(|m| m.server.folder = folder.to_owned());
+            messages.iter_mut().for_each(|m| m.server.folder = folder.into());
             let last = page.last;
             // (The page carries the state it was read from and the one that goes on from it, so that
             // the engine takes a state in only after the page it came from, in order.)

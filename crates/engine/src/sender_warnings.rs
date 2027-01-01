@@ -11,7 +11,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 
 use mailcraft_html::{Block, BlockKind};
 use mailcraft_model::chunk_follower::{ChangedChunk, ChunkFollower};
@@ -129,10 +129,12 @@ impl Known {
             let mut sent: Vec<Sent> = Vec::new();
             // A draft moved into the Outbox has gone to nobody: its recipients aren't known
             // for it, or Send would let a lookalike in it go unasked (#1747).
-            for m in chunk.values().filter(|m| self.outgoing.contains(&m.folder) && !m.draft) {
+            // (Put away with nothing that went out, it isn't unpacked.)
+            let some = self.outgoing.iter().any(|f| chunk.may_be_in(*f));
+            for m in some.then(|| chunk.values()).into_iter().flatten().filter(|m| self.outgoing.contains(&m.folder) && !m.draft) {
                 // (One that changed stays in `was`: what it went to before is forgotten at the end,
                 // once what every message goes to now is counted.)
-                if was.get(&m.id).is_some_and(|s| std::ptr::eq(s.message.as_ptr(), Arc::as_ptr(m)))
+                if was.get(&m.id).is_some_and(|s| s.message.is(m))
                     && let Some(same) = was.remove(&m.id)
                 {
                     sent.push(same);
@@ -144,7 +146,7 @@ impl Known {
                     moved |= *n == 0;
                     *n = n.saturating_add(1);
                 }
-                sent.push(Sent { id: m.id, message: Arc::downgrade(m), addresses });
+                sent.push(Sent { id: m.id, message: m.stamp(), addresses });
             }
             // (Those of it that changed, went, or no longer count.)
             before.extend(was.into_values());
@@ -166,7 +168,7 @@ impl Known {
 /// A message of a chunk that went out, as [`Known`] read it: the addresses it went to.
 struct Sent {
     id: Id,
-    message: Weak<Message>,
+    message: mailcraft_model::Stamp,
     addresses: Vec<String>,
 }
 

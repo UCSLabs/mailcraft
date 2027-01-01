@@ -108,7 +108,7 @@ fn a_draft_saved_here_and_queued_is_still_sent() {
     let (mut s, account, outbox) = setup();
     let id = queued(&mut s, account, outbox, "Saved", delivered());
     // Saved as a draft by MailCraft (its marker), then queued to send.
-    s.mailbox.message_mut(id).unwrap().server_draft = Some(ServerDraft { marker: "mailcraft-draft-7".into(), ..Default::default() });
+    s.mailbox.message_mut(id).unwrap().server_draft = Some(ServerDraft { marker: "mailcraft-draft-7".into(), ..Default::default() }).into();
     assert_eq!(subjects(&s, account), ["Saved"]);
 }
 
@@ -125,7 +125,7 @@ fn a_saved_draft_goes_up_whole_before_it_is_sent() {
     // What the server last had is what is here: nothing differs, so nothing would be named.
     let state = DraftState::of(s.mailbox.message(id).unwrap());
     s.mailbox.message_mut(id).unwrap().server_draft =
-        Some(ServerDraft { marker: "mailcraft-draft-7".into(), synced: Some(state), ..Default::default() });
+        Some(ServerDraft { marker: "mailcraft-draft-7".into(), synced: Some(state), ..Default::default() }).into();
     let draft = mailcraft_model_draft(&s, id);
     assert!(draft.has_fields());
     assert_eq!((draft.subject.as_deref(), draft.bcc.as_ref().map(Vec::len)), (Some("Rota"), Some(0)));
@@ -269,7 +269,7 @@ fn a_held_answer_for_the_servers_own_mail_doesnt_make_it_the_owners() {
     let (mut s, account, outbox) = setup();
     let theirs = queued(&mut s, account, outbox, "Theirs", delivered());
     // Only what a fetch gave it: no marker, nothing pending.
-    s.mailbox.message_mut(theirs).unwrap().server_draft = Some(ServerDraft::default());
+    s.mailbox.message_mut(theirs).unwrap().server_draft = Some(ServerDraft::default()).into();
     let done = SendDone {
         message: theirs,
         outcome: SendOutcome::Held { lost: false, why: "declined".into() },
@@ -294,7 +294,7 @@ fn a_send_with_bcc_copies_whose_answer_never_came_says_to_check_with_them() {
     let (mut s, account, outbox) = setup();
     s.mailbox.account_mut(account).unwrap().encryption.when_possible = true;
     let id = queued(&mut s, account, outbox, "Rota", None);
-    s.mailbox.message_mut(id).unwrap().bcc = vec![Address::new("", "erin@example.net")];
+    s.mailbox.message_mut(id).unwrap().bcc = vec![Address::new("", "erin@example.net")].into();
     assert!(mark_sending(&mut s.mailbox, account, &[id]));
     let mut said = Vec::new();
     assert!(hold_unanswered(&mut s.mailbox, account, mailcraft_i18n::Lang::default(), &mut said));
@@ -321,7 +321,7 @@ fn send_again_keeps_holding_a_message_kept_encrypted_whose_bytes_are_kept_outsid
     let kept = mailcraft_model::ContentRef { sha256: crate::words::sha256(&bytes), len: bytes.len() as u64 };
     {
         let m = s.mailbox.message_mut(id).unwrap();
-        m.original = Some(mailcraft_model::Original { data: std::sync::Arc::new(Vec::new()), kept: Some(kept) });
+        m.original = Some(mailcraft_model::Original { data: std::sync::Arc::new(Vec::new()), kept: Some(kept) }).into();
         m.held = "held".into();
     }
     s.path = Some(std::path::PathBuf::from("/nonexistent/mailbox.mailcraft"));
@@ -349,7 +349,7 @@ fn send_again_keeps_holding_a_message_whose_kept_bytes_cant_be_read() {
     let kept = mailcraft_model::ContentRef { sha256: crate::words::sha256(b"x"), len: 1 };
     {
         let m = s.mailbox.message_mut(id).unwrap();
-        m.original = Some(mailcraft_model::Original { data: std::sync::Arc::new(Vec::new()), kept: Some(kept) });
+        m.original = Some(mailcraft_model::Original { data: std::sync::Arc::new(Vec::new()), kept: Some(kept) }).into();
         m.held = "held".into();
     }
     s.path = Some(std::path::PathBuf::from("/nonexistent/mailbox.mailcraft"));

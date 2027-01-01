@@ -29,7 +29,7 @@ fn read_message_gives_the_servers_own_authentication_results_only() {
     let ids: Vec<u64> = session.mailbox.messages.keys().copied().take(3).collect();
     let cases: [&[&str]; 3] = [&[OURS, FORGED], &[STRANGER, OURS], &[]];
     for (id, headers) in ids.iter().zip(cases) {
-        let m = std::sync::Arc::make_mut(session.mailbox.messages.get_mut(id).unwrap());
+        let m = mailcraft_engine::model::Mail::make_mut(session.mailbox.messages.get_mut(id).unwrap());
         m.uid = 5;
         m.account = account;
         // Split as a message read by this version is.
@@ -57,14 +57,15 @@ fn the_signers_domain_is_framed_as_untrusted() {
     let account = session.mailbox.accounts[0].id;
     session.mailbox.accounts[0].incoming = Some(Server { host: "imap.example.org".into(), port: 993, security: Security::Tls });
     let id = session.mailbox.messages.keys().copied().next().unwrap();
-    let m = std::sync::Arc::make_mut(session.mailbox.messages.get_mut(&id).unwrap());
+    let m = mailcraft_engine::model::Mail::make_mut(session.mailbox.messages.get_mut(&id).unwrap());
     m.uid = 5;
     m.account = account;
     m.hops_kept = true;
     m.headers = vec![
         ("Authentication-Results".to_string(), format!("mx.example.org; spf=pass; dkim=pass header.d={hostile}; dmarc=pass")),
         ("Received".to_string(), INTAKE.to_string()),
-    ];
+    ]
+    .into();
     let mut h = Headless::new(session, Vec::new());
     let v = read(&mut h, id);
     assert_eq!(v["authentication"]["dkimDomain"], format!("{UNTRUSTED_OPEN}{hostile}{UNTRUSTED_CLOSE}"));

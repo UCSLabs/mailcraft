@@ -42,7 +42,8 @@ fn window(answer: impl Fn(&str) -> Result<Vec<u8>, String> + 'static) -> (MailAp
         headers: vec![
             ("Authentication-Results".into(), format!("mx.example.org; dmarc=pass header.from={}", from.rsplit('@').next().unwrap_or(""))),
             ("Received".into(), INTAKE.into()),
-        ],
+        ]
+        .into(),
         // Split as a message read by this version is.
         hops_kept: true,
         ..Default::default()
@@ -235,7 +236,7 @@ fn a_senders_picture_needs_the_servers_word() {
     // failed one, the contact keeps their initials and nobody is asked.
     for said in [None, Some("mx.example.org; dmarc=fail header.from=example.org")] {
         let (mut app, asked, mut shown) = window(|_| Ok(png()));
-        shown[0].headers = said.map(|value| vec![("Authentication-Results".to_string(), value.to_string())]).unwrap_or_default();
+        shown[0].headers = said.map(|value| vec![("Authentication-Results".to_string(), value.to_string())]).unwrap_or_default().into();
         let ctx = egui::Context::default();
         for _ in 0..4 {
             frame(&mut app, &ctx, &shown);

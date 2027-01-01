@@ -33,7 +33,9 @@
 //! topic joined by a union-find over a map from each id to the first message that named it.
 
 use std::collections::HashMap;
-use std::hash::{BuildHasherDefault, Hasher};
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, BuildHasherDefault, Hasher};
+use std::sync::OnceLock;
 
 use crate::sync::thread_id;
 use crate::{Id, Message};
@@ -152,6 +154,34 @@ fn links(m: &Message) -> impl Iterator<Item = &str> {
         .filter(|id| !id.is_empty() && id.len() <= MAX_LINK_ID)
 }
 
+/// A message id or a conversation id, as two hashes of it keyed for this run: nobody who writes
+/// one can make two of them alike.
+type Name = u128;
+
+fn name(text: &str) -> Name {
+    static KEYS: OnceLock<[RandomState; 2]> = OnceLock::new();
+    let [a, b] = KEYS.get_or_init(|| [RandomState::new(), RandomState::new()]);
+    u128::from(a.hash_one(text)) << 64 | u128::from(b.hash_one(text))
+}
+
+/// What of a message says which conversation it is of: little enough to keep of every message of
+/// a mailbox at once, while the messages themselves are read a chunk at a time (#2883).
+#[derive(Clone, Debug)]
+pub struct Linked {
+    pub id: Id,
+    pub account: Id,
+    links: Box<[Name]>,
+    thread: Option<Name>,
+    unknown: bool,
+}
+
+impl Linked {
+    pub fn of(m: &Message) -> Linked {
+        let thread = m.server.as_ref().map(|s| thread_id(&s.thread)).filter(|t| !t.is_empty());
+        Linked { id: m.id, account: m.account, links: links(m).map(name).collect(), thread: thread.map(|t| name(&t)), unknown: unknown(m) }
+    }
+}
+
 /// A union-find over the messages of one topic.
 struct Sets {
     parent: Vec<usize>,
@@ -220,15 +250,16 @@ pub struct Joined {
 impl Joined {
     /// The conversations of `same`, messages all of one account and one topic, in order of id.
     pub fn of(same: &[&Message]) -> Joined {
-        Joined::of_topics([same])
+        let same: Vec<Linked> = same.iter().map(|m| Linked::of(m)).collect();
+        Joined::of_topics([same.as_slice()])
     }
 
     /// The conversations of each of `topics` ([`Joined::of`]), together.
-    pub fn of_topics<'a>(topics: impl IntoIterator<Item = &'a [&'a Message]>) -> Joined {
+    pub fn of_topics<'a>(topics: impl IntoIterator<Item = &'a [Linked]>) -> Joined {
         let mut joined = Joined::default();
         // Kept from one topic to the next, as long as they stay small.
-        let mut named: HashMap<&str, usize> = HashMap::new();
-        let mut threads: HashMap<String, usize> = HashMap::new();
+        let mut named: HashMap<Name, usize> = HashMap::new();
+        let mut threads: HashMap<Name, usize> = HashMap::new();
         let mut by_set: Vec<(usize, Id)> = Vec::new();
         for same in topics {
             if same.len() < 2 {
@@ -244,26 +275,19 @@ impl Joined {
         joined
     }
 
-    fn join<'a>(
-        &mut self,
-        same: &[&'a Message],
-        named: &mut HashMap<&'a str, usize>,
-        threads: &mut HashMap<String, usize>,
-        by_set: &mut Vec<(usize, Id)>,
-    ) {
+    fn join(&mut self, same: &[Linked], named: &mut HashMap<Name, usize>, threads: &mut HashMap<Name, usize>, by_set: &mut Vec<(usize, Id)>) {
         let mut sets = Sets::new(same.len());
         for (i, m) in same.iter().enumerate() {
-            for id in links(m) {
+            for id in &m.links {
                 self.work = self.work.saturating_add(1);
                 match named.get(id) {
                     Some(j) => sets.union(i, *j),
                     None => {
-                        named.insert(id, i);
+                        named.insert(*id, i);
                     }
                 }
             }
-            let thread = m.server.as_ref().map(|s| thread_id(&s.thread)).unwrap_or_default();
-            if !thread.is_empty() {
+            if let Some(thread) = m.thread {
                 self.work = self.work.saturating_add(1);
                 match threads.get(&thread) {
                     Some(j) => sets.union(i, *j),
@@ -278,7 +302,7 @@ impl Joined {
         // join two threads through it (#795).
         let mut first = None;
         for i in 0..same.len() {
-            if same.get(i).is_some_and(|m| unknown(m)) && sets.alone(i) {
+            if same.get(i).is_some_and(|m| m.unknown) && sets.alone(i) {
                 match first {
                     None => first = Some(i),
                     Some(first) => sets.union(i, first),
@@ -339,7 +363,7 @@ impl ThreadIndex {
     /// is now, as long as every topic that changed is among them: a conversation is of one
     /// account and one topic, so the others stand as they are. (All of `was` goes first: a
     /// message whose subject changed was of one of them and is of another.)
-    pub fn rejoin(&mut self, was: &[Id], topics: &[Vec<&Message>]) {
+    pub fn rejoin(&mut self, was: &[Id], topics: &[Vec<Linked>]) {
         for id in was {
             self.work = self.work.saturating_add(1);
             let key = self.shards.get_mut(shard_of(*id)).and_then(|shard| shard.keys.remove(id));
@@ -350,7 +374,7 @@ impl ThreadIndex {
             }
         }
         for same in topics.iter().filter(|same| same.len() > 1) {
-            self.join(same);
+            self.take_in(Joined::of_topics([same.as_slice()]));
         }
     }
 

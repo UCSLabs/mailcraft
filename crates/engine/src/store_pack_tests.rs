@@ -53,7 +53,7 @@ fn header_blocks_go_into_one_pack_and_come_back_whole() {
     let id = *changed.messages.keys().next().unwrap();
     let mut m = Message::clone(changed.message(id).unwrap());
     m.read = !m.read;
-    changed.messages.insert(id, Arc::new(m));
+    changed.messages.insert(id, mailcraft_model::Mail::new(m));
     save(&path, &changed).unwrap();
     assert_eq!(the_pack(&path).1, bytes);
     clear_cache();
@@ -127,7 +127,7 @@ fn a_block_written_again_after_its_pack_was_cut_short_is_named_where_it_is_now()
     let mut changed = mb.clone();
     let mut m = Message::clone(changed.message(id).unwrap());
     m.read = !m.read;
-    changed.messages.insert(id, Arc::new(m));
+    changed.messages.insert(id, mailcraft_model::Mail::new(m));
     save(&path, &changed).unwrap();
     // Read back through the map the save left, before the mailbox is opened again: a stale place
     // there is what made the block read as gone, and reopening may put the map right first.
@@ -205,12 +205,12 @@ fn bytes_a_save_cut_short_left_at_the_end_of_the_pack_are_never_read() {
     let id: Id = 9_000;
     let mut m = Message::clone(mb.messages.values().next().unwrap());
     m.id = id;
-    m.headers = exchange_headers(9_000);
+    m.headers = exchange_headers(9_000).into();
     m.header_block = Default::default();
     m.split_headers();
     let block = m.header_block.data.clone();
     let wanted = m.all_headers();
-    mb.messages.insert(id, Arc::new(m));
+    mb.messages.insert(id, mailcraft_model::Mail::new(m));
     save(&path, &mb).unwrap();
     let loc = pack::find(&blob_dir(&path), &Digest::of(&block)).unwrap();
     assert_eq!(loc.at, before.len() as u64 + torn.len() as u64);
@@ -302,7 +302,7 @@ fn blocks_a_development_build_kept_a_file_each_are_read_and_moved_into_a_pack() 
     let id = *changed.messages.keys().next().unwrap();
     let mut m = Message::clone(changed.message(id).unwrap());
     m.read = !m.read;
-    changed.messages.insert(id, Arc::new(m));
+    changed.messages.insert(id, mailcraft_model::Mail::new(m));
     assert!(!save(&path, &changed).unwrap().compacted);
     assert!(loose.iter().all(|f| f.is_file()));
     // The whole rewrite moves them into a pack, and the files go.
@@ -324,8 +324,8 @@ fn a_file_of_format_3_is_upgraded_into_a_pack_end_to_end() {
     let ids: Vec<Id> = mb.messages.keys().copied().collect();
     for (n, id) in ids.into_iter().enumerate() {
         let mut m = Message::clone(mb.message(id).unwrap());
-        m.headers = exchange_headers(n);
-        mb.messages.insert(id, Arc::new(m));
+        m.headers = exchange_headers(n).into();
+        mb.messages.insert(id, mailcraft_model::Mail::new(m));
     }
     save(&path, &mb).unwrap();
     let mut bytes = fs::read(&path).unwrap();
@@ -439,7 +439,7 @@ fn the_header_lines_of_mail_let_go_of_leave_the_pack() {
     let mut again = mb.clone();
     let mut m = Message::clone(with_exchange_headers(3).message(id).unwrap());
     m.id = id;
-    again.messages.insert(id, Arc::new(m));
+    again.messages.insert(id, mailcraft_model::Mail::new(m));
     save(&path, &again).unwrap();
     clear_cache();
     assert_eq!(lines_of(&path), lines(&again));
@@ -469,7 +469,7 @@ fn toggled(mb: &Mailbox) -> Mailbox {
     let id = *out.messages.keys().next().unwrap();
     let mut m = Message::clone(out.message(id).unwrap());
     m.read = !m.read;
-    out.messages.insert(id, Arc::new(m));
+    out.messages.insert(id, mailcraft_model::Mail::new(m));
     out
 }
 
@@ -598,7 +598,7 @@ fn blocks_an_undo_step_holds_count_as_live_in_the_fresh_pack() {
     // and more than the five left; the rest isn't, and makes the pack mostly dead.
     let mine = opened_lazily(&path);
     let ids: Vec<Id> = mine.messages.keys().copied().collect();
-    let undo: Vec<(Id, Arc<Message>)> = ids[5..25].iter().map(|id| (*id, mine.messages.get(id).unwrap().clone())).collect();
+    let undo: Vec<(Id, mailcraft_model::Mail)> = ids[5..25].iter().map(|id| (*id, mine.messages.get(id).unwrap().clone())).collect();
     let held: u64 = ids[5..25].iter().map(|id| all.message(*id).unwrap().header_block.data.len() as u64).sum();
     assert!(held > pack::PACK_SLACK);
     let mut few = only_first(&mine, 5);
@@ -769,7 +769,7 @@ fn assert_handles_never_read_and_append(file: &Path) {
 fn header_pack_bench() {
     let mut mb = super::headers::with_exchange_headers(20_000);
     for m in mb.messages.values_mut() {
-        let m = Arc::make_mut(m);
+        let m = mailcraft_model::Mail::make_mut(m);
         m.body.text = "A short note.".into();
         m.body.html = None;
         m.attachments.clear();
@@ -792,4 +792,28 @@ fn header_pack_bench() {
         apparent >> 10,
         disk >> 10
     );
+}
+
+/// What only an Undo step still holds stays on disk, and goes with the first save after that step
+/// is let go of: not with the sweep hours later.
+#[test]
+fn content_an_undo_step_held_goes_once_the_step_is_gone() {
+    let mut mb = with_exchange_headers(3);
+    let tmp = Temp::new("pack-forget-held");
+    let path = tmp.file();
+    let id = *mb.messages.keys().next().unwrap();
+    mb.message_mut(id).unwrap().server = None;
+    save(&path, &mb).unwrap();
+    // (As it is opened, its content left on disk: what is whole in memory needs no file.)
+    let mut mb = with_budget(1, || open(&path)).unwrap().mailbox;
+    let names = content_names(id, mb.messages.get(&id).unwrap());
+    let step = mb.clone();
+    mb.messages.remove(&id);
+    forget_when_saved(&path, 1, names);
+    save(&path, &mb).unwrap();
+    assert_eq!(forget_due(&path, 1).removed, 0, "the step has it");
+    drop(step);
+    save(&path, &mb).unwrap();
+    assert!(forget_due(&path, 2).removed >= 1);
+    assert_eq!(forget_due(&path, 3).removed, 0);
 }

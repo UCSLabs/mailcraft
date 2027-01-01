@@ -69,8 +69,8 @@ fn a_delta_says_categories_only_when_it_has_them() {
 
 #[test]
 fn the_search_box_finds_a_gmail_category_and_not_the_owners() {
-    let social = Message { gmail_category: Some(GmailCategory::Social), categories: vec!["Primary".into()], ..Default::default() };
-    let none = Message { categories: vec!["Social".into()], ..Default::default() };
+    let social = Message { gmail_category: Some(GmailCategory::Social), categories: vec!["Primary".into()].into(), ..Default::default() };
+    let none = Message { categories: vec!["Social".into()].into(), ..Default::default() };
     let hit = |q: &str, m: &Message| Query::parse(q).matches(m, 0);
     assert!(hit("gmail:social", &social) && !hit("gmail:social", &none));
     assert!(hit("GMAIL:Social", &social));

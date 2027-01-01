@@ -72,14 +72,14 @@ const FORM_HEIGHT: f32 = 780.0;
 pub(crate) enum What {
     /// A message, as it was when it was last looked at: that is how a different message that
     /// came to have its number (another mailbox was opened) is told from it.
-    Message { message: Id, seen: Arc<Message> },
+    Message { message: Id, seen: mailcraft_model::Mail },
     /// An appointment or a meeting that is being looked at, changed or made. `event` is the one
     /// it is about, with the name the calendar world knows it by; what is being made has none
     /// until it is saved.
     Event { event: Option<(Id, String)>, form: Box<Form> },
     /// A message file that was opened and is not in the mailbox (#515): read-only, in memory
     /// only, with the file's bytes for Save As and for filing it.
-    File { message: Arc<Message>, bytes: Arc<Vec<u8>>, depth: usize },
+    File { message: mailcraft_model::Mail, bytes: Arc<Vec<u8>>, depth: usize },
     /// A message being written (#286), by its id in the engine, and the tab of its ribbon in view.
     Compose { compose: u64, tab: &'static str },
     /// The calendar or the contacts (#287).
@@ -360,7 +360,7 @@ impl Windows {
 
     /// Open a window for a message file ([`crate::opened_message`]); `Err` at the bound
     /// ([`Self::room_for_file`]).
-    pub(crate) fn add_file(&mut self, message: Arc<Message>, bytes: Arc<Vec<u8>>, depth: usize) -> Result<u64, String> {
+    pub(crate) fn add_file(&mut self, message: mailcraft_model::Mail, bytes: Arc<Vec<u8>>, depth: usize) -> Result<u64, String> {
         self.room_for_file(bytes.len(), depth)?;
         Ok(self.add(What::File { message, bytes, depth }, false))
     }
@@ -730,7 +730,7 @@ fn save_opened(app: &mut MailApp, p: &Value) -> Result<Value, String> {
 
 /// The window numbered by `p` (or the one in front) when it shows a message file, and its message
 /// as the window holds it in memory.
-pub(crate) fn file_window(app: &MailApp, p: &Value) -> Result<(u64, Arc<Message>), String> {
+pub(crate) fn file_window(app: &MailApp, p: &Value) -> Result<(u64, mailcraft_model::Mail), String> {
     let id = file_number(&app.windows, p)?;
     match app.windows.open.iter().find(|w| w.id == id).map(|w| (w.id, &w.what)) {
         Some((id, What::File { message, .. })) => Ok((id, message.clone())),
@@ -752,7 +752,7 @@ pub(crate) fn bind_file(app: &MailApp, params: &Value) -> Option<Value> {
 }
 
 /// As [`file_window`], with the number of the attachment `p` names (`index`) in its message.
-pub(crate) fn file_attachment(app: &MailApp, p: &Value) -> Result<(u64, Arc<Message>, usize), String> {
+pub(crate) fn file_attachment(app: &MailApp, p: &Value) -> Result<(u64, mailcraft_model::Mail, usize), String> {
     let (window, message) = file_window(app, p)?;
     // A whole number as the engine reads one, `2.0` too, as `mail.openAttachment` reads it.
     let index = mailcraft_engine::p::u64(p, "index").ok_or_else(|| "bad parameters: `index` (number) is required".to_string())?;
@@ -1030,7 +1030,7 @@ pub(crate) fn event_window_people(app: &MailApp, p: &Value) -> Vec<String> {
     let wanted = p.get("window").and_then(Value::as_u64);
     let form = app.windows.open.iter().rev().filter(|w| wanted.is_none_or(|id| w.id == id)).find_map(|w| w.what.form().and_then(Form::event));
     let Some(meeting) = form.map(|f| f.meeting()) else { return Vec::new() };
-    meeting.required.iter().chain(meeting.optional.iter()).map(|a| a.email.clone()).collect()
+    meeting.required.iter().chain(meeting.optional.iter()).map(|a| a.email.to_string()).collect()
 }
 
 /// The windows as an agent's question saw them (AU3-20): which are open and in what order, what
@@ -1049,7 +1049,7 @@ pub(crate) struct Seen {
 pub(crate) fn seen(app: &MailApp) -> Seen {
     let people = |w: &Open| {
         let meeting = w.what.form().and_then(Form::event).map(|f| f.meeting());
-        meeting.map(|m| m.required.iter().chain(m.optional.iter()).map(|a| a.email.clone()).collect()).unwrap_or_default()
+        meeting.map(|m| m.required.iter().chain(m.optional.iter()).map(|a| a.email.to_string()).collect()).unwrap_or_default()
     };
     Seen {
         windows: app.windows.open.iter().map(|w| (w.id, w.what.subject(), w.what.compose(), people(w))).collect(),
@@ -2124,7 +2124,7 @@ pub(crate) fn is_open(app: &MailApp, id: u64) -> bool {
 
 /// A message window's action keys and, when visible, its toolbar. Returns `true` if the action
 /// filed or deleted the message and the window should close.
-fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: bool, toolbar: bool) -> bool {
+fn actions(app: &mut MailApp, ui: &mut Ui, m: &mailcraft_model::Mail, id: u64, own_keys: bool, toolbar: bool) -> bool {
     let row = action_row(m);
     let mut asked = None;
     // The keys the main window has for these, when this window has the keyboard to itself.

@@ -60,7 +60,7 @@ fn bounded_message(m: &mut GraphMessage, folder: &str) -> bool {
     // (A blank and a character after it, at the most, say a subject on one line is longer.)
     m.cut |= to.len() < m.to.len() || cc.len() < m.cc.len() || line(&m.subject, MAX_TEXT + 2).chars().count() > MAX_TEXT;
     let server = &mut m.server;
-    server.folder = folder.to_owned();
+    server.folder = folder.into();
     server.gone = false;
     (server.answered, server.forwarded) = (false, false);
     // (Its conversation, as an opaque id or none, #795; it is never asked for by itself.)
@@ -493,7 +493,7 @@ fn keep_left_out(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDeltas) -> Opt
     let mut only_here: Vec<Id> = Vec::new();
     // (A draft whose server copy lies in another folder of the account's, and that folder here.)
     let mut back: Vec<(Id, Id)> = Vec::new();
-    for m in mb.messages.values().filter(|m| m.account == account && folders.contains(&m.folder)) {
+    for m in mb.messages.of_account(account).filter(|m| folders.contains(&m.folder)) {
         match &m.server {
             None => only_here.push(m.id),
             Some(server) if super::jmap_down::draft_here(m) => {

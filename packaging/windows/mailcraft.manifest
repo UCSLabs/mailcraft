@@ -11,6 +11,10 @@
 
   packaging/ci/planted-dll.ps1 tries every name with a planted library, and every library the
   program is seen to load; one it finds loaded from the program's folder is added here.
+
+  `heapType` asks for the segment heap (Windows 10 2004 and later; others pass over it): a mailbox
+  is millions of small blocks, and the older heap keeps the room it once needed to read them in
+  (#3547).
 -->
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
@@ -20,6 +24,11 @@
       </requestedPrivileges>
     </security>
   </trustInfo>
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <heapType xmlns="http://schemas.microsoft.com/SMI/2020/WindowsSettings">SegmentHeap</heapType>
+    </windowsSettings>
+  </application>
   <file name="vulkan-1.dll" loadFrom="%SystemRoot%\system32\"/>
   <file name="opengl32.dll" loadFrom="%SystemRoot%\system32\"/>
   <file name="glu32.dll" loadFrom="%SystemRoot%\system32\"/>

@@ -13,7 +13,6 @@
 //! all: every message looked at (as before) 31 ms; asked again 0.015 ms; after one message changed
 //! 0.15 ms (medians of nine).
 
-use std::sync::Arc;
 use std::time::Instant;
 
 use mailcraft_model::{Account, Address, Body, Mailbox, Message};
@@ -73,7 +72,7 @@ fn the_index_follows_each_change_as_a_look_at_every_message_would() {
     assert_eq!(words.in_step(&mb, &none), InStep::default(), "nothing changed");
     // A message changed, in one chunk.
     let id = mb.messages.values().nth(2_500).map(|m| m.id).unwrap();
-    Arc::make_mut(mb.messages.get_mut(&id).unwrap()).subject = "Quarterly".into();
+    mailcraft_model::Mail::make_mut(mb.messages.get_mut(&id).unwrap()).subject = "Quarterly".into();
     let step = words.in_step(&mb, &none);
     assert_eq!((step.read, step.removed), (1, 0), "only the message changed is read");
     as_a_look_at_every_message_leaves(&words, &mb, "a message changed");
@@ -95,6 +94,57 @@ fn the_index_follows_each_change_as_a_look_at_every_message_would() {
     let step = words.in_step(&mb, &none);
     assert_eq!(step.removed, mb.messages.values().filter(|m| m.account == account).count());
     as_a_look_at_every_message_leaves(&words, &mb, "an archive");
+}
+
+/// An index read back from its file is compared with the mailbox by the background: the first step
+/// looks into the chunks changed since alone (#3548 review), and ends as a look at every message.
+#[test]
+fn an_index_read_back_is_in_step_but_for_what_changed_since() {
+    let temp = Temp::new("step-back");
+    let path = temp.file().with_extension("");
+    let (mut mb, _) = mailbox(5_000);
+    let none = |m: &Message, _: &mut mailcraft_model::shown::ShownBudget<'_>| Some(m.body.text.clone());
+    let mut words = Words::open_of(&path, &mb);
+    words.wait();
+    assert_eq!(words.progress(), None);
+    words.in_step(&mb, &none);
+    as_a_look_at_every_message_leaves(&words, &mb, "made");
+    drop(words);
+    let file = crate::store::words_file(&path);
+    assert!(keeps_well(&file, &mb.messages, &[]));
+
+    let mut words = Words::open_of(&path, &mb);
+    words.wait();
+    assert_eq!(lock(&words.shared.whole).len(), mb.messages.chunks().len());
+    let id = mb.messages.keys().nth(2_500).copied().unwrap();
+    let gone = mb.messages.keys().nth(10).copied().unwrap();
+    mailcraft_model::Mail::make_mut(mb.messages.get_mut(&id).unwrap()).subject = "Quarterly".into();
+    mb.messages.remove(&gone);
+    let step = words.in_step(&mb, &none);
+    assert_eq!((step.read, step.removed), (1, 1));
+    as_a_look_at_every_message_leaves(&words, &mb, "read back");
+    drop(words);
+    assert!(keeps_well(&file, &mb.messages, &[]));
+    assert!(!keeps_well(&file, &mb.messages, &[mb.messages.get(&id).unwrap().account]), "an archive's");
+    // A message that changed since is read in by the next search.
+    mailcraft_model::Mail::make_mut(mb.messages.get_mut(&id).unwrap()).body.text = "Encrypted".into();
+    assert!(keeps_well(&file, &mb.messages, &[]));
+    // Mail that goes while the background reads is off the disk once it is done, though it had it to
+    // write.
+    std::fs::remove_file(&file).unwrap();
+    let mut words = Words::open_of(&path, &mb);
+    words.wait();
+    words.shared.building.store(true, Ordering::Relaxed);
+    let last = mb.messages.keys().last().copied().unwrap();
+    let had = mb.messages.get(&last).unwrap().clone();
+    mb.messages.remove(&last);
+    words.in_step(&mb, &none);
+    words.shared.building.store(false, Ordering::Relaxed);
+    build(&words.shared, &path, move |_| vec![had], false);
+    let holds = |word: &[u8]| std::fs::read(&file).unwrap().windows(word.len()).any(|w| w == word);
+    assert!(holds(b"week4999") && !words.complete());
+    words.in_step(&mb, &none);
+    assert!(words.complete() && !holds(b"week4999") && holds(b"week4998"));
 }
 
 #[test]
@@ -119,7 +169,7 @@ fn words_step_bench() {
         all.push(ms(&mut || assert_eq!(words.in_step(&mb, &none).read, 0)));
         again.push(ms(&mut || assert_eq!(words.in_step(&mb, &none).read, 0)));
         let id = mb.messages.values().nth(i * mb.messages.len() / 9).map(|m| m.id).unwrap();
-        Arc::make_mut(mb.messages.get_mut(&id).unwrap()).read ^= true;
+        mailcraft_model::Mail::make_mut(mb.messages.get_mut(&id).unwrap()).read ^= true;
         one.push(ms(&mut || assert_eq!(words.in_step(&mb, &none).read, 0)));
     }
     for t in [&mut all, &mut again, &mut one] {
@@ -157,7 +207,7 @@ fn a_message_the_background_writes_after_its_chunk_was_held_is_looked_at_again()
     words.shared.building.store(false, Ordering::Relaxed);
     assert!(words.held.contains_key(&mailcraft_model::Messages::chunk_key(id)));
     // The background then writes what it had.
-    build(&words.shared, &file, vec![Arc::new(had)], false);
+    build(&words.shared, &file, move |_| vec![mailcraft_model::Mail::new(had)], false);
     let step = words.in_step(&mb, &none);
     assert_eq!(step.read, 1, "the message is read again as it is");
     as_a_look_at_every_message_leaves(&words, &mb, "after the background wrote an older version");

@@ -175,12 +175,12 @@ fn mail_from_the_owners_own_alias_is_refused() {
     let id = s.mailbox.add_message(m).unwrap();
     // Until Ada lists it, the address is anybody's.
     let shown = super::react::recipient(&s, s.mailbox.message(id).unwrap());
-    assert_eq!(shown.map(|a| a.email), Some("Ada.Lovelace@studio.example".to_string()));
+    assert_eq!(shown.map(|a| a.email.to_string()), Some("Ada.Lovelace@studio.example".to_string()));
     // Listed as a send-as address it is still others' (#1313): the reaction goes to it.
     s.run("account.setSenderAddresses", &json!({"id": a, "addresses": [{"email": "ada.lovelace@studio.example", "kind": "sendAs"}]})).unwrap();
     let m = s.mailbox.message(id).unwrap();
     assert_eq!(super::react::why_not(&s, m), None);
-    assert_eq!(super::react::recipient(&s, m).map(|a| a.email), Some("Ada.Lovelace@studio.example".to_string()));
+    assert_eq!(super::react::recipient(&s, m).map(|a| a.email.to_string()), Some("Ada.Lovelace@studio.example".to_string()));
     s.run("account.setSenderAddresses", &json!({"id": a, "addresses": [{"email": "ada.lovelace@studio.example"}]})).unwrap();
     let m = s.mailbox.message(id).unwrap();
     assert_eq!(super::react::why_not(&s, m), Some(super::react::Why::Own));
@@ -265,7 +265,7 @@ fn the_same_reaction_twice_is_refused_another_is_not() {
 fn it_goes_to_the_sender_alone_whatever_the_reply_to_says() {
     let (mut s, _, original) = imap();
     let reply_to = vec![Address::new("", "ADA@mail.example"), Address::new("", "x@attacker.example"), Address::new("", "other@example.net")];
-    s.mailbox.message_mut(original).unwrap().reply_to = reply_to;
+    s.mailbox.message_mut(original).unwrap().reply_to = reply_to.into();
     let id = react(&mut s, original, THUMBS_UP).unwrap()["id"].as_u64().unwrap();
     let m = s.mailbox.message(id).unwrap();
     assert_eq!(m.to, vec![Address::new("Bo", "bo@example.org")], "the sender, not the Reply-To");
@@ -305,7 +305,7 @@ fn a_message_with_a_sender_warning_is_refused() {
 fn mail_from_a_list_goes_to_its_sender_not_to_the_list() {
     let (mut s, _, original) = imap();
     let m = s.mailbox.message_mut(original).unwrap();
-    m.reply_to = vec![Address::new("", "list@example.org")];
+    m.reply_to = vec![Address::new("", "list@example.org")].into();
     m.headers.push(("List-Id".into(), "<list.example.org>".into()));
     let id = react(&mut s, original, THUMBS_UP).unwrap()["id"].as_u64().unwrap();
     assert_eq!(s.mailbox.message(id).unwrap().to, vec![Address::new("Bo", "bo@example.org")]);

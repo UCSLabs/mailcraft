@@ -36,10 +36,10 @@
 use std::collections::hash_map::RandomState;
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, BuildHasherDefault, Hash, Hasher};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use mailcraft_model::messages::Chunk;
-use mailcraft_model::{Id, Joined, Mailbox, Message, ThreadIndex, ThreadKey};
+use mailcraft_model::messages::{Chunk, ChunkStamp};
+use mailcraft_model::{Id, Joined, Linked, Mailbox, Message, ThreadIndex, ThreadKey};
 
 use crate::Session;
 
@@ -138,7 +138,7 @@ pub(crate) struct Kept {
 /// its messages, in order of id, what was seen of it.
 struct SeenChunk {
     key: Id,
-    chunk: Weak<Chunk>,
+    chunk: ChunkStamp,
     messages: Vec<Seen>,
 }
 
@@ -146,7 +146,7 @@ struct SeenChunk {
 /// (none, without a subject: a conversation of its own).
 struct Seen {
     id: Id,
-    message: Weak<Message>,
+    message: mailcraft_model::Stamp,
     hash: u64,
     topic: Option<Topic>,
 }
@@ -202,21 +202,21 @@ pub(crate) fn same_grouping(a: &Message, b: &Message) -> bool {
         && server(a) == server(b)
 }
 
-fn seen(id: Id, m: &Arc<Message>) -> Seen {
+fn seen(id: Id, m: &mailcraft_model::Mail) -> Seen {
     let key = m.topic_key();
     let topic = (!key.is_empty()).then(|| topic_hash(m.account, &key));
-    Seen { id, message: Arc::downgrade(m), hash: grouping_hash(m), topic }
+    Seen { id, message: m.stamp(), hash: grouping_hash(m), topic }
 }
 
 /// The messages `same`, all of one [`Topic`] and in order of id, put by their topic itself (of
 /// which there is one, unless two topics share the hash), each in order of id.
-pub(crate) fn by_topic<'a>(same: Vec<(&'a Message, String)>, into: &mut Vec<Vec<&'a Message>>) {
+pub(crate) fn by_topic(same: Vec<(Linked, String)>, into: &mut Vec<Vec<Linked>>) {
     let Some((first, rest)) = same.split_first() else { return };
     if rest.iter().all(|(m, key)| m.account == first.0.account && *key == first.1) {
         into.push(same.into_iter().map(|(m, _)| m).collect());
         return;
     }
-    let mut put: HashMap<(Id, String), Vec<&Message>> = HashMap::new();
+    let mut put: HashMap<(Id, String), Vec<Linked>> = HashMap::new();
     for (m, key) in same {
         put.entry((m.account, key)).or_default().push(m);
     }
@@ -231,8 +231,8 @@ fn threads_for(mailbox: &Mailbox) -> usize {
     std::thread::available_parallelism().map_or(1, |p| p.get()).min(MOST_THREADS).min(mailbox.messages.chunks().len() / 16).max(1)
 }
 
-/// One message as the first build sees it: its topic's hash, itself, and its topic.
-type Entry<'a> = (Topic, &'a Message, String);
+/// One message as the first build sees it: its topic's hash, what links it, and its topic.
+type Entry = (Topic, Linked, String);
 
 /// `work` done for each of `items`, each on a thread of its own and the last on this one, in
 /// their order. An item whose thread can't be started is worked on this one (it is handed to its
@@ -275,23 +275,24 @@ pub(crate) fn on_threads<T: Send, R: Send>(items: Vec<T>, work: impl Fn(T) -> R 
 
 /// What is seen of the chunks `chunks`, and every message of them that has a topic, put into
 /// the parts of the topics ([`TOPIC_SHARES`]) by its topic.
-fn seen_chunks<'a>(chunks: &[(&Id, &'a Arc<Chunk>)]) -> (Vec<SeenChunk>, Vec<Vec<Entry<'a>>>) {
+fn seen_chunks(chunks: &[(&Id, &Arc<Chunk>)]) -> (Vec<SeenChunk>, Vec<Vec<Entry>>) {
     let mut seen = Vec::with_capacity(chunks.len());
-    let each = chunks.iter().map(|(_, c)| c.len()).sum::<usize>() / TOPIC_SHARES + 16;
+    let each = chunks.iter().map(|(_, c)| c.count()).sum::<usize>() / TOPIC_SHARES + 16;
     let mut entries: Vec<Vec<Entry>> = (0..TOPIC_SHARES).map(|_| Vec::with_capacity(each)).collect();
     for (key, chunk) in chunks {
-        let mut messages = Vec::with_capacity(chunk.len());
-        for (id, m) in chunk.iter() {
+        let mut messages = Vec::with_capacity(chunk.count());
+        // (One put away is read and let go of: all of them at once would be the whole mailbox.)
+        for (id, m) in chunk.passing().iter() {
             let name = m.topic_key();
             let topic = (!name.is_empty()).then(|| topic_hash(m.account, &name));
             if let Some(topic) = topic
                 && let Some(share) = entries.get_mut(share_of(topic))
             {
-                share.push((topic, m.as_ref(), name));
+                share.push((topic, Linked::of(m), name));
             }
-            messages.push(Seen { id: *id, message: Arc::downgrade(m), hash: grouping_hash(m), topic });
+            messages.push(Seen { id: *id, message: m.stamp(), hash: grouping_hash(m), topic });
         }
-        seen.push(SeenChunk { key: **key, chunk: Arc::downgrade(chunk), messages });
+        seen.push(SeenChunk { key: **key, chunk: chunk.stamp(), messages });
     }
     (seen, entries)
 }
@@ -411,7 +412,7 @@ fn bring_in_step(kept: &mut Kept, mailbox: &Mailbox) -> Option<bool> {
         }
         let before = old.next_if(|c| c.key == *key);
         let before = match before {
-            Some(same) if std::ptr::eq(same.chunk.as_ptr(), Arc::as_ptr(chunk)) => {
+            Some(same) if same.chunk.is(chunk) => {
                 now_seen.push(same);
                 continue;
             }
@@ -424,12 +425,12 @@ fn bring_in_step(kept: &mut Kept, mailbox: &Mailbox) -> Option<bool> {
                 went(left, &mut gone, &mut changed);
             }
             match was.next_if(|w| w.id == *id) {
-                Some(same) if std::ptr::eq(same.message.as_ptr(), Arc::as_ptr(now)) => messages.push(same),
+                Some(same) if same.message.is(now) => messages.push(same),
                 Some(same) => {
                     rehashed = rehashed.saturating_add(1);
                     let hash = grouping_hash(now);
                     if hash == same.hash {
-                        messages.push(Seen { message: Arc::downgrade(now), ..same });
+                        messages.push(Seen { message: now.stamp(), ..same });
                     } else {
                         went(same, &mut gone, &mut changed);
                         let one = seen(*id, now);
@@ -451,7 +452,7 @@ fn bring_in_step(kept: &mut Kept, mailbox: &Mailbox) -> Option<bool> {
         for left in was {
             went(left, &mut gone, &mut changed);
         }
-        now_seen.push(SeenChunk { key: *key, chunk: Arc::downgrade(chunk), messages });
+        now_seen.push(SeenChunk { key: *key, chunk: chunk.stamp(), messages });
     }
     for before in old {
         for was in before.messages {
@@ -481,9 +482,9 @@ fn bring_in_step(kept: &mut Kept, mailbox: &Mailbox) -> Option<bool> {
     for (topic, (gone, came)) in changes {
         kept.topics.change(topic, &gone, came);
     }
-    let mut topics: Vec<Vec<&Message>> = Vec::new();
+    let mut topics: Vec<Vec<Linked>> = Vec::new();
     for ids in touched.iter().filter_map(|topic| kept.topics.get(topic)) {
-        by_topic(ids.iter().filter_map(|id| mailbox.message(*id)).map(|m| (m, m.topic_key())).collect(), &mut topics);
+        by_topic(ids.iter().filter_map(|id| mailbox.message(*id)).map(|m| (Linked::of(m), m.topic_key())).collect(), &mut topics);
     }
     Arc::make_mut(&mut kept.threads).rejoin(&was, &topics);
     Some(true)
@@ -584,9 +585,9 @@ impl Session {
         let chunks = self.mailbox.messages.chunks();
         let current = kept.seen.len() == chunks.len()
             && kept.seen.iter().zip(chunks).all(|(seen, (_, chunk))| {
-                std::ptr::eq(seen.chunk.as_ptr(), Arc::as_ptr(chunk))
-                    && seen.messages.len() == chunk.len()
-                    && seen.messages.iter().zip(chunk.iter()).all(|(was, (_, now))| std::ptr::eq(was.message.as_ptr(), Arc::as_ptr(now)))
+                seen.chunk.is(chunk)
+                    && seen.messages.len() == chunk.count()
+                    && seen.messages.iter().zip(chunk.iter()).all(|(was, (_, now))| was.message.is(now))
             });
         (kept.rehashed, current)
     }

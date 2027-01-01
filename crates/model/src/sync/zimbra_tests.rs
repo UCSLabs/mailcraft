@@ -201,7 +201,7 @@ fn a_piece_is_held_to_a_total_and_its_progress_to_a_size() {
     assert!(piece.check().is_err());
     // Within the count, past the bytes: big messages, each within its own sizes.
     let mut big = message("300", "2");
-    big.to = vec![crate::Address { name: "n".repeat(8 * 1024), email: "e".repeat(8 * 1024) }; 1000];
+    big.to = vec![crate::Address { name: "n".repeat(8 * 1024).into(), email: "e".repeat(8 * 1024).into() }; 1000];
     let mut piece = result();
     piece.pages = vec![ZimbraMessagePage { folder: "2".into(), messages: vec![big.clone()], ..Default::default() }];
     assert_eq!(piece.check(), Ok(()));
@@ -226,7 +226,7 @@ fn a_folder_name_is_held_to_one_size_in_a_listing_and_a_change() {
 fn messages_read_back_count_toward_a_pieces_bytes() {
     // #2428: with no pages, what changes read back is held to the same total.
     let mut big = message("260", "2");
-    big.to = vec![crate::Address { name: "n".repeat(8 * 1024), email: "e".repeat(8 * 1024) }; 1000];
+    big.to = vec![crate::Address { name: "n".repeat(8 * 1024).into(), email: "e".repeat(8 * 1024).into() }; 1000];
     let one = crate::sync::MessageChangeDone {
         change: crate::sync::MessageChange::Delete { id: "260".into() },
         outcome: crate::sync::MessageOutcome::Gone,

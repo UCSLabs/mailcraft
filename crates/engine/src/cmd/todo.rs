@@ -178,8 +178,8 @@ pub fn flagged(s: &Session, account: AccountChoice) -> Vec<Flagged> {
     let linked = linked(s);
     s.mailbox
         .messages
-        .values()
-        .filter(|m| m.flag != FlagStatus::None && shows_account(account, m.account))
+        .with(mailcraft_model::messages::Trait::Flagged)
+        .filter(|m| shows_account(account, m.account))
         .filter_map(|m| flagged_of(s, m, &linked))
         .collect()
 }

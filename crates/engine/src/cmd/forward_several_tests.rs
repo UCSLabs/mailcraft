@@ -389,7 +389,7 @@ fn each_original_is_marked_forwarded_once_it_has_gone() {
         s.run("compose.set", &json!({"to": "help@example.org", "subject": "Two of them"})).unwrap();
         // Kept as a draft first: it still knows them all.
         let draft = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
-        let answers = s.mailbox.message(draft).unwrap().answers.clone().unwrap();
+        let answers = s.mailbox.message(draft).unwrap().answers.clone().into_option().unwrap();
         assert_eq!((answers.message, answers.forward), (c, true), "{command}");
         assert_eq!(answers.also.iter().map(|o| (o.message, o.forward)).collect::<Vec<_>>(), [(a, true)], "{command}");
         // Closed and opened again, it is sent from the draft, which says what it forwards.
@@ -421,7 +421,7 @@ fn a_forward_of_several_is_kept_in_the_mailbox_file_and_an_older_one_still_reads
         forward: true,
         also: vec![Answers { message: 9, message_id: "nine@example.org".into(), forward: true, also: Vec::new() }],
     };
-    let m = Message { answers: Some(answers.clone()), ..Default::default() };
+    let m = Message { answers: Some(answers.clone()).into(), ..Default::default() };
     let text = serde_json::to_string(&m).unwrap();
     assert_eq!(serde_json::from_str::<Message>(&text).unwrap().answers, Some(answers));
     // What a build from before wrote, and wrong entries among the others, read.
@@ -429,10 +429,10 @@ fn a_forward_of_several_is_kept_in_the_mailbox_file_and_an_older_one_still_reads
     assert_eq!(old.answers.as_ref().map(|a| (a.message, a.also.len())), Some((7, 0)));
     let odd: Message =
         serde_json::from_str(r#"{"answers": {"message": 7, "forward": true, "also": [{"message": 9, "forward": true}, "x", 5]}}"#).unwrap();
-    assert_eq!(odd.answers.unwrap().also.iter().map(|a| a.message).collect::<Vec<_>>(), [9]);
+    assert_eq!(odd.answers.clone().into_option().unwrap().also.iter().map(|a| a.message).collect::<Vec<_>>(), [9]);
     let worse: Message = serde_json::from_str(r#"{"answers": {"message": 7, "also": "x"}}"#).unwrap();
-    assert!(worse.answers.unwrap().also.is_empty());
+    assert!(worse.answers.clone().into_option().unwrap().also.is_empty());
     // A reply or a forward of one writes nothing new.
-    let one = Message { answers: Some(Answers { message: 7, forward: true, ..Default::default() }), ..Default::default() };
+    let one = Message { answers: Some(Answers { message: 7, forward: true, ..Default::default() }).into(), ..Default::default() };
     assert!(!serde_json::to_string(&one).unwrap().contains("also"));
 }

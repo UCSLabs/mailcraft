@@ -27,7 +27,7 @@ fn mail(name: &str, email: &str, subject: &str, results: Option<&str>, html: Opt
         subject: subject.into(),
         message_id: format!("{}@example.org", subject.replace(' ', ".")),
         date: NOW - 3_600,
-        headers: results.map(|r| vec![("Authentication-Results".to_string(), r.to_string())]).unwrap_or_default(),
+        headers: results.map(|r| vec![("Authentication-Results".to_string(), r.to_string())]).unwrap_or_default().into(),
         body: Body { text: "Hello.".into(), html: html.map(str::to_string) },
         ..Default::default()
     }
@@ -204,7 +204,7 @@ fn a_new_kind_of_warning_shows_the_dismissed_banner_again() {
     dismiss(&mut harness, "Dismiss");
     assert!(harness.state().hit.rect("senderWarnings", odd).is_none());
     harness.state_mut().session.mailbox.message_mut(odd).unwrap().headers =
-        vec![("Authentication-Results".into(), "mx.lumen.example; dmarc=fail header.from=harborwork.example".into())];
+        vec![("Authentication-Results".into(), "mx.lumen.example; dmarc=fail header.from=harborwork.example".into())].into();
     harness.run_steps(4);
     assert!(says(&harness, "This message may not be what it seems."));
 }

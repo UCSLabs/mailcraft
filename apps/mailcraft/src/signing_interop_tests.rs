@@ -76,7 +76,7 @@ fn message(format: SignatureFormat, fingerprint: &str, shape: Shape) -> Message 
         message_id: "rota.9@example.org".into(),
         body: Body { text, html },
         attachments,
-        sign_with: SigningKey::new(format, fingerprint, "owner@example.org"),
+        sign_with: SigningKey::new(format, fingerprint, "owner@example.org").into(),
         ..Message::default()
     }
 }

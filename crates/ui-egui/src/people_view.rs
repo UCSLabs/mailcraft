@@ -499,6 +499,7 @@ fn recent_mail(mailbox: &Mailbox, c: &Contact, limit: usize) -> Vec<Id> {
         return Vec::new();
     }
     let theirs = |a: &Address| emails.iter().any(|e| a.email.trim().eq_ignore_ascii_case(e));
+    mailbox.messages.wake(None);
     let mut hits: Vec<(i64, Id)> =
         mailbox.messages.values().filter(|m| theirs(&m.from) || m.recipients().any(&theirs)).map(|m| (m.date, m.id)).collect();
     hits.sort_unstable_by(|a, b| b.cmp(a));

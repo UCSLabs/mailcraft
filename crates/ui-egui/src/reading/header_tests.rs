@@ -406,8 +406,8 @@ fn names_cut_before_the_same_words() -> Vec<Address> {
     let cut = (30..45).flat_map(|at| (1..=180).flat_map(move |length| [150, 200].map(|first| (at, length, first))));
     cut.map(|(at, length, first)| {
         let mut people = long_names();
-        people[0].name = "y".repeat(first);
-        people[at].name = format!("{}…; and 10 moreZ", "y".repeat(length));
+        people[0].name = "y".repeat(first).into();
+        people[at].name = format!("{}…; and 10 moreZ", "y".repeat(length)).into();
         people
     })
     .find(|people| mailcraft_model::format_list_capped(people, super::SHOWN_NAMES).0.find('…') == Some(super::RECIPIENTS_OPEN_BYTES))
@@ -418,7 +418,7 @@ fn names_cut_before_the_same_words() -> Vec<Address> {
 fn opened_line_of(people_on_it: &[Address]) -> (Window, String) {
     let mut m = web_message(0, "sender@example.org", "Planning", &[]);
     m.cc = people_on_it.to_vec();
-    m.bcc = people(1);
+    m.bcc = people(1).into();
     let (names, _) = mailcraft_model::format_list_capped(&m.cc, super::SHOWN_NAMES);
     let (app, ids) = app_with(vec![m]);
     let mut h = window(app, (1280.0, 800.0));

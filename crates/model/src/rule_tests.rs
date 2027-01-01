@@ -223,7 +223,8 @@ fn the_header_sensitivity_size_and_kind_of_a_message_are_read() {
             ("Sensitivity".into(), "Company-Confidential".into()),
             ("Auto-Submitted".into(), "auto-replied".into()),
             ("X-Mailer".into(), "Harbor Mail 3".into()),
-        ],
+        ]
+        .into(),
         body: Body { text: "x".repeat(3000), ..Default::default() },
         ..Default::default()
     };
@@ -252,7 +253,8 @@ fn a_header_rule_reads_the_headers_mail_came_with_and_not_mailcrafts_own() {
             ("X-MailCraft-Pst-Item".into(), "5a110e93c0ffee00c0ffee00c0ffee00:00200024".into()),
             ("x-mailcraft-place".into(), "pst-marker".into()),
             ("X-Mailer".into(), "Harbor Mail 3".into()),
-        ],
+        ]
+        .into(),
         ..Default::default()
     };
     for word in ["pst", "mailcraft", "00200024", "marker"] {
@@ -261,7 +263,10 @@ fn a_header_rule_reads_the_headers_mail_came_with_and_not_mailcrafts_own() {
     assert!(Condition::HeaderContains(words(&["harbor"])).matches(&m));
     // A name too short to be one of ours, or with a letter outside ASCII where ours has its
     // dash, is read as it came.
-    let odd = Message { headers: vec![("X-MailCraft".into(), "plain".into()), ("X-MailCraft\u{e9}x".into(), "accent".into())], ..Default::default() };
+    let odd = Message {
+        headers: vec![("X-MailCraft".into(), "plain".into()), ("X-MailCraft\u{e9}x".into(), "accent".into())].into(),
+        ..Default::default()
+    };
     assert!(Condition::HeaderContains(words(&["plain"])).matches(&odd) && Condition::HeaderContains(words(&["accent"])).matches(&odd));
 }
 
@@ -271,7 +276,7 @@ fn a_header_rule_reads_the_headers_mail_came_with_and_not_mailcrafts_own() {
 fn a_header_word_is_looked_for_in_one_line_at_a_time() {
     let m = Message {
         read_header: "Received: from relay.example\r\nX-Spam-Flag: YES\nList-Id: <Team.Example>".into(),
-        headers: vec![("X-Beside".into(), "kept here".into()), ("List-Id".into(), "<other.example>".into())],
+        headers: vec![("X-Beside".into(), "kept here".into()), ("List-Id".into(), "<other.example>".into())].into(),
         ..Default::default()
     };
     let holds = |word: &str| Condition::HeaderContains(words(&[word])).matches(&m);
@@ -305,7 +310,7 @@ fn a_text_rule_doesnt_read_mailcrafts_note_in_place_of_a_message_too_large_to_do
     let big = Message {
         subject: "Holiday photos".into(),
         body: Body { text: note.clone(), html: None },
-        headers: vec![(NOT_DOWNLOADED.into(), "62914560".into())],
+        headers: vec![(NOT_DOWNLOADED.into(), "62914560".into())].into(),
         not_downloaded: 62_914_560,
         ..Default::default()
     };
@@ -558,8 +563,8 @@ fn words_kept_once_find_the_same_mail() {
 /// to "ΟΔΟΣ", the same in small letters as a word but not a letter at a time (#566).
 #[test]
 fn marks_change_when_a_category_rule_reads_otherwise() {
-    let before = Message { categories: vec!["οδος".into()], ..Default::default() };
-    let after = Message { categories: vec!["ΟΔΟΣ".into()], ..Default::default() };
+    let before = Message { categories: vec!["οδος".into()].into(), ..Default::default() };
+    let after = Message { categories: vec!["ΟΔΟΣ".into()].into(), ..Default::default() };
     let rule_reads = |m: &Message| Condition::Category(vec!["οδος".into()]).matches(m);
     assert_ne!(rule_reads(&before), rule_reads(&after), "the rule reads them otherwise");
     assert_ne!(Marks::of(&before), Marks::of(&after), "so the marks differ");
@@ -656,7 +661,7 @@ fn a_rule_reads_of_a_sealed_message_only_what_its_server_listed() {
         subject: "The vault".into(),
         body: Body { text: "vault".into(), html: None },
         hidden_text: "vault".into(),
-        headers: vec![("Auto-Submitted".into(), "auto-replied".into())],
+        headers: vec![("Auto-Submitted".into(), "auto-replied".into())].into(),
         ..Default::default()
     };
     let word = || words(&["vault"]);

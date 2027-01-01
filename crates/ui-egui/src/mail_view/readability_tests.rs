@@ -88,7 +88,7 @@ fn empty_and_full_row(preview_lines: u8, tight: bool) -> (f32, f32, f32) {
     // The third row and the one after it: neither pinned, both under a date's heading.
     let (Some(empty), Some(other)) = (rows.get(2).map(|r| r.id), rows.get(3).map(|r| r.id)) else { panic!("too few rows") };
     let Some(m) = app.session.mailbox.messages.get_mut(&empty) else { panic!("no message {empty}") };
-    let m = Arc::make_mut(m);
+    let m = mailcraft_model::Mail::make_mut(m);
     m.body.html = None;
     m.body.text.clear();
     let mut harness = window(app);
@@ -134,7 +134,7 @@ fn what_sits_at_the_end_of_an_empty_row_moves_down_with_its_text() {
         let rows = app.session.rows();
         let Some(empty) = rows.get(2).map(|r| r.id) else { panic!("too few rows") };
         let Some(m) = app.session.mailbox.messages.get_mut(&empty) else { panic!("no message {empty}") };
-        let m = Arc::make_mut(m);
+        let m = mailcraft_model::Mail::make_mut(m);
         m.body.html = None;
         m.body.text.clear();
         m.not_downloaded = 4096;
@@ -155,7 +155,7 @@ fn sender_as_body_arrives(preview_lines: u8, motion: crate::motion::Motion) -> (
     let rows = app.session.rows();
     let Some(id) = rows.get(2).map(|r| r.id) else { panic!("too few rows") };
     let Some(m) = app.session.mailbox.messages.get_mut(&id) else { panic!("no message {id}") };
-    let m = Arc::make_mut(m);
+    let m = mailcraft_model::Mail::make_mut(m);
     m.body.html = None;
     m.body.text.clear();
     let mut harness = window(app);
@@ -173,7 +173,7 @@ fn sender_as_body_arrives(preview_lines: u8, motion: crate::motion::Motion) -> (
     let Some(old) = harness.state().session.mailbox.messages.get(&id).cloned() else { panic!("no message {id}") };
     let mut arrived = (*old).clone();
     arrived.body.text = "Here is what the message says, now that it has been downloaded.".into();
-    harness.state_mut().session.mailbox.messages.insert(id, Arc::new(arrived));
+    harness.state_mut().session.mailbox.messages.insert(id, mailcraft_model::Mail::new(arrived));
     harness.run_steps(2);
     let easing = sender_at(&harness);
     harness.run_steps(30);

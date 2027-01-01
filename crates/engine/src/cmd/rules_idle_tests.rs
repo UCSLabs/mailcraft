@@ -7,7 +7,6 @@
 //! without a command or a new revision, another mailbox put in its place), the next turn still
 //! finds it.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use mailcraft_model::messages::CHUNK;
@@ -187,7 +186,7 @@ fn rules_made_to_wait_without_a_new_revision_have_their_turn() {
     assert!(!s.rules_still_waiting);
     let wait = |s: &mut Session, subject: &str, unfetched: bool| {
         let id = id_of(s, subject);
-        let m = Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+        let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
         m.rules_waiting = Some(Box::new(RulesWaiting { folder: m.folder, deferred: true, ..Default::default() }));
         m.unfetched = unfetched;
         id
@@ -200,7 +199,7 @@ fn rules_made_to_wait_without_a_new_revision_have_their_turn() {
     assert_eq!(filed(&s, a), (1, 1));
     assert!(!s.rules_still_waiting, "the other isn't here whole");
     let rev = s.rev();
-    Arc::make_mut(s.mailbox.messages.get_mut(&later).unwrap()).unfetched = false;
+    mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&later).unwrap()).unfetched = false;
     assert_eq!(s.rev(), rev);
     s.rules_tick();
     assert_eq!(filed(&s, a), (2, 0));

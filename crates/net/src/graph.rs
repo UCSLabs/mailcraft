@@ -2067,7 +2067,7 @@ fn by_clock_in(zone: &str, start: Timestamp, end: Timestamp) -> Option<(DateTime
 /// The person in `{"emailAddress": {"name": "…", "address": "…"}}`, or in the inner object itself.
 fn person(value: &Value) -> Address {
     let inner = value.get("emailAddress").unwrap_or(value);
-    Address { name: text(inner, "name").to_string(), email: text(inner, "address").to_string() }
+    Address { name: text(inner, "name").into(), email: text(inner, "address").into() }
 }
 
 /// What somebody answered an invitation.

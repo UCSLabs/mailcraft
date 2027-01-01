@@ -284,7 +284,7 @@ impl EventsRoom {
 /// The bytes an event holds: the event itself, and every string and list kept of it.
 fn event_bytes(e: &RemoteEvent) -> usize {
     let text = |s: &String| s.len().saturating_add(size_of::<String>());
-    let address = |a: &mailcraft_model::Address| text(&a.name).saturating_add(text(&a.email));
+    let address = |a: &mailcraft_model::Address| size_of::<mailcraft_model::Address>().saturating_add(a.name.len()).saturating_add(a.email.len());
     let strings = [&e.id, &e.change_key, &e.uid, &e.title, &e.location, &e.description, &e.start_zone, &e.end_zone, &e.series, &e.token];
     let own = strings
         .into_iter()

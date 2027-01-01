@@ -309,7 +309,7 @@ fn what_was_worked_out_for_a_message_is_never_used_for_another_state_of_it() {
         // A message gone and one with its number back.
         &|mb| {
             let mut back = mb.messages.remove(&ids[12]).unwrap();
-            Arc::make_mut(&mut back).body.text = long_text(4242);
+            mailcraft_model::Mail::make_mut(&mut back).body.text = long_text(4242);
             mb.messages.insert(ids[12], back);
         },
     ];
@@ -2189,6 +2189,8 @@ mod drawn;
 
 #[path = "store_headers_tests.rs"]
 mod headers;
+#[path = "store_stowed_tests.rs"]
+mod stowed;
 
 #[path = "store_pack_tests.rs"]
 mod pack_tests;
@@ -2351,7 +2353,7 @@ fn a_part_whose_file_is_missing_is_never_let_go_of() {
     let mut mb = mailbox(24);
     let id = first_with(&mb, |m| m.body.text.len() > INLINE_MAX);
     if let Some(m) = mb.messages.get_mut(&id) {
-        Arc::make_mut(m).attachments.clear();
+        mailcraft_model::Mail::make_mut(m).attachments.clear();
     }
     let t = Temp::new("missing-part");
     let path = t.file();

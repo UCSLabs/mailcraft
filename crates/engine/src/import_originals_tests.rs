@@ -33,7 +33,7 @@ fn nearly_full(dir: &Temp, room: usize) -> (Session, Id) {
     let folder = s.mailbox.inbox().unwrap();
     let kept = Some(ContentRef { sha256: [7; 32], len: MAX_ORIGINALS - room as u64 });
     let original = Some(Original { data: Default::default(), kept });
-    let id = s.mailbox.add_message(Message { folder, original, ..Default::default() }).unwrap();
+    let id = s.mailbox.add_message(Message { folder, original: original.into(), ..Default::default() }).unwrap();
     (s, id)
 }
 

@@ -892,7 +892,7 @@ fn mailbox_of(node: &Node) -> Option<Address> {
     let name = line(child_text(node, "Name"), 256);
     let routing = node.child_in(TYPES, "RoutingType").map_or("SMTP", |n| n.text.trim());
     let email = if routing.eq_ignore_ascii_case("SMTP") { line(child_text(node, "EmailAddress"), 320) } else { String::new() };
-    (!name.is_empty() || !email.is_empty()).then_some(Address { name, email })
+    (!name.is_empty() || !email.is_empty()).then_some(Address { name: name.into(), email: email.into() })
 }
 
 /// A `t:Mailbox` or `t:SingleRecipient` element's `Mailbox`.

@@ -280,7 +280,7 @@ fn mailbox(node: &Node) -> Option<Address> {
     } else {
         String::new()
     };
-    (!name.is_empty() || !email.is_empty()).then_some(Address { name, email })
+    (!name.is_empty() || !email.is_empty()).then_some(Address { name: name.into(), email: email.into() })
 }
 
 /// The people in a list element (`ToRecipients`), or the one in `From`.

@@ -7,7 +7,6 @@
 //! The people, addresses and words are invented.
 
 use std::borrow::Cow;
-use std::sync::Arc;
 
 use mailcraft_engine::Session;
 use mailcraft_model::{Attachment, Body, Message};
@@ -26,8 +25,8 @@ fn message(html: Option<&str>, text: &str, attachments: Vec<Attachment>) -> Mess
 fn agent_body(m: &Message) -> String {
     let mut s = Session::new(mailcraft_engine::sample::mailbox(1_791_993_600, 0));
     let id = *s.mailbox.messages.keys().next().unwrap();
-    let mine = Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
-    (mine.body, mine.attachments, mine.hidden_text, mine.kept) = (m.body.clone(), m.attachments.clone(), String::new(), None);
+    let mine = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+    (mine.body, mine.attachments, mine.hidden_text, mine.kept) = (m.body.clone(), m.attachments.clone(), Default::default(), None);
     s.run("mail.get", &json!({"id": id})).unwrap()["body"].as_str().unwrap().to_string()
 }
 

@@ -1186,7 +1186,7 @@ fn a_deltas_messages_are_split_by_bytes_in_order() {
     let message = |n: usize| {
         let mut m = GraphMessage::default();
         m.server.id = n.to_string();
-        m.to = vec![mailcraft_model::Address { name: "n".repeat(8 * 1024), email: "e".repeat(8 * 1024) }; 1000];
+        m.to = vec![mailcraft_model::Address { name: "n".repeat(8 * 1024).into(), email: "e".repeat(8 * 1024).into() }; 1000];
         m
     };
     let parts = crate::run::by_bytes((0..10).map(message).collect());

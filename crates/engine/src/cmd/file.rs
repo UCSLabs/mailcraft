@@ -605,7 +605,7 @@ fn export_folder(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::id_strict(v, "id")?.unwrap_or(s.view.folder);
     let folder = s.mailbox.folder(id).ok_or_else(|| failed!("no folder with id {id}", id))?;
     // Each message whole: what the mailbox keeps outside memory goes into the file.
-    let mut whole: Vec<std::sync::Arc<mailcraft_model::Message>> = Vec::new();
+    let mut whole: Vec<mailcraft_model::Mail> = Vec::new();
     let mut unread: Vec<Id> = Vec::new();
     for m in s.mailbox.messages_in(id) {
         match s.loaded_to_write(m.id) {

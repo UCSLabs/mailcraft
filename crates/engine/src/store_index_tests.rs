@@ -800,7 +800,7 @@ fn what_was_worked_out_of_attachments_gone_from_memory_is_let_go() {
     let mut changed = mb.clone();
     for m in changed.messages.values_mut() {
         let seed = m.id;
-        Arc::make_mut(m).attachments.push(Attachment::new("more.bin", "application/octet-stream", noise(seed, 3_000)));
+        mailcraft_model::Mail::make_mut(m).attachments.push(Attachment::new("more.bin", "application/octet-stream", noise(seed, 3_000)));
     }
     save(&path, &changed).unwrap();
     let held = lock(&shared(&path).state).hashes.len();

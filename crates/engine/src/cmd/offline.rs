@@ -14,10 +14,12 @@
 //! - **Not an undo step:** content that went is fetched again when the message is opened, and
 //!   an Undo of something else never brings it back.
 //! - **On disk** its content files go once the mailbox is saved, at once rather than with the
-//!   sweep hours later ([`crate::store::forget_when_saved`]), unless something else names them.
+//!   sweep hours later ([`crate::store::forget_when_saved`]), unless something else names them:
+//!   what an Undo step holds that no server has stays until a save after that step is gone.
 
 use std::collections::HashSet;
 
+use mailcraft_model::messages::OneAtHand;
 use mailcraft_model::{AccountKind, Id, KeepOffline, MAX_IMAP_MESSAGE, Message, OfflineWindow, size_label};
 use serde_json::{Value, json};
 
@@ -121,9 +123,16 @@ fn outside_of(s: &Session, account: Option<Id>, window: &OfflineWindow) -> Vec<I
     }
     let accounts: Option<HashSet<Id>> =
         account.map(|a| mb.accounts.iter().filter(|x| x.id == a || mb.owner_of(x.id).is_some_and(|o| o.id == a)).map(|x| x.id).collect());
+    let asked = |account: Id| can_thin(s, account) && accounts.as_ref().is_none_or(|set| set.contains(&account));
+    // (Of mail put away, most is told by what is known of it.)
     mb.messages
-        .values()
-        .filter(|m| !m.unfetched && can_thin(s, m.account) && accounts.as_ref().is_none_or(|set| set.contains(&m.account)))
+        .all_at_hand()
+        .filter(|m| match m {
+            OneAtHand::Known(k) => !k.unfetched && !window.within_known(k),
+            OneAtHand::Whole(m) => !m.unfetched && !window.within(m),
+        })
+        .filter(|m| asked(m.account()))
+        .filter_map(|m| mb.messages.get(&m.id()))
         .filter(|m| !window.within(m) && !s.kept_for_now.contains(&m.id) && !s.sel.messages.contains(&m.id))
         .filter(|m| !too_large_to_fetch_again(s, m))
         .map(|m| m.id)
@@ -195,8 +204,8 @@ pub(crate) fn thin_these(s: &mut Session, ids: impl IntoIterator<Item = Id>) -> 
         if s.path.is_some() {
             refs.extend(crate::store::content_names(id, m));
         }
-        if let Ok(m) = s.mailbox.message_mut(id) {
-            graph_down::thin_message(m, preview);
+        if let Some(m) = s.mailbox.messages.get_to_empty(&id) {
+            graph_down::thin_message(mailcraft_model::Mail::make_mut(m), preview);
             thinned.insert(id);
         }
     }

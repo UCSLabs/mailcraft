@@ -108,7 +108,7 @@ fn imap_mail_kept_with_unreadable_characters_is_downloaded_again_once() {
     {
         let m = r.s.mailbox.message_mut(two).unwrap();
         m.flag = FlagStatus::Flagged;
-        m.categories = vec!["Blue category".into()];
+        m.categories = vec!["Blue category".into()].into();
     }
     let (folder, count) = (r.s.mailbox.message(two).unwrap().folder, r.s.mailbox.messages.len());
 

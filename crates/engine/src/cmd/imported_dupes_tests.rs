@@ -230,7 +230,7 @@ fn the_clean_up_keeps_a_copy_the_owner_changed() {
     let (mut s, _, inbox) = imap();
     let flagged = s.mailbox.add_message(Message { folder: inbox, flag: mailcraft_model::FlagStatus::Flagged, ..mail(1) }).unwrap();
     let read = s.mailbox.add_message(Message { folder: inbox, read: true, ..mail(2) }).unwrap();
-    let categorised = s.mailbox.add_message(Message { folder: inbox, categories: vec!["Red category".into()], ..mail(3) }).unwrap();
+    let categorised = s.mailbox.add_message(Message { folder: inbox, categories: vec!["Red category".into()].into(), ..mail(3) }).unwrap();
     let tasked = s.mailbox.add_message(Message { folder: inbox, ..mail(3) }).unwrap();
     s.mailbox.add_task(mailcraft_model::Task { title: "Follow up".into(), message: Some(tasked), ..Default::default() });
     let same = s.mailbox.add_message(Message { folder: inbox, ..mail(3) }).unwrap();

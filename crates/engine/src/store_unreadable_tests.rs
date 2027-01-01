@@ -54,7 +54,7 @@ fn with_gone(tmp: &Temp, kind: AccountKind, folder: FolderKind, gone: &[Vec<u8>]
         fs::remove_file(blob_file(&path, bytes)).unwrap();
     }
     *lock(&shared(&path).state) = State::default();
-    let launch = if noticed { Launch::default() } else { Launch { checks_later: true, rows: Some(0) } };
+    let launch = if noticed { Launch::default() } else { Launch { checks_later: true, rows: Some(0), ..Launch::default() } };
     let mut s = Session::new(open_as(&path, &OpenProgress::default(), launch).unwrap().mailbox);
     s.path = Some(path);
     (s, account, id)
@@ -163,7 +163,7 @@ fn a_draft_that_cannot_be_read_whole_goes_over_nothing_on_its_server() {
                 let (s, a, _) = with_gone(&tmp, kind, FolderKind::Drafts, &[bytes_of(gone)], noticed, |m| {
                     m.draft = true;
                     m.server = Some(ServerMessage { id: "D1".into(), folder: "F".into(), ..Default::default() });
-                    m.server_draft = Some(ServerDraft { pending: true, marker: "marker".into(), ..Default::default() });
+                    m.server_draft = Some(ServerDraft { pending: true, marker: "marker".into(), ..Default::default() }).into();
                 });
                 let (ups, waiting) = crate::cmd::graph_drafts::draft_changes(&s, a, 10);
                 assert_eq!(waiting, 1, "{why}");
@@ -186,7 +186,7 @@ fn a_draft_that_cannot_be_read_whole_goes_over_nothing_on_its_server() {
 fn a_draft_that_cannot_be_read_takes_no_other_drafts_place() {
     let draft = |m: &mut Message| {
         m.draft = true;
-        m.server_draft = Some(ServerDraft { pending: true, marker: "marker".into(), ..Default::default() });
+        m.server_draft = Some(ServerDraft { pending: true, marker: "marker".into(), ..Default::default() }).into();
     };
     for kind in [AccountKind::Microsoft, AccountKind::Exchange] {
         for noticed in [true, false] {
@@ -376,10 +376,10 @@ fn a_copys_draft_never_goes_up_as_what_it_says_in_place_of_its_text() {
             plain(m);
             m.draft = true;
             m.server = Some(ServerMessage { id: "D1".into(), folder: "F".into(), ..Default::default() });
-            m.server_draft = Some(ServerDraft { pending: true, marker: "marker".into(), ..Default::default() });
+            m.server_draft = Some(ServerDraft { pending: true, marker: "marker".into(), ..Default::default() }).into();
         });
         let mut s = copied(&tmp, &mut s);
-        let draft = s.mailbox.message(id).unwrap().server_draft.clone().unwrap();
+        let draft = s.mailbox.message(id).unwrap().server_draft.clone().into_option().unwrap();
         assert_eq!((draft.pending, draft.marker.as_str()), (false, "marker"), "{kind:?}");
         assert_eq!(crate::cmd::graph_drafts::draft_changes(&s, a, 10), (Vec::new(), 0), "{kind:?}");
         assert!(s.run("mail.editDraft", &json!({"id": id})).is_err() && s.compose.is_none(), "{kind:?}");
@@ -410,7 +410,7 @@ fn what_was_to_go_never_goes_from_a_copy_made_without_one_of_its_files() {
         let (mut s, a, id) = with_gone(&tmp, AccountKind::Exchange, FolderKind::Drafts, &[bytes_of(gone)], true, |m| {
             m.draft = true;
             m.server = Some(ServerMessage { id: "D1".into(), folder: "F".into(), ..Default::default() });
-            m.server_draft = Some(ServerDraft { pending: true, marker: "marker".into(), ..Default::default() });
+            m.server_draft = Some(ServerDraft { pending: true, marker: "marker".into(), ..Default::default() }).into();
         });
         let copy = copied(&tmp, &mut s);
         assert!(!copy.mailbox.message(id).unwrap().server_draft.as_ref().unwrap().pending, "{gone:?}");
@@ -434,7 +434,7 @@ fn what_lost_a_file_is_not_written_on_or_sent_from_a_copy() {
             let tmp = Temp::new("copy-without-file-edit");
             let (mut s, a, id) = with_gone(&tmp, kind, FolderKind::Drafts, &[bytes_of(Gone::File)], false, |m| {
                 m.draft = true;
-                m.server_draft = Some(ServerDraft { pending, marker: "marker".into(), saves: 1, ..Default::default() });
+                m.server_draft = Some(ServerDraft { pending, marker: "marker".into(), saves: 1, ..Default::default() }).into();
             });
             let mut copy = copied(&tmp, &mut s);
             refused(&mut copy, id, "mail.editDraft", &why);
@@ -475,7 +475,7 @@ fn a_draft_that_lost_a_file_is_written_on_again_once_its_servers_next_version_ca
     let (mut s, a, id) = with_gone(&tmp, AccountKind::Microsoft, FolderKind::Drafts, &[bytes_of(Gone::File)], false, |m| {
         m.draft = true;
         m.server = Some(there("1"));
-        m.server_draft = Some(ServerDraft { pending: true, marker: "marker".into(), saves: 1, ..Default::default() });
+        m.server_draft = Some(ServerDraft { pending: true, marker: "marker".into(), saves: 1, ..Default::default() }).into();
     });
     let mut s = copied(&tmp, &mut s);
     let drafts = s.mailbox.message(id).unwrap().folder;
@@ -608,7 +608,7 @@ fn a_message_whose_file_is_back_reads_as_itself_when_it_goes() {
 fn a_note_is_never_taken_for_the_message_whose_bytes_cannot_be_read() {
     let bytes = mailcraft_mime_model::smime_enveloped(&noise(904, 3_000)).unwrap();
     let kept = |m: &mut Message| {
-        m.original = Original::new(bytes.clone());
+        m.original = Original::new(bytes.clone()).into();
         m.body = mailcraft_model::Body { text: "This message was Encrypted when it was sent.".into(), html: None };
         m.attachments.clear();
         m.encrypt = Some(true);

@@ -74,7 +74,7 @@ fn the_original_is_kept_outside_named_read_back_and_written_whole() {
 
     // Brought in and safely on disk, it can be let go of again, and is named once more.
     let mut m = Message::clone(s.mailbox.message(id).unwrap());
-    m.original = Original::new(bytes.clone());
+    m.original = Original::new(bytes.clone()).into();
     let lean = evictable(&path, id, &m).expect("an original safely on disk can be let go of");
     assert!(lean.original_bytes().is_none() && lean.has_original());
 
@@ -90,7 +90,7 @@ fn the_original_is_kept_outside_named_read_back_and_written_whole() {
     // one put there from its parts, which would bring none back.
     let mut thin = Message::clone(whole(&path).message(id).unwrap());
     crate::cmd::graph_down::thin_message(&mut thin, "preview".into());
-    let after = content_names(id, &Arc::new(thin.clone()));
+    let after = content_names(id, &mailcraft_model::Mail::new(thin.clone()));
     let r = ContentRef { sha256: Digest::of(&bytes).0, len: bytes.len() as u64 };
     assert!(after.contains(&r) && thin.has_original());
 }
@@ -233,7 +233,8 @@ fn an_opening_for_a_window_looks_for_originals_afterwards() {
     clear_cache();
     fs::remove_file(blob_file(&path, &signed_bytes())).unwrap();
     *lock(&shared(&path).state) = State::default();
-    let opened = with_budget(1 << 30, || open_as(&path, &OpenProgress::default(), Launch { checks_later: true, rows: Some(3) }).unwrap());
+    let opened =
+        with_budget(1 << 30, || open_as(&path, &OpenProgress::default(), Launch { checks_later: true, rows: Some(3), ..Launch::default() }).unwrap());
     // Nothing decided while opening.
     assert!(opened.mailbox.message(id).unwrap().has_original());
     assert!(!opened.mailbox.message(id).unwrap().original_wanted);

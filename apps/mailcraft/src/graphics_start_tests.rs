@@ -225,3 +225,19 @@ fn a_device_the_program_lets_go_of_is_no_trouble() {
     troubles.lost(DeviceLostReason::Destroyed, "");
     assert_eq!(troubles.first(), None);
 }
+
+/// The device is asked to set little memory aside: wgpu's default blocks were some 200 MB of the
+/// program's memory before a mailbox was open (#3547).
+#[test]
+fn the_device_sets_little_memory_aside() {
+    let mut options = eframe::NativeOptions::default();
+    crate::graphics::fit_limits_to_adapter(&mut options);
+    let eframe::egui_wgpu::WgpuSetup::CreateNew(create) = &options.wgpu_options.wgpu_setup else { panic!("a setup of its own") };
+    let mut descriptor = InstanceDescriptor::new_without_display_handle();
+    descriptor.backend_options.noop.enable = true;
+    descriptor.backends = eframe::wgpu::Backends::NOOP;
+    let adapter = crate::block_on::block_on(Instance::new(descriptor).request_adapter(&Default::default())).unwrap();
+    let asked = (create.device_descriptor)(&adapter);
+    assert!(matches!(asked.memory_hints, eframe::wgpu::MemoryHints::MemoryUsage));
+    assert!(asked.required_limits.max_non_sampler_bindings <= 1 << 16);
+}

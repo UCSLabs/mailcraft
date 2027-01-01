@@ -78,13 +78,13 @@ fn all_that_named_the_archive_that_went_names_the_one_there_is() {
     let snoozed = mb.ensure_snoozed_folder(account, "Snoozed").unwrap();
     let m = mb.message_mut(elsewhere).unwrap();
     m.folder = snoozed;
-    m.snooze = Some(Snooze { from: archive, until: i64::MAX, after_id: Id::MAX, ..Default::default() });
+    m.snooze = Some(Snooze { from: archive, until: i64::MAX, after_id: Id::MAX, ..Default::default() }).into();
     m.rules_waiting = Some(Box::new(RulesWaiting { folder: archive, ..Default::default() }));
     m.server.as_mut().unwrap().refused_move = Some(archive);
-    let (m_snooze, m_rules) = (m.snooze, m.rules_waiting.clone());
+    let (m_snooze, m_rules) = (*m.snooze, m.rules_waiting.clone());
     let mut kept = mb.message(a).cloned().unwrap();
     kept.folder = archive;
-    (kept.snooze, kept.rules_waiting) = (m_snooze, m_rules);
+    (kept.snooze, kept.rules_waiting) = (m_snooze.into(), m_rules);
     kept.server.as_mut().unwrap().refused_move = Some(archive);
     mb.queued.push(Queued::DeleteMessage { account, id: "gone".into(), kept: Some(Box::new(kept)) });
     mb.queued.push(Queued::PlaceMessage { account, message: a, marker: "m".into(), copy: false, from: Some(archive), tries: 0, stored: false });

@@ -64,6 +64,34 @@ pub(crate) fn locale(app: &MailApp, ctx: &Context) -> Option<String> {
     chosen_locale(app, ctx)
 }
 
+/// Reads the list built into MailCraft on a thread of its own, once, as soon as something is written
+/// that it checks (in `locale`), so that the first word doesn't wait for it. Not at every start: who
+/// writes in another language, only reads, or has checking as you type off, never needs its 10 MB
+/// (#3547): Find Next and the spelling dialog then read it as they check.
+pub(crate) fn read_ahead(locale: &str) {
+    if locale != EN_US_TAG {
+        return;
+    }
+    #[cfg(test)]
+    READ_AHEAD.set(READ_AHEAD.get().saturating_add(1));
+    static BEGUN: std::sync::Once = std::sync::Once::new();
+    BEGUN.call_once(|| {
+        // The browser has no threads: its page reads the list after its first frame.
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Err(e) = std::thread::Builder::new().name("spelling".into()).spawn(|| {
+            let _ = mailcraft_spell::en_us();
+        }) {
+            log::debug!("the spelling list was not read ahead: {e}");
+        }
+    });
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times this thread asked for the list to be read ahead.
+    pub(crate) static READ_AHEAD: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
 /// The dictionary choice still names the writing language while checking is off.
 fn chosen_locale(app: &MailApp, ctx: &Context) -> Option<String> {
     let host = app.services.spelling.as_deref()?;

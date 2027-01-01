@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use egui::FontFamily;
 
-use super::{Cjk, FALLBACK_FACES, FALLBACK_FONTS_MAX, GEORGIAN_FACES, SystemFont, font_definitions, font_definitions_with, is_font, with_extra_face};
+use super::{Cjk, FALLBACK_FACES, FALLBACK_FONTS_MAX, GEORGIAN_FACES, SystemFont, font_definitions_with, is_font, with_extra_face};
 
 /// A font that is certainly one: the bundled Inter, standing in for a system's face.
 const A_FONT: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
@@ -279,8 +279,10 @@ fn the_fallbacks_of_this_system_draw() {
     assert!(!has_glyphs(font_definitions_with(&SystemFont::none()), &['斯']));
     assert!(!has_glyphs(font_definitions_with(&SystemFont::none()), &['ש']));
 
-    let system = SystemFont::load();
-    let fonts = font_definitions();
+    // They are read when a letter needs them (`fallback_fonts.rs`), not at the start.
+    assert_eq!(SystemFont::load().fallback_count(), 0);
+    let system = SystemFont::load().with_fallbacks_from(&super::fallback_dirs(), FALLBACK_FACES);
+    let fonts = font_definitions_with(&system);
     assert_eq!(fallback_names(&fonts).len(), system.fallback_count());
     draws(fonts.clone());
     // Windows keeps its faces in one folder, which `font_dirs` doesn't name.
@@ -409,7 +411,7 @@ fn the_language_changed_while_open_puts_the_japanese_face_in_and_out() {
     let ctx = egui::Context::default();
     super::set_cjk_preferred(&ctx, Some(Cjk::Japanese));
     let pass = |ctx: &egui::Context| ctx.run_ui(egui::RawInput::default(), |_| {}).drop_without_applying_deltas();
-    super::install_fonts_preferring(&ctx, None);
+    super::install_fonts_preferring(&ctx, None, "English");
     pass(&ctx);
     assert!(super::cjk_preferred(&ctx).is_none());
     let mut fonts = ctx.fonts(|f| f.definitions().clone());

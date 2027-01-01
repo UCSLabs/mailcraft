@@ -27,7 +27,7 @@ fn a_message_outside_the_window_with_a_change_not_sent_stays_when_a_listing_afre
     let plain = add(&mut s, account, inbox, 60, 10);
     s.mailbox.message_mut(changed).unwrap().read = true; // the server has it unread
     for id in [changed, plain] {
-        let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+        let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
         m.server.as_mut().unwrap().gone = true; // the listing afresh did not return it
     }
     let since = s.mailbox.listed_since(account, s.now());
@@ -47,7 +47,7 @@ fn a_message_the_server_deleted_goes_though_it_has_a_change_not_sent() {
     let old = add(&mut s, account, inbox, 60, 10);
     for id in [recent, old] {
         s.mailbox.message_mut(id).unwrap().read = true;
-        let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+        let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
         m.server.as_mut().unwrap().gone = true;
     }
     // Inside the window it is the server's deletion; with no window at all, every one is.
@@ -55,7 +55,7 @@ fn a_message_the_server_deleted_goes_though_it_has_a_change_not_sent() {
     crate::cmd::graph_down::sweep(&mut s.mailbox, account, since, &mut Default::default());
     assert!(s.mailbox.message(recent).is_none(), "inside the window, gone is gone");
     assert!(s.mailbox.message(old).is_some());
-    let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&old).unwrap());
+    let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&old).unwrap());
     m.server.as_mut().unwrap().gone = true;
     crate::cmd::graph_down::sweep(&mut s.mailbox, account, None, &mut Default::default());
     assert!(s.mailbox.message(old).is_none(), "with no window, gone is gone");

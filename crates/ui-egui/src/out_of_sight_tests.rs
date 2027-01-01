@@ -7,7 +7,7 @@ use mailcraft_engine::Session;
 use mailcraft_model::{Address, Attachment, Body, Mailbox, Message};
 use serde_json::json;
 
-use crate::out_of_sight::{AFTER, tick_at, wait_from, window_out_of_sight};
+use crate::out_of_sight::{AFTER, UNSEARCHED, put_mail_away, tick_at, unsearched, wait_from, window_out_of_sight};
 use crate::reading::images::Pictures;
 use crate::{MailApp, Services};
 
@@ -182,7 +182,7 @@ fn out_of_sight_releases_the_word_index_and_search_reloads_it() {
     app.session.wait_for_word_index();
     assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
 
-    // Coming back into sight resets out_of_sight and wakes the word index.
+    // Coming back into sight resets out_of_sight and wakes the word index for a search in the box.
     assert!(app.session.let_go_of_words());
     assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off);
     let mut raw = egui::RawInput::default();
@@ -192,8 +192,28 @@ fn out_of_sight_releases_the_word_index_and_search_reloads_it() {
     );
     let _ = ctx.run_logic(&raw, |ctx| crate::out_of_sight::tick(&mut app, ctx));
     assert!(!app.out_of_sight.done());
-    app.session.view.search.clear();
     let _ = app.session.rows();
+    assert_ne!(app.session.word_index(), mailcraft_engine::WordIndex::Off, "opened again before it is waited for");
+    app.session.wait_for_word_index();
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
+
+    // In sight, it goes once nothing was searched for a while, and not while something is in the box.
+    let quiet = UNSEARCHED * 1000.0;
+    unsearched(&mut app, &ctx, 100_000.0);
+    unsearched(&mut app, &ctx, 100_000.0 + 2.0 * quiet);
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
+    app.session.view.search.clear();
+    unsearched(&mut app, &ctx, 100_000.0 + 2.5 * quiet);
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
+    unsearched(&mut app, &ctx, 100_000.0 + 3.1 * quiet);
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off);
+    let _ = app.session.rows();
+    unsearched(&mut app, &ctx, 100_000.0 + 9.0 * quiet);
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off, "it stays away");
+    // The next search is answered from it, whole, at once.
+    app.session.view.search = "zymurgy".into();
+    assert_eq!(app.session.rows().iter().map(|r| r.id).collect::<Vec<_>>(), vec![id]);
+    assert_ne!(app.session.word_index(), mailcraft_engine::WordIndex::Off, "opened again before it is waited for");
     app.session.wait_for_word_index();
     assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
 
@@ -255,7 +275,7 @@ fn out_of_sight_clears_content_cache_after_word_index_maintenance() {
 }
 
 /// An account removed while the window stays out of sight has its words taken off the disk then,
-/// not once the window is back (#2883 review).
+/// not once the window is back (#3547 review).
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn out_of_sight_an_account_removed_has_its_words_taken_off_the_disk() {
@@ -314,7 +334,7 @@ fn out_of_sight_an_account_removed_has_its_words_taken_off_the_disk() {
 }
 
 /// A search left in the box, answered while out of sight without the index (bodies read for it),
-/// holds nothing back: an account removed then still has its words taken off the disk (#2883
+/// holds nothing back: an account removed then still has its words taken off the disk (#3547
 /// review).
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
@@ -381,5 +401,133 @@ fn out_of_sight_a_search_left_in_the_box_holds_back_no_removed_account() {
     assert!(app.out_of_sight.done());
     assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off, "let go of again");
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Waits for what is being packed on a thread of its own, and takes it in.
+fn packed(app: &mut MailApp, ctx: &egui::Context, now: f64) {
+    for _ in 0..3_000 {
+        if app.out_of_sight.packing.is_none() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        put_mail_away(app, ctx, now);
+    }
+    panic!("not packed in time");
+}
+
+/// Mail put away stays so while the window goes on drawing: nothing it does by itself, frame
+/// after frame, reads all of the mail.
+#[test]
+fn mail_nobody_reads_is_put_away_and_the_window_leaves_it_so() {
+    let (mut harness, id) = window();
+    {
+        let app = harness.state_mut();
+        let (inbox, account) = (app.session.mailbox.inbox().unwrap(), app.session.mailbox.accounts[0].id);
+        let other = app.session.mailbox.add_folder(account, None, "Kept").unwrap();
+        for i in 0..5_000i64 {
+            let folder = if i < 20 { inbox } else { other };
+            let m = Message {
+                folder,
+                subject: format!("Message {i}"),
+                date: NOW - 7_200 - i,
+                received: NOW - 7_200 - i,
+                read: true,
+                ..Message::default()
+            };
+            app.session.mailbox.add_message(m).unwrap();
+        }
+        app.session.mailbox_changed();
+        app.execute("mail.select", json!({"id": id})).unwrap();
+    }
+    harness.run_steps(20);
+    let ctx = harness.ctx.clone();
+    let mut now = crate::now_ms();
+    for _ in 0..40 {
+        now += 5_000.0;
+        put_mail_away(harness.state_mut(), &ctx, now);
+        packed(harness.state_mut(), &ctx, now);
+        harness.run_steps(2);
+    }
+    let open = |harness: &egui_kittest::Harness<'static, MailApp>| {
+        let chunks = harness.state().session.mailbox.messages.chunks();
+        (chunks.values().filter(|c| !c.is_away()).count(), chunks.len())
+    };
+    let (opened, all) = open(&harness);
+    assert!(all >= 5 && opened <= 1, "{opened} of {all} in memory whole");
+    harness.run_steps(50);
+    assert_eq!(open(&harness).0, opened, "drawing reads no more");
+    // Minimised, the bodies let go of leave it put away too.
+    let mut from = None;
+    loop {
+        from = harness.state_mut().session.let_go_of_content(from, &Default::default(), 500);
+        if from.is_none() {
+            break;
+        }
+    }
+    assert!(open(&harness).0 <= opened + 1, "{:?}", open(&harness));
+}
+
+/// A window left alone, whose list reads its mail at each frame, looks for mail to pack less and
+/// less often (#3548 review), and soon again once more mail was read.
+#[test]
+fn looks_with_nothing_to_pack_come_further_apart() {
+    let (mut harness, _) = window();
+    let ctx = harness.ctx.clone();
+    let mut now = crate::now_ms();
+    let mut waits = Vec::new();
+    for _ in 0..80 {
+        let app = harness.state_mut();
+        // (As a frame does.)
+        assert!(app.session.mailbox.messages.values().count() > 0);
+        now = app.out_of_sight.mail_look.max(now) + 1.0;
+        put_mail_away(app, &ctx, now);
+        waits.push((app.out_of_sight.mail_look - now) / 1000.0);
+        packed(app, &ctx, now);
+    }
+    // (Mail in memory for long is packed though it is read, less and less often: the looks are soon
+    // again then.)
+    let far = waits.iter().rev().take(40).filter(|w| **w >= 59.0).count();
+    assert!(waits[0] <= 5.1 && far >= 25, "{waits:?}");
+    let app = harness.state_mut();
+    app.out_of_sight.mail_open = 0;
+    if app.session.mail_left_open() > 0 {
+        now = app.out_of_sight.mail_look + 1.0;
+        put_mail_away(app, &ctx, now);
+        assert!(app.out_of_sight.mail_look - now <= 5_100.0);
+    }
+}
+
+/// Whether the index can come back, for which the mailbox file is opened, is asked once the time is over:
+/// one that couldn't stays, and is asked about after as long again, not at the next frame (#3600 review).
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn in_sight_an_index_that_couldnt_come_back_stays_for_as_long_again() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-in-sight-asked-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("mailbox.mailcraft");
+    let mailbox = Mailbox::with_local_account("Avery Quinn", "avery@lumen-works.example");
+    mailcraft_engine::store::save(&path, &mailbox).unwrap();
+    let mut session = Session::at(mailbox, NOW, 0);
+    session.path = Some(path.clone());
+    session.index_words = true;
+    session.wait_for_word_index();
+    // No index may be written beside what can't be read as a plain mailbox.
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(!session.words_come_back());
+
+    let mut app = MailApp::new(session, Services::default());
+    app.autosave = false;
+    app.session.driver.set_auto_sync(false);
+    let ctx = egui::Context::default();
+    let quiet = UNSEARCHED * 1000.0;
+    unsearched(&mut app, &ctx, 1_000.0);
+    unsearched(&mut app, &ctx, 2_000.0);
+    assert_eq!(app.out_of_sight.waits_from(), Some(1_000.0), "the time runs");
+    unsearched(&mut app, &ctx, 2_000.0 + quiet);
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete, "it stays");
+    assert_eq!(app.out_of_sight.waits_from(), Some(2_000.0 + quiet), "and is asked about after as long again");
     let _ = std::fs::remove_dir_all(&dir);
 }

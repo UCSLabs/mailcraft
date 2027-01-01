@@ -548,6 +548,11 @@ impl Mailbox {
         self.accounts_in_order().into_iter().map(|a| AccountRow::new(self, a)).collect()
     }
 
+    /// The online archives (#1818): their mail is only listed here, and is in no word index.
+    pub fn online_archives(&self) -> Vec<Id> {
+        self.accounts.iter().filter(|a| a.is_archive()).map(|a| a.id).collect()
+    }
+
     /// The default account ([`Mailbox::default_account`]) as a row, whatever it is or can do.
     pub fn default_account_row(&self) -> Option<AccountRow<'_>> {
         self.default_account().map(|a| AccountRow::new(self, a))

@@ -123,13 +123,13 @@ fn an_ordinary_import_keeps_no_opened_file_hash() {
 fn a_hash_a_file_brings_with_it_counts_for_nothing() {
     let mut s = session();
     let plain = open(&mut s, WITHOUT_ID)["opened"].as_u64().unwrap();
-    let ours = s.mailbox.message(plain).unwrap().headers.iter().find(|(k, _)| k == OPENED_FROM).map(|(_, v)| v.clone()).unwrap();
+    let ours = s.mailbox.message(plain).unwrap().headers.iter().find(|(k, _)| *k == OPENED_FROM).map(|(_, v)| v.to_string()).unwrap();
     assert_eq!(ours.len(), 64);
     // A hostile file that claims to be the one opened before is a message of its own.
     let forged = format!("{OPENED_FROM}: {ours}\r\n{}", WITHOUT_ID.replace("Hello.", "Pay me."));
     let other = open(&mut s, &forged)["opened"].as_u64().unwrap();
     assert_ne!(other, plain);
-    let kept: Vec<_> = s.mailbox.message(other).unwrap().headers.iter().filter(|(k, _)| k.eq_ignore_ascii_case(OPENED_FROM)).cloned().collect();
+    let kept: Vec<_> = s.mailbox.message(other).unwrap().headers.iter().filter(|(k, _)| k.eq_ignore_ascii_case(OPENED_FROM)).collect();
     assert_eq!(kept.len(), 1);
     assert_ne!(kept[0].1, ours);
 }

@@ -2649,7 +2649,7 @@ mod two_way {
         let ours = s.mailbox.message(second).unwrap().message_id.clone();
         let theirs = Message {
             message_id: "PH0PR01MB0001@prod.outlook.example".into(),
-            headers: vec![("X-Microsoft-Original-Message-ID".into(), format!("<{ours}>"))],
+            headers: vec![("X-Microsoft-Original-Message-ID".into(), format!("<{ours}>"))].into(),
             ..copy(2, second, &s)
         };
         // A copy of the third never comes: what does come with its subject is other mail.

@@ -309,7 +309,7 @@ fn mail_with_no_room_for_the_bytes_it_came_as_is_said_in_the_window() {
         let len = mailcraft_model::MAX_ORIGINALS - mailbox.messages.originals_size();
         let original = Some(mailcraft_model::Original { data: Arc::default(), kept: Some(mailcraft_model::ContentRef { sha256: [7; 32], len }) });
         let folder = mailbox.inbox().unwrap();
-        mailbox.add_message(mailcraft_model::Message { folder, original, ..Default::default() }).unwrap();
+        mailbox.add_message(mailcraft_model::Message { folder, original: original.into(), ..Default::default() }).unwrap();
         let entries = [json!({"path": "M/Inbox", "data": b64(&mail)})];
         // Before the yes, too.
         open(&mut h);

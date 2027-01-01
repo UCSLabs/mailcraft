@@ -60,7 +60,7 @@ fn kinds(s: &mut Session, subject: &str) -> Vec<String> {
 #[test]
 fn mail_get_gives_the_warnings_as_data() {
     let mut failed = mail("Lin Zhao", "lin.zhao@harborworks.example", "Invoice");
-    failed.headers = vec![("Authentication-Results".into(), "mx.lumen.example; dmarc=fail header.from=harborworks.example".into())];
+    failed.headers = vec![("Authentication-Results".into(), "mx.lumen.example; dmarc=fail header.from=harborworks.example".into())].into();
     failed.body = Body {
         text: "Pay".into(),
         html: Some("<p>Pay at <a href=\"https://pay.evil.example/x\"><b>https://</b>harborworks.example/pay</a></p>".into()),
@@ -187,10 +187,10 @@ fn warnings_are_kept_until_what_they_rest_on_changes() {
 fn a_new_body_of_the_same_length_or_another_server_is_worked_out_again() {
     let (mut s, _) = imap(vec![mail("Lin", "lin@harborworks.example", "Body")]);
     let mut m = s.mailbox.messages.get(&id_of(&s, "Body")).cloned().unwrap();
-    std::sync::Arc::make_mut(&mut m).body.html = Some(r#"<a href="https://lumen.example/">lumen.example</a>"#.into());
+    mailcraft_model::Mail::make_mut(&mut m).body.html = Some(r#"<a href="https://lumen.example/">lumen.example</a>"#.into());
     assert!(s.sender_warnings(&m, true).iter().all(|w| w.kind() != "linkMismatch"));
     // The same length, another place.
-    std::sync::Arc::make_mut(&mut m).body.html = Some(r#"<a href="https://lumen.exampl/">lumen.example</a>"#.into());
+    mailcraft_model::Mail::make_mut(&mut m).body.html = Some(r#"<a href="https://lumen.exampl/">lumen.example</a>"#.into());
     assert!(s.sender_warnings(&m, true).iter().any(|w| w.kind() == "linkMismatch"));
     // A row asks without the links, and the pane's answer stands for it.
     let pane = s.sender_warnings(&m, true);
@@ -218,7 +218,7 @@ fn the_knowledge_follows_another_mailbox() {
 fn hostile_messages_never_panic_mail_get() {
     let long = "x".repeat(100_000);
     let mut m = mail(&format!("{long}@{long}"), &format!("a@{long}.example"), "Long");
-    m.headers = vec![("Authentication-Results".into(), format!("mx.lumen.example; dmarc=fail header.from={long}; {}", ";".repeat(10_000)))];
+    m.headers = vec![("Authentication-Results".into(), format!("mx.lumen.example; dmarc=fail header.from={long}; {}", ";".repeat(10_000)))].into();
     let links: String = (0..3_000).map(|i| format!("<a href=\"https://x{i}.example/\">site{i}.example</a> ")).collect();
     m.body = Body { text: String::new(), html: Some(format!("<table><tr><td>{links}</td></tr></table>")) };
     let (mut s, _) = imap(vec![m]);
@@ -266,7 +266,7 @@ fn a_new_kind_of_warning_brings_the_banner_back() {
     assert!(banner_dismissed(&mut s, "Odd"));
     // The server's checks now fail for it: a kind that was not there.
     s.mailbox.message_mut(id).unwrap().headers =
-        vec![("Authentication-Results".into(), "mx.lumen.example; dmarc=fail header.from=harborwork.example".into())];
+        vec![("Authentication-Results".into(), "mx.lumen.example; dmarc=fail header.from=harborwork.example".into())].into();
     assert!(kinds(&mut s, "Odd").contains(&"failedCheck".to_string()));
     assert!(!banner_dismissed(&mut s, "Odd"));
 }
@@ -381,10 +381,11 @@ fn a_forged_verdict_takes_no_link_warning_away() {
     forged.headers = vec![
         ("Authentication-Results".into(), "mx.harborworks.example; dmarc=pass header.from=harborworks.example".into()),
         ("ARC-Authentication-Results".into(), "i=1; mx.lumen.example; dmarc=pass header.from=harborworks.example".into()),
-    ];
+    ]
+    .into();
     forged.body = Body { text: "Pay".into(), html: Some(html.into()) };
     let mut own = mail("Lin Zhao", "lin.zhao@harborworks.example", "Paid");
-    own.headers = vec![("Authentication-Results".into(), "mx.lumen.example; dmarc=pass header.from=harborworks.example".into())];
+    own.headers = vec![("Authentication-Results".into(), "mx.lumen.example; dmarc=pass header.from=harborworks.example".into())].into();
     own.body = Body { text: "Pay".into(), html: Some(html.into()) };
     let (mut s, _) = imap(vec![forged, own]);
     assert!(kinds(&mut s, "Invoice").contains(&"linkMismatch".to_string()));

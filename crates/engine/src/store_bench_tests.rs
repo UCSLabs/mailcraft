@@ -87,7 +87,7 @@ fn make(path: &Path) -> Mailbox {
             from: Address::new("Blake Rivera", format!("blake{}@example.org", i % 300)),
             to: vec![Address::new("Avery Quinn", "avery@example.org")],
             date: 1_700_000_000 + i as i64 * 600,
-            headers: headers(i),
+            headers: headers(i).into(),
             body: Body { text: text(i, 3_000), html: Some(format!("<html><body><p>{}</p></body></html>", text(i + MESSAGES, 20_000))) },
             ..Default::default()
         };
@@ -116,7 +116,9 @@ fn open_bench() {
         eprintln!("made it in {:.2} s", started.elapsed().as_secs_f64());
     }
     let mut took = Vec::new();
-    for (how, launch) in [("as always", Launch::default()), ("for a window", Launch { checks_later: true, rows: Some(OPENING_ROWS) })] {
+    for (how, launch) in
+        [("as always", Launch::default()), ("for a window", Launch { checks_later: true, rows: Some(OPENING_ROWS), ..Launch::default() })]
+    {
         let mut times = Vec::new();
         for run in 0..RUNS {
             // As at a launch: nothing known of the file yet (what was is let go of untimed).
@@ -174,7 +176,7 @@ fn open_bench() {
     }
     // Closing with the word index: dropped while it reads its file and the mailbox, and once done.
     *lock(&shared(&path).state) = State::default();
-    let messages: Vec<Arc<Message>> = open(&path).unwrap().mailbox.messages.values().cloned().collect();
+    let messages: Vec<mailcraft_model::Mail> = open(&path).unwrap().mailbox.messages.values().cloned().collect();
     let building = Instant::now();
     let mut words = crate::words::Words::open(&path, messages.clone());
     words.wait();

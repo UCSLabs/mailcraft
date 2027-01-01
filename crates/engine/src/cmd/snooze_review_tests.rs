@@ -65,7 +65,7 @@ fn graph_undo_of_a_snooze_after_the_server_moved_it_leaves_no_snooze() {
     let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
     s.run("edit.undo", &json!({})).unwrap();
     let here = s.mailbox.message(m).unwrap();
-    assert_eq!((here.folder, here.snooze), (inbox, None));
+    assert_eq!((here.folder, *here.snooze), (inbox, None));
 }
 
 #[test]
@@ -132,7 +132,7 @@ fn ews_undo_of_return_now_and_of_a_snooze_after_the_server_moved_it() {
     assert!(here.snooze.is_some_and(|z| z.waiting() && z.until == now + 600), "{:?}", here.snooze);
     s.run("edit.undo", &json!({})).unwrap();
     let here = s.mailbox.message(a).unwrap();
-    assert_eq!((here.folder, here.snooze), (inbox, None));
+    assert_eq!((here.folder, *here.snooze), (inbox, None));
     let _ = apply_ews_mail;
 }
 
@@ -265,7 +265,7 @@ fn mail_that_cant_come_back_does_not_starve_the_rest_of_the_due_ones() {
     for n in 0..(snooze::MOST_RETURNED_AT_ONCE + 5) {
         let server = ServerMessage { id: format!("J{n}"), folder: "mb".into(), ..Default::default() };
         let id = s.mailbox.add_message(Message { account: jmap, folder: snoozed, server: Some(server), ..Default::default() }).unwrap();
-        s.mailbox.message_mut(id).unwrap().snooze = Some(Snooze { until: NOW + 1, after_id: 0, from: jmap_inbox, ..Default::default() });
+        s.mailbox.message_mut(id).unwrap().snooze = Some(Snooze { until: NOW + 1, after_id: 0, from: jmap_inbox, ..Default::default() }).into();
     }
     at(&mut s, NOW + 700);
     let returned = s.run("mail.returnDue", &json!({})).unwrap()["returned"].clone();
@@ -328,7 +328,7 @@ fn a_message_that_came_back_and_was_filed_into_snoozed_by_hand_stays_there() {
     // (Its snooze ended with the owner's move.)
     assert_eq!((answer["returned"].clone(), answer["reset"].clone(), answer["calledOff"].clone()), (json!([]), json!(0), json!(0)));
     let m = s.mailbox.message(a).unwrap();
-    assert_eq!((m.folder, m.snooze), (snoozed, None));
+    assert_eq!((m.folder, *m.snooze), (snoozed, None));
     let _ = inbox;
 }
 

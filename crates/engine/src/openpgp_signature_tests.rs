@@ -111,7 +111,7 @@ fn a_from_shown_that_isnt_the_one_checked_is_a_mismatch() {
     for shown in ["mallory@example.org", " Alice@Example.org "] {
         let mut m = mailcraft_mime_model::parse_fetched(&crlf(WITH_KEY));
         m.folder = inbox;
-        m.from.email = shown.to_string();
+        m.from.email = shown.into();
         ids.push(mb.add_message(m).unwrap());
     }
     let mut s = Session::new(mb);

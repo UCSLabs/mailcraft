@@ -227,7 +227,7 @@ fn mail_rows(app: &MailApp) -> Vec<MailRow> {
         .into_iter()
         .filter_map(|id| {
             let m = mb.message(id)?;
-            let f = m.follow_up?;
+            let f = (*m.follow_up)?;
             let sent = mb.folder(m.folder).is_some_and(|x| matches!(x.kind, mailcraft_model::FolderKind::Sent | mailcraft_model::FolderKind::Outbox));
             // As names are shown (#454); the first fifty people fill more than the row.
             let shown = |a: &mailcraft_model::Address| a.shown_name(mailcraft_engine::columns::SHOWN_NAME);

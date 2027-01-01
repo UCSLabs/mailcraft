@@ -1079,7 +1079,10 @@ fn mark_all_read(s: &mut Session, v: &Value) -> CmdResult {
     // Without a folder named, the list in view's: every account's of a kind, when it shows them
     // (#625), each message marked in its own account.
     let folders = named.is_none().then(|| crate::unified::in_view(s)).flatten().unwrap_or_else(|| vec![folder]);
-    let ids: Vec<Id> = folders.iter().flat_map(|f| s.mailbox.messages_in(*f)).filter(|m| !m.read).map(|m| m.id).collect();
+    let ids: Vec<Id> = {
+        let unread_in = |f: Id| s.mailbox.messages.all_at_hand().filter(move |m| m.folder() == f && !m.read()).map(|m| m.id());
+        folders.iter().flat_map(|f| unread_in(*f)).collect()
+    };
     for id in &ids {
         s.mailbox.message_mut(*id)?.read = true;
     }
@@ -1109,14 +1112,14 @@ fn clear_flag(s: &mut Session, v: &Value) -> CmdResult {
         m.flag = FlagStatus::None;
         m.flag_due = None;
         // The reminder goes with the flag (#948).
-        m.follow_up = None;
+        m.follow_up = None.into();
     })
 }
 
 fn complete(s: &mut Session, v: &Value) -> CmdResult {
     each(s, v, |m| {
         m.flag = FlagStatus::Complete;
-        m.follow_up = None;
+        m.follow_up = None.into();
     })
 }
 
@@ -1127,7 +1130,7 @@ fn toggle_flag(s: &mut Session, v: &Value) -> CmdResult {
         m.flag = if all_flagged { FlagStatus::None } else { FlagStatus::Flagged };
         if all_flagged {
             m.flag_due = None;
-            m.follow_up = None;
+            m.follow_up = None.into();
         }
     })
 }
@@ -1186,7 +1189,7 @@ fn dismiss_warnings(s: &mut Session, v: &Value) -> CmdResult {
         let Some(old) = s.mailbox.message(*id).cloned() else { continue };
         let kinds = if on { mailcraft_model::sender_warnings::kinds(&s.sender_warnings(&old, true)) } else { Vec::new() };
         if old.warnings_dismissed != kinds {
-            s.mailbox.message_mut(*id)?.warnings_dismissed = kinds;
+            s.mailbox.message_mut(*id)?.warnings_dismissed = kinds.into();
             changed += 1;
         }
     }
@@ -1288,11 +1291,11 @@ fn remove_attachment(s: &mut Session, v: &Value) -> CmdResult {
     if s.mailbox.message(id).is_some_and(|m| m.preview_only()) {
         return Err(fail("the message waits to be downloaded again from its server; an attachment can be removed once it has come"));
     }
-    let m = s.mailbox.message_mut(id)?;
+    let m = s.mailbox.message_to_empty(id)?;
     let removed = m.attachments.remove(index);
     // The bytes it came as hold the file still: they go with it (#30), so that a copy of the
     // message elsewhere never brings it back. Its Digital signature can't check without it.
-    (m.original, m.parts_removed) = (None, true);
+    (m.original, m.parts_removed) = (None.into(), true);
     // The server isn't told: what it says of whether the message has attachments no longer
     // holds, and what its parts say now stands for it until the server's copy is fetched again
     // (#575). One waiting for the bytes it came as alone has its parts here: they say, not the

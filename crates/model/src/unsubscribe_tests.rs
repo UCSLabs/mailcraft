@@ -27,7 +27,7 @@ const SIGNED: &str = "v=1; a=rsa-sha256; d=news.example; s=s1;\r\n h=From:To:Sub
 /// A message from the list, on the server, with `headers`, its server's verdict and its signature.
 fn with(headers: &[(&str, &str)]) -> Message {
     let mut m = bare(headers);
-    m.headers.insert(0, ("Authentication-Results".into(), PASSED.into()));
+    m.headers = [vec![("Authentication-Results".into(), PASSED.into())], m.headers.to_vec()].concat().into();
     m.headers.push(("DKIM-Signature".into(), SIGNED.into()));
     m
 }
@@ -37,7 +37,7 @@ fn bare(headers: &[(&str, &str)]) -> Message {
     Message {
         from: Address::new("Lumen News", "letter@news.example"),
         uid: 1,
-        headers: headers.iter().map(|(h, v)| ((*h).into(), (*v).into())).chain([("Received".into(), INTAKE.into())]).collect(),
+        headers: headers.iter().map(|(h, v)| (h.to_string(), v.to_string())).chain([("Received".into(), INTAKE.into())]).collect(),
         hops_kept: true,
         ..Message::default()
     }
@@ -104,10 +104,10 @@ fn a_second_unsubscribe_header_above_the_signed_one_offers_nothing() {
     // DKIM signs from the bottom up: one added on top would be read while the bottom one passes.
     let added = ("List-Unsubscribe", "<https://collect.example/u>");
     let mut m = with(&[("List-Unsubscribe", "<https://news.example/u/7f3a>"), POST]);
-    m.headers.insert(0, (added.0.into(), added.1.into()));
+    m.headers = [vec![(added.0.into(), added.1.into())], m.headers.to_vec()].concat().into();
     assert_eq!(of(&m), None);
     let mut m = with(&[("List-Unsubscribe", "<mailto:leave@news.example>")]);
-    m.headers.insert(0, (added.0.into(), added.1.into()));
+    m.headers = [vec![(added.0.into(), added.1.into())], m.headers.to_vec()].concat().into();
     assert_eq!(of(&m), None);
     let m = with(&[("List-Unsubscribe", "<https://news.example/u/7f3a>"), POST, POST]);
     assert_eq!(of(&m), None);

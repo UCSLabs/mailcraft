@@ -585,13 +585,16 @@ fn emptied_folders(s: &Session, id: Id) -> Vec<Id> {
 /// The messages in `folders` and in every folder under them.
 fn held_under(s: &Session, folders: &[Id]) -> Vec<Id> {
     let all: HashSet<Id> = folders.iter().flat_map(|f| s.mailbox.subtree(*f)).collect();
-    s.mailbox.messages.values().filter(|m| all.contains(&m.folder)).map(|m| m.id).collect()
+    if all.is_empty() {
+        return Vec::new();
+    }
+    s.mailbox.messages.all_at_hand().filter(|m| all.contains(&m.folder())).map(|m| m.id()).collect()
 }
 
 /// The messages `folder.empty` of `id` takes away: those in it, and those in the folders that go
 /// with it ([`emptied_folders`]).
 pub fn emptied(s: &Session, id: Id) -> Vec<Id> {
-    let mut ids: Vec<Id> = s.mailbox.messages_in(id).map(|m| m.id).collect();
+    let mut ids: Vec<Id> = s.mailbox.messages.all_at_hand().filter(|m| m.folder() == id).map(|m| m.id()).collect();
     ids.extend(held_under(s, &emptied_folders(s, id)));
     ids
 }

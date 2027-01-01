@@ -266,11 +266,11 @@ fn the_primary_switch_drops_the_arrivals_gmail_put_in_other_categories() {
             .collect();
         assert_eq!(crate::sync::primary_only(&s.mailbox, &found).len(), found.len(), "no category: kept");
         for m in s.mailbox.messages.values_mut() {
-            std::sync::Arc::make_mut(m).gmail_category = Some(mailcraft_model::GmailCategory::Promotions);
+            mailcraft_model::Mail::make_mut(m).gmail_category = Some(mailcraft_model::GmailCategory::Promotions);
         }
         let other = crate::sync::primary_only(&s.mailbox, &found).len();
         for m in s.mailbox.messages.values_mut() {
-            std::sync::Arc::make_mut(m).gmail_category = Some(mailcraft_model::GmailCategory::Primary);
+            mailcraft_model::Mail::make_mut(m).gmail_category = Some(mailcraft_model::GmailCategory::Primary);
         }
         Ok((other, crate::sync::primary_only(&s.mailbox, &found).len(), found.len()))
     }))

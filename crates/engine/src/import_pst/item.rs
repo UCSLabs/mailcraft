@@ -336,7 +336,7 @@ fn message_of<R: Read + Seek>(pst: &mut Pst<R>, m: &mailcraft_pst::Message, item
         out.cc = cc;
     }
     if out.bcc.is_empty() {
-        out.bcc = bcc;
+        out.bcc = bcc.into();
     }
 
     // Subject, ids, dates.
@@ -391,7 +391,7 @@ fn message_of<R: Read + Seek>(pst: &mut Pst<R>, m: &mailcraft_pst::Message, item
     if let Some(id) = item.named.keywords {
         let own: Vec<String> = text.list(p, id).iter().filter_map(|c| mailcraft_model::remote::category_name(c)).take(MAX_CATEGORIES).collect();
         if !own.is_empty() {
-            out.categories = own;
+            out.categories = own.into();
         }
     }
     out.categories.truncate(MAX_CATEGORIES);
@@ -542,7 +542,7 @@ fn body<R: Read + Seek>(pst: &mut Pst<R>, m: &mailcraft_pst::Message, text: &Tex
     let plain = body_value(pst, m, 0x1000, item, "text")?.and_then(|v| value_text(&v, text));
     let plain = plain.map(|t| t.trim_end_matches('\0').replace("\r\n", "\n"));
     let (from_html, hidden) = html.as_deref().map(mailcraft_html::text_and_hidden).unzip();
-    out.hidden_text = cut_at(&hidden.unwrap_or_default(), mailcraft_model::MAX_HIDDEN_TEXT).to_string();
+    out.hidden_text = cut_at(&hidden.unwrap_or_default(), mailcraft_model::MAX_HIDDEN_TEXT).to_string().into();
     out.body.text = match (plain, from_html) {
         (Some(t), Some(h)) if t.trim().is_empty() => h,
         (Some(t), _) => t,
@@ -648,7 +648,7 @@ fn rich_text(stored: Vec<u8>, item: &mut Item, out: &mut Message) -> Option<Stri
         if text.len() < whole.len() {
             item.note("its rich text was longer than a body can be and its text is cut".to_string());
         }
-        out.hidden_text = cut_at(&hidden, mailcraft_model::MAX_HIDDEN_TEXT).to_string();
+        out.hidden_text = cut_at(&hidden, mailcraft_model::MAX_HIDDEN_TEXT).to_string().into();
         let size = (html.len() as u64).saturating_add(text.len() as u64).saturating_add(out.hidden_text.len() as u64);
         item.left = item.left.saturating_add(raw.len() as u64).saturating_sub(size);
         item.named.rtf_room.set(room.saturating_sub(size));

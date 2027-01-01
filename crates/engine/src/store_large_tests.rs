@@ -40,7 +40,7 @@ fn mailbox(messages: usize, header_bytes: usize) -> Mailbox {
             from: Address::new("Blake Rivera", "blake@example.org"),
             to: vec![Address::new("Avery Quinn", "avery@example.org")],
             date: 1_700_000_000 + i as i64,
-            headers: vec![("X-Trace".into(), "r".repeat(header_bytes))],
+            headers: vec![("X-Trace".into(), "r".repeat(header_bytes))].into(),
             ..Default::default()
         };
         mb.add_message(m).unwrap();
@@ -212,7 +212,12 @@ fn the_log_form_refuses_to_grow_past_what_it_opens_and_keeps_the_file_readable()
     // Past 64 MB: refused, as a whole file or as an addition, and the file is as it was.
     let inbox = mb.inbox().unwrap();
     for i in 0..10_000 {
-        let m = Message { folder: inbox, subject: format!("More {i}"), headers: vec![("X-Trace".into(), "r".repeat(10_000))], ..Default::default() };
+        let m = Message {
+            folder: inbox,
+            subject: format!("More {i}"),
+            headers: vec![("X-Trace".into(), "r".repeat(10_000))].into(),
+            ..Default::default()
+        };
         mb.add_message(m).unwrap();
     }
     let e = save(&path, &mb).unwrap_err();

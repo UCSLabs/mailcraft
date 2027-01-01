@@ -12,7 +12,6 @@
 //! server what it tells for any move. Nothing here is I/O.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 
 use mailcraft_time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -147,7 +146,7 @@ impl KeptSnooze {
     /// when nothing tells the message again (neither a Message-ID nor a date).
     // lean: such a message stays in Snoozed; keep a hash of it if one is ever met.
     fn of(m: &crate::Message, snoozed: Id) -> Option<KeptSnooze> {
-        let z = m.snooze?;
+        let z = (*m.snooze)?;
         let until = match z.returned {
             None if m.folder == snoozed => z.until,
             // (The owner was told of it then, and isn't again.)
@@ -190,7 +189,7 @@ impl crate::Message {
         if self.read
             && let Some(z) = self.snooze.filter(|z| !z.waiting())
         {
-            self.snooze = z.returning.then_some(Snooze { opened: true, ..z });
+            self.snooze = z.returning.then_some(Snooze { opened: true, ..z }).into();
         }
         self.read = false;
     }
@@ -261,13 +260,13 @@ impl Mailbox {
                 return Err(invalid(why));
             }
         }
-        let watermark = self.messages.keys().next_back().copied().unwrap_or(0);
+        let watermark = self.messages.last_id().unwrap_or(0);
         let mut moves = Vec::with_capacity(ids.len());
         let mut snoozes = Vec::with_capacity(ids.len());
         for id in &ids {
             let (account, was_in, kept) = {
                 let m = self.message(*id).ok_or(not_found("message", *id))?;
-                (m.account, m.folder, m.snooze)
+                (m.account, m.folder, *m.snooze)
             };
             let snoozed = self.ensure_snoozed_folder(account, name)?;
             // Already waiting: only its time changes.
@@ -280,7 +279,7 @@ impl Mailbox {
         }
         self.move_each(&moves)?;
         for (id, snooze) in &snoozes {
-            self.message_mut(*id)?.snooze = Some(*snooze);
+            self.message_mut(*id)?.snooze = Some(*snooze).into();
         }
         Ok(snoozes.len())
     }
@@ -322,15 +321,19 @@ impl Mailbox {
     /// Messages waiting in a Snoozed folder whose Return time is `now` or earlier, the earliest
     /// first. Only those that could come back.
     pub fn due_snoozes(&self, now: Timestamp) -> Vec<Id> {
-        let mut due: Vec<(Timestamp, Id)> =
-            self.messages.values().filter(|m| self.waits(m)).filter_map(|m| m.snooze.filter(|s| s.until <= now).map(|s| (s.until, m.id))).collect();
+        let mut due: Vec<(Timestamp, Id)> = self
+            .messages
+            .with(crate::messages::Trait::Snooze)
+            .filter(|m| self.waits(m))
+            .filter_map(|m| m.snooze.filter(|s| s.until <= now).map(|s| (s.until, m.id)))
+            .collect();
         due.sort_unstable();
         due.into_iter().map(|(_, id)| id).collect()
     }
 
     /// Whether any message waits for its Return time.
     pub fn has_snoozed(&self) -> bool {
-        self.messages.values().any(|m| m.snooze.is_some_and(|s| s.waiting()))
+        self.messages.with(crate::messages::Trait::Snooze).any(|m| m.snooze.is_some_and(|s| s.waiting()))
     }
 
     /// Bring each of `ids` that waits in a Snoozed folder back, at `now`, in one move: to the
@@ -345,7 +348,7 @@ impl Mailbox {
                 continue;
             }
             let Some(m) = self.message(*id).filter(|m| self.waits(m)) else { continue };
-            let Some(snooze) = m.snooze else { continue };
+            let Some(snooze) = *m.snooze else { continue };
             let account = m.account;
             let snoozed = self.snoozed_folder(account);
             let to = self
@@ -372,7 +375,7 @@ impl Mailbox {
                 && let Ok(m) = self.message_mut(id)
             {
                 m.read = false;
-                m.snooze = Some(Snooze { returned: Some(now), returning: true, ..snooze });
+                m.snooze = Some(Snooze { returned: Some(now), returning: true, ..snooze }).into();
                 back.push(id);
             }
         }
@@ -413,8 +416,12 @@ impl Mailbox {
         let Some(snoozed) = self.snoozed_folder(account) else { return };
         // (An IMAP message moved back here has no UID until its server has made the move.)
         let there = |m: &crate::Message| m.server.is_some() || m.uid != 0 || m.synced.is_some() || m.snooze.is_some_and(|z| z.returning);
-        let mut found: Vec<KeptSnooze> =
-            self.messages.values().filter(|m| m.account == account && there(m)).filter_map(|m| KeptSnooze::of(m, snoozed)).collect();
+        let mut found: Vec<KeptSnooze> = self
+            .messages
+            .with(crate::messages::Trait::Snooze)
+            .filter(|m| m.account == account && there(m))
+            .filter_map(|m| KeptSnooze::of(m, snoozed))
+            .collect();
         if found.is_empty() {
             return;
         }
@@ -446,7 +453,8 @@ impl Mailbox {
     pub fn resume_snoozes_by_id(&mut self, account: Id) -> usize {
         let Some(snoozed) = self.snoozed_folder(account) else { return 0 };
         let gone = |m: &crate::Message| m.account == account && m.server.as_ref().is_some_and(|s| s.gone);
-        let of_gone: Vec<KeptSnooze> = self.messages.values().filter(|m| gone(m)).filter_map(|m| KeptSnooze::of(m, snoozed)).collect();
+        let of_gone: Vec<KeptSnooze> =
+            self.messages.with(crate::messages::Trait::Snooze).filter(|m| gone(m)).filter_map(|m| KeptSnooze::of(m, snoozed)).collect();
         let kept = self.account(account).map(|a| a.snoozes_kept.as_slice()).unwrap_or_default();
         // By Message-ID, the mail snoozed under it (`None`: different mail), and the first there that has it.
         let mut by_id: HashMap<String, (Option<MailIdentity>, Option<MailIdentity>)> = HashMap::new();
@@ -455,7 +463,8 @@ impl Mailbox {
             of.0.take_if(|seen| *seen != k.seen);
         }
         let waits = |m: &crate::Message| m.folder == snoozed && m.snooze.is_none() && !m.draft && m.server.as_ref().is_some_and(|s| !s.gone);
-        let there: Vec<&crate::Message> = self.messages.values().map(|m| &**m).filter(|m| waits(m) && by_id.contains_key(&m.message_id)).collect();
+        let there: Vec<&crate::Message> =
+            self.messages.in_folder(snoozed).map(|m| &**m).filter(|m| waits(m) && by_id.contains_key(&m.message_id)).collect();
         let mut plain: HashMap<&str, bool> = HashMap::new();
         for m in &there {
             let Some((snoozed, first)) = by_id.get_mut(&m.message_id) else { continue };
@@ -513,13 +522,17 @@ impl Mailbox {
             return 0;
         }
         let gone = |m: &crate::Message| m.account == account && m.server.as_ref().is_some_and(|s| s.gone);
-        let mut old: Vec<(KeptSnooze, Id)> =
-            self.messages.values().filter(|m| gone(m)).filter_map(|m| Some((KeptSnooze::of(m, snoozed)?, m.id))).collect();
+        let mut old: Vec<(KeptSnooze, Id)> = self
+            .messages
+            .with(crate::messages::Trait::Snooze)
+            .filter(|m| gone(m))
+            .filter_map(|m| Some((KeptSnooze::of(m, snoozed)?, m.id)))
+            .collect();
         let mut kept = self.account(account).map(|a| a.snoozes_kept.clone()).unwrap_or_default();
         if kept.is_empty() && old.is_empty() {
             return 0;
         }
-        let after_id = self.messages.keys().next_back().copied().unwrap_or(0);
+        let after_id = self.messages.last_id().unwrap_or(0);
         let mut resumed = 0;
         for id in new {
             let Some(m) = self.message(id) else { continue };
@@ -532,10 +545,10 @@ impl Mailbox {
             if let Some(at) = old.iter().position(|(k, _)| k.same(&taken))
                 && let Ok(m) = self.message_mut(old.remove(at).1)
             {
-                m.snooze = None;
+                m.snooze = None.into();
             }
             if let Ok(m) = self.message_mut(id) {
-                m.snooze = Some(Snooze { after_id, ..taken.snooze });
+                m.snooze = Some(Snooze { after_id, ..taken.snooze }).into();
                 resumed += 1;
             }
         }
@@ -551,7 +564,7 @@ impl Mailbox {
     /// for them ([`Mailbox::keep_snoozes`]) goes.
     pub fn snoozes_found(&mut self, account: Id, ids: &[Id]) {
         for id in ids {
-            let Some((m, z)) = self.message(*id).and_then(|m| Some((m, m.snooze?))) else { continue };
+            let Some((m, z)) = self.message(*id).and_then(|m| Some((m, (*m.snooze)?))) else { continue };
             let kept = self.account(account).map(|a| a.snoozes_kept.as_slice()).unwrap_or_default();
             let of = |own: bool| kept.iter().position(|k| k.is(m) && (!own || k.snooze.after_id == z.after_id && k.snooze.until == z.until));
             if let Some(at) = of(true).or_else(|| of(false))
@@ -593,9 +606,9 @@ impl Mailbox {
     /// download, or one read afresh, brings mail that was there all along under new ids. Whether
     /// anything changed.
     pub fn no_news_for_snoozes(&mut self, accounts: &HashSet<Id>) -> bool {
-        let newest = self.messages.keys().next_back().copied().unwrap_or(0);
+        let newest = self.messages.last_id().unwrap_or(0);
         let waits = |m: &crate::Message| accounts.contains(&m.account) && m.snooze.is_some_and(|z| z.waiting() && z.after_id < newest);
-        let ids: Vec<Id> = self.messages.values().filter(|m| waits(m)).map(|m| m.id).collect();
+        let ids: Vec<Id> = self.messages.with(crate::messages::Trait::Snooze).filter(|m| waits(m)).map(|m| m.id).collect();
         for id in &ids {
             if let Ok(m) = self.message_mut(*id)
                 && let Some(z) = m.snooze.as_mut()
@@ -622,7 +635,7 @@ impl Mailbox {
 
     /// Whether any message has a snooze, waiting or come back.
     pub fn has_snoozes(&self) -> bool {
-        self.messages.values().any(|m| m.snooze.is_some())
+        self.messages.with(crate::messages::Trait::Snooze).any(|m| m.snooze.is_some())
     }
 
     /// Whether the server is still to confirm that `m` lies where it was moved to: a move waits
@@ -656,8 +669,8 @@ impl Mailbox {
             .collect();
         let mut out = Settled::default();
         let mut fix: Vec<(Id, Option<Snooze>)> = Vec::new();
-        for m in self.messages.values() {
-            let Some(s) = m.snooze else { continue };
+        for m in self.messages.with(crate::messages::Trait::Snooze) {
+            let Some(s) = *m.snooze else { continue };
             let in_snoozed = self.snoozed_folder(m.account) == Some(m.folder);
             match (s.waiting(), in_snoozed) {
                 (true, false) => {
@@ -696,7 +709,7 @@ impl Mailbox {
         }
         for (id, snooze) in fix {
             if let Some(m) = self.messages.get_mut(&id) {
-                Arc::make_mut(m).snooze = snooze;
+                crate::Mail::make_mut(m).snooze = snooze.into();
             }
         }
         out

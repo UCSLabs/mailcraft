@@ -258,7 +258,7 @@ mod tests {
         let mut big = mailbox();
         let text = "a body long enough to be kept in the content folder ".repeat(200);
         for m in big.messages.values_mut() {
-            std::sync::Arc::make_mut(m).body.text = text.clone();
+            mailcraft_model::Mail::make_mut(m).body.text = text.clone();
         }
         store::save(&path, &big).unwrap();
         // As a newer program would have kept it before it changed the format.

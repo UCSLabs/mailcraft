@@ -3,8 +3,6 @@
 //! What a [`ChunkFollower`] keeps is what reading every message afresh finds, through any run of
 //! changes, and only the chunks changed since are read for it.
 
-use std::sync::Arc;
-
 use proptest::prelude::*;
 
 use crate::chunk_follower::ChunkFollower;
@@ -14,8 +12,8 @@ use crate::{Id, Message, Messages};
 /// What the tests keep of a chunk: each of its messages with its subject.
 type Read = Vec<(Id, String)>;
 
-fn message(id: Id, subject: &str) -> Arc<Message> {
-    Arc::new(Message { id, subject: subject.into(), ..Default::default() })
+fn message(id: Id, subject: &str) -> crate::Mail {
+    crate::Mail::new(Message { id, subject: subject.into(), ..Default::default() })
 }
 
 fn read(chunk: &Chunk) -> Read {
@@ -46,7 +44,7 @@ fn spread(n: u64) -> Messages {
 }
 
 fn change(messages: &mut Messages, id: Id, subject: &str) {
-    Arc::make_mut(messages.get_mut(&id).unwrap()).subject = subject.into();
+    crate::Mail::make_mut(messages.get_mut(&id).unwrap()).subject = subject.into();
 }
 
 /// With no copy of the map, a change would be made in place if the follower didn't know the chunk:
@@ -134,9 +132,9 @@ fn the_messages_followed_are_let_go_of() {
     let messages = spread(1);
     let mut follower = ChunkFollower::default();
     step(&mut follower, &messages);
-    let held = Arc::downgrade(messages.get(&1).unwrap());
+    let held = messages.get(&1).unwrap().stamp();
     drop(messages);
-    assert!(held.upgrade().is_none());
+    assert!(!held.alive());
 }
 
 #[derive(Clone, Debug)]
@@ -193,7 +191,7 @@ proptest! {
                 Op::Remove(id) => { messages.remove(&id); }
                 Op::Change(id, s) => if messages.contains_key(&id) { change(&mut messages, id, &s.to_string()) },
                 Op::Retain(n) => messages.retain(|id, _| !id.is_multiple_of(u64::from(n.max(2)))),
-                Op::ChangeAll(s) => for m in messages.values_mut() { Arc::make_mut(m).subject = s.to_string(); },
+                Op::ChangeAll(s) => for m in messages.values_mut() { crate::Mail::make_mut(m).subject = s.to_string(); },
                 Op::Copy => copy = messages.clone(),
                 Op::Swap => std::mem::swap(&mut copy, &mut messages),
                 Op::Drop => copy = Messages::new(),

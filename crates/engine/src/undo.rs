@@ -38,6 +38,7 @@ use std::sync::Arc;
 
 use mailcraft_model::contact_sync::ContactField;
 use mailcraft_model::keywords::ServerKeywords;
+use mailcraft_model::messages::Trait;
 use mailcraft_model::sync::RemoteFlags;
 use mailcraft_model::sync::{DraftState, MovingOut, ServerMessage, same_category};
 use mailcraft_model::{
@@ -51,7 +52,7 @@ use mailcraft_model::{
 /// changes waiting to go to a mail server it added or took away. Undo puts back only those.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Touched {
-    messages: BTreeMap<Id, Option<Arc<Message>>>,
+    messages: BTreeMap<Id, Option<mailcraft_model::Mail>>,
     folders: BTreeMap<Id, Option<Folder>>,
     changed_messages: BTreeSet<Id>,
     /// Of those, the ones it moved to another folder: the only ones an undo moves back on an
@@ -104,7 +105,7 @@ pub(crate) struct Touched {
 type Marks = (Vec<String>, bool, ServerKeywords);
 
 fn marks(m: &Message) -> Marks {
-    (m.categories.clone(), m.forwarded, m.keywords.clone())
+    (m.categories.to_vec(), m.forwarded, m.keywords.clone())
 }
 
 /// What of [`marks`] a change is looked for in: not what the server has.
@@ -125,13 +126,13 @@ struct CategoryStep {
 
 impl Touched {
     /// The message `id` as the change left it, when it noted one, for updating its stored content.
-    pub(crate) fn message_mut(&mut self, id: Id) -> Option<&mut Arc<Message>> {
+    pub(crate) fn message_mut(&mut self, id: Id) -> Option<&mut mailcraft_model::Mail> {
         self.messages.get_mut(&id).and_then(Option::as_mut)
     }
 
     /// Every message noted as the change left it.
     #[cfg(test)]
-    pub(crate) fn noted_messages(&self) -> impl Iterator<Item = &Arc<Message>> {
+    pub(crate) fn noted_messages(&self) -> impl Iterator<Item = &mailcraft_model::Mail> {
         self.messages.values().flatten()
     }
 
@@ -228,7 +229,7 @@ fn loose_key_of_attached(p: &Pending) -> String {
 }
 
 /// `before`'s message `id`, which `after` no longer has, noted in `t`.
-fn gone(t: &mut Touched, id: Id, b: &Arc<Message>, g: &BTreeSet<Id>) {
+fn gone(t: &mut Touched, id: Id, b: &mailcraft_model::Mail, g: &BTreeSet<Id>) {
     t.changed_messages.insert(id);
     t.removed_messages.insert(id);
     if relevant(b, g) {
@@ -539,7 +540,7 @@ impl Said {
 /// `account`'s messages, by Message-ID, that `mb` keeps as sent, waiting for their server's copy to
 /// be listed ([`mailcraft_model::Message::sent_clear`]).
 fn kept_as_sent(mb: &Mailbox) -> HashSet<(Id, &str)> {
-    mb.messages.values().filter(|m| m.sent_clear && m.server.is_none()).map(|m| (m.account, m.message_id.as_str())).collect()
+    mb.messages.with(Trait::SentClear).map(|m| (m.account, m.message_id.as_str())).collect()
 }
 
 /// The sent copies to delete when listed (#2211) after an undo or redo to `out` from `now`. They are
@@ -565,9 +566,9 @@ fn sent_copies_in_step(out: &mut Mailbox, now: &Mailbox) {
     let waiting: HashSet<(Id, &str)> = now.sent_copies_unwanted.iter().map(|(a, id, _)| (*a, id.as_str())).collect();
     let used_up: Vec<Id> = out
         .messages
-        .values()
+        .with(Trait::SentClear)
         // (Deleted for good, or moved to another account: #2952 review.)
-        .filter(|m| m.sent_clear && m.server.is_none() && now.message(m.id).is_none_or(|n| n.account != m.account))
+        .filter(|m| now.message(m.id).is_none_or(|n| n.account != m.account))
         .filter(|m| out.folder(m.folder).is_none_or(|f| f.kind != FolderKind::Outbox))
         .filter(|m| !waiting.contains(&(m.account, m.message_id.as_str())))
         .map(|m| m.id)
@@ -701,7 +702,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
         if let Some(was) = out.gone_with_folders.get(key)
             && was.categories != m.categories
         {
-            Arc::make_mut(m).categories.clone_from(&was.categories);
+            mailcraft_model::Mail::make_mut(m).categories.clone_from(&was.categories);
         }
     }
     out.gone_with_folders = parked;
@@ -719,7 +720,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     shared_categories_stay(&mut out, touched, now);
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo
     // and redo leave it as it is now, or its mark would be lost and it could be sent twice (#950).
-    for m in now.messages.values().filter(|m| m.sending) {
+    for m in now.messages.with(mailcraft_model::messages::Trait::Sending).filter(|m| m.sending) {
         out.messages.insert(m.id, m.clone());
     }
     let g: BTreeSet<Id> = graph_accounts(now).intersection(&graph_accounts(&out)).copied().collect();
@@ -738,7 +739,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     messages(&mut out, touched, now, &g, &mut said);
     // A folder the change made, not on the server, that something still lies in stays.
     for f in dropped {
-        if out.messages.values().any(|m| m.folder == f.id) || out.folders.iter().any(|o| o.parent == Some(f.id)) {
+        if out.messages.in_folder(f.id).next().is_some() || out.folders.iter().any(|o| o.parent == Some(f.id)) {
             out.folders.push(f);
         }
     }
@@ -917,7 +918,7 @@ fn waiting_as_now(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
     for id in &touched.changed_messages {
         let waiting = now.messages.get(id).and_then(|c| c.rules_waiting.clone());
         if let Some(m) = out.messages.get_mut(id).filter(|m| m.rules_waiting != waiting) {
-            Arc::make_mut(m).rules_waiting = waiting;
+            mailcraft_model::Mail::make_mut(m).rules_waiting = waiting;
         }
     }
 }
@@ -1227,7 +1228,8 @@ fn given_by_a_rule_since(out: &Mailbox, touched: &Touched, now: &Mailbox, name: 
         .filter(|a| now.category_list_owner(*a).is_none() && now.rules.iter().any(|r| r.is_for(*a) && r.actions.iter().any(gives)))
         .collect();
     !accounts.is_empty()
-        && now.messages.values().any(|m| {
+        // (What is the same in both has no category more.)
+        && now.messages.changes(&out.messages).into_iter().filter_map(|(_, _, m)| m).any(|m| {
             accounts.contains(&m.account)
                 && !touched.changed_messages.contains(&m.id)
                 && m.has_category(name)
@@ -1548,10 +1550,10 @@ fn keywords_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeS
                 forwarded = *was;
             }
         }
-        if (&t.categories, t.forwarded, &t.keywords) != (&categories, forwarded, &keywords)
+        if (&*t.categories, t.forwarded, &t.keywords) != (&categories, forwarded, &keywords)
             && let Some(t) = out.messages.get_mut(id)
         {
-            let t = Arc::make_mut(t);
+            let t = mailcraft_model::Mail::make_mut(t);
             (t.categories, t.forwarded, t.keywords) = (categories, forwarded, keywords);
         }
     }
@@ -1595,7 +1597,7 @@ fn flags_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<
         if (t.read, (t.flag, t.flag_due), t.answered, t.synced) != (marks.0, marks.1, marks.2, synced)
             && let Some(t) = out.messages.get_mut(id)
         {
-            let t = Arc::make_mut(t);
+            let t = mailcraft_model::Mail::make_mut(t);
             (t.read, (t.flag, t.flag_due), t.answered) = marks;
             t.synced = synced;
         }
@@ -1642,11 +1644,12 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
         let (Some(t), Some(c)) = (out.messages.get(id), now.messages.get(id)) else { continue };
         // A step that left the reminder alone leaves it as it is now (ended, raised, put off);
         // one that changed it goes back to the reminder as it was, with its state now.
-        let undone = if touched.follow_up_changed.contains(id) { mailcraft_model::FollowUp::undone(t.follow_up, c.follow_up) } else { c.follow_up };
-        if undone != t.follow_up
+        let undone =
+            if touched.follow_up_changed.contains(id) { mailcraft_model::FollowUp::undone(*t.follow_up, *c.follow_up) } else { *c.follow_up };
+        if undone != *t.follow_up
             && let Some(t) = out.messages.get_mut(id)
         {
-            Arc::make_mut(t).follow_up = undone;
+            mailcraft_model::Mail::make_mut(t).follow_up = undone.into();
         }
     }
     // What Gmail last said of a message's category is Gmail's, not the change's (#911): a message
@@ -1659,7 +1662,7 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
         }
         let synced = c.gmail_synced;
         if let Some(t) = out.messages.get_mut(id) {
-            let t = Arc::make_mut(t);
+            let t = mailcraft_model::Mail::make_mut(t);
             (t.gmail_synced, t.gmail_refusals) = (synced, 0);
         }
     }
@@ -1671,7 +1674,7 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
             && t.gmail_refusals != 0
             && t.gmail_move_waiting().is_none()
         {
-            Arc::make_mut(t).gmail_refusals = 0;
+            mailcraft_model::Mail::make_mut(t).gmail_refusals = 0;
         }
     }
     // Contacts the change didn't touch are as they are now (those an import put in and a later
@@ -1720,11 +1723,11 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
     out.folders = kept;
     out.folders.retain(|f| !gone.contains(&f.account));
     if !gone.is_empty() {
-        out.messages.retain(|_, m| !gone.contains(&m.account));
+        out.messages.remove_of(|a| gone.contains(&a));
     }
     // A folder the change made that something still lies in stays.
     for f in made.into_iter().filter(|f| !gone.contains(&f.account)) {
-        if out.messages.values().any(|m| m.folder == f.id) || out.folders.iter().any(|o| o.parent == Some(f.id)) {
+        if out.messages.in_folder(f.id).next().is_some() || out.folders.iter().any(|o| o.parent == Some(f.id)) {
             out.folders.push(f);
         }
     }
@@ -1774,7 +1777,7 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
     }
     // The messages awaiting their copy, by the mailbox and Message-ID.
     let mut awaiting: HashMap<(Id, String, String), Vec<Id>> = HashMap::new();
-    for m in out.messages.values().filter(|m| m.uid == 0 && m.synced.is_some() && m.placed.is_empty() && !m.message_id.is_empty()) {
+    for m in out.messages.with(Trait::Unnumbered).filter(|m| m.uid == 0 && m.synced.is_some() && m.placed.is_empty() && !m.message_id.is_empty()) {
         if let Some(f) = folders.get(&m.folder).filter(|f| f.account == m.account) {
             awaiting.entry((m.account, f.remote.clone(), m.message_id.clone())).or_default().push(m.id);
         }
@@ -1966,12 +1969,12 @@ fn messages(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<Id
 fn merge(
     t: Option<&Message>,
     a: Option<&Message>,
-    c: Option<&Arc<Message>>,
+    c: Option<&mailcraft_model::Mail>,
     now: &Mailbox,
     g: &BTreeSet<Id>,
     sent: &[&Message],
     said: &mut Said,
-) -> Option<Arc<Message>> {
+) -> Option<mailcraft_model::Mail> {
     // Sending is never undone: what is in an Outbox, or went from it, stays as it is now.
     if [t, a, c.map(AsRef::as_ref)].into_iter().flatten().any(|m| in_outbox(m, now, g)) {
         if t.is_none()
@@ -1993,7 +1996,7 @@ fn merge(
                 return None;
             }
             // Never on the server: back, as ever.
-            Some(Arc::new(t.clone()))
+            Some(mailcraft_model::Mail::new(t.clone()))
         }
         // Taken away by the server since, or made by the change and gone since.
         (_, Some(_), None) | (None, None, None) => None,
@@ -2020,7 +2023,7 @@ fn merge(
                 m.folder = deleted;
                 m.left_gmail_inbox();
             }
-            Some(Arc::new(m))
+            Some(mailcraft_model::Mail::new(m))
         }
         (None, None, Some(c)) => Some(c.clone()),
         (Some(t), Some(a), Some(c)) => fields(t, a, c, now, g, said),
@@ -2035,7 +2038,7 @@ fn never_on_its_jmap_server(now: &Mailbox, m: &Message) -> bool {
 
 /// A message here before the change, after it and now: as it is now, but for what the change
 /// changed, which is as it was before.
-fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSet<Id>, said: &mut Said) -> Option<Arc<Message>> {
+fn fields(t: &Message, a: &Message, c: &mailcraft_model::Mail, now: &Mailbox, g: &BTreeSet<Id>, said: &mut Said) -> Option<mailcraft_model::Mail> {
     let mut m = c.as_ref().clone();
     if t.account != c.account {
         let placed = c.server.as_ref().filter(|s| !s.gone && !s.id.is_empty() && g.contains(&c.account));
@@ -2079,15 +2082,16 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                 m.moving_out = Some(MovingOut {
                     account: c.account,
                     id: placed.id.clone(),
-                    folder: placed.folder.clone(),
+                    folder: placed.folder.to_string(),
                     read: placed.read,
                     ..Default::default()
-                });
+                })
+                .into();
             }
             (m.server, m.uid, m.synced) = (None, 0, None);
         } else if from_server {
             // Moved out of a Microsoft account: back while the server's copy is still there.
-            let Some(out) = c.moving_out.clone().filter(|out| out.account == t.account && !out.left) else {
+            let Some(out) = c.moving_out.clone().into_option().filter(|out| out.account == t.account && !out.left) else {
                 said.moved_out.push(t.subject.clone());
                 return Some(c.clone());
             };
@@ -2109,7 +2113,7 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                     ..Default::default()
                 })
             });
-            (m.moving_out, m.uid, m.synced) = (None, 0, None);
+            (m.moving_out, m.uid, m.synced) = (None.into(), 0, None);
             // Its run may be removing the server's copy: should that answer be lost, it is kept
             // here rather than forgotten.
             m.returned = RETURNED_LISTINGS;
@@ -2119,12 +2123,13 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                 .server
                 .as_ref()
                 .filter(|s| !s.gone)
-                .map(|s| MovingOut { account: c.account, id: s.id.clone(), folder: s.folder.clone(), ..Default::default() })
+                .map(|s| MovingOut { account: c.account, id: s.id.clone(), folder: s.folder.to_string(), ..Default::default() })
                 // What is known now of the same original (where it is, whether it left) stands.
-                .or_else(|| match (&t.moving_out, &c.moving_out) {
+                .or_else(|| match (&*t.moving_out, &*c.moving_out) {
                     (Some(then), Some(now)) if now.account == then.account && now.id == then.id => Some(now.clone()),
                     (then, _) => then.clone(),
-                });
+                })
+                .into();
             (m.server, m.uid, m.synced) = (None, t.uid, t.synced);
         }
         m.account = t.account;
@@ -2139,7 +2144,7 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
     back!(folder, read, flag, flag_due, importance, pinned, answered, forwarded, draft, held, placed, snooze);
     // A reminder as it was, but what has become of it since (raised, put off) stays (#948).
     if t.follow_up != a.follow_up {
-        m.follow_up = mailcraft_model::FollowUp::undone(t.follow_up, c.follow_up);
+        m.follow_up = mailcraft_model::FollowUp::undone(*t.follow_up, *c.follow_up).into();
     }
     // Categories as a list that others add to too (R3 spec S17): what the change added is taken
     // off and what it took off is put back; one added in Outlook meanwhile stays.
@@ -2181,7 +2186,7 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
         sd.pending = true;
         sd.saves = sd.saves.saturating_add(1);
     }
-    Some(Arc::new(m))
+    Some(mailcraft_model::Mail::new(m))
 }
 
 /// Every message of a Microsoft account lies in a folder there is.
@@ -2208,7 +2213,8 @@ fn tidy(out: &mut Mailbox, now: &Mailbox, g: &BTreeSet<Id>) {
     let homeless: Vec<Id> = if now.folders.iter().all(|f| folders.contains(&f.id)) {
         out.messages.changes(&now.messages).into_iter().filter_map(|(_, _, m)| m).filter(|m| lies_nowhere(m)).map(|m| m.id).collect()
     } else {
-        out.messages.values().filter(|m| lies_nowhere(m)).map(|m| m.id).collect()
+        let nowhere = out.messages.all_at_hand().filter(|m| !folders.contains(&m.folder())).map(|m| m.id());
+        nowhere.filter(|id| out.messages.get(id).is_some_and(|m| lies_nowhere(m))).collect()
     };
     for id in homeless {
         let Some(m) = out.messages.get(&id) else { continue };
@@ -2221,7 +2227,7 @@ fn tidy(out: &mut Mailbox, now: &Mailbox, g: &BTreeSet<Id>) {
         match home {
             Some(home) => {
                 if let Some(m) = out.messages.get_mut(&id) {
-                    Arc::make_mut(m).folder = home;
+                    mailcraft_model::Mail::make_mut(m).folder = home;
                 }
             }
             // Nowhere at all (its account is gone): as before the undo.

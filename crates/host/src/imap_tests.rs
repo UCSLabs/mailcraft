@@ -391,7 +391,7 @@ fn a_message_to_be_signed_is_held_and_never_goes_without() {
     let store = Store::default();
     let c = ctx(&store, 10_000.0);
     let message = write(&mut s, id, "Signed");
-    s.mailbox.message_mut(message).unwrap().sign_with = Some(serde_json::from_value(json!({"format": "smime", "fingerprint": "00"})).unwrap());
+    s.mailbox.message_mut(message).unwrap().sign_with = Some(serde_json::from_value(json!({"format": "smime", "fingerprint": "00"})).unwrap()).into();
     let mut sr = SendReceive::new();
     sr.adopt_password(&mut s, &c, id, PASSWORD.into(), None);
     let _ = round(&mut sr, &mut s, &c, id);

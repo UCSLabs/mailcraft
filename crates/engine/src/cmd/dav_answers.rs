@@ -21,8 +21,6 @@
 //! mail; and no step of Undo or Redo brings an older one back beside it. Both ways ask [`only_answer`]
 //! before they give one, and nowhere else is that decided.
 
-use std::sync::Arc;
-
 use mailcraft_ical::{AnswerError, Answered};
 use mailcraft_model::dav_down::{MAX_READ, strong_entity_tag};
 use mailcraft_model::remote::{EventChange, EventChangeKind, MAX_EVENT_OPS};
@@ -355,7 +353,7 @@ pub(super) fn only_answer(
     account: Id,
     route: Route,
     events: &[Id],
-    answers: &dyn Fn(&Session, &Arc<Message>) -> Result<Option<String>, CmdError>,
+    answers: &dyn Fn(&Session, &mailcraft_model::Mail) -> Result<Option<String>, CmdError>,
 ) -> Result<TakenBack, CmdError> {
     let to_server = |mailbox: &Mailbox| -> Vec<EventChange> {
         let of_it = |c: &&EventChange| c.kind == EventChangeKind::Respond && events.contains(&c.event);

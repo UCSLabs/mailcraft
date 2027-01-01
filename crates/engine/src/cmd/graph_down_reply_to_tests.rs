@@ -74,7 +74,7 @@ fn a_downloaded_message_keeps_the_reply_to_of_its_own_header() {
     list(&mut s, account, None);
     let id = listed(&s).id;
     let m = s.mailbox.message_mut(id).unwrap();
-    (m.unfetched, m.reply_to) = (false, vec![Address::new("", VISITOR)]);
+    (m.unfetched, m.reply_to) = (false, vec![Address::new("", VISITOR)].into());
     list(&mut s, account, Some(&["elsewhere@example.net"]));
     assert_eq!(reply(&mut s), VISITOR);
 }

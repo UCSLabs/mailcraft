@@ -531,7 +531,7 @@ fn a_message_under_two_categories_says_its_date_in_each_row() {
     let rows = app.session.rows();
     let id = rows.iter().map(|row| row.id).find(|id| app.session.mailbox.message(*id).is_some_and(|m| !m.pinned)).unwrap();
     let m = app.session.mailbox.message_mut(id).unwrap();
-    m.categories = vec!["Private".into(), "Travel".into()];
+    m.categories = vec!["Private".into(), "Travel".into()].into();
     let (account, when) = (m.account, mailcraft_engine::list::when(m));
     let said = crate::dates::list_date(&app.session, account, when);
     harness.state_mut().execute("view.sort", json!({"by": "categories"})).unwrap();
@@ -585,7 +585,7 @@ fn a_single_line_with_no_room_for_the_date_says_it_under_the_pointer() {
         m.pinned = true;
         m.answered = true;
         m.importance = mailcraft_model::Importance::High;
-        app.session.mailbox.messages.insert(id, std::sync::Arc::new(m));
+        app.session.mailbox.messages.insert(id, mailcraft_model::Mail::new(m));
         marked.set(id);
     });
     let id = marked.get();
@@ -648,7 +648,7 @@ fn over_a_cut_snooze_mark_the_date_without_room_is_not_said_too() {
         let id = app.session.rows()[0].id;
         let m = app.session.mailbox.message_mut(id).unwrap();
         (m.pinned, m.answered, m.read) = (false, false, false);
-        m.snooze = Some(mailcraft_model::Snooze { until: NOW, returned: Some(NOW), ..Default::default() });
+        m.snooze = Some(mailcraft_model::Snooze { until: NOW, returned: Some(NOW), ..Default::default() }).into();
         app.session.mailbox_changed();
         marked.set(id);
     });

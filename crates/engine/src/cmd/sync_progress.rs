@@ -707,7 +707,7 @@ mod tests {
         let problems = r["problems"].as_array().unwrap();
         assert_eq!((r["state"].as_str(), problems.len()), (Some("done"), MAX_PROBLEMS));
         assert!(problems.iter().all(|p| p.as_str().is_some_and(|p| p.chars().count() <= MAX_PROBLEM_CHARS)));
-        assert_eq!((r["new"].as_u64(), s.mailbox.messages.values().filter(|m| m.account == ms).count()), (Some(2), 2));
+        assert_eq!((r["new"].as_u64(), s.mailbox.messages.of_account(ms).count()), (Some(2), 2));
         // Junk params are nothing to it: it reads and opens nothing.
         for junk in [json!(null), json!([1, 2]), json!({"account": "x", "accounts": [[]]}), json!("sync")] {
             assert_eq!(s.run("sync.progress", &junk).unwrap()["accounts"].as_array().map(Vec::len), Some(1));
@@ -745,7 +745,7 @@ mod tests {
             {"server": {"id": "AAA3", "folder": "in"}, "subject": "Three"}]}))
         .unwrap();
         graph(&mut s, GraphMailResult { account: ms, pages: vec![page], whole: true, ..Default::default() });
-        let unfetched = s.mailbox.messages.values().filter(|m| m.account == ms && m.unfetched).count() as u32;
+        let unfetched = s.mailbox.messages.of_account(ms).filter(|m| m.unfetched).count() as u32;
         assert_eq!(row(&mut s, ms)["fullMessages"], json!({"done": 3 - unfetched, "total": 3, "paused": false}));
         // As they are fetched whole, counted again; Stop's pause is said with them.
         let mime = b"Subject: One\r\n\r\nWords.\r\n".to_vec();

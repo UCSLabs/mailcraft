@@ -98,8 +98,8 @@ fn a_message_moved_out_by_hand_has_its_snooze_called_off() {
 fn repair_forgets_a_missing_folder_and_drops_snoozes_of_mail_outside_it_but_keeps_returned_marks() {
     let (mut mb, account, inbox, id) = world();
     let back = mb.add_message(Message { account, folder: inbox, ..Default::default() }).unwrap();
-    mb.message_mut(back).unwrap().snooze = Some(Snooze { until: T0, after_id: 0, from: inbox, returned: Some(T0 + 5), ..Default::default() });
-    mb.message_mut(id).unwrap().snooze = Some(Snooze { until: T0 + 60, after_id: 0, from: inbox, returned: None, ..Default::default() });
+    mb.message_mut(back).unwrap().snooze = Some(Snooze { until: T0, after_id: 0, from: inbox, returned: Some(T0 + 5), ..Default::default() }).into();
+    mb.message_mut(id).unwrap().snooze = Some(Snooze { until: T0 + 60, after_id: 0, from: inbox, returned: None, ..Default::default() }).into();
     mb.account_mut(account).unwrap().snoozed_folder = Some(987_654);
     let fixed = mb.repair();
     assert!(fixed.iter().any(|f| f.contains("snooze")), "{fixed:?}");
@@ -148,7 +148,7 @@ fn a_file_naming_the_inbox_or_the_outbox_as_the_snoozed_folder_is_forgotten() {
         let (mut mb, account, inbox, id) = world();
         let hostile = mb.folder_of_kind(account, kind).unwrap();
         mb.account_mut(account).unwrap().snoozed_folder = Some(hostile);
-        mb.message_mut(id).unwrap().snooze = Some(Snooze { until: T0 + 60, after_id: 0, from: inbox, returned: None, ..Default::default() });
+        mb.message_mut(id).unwrap().snooze = Some(Snooze { until: T0 + 60, after_id: 0, from: inbox, returned: None, ..Default::default() }).into();
         let fixed = mb.repair();
         assert!(fixed.iter().any(|f| f.contains("snooze")), "{kind:?} {fixed:?}");
         assert_eq!(mb.account(account).unwrap().snoozed_folder, None, "{kind:?}");
@@ -253,7 +253,7 @@ fn a_message_that_came_back_and_is_filed_into_snoozed_by_hand_is_left_there() {
     // (Its snooze ended with the owner's move.)
     assert_eq!((settled.reset, settled.called_off), (0, 0));
     let m = mb.message(id).unwrap();
-    assert_eq!((m.folder, m.snooze), (snoozed, None));
+    assert_eq!((m.folder, *m.snooze), (snoozed, None));
     assert!(mb.due_snoozes(T0 + 9_999).is_empty());
     let _ = inbox;
 }
@@ -423,7 +423,7 @@ fn a_move_that_is_refused_takes_nothing_from_a_message_that_came_back() {
     let m = mb.message_mut(id).unwrap();
     // (Only its headers are here: it can't go to another account.)
     (m.read, m.unfetched, m.returned) = (false, true, 2);
-    m.snooze = Some(Snooze { until: T0, returned: Some(T0), ..Default::default() });
+    m.snooze = Some(Snooze { until: T0, returned: Some(T0), ..Default::default() }).into();
     m.rules_waiting = Some(Box::default());
     let was = mb.message(id).unwrap().clone();
     assert!(mb.move_message(id, there).is_err());

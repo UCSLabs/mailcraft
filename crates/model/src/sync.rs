@@ -459,7 +459,7 @@ impl RemoteFlags {
 pub struct ServerMessage {
     pub id: String,
     /// The server id of the folder it is in.
-    pub folder: String,
+    pub folder: crate::Shared,
     /// The read state as the server last said it, or `None` while it has never said one — some
     /// answer shapes of one server leave the field out, and an omitted state was once read as
     /// unread and turned a fresh-read folder's every read message unread (#1783). Nothing said
@@ -478,8 +478,8 @@ pub struct ServerMessage {
     #[serde(skip_serializing_if = "is_false")]
     pub forwarded: bool,
     pub flag: FlagStatus,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub categories: Vec<String>,
+    #[serde(skip_serializing_if = "crate::message::no_seldom")]
+    pub categories: crate::Seldom<Vec<String>>,
     pub importance: Importance,
     /// The server said it left `folder` (deleted, or moved out: Graph's `@removed`). It is kept
     /// until every folder's delta has ended in the run, in case it turns up in another folder;
@@ -1485,7 +1485,7 @@ impl SyncResult {
                         }
                         for g in &gmail_labels {
                             if let Some((m, _)) = early.get_mut(&g.uid) {
-                                m.gmail_labels.clone_from(&g.labels);
+                                m.gmail_labels = g.labels.clone().into();
                             }
                         }
                     }
@@ -2500,7 +2500,7 @@ mod tests {
         assert!(odd.moving_out.is_none() && odd.incomplete);
 
         let mut m = old.clone();
-        m.moving_out = Some(MovingOut { account: 2, id: "AAkA".into(), ..Default::default() });
+        m.moving_out = Some(MovingOut { account: 2, id: "AAkA".into(), ..Default::default() }).into();
         m.incomplete = true;
         let json = serde_json::to_string(&m).unwrap();
         assert!(json.contains(r#""movingOut":{"account":2,"id":"AAkA"}"#) && json.contains(r#""incomplete":true"#), "{json}");

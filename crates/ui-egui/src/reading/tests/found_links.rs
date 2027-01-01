@@ -6,8 +6,6 @@
 //!
 //! The people, hosts and addresses are invented.
 
-use std::sync::Arc;
-
 use mailcraft_engine::Session;
 use mailcraft_model::{FolderKind, Mailbox, Message};
 use serde_json::json;
@@ -49,7 +47,7 @@ fn open(html: &str) -> (Window, u64) {
 #[test]
 fn a_message_that_is_read_has_them_and_one_being_written_does_not() {
     let html = "<p>See https://example.org/notes or <a href=\"https://lumen.example/\">Lumen</a></p>";
-    let message = Arc::new(mail(html));
+    let message = mailcraft_model::Mail::new(mail(html));
     let senders = [("https://lumen.example/".to_string(), false)];
     let all = [("https://example.org/notes".to_string(), true), senders[0].clone()];
     // In any order: the body made for one place is never taken for another with other links.
@@ -69,7 +67,7 @@ fn a_message_that_is_read_has_them_and_one_being_written_does_not() {
 fn every_look_of_a_message_has_them() {
     let html = "<style>.wide{display:none}@media (min-width:600px){.wide{display:block}.narrow{display:none}}</style>\
 <p class=wide>https://example.org/wide</p><p class=narrow>https://example.org/narrow</p>";
-    let message = Arc::new(mail(html));
+    let message = mailcraft_model::Mail::new(mail(html));
     in_frame(false, |ctx| {
         for (width, want) in [(1_000.0, "https://example.org/wide"), (320.0, "https://example.org/narrow"), (1_000.0, "https://example.org/wide")] {
             let doc = view::doc_in(ctx, &message, Place::Pane, false, mailcraft_html::Env::for_pane(width, false));
@@ -148,7 +146,7 @@ fn addresses_in_the_text_raise_no_warning_and_hide_none() {
 #[test]
 fn a_paragraph_cut_for_its_length_keeps_its_links_and_its_text() {
     let words = "some words and https://example.org/notes then ".repeat(PIECE_CHARS / 10);
-    let message = Arc::new(mail(&format!("<p>{words}</p>")));
+    let message = mailcraft_model::Mail::new(mail(&format!("<p>{words}</p>")));
     in_frame(false, |ctx| {
         let (read, quoted) = (view::doc(ctx, &message, Place::Pane), view::doc(ctx, &message, Place::Quote));
         assert!(read.blocks.len() > 1);

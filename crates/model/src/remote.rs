@@ -1951,7 +1951,8 @@ pub fn forward_recipients(list: Vec<Address>) -> Vec<Address> {
 /// Somebody an event names: with a name as names are kept ([`mailcraft_names::incoming`], #454)
 /// and an address that is one. `None` when neither is left.
 fn person(address: Address) -> Option<Address> {
-    let person = Address { name: mailcraft_names::incoming(&address.name, MAX_LINE).unwrap_or_default(), email: mailbox(&address.email) };
+    let person =
+        Address { name: mailcraft_names::incoming(&address.name, MAX_LINE).unwrap_or_default().into(), email: mailbox(&address.email).into() };
     (!person.name.is_empty() || !person.email.is_empty()).then_some(person)
 }
 
@@ -2058,7 +2059,7 @@ mod tests {
             attendees: vec![
                 Attendee { address: Address { name: "Bo\nBcc: eve@example.org".into(), email: " bo@example.org ".into() }, ..Default::default() },
                 Attendee { address: Address { name: "Room 4".into(), email: "/o=Example/cn=Room 4".into() }, optional: true, ..Default::default() },
-                Attendee { address: Address { name: String::new(), email: "a@b@c".into() }, ..Default::default() },
+                Attendee { address: Address { name: String::new().into(), email: "a@b@c".into() }, ..Default::default() },
             ],
             reminder_minutes: Some(u32::MAX),
             ..Default::default()
@@ -2075,7 +2076,7 @@ mod tests {
             event.attendees,
             [
                 Attendee { address: Address { name: "Bo Bcc: eve@example.org".into(), email: "bo@example.org".into() }, ..Default::default() },
-                Attendee { address: Address { name: "Room 4".into(), email: String::new() }, optional: true, ..Default::default() },
+                Attendee { address: Address { name: "Room 4".into(), email: String::new().into() }, optional: true, ..Default::default() },
             ]
         );
         assert_eq!(event.reminder_minutes, Some(MAX_REMINDER));
@@ -2149,8 +2150,8 @@ mod tests {
                 description: a.clone(),
                 start: n,
                 end: m,
-                organizer: Some(Address { name: a.clone(), email: b.clone() }),
-                attendees: vec![Attendee { address: Address { name: b.clone(), email: a.clone() }, ..Default::default() }],
+                organizer: Some(Address { name: a.clone().into(), email: b.clone().into() }),
+                attendees: vec![Attendee { address: Address { name: b.clone().into(), email: a.clone().into() }, ..Default::default() }],
                 ..Default::default()
             };
             event.tidy();

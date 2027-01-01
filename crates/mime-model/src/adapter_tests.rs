@@ -44,10 +44,10 @@ fn what_the_format_carries_goes_both_ways() {
         in_reply_to: "b@example.org".into(),
         references: vec!["c@example.org".into()],
         from: Address::new("Ada", "ada@example.org"),
-        reply_to: vec![Address::new("", "r@example.org")],
+        reply_to: vec![Address::new("", "r@example.org")].into(),
         to: vec![Address::new("Bob", "bob@example.org")],
         cc: vec![Address::new("", "cc@example.org")],
-        bcc: vec![Address::new("", "bcc@example.org")],
+        bcc: vec![Address::new("", "bcc@example.org")].into(),
         subject: "Hi".into(),
         date: 7,
         received: 7,
@@ -58,10 +58,10 @@ fn what_the_format_carries_goes_both_ways() {
         flag: FlagStatus::Complete,
         importance: Importance::Low,
         read_receipt: true,
-        categories: vec!["Work".into()],
+        categories: vec!["Work".into()].into(),
         answered: true,
         draft: true,
-        headers: vec![("List-Id".into(), "<news.example.org>".into())],
+        headers: vec![("List-Id".into(), "<news.example.org>".into())].into(),
         header_block: mailcraft_model::headers::split(vec![("X-A".into(), "b".into()), ("List-Id".into(), "<news.example.org>".into())]).1,
         read_header: "Subject: Hi\n".into(),
         read_header_cut: true,
@@ -70,7 +70,7 @@ fn what_the_format_carries_goes_both_ways() {
         hops_kept: true,
         results_ends_kept: true,
         results_asides_kept: true,
-        original: Original::new(b"Content-Type: multipart/signed\r\n\r\n".to_vec()),
+        original: Original::new(b"Content-Type: multipart/signed\r\n\r\n".to_vec()).into(),
         ..Message::default()
     };
     assert_eq!(to_model(from_model(&m)), m);
@@ -78,7 +78,7 @@ fn what_the_format_carries_goes_both_ways() {
     let there = from_model(&m);
     assert!(Arc::ptr_eq(&there.attachments[0].data, &m.attachments[0].data));
     // An original kept outside memory goes as none.
-    let kept = Message { original: Some(Original { data: Arc::new(Vec::new()), kept: None }), ..m.clone() };
+    let kept = Message { original: Some(Original { data: Arc::new(Vec::new()), kept: None }).into(), ..m.clone() };
     assert!(from_model(&kept).original.is_none());
 }
 

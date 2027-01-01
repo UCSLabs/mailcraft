@@ -27,7 +27,7 @@ fn with_long_messages(overlay: bool) -> (MailApp, Id, Id) {
             date,
             received: date,
             read: true,
-            categories,
+            categories: categories.into(),
             ..Default::default()
         };
         app.session.mailbox.add_message(m).unwrap()

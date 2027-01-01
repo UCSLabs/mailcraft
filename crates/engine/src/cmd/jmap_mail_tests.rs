@@ -407,7 +407,7 @@ fn what_a_host_hands_over_is_held_to_sizes_and_to_what_a_jmap_server_says() {
     odd.preview = "p ".repeat(10_000);
     odd.to = (0..2_000).map(|n| Address::new("", format!("p{n}@example.org"))).collect();
     odd.from = Address::new("\u{0}Zoe\r\n", "zoe@example.org");
-    odd.server.categories = vec!["Red category".into()];
+    odd.server.categories = vec!["Red category".into()].into();
     odd.server.change_key = "CK".into();
     odd.server.importance = Importance::High;
     odd.server.flag = FlagStatus::Complete;

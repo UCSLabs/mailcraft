@@ -119,7 +119,7 @@ fn a_person_taken_finds_that_address_alone() {
 /// address when nothing of it shows.
 #[test]
 fn names_are_shown_plainly() {
-    let shown = |name: &str| offered_from("from:a", vec![Address { name: name.to_string(), email: "ada@example.org".into() }]).remove(0).label;
+    let shown = |name: &str| offered_from("from:a", vec![Address { name: name.into(), email: "ada@example.org".into() }]).remove(0).label;
     assert_eq!(shown("Ada\r\n  Lovelace\u{0}\t"), "Ada Lovelace");
     assert_eq!(shown(" \u{7} "), "ada@example.org");
     assert_eq!(shown(&"é".repeat(5_000)), format!("{}…", "é".repeat(255)));
@@ -150,7 +150,7 @@ proptest::proptest! {
         cursor in proptest::prelude::any::<usize>(),
         found in proptest::collection::vec((".{0,12}", "[a-z.+'\"]{0,6}@[a-z0-9-]{1,6}(\\.[a-z]{1,4})?|.{0,16}"), 0..24),
     ) {
-        let found: Vec<Address> = found.into_iter().map(|(name, email)| Address { name, email }).collect();
+        let found: Vec<Address> = found.into_iter().map(|(name, email)| Address { name: name.into(), email: email.into() }).collect();
         for c in [cursor, q.len()] {
             let all = suggestions_with(&q, c, &[], |_| found.clone());
             proptest::prop_assert!(all.len() <= 8);

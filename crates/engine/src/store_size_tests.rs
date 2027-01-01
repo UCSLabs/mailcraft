@@ -39,7 +39,7 @@ fn mailbox() -> (Mailbox, Id, Id) {
         from: from.clone(),
         uid: 7,
         body: Body { text: "This message is too large to download.".into(), html: None },
-        headers: vec![(NOT_DOWNLOADED.into(), "62914560".into())],
+        headers: vec![(NOT_DOWNLOADED.into(), "62914560".into())].into(),
         not_downloaded: 62_914_560,
         ..Default::default()
     };

@@ -48,7 +48,7 @@ fn apply(s: &mut Session, account: Id, folders: Vec<FolderDelta>) {
 }
 
 fn labels_of(s: &Session, account: Id, uid: u32) -> Vec<String> {
-    s.mailbox.messages.values().find(|m| m.account == account && m.uid == uid).map(|m| m.gmail_labels.clone()).unwrap_or_default()
+    s.mailbox.messages.values().find(|m| m.account == account && m.uid == uid).map(|m| m.gmail_labels.clone()).unwrap_or_default().into_inner()
 }
 
 #[test]

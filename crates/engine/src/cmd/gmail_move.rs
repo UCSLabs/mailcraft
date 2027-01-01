@@ -94,7 +94,7 @@ fn with_copies(s: &Session, mut ids: Vec<Id>) -> Vec<Id> {
         return ids;
     }
     let mut seen: HashSet<Id> = ids.iter().copied().collect();
-    for m in mb.messages.values() {
+    for m in mb.messages.asked_of(|c| of.iter().any(|(_, f, _)| c.may_be_in(*f))) {
         if m.gmail_id != 0 && of.contains(&(m.account, m.folder, m.gmail_id)) && seen.insert(m.id) && why_not_movable(s, m).is_none() {
             ids.push(m.id);
         }
@@ -116,7 +116,8 @@ fn with_conversations(s: &Session, ids: &[Id]) -> Vec<Id> {
     let named: Vec<&Message> = ids.iter().filter_map(|id| mb.message(*id)).collect();
     let folders: BTreeSet<Id> = named.iter().map(|m| m.folder).collect();
     let keys: HashSet<_> = named.iter().map(|m| (m.account, index.key(m.id))).collect();
-    for m in mb.messages.values() {
+    let members: BTreeSet<Id> = named.iter().flat_map(|m| index.members(m.id)).collect();
+    for m in members.iter().filter_map(|id| mb.message(*id)) {
         if folders.contains(&m.folder) && !seen.contains(&m.id) && keys.contains(&(m.account, index.key(m.id))) && why_not_movable(s, m).is_none() {
             seen.insert(m.id);
             out.push(m.id);

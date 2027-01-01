@@ -72,7 +72,7 @@ fn senders(s: &mut Session, v: &Value) -> CmdResult {
         seen.messages += 1;
         seen.unread += usize::from(!m.read);
         if seen.newest == 0 || (m.date, m.id) > (seen.last, seen.newest) {
-            (seen.last, seen.newest, seen.name) = (m.date, m.id, m.from.name.clone());
+            (seen.last, seen.newest, seen.name) = (m.date, m.id, m.from.name.to_string());
         }
     }
     let mut rows: Vec<(String, Seen)> = by.into_iter().collect();

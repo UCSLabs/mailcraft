@@ -38,7 +38,7 @@ fn list_app(headers: &[(&str, &str)]) -> (MailApp, u64) {
         // On the server (mail from a file is never vouched for).
         uid: 1,
         date: NOW - 3_600,
-        headers: headers.iter().map(|(h, v)| ((*h).into(), (*v).into())).chain([("Received".into(), INTAKE.into())]).collect(),
+        headers: headers.iter().map(|(h, v)| (h.to_string(), v.to_string())).chain([("Received".into(), INTAKE.into())]).collect(),
         // Split as a message read by this version is.
         hops_kept: true,
         ..Message::default()
@@ -184,7 +184,8 @@ fn add(app: &mut MailApp, from: &str, list: &str) -> u64 {
             ("List-Unsubscribe-Post".into(), "List-Unsubscribe=One-Click".into()),
             ("DKIM-Signature".into(), format!("v=1; d={domain}; s=s1; h=from:list-unsubscribe:list-unsubscribe-post; bh=AA; b=BB")),
             ("Received".into(), INTAKE.into()),
-        ],
+        ]
+        .into(),
         hops_kept: true,
         ..Message::default()
     };
@@ -266,7 +267,7 @@ fn add_at(app: &mut MailApp, from: &str, ago: i64, headers: &[(&str, &str)]) -> 
         subject: format!("{ago}"),
         uid: 3,
         date: NOW - ago,
-        headers: all,
+        headers: all.into(),
         hops_kept: true,
         ..Message::default()
     };
@@ -343,7 +344,7 @@ fn the_owner_is_asked_what_goes_and_refused_before_when_it_cant() {
         subject: "Check".into(),
         uid: 9,
         date: NOW - 60,
-        headers: vec![("List-Unsubscribe".into(), "<https://bank.example/u>".into())],
+        headers: vec![("List-Unsubscribe".into(), "<https://bank.example/u>".into())].into(),
         ..Message::default()
     };
     let unvouched = app.session.mailbox.add_message(unvouched).unwrap();
@@ -368,7 +369,7 @@ fn the_owner_is_asked_what_goes_and_refused_before_when_it_cant() {
 /// The Outbox's messages: to whom each goes.
 fn outbox(app: &MailApp) -> Vec<String> {
     let id = app.session.mailbox.folders.iter().find(|f| f.kind == mailcraft_model::FolderKind::Outbox).map(|f| f.id).unwrap();
-    app.session.mailbox.messages_in(id).map(|m| m.to.first().map(|a| a.email.clone()).unwrap_or_default()).collect()
+    app.session.mailbox.messages_in(id).map(|m| m.to.first().map(|a| a.email.to_string()).unwrap_or_default()).collect()
 }
 
 #[test]

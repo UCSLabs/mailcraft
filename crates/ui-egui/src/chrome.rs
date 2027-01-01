@@ -126,6 +126,7 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     let t = Tokens::get(ui.ctx());
     let id = search_box_id();
     let focused = ui.memory(|m| m.has_focus(id));
+    crate::out_of_sight::search_box(app, focused);
     // A box in the ribbon's colour on the window's, with an edge that shows on both: a bright one
     // on the near-black of the dark window, a quiet one on the light.
     let edge = t.field_edge;
@@ -520,11 +521,8 @@ pub(crate) fn held_outbox_counts(app: &MailApp) -> BTreeMap<Id, u64> {
     } else {
         #[cfg(test)]
         HELD_OUTBOX_SCANS.with(|scans| scans.set(scans.get() + 1));
-        for message in mailbox.messages.values().filter(|message| !message.held.is_empty()) {
-            if mailbox.folder(message.folder).is_some_and(|folder| folder.kind == FolderKind::Outbox) {
-                count(message);
-            }
-        }
+        let outboxes = mailbox.folders.iter().filter(|folder| folder.kind == FolderKind::Outbox);
+        outboxes.flat_map(|folder| mailbox.messages.in_folder(folder.id)).for_each(|message| count(message));
     }
     held
 }

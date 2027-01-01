@@ -131,7 +131,7 @@ fn exchange_message(a: &mut MailApp) -> mailcraft_model::Id {
     let id = a.session.mailbox.messages.values().find(|m| !m.draft && !m.subject.trim().is_empty()).map(|m| m.id).expect("sample mail");
     let account = a.session.mailbox.message(id).expect("message").account;
     a.session.mailbox.account_mut(account).expect("account").kind = mailcraft_model::AccountKind::Exchange;
-    let m = std::sync::Arc::make_mut(a.session.mailbox.messages.get_mut(&id).expect("message"));
+    let m = mailcraft_model::Mail::make_mut(a.session.mailbox.messages.get_mut(&id).expect("message"));
     m.server = Some(mailcraft_model::sync::ServerMessage { id: "A1".into(), ..Default::default() });
     id
 }
@@ -168,7 +168,7 @@ fn a_message_that_cannot_be_written_is_left_out_and_the_status_bar_says_so() {
     let (mut a, ctx) = (app(), egui::Context::default());
     let id = exchange_message(&mut a);
     // Only its headers are here, as a listing brings it: it can't be saved as a message.
-    std::sync::Arc::make_mut(a.session.mailbox.messages.get_mut(&id).expect("message")).unfetched = true;
+    mailcraft_model::Mail::make_mut(a.session.mailbox.messages.get_mut(&id).expect("message")).unfetched = true;
     assert!(dragged_out(&mut a, &ctx, vec![id]).is_none(), "nothing could be written");
     assert!(a.status_msg.as_ref().is_some_and(|(said, _)| said.contains("couldn't be dragged out")), "not dropped in silence");
 }

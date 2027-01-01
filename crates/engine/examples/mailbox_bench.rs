@@ -330,11 +330,11 @@ fn build(messages: usize, attachments: usize, exchange: bool) -> Result<(Mailbox
             date: start + (i as i64) * 12_345,
             received: start + (i as i64) * 12_345 + 40,
             read: rng.below(4) != 0,
-            headers: vec![("X-Mailer".into(), "Example Mailer 4.2".into()), ("Thread-Index".into(), format!("{:032x}", rng.next()))],
+            headers: vec![("X-Mailer".into(), "Example Mailer 4.2".into()), ("Thread-Index".into(), format!("{:032x}", rng.next()))].into(),
             ..Default::default()
         };
         if exchange {
-            m.headers = exchange_headers(&mut rng, i);
+            m.headers = exchange_headers(&mut rng, i).into();
             // (As a message read from its server has them: what nothing reads by name apart.)
             m.split_headers();
         }
@@ -725,7 +725,7 @@ fn keep_offline_only(dir: &Path, keep: &str) -> Result<(), String> {
     let messages: Vec<u64> = mb_.messages.keys().copied().collect();
     for id in messages {
         let m = mb_.message_mut(id).map_err(|e| e.to_string())?;
-        m.server = Some(ServerMessage { id: format!("M{id}"), folder: format!("F{}", m.folder), ..Default::default() });
+        m.server = Some(ServerMessage { id: format!("M{id}"), folder: format!("F{}", m.folder).into(), ..Default::default() });
     }
     let mut s = Session::at(mb_, newest, 0);
     s.path = Some(path.clone());

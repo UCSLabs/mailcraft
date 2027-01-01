@@ -97,7 +97,7 @@ fn sync_progress_says_what_is_held_in_an_outbox_and_why() {
     // A file can claim any number and any reason: the list is cut, the count is not.
     for _ in 0..100 {
         let mut m = s.mailbox.message(id).unwrap().clone();
-        m.held = "é\r\n".repeat(2000);
+        m.held = "é\r\n".repeat(2000).into();
         s.mailbox.add_message(m).unwrap();
     }
     s.run("folder.new", &json!({"name": "Anything", "account": a})).unwrap();

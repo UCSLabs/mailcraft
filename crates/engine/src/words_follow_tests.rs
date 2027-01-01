@@ -4,8 +4,6 @@
 //! would leave in it: messages come, go and change in several chunks at once, an earlier copy of
 //! them is put back, as Undo does, and the background writes an older version of one.
 
-use std::sync::Arc;
-
 use mailcraft_model::messages::CHUNK;
 use mailcraft_model::{Body, Mailbox, Message, Messages};
 use proptest::prelude::*;
@@ -57,13 +55,13 @@ proptest! {
                 Op::Put(id, s) => {
                     let body = Body { text: format!("Figures for week{s} attached."), html: None };
                     let m = Message { id, account, folder, subject: format!("Report {s}"), body, ..Default::default() };
-                    mb.messages.insert(id, Arc::new(m));
+                    mb.messages.insert(id, mailcraft_model::Mail::new(m));
                 }
-                Op::Change(id, s) => if let Some(m) = mb.messages.get_mut(&id) { Arc::make_mut(m).subject = format!("Report {s}"); },
+                Op::Change(id, s) => if let Some(m) = mb.messages.get_mut(&id) { mailcraft_model::Mail::make_mut(m).subject = format!("Report {s}"); },
                 Op::Remove(id) => { mb.messages.remove(&id); }
                 Op::Copy => copy = mb.messages.clone(),
                 Op::Swap => std::mem::swap(&mut copy, &mut mb.messages),
-                Op::Background(id) => if let Some(m) = copy.get(&id) { build(&words.shared, &file, vec![m.clone()], false); },
+                Op::Background(id) => if let Some(m) = copy.get(&id) { let m = m.clone(); build(&words.shared, &file, move |_| vec![m], false); },
                 Op::Step => {
                     prop_assert_eq!(words.in_step(&mb, &read).left, 0);
                     {

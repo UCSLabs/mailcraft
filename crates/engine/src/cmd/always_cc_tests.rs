@@ -40,7 +40,7 @@ fn message(s: &mut Session, account: Id, to: &str, cc: &str) -> Id {
 }
 
 fn emails(line: &str) -> Vec<String> {
-    Address::parse_list(line).into_iter().map(|a| a.email).collect()
+    Address::parse_list(line).into_iter().map(|a| a.email.to_string()).collect()
 }
 
 fn opened(s: &mut Session, command: &str, params: serde_json::Value) -> Compose {

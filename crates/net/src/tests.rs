@@ -870,7 +870,7 @@ fn the_outbox_is_sent_in_one_session() {
         from: Address::new("Ada Lovelace", "ada@example.org"),
         to: to(&["bob@example.org"]),
         cc: to(&["carol@example.org"]),
-        bcc: to(&["erin@example.org", "BOB@example.org"]),
+        bcc: to(&["erin@example.org", "BOB@example.org"]).into(),
         subject: "Lunch".into(),
         date: SENT_AT,
         body: mailcraft_model::Body { text: "See you at noon.\r\n.\r\n.. two dots\r\n".into(), html: None },
@@ -963,7 +963,7 @@ fn a_recipient_that_is_no_address_holds_the_message_before_anything_goes() {
     let bad = |id, to: &str, bcc: &str| Message {
         id,
         to: vec![Address::new("", to)],
-        bcc: vec![Address::new("", bcc)],
+        bcc: vec![Address::new("", bcc)].into(),
         subject: "Me".into(),
         ..Default::default()
     };
@@ -1084,7 +1084,7 @@ fn one_message_is_sent() {
     let account = account(None, Some(&smtp));
     let message = Message {
         to: vec![Address::new("Bob", "bob@example.org")],
-        bcc: vec![Address::new("Erin", "erin@example.org")],
+        bcc: vec![Address::new("Erin", "erin@example.org")].into(),
         subject: "Hello".into(),
         date: SENT_AT,
         ..Default::default()
@@ -1487,7 +1487,7 @@ fn of_a_message_too_large_to_take_the_header_is_kept_with_a_note() {
     assert!(two.body.text.contains("up to 25 MB") && two.body.text.contains("still on the server"), "{}", two.body.text);
     assert!(!two.body.text.contains("The body of Two") && two.body.html.is_none() && two.attachments.is_empty());
     // A program knows it by its header, which says how large the message is.
-    assert_eq!(two.headers.iter().find(|(name, _)| name == "X-MailCraft-Not-Downloaded").map(|(_, size)| size.as_str()), Some("62914560"));
+    assert_eq!(two.headers.iter().find(|(name, _)| *name == "X-MailCraft-Not-Downloaded").map(|(_, size)| size), Some("62914560"));
     assert!(result.folders[0].new[0].headers.iter().all(|(name, _)| name != "X-MailCraft-Not-Downloaded"));
     // And by its size on the server, kept apart from the header for the list (#300).
     assert_eq!((two.not_downloaded, two.list_size()), (62_914_560, Some(62_914_560)));
@@ -2529,7 +2529,7 @@ fn a_copy_of_what_was_sent_is_kept_on_the_server() {
         message_id: "lunch@example.org".into(),
         from: Address::new("Ada Lovelace", "ada@example.org"),
         to: to(&["bob@example.org"]),
-        bcc: to(&["erin@example.org"]),
+        bcc: to(&["erin@example.org"]).into(),
         subject: "Lunch".into(),
         date: SENT_AT,
         body: mailcraft_model::Body { text: "See you at noon.".into(), html: None },
@@ -3525,7 +3525,7 @@ pub(crate) fn encrypted_for_bcc() -> Message {
         from: Address::new("Ada", "ada@example.org"),
         to: to("bob@example.org"),
         cc: to("carol@example.org"),
-        bcc: to("erin@example.org"),
+        bcc: to("erin@example.org").into(),
         subject: "Rota".into(),
         date: SENT_AT,
         encrypt: Some(true),
@@ -3538,9 +3538,10 @@ pub(crate) fn encrypted_for_bcc() -> Message {
                 own: false,
             }],
             own_address: "ada@example.org".into(),
-        }),
-        original: Some(body(&[0x30, 0x03, 0x02, 0x01, 0xAA])),
-        blind_copies: vec![BlindCopy { address: "erin@example.org".into(), original: body(&[0x30, 0x03, 0x02, 0x01, 0xBB]) }],
+        })
+        .into(),
+        original: Some(body(&[0x30, 0x03, 0x02, 0x01, 0xAA])).into(),
+        blind_copies: vec![BlindCopy { address: "erin@example.org".into(), original: body(&[0x30, 0x03, 0x02, 0x01, 0xBB]) }].into(),
         ..Default::default()
     }
 }
@@ -3676,7 +3677,7 @@ fn a_send_again_gives_those_who_had_theirs_nothing_more() {
     let smtp = Fake::smtp(smtp_world());
     let mut request = request(account(None, Some(&smtp)), local_folders());
     let mut m = encrypted_for_bcc();
-    (m.blind_copies, m.blind_sent) = (Vec::new(), vec!["erin@example.org".into()]);
+    (m.blind_copies, m.blind_sent) = (Default::default(), vec!["erin@example.org".into()].into());
     request.outbox = vec![m];
     let result = sync(&request);
     assert_eq!(result.sent, [601], "{:?}", result.errors);
@@ -3689,7 +3690,7 @@ fn a_send_again_gives_those_who_had_theirs_nothing_more() {
     let mut cut_off = self::request(account(None, Some(&smtp)), local_folders());
     let mut m = encrypted_for_bcc();
     assert!(!m.blind_copies.is_empty());
-    m.blind_sent = vec!["erin@example.org".into()];
+    m.blind_sent = vec!["erin@example.org".into()].into();
     cut_off.outbox = vec![m];
     assert_eq!(sync(&cut_off).sent, [601]);
     let world = smtp.world();

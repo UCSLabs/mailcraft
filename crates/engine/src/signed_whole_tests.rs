@@ -276,7 +276,7 @@ fn a_text_shown_in_a_character_set_nobody_signed_is_partly_signed() {
 
 /// An inline OpenPGP message whose part says it is in `params`, opened to `data` with `signatures`
 /// inside its encryption, the way the host opens one: what is said of it, and what is shown.
-fn opened(params: &str, data: &[u8], signatures: Vec<u8>) -> (Option<std::sync::Arc<DigitalSignature>>, std::sync::Arc<Message>) {
+fn opened(params: &str, data: &[u8], signatures: Vec<u8>) -> (Option<std::sync::Arc<DigitalSignature>>, mailcraft_model::Mail) {
     // (A key packet for nobody and a data packet of noise: the host has the keys, not the engine.)
     let mut packets = vec![0xC1, 0x0D, 3, 1, 2, 3, 4, 5, 6, 7, 8, 1, 0x00, 0x08, 0xFF, 0xD2, 41, 1];
     packets.extend((0..40u8).map(|i| i.wrapping_mul(7)));

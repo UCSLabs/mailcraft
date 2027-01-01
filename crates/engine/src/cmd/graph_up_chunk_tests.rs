@@ -122,7 +122,7 @@ fn session(folders: usize, messages: usize, changed: bool) -> (Session, Id, Id) 
         let server_folder = server_of(&mb, if moved { filing.get((n / 50 + 1) % filing.len()).copied().unwrap_or_default() } else { folder });
         let server = ServerMessage {
             id: if changed && n % 41 == 0 { String::new() } else { format!("AAMkM{n:0>140}") },
-            folder: server_folder,
+            folder: server_folder.into(),
             read: Some(true),
             gone: changed && n % 43 == 0,
             refused_move: (changed && n % 59 == 0).then_some(folder),
@@ -164,11 +164,11 @@ fn the_count_follows_each_change_as_a_walk_over_every_message_would() {
     same_as_a_walk(&mut s, account, "asked again, nothing changed");
     // A mark made here, in one chunk.
     let id = s.mailbox.messages.values().filter(|m| m.account == account && m.read).nth(1_000).map(|m| m.id).unwrap();
-    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).read = false;
+    mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).read = false;
     same_as_a_walk(&mut s, account, "a mark");
     // A message moved into the Archive, which the server is to make now that it holds mail.
     let id = s.mailbox.messages.values().filter(|m| m.account == account).nth(2_000).map(|m| m.id).unwrap();
-    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).folder = archive;
+    mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).folder = archive;
     same_as_a_walk(&mut s, account, "into the Archive");
     // A folder the server gave another id (or one that came from its listing).
     let folder = s.mailbox.folders.iter().find(|f| f.account == account && f.kind == FolderKind::Custom).map(|f| f.id).unwrap();
@@ -178,7 +178,7 @@ fn the_count_follows_each_change_as_a_walk_over_every_message_would() {
     let (sent, drafts) =
         (s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap(), s.mailbox.folder_of_kind(account, FolderKind::Drafts).unwrap());
     let in_drafts = s.mailbox.folder(drafts).and_then(|f| f.server.as_ref()).map(|f| f.id.clone()).unwrap();
-    let server = ServerMessage { id: "AAMkSent".into(), folder: in_drafts, read: Some(true), ..Default::default() };
+    let server = ServerMessage { id: "AAMkSent".into(), folder: in_drafts.into(), read: Some(true), ..Default::default() };
     let id = s.mailbox.add_message(Message { folder: sent, read: true, sent_here: true, server: Some(server), ..Default::default() }).unwrap();
     let moves =
         |s: &Session| changes_before(s, account, usize::MAX).0.iter().any(|c| matches!(c, MessageChange::Move { message, .. } if *message == id));
@@ -209,12 +209,14 @@ fn the_count_follows_each_change_as_a_walk_over_every_message_would() {
     // (And one of the other account's with a mark of its own to send: not this account's to count.)
     let theirs = Message { folder: inbox, read: false, server: Some(server.clone()), ..Default::default() };
     s.mailbox.add_message(theirs).unwrap();
-    s.mailbox.add_message(Message { account: other, folder: inbox, read: true, server: Some(server), moving_out, ..Default::default() }).unwrap();
+    s.mailbox
+        .add_message(Message { account: other, folder: inbox, read: true, server: Some(server), moving_out: moving_out.into(), ..Default::default() })
+        .unwrap();
     assert!(changes_before(&s, account, usize::MAX).0.iter().any(|c| matches!(c, MessageChange::MovedOut { .. })), "a move out to find");
     let drafts = s.mailbox.folder_of_kind(account, FolderKind::Drafts).unwrap();
     let id = s.mailbox.messages.values().filter(|m| m.account == account).nth(4_000).map(|m| m.id).unwrap();
-    let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
-    (m.folder, m.draft, m.server_draft) = (drafts, true, Some(ServerDraft { pending: true, ..Default::default() }));
+    let m = mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+    (m.folder, m.draft, m.server_draft) = (drafts, true, Some(ServerDraft { pending: true, ..Default::default() }).into());
     same_as_a_walk(&mut s, account, "a move out and a draft");
     assert_eq!(counts(&s, account).1, 1, "the draft is counted");
     // Another mailbox altogether.
@@ -246,7 +248,7 @@ fn unpushed_chunks_bench() {
         again.push(ms(&mut || assert_eq!(counts(&s, account), (0, 0))));
         // One message marked read on the server and here alike: its chunk changed, nothing waits.
         let id = s.mailbox.messages.values().nth(i * 1_000).map(|m| m.id).unwrap();
-        std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).subject.push('.');
+        mailcraft_model::Mail::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).subject.push('.');
         // (The window counts the folders again after every change, before it asks.)
         s.mailbox_changed();
         let _ = s.folder_counts();

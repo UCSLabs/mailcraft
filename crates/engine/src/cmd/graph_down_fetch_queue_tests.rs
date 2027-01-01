@@ -82,8 +82,13 @@ fn mailbox(keep: KeepOffline) -> (Mailbox, Id, Vec<String>) {
         if n % 17 == 0 {
             passed.push(id.clone());
         }
-        let server =
-            ServerMessage { id, folder: server_folder, size: if n % 19 == 0 { 30 << 20 } else { 20_000 }, gone: n % 23 == 0, ..Default::default() };
+        let server = ServerMessage {
+            id,
+            folder: server_folder.into(),
+            size: if n % 19 == 0 { 30 << 20 } else { 20_000 },
+            gone: n % 23 == 0,
+            ..Default::default()
+        };
         let server_draft = (n % 29 == 0).then(|| ServerDraft { pending: n % 58 == 0, ..Default::default() });
         let m = Message {
             folder,
@@ -91,7 +96,7 @@ fn mailbox(keep: KeepOffline) -> (Mailbox, Id, Vec<String>) {
             unfetched: n % 5 != 0,
             received,
             server: Some(server),
-            server_draft,
+            server_draft: server_draft.into(),
             draft: n % 31 == 0,
             subject: format!("Message {n}"),
             ..Default::default()

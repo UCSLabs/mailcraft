@@ -440,7 +440,7 @@ mod tests {
         let message = Message {
             to: to(&["bob@example.org", "carol@example.org"]),
             cc: to(&["BOB@example.org", "dave@example.org", ""]),
-            bcc: to(&["erin@example.org", "carol@example.org"]),
+            bcc: to(&["erin@example.org", "carol@example.org"]).into(),
             ..Default::default()
         };
         let envelope = Envelope::of(&account(), &message).unwrap();

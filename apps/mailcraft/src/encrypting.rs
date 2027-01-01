@@ -51,14 +51,14 @@ pub(crate) fn encrypt_with(
     own: &dyn Fn(SignatureFormat, &str, Option<&str>, i64) -> Result<Vec<u8>, String>,
 ) -> Result<(), String> {
     m.blind_copies.clear();
-    let Some(plan) = m.encrypt_with.clone() else {
+    let Some(plan) = m.encrypt_with.clone().into_option() else {
         // Asked for and nothing decided what it is encrypted to: never sent in the clear.
         return if mailcraft_mime_model::encryption_missing(m) { Err("it wasn't decided whom it is encrypted to".into()) } else { Ok(()) };
     };
     let plan = plan.checked().ok_or_else(|| "what it is to be encrypted to can't be read".to_string())?;
     if m.sign_with.is_none() {
         // (Whatever bytes it held before are let go of: made again from the message as it is.)
-        m.original = None;
+        m.original = None.into();
     } else if mailcraft_mime_model::signature_missing(m) {
         // Signed first and then encrypted: without its signature it goes nowhere.
         return Err("it wasn't Digitally signed, which comes first".into());
@@ -102,10 +102,10 @@ pub(crate) fn encrypt_with(
         copies.push(BlindCopy { address: address.clone(), original });
     }
     let original = Original::new(main).ok_or_else(|| "the encrypted message is too large".to_string())?;
-    m.original = Some(original.clone());
-    m.blind_copies = copies;
+    m.original = Some(original.clone()).into();
+    m.blind_copies = copies.into();
     if mailcraft_mime_model::encryption_missing(m) {
-        m.original = None;
+        m.original = None.into();
         m.blind_copies.clear();
         return Err("the encrypted message is too large".into());
     }

@@ -27,7 +27,7 @@ fn mailbox() -> (Mailbox, Id) {
     let account = s.run("account.add", &json!({"email": "ada@example.org", "incoming": server, "outgoing": server})).unwrap()["id"].as_u64().unwrap();
     s.run("category.set", &json!({"name": "Private", "color": "#ff0000"})).unwrap();
     let inbox = s.mailbox.folder_of_kind(account, mailcraft_model::FolderKind::Inbox).unwrap();
-    let mut m = Message { folder: inbox, account, uid: 7, subject: "Hello".into(), categories: vec!["Private".into()], ..Default::default() };
+    let mut m = Message { folder: inbox, account, uid: 7, subject: "Hello".into(), categories: vec!["Private".into()].into(), ..Default::default() };
     m.synced = Some(RemoteFlags::of(&m, 7));
     s.mailbox.add_message(m).unwrap();
     let folder = s.mailbox.folder_mut(inbox).unwrap();

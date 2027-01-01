@@ -204,6 +204,8 @@ mod line_marks;
 mod list_dates_tests;
 pub mod mail;
 #[cfg(test)]
+mod mail_away_tests;
+#[cfg(test)]
 mod message_summary_tests;
 #[cfg(test)]
 mod moves_between_accounts_tests;
@@ -546,7 +548,7 @@ pub(crate) fn with_rule_work(s: &mut Session, take_in: impl FnOnce(&mut Session)
 /// The id of the mailbox's newest message (0: none), to find what is made after it
 /// ([`made_after`]).
 pub(crate) fn last_message(mb: &mailcraft_model::Mailbox) -> Id {
-    mb.messages.last_key_value().map_or(0, |(id, _)| *id)
+    mb.messages.last_id().unwrap_or(0)
 }
 
 /// The messages made since `last` was the newest ([`last_message`]): a new message takes the
@@ -903,7 +905,7 @@ pub fn message_json(s: &Session, m: &Message) -> Value {
         if m.parts_cut {
             o.insert("partsCut".into(), json!(true));
         }
-        o.insert("conversation".into(), json!(s.mailbox.conversation(m.id)));
+        o.insert("conversation".into(), json!(s.mailbox.conversation_in(&s.threads(), m.id)));
     }
     v
 }

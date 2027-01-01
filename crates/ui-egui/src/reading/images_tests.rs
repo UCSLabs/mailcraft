@@ -36,7 +36,8 @@ fn message(count: u32, w: u32, h: u32, shown: u32) -> Message {
         headers: vec![
             ("Authentication-Results".into(), "mx.example.org; dmarc=pass header.from=example.org".into()),
             ("Received".into(), "from mail.example.org (mail.example.org [198.51.100.7]) by mx.example.org with ESMTPS id 1".into()),
-        ],
+        ]
+        .into(),
         hops_kept: true,
         attachments: (0..count)
             .map(|i| Attachment {

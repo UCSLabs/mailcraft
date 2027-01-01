@@ -22,7 +22,15 @@ fn waiting(server: Option<&str>, looked_for: bool) -> (Session, Id, Id, String) 
     let marker = marker("ab12cd34", 7, 9);
     let sd = ServerDraft { marker: marker.clone(), clear_looked: looked_for, ..Default::default() };
     let server = server.map(|id| ServerMessage { id: id.into(), ..Default::default() });
-    let m = Message { folder: outbox, account: a, subject: "Rota".into(), encrypt: Some(true), server_draft: Some(sd), server, ..Default::default() };
+    let m = Message {
+        folder: outbox,
+        account: a,
+        subject: "Rota".into(),
+        encrypt: Some(true),
+        server_draft: Some(sd).into(),
+        server,
+        ..Default::default()
+    };
     let id = s.mailbox.add_message(m).unwrap();
     (s, a, id, marker)
 }

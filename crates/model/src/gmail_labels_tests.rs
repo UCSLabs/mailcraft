@@ -10,7 +10,7 @@ use crate::sync::{FolderDelta, GmailLabels, SyncResult};
 use crate::*;
 
 fn labelled(labels: &[&str]) -> Message {
-    Message { gmail_labels: tidy_labels(labels), ..Default::default() }
+    Message { gmail_labels: tidy_labels(labels).into(), ..Default::default() }
 }
 
 #[test]

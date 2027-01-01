@@ -339,7 +339,6 @@ fn hidden_its_owners_menu_brings_it_back() {
 #[test]
 fn the_folder_menus_offer_the_archive_only_where_mail_may_go() {
     use crate::ribbon::{FolderScope, folder_rows};
-    use std::sync::Arc;
     let (mut app, owner, archive) = app();
     let mb = &mut app.session.mailbox;
     let year = mb.add_folder(archive, None, "2019").unwrap();
@@ -348,11 +347,22 @@ fn the_folder_menus_offer_the_archive_only_where_mail_may_go() {
     mb.folder_mut(inbox).unwrap().server = Some(mailcraft_model::ServerFolder { id: "INBOX-ID".into(), ..Default::default() });
     let owners = mb.alloc_id();
     let server = mailcraft_model::sync::ServerMessage { id: "ITEM-1".into(), folder: "INBOX-ID".into(), ..Default::default() };
-    mb.messages
-        .insert(owners, Arc::new(mailcraft_model::Message { id: owners, account: owner, folder: inbox, server: Some(server), ..Default::default() }));
+    mb.messages.insert(
+        owners,
+        mailcraft_model::Mail::new(mailcraft_model::Message {
+            id: owners,
+            account: owner,
+            folder: inbox,
+            server: Some(server),
+            ..Default::default()
+        }),
+    );
     // Mail in the archive.
     let archived = mb.alloc_id();
-    mb.messages.insert(archived, Arc::new(mailcraft_model::Message { id: archived, account: archive, folder: year, ..Default::default() }));
+    mb.messages.insert(
+        archived,
+        mailcraft_model::Mail::new(mailcraft_model::Message { id: archived, account: archive, folder: year, ..Default::default() }),
+    );
     // Mail of another account (the sample's).
     let other = mb.messages.values().find(|m| m.account != owner && m.account != archive).unwrap().id;
     let offered = |app: &MailApp, scope: FolderScope, folder: Id| folder_rows(app, scope).0.iter().any(|row| row.id == folder);

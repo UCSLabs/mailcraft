@@ -423,7 +423,7 @@ fn what_is_not_an_event_of_its_own_is_passed_over() {
         (500, 100_000, 500, Some(40_320))
     );
     assert!(wordy.title.starts_with("Budget  review") && wordy.end >= wordy.start && wordy.start.date.year == 9999);
-    assert_eq!(wordy.organizer, Some(Address { name: "Bo Bcc: eve@example.org".into(), email: String::new() }));
+    assert_eq!(wordy.organizer, Some(Address { name: "Bo Bcc: eve@example.org".into(), email: String::new().into() }));
     assert!(s.mailbox.clone().repair().is_empty());
 }
 
@@ -719,7 +719,7 @@ fn new_events_go_to_the_calendar_being_worked_in() {
     assert_eq!((noted.kind, noted.event, noted.send), (EventChangeKind::Create, invited.id, true));
     let told = ops(&s, account).pop().unwrap();
     let people: Vec<_> = told.fields.attendees.unwrap().into_iter().map(|a| (a.address.email, a.optional)).collect();
-    assert_eq!(people, [("bo@example.org".to_string(), false), ("cy@example.org".to_string(), false)]);
+    assert_eq!(people, [("bo@example.org".into(), false), ("cy@example.org".into(), false)]);
     // A meeting in a calendar on this computer invites nobody, and needs nothing said.
     let here = json!({"title": "Dry run", "start": "2026-10-12T19:00", "attendees": "bo@example.org", "calendar": local});
     assert_eq!(run(&mut s, "calendar.newMeeting", here).get("keptHere"), None);
@@ -1657,7 +1657,7 @@ fn hostile_downloads_are_refused_or_cut_to_size() {
     assert_eq!(counts(&run(&mut s, "sync.applyEvents", odd.clone())), (2, 0, 0, 0, 3));
     let tea = event_called(&s, account, "e-1");
     assert_eq!((tea.title.as_str(), tea.all_day, tea.start.date.year, tea.attendees.len()), ("Tea  time", true, 9999, 1));
-    assert_eq!(tea.attendees[0].address, Address { name: "Bo".into(), email: String::new() });
+    assert_eq!(tea.attendees[0].address, Address { name: "Bo".into(), email: String::new().into() });
     let early = event_called(&s, account, "e-2");
     assert_eq!((early.start.date.year, early.end.date.year, early.reminder_minutes, early.organizer.clone()), (1, 9999, Some(40_320), None));
     assert_eq!(counts(&run(&mut s, "sync.applyContacts", odd.clone())), (2, 0, 0, 0, 2));
@@ -1684,7 +1684,7 @@ fn hostile_downloads_are_refused_or_cut_to_size() {
 
 /// An event with anything at all in it.
 fn any_remote_event() -> impl Strategy<Value = RemoteEvent> {
-    let who = (any::<String>(), "\\PC{0,12}(@example\\.org)?").prop_map(|(name, email)| Address { name, email });
+    let who = (any::<String>(), "\\PC{0,12}(@example\\.org)?").prop_map(|(name, email)| Address { name: name.into(), email: email.into() });
     let people = proptest::collection::vec(
         (who.clone(), any::<bool>()).prop_map(|(address, optional)| Attendee { address, optional, ..Default::default() }),
         0..4,
@@ -2146,9 +2146,9 @@ fn nobody_is_written_to_unless_the_owner_says_so() {
     assert_eq!(
         people,
         [
-            ("bo@example.org".to_string(), false, Response::None),
-            ("cy@example.org".to_string(), false, Response::None),
-            ("dee@example.org".to_string(), true, Response::None)
+            ("bo@example.org".into(), false, Response::None),
+            ("cy@example.org".into(), false, Response::None),
+            ("dee@example.org".into(), true, Response::None)
         ]
     );
     assert!(told[0].fields.time.is_some() && !told[0].cancel);

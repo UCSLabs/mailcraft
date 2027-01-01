@@ -12,14 +12,14 @@ use crate::{Attachment, Body, ContentRef, MAX_ORIGINAL, Message, Original};
 #[test]
 fn the_original_round_trips_and_none_is_not_written() {
     let bytes = b"Content-Type: multipart/signed; boundary=b\r\n\r\n--b--\r\n".to_vec();
-    let m = Message { id: 3, subject: "Signed".into(), original: Original::new(bytes.clone()), ..Default::default() };
+    let m = Message { id: 3, subject: "Signed".into(), original: Original::new(bytes.clone()).into(), ..Default::default() };
     let json = serde_json::to_string(&m).unwrap();
     assert!(json.contains("\"original\":{\"data\":\""), "{json}");
     let back: Message = serde_json::from_str(&json).unwrap();
     assert_eq!(back.original_bytes(), Some(bytes.as_slice()));
     assert_eq!(back, m);
     // Where it is kept outside is never written: the mailbox file names it in its own way.
-    let kept = Message { original: Some(Original { data: Arc::default(), kept: Some(ContentRef { sha256: [7; 32], len: 9 }) }), ..m.clone() };
+    let kept = Message { original: Some(Original { data: Arc::default(), kept: Some(ContentRef { sha256: [7; 32], len: 9 }) }).into(), ..m.clone() };
     let back: Message = serde_json::from_str(&serde_json::to_string(&kept).unwrap()).unwrap();
     assert!(back.original.as_ref().is_some_and(|o| o.kept.is_none()) && !back.has_original());
     // A message without one writes nothing of it, and a file from before reads as none.
@@ -28,7 +28,7 @@ fn the_original_round_trips_and_none_is_not_written() {
     let old: Message = serde_json::from_str(r#"{"id":4,"subject":"Before"}"#).unwrap();
     assert!(old.original.is_none());
     // Debug says how large it is, not what it holds.
-    assert_eq!(format!("{:?}", m.original.unwrap()), format!("Original({} bytes)", bytes.len()));
+    assert_eq!(format!("{:?}", m.original.into_option().unwrap()), format!("Original({} bytes)", bytes.len()));
 }
 
 #[test]
@@ -38,13 +38,13 @@ fn no_bytes_or_too_many_are_no_original() {
     assert!(Original::new(vec![b'x'; 10]).is_some_and(|o| o.size() == 10 && o.is_loaded() && o.is_there()));
     let kept = Original { data: Arc::default(), kept: Some(ContentRef { sha256: [1; 32], len: 500 }) };
     assert!(!kept.is_loaded() && kept.is_there() && kept.size() == 500);
-    let m = Message { original: Some(kept), ..Default::default() };
+    let m = Message { original: Some(kept).into(), ..Default::default() };
     assert!(!m.is_loaded() && m.has_original() && m.original_bytes().is_none());
 }
 
 #[test]
 fn a_message_to_fetch_again_lets_its_original_go() {
-    let mut m = Message { original: Original::new(b"x".to_vec()), ..Default::default() };
+    let mut m = Message { original: Original::new(b"x".to_vec()).into(), ..Default::default() };
     m.to_fetch_again();
     assert!(m.original.is_none());
 }
@@ -99,7 +99,7 @@ fn the_running_total_of_originals_follows_every_change() {
     let mut ids = Vec::new();
     for i in 0..3000u64 {
         let original = (i % 3 == 0).then(|| Original::new(vec![b'x'; 1 + (i % 7) as usize])).flatten();
-        ids.push(mb.add_message(Message { folder: inbox, original, ..Default::default() }).unwrap());
+        ids.push(mb.add_message(Message { folder: inbox, original: original.into(), ..Default::default() }).unwrap());
         if i % 500 == 0 {
             check(&mut mb);
         }
@@ -112,30 +112,30 @@ fn the_running_total_of_originals_follows_every_change() {
     check(&mut mb);
     for id in ids.iter().skip(1).step_by(4) {
         if let Ok(m) = mb.message_mut(*id) {
-            m.original = None;
+            m.original = None.into();
         }
     }
     check(&mut mb);
     for id in ids.iter().skip(2).step_by(6) {
         if let Ok(m) = mb.message_mut(*id) {
-            m.original = Original::new(vec![b'y'; 100]);
+            m.original = Original::new(vec![b'y'; 100]).into();
         }
     }
     check(&mut mb);
     for m in mb.messages.values_mut().take(50) {
-        Arc::make_mut(m).original = Original::new(vec![b'z'; 3]);
+        crate::Mail::make_mut(m).original = Original::new(vec![b'z'; 3]).into();
     }
     check(&mut mb);
     for (_, m) in mb.messages.iter_mut().skip(100).take(50) {
-        Arc::make_mut(m).original = None;
+        crate::Mail::make_mut(m).original = None.into();
     }
     check(&mut mb);
     mb.messages.retain(|id, _| id % 2 == 0);
     check(&mut mb);
     let id = *mb.messages.keys().next().unwrap();
     let mut m = Message::clone(mb.message(id).unwrap());
-    m.original = Some(Original { data: Arc::default(), kept: Some(ContentRef { sha256: [2; 32], len: 12_345 }) });
-    mb.messages.insert(id, Arc::new(m));
+    m.original = Some(Original { data: Arc::default(), kept: Some(ContentRef { sha256: [2; 32], len: 12_345 }) }).into();
+    mb.messages.insert(id, crate::Mail::new(m));
     check(&mut mb);
     while mb.messages.len() > 10 {
         let first = *mb.messages.keys().next().unwrap();
@@ -150,7 +150,7 @@ fn the_running_total_of_originals_follows_every_change() {
         &serde_json::to_string(&{
             let mut full = crate::Mailbox::with_local_account("Avery", "avery@example.org");
             let inbox = full.inbox().unwrap();
-            full.add_message(Message { folder: inbox, original: Original::new(vec![b'q'; 77]), ..Default::default() }).unwrap();
+            full.add_message(Message { folder: inbox, original: Original::new(vec![b'q'; 77]).into(), ..Default::default() }).unwrap();
             full
         })
         .unwrap(),
@@ -167,15 +167,15 @@ fn a_mailbox_keeps_originals_within_its_cap() {
     assert!(!mb.room_for_original(crate::MAX_ORIGINALS + 1));
     // Originals named on disk count with their length, without their bytes in memory.
     let big = ContentRef { sha256: [1; 32], len: crate::MAX_ORIGINALS - 10 };
-    let first = Message { folder: inbox, original: Some(Original { data: Arc::default(), kept: Some(big) }), ..Default::default() };
+    let first = Message { folder: inbox, original: Some(Original { data: Arc::default(), kept: Some(big) }).into(), ..Default::default() };
     let first = mb.add_message(first).unwrap();
     assert!(mb.message(first).unwrap().has_original());
     // One more past the cap is kept without its original; one that fits, with it.
-    let over = mb.add_message(Message { folder: inbox, original: Original::new(vec![b'x'; 11]), ..Default::default() }).unwrap();
+    let over = mb.add_message(Message { folder: inbox, original: Original::new(vec![b'x'; 11]).into(), ..Default::default() }).unwrap();
     assert!(mb.message(over).unwrap().original.is_none());
     // But one kept Encrypted, whose bytes are all it holds, is refused (CodeRabbit on #1116).
-    let sealed = Message { folder: inbox, original: Original::new(vec![b'x'; 11]), sealed_draft: true, ..Default::default() };
+    let sealed = Message { folder: inbox, original: Original::new(vec![b'x'; 11]).into(), sealed_draft: true, ..Default::default() };
     assert!(mb.add_message(sealed).is_err());
-    let fits = mb.add_message(Message { folder: inbox, original: Original::new(vec![b'x'; 10]), ..Default::default() }).unwrap();
+    let fits = mb.add_message(Message { folder: inbox, original: Original::new(vec![b'x'; 10]).into(), ..Default::default() }).unwrap();
     assert!(mb.message(fits).unwrap().has_original());
 }

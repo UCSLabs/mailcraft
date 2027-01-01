@@ -280,7 +280,7 @@ fn clearing_the_flag_or_completing_the_message_removes_the_reminder() {
     for (command, flag) in [("mail.clearFlag", FlagStatus::None), ("mail.complete", FlagStatus::Complete), ("mail.toggleFlag", FlagStatus::None)] {
         w.s.run("mail.reminder", &json!({"ids": [w.got], "at": NOON + 60})).unwrap();
         w.s.run(command, &json!({"ids": [w.got]})).unwrap();
-        assert_eq!((w.m(w.got).flag, w.m(w.got).follow_up), (flag, None), "{command}");
+        assert_eq!((w.m(w.got).flag, *w.m(w.got).follow_up), (flag, None), "{command}");
     }
     // Also the one still waiting on a message that wasn't flagged.
     w.s.run("mail.reminder", &json!({"ids": [w.mine], "days": 2, "ifNoReply": true})).unwrap();
@@ -289,7 +289,7 @@ fn clearing_the_flag_or_completing_the_message_removes_the_reminder() {
     // Remove Reminder keeps the flag.
     w.s.run("mail.reminder", &json!({"ids": [w.got], "at": NOON + 60})).unwrap();
     assert_eq!(w.s.run("mail.clearReminder", &json!({"ids": [w.got]})).unwrap()["cleared"], 1);
-    assert_eq!((w.m(w.got).flag, w.m(w.got).follow_up), (FlagStatus::Flagged, None));
+    assert_eq!((w.m(w.got).flag, *w.m(w.got).follow_up), (FlagStatus::Flagged, None));
 }
 
 #[test]
@@ -318,7 +318,7 @@ fn adding_and_removing_a_reminder_are_steps_of_the_history() {
     w.s.run("edit.undo", &json!({})).unwrap();
     assert!(w.m(w.got).follow_up.is_some());
     w.s.run("edit.undo", &json!({})).unwrap();
-    assert_eq!((w.m(w.got).follow_up, w.m(w.got).flag, w.m(w.got).flag_due), (None, FlagStatus::None, None));
+    assert_eq!((*w.m(w.got).follow_up, w.m(w.got).flag, w.m(w.got).flag_due), (None, FlagStatus::None, None));
     w.s.run("edit.redo", &json!({})).unwrap();
     assert_eq!(w.m(w.got).flag, FlagStatus::Flagged);
 }
@@ -330,7 +330,7 @@ fn a_copy_has_no_reminder_and_a_draft_does_not_fire() {
     let copy = w.s.mailbox.copy_message_marked(w.got, w.sent, 0).unwrap();
     assert!(w.m(copy).follow_up.is_none());
     let draft = w.s.mailbox.add_message(Message { account: w.account, folder: w.sent, draft: true, ..Default::default() }).unwrap();
-    w.s.mailbox.message_mut(draft).unwrap().follow_up = Some(mailcraft_model::FollowUp::new(NOON + 1, true, 0));
+    w.s.mailbox.message_mut(draft).unwrap().follow_up = Some(mailcraft_model::FollowUp::new(NOON + 1, true, 0)).into();
     assert_eq!(w.settle(NOON + DAY)["raised"], json!([w.got]));
 }
 
@@ -649,7 +649,7 @@ fn a_reminder_follows_a_sent_message_whose_copy_the_server_files_itself() {
         }
         assert!(w.s.mailbox.message(id).is_none(), "{kind:?}: forgotten, the server's copy comes down");
         // The copy comes down under an id of its own.
-        let down = Message { id: 0, folder: w.sent, follow_up: None, ..m };
+        let down = Message { id: 0, folder: w.sent, follow_up: None.into(), ..m };
         let copy = w.s.mailbox.add_message(down).unwrap();
         let f = w.m(copy).follow_up.unwrap_or_else(|| panic!("{kind:?}: the copy has the reminder"));
         assert_eq!((f.at, f.if_no_reply, f.days), (sent_at + 4 * DAY, true, 4), "{kind:?}");
@@ -692,7 +692,7 @@ fn a_reminder_pending_for_a_copy_is_kept_in_the_file_and_let_go_of_with_time() {
     reopen(&mut w);
     assert_eq!(w.s.mailbox.follow_ups_pending.len(), 1);
     // A copy dated more than the keeping time after the send takes nothing, and stays pending.
-    let late = Message { id: 0, folder: w.sent, follow_up: None, date: NOON + 15 * DAY, ..m.clone() };
+    let late = Message { id: 0, folder: w.sent, follow_up: None.into(), date: NOON + 15 * DAY, ..m.clone() };
     let copy = w.s.mailbox.add_message(late).unwrap();
     assert!(w.m(copy).follow_up.is_none());
     assert_eq!(w.s.mailbox.follow_ups_pending.len(), 1);
@@ -717,7 +717,7 @@ fn only_the_owners_own_copy_in_sent_items_takes_a_kept_reminder() {
         &mut Vec::new(),
         Some(NOON),
     );
-    let down = |folder, from: &str| Message { id: 0, folder, follow_up: None, from: mailcraft_model::Address::new("X", from), ..m.clone() };
+    let down = |folder, from: &str| Message { id: 0, folder, follow_up: None.into(), from: mailcraft_model::Address::new("X", from), ..m.clone() };
     // A self-Bcc or a list's echo in the Inbox, a forged copy from someone else in Sent Items:
     // none takes it.
     for (folder, from) in [(w.inbox, "ann@example.org"), (w.sent, "mallory@example.org")] {
@@ -817,7 +817,7 @@ fn microsoft() -> (Session, Id) {
 #[test]
 fn undo_of_adding_or_removing_a_reminder_works_for_a_microsoft_account_too() {
     let (mut s, id) = microsoft();
-    let f = |s: &Session| s.mailbox.message(id).unwrap().follow_up;
+    let f = |s: &Session| *s.mailbox.message(id).unwrap().follow_up;
     s.run("mail.reminder", &json!({"ids": [id], "at": NOON + 60})).unwrap();
     assert!(f(&s).is_some());
     s.run("edit.undo", &json!({})).unwrap();

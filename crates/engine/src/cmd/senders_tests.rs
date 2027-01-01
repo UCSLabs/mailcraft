@@ -314,7 +314,7 @@ fn a_send_as_address_is_never_the_owners_own_and_an_alias_is() {
     // 5. Reply-To naming the owner is left out (#736): the alias is, the list is not.
     let with_reply_to = |s: &mut Session, reply_to: &str| {
         let m = message(s, id, &[OWN], &[], &[]);
-        s.mailbox.message_mut(m).unwrap().reply_to = list(&[reply_to]);
+        s.mailbox.message_mut(m).unwrap().reply_to = list(&[reply_to]).into();
         respond(s, "mail.reply", m).1
     };
     assert!(!with_reply_to(&mut s, SUPPORT).contains(SUPPORT));
@@ -427,7 +427,7 @@ fn mail_the_owner_sent_as_a_send_as_address_is_still_the_owners() {
             from: Address::new("Team", TEAM),
             to: list(&["partner@example.net"]),
             cc: list(if copied { &["colleague@example.net", TEAM, HOME] } else { &["colleague@example.net"] }),
-            reply_to: if copied { list(&[TEAM]) } else { Vec::new() },
+            reply_to: if copied { list(&[TEAM]).into() } else { Vec::new().into() },
             subject: "Offer".into(),
             date: 1_791_000_000,
             body: mailcraft_model::Body { text: "Here is the offer.".into(), html: None },

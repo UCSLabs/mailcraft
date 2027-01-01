@@ -269,7 +269,7 @@ fn what_an_agent_adds_to_the_contacts_is_marked_until_the_owner_edits_it() {
     s.agent = Some(Vec::new());
     // A new one, by hand and from a message, and an address given to the owner's.
     s.run("people.new", &json!({"first": "Agnes", "email": "agnes@kite.example"})).unwrap();
-    let stranger = |m: &&std::sync::Arc<mailcraft_model::Message>| !s.mailbox.contacts.values().any(|c| c.has_email(&m.from.email));
+    let stranger = |m: &&mailcraft_model::Mail| !s.mailbox.contacts.values().any(|c| c.has_email(&m.from.email));
     let message = s.mailbox.messages.values().find(stranger).map(|m| (m.id, m.from.email.clone())).unwrap();
     s.run("people.fromMessage", &json!({"id": message.0})).unwrap();
     s.run("people.edit", &json!({"id": owen, "notes": "met at a fair"})).unwrap();

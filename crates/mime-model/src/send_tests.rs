@@ -9,8 +9,8 @@ use crate::{WriteOptions, write, write_to_send};
 
 fn marked(flag: FlagStatus) -> Message {
     Message {
-        from: Address { name: String::new(), email: "ada@example.org".into() },
-        to: vec![Address { name: String::new(), email: "bob@example.org".into() }],
+        from: Address { name: String::new().into(), email: "ada@example.org".into() },
+        to: vec![Address { name: String::new().into(), email: "bob@example.org".into() }],
         subject: "Hello".into(),
         date: 1_700_000_000_000,
         read: true,

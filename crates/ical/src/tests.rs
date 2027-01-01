@@ -525,7 +525,7 @@ proptest! {
 
     #[test]
     fn text_with_control_characters_reads_back_clean_and_stable(title in any::<String>(), description in any::<String>(), name in any::<String>(), email in any::<String>(), category in any::<String>()) {
-        let e = Event { title, description, organizer: Some(Address { name, email }), categories: vec![category], ..Default::default() };
+        let e = Event { title, description, organizer: Some(Address { name: name.into(), email: email.into() }), categories: vec![category], ..Default::default() };
         let once = round_trip(std::slice::from_ref(&e), &[]);
         prop_assert_eq!(once.events.len(), 1);
         // The first pass cleans (control characters, stray spaces); after that nothing changes.

@@ -191,7 +191,7 @@ fn no_route_lets_an_agent_dismiss_or_snooze_a_message_reminder() {
         let request = request.from_agent(Vec::new());
         let _ = crate::agent_gate::screen(&mut r.app, &request, &[]);
         for m in [r.got, r.mine] {
-            let Some(f) = r.app.session.mailbox.message(m).and_then(|m| m.follow_up) else { continue };
+            let Some(f) = r.app.session.mailbox.message(m).and_then(|m| *m.follow_up) else { continue };
             assert!(!f.dismissed && f.postponed_until.is_none(), "{id} touched the reminder of message {m}");
         }
     }

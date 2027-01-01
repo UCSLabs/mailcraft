@@ -21,7 +21,7 @@ fn message(id: u64, sign: bool) -> Message {
         date: 1_790_000_000,
         message_id: format!("rota.{id}@example.org"),
         body: Body { text: "Hello Kit,\n".into(), html: None },
-        sign_with: sign.then(|| SigningKey::new(SignatureFormat::Smime, &"AB".repeat(32), "Owner").unwrap()),
+        sign_with: sign.then(|| SigningKey::new(SignatureFormat::Smime, &"AB".repeat(32), "Owner").unwrap()).into(),
         ..Message::default()
     }
 }

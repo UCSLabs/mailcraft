@@ -6,7 +6,6 @@
 //! ([`crate::import_mbox`]) and by a folder of them ([`crate::import_tree`]).
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use mailcraft_model::Message;
 
@@ -123,7 +122,7 @@ impl Spill {
     }
 
     /// `out`'s last message came in, from `raw` bytes of the file.
-    pub(crate) fn added(&mut self, out: &mut [Arc<Message>], batch: &mut Batch, raw: u64) -> Result<(), CmdError> {
+    pub(crate) fn added(&mut self, out: &mut [mailcraft_model::Mail], batch: &mut Batch, raw: u64) -> Result<(), CmdError> {
         batch.held = batch.held.saturating_add(raw);
         if batch.held >= self.held_cap {
             self.flush(out, batch)?;
@@ -132,7 +131,7 @@ impl Spill {
     }
 
     /// Put what is held whole on disk (the end of a file, or the held bytes have come to the most).
-    pub(crate) fn flush(&mut self, out: &mut [Arc<Message>], batch: &mut Batch) -> Result<(), CmdError> {
+    pub(crate) fn flush(&mut self, out: &mut [mailcraft_model::Mail], batch: &mut Batch) -> Result<(), CmdError> {
         #[cfg(target_arch = "wasm32")]
         {
             // (No mailbox file to write beside: everything stays whole.)
@@ -144,7 +143,7 @@ impl Spill {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn put_on_disk(&mut self, out: &mut [Arc<Message>], batch: &mut Batch) -> Result<(), CmdError> {
+    fn put_on_disk(&mut self, out: &mut [mailcraft_model::Mail], batch: &mut Batch) -> Result<(), CmdError> {
         if self.written.is_none() && !self.look {
             return Ok(());
         }

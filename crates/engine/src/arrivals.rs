@@ -68,7 +68,7 @@ pub const MOST: usize = 1_000;
 pub fn mark(mailbox: &Mailbox) -> InboxMark {
     // (Handed out, not only held: a message forgotten since that comes back under its own id, as
     // mail moved between a mailbox and its online archive does, is no new mail, #1834 review.)
-    let last_id = mailbox.messages.keys().next_back().copied().unwrap_or(0).max(mailbox.last_id_handed_out());
+    let last_id = mailbox.messages.last_id().unwrap_or(0).max(mailbox.last_id_handed_out());
     let inboxes = mailbox
         .folders
         .iter()

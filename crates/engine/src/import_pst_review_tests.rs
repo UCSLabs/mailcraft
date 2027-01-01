@@ -136,7 +136,7 @@ fn content_named_only_by_unsaved_messages_survives_their_being_changed() {
     for id in &ids {
         let mut copy = Message::clone(s.mailbox.messages.get(id).unwrap());
         copy.read = true;
-        s.mailbox.messages.insert(*id, Arc::new(copy));
+        s.mailbox.messages.insert(*id, mailcraft_model::Mail::new(copy));
     }
     let loaded = s.loaded_message(ids[0]).unwrap();
     drop(loaded);

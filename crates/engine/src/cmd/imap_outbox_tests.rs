@@ -372,7 +372,7 @@ fn a_draft_that_went_from_the_outbox_is_filed_as_sent() {
         read: true,
         draft: true,
         // The pointer to the server's copy of the draft, which the filed message must not keep.
-        server_draft: Some(mailcraft_model::sync::ServerDraft { marker: "m".into(), ..Default::default() }),
+        server_draft: Some(mailcraft_model::sync::ServerDraft { marker: "m".into(), ..Default::default() }).into(),
         body: Body { text: "See you there.".into(), html: None },
         ..Default::default()
     };
@@ -397,7 +397,8 @@ fn a_message_kept_encrypted_moved_into_the_outbox_is_never_sent() {
     let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
     {
         let m = s.mailbox.message_mut(id).unwrap();
-        m.original = Some(mailcraft_model::Original::new(mailcraft_mime_model::smime_enveloped(&[0x30, 0x03, 0x02, 0x01, 0x00]).unwrap()).unwrap());
+        m.original =
+            Some(mailcraft_model::Original::new(mailcraft_mime_model::smime_enveloped(&[0x30, 0x03, 0x02, 0x01, 0x00]).unwrap()).unwrap()).into();
         m.body = mailcraft_model::Body { text: "This message was Encrypted when it was sent. It can't be opened here yet.".into(), html: None };
     }
     s.run("mail.move", &json!({"ids": [id], "folder": outbox})).unwrap();

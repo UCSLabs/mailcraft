@@ -117,7 +117,7 @@ fn a_move_out_of_the_account_is_undone_only_while_the_servers_copy_is_there() {
     s.run("edit.redo", &json!({})).unwrap();
     assert!(s.mailbox.message(m).unwrap().moving_out.is_some());
     // The server's copy removed: it stays where it was moved.
-    s.mailbox.message_mut(m).unwrap().moving_out = None;
+    s.mailbox.message_mut(m).unwrap().moving_out = None.into();
     let said = undo(&mut s);
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(s.mailbox.message(m).unwrap().folder, kept);

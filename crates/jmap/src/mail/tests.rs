@@ -1852,7 +1852,7 @@ fn check_listing(listing: &FolderListing) {
 fn check_message(m: &GraphMessage) {
     assert!(m.subject.chars().count() <= 998 && m.preview.chars().count() <= 256 && m.message_id.chars().count() <= 998);
     assert!(m.to.len() <= 500 && m.cc.len() <= 500);
-    for text in [&m.subject, &m.preview, &m.message_id, &m.from.name, &m.from.email] {
+    for text in [m.subject.as_str(), m.preview.as_str(), m.message_id.as_str(), m.from.name.as_str(), m.from.email.as_str()] {
         assert!(!text.chars().any(char::is_control), "a control character in {text:?}");
     }
     for person in m.to.iter().chain(&m.cc) {

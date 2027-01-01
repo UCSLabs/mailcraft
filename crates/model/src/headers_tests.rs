@@ -39,7 +39,7 @@ fn exchange() -> Vec<(String, String)> {
 fn what_is_read_by_name_stays_and_the_rest_goes_to_the_block_in_order() {
     let all = exchange();
     let (working, block) = split(all.clone());
-    let names: Vec<&str> = working.iter().map(|(n, _)| n.as_str()).collect();
+    let names: Vec<&str> = working.iter().map(|(n, _)| n).collect();
     assert_eq!(
         names,
         [
@@ -84,7 +84,7 @@ fn a_line_added_later_goes_after_the_rest_and_one_taken_off_leaves_the_others_in
     let merged = merge(&working, &block.lines());
     assert_eq!(merged.get(..all.len()), Some(&all[..]));
     assert_eq!(merged.last().map(|(n, _)| n.as_str()), Some("X-MailCraft-Answer"));
-    let mut m = Message { headers: all.clone(), ..Default::default() };
+    let mut m = Message { headers: all.clone().into(), ..Default::default() };
     m.split_headers();
     m.remove_header("list-id");
     let expected: Vec<_> = all.iter().filter(|(n, _)| n != "List-Id").cloned().collect();
@@ -100,7 +100,7 @@ fn places_that_make_no_sense_lose_no_line() {
         HeaderLine { at: 0, name: "X-B".into(), value: "2".into() },
         HeaderLine { at: 7, name: "X-C".into(), value: "3".into() },
     ];
-    let merged = merge(&working, &block);
+    let merged = merge(&working.into(), &block);
     assert_eq!(merged.len(), 5);
     for name in ["List-Id", "Sender", "X-A", "X-B", "X-C"] {
         assert!(merged.iter().any(|(n, _)| n == name), "{name}");
@@ -109,7 +109,7 @@ fn places_that_make_no_sense_lose_no_line() {
 
 #[test]
 fn a_message_splits_and_joins() {
-    let mut m = Message { headers: exchange(), ..Default::default() };
+    let mut m = Message { headers: exchange().into(), ..Default::default() };
     m.split_headers();
     assert_eq!(m.headers.len(), 7);
     assert!(!m.header_block.none_in_memory());
@@ -136,7 +136,7 @@ fn lines_that_became_working_come_back_from_the_block_in_their_places() {
         ("X-Mailer", "sender 1.0"),
     ]);
     let lines: Vec<HeaderLine> = [0, 2, 3].iter().map(|&at| HeaderLine { at, name: all[at].0.clone(), value: all[at].1.clone() }).collect();
-    let mut m = Message { headers: vec![all[1].clone()], header_block: HeaderBlock::of(&lines), ..Default::default() };
+    let mut m = Message { headers: vec![all[1].clone()].into(), header_block: HeaderBlock::of(&lines), ..Default::default() };
     assert!(m.header("List-Unsubscribe").is_none());
     assert!(m.lift_working());
     assert_eq!(m.header("List-Unsubscribe"), Some("<mailto:leave@news.example>"));
@@ -156,7 +156,7 @@ fn lines_that_became_working_come_back_from_the_block_in_their_places() {
 #[test]
 fn a_block_kept_outside_is_left_alone() {
     let kept = crate::ContentRef { sha256: [7; 32], len: 900 };
-    let mut m = Message { headers: pairs(&[("List-Id", "a"), ("X-New", "b")]), ..Default::default() };
+    let mut m = Message { headers: pairs(&[("List-Id", "a"), ("X-New", "b")]).into(), ..Default::default() };
     m.header_block = HeaderBlock { data: Arc::default(), kept: Some(kept) };
     m.split_headers();
     assert_eq!(m.headers.len(), 2);
@@ -169,7 +169,7 @@ fn a_block_kept_outside_is_left_alone() {
 
 #[test]
 fn a_message_round_trips_through_json_with_its_block() {
-    let mut m = Message { id: 3, headers: exchange(), ..Default::default() };
+    let mut m = Message { id: 3, headers: exchange().into(), ..Default::default() };
     m.split_headers();
     let json = serde_json::to_string(&m).unwrap();
     assert!(json.contains("\"headerBlock\":[[4,\"X-Microsoft-Antispam-Message-Info\""), "{json}");
@@ -181,9 +181,9 @@ fn a_message_round_trips_through_json_with_its_block() {
 #[test]
 fn a_mailbox_file_has_every_line_in_headers_as_before_and_is_split_when_read() {
     let mut mb = Mailbox::default();
-    let mut m = Message { id: 1, subject: "Hi".into(), headers: exchange(), ..Default::default() };
+    let mut m = Message { id: 1, subject: "Hi".into(), headers: exchange().into(), ..Default::default() };
     m.split_headers();
-    mb.messages.insert(1, Arc::new(m.clone()));
+    mb.messages.insert(1, crate::Mail::new(m.clone()));
     let json = serde_json::to_string(&mb).unwrap();
     assert!(!json.contains("headerBlock"), "a MailCraft from before reads every line: {json}");
     assert!(json.contains("X-Microsoft-Antispam-Message-Info"));
@@ -204,7 +204,7 @@ fn nothing_the_reader_kept_is_left_out_by_the_split() {
     assert!(block.lines().len() <= MAX_BLOCK_LINES && block.data.len() <= MAX_HEADER_BLOCK);
     assert_eq!(working.len() + block.lines().len(), all.len());
     assert_eq!(merge(&working, &block.lines()), all);
-    let mut m = Message { headers: all.clone(), ..Default::default() };
+    let mut m = Message { headers: all.clone().into(), ..Default::default() };
     m.split_headers();
     assert_eq!(m.header("List-Id"), Some("<l.example.org>"));
     assert_eq!(m.all_headers(), all);
@@ -231,7 +231,7 @@ fn a_line_taken_off_while_the_block_is_kept_outside_leaves_the_others_in_their_p
     assert_eq!(names, ["Received", "Sender", "X-A"]);
     // Written whole, the empty line is not among them.
     m.header_block = HeaderBlock::default();
-    let written = serde_json::to_string(&crate::Messages::read(std::collections::BTreeMap::from([(1, Arc::new(m))]))).unwrap();
+    let written = serde_json::to_string(&crate::Messages::read(std::collections::BTreeMap::from([(1, crate::Mail::new(m))]))).unwrap();
     assert!(!written.contains("[\"\",\"\"]"), "{written}");
 }
 
@@ -279,12 +279,13 @@ proptest! {
     #[test]
     fn split_then_merge_is_what_was_split(list in proptest::collection::vec((prop::sample::select(vec!["Received", "List-Id", "X-A", "Sender", "x-mailcraft-z", "DKIM-Signature", "Authentication-Results"]), "[ -~]{0,40}"), 0..40)) {
         let all: Vec<(String, String)> = list.into_iter().map(|(n, v)| (n.to_string(), v)).collect();
-        let (working, block) = split(all.clone());
+        let (lines, block) = split(all.clone());
+        let working = lines.to_vec();
         // What stays may stay, or ends a run of `Authentication-Results` (#2393).
         let ends = |list: &[(String, String)], at: usize| at > 0 && list.get(at - 1).is_some_and(|(n, _)| n == "Authentication-Results") && list.get(at).is_some_and(|(n, _)| n != "Authentication-Results");
         prop_assert!(working.iter().enumerate().all(|(at, (n, v))| may_stay(n, v) || ends(&working, at)));
         // And loading it again doesn't split it again (#2393 review).
-        prop_assert!(stay_as_split(&working));
+        prop_assert!(stay_as_split(&lines));
         // Every line that ends such a run stays.
         let enders = (0..all.len()).filter(|at| ends(&all, *at)).count();
         prop_assert_eq!(enders, (0..working.len()).filter(|at| ends(&working, *at)).count());
@@ -300,7 +301,7 @@ proptest! {
             .map(|(_, (_, v))| *v)
             .collect();
         prop_assert_eq!(kept, expected);
-        prop_assert_eq!(merge(&working, &block.lines()), all);
+        prop_assert_eq!(merge(&lines, &block.lines()), all);
     }
 }
 
@@ -478,10 +479,10 @@ fn the_constants_the_scan_knows_are_the_ones_in_the_code() {
 #[test]
 fn only_lines_a_split_would_not_leave_are_split_again() {
     let l = |n: &str, v: &str| (n.to_string(), v.to_string());
-    assert!(stay_as_split(&[l("Authentication-Results", "a; spf=pass"), l("X-A", "1"), l("Received", "x")]));
-    assert!(!stay_as_split(&[l("Authentication-Results", "a; spf=pass"), l("X-A", "1"), l("X-B", "2")]));
-    assert!(!stay_as_split(&[l("X-A", "1")]));
-    assert!(stay_as_split(&[]));
+    assert!(stay_as_split(&vec![l("Authentication-Results", "a; spf=pass"), l("X-A", "1"), l("Received", "x")].into()));
+    assert!(!stay_as_split(&vec![l("Authentication-Results", "a; spf=pass"), l("X-A", "1"), l("X-B", "2")].into()));
+    assert!(!stay_as_split(&vec![l("X-A", "1")].into()));
+    assert!(stay_as_split(&Default::default()));
 }
 
 /// #2706: the lines a server writes among its results stay on the message, and so does the line
@@ -497,7 +498,7 @@ fn the_servers_lines_among_its_results_and_the_line_after_them_stay() {
         ("Received-SPF", "not among results"),
     ]);
     let (working, block) = split(all.clone());
-    let names: Vec<&str> = working.iter().map(|(name, _)| name.as_str()).collect();
+    let names: Vec<&str> = working.iter().map(|(name, _)| name).collect();
     assert_eq!(names, ["Authentication-Results", "X-DMARC-Policy", "X-DMARC-Info", "X-After"]);
     assert!(stay_as_split(&working));
     assert_eq!(merge(&working, &block.lines()), all);

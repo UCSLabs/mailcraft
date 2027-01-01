@@ -137,7 +137,7 @@ fn the_row_shows_the_sender_not_the_reply_to() {
     let id = target(&h);
     let from = {
         let m = h.state_mut().session.mailbox.message_mut(id).unwrap();
-        m.reply_to = vec![mailcraft_model::Address::new("", "x@attacker.example")];
+        m.reply_to = vec![mailcraft_model::Address::new("", "x@attacker.example")].into();
         m.from.email.clone()
     };
     h.run_steps(5);

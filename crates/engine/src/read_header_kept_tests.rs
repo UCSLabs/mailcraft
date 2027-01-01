@@ -19,7 +19,7 @@ fn received(uid: u32, subject: &str) -> Message {
         subject: subject.into(),
         from: Address::new("Bo", "bo@example.org"),
         date: 100 + i64::from(uid),
-        read_header: format!("From: Bo <bo@example.org>\nSubject: {subject}\n"),
+        read_header: format!("From: Bo <bo@example.org>\nSubject: {subject}\n").into(),
         ..Default::default()
     }
 }
@@ -37,7 +37,7 @@ fn imap(s: &mut Session, email: &str) -> Id {
 }
 
 fn kept(s: &Session, subject: &str) -> String {
-    s.mailbox.messages.values().find(|m| m.subject == subject).map(|m| m.read_header.clone()).unwrap()
+    s.mailbox.messages.values().find(|m| m.subject == subject).map(|m| m.read_header.clone()).unwrap().into_inner()
 }
 
 #[test]
@@ -175,7 +175,7 @@ fn an_imap_message_downloaded_again_keeps_the_header_as_it_came_only_for_a_heade
     for rule in [false, true] {
         let mut s = Session::empty();
         let ada = imap(&mut s, "ada@mail.example");
-        arrives(&mut s, ada, 1, vec![Message { read_header: String::new(), ..received(1, "Caf\u{FFFD}") }]);
+        arrives(&mut s, ada, 1, vec![Message { read_header: String::new().into(), ..received(1, "Caf\u{FFFD}") }]);
         if rule {
             let header = json!({"type": "headerContains", "value": "x-list"});
             s.run("rules.add", &json!({"name": "Header", "account": ada, "conditions": [header], "actions": [{"type": "markRead"}]})).unwrap();

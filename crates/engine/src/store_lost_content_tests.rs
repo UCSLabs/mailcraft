@@ -87,7 +87,7 @@ fn content_found_gone_once_the_window_shows_is_fetched_again_once() {
     save(&path, &mb).unwrap();
     clear_cache();
     lose(&path, &mb, text, file);
-    let opened = opened_as(&path, Launch { checks_later: true, rows: Some(3) });
+    let opened = opened_as(&path, Launch { checks_later: true, rows: Some(3), ..Launch::default() });
     let mut s = Session::new(opened.mailbox);
     s.path = Some(path.clone());
     let missing = check_parts(&path);
@@ -161,7 +161,8 @@ fn a_draft_whose_text_is_gone_is_fetched_again_and_only_lost_changes_are_told() 
             for id in [text, file] {
                 let m = mb.message_mut(id).unwrap();
                 m.draft = true;
-                m.server_draft = Some(mailcraft_model::sync::ServerDraft { marker: format!("mark-{id}"), pending, saves: 1, ..Default::default() });
+                m.server_draft =
+                    Some(mailcraft_model::sync::ServerDraft { marker: format!("mark-{id}"), pending, saves: 1, ..Default::default() }).into();
             }
             let tmp = Temp::new("lost-draft");
             let path = tmp.file();
@@ -169,7 +170,7 @@ fn a_draft_whose_text_is_gone_is_fetched_again_and_only_lost_changes_are_told() 
             clear_cache();
             lose(&path, &mb, text, file);
             for later in [false, true] {
-                let launch = if later { Launch { checks_later: true, rows: Some(1) } } else { Launch::default() };
+                let launch = if later { Launch { checks_later: true, rows: Some(1), ..Default::default() } } else { Launch::default() };
                 let mut s = Session::new(opened_as(&path, launch).mailbox);
                 if later {
                     let (missing, _) = content_later(&path);
@@ -211,7 +212,7 @@ fn a_changed_draft_whose_text_is_gone_keeps_its_subject_its_recipients_and_its_f
             let there = Attachment::new("there.bin", "application/octet-stream", noise(71, 6_000));
             m.attachments = vec![there.clone()];
             let synced = Some(DraftState::of(m));
-            m.server_draft = Some(ServerDraft { marker: "mark".into(), pending: true, saves: 2, synced, ..Default::default() });
+            m.server_draft = Some(ServerDraft { marker: "mark".into(), pending: true, saves: 2, synced, ..Default::default() }).into();
             // Changed since: all of it.
             (m.subject, m.to, m.cc) =
                 ("Plans for May".into(), vec![Address::new("Cy", "cy@example.org")], vec![Address::new("Di", "di@example.org")]);
@@ -226,7 +227,7 @@ fn a_changed_draft_whose_text_is_gone_keeps_its_subject_its_recipients_and_its_f
             fs::remove_file(blob_file(&path, long_text(78).as_bytes())).unwrap();
             // A file its server has went as well: that copy is the same file.
             fs::remove_file(blob_file(&path, &there.data)).unwrap();
-            let launch = if later { Launch { checks_later: true, rows: Some(1) } } else { Launch::default() };
+            let launch = if later { Launch { checks_later: true, rows: Some(1), ..Default::default() } } else { Launch::default() };
             let mut s = Session::new(opened_as(&path, launch).mailbox);
             s.path = Some(path.clone());
             if later {
@@ -268,7 +269,7 @@ fn changed_draft(path: &Path, kind: AccountKind) -> Id {
     let id = *mb.messages.keys().next().unwrap();
     let m = mb.message_mut(id).unwrap();
     (m.draft, m.body.text, m.body.html, m.attachments) = (true, long_text(78), None, Vec::new());
-    m.server_draft = Some(mailcraft_model::sync::ServerDraft { marker: "mark".into(), pending: true, saves: 2, ..Default::default() });
+    m.server_draft = Some(mailcraft_model::sync::ServerDraft { marker: "mark".into(), pending: true, saves: 2, ..Default::default() }).into();
     save(path, &mb).unwrap();
     clear_cache();
     id
@@ -295,7 +296,7 @@ fn a_draft_whose_text_is_back_before_the_servers_comes_keeps_it() {
             let id = changed_draft(&path, kind);
             let (file, aside) = (blob_file(&path, long_text(78).as_bytes()), path.with_file_name("aside"));
             fs::rename(&file, &aside).unwrap();
-            let launch = if later { Launch { checks_later: true, rows: Some(1) } } else { Launch::default() };
+            let launch = if later { Launch { checks_later: true, rows: Some(1), ..Default::default() } } else { Launch::default() };
             let mut s = Session::new(opened_as(&path, launch).mailbox);
             s.path = Some(path.clone());
             if later {
@@ -328,7 +329,7 @@ fn a_draft_whose_text_is_back_before_the_servers_comes_keeps_it() {
 #[test]
 fn a_draft_whose_text_is_back_when_the_mailbox_is_opened_keeps_it() {
     for kind in [AccountKind::Microsoft, AccountKind::Imap] {
-        for launch in [Launch::default(), Launch { checks_later: true, rows: Some(0) }] {
+        for launch in [Launch::default(), Launch { checks_later: true, rows: Some(0), ..Default::default() }] {
             let why = format!("{kind:?}, later: {}", launch.checks_later);
             let tmp = Temp::new("lost-draft-back-opened");
             let path = tmp.file();
@@ -367,8 +368,8 @@ fn a_listing_changes_nothing_of_a_changed_draft_that_waits_for_its_text() {
     let id = *mb.messages.keys().next().unwrap();
     let m = mb.message_mut(id).unwrap();
     (m.draft, m.unfetched, m.subject) = (true, true, "Mine".into());
-    (m.to, m.reply_to) = (vec![Address::new("Cy", "cy@example.org")], vec![Address::new("Di", "di@example.org")]);
-    m.server_draft = Some(ServerDraft { pending: true, earlier: true, marker: "mark".into(), ..Default::default() });
+    (m.to, m.reply_to) = (vec![Address::new("Cy", "cy@example.org")], vec![Address::new("Di", "di@example.org")].into());
+    m.server_draft = Some(ServerDraft { pending: true, earlier: true, marker: "mark".into(), ..Default::default() }).into();
     let server = m.server.as_mut().unwrap();
     server.change_key = "1".into();
     let (server, folder, account) = (server.clone(), m.folder, m.account);
@@ -391,7 +392,7 @@ fn a_draft_kept_beside_its_servers_version_waits_for_no_text() {
     let id = *mb.messages.keys().next().unwrap();
     let m = mb.message_mut(id).unwrap();
     (m.draft, m.unfetched) = (true, true);
-    m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, earlier: true, ..Default::default() });
+    m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, earlier: true, ..Default::default() }).into();
     crate::cmd::graph_drafts::keep_twice(&mut mb, id, None);
     let m = mb.message(id).unwrap();
     let sd = m.server_draft.as_ref().unwrap();
@@ -414,7 +415,7 @@ fn a_damaged_file_is_not_taken_for_one_that_is_gone() {
     let opened = opened_as(&path, Launch::default());
     assert_eq!(opened.unavailable, 1);
     assert!(opened.mailbox.messages.values().all(|m| !m.unfetched));
-    let opened = opened_as(&path, Launch { checks_later: true, rows: Some(1) });
+    let opened = opened_as(&path, Launch { checks_later: true, rows: Some(1), ..Launch::default() });
     let (missing, _) = content_later(&path);
     assert!(missing.gone.is_empty());
     let mut s = Session::new(opened.mailbox);
@@ -437,7 +438,7 @@ fn a_file_cut_short_is_taken_for_one_that_is_gone() {
     assert_eq!((opened.unavailable, opened.again), (1, 1));
     assert!(asked(&opened.mailbox, text));
     // And once the window has looked.
-    let opened = opened_as(&path, Launch { checks_later: true, rows: Some(1) });
+    let opened = opened_as(&path, Launch { checks_later: true, rows: Some(1), ..Launch::default() });
     let (missing, _) = content_later(&path);
     assert_eq!(missing.gone.len(), 1);
     let mut s = Session::new(opened.mailbox);
@@ -516,7 +517,7 @@ fn a_protected_message_whose_text_is_found_gone_once_the_window_shows_is_fetched
     let tmp = Temp::new("lost-both-later");
     let path = tmp.file();
     let id = signed_both_gone(&path, AccountKind::Microsoft);
-    let opened = opened_as(&path, Launch { checks_later: true, rows: Some(1) });
+    let opened = opened_as(&path, Launch { checks_later: true, rows: Some(1), ..Launch::default() });
     let mut s = Session::new(opened.mailbox);
     s.path = Some(path.clone());
     let missing = check_parts(&path);
@@ -612,7 +613,7 @@ fn a_draft_its_server_has_is_downloaded_again_in_a_copy() {
         for id in [text, file] {
             let m = mb.message_mut(id).unwrap();
             m.draft = true;
-            m.server_draft = Some(mailcraft_model::sync::ServerDraft { marker: format!("mark-{id}"), saves: 1, ..Default::default() });
+            m.server_draft = Some(mailcraft_model::sync::ServerDraft { marker: format!("mark-{id}"), saves: 1, ..Default::default() }).into();
         }
         let tmp = Temp::new("copy-draft");
         let path = tmp.file();
@@ -772,7 +773,7 @@ fn content_that_came_again_is_written_beside_the_mailbox() {
             save(&path, &mb).unwrap();
             clear_cache();
             lose(&path, &mb, text, file);
-            let launch = if later { Launch { checks_later: true, rows: Some(1) } } else { Launch::default() };
+            let launch = if later { Launch { checks_later: true, rows: Some(1), ..Default::default() } } else { Launch::default() };
             let mut s = Session::new(opened_as(&path, launch).mailbox);
             s.path = Some(path.clone());
             let missing = check_parts(&path);
@@ -820,7 +821,7 @@ fn a_damaged_file_gives_way_to_what_came_again() {
         bytes[0] ^= 1;
         fs::write(&damaged, &bytes).unwrap();
         fs::remove_file(blob_file(&path, &m.attachments[0].data)).unwrap();
-        let launch = if read_later { Launch { checks_later: true, rows: Some(0) } } else { Launch::default() };
+        let launch = if read_later { Launch { checks_later: true, rows: Some(0), ..Default::default() } } else { Launch::default() };
         let mut s = Session::new(opened_as(&path, launch).mailbox);
         s.path = Some(path.clone());
         if read_later {
@@ -901,11 +902,11 @@ fn what_is_written_again_goes_by_what_is_in_memory_now() {
     let mut now = opened_as(&path, Launch::default()).mailbox;
     // The text let go of, the attachment read; both saved as the file has them.
     let lean = evictable(&path, text, now.message(text).unwrap()).unwrap();
-    now.messages.insert(text, Arc::new(lean));
+    now.messages.insert(text, mailcraft_model::Mail::new(lean));
     let was = mb.message(file).unwrap().attachments[0].data.clone();
     let mut read = now.message(file).unwrap().clone();
     (read.attachments[0].data, read.attachments[0].kept) = (was.clone(), None);
-    now.messages.insert(file, Arc::new(read));
+    now.messages.insert(file, mailcraft_model::Mail::new(read));
     assert!(save(&path, &now).unwrap().unchanged);
     lose(&path, &mb, text, file);
     let body = mb.message(text).unwrap().body.text.clone();

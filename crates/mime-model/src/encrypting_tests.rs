@@ -110,23 +110,24 @@ fn the_boundary_occurs_in_neither_part() {
 fn a_message_to_be_encrypted_that_is_not_never_counts_as_one() {
     let mut m = message();
     assert!(!encryption_missing(&m), "nothing asked");
-    m.encrypt_with = Some(plan(SignatureFormat::Smime));
+    m.encrypt_with = Some(plan(SignatureFormat::Smime)).into();
     assert!(encryption_missing(&m), "to be encrypted, and no encrypted body");
     // A clear or signed body isn't one.
-    m.original = Original::new(b"MIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\nhello\r\n".to_vec());
+    m.original = Original::new(b"MIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\nhello\r\n".to_vec()).into();
     assert!(encryption_missing(&m));
     let signed = multipart_signed(&signable(&m), SignatureKind::Smime, "sha-256", DER).unwrap();
-    m.original = Original::new(signed);
+    m.original = Original::new(signed).into();
     assert!(encryption_missing(&m));
     // S/MIME's signed data isn't.
     m.original = Original::new(
         b"MIME-Version: 1.0\r\nContent-Type: application/pkcs7-mime; smime-type=signed-data\r\nContent-Transfer-Encoding: base64\r\n\r\nMAMCAQE=\r\n"
             .to_vec(),
-    );
+    )
+    .into();
     assert!(encryption_missing(&m));
-    m.original = Original::new(smime_enveloped(DER).unwrap());
+    m.original = Original::new(smime_enveloped(DER).unwrap()).into();
     assert!(!encryption_missing(&m));
-    m.original = Original::new(multipart_encrypted(ARMOURED.as_bytes()).unwrap());
+    m.original = Original::new(multipart_encrypted(ARMOURED.as_bytes()).unwrap()).into();
     assert!(!encryption_missing(&m));
     // A draft's body is never its original: nothing to send either way.
     m.draft = true;
@@ -151,11 +152,11 @@ fn encrypt_asked_for_and_nothing_decided_is_never_sent_in_the_clear() {
 #[test]
 fn signed_then_encrypted_has_the_signed_body_inside_and_counts_as_signed() {
     let mut m = message();
-    m.sign_with = mailcraft_model::signing::SigningKey::new(SignatureFormat::Smime, &"AB".repeat(32), "Ada");
-    m.encrypt_with = Some(plan(SignatureFormat::Smime));
+    m.sign_with = mailcraft_model::signing::SigningKey::new(SignatureFormat::Smime, &"AB".repeat(32), "Ada").into();
+    m.encrypt_with = Some(plan(SignatureFormat::Smime)).into();
     // Signed, not yet encrypted: the signature is there, the encryption isn't.
     let entity = signable(&m);
-    m.original = Original::new(multipart_signed(&entity, SignatureKind::Smime, "sha-256", DER).unwrap());
+    m.original = Original::new(multipart_signed(&entity, SignatureKind::Smime, "sha-256", DER).unwrap()).into();
     assert!(!signature_missing(&m));
     assert!(encryption_missing(&m));
     // What goes inside is the signed body, without the outer MIME-Version, and it still is signed.
@@ -168,14 +169,14 @@ fn signed_then_encrypted_has_the_signed_body_inside_and_counts_as_signed() {
     assert_eq!(parts.content, entity);
     assert!(parts.whole);
     // Encrypted: the encrypted body is what shows, and the message isn't missing either.
-    m.original = Original::new(smime_enveloped(DER).unwrap());
+    m.original = Original::new(smime_enveloped(DER).unwrap()).into();
     assert!(!signature_missing(&m));
     assert!(!encryption_missing(&m));
     // Asked to be signed and encrypted, and only encrypted (the signature skipped): not good.
     let mut skipped = message();
     skipped.sign_with = m.sign_with.clone();
-    skipped.encrypt_with = Some(plan(SignatureFormat::Smime));
-    skipped.original = Original::new(smime_enveloped(DER).unwrap());
+    skipped.encrypt_with = Some(plan(SignatureFormat::Smime)).into();
+    skipped.original = Original::new(smime_enveloped(DER).unwrap()).into();
     assert!(!signature_missing(&skipped), "(the host signs first and stops when it can't: the order is its to keep)");
 }
 
@@ -191,9 +192,9 @@ fn an_encrypted_message_is_written_with_its_headers_and_the_encrypted_body_only(
         [(smime_enveloped(DER).unwrap(), "application/pkcs7-mime"), (multipart_encrypted(ARMOURED.as_bytes()).unwrap(), "multipart/encrypted")]
     {
         let mut m = message();
-        m.bcc = vec![Address::new("", "carol@example.org")];
-        m.encrypt_with = Some(plan(SignatureFormat::Smime));
-        m.original = Original::new(body);
+        m.bcc = vec![Address::new("", "carol@example.org")].into();
+        m.encrypt_with = Some(plan(SignatureFormat::Smime)).into();
+        m.original = Original::new(body).into();
         let sent = write(&m, &WriteOptions::default());
         let text = String::from_utf8_lossy(&sent);
         assert!(text.contains("Subject: Plans"), "{text}");
@@ -216,8 +217,8 @@ proptest! {
         let _ = multipart_encrypted(&bytes);
         let _ = is_encrypted(&bytes);
         let mut m = message();
-        m.encrypt_with = Some(plan(SignatureFormat::OpenPgp));
-        m.original = Original::new(bytes);
+        m.encrypt_with = Some(plan(SignatureFormat::OpenPgp)).into();
+        m.original = Original::new(bytes).into();
         let _ = entity_to_encrypt(&m);
         let _ = encryption_missing(&m);
         let _ = signature_missing(&m);
@@ -241,8 +242,8 @@ fn an_encrypted_part_beside_a_clear_one_is_no_encrypted_message() {
     // ...but the message is not.
     assert!(!is_encrypted(&mixed));
     let mut m = message();
-    m.encrypt_with = Some(plan(SignatureFormat::OpenPgp));
-    m.original = Original::new(mixed);
+    m.encrypt_with = Some(plan(SignatureFormat::OpenPgp)).into();
+    m.original = Original::new(mixed).into();
     assert!(encryption_missing(&m), "never sent as an Encrypted one");
 }
 
@@ -252,7 +253,8 @@ fn a_binary_body_keeps_its_last_line_ends() {
     let mut m = message();
     m.original = Original::new(
         b"MIME-Version: 1.0\r\nContent-Type: application/octet-stream\r\nContent-Transfer-Encoding: binary\r\n\r\n\x00\x01\r\n\r\n".to_vec(),
-    );
+    )
+    .into();
     assert!(entity_to_encrypt(&m).ends_with(b"\x00\x01\r\n\r\n"));
 }
 
@@ -260,6 +262,6 @@ fn a_binary_body_keeps_its_last_line_ends() {
 #[test]
 fn an_empty_body_keeps_the_empty_line_after_the_fields() {
     let mut m = message();
-    m.original = Original::new(b"MIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\n".to_vec());
+    m.original = Original::new(b"MIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\n".to_vec()).into();
     assert_eq!(entity_to_encrypt(&m), b"Content-Type: text/plain\r\n\r\n");
 }

@@ -725,7 +725,7 @@ fn run_waiting_with(app: &mut MailApp, ctx: &egui::Context, account: Id, inbox: 
     frame(app, ctx, false);
     deliver(app, account, inbox, &[(2, "Rowan Pike", "Invoice")]);
     let id = app.session.mailbox.messages.values().find(|m| m.uid == 2).unwrap().id;
-    let m = std::sync::Arc::make_mut(app.session.mailbox.messages.get_mut(&id).unwrap());
+    let m = mailcraft_model::Mail::make_mut(app.session.mailbox.messages.get_mut(&id).unwrap());
     m.body.text = "The invoice for May.".into();
     m.unfetched = partly;
     m.rules_waiting = Some(Box::new(mailcraft_model::RulesWaiting { folder: inbox, deferred: true, ..Default::default() }));

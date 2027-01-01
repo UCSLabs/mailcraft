@@ -79,8 +79,8 @@ fn sent_with_headers(s: &mut Session) -> mailcraft_model::Id {
         from: Address::new("Avery Quinn", "avery@lumen.example"),
         to: vec![Address::new("Kit", "kit@example.org")],
         cc: vec![Address::new("Sam", "sam@example.org")],
-        bcc: vec![Address::new("Quiet", "quiet@example.org")],
-        reply_to: vec![Address::new("Budget desk", "budget@lumen.example")],
+        bcc: vec![Address::new("Quiet", "quiet@example.org")].into(),
+        reply_to: vec![Address::new("Budget desk", "budget@lumen.example")].into(),
         subject: "Budget".into(),
         date: 1_791_000_000,
         importance: mailcraft_model::Importance::High,
@@ -125,7 +125,7 @@ fn a_signed_message_forwarded_takes_the_same_headers_and_its_body_as_it_came() {
          --b\r\nContent-Type: text/plain\r\n\r\nThe numbers.\r\n--b\r\nContent-Type: application/pkcs7-signature\r\n\
          Content-Transfer-Encoding: base64\r\n\r\nZHVtbXk=\r\n--b--\r\n"
     );
-    s.mailbox.message_mut(id).unwrap().original = mailcraft_model::Original::new(original.clone().into_bytes());
+    s.mailbox.message_mut(id).unwrap().original = mailcraft_model::Original::new(original.clone().into_bytes()).into();
     let bytes = forwarded(&mut s, id);
     only_those_go(&bytes);
     let body = |b: &[u8]| b.windows(4).position(|w| w == b"\r\n\r\n").map(|at| b[at + 4..].to_vec()).unwrap();

@@ -63,7 +63,7 @@ fn app() -> (MailApp, Vec<u64>) {
             uid: n as u32 + 1,
             date: NOW - ago,
             read,
-            headers,
+            headers: headers.into(),
             // Split as a message read by this version is.
             hops_kept: true,
             ..Message::default()
@@ -231,7 +231,8 @@ fn a_sender_unsubscribed_from_is_left_out_whichever_message_it_was_and_a_failed_
             ("List-Unsubscribe".into(), "<mailto:leave@shop.example>".into()),
             ("Authentication-Results".into(), "mx.example.org; dmarc=pass header.from=shop.example".into()),
             ("Received".into(), INTAKE.into()),
-        ],
+        ]
+        .into(),
         hops_kept: true,
         ..Message::default()
     };

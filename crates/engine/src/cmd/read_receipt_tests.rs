@@ -55,7 +55,7 @@ fn the_message_sent_asks_its_sender_for_the_receipt() {
     assert!(sent.read_receipt);
     let mime = String::from_utf8(mailcraft_mime_model::write(&sent, &WriteOptions::default())).unwrap();
     let line = mime.lines().find(|l| l.starts_with("Disposition-Notification-To: ")).unwrap_or_default();
-    assert!(!sent.from.email.is_empty() && line.contains(&sent.from.email), "{mime}");
+    assert!(!sent.from.email.is_empty() && line.contains(sent.from.email.as_str()), "{mime}");
     assert_eq!(mime.matches("Disposition-Notification-To").count(), 1);
 }
 
@@ -132,7 +132,7 @@ fn a_draft_of_a_microsoft_account_takes_it_up() {
     let mut m = mailcraft_model::Message {
         id: 7,
         draft: true,
-        server_draft: Some(mailcraft_model::sync::ServerDraft { marker: "m".into(), ..Default::default() }),
+        server_draft: Some(mailcraft_model::sync::ServerDraft { marker: "m".into(), ..Default::default() }).into(),
         ..Default::default()
     };
     // A new draft that asks for none says nothing of it.

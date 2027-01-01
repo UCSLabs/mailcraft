@@ -206,7 +206,7 @@ fn with_no_account_of_its_own_the_dialog_is_as_it_was() {
 fn categorize_shows_what_the_items_carry_off_the_list_and_takes_it_off() {
     let (mut app, a, _) = rig();
     let m = message_of(&mut app, a);
-    app.session.mailbox.message_mut(m).unwrap().categories = vec!["Came with it".into(), "red".into()];
+    app.session.mailbox.message_mut(m).unwrap().categories = vec!["Came with it".into(), "red".into()].into();
     app.session.sel.messages = vec![m];
     let carried = crate::ribbon::selected_categories(&app);
     let mut h = menu_carrying(app, vec![a], carried);
