@@ -6753,7 +6753,7 @@ fn an_appointment_of_the_ordinary_account_is_not_judged_by_a_mirror_under_its_nu
         ..Default::default()
     };
     s.mailbox.events.insert(890, std::sync::Arc::new(e.clone()));
-    assert!(crate::cmd::remote::writable(&s.mailbox, shared).is_err(), "the first row of the number is the read-only mirror");
+    assert!(crate::cmd::remote::writable_of(&s.mailbox, shared, 0).is_err(), "the first row of the number is the read-only mirror");
     assert!(crate::cmd::remote::writable_of(&s.mailbox, shared, account).is_ok(), "the appointment's own account's row lets the change");
     assert!(crate::cmd::remote::writable_of(&s.mailbox, shared, other).is_err(), "the mirror's own account is still judged by the mirror");
     assert!(crate::cmd::calendar::may_alter(&s, &e).is_ok(), "a command asking of the appointment reaches its own row");

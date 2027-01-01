@@ -127,14 +127,14 @@ fn mailbox_of(c: &Calendar) -> (Id, Option<String>) {
 /// and break its replies); what would not arrive whole, or would write to other people on the
 /// way, stays where it is and is told why.
 pub(super) fn movable(s: &Session, before: &Event, e: &Event, who: &str) -> Result<(), CmdError> {
-    let target = remote::row_of(&s.mailbox, e.calendar, 0).ok_or_else(|| fail("the calendar is gone"))?;
+    let target = remote::row_of(&s.mailbox, e.calendar, e.origin.account).ok_or_else(|| fail("the calendar is gone"))?;
     if remote::keeper(&s.mailbox, &target.origin).is_none() {
         return Err(failed!(
             "This event is kept by the server of {who}. It can be moved to another calendar of that account, not out of it: taking it out would delete it there.",
             who
         ));
     }
-    remote::writable(&s.mailbox, target.id)?;
+    remote::writable_of(&s.mailbox, target.id, target.origin.account)?;
     remote::writable_of(&s.mailbox, before.calendar, before.origin.account)?;
     let across = remote::row_of(&s.mailbox, before.calendar, before.origin.account).is_none_or(|from| mailbox_of(from) != mailbox_of(target));
     if across && (before.origin.guest || !before.attendees.is_empty() || !e.attendees.is_empty()) {

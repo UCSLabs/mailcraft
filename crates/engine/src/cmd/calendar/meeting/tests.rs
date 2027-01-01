@@ -954,6 +954,24 @@ fn an_appointment_is_moved_to_another_calendar_of_its_account() {
 }
 
 #[test]
+fn an_accountless_duplicate_does_not_hide_the_destinations_account() {
+    let (mut s, account, _, side) = session();
+    serve(&mut s, account, "", vec![remote("e-1", "Eye test", at(13, 9, 0))]);
+    let before = event_called(&s, "e-1");
+    s.mailbox.calendars.insert(
+        0,
+        mailcraft_model::Calendar {
+            id: side,
+            name: "Accountless duplicate".into(),
+            origin: mailcraft_model::Origin::default(),
+            ..Default::default()
+        },
+    );
+    let after = Event { calendar: side, ..before.clone() };
+    assert!(super::movable(&s, &before, &after, "Ada").is_ok());
+}
+
+#[test]
 fn a_move_the_server_refuses_is_put_back_and_says_so() {
     let (mut s, account, main, side) = session();
     serve(&mut s, account, "", vec![remote("e-1", "Eye test", at(13, 9, 0))]);
