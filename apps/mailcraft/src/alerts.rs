@@ -577,10 +577,11 @@ mod apple {
         let content = UNMutableNotificationContent::new();
         content.setTitle(&NSString::from_str(&alert.title));
         content.setBody(&NSString::from_str(&alert.body));
-        content.setSound(Some(&match alert.sound.as_str() {
+        let sound = match alert.sound.as_str() {
             "" => UNNotificationSound::defaultSound(),
             name => UNNotificationSound::soundNamed(&NSString::from_str(name)),
-        }));
+        };
+        content.setSound(Some(&sound));
         let id = NSString::from_str(&format!("mailcraft-alert-{}", alert.key));
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&id, &content, None);
         UNUserNotificationCenter::currentNotificationCenter().addNotificationRequest_withCompletionHandler(&request, None);
