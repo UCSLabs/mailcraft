@@ -316,6 +316,15 @@ pub struct Contact {
     /// shown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub merge_hold: Option<Box<crate::contact_sync::MergeHold>>,
+    /// How many times the owner changed each of its e-mail addresses, numbers and postal addresses
+    /// while a server kept it ([`crate::contact_sync::count_edits`]): a read changes those lists too,
+    /// so they don't say it. This computer's only: never sent or shown.
+    #[serde(skip_serializing_if = "no_edits")]
+    pub list_edits: [u32; 3],
+}
+
+fn no_edits(edits: &[u32; 3]) -> bool {
+    *edits == [0; 3]
 }
 
 fn is_no_time(at: &mailcraft_time::Timestamp) -> bool {
