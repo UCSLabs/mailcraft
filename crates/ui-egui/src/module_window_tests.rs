@@ -168,6 +168,19 @@ fn the_main_window_and_a_calendar_go_to_days_of_their_own() {
     assert_eq!((says(&mut h, w)["view"].clone(), h.state().session.view.calendar), (json!("day"), CalView::Week));
 }
 
+/// Whether the weeks in view are a month the wheel went on from is each window's own.
+#[test]
+fn weeks_picked_in_a_window_leave_the_main_windows_month() {
+    let mut h = window();
+    run(&mut h, "view.calendar", json!({}));
+    run(&mut h, "view.month", json!({"weeks": 5, "start": "2026-11-22"}));
+    h.state_mut().session.view.weeks_of_month = true;
+    let w = open(&mut h, "calendar");
+    run_in(&mut h, w, "view.month").unwrap();
+    assert!(h.state().session.view.weeks_of_month);
+    assert_eq!(h.state().session.view.weeks, 5);
+}
+
 #[test]
 fn what_is_selected_in_one_is_not_in_the_other() {
     let mut h = window();
