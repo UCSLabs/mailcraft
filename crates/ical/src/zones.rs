@@ -394,12 +394,17 @@ impl FileZones {
         })
     }
 
-    /// How times with this `TZID` are read.
-    pub(crate) fn source(&self, tzid: &str) -> Source<'_> {
-        // (As it is written, when a zone has that name: a backslash before a comma may be its own.)
+    /// The name of the zone that a time names with this `TZID`: as it is written, when a zone has
+    /// that name (a backslash before a comma may be its own).
+    fn name(&self, tzid: &str) -> String {
         let written = prefix(tzid.trim(), MAX_TZID);
         let defined = self.zones.iter().any(|(name, _, _)| name.eq_ignore_ascii_case(written));
-        let tzid = if defined { written.to_string() } else { name_of(tzid) };
+        if defined { written.to_string() } else { name_of(tzid) }
+    }
+
+    /// How times with this `TZID` are read.
+    pub(crate) fn source(&self, tzid: &str) -> Source<'_> {
+        let tzid = self.name(tzid);
         let tzid = tzid.as_str();
         let known = Zone::named(tzid);
         if known == Some(Zone::UTC) {
@@ -418,9 +423,9 @@ impl FileZones {
     }
 }
 
-/// What is said about a zone that couldn't be taken at its word.
-pub(crate) fn note(tzid: &str, what: &str) -> String {
-    let shown: String = prefix(&name_of(tzid), SHOWN).chars().filter(|c| !c.is_control()).collect();
+/// What is said about a zone of this name that couldn't be taken at its word.
+fn note(name: &str, what: &str) -> String {
+    let shown: String = prefix(name, SHOWN).chars().filter(|c| !c.is_control()).collect();
     format!("The time zone \"{shown}\" {what}")
 }
 
@@ -446,15 +451,16 @@ impl Source<'_> {
 
     /// As [`zone`](Self::zone), remembering in `zones` what a definition came to, per offset.
     pub(crate) fn zone_in(&self, zones: Option<&FileZones>, tzid: &str, instant: Timestamp) -> (Option<Zone>, Option<String>) {
+        let note = |what: &str| note(&zones.map_or_else(|| name_of(tzid), |zones| zones.name(tzid)), what);
         match self {
             Source::Utc => (Some(Zone::UTC), None),
             Source::Known(zone) => (Some(*zone), None),
             Source::Offset(minutes) => {
                 let zone = Zone::fixed(*minutes);
                 let label = zone.map(Zone::id).unwrap_or_default();
-                (zone, Some(note(tzid, &format!("isn't one that is known: its times are kept at {label}, which is all its name says."))))
+                (zone, Some(note(&format!("isn't one that is known: its times are kept at {label}, which is all its name says."))))
             }
-            Source::Unknown => (None, Some(note(tzid, "isn't one that is known: its times are kept as they are written."))),
+            Source::Unknown => (None, Some(note("isn't one that is known: its times are kept as they are written."))),
             Source::File(definition, named) => {
                 // The offset at the instant, which for a time the clocks skip is the one after
                 // the change, as the database has it: not the one before, by which such a time
@@ -468,8 +474,8 @@ impl Source<'_> {
                     return found;
                 }
                 let affordable = zones.is_none_or(|zones| zones.spend(SAMPLES.saturating_mul(definition.cost())));
-                let contradicts = named
-                    .map(|_| note(tzid, "is defined in the file otherwise than the zone of that name: its times are read as the file defines them."));
+                let contradicts =
+                    named.map(|_| note("is defined in the file otherwise than the zone of that name: its times are read as the file defines them."));
                 // A zone of the database that keeps the same clock around then.
                 let same = |zone: &Zone| {
                     (-WEEKS..=WEEKS).all(|week| {
@@ -489,7 +495,7 @@ impl Source<'_> {
                 let fixed = i32::try_from(offset.div_euclid(60)).ok().and_then(Zone::fixed);
                 let label = fixed.map(Zone::id).unwrap_or_default();
                 let said = contradicts
-                    .unwrap_or_else(|| note(tzid, &format!("is defined in the file and is like none that is known: its times are kept at {label}.")));
+                    .unwrap_or_else(|| note(&format!("is defined in the file and is like none that is known: its times are kept at {label}.")));
                 let result = (fixed, Some(said));
                 if affordable && let Some(zones) = zones {
                     zones.found.borrow_mut().insert(key, result.clone());

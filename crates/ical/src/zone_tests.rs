@@ -244,6 +244,15 @@ fn a_zone_that_isnt_known_is_named_without_the_backslashes_of_the_file() {
 }
 
 #[test]
+fn a_backslash_of_a_zones_own_is_in_what_is_said_of_it() {
+    let zones = "BEGIN:VTIMEZONE\r\nTZID:Offices\\\\\\,Vienna\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:+0317\r\nTZOFFSETTO:+0317\r\n\
+END:STANDARD\r\nEND:VTIMEZONE\r\n";
+    let event = "BEGIN:VEVENT\r\nDTSTART;TZID=\"Offices\\,Vienna\":20260715T120000\r\nEND:VEVENT\r\n";
+    let file = read_in(&format!("BEGIN:VCALENDAR\r\n{zones}{event}END:VCALENDAR\r\n"), Zone::UTC);
+    assert!(file.notes.iter().any(|note| note.contains("\"Offices\\,Vienna\" is defined in the file")), "{:?}", file.notes);
+}
+
+#[test]
 fn whole_days_are_days_in_every_zone() {
     for name in ["Pacific/Kiritimati", "Pacific/Pago_Pago", "Europe/Berlin"] {
         let e = event_in("DTSTART;VALUE=DATE:20261012\r\nDTEND;VALUE=DATE:20261014", zone(name));
