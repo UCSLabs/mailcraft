@@ -2333,8 +2333,8 @@ msgstr "Un archivo en línea no tiene respuestas automáticas propias: se config
 msgid "An unsubscribe is already on its way."
 msgstr "Ya hay una baja en curso."
 
-#. interface
-#: crates/ui-egui/src/lib.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/contacts_remote.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "And {n} more change was put back."
 msgid_plural "And {n} more changes were put back."
@@ -14499,6 +14499,12 @@ msgstr "No se guarda en este navegador: el buzón guardado aquí no es el de est
 #, fuzzy
 msgid "Not kept in this browser: the page couldn't read its storage, so nothing is written there. Reload the page to try again, and keep your work as a file with Open & Export."
 msgstr "No se guarda en este navegador: la página no pudo leer su almacenamiento, así que no se escribe nada en él. Recargue la página para volver a intentarlo y guarde su trabajo como archivo con Abrir y exportar."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "Not kept: {entries}."
+msgstr "No se ha conservado: {entries}."
 
 #. interface
 #: crates/ui-egui/src/check_names.rs

@@ -2338,8 +2338,8 @@ msgstr "Archiwum online nie ma własnych odpowiedzi automatycznych: ustawia się
 msgid "An unsubscribe is already on its way."
 msgstr "Prośba o wypisanie jest już w drodze."
 
-#. interface
-#: crates/ui-egui/src/lib.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/contacts_remote.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "And {n} more change was put back."
 msgid_plural "And {n} more changes were put back."
@@ -14539,6 +14539,12 @@ msgstr "Nie przechowano w tej przeglądarce: przechowywana tu skrzynka nie jest 
 #, fuzzy
 msgid "Not kept in this browser: the page couldn't read its storage, so nothing is written there. Reload the page to try again, and keep your work as a file with Open & Export."
 msgstr "Nie przechowano w tej przeglądarce: strona nie mogła odczytać swojej pamięci, więc nic w niej nie jest zapisywane. Odśwież stronę, aby spróbować ponownie, i zapisz swoją pracę jako plik przez Otwórz i eksportuj."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "Not kept: {entries}."
+msgstr "Nie zachowano: {entries}."
 
 #. interface
 #: crates/ui-egui/src/check_names.rs

@@ -2331,8 +2331,8 @@ msgstr "Un archivio online non ha risposte automatiche proprie: si impostano per
 msgid "An unsubscribe is already on its way."
 msgstr "Una disiscrizione è già in corso."
 
-#. interface
-#: crates/ui-egui/src/lib.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/contacts_remote.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "And {n} more change was put back."
 msgid_plural "And {n} more changes were put back."
@@ -14491,6 +14491,12 @@ msgstr "Non conservato in questo browser: la casella conservata qui non è quell
 #, fuzzy
 msgid "Not kept in this browser: the page couldn't read its storage, so nothing is written there. Reload the page to try again, and keep your work as a file with Open & Export."
 msgstr "Non conservato in questo browser: la pagina non ha potuto leggere la sua memoria, quindi non vi viene scritto nulla. Ricarica la pagina per riprovare e salva il tuo lavoro in un file con Apri ed esporta."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "Not kept: {entries}."
+msgstr "Non conservato: {entries}."
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
