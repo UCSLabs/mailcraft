@@ -1092,10 +1092,12 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(why) => {
                     out.incomplete = true;
                     out.line("Some folders couldn't be read from the server");
-                    // (A code of the server's trouble, or of the request's, isn't the folder's.)
+                    // (Any other code is the server's trouble, or the request's: not the folder's.)
                     let refused = match why {
                         Asked::Code(ResponseCode::AccessDenied) => Some(&mut out.denied),
-                        Asked::Code(ResponseCode::Other(_)) => Some(&mut out.unopened),
+                        Asked::Code(ResponseCode::Other(code)) if matches!(code.as_str(), "ErrorFolderCorrupt" | "ErrorCorruptData") => {
+                            Some(&mut out.unopened)
+                        }
                         _ => None,
                     };
                     if let Some(refused) = refused.filter(|ids| ids.len() < MAX_FOLDERS) {

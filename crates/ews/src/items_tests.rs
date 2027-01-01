@@ -355,9 +355,15 @@ impl HttpExchange for Refuses<'_> {
 /// folder's own. One it can't read for now isn't.
 #[test]
 fn a_folder_the_server_wont_open_is_named_with_why() {
-    for (code, denied, unopened) in
-        [("ErrorAccessDenied", 1, 0), ("ErrorFolderCorrupt", 0, 1), ("ErrorInternalServerError", 0, 0), ("ErrorTimeoutExpired", 0, 0)]
-    {
+    for (code, denied, unopened) in [
+        ("ErrorAccessDenied", 1, 0),
+        ("ErrorFolderCorrupt", 0, 1),
+        ("ErrorCorruptData", 0, 1),
+        ("ErrorInternalServerError", 0, 0),
+        ("ErrorTimeoutExpired", 0, 0),
+        ("ErrorInsufficientResources", 0, 0),
+        ("ErrorNotKnownHere", 0, 0),
+    ] {
         let standin = StandIn::new();
         let (all, _) = read_inbox(&standin, &Refuses(&standin, code));
         assert_eq!((all.denied.len(), all.unopened.len()), (denied, unopened), "{code}: {all:?}");
