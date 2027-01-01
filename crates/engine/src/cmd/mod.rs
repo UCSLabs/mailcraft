@@ -32,6 +32,9 @@ pub mod auto_replies;
 mod auto_replies_ews_tests;
 #[cfg(test)]
 mod auto_replies_tests;
+pub mod bookmark;
+#[cfg(test)]
+mod bookmark_tests;
 pub mod calendar;
 pub mod calendar_extra;
 pub mod calendar_opened;
@@ -405,6 +408,7 @@ pub fn registry() -> Registry {
     v.extend(unsubscribe::specs());
     v.extend(keys::specs());
     v.extend(category::specs());
+    v.extend(bookmark::specs());
     v.extend(categories_remote::specs());
     v.extend(account::specs());
     v.extend(auto_replies::specs());

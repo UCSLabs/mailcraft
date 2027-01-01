@@ -651,17 +651,40 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
         state.set_can_open_with(can_open_with);
         state.set_link_rules(rules.clone());
     }
+    // Scroll to and highlight bookmark if jumping to one in this exact place (#951).
+    let mut bookmark_scroll = None;
+    let clear_bookmark_target = if let Some(target) = &app.bookmark_target
+        && target.place == place
+    {
+        if target.message != message.id {
+            true
+        } else {
+            let jump = super::select::find_bookmark_target(&entry.laid, &target.quote, target.offset);
+            bookmark_scroll = jump.scroll;
+            if let (Some((p1, p2)), Some(st)) = (jump.range, state.as_deref_mut()) {
+                st.select_body_range(p1, p2);
+            }
+            jump.resolved || entry.laid.done
+        }
+    } else {
+        false
+    };
+    if clear_bookmark_target {
+        app.bookmark_target = None;
+    }
+
     // A copy that waited for the layout to be whole is due now.
     let due = state.as_deref_mut().and_then(|state| state.bind(&entry.doc, entry.laid.done));
     let found = found.map(|found| found_in_texts(&ctx, &entry.message, entry.key, &entry.laid, &found));
     let (origin, asked) = paint(ui, &entry.laid, &t, access, state, &flagged, found.as_deref(), &rules);
+    if let Some(r) = bookmark_scroll {
+        ui.scroll_to_rect(r.translate(origin.to_vec2()), Some(egui::Align::Center));
+    }
     #[cfg(test)]
     {
         entry.origin = origin;
         store.begun += begun;
     }
-    #[cfg(not(test))]
-    let _ = origin;
     // What a menu asked for is a command, run once the layouts are let go of.
     drop(store);
     for action in due.into_iter().chain(asked) {
@@ -998,7 +1021,8 @@ pub fn paint(
         let can_open_with = state.can_open_with();
         let cleaned = on_link.as_ref().is_some_and(|url| rules.clean(url).is_some());
         let on_link = on_link.as_ref().map(|url| (url, cleaned));
-        response.context_menu(|ui| asked = select::menu(ui, selected.is_some(), true, on_link, on_picture.as_ref(), can_open_with));
+        let can_bookmark = state.can_bookmark();
+        response.context_menu(|ui| asked = select::menu(ui, selected.is_some(), true, on_link, on_picture.as_ref(), can_open_with, can_bookmark));
         // A double-click on a picture opens it with the computer's program for pictures, as one
         // on an attachment does (#288). A picture that is a link is followed by one click instead.
         if asked.is_none()

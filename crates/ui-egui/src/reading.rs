@@ -31,6 +31,8 @@ mod attachment_pictures_tests;
 mod backdrop;
 #[cfg(test)]
 mod backdrop_tests;
+#[cfg(test)]
+mod bookmark_tests;
 pub(crate) mod colors;
 #[cfg(test)]
 mod colors_strong_tests;
@@ -153,6 +155,15 @@ impl Place {
     pub(crate) fn is_read(self) -> bool {
         matches!(self, Place::Pane | Place::Window(_))
     }
+}
+
+/// Pending bookmark jump target scoped to a reading place (#951).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BookmarkTarget {
+    pub place: Place,
+    pub message: mailcraft_model::Id,
+    pub quote: String,
+    pub offset: usize,
 }
 
 /// A message that is not in the mailbox (a message file opened without being filed, #515) in

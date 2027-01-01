@@ -254,7 +254,7 @@ msgid "(no recipients)"
 msgstr "(ei vastaanottajia)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/bookmarks.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(ei aihetta)"
@@ -1946,6 +1946,22 @@ msgstr "Kaikki saapuneet"
 #, fuzzy
 msgid "All Mailboxes"
 msgstr "Kaikki postilaatikot"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"All Marked\n"
+"Places"
+msgstr ""
+"Kaikki merkityt\n"
+"kohdat"
+
+#. command label, interface
+#: crates/ui-egui/src/bookmarks.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "All Marked Places"
+msgstr "Kaikki merkityt kohdat"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
@@ -3852,7 +3868,7 @@ msgid "Can't sign"
 msgstr "Ei voi allekirjoittaa"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/bookmarks.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "Peruuta"
@@ -4692,6 +4708,12 @@ msgid "Clear categories"
 msgstr "Poista luokat"
 
 #. interface
+#: crates/ui-egui/src/bookmarks.rs
+#, fuzzy
+msgid "Clear filter"
+msgstr "Tyhjennä suodatin"
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Clear filters"
@@ -4764,7 +4786,7 @@ msgid "Clock"
 msgstr "Kello"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/bookmarks.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Close"
 msgstr "Sulje"
@@ -4988,6 +5010,12 @@ msgstr "Valmis."
 #, fuzzy
 msgid "Conditions"
 msgstr "Ehdot"
+
+#. interface
+#: crates/ui-egui/src/bookmarks.rs
+#, fuzzy
+msgid "Confirm Remove"
+msgstr "Vahvista poisto"
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
@@ -7765,6 +7793,12 @@ msgstr "Suodata sähköposti"
 msgid "Filter Tasks"
 msgstr "Suodata tehtävät"
 
+#. interface
+#: crates/ui-egui/src/bookmarks.rs
+#, fuzzy
+msgid "Filter marked places"
+msgstr "Suodata merkittyjä kohtia"
+
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8420,6 +8454,12 @@ msgid "From:"
 msgstr "Lähettäjä:"
 
 #. interface
+#: crates/ui-egui/src/bookmarks.rs
+#, fuzzy
+msgid "From: {sender}"
+msgstr "Lähettäjä: {sender}"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "Full details: and where, and the notes"
@@ -8742,6 +8782,18 @@ msgstr "Siirry päivämäärään"
 #, fuzzy
 msgid "Go to Folder"
 msgstr "Siirry kansioon"
+
+#. command label
+#: crates/engine/src/cmd/bookmark.rs
+#, fuzzy
+msgid "Go to Marked Place"
+msgstr "Siirry merkittyyn kohtaan"
+
+#. interface
+#: crates/ui-egui/src/bookmarks.rs
+#, fuzzy
+msgid "Go to message"
+msgstr "Siirry viestiin"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -11098,6 +11150,12 @@ msgid "List Journal Entries"
 msgstr "Luettele päiväkirjamerkinnät"
 
 #. command label
+#: crates/engine/src/cmd/bookmark.rs
+#, fuzzy
+msgid "List Marked Places"
+msgstr "Luettele merkityt kohdat"
+
+#. command label
 #: crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "List Messages"
@@ -12163,11 +12221,39 @@ msgstr "Merkitse vahvistetuksi"
 msgid "Mark it as read"
 msgstr "Merkitse se luetuksi"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Mark this\n"
+"Place"
+msgstr ""
+"Merkitse\n"
+"kohta"
+
+#. command label, interface
+#: crates/engine/src/cmd/bookmark.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Mark this Place"
+msgstr "Merkitse tämä kohta"
+
+#. ribbon, ribbon location
+#: crates/engine/src/cmd/bookmark.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Marked Places"
+msgstr "Merkityt kohdat"
+
 #. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Marked on top"
 msgstr "Merkityt ensin"
+
+#. interface
+#: crates/ui-egui/src/bookmarks.rs
+#, fuzzy
+msgid "Marked place #{n}"
+msgstr "Merkitty kohta {n}"
 
 #. interface
 #: crates/ui-egui/src/find_replace.rs
@@ -13954,6 +14040,18 @@ msgid "No mailbox or existing credentials were changed. Try again, or return to 
 msgstr "Postilaatikkoa tai olemassa olevia tunnistetietoja ei muutettu. Yritä uudelleen tai palaa tilin asetuksiin ja valitse toinen kirjautumistapa."
 
 #. interface
+#: crates/ui-egui/src/bookmarks.rs
+#, fuzzy
+msgid "No marked places match."
+msgstr "Ei vastaavia merkittyjä kohtia."
+
+#. interface
+#: crates/ui-egui/src/bookmarks.rs
+#, fuzzy
+msgid "No marked places yet."
+msgstr "Ei vielä merkittyjä kohtia."
+
+#. interface
 #: crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "No message is being read there"
@@ -14066,6 +14164,12 @@ msgstr "Täällä ei ole tuon nimistä sääntöä."
 #, fuzzy
 msgid "No rules yet. A rule files, flags or deletes mail as it arrives."
 msgstr "Ei vielä sääntöjä. Sääntö arkistoi, merkitsee tai poistaa sähköpostia sen saapuessa."
+
+#. interface
+#: crates/ui-egui/src/bookmarks.rs
+#, fuzzy
+msgid "No saved quote."
+msgstr "Ei tallennettua lainausta."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/reading/remote.rs
@@ -17280,7 +17384,7 @@ msgid "Reminders Window"
 msgstr "Muistutusikkuna"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/bookmarks.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Remove"
 msgstr "Poista"
@@ -17364,6 +17468,12 @@ msgstr "Poista MailCraftin tiedot tästä selaimesta…"
 #, fuzzy
 msgid "Remove MailCraft's data from this computer…"
 msgstr "Poista MailCraftin tiedot tästä tietokoneesta…"
+
+#. command label
+#: crates/engine/src/cmd/bookmark.rs
+#, fuzzy
+msgid "Remove Marked Place"
+msgstr "Poista merkitty kohta"
 
 #. command label
 #: crates/engine/src/cmd/offline.rs
@@ -27500,7 +27610,7 @@ msgid "Version {version} is ready:"
 msgstr "Versio {version} on valmis:"
 
 #. android, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/engine/src/cmd/view/display.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt crates/engine/src/cmd/bookmark.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/engine/src/cmd/view/display.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "View"
 msgstr "Näytä"
@@ -31308,7 +31418,7 @@ msgid "select a conversation in conversation view first"
 msgstr "valitse ensin keskustelu keskustelunäkymässä"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
+#: crates/engine/src/cmd/bookmark.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
 #, fuzzy
 msgid "select a message first"
 msgstr "valitse ensin viesti"
@@ -33762,6 +33872,12 @@ msgstr "liian monta samannimistä tiedostoa"
 #, fuzzy
 msgid "too many flags for one command"
 msgstr "liian monta merkintää yhdelle komennolle"
+
+#. what a command says
+#: crates/engine/src/cmd/bookmark.rs
+#, fuzzy
+msgid "too many marked places"
+msgstr "Liian monta merkittyä kohtaa"
 
 #. what a command says
 #: crates/engine/src/cmd/junk.rs

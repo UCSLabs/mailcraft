@@ -2618,7 +2618,7 @@ pub(crate) fn all_commands(app: &MailApp) -> Vec<(String, String, String, String
         UI_COMMANDS
             .iter()
             .filter(|c| {
-                matches!(c.0, "ui.sync" | "ui.open" | "ui.import" | "ui.attach" | "ui.collapseRibbon")
+                matches!(c.0, "ui.sync" | "ui.open" | "ui.import" | "ui.attach" | "ui.collapseRibbon" | "ui.bookmarks")
                     // (The browser's stored mailbox: only where there is one.)
                     || (matches!(c.0, "ui.replaceStoredMailbox" | "ui.downloadStoredMailbox") && app.services.stored_state.is_some())
             })

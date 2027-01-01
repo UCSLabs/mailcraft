@@ -13,6 +13,9 @@ mod address;
 mod archive;
 pub mod auth_results;
 pub mod auto_replies;
+pub mod bookmark;
+#[cfg(test)]
+mod bookmark_tests;
 pub mod brands;
 mod calendar;
 pub mod chunk_follower;
@@ -98,6 +101,7 @@ pub use accounts::AccountRow;
 pub use address::{
     Address, MAX_ADDRESS, format_list, format_list_capped, is_valid_email, mail_address, mailbox_address, shown_list_capped, shown_whole_address,
 };
+pub use bookmark::{Bookmark, MAX_BOOKMARK_NAME, MAX_BOOKMARK_OFFSET, MAX_BOOKMARK_QUOTE, MAX_BOOKMARKS};
 pub use calendar::{
     Attendee, Calendar, CalendarOwner, Event, Freq, ListedTwice, MAX_JOIN_LINK, MAX_OPENED_CALENDARS, Occurrence, OnlineMeeting, OnlineProvider,
     OpenedCalendar, Proposal, Recurrence, Response, ResponseOptions, Rights, ShowAs,

@@ -164,6 +164,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("people.moveToFolder", r#"{"ids": [$contact], "folder": 0}"#, Setup::None),
     ("tasks.delete", "{}", Setup::None),
     ("category.remove", r#"{"name": "Purple category"}"#, Setup::None),
+    ("bookmark.remove", r#"{"id": 1}"#, Setup::None),
     ("compose.discard", "{}", Setup::Writing),
     ("ui.closeWindow", "{}", Setup::Window),
     // Accounts.

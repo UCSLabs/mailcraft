@@ -758,6 +758,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     // Last, once every step above has said which messages the undo brings back (#2211 review).
     sent_copies_in_step(&mut out, now);
     out.snoozes_as_in(now);
+    out.prune_bookmarks();
     (out, said.lines(lang))
 }
 

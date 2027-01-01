@@ -254,6 +254,8 @@ fn params(f: &Fixture, id: &str) -> Value {
         "notes.get" => json!({"id": f.note}),
         "journal.get" => json!({"id": f.entry}),
         "tasks.list" => json!({"account": "all", "filter": "all"}),
+        "bookmark.add" => json!({"id": m, "quote": marked("quote")}),
+        "bookmark.list" => json!({"id": m}),
         "edit.copy" | "edit.cut" => json!({"from": 0, "to": marked("composed").chars().count()}),
         // Any other command is about the marked item of its kind.
         _ => {
@@ -364,6 +366,14 @@ fn run_marked(id: &str, none: bool, allow: bool) -> (String, Vec<String>) {
             ("mail.select", json!({"id": f.message})),
         ] {
             exec(&mut h, &Policy::default(), setup, p).unwrap();
+        }
+        // A marked place (#951) for the command that goes to one.
+        let mut p = p;
+        if id == "bookmark.jump" {
+            let added = h.session.run("bookmark.add", &json!({"id": f.message, "quote": marked("quote")})).unwrap();
+            if !none {
+                p = json!({"id": added["id"]});
+            }
         }
         (h, p)
     };
@@ -992,6 +1002,8 @@ fn only_a_frame_the_program_writes_is_taken_off() {
 /// Params written by the agent, or words of the program's, never a name copied from an answer:
 /// a whole frame in them is taken as written. Every other param taking text names something.
 const WRITTEN_PARAMS: &[&str] = &[
+    // The text a marked place quotes (`bookmark.add`, #951).
+    "quote",
     // A picture's bytes as base64 (`mail.savePicture`), never a name.
     "data",
     "query",
@@ -1085,4 +1097,21 @@ fn every_param_that_takes_text_is_reviewed() {
         }
     }
     assert!(unreviewed.is_empty(), "params that take text, neither naming nor written: {unreviewed:?}");
+}
+
+#[test]
+fn bookmark_list_all_frames_subject_name_and_quote() {
+    let mut f = fixture();
+    let mut h = Headless::new(std::mem::replace(&mut f.session, Session::empty()), Vec::new());
+    let pol = Policy::default();
+    let _ = exec(&mut h, &pol, "bookmark.add", json!({"id": f.message, "name": marked("name"), "quote": marked("quote")})).unwrap();
+    let answer = exec(&mut h, &pol, "bookmark.list", json!({"all": true})).unwrap();
+    assert_eq!(answer["untrusted"], json!(true));
+    let mut bare = Vec::new();
+    bare_marks(&answer, "", &mut bare);
+    assert!(bare.is_empty(), "markers outside a frame: {bare:?}\n{answer}");
+    let first = &answer["bookmarks"][0];
+    assert!(first["subject"].as_str().is_some_and(|t| t.starts_with(UNTRUSTED_OPEN) && t.ends_with(UNTRUSTED_CLOSE)), "{first}");
+    assert!(first["name"].as_str().is_some_and(|t| t.starts_with(UNTRUSTED_OPEN) && t.ends_with(UNTRUSTED_CLOSE)), "{first}");
+    assert!(first["quote"].as_str().is_some_and(|t| t.starts_with(UNTRUSTED_OPEN) && t.ends_with(UNTRUSTED_CLOSE)), "{first}");
 }

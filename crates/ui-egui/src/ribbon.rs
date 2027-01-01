@@ -1396,6 +1396,18 @@ fn folder(app: &MailApp) -> Tab {
 fn view(app: &MailApp) -> Tab {
     let v = &app.session.view;
     let mut tab = view_of_any(app);
+    // Marked places in messages (#951), the mail's: after Messages.
+    if v.module == Module::Mail {
+        let marks = g(
+            "Marked Places",
+            vec![
+                Item::big("bookmark", "Mark this\nPlace", "bookmark.add", no()).at(2, 5),
+                Item::big("journal", "All Marked\nPlaces", "ui.bookmarks", no()).at(2, 5),
+            ],
+        );
+        let at = tab.groups.iter().position(|group| group.title == "Messages").map_or(tab.groups.len(), |i| i + 1);
+        tab.groups.insert(at, marks);
+    }
     if v.module == Module::Calendar {
         // The calendar's own, in place of the messages' preview and sorting, which mean nothing
         // here: its four views, as Home has them (Outlook's View tab has them too, and that is

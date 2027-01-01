@@ -502,6 +502,9 @@ const SAFE: &[&str] = &[
     // (Asked when it renames a category in Outlook: `classify`, #661.)
     "category.rename",
     "category.list",
+    "bookmark.add",
+    "bookmark.list",
+    "bookmark.jump",
     "account.list",
     "account.senderAddresses",
     // What counts as the owner's organisation: read, never changed; and its Exchange server asked
@@ -532,6 +535,7 @@ const SAFE: &[&str] = &[
     // Marks drawn over a message or a signature while it is edited. They are not part of it (#1278).
     "ui.showFormattingMarks",
     "ui.dialog",
+    "ui.bookmarks",
     "ui.closeDialog",
     "ui.theme",
     "ui.spelling",
@@ -620,6 +624,7 @@ const DELETE: &[&str] = &[
     "people.moveToFolder",
     "tasks.delete",
     "category.remove",
+    "bookmark.remove",
     "compose.discard",
     "ui.closeWindow",
 ];
@@ -3644,6 +3649,13 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             if makes_in_outlook(s, id, params).is_some() =>
         {
             made_in_outlook_text(s, id, params)
+        }
+        "bookmark.remove" => {
+            let b = p::id_strict(params, "id").ok().flatten().and_then(|b| s.mailbox.bookmark(b));
+            format!(
+                "delete the marked place {}",
+                b.map(|b| if b.name.is_empty() { format!("#{}", b.id) } else { quoted(&b.name) }).unwrap_or_else(|| "(none)".to_string())
+            )
         }
         "category.remove" => {
             let shared = if shared_category(s, id, params) { SHARED_CATEGORY } else { "" };
