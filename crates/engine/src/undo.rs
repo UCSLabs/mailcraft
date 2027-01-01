@@ -752,6 +752,12 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
             (m.read, m.flag, m.flag_due, m.answered) = (before.read, before.flag, before.flag_due, before.answered);
             (m.categories, m.forwarded, m.keywords) = (before.categories.clone(), before.forwarded, before.keywords.clone());
             (m.follow_up, m.pinned) = (before.follow_up, before.pinned);
+            // (So does a move of it by the owner, from Deleted Items say, with what is known of it now.
+            // Drafts is no place for it: it would be sent from there with nothing said.)
+            let elsewhere = |f: &Folder| !matches!(f.kind, FolderKind::Outbox | FolderKind::Drafts);
+            if !m.sending && !before.draft && out.folder(before.folder).is_some_and(elsewhere) {
+                m.folder = before.folder;
+            }
         }
         out.messages.insert(m.id, m);
     }

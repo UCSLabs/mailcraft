@@ -254,10 +254,33 @@ fn undo_leaves_a_message_that_may_have_gone_whichever_server_it_was_for() {
         let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
         s.mailbox.message_mut(id).unwrap().set_held(crate::cmd::graph_send::MAY_HAVE_GONE.into(), false);
         for command in ["edit.undo", "edit.redo"] {
-            let _ = s.run(command, &json!({}));
+            s.run(command, &json!({})).unwrap();
             assert_eq!(left_to_send(&s, a), (vec![id], vec![]), "{command}, {kind}");
             assert!(!s.mailbox.message(id).unwrap().held.is_empty(), "{command}, {kind}");
         }
+    }
+}
+
+/// A move back to the Outbox is undone, whatever came of sending it again since: it goes back to
+/// where it was, and is still said to have gone perhaps.
+#[test]
+fn a_move_back_to_the_outbox_is_undone_with_the_doubt_kept() {
+    let (mut s, a) = imap();
+    let id = queued(&mut s, a);
+    apply(&mut s, SyncResult { account: a, refused_unsent: vec![(id, "the server said no".into())], ..Default::default() });
+    let outbox = s.mailbox.message(id).unwrap().folder;
+    s.run("mail.delete", &json!({"id": id})).unwrap();
+    let deleted = s.mailbox.message(id).unwrap().folder;
+    assert_ne!(deleted, outbox);
+    s.run("mail.move", &json!({"id": id, "folder": outbox})).unwrap();
+    s.run("mail.sendAgain", &json!({"id": id})).unwrap();
+    apply(&mut s, SyncResult { account: a, unsure: vec![id], ..Default::default() });
+    let doubt = s.mailbox.message(id).unwrap().held.clone();
+    for (command, folder) in [("edit.undo", outbox), ("edit.undo", deleted), ("edit.redo", outbox), ("edit.redo", outbox)] {
+        s.run(command, &json!({})).unwrap();
+        let m = s.mailbox.message(id).unwrap();
+        assert_eq!((m.folder, &m.held, m.held_unsent, m.draft), (folder, &doubt, false, false), "{command}");
+        assert!(to_send(&s, a).is_empty(), "{command}");
     }
 }
 
