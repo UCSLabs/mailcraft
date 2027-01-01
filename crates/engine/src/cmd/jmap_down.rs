@@ -261,6 +261,7 @@ fn bounded_listing(listing: &mut FolderListing) {
 /// went well (`whole`) only if it is the last, came whole, and tells of no trouble.
 pub(crate) fn bounded(mut result: JmapMailResult) -> JmapMailResult {
     super::jmap_up::bounded(&mut result);
+    result.signatures.iter_mut().for_each(super::jmap_signatures::bounded);
     if let Some(listing) = result.listing.as_mut() {
         bounded_listing(listing);
     }

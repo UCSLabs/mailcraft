@@ -192,7 +192,7 @@ const SPECIAL: [FolderKind; 5] = [FolderKind::Drafts, FolderKind::Sent, FolderKi
 ///
 /// The future need not be `Send`, and `emit` is called from the task that polls it, so a caller on one
 /// thread (the browser's) may hand pieces to the window with a plain channel. Nothing here waits: a busy
-/// server ends the run with the seconds it asked for, and it is the caller's to ask again after them.
+/// server ends the run with the seconds it asked for (not when it is only the signatures it is too busy for), and it is the caller's to ask again after them.
 pub async fn sync_mail<H: HttpExchange>(
     connection: &Connection<H>,
     request: &JmapMailRequest,

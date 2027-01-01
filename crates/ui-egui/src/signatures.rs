@@ -27,6 +27,11 @@ pub(crate) fn page(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         .font(regular(11.5))
         .color(t.text_dim),
     );
+    ui.label(
+        egui::RichText::new(tl!("A JMAP account takes in the ones its server keeps for your addresses, and only reads them."))
+            .font(regular(11.5))
+            .color(t.text_dim),
+    );
     ui.add_space(6.0);
     let names: Vec<String> = app.session.mailbox.signatures.iter().map(|s| s.name.clone()).collect();
     if app.session.signature_edit.is_none()

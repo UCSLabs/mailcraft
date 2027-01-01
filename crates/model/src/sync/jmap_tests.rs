@@ -66,6 +66,7 @@ fn result() -> JmapMailResult {
         session: SESSION.into(),
         identities: Some(vec![crate::SenderAddress { email: ME.into(), display_name: format!("Ada {ME}"), ..Default::default() }]),
         identities_state: Some("i8".into()),
+        signatures: Some(vec![IdentitySignature { email: ME.into(), html: format!("Ada {ME}"), text: "Ada".into() }]),
         changes: vec![
             JmapChangeDone { change: JmapChange::Destroy { id: "E9".into() }, outcome: JmapOutcome::Done { id: String::new() } },
             JmapChangeDone {
@@ -229,6 +230,7 @@ fn the_pieces_of_a_run_come_together() {
         JmapMailResult {
             account: 3,
             partial: true,
+            signatures: Some(vec![IdentitySignature { email: ME.into(), ..Default::default() }]),
             pages: vec![page("M1", &["E1", "E2"])],
             busy_for: Some(30),
             auth_refused: true,
@@ -247,6 +249,8 @@ fn the_pieces_of_a_run_come_together() {
     assert_eq!(whole.progress.map(|p| p.total), Some(2));
     // Likewise the identities (#2377).
     assert_eq!((whole.identities.map(|all| all.len()), whole.identities_state.as_deref()), (Some(1), Some("i8")));
+    // And their signatures (#3185).
+    assert_eq!(whole.signatures.map(|all| all.len()), Some(1));
 }
 
 /// What the server says it stores (#1520) is what the last piece that says so says, yes or no.
@@ -276,7 +280,7 @@ fn debug_output_has_counts_only() {
     );
     assert_eq!(
         format!("{result:?}"),
-        "JmapMailResult { account: 3, changes: 4, sent: 1, identities: Some(1), listed: Some(1), pages: 1, messages: 1, errors: 1, busy_for: Some(30), partial: true, whole: true, stopped: true, progress: true, auth_refused: true, contacts_sent: Some(0), contact_books: 1, calendars: Some(0), calendar_events: 1 }"
+        "JmapMailResult { account: 3, changes: 4, sent: 1, identities: Some(1), signatures: Some(1), listed: Some(1), pages: 1, messages: 1, errors: 1, busy_for: Some(30), partial: true, whole: true, stopped: true, progress: true, auth_refused: true, contacts_sent: Some(0), contact_books: 1, calendars: Some(0), calendar_events: 1 }"
     );
 }
 

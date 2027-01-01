@@ -90,6 +90,45 @@ pub struct SenderAddress {
     pub kind: SenderKind,
 }
 
+/// What was taken in of the signatures a server keeps for an account's sender addresses (#3185).
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ServerSignatures {
+    /// They were read since the list of addresses last changed ([`Account::sender_state`]): until
+    /// then the next run reads the list whole, and them with it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub read: bool,
+    /// The one taken in for each address, the account's own among them.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub taken: Vec<ServerSignature>,
+}
+
+impl ServerSignatures {
+    pub(crate) fn is_none(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// The signature a server keeps for one address, as it was last taken in: like an Exchange
+/// server's ([`crate::EwsServer::signature_seen`], [`crate::EwsServer::signature_name`]).
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ServerSignature {
+    pub email: String,
+    /// A fingerprint of its words: it is taken in again only when they are others.
+    pub seen: u64,
+    /// What it is called here; empty once the owner removed it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+}
+
+/// The addresses and names stay out of debug output, which may reach a log.
+impl std::fmt::Debug for ServerSignatures {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServerSignatures").field("read", &self.read).field("taken", &self.taken.len()).finish()
+    }
+}
+
 /// Why a list of sender addresses can't be kept.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SenderProblem {
@@ -130,6 +169,7 @@ impl Account {
     /// [`MAX_SENDER_ADDRESSES`] (a file is anybody's to write). Another account's list is cut to that
     /// many and otherwise kept as it is, never used.
     pub fn clamp_sender_addresses(&mut self) {
+        self.server_signatures.taken.truncate(MAX_SENDER_ADDRESSES + 1);
         if !self.takes_sender_addresses() && !self.sender_addresses_from_server() {
             self.sender_addresses.truncate(MAX_SENDER_ADDRESSES);
             return;
@@ -158,6 +198,27 @@ impl Account {
     /// identities its server lists (RFC 8621 §6, #2377), and they are not typed in here.
     pub fn sender_addresses_from_server(&self) -> bool {
         self.kind == AccountKind::Jmap && !self.is_shared()
+    }
+
+    /// The name of the signature its server keeps for its other address `email` (#3185), for a new
+    /// message, or for a reply or forward when `reply`: while the account starts such mail with
+    /// the one its server keeps for its own address, or never had one chosen. Any other choice,
+    /// none too, is the owner's, and holds for all its addresses.
+    pub fn server_signature(&self, email: &str, reply: bool) -> Option<&str> {
+        let taken = |email: &str| {
+            self.server_signatures
+                .taken
+                .iter()
+                .find(|x| x.email.eq_ignore_ascii_case(email.trim()))
+                .map(|x| x.name.as_str())
+                .filter(|x| !x.is_empty())
+        };
+        let starts = if reply { self.reply_signature() } else { &self.signature };
+        let as_served = match taken(&self.email) {
+            Some(own) => own.eq_ignore_ascii_case(starts),
+            None => self.signature.is_empty() && self.reply_signature.is_none(),
+        };
+        taken(email).filter(|_| as_served)
     }
 
     /// Take the identities a JMAP server listed as the account's other sender addresses: those that

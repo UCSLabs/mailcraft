@@ -926,8 +926,13 @@ fn the_state_the_identities_were_read_at_is_kept_and_asked_from_next_time() {
     let since = |s: &Session, light: bool| jmap_mail_request(s, account, light).unwrap().identities_since;
     assert_eq!(since(&s, false), None, "no state yet: the whole list is read");
     let listed = vec![SenderAddress { email: "ada@work.example".into(), ..Default::default() }];
-    let with =
-        |state: Option<&str>| JmapMailResult { identities: Some(listed.clone()), identities_state: state.map(str::to_string), ..piece(account) };
+    // (Their signatures were read too: until then the state is not asked from, #3185.)
+    let with = |state: Option<&str>| JmapMailResult {
+        identities: Some(listed.clone()),
+        identities_state: state.map(str::to_string),
+        signatures: Some(Vec::new()),
+        ..piece(account)
+    };
     apply_jmap_mail(&mut s, with(Some("i1"))).unwrap();
     assert_eq!(since(&s, false).as_deref(), Some("i1"));
     assert_eq!(since(&s, true), None, "a light run asks nothing of them");

@@ -44,11 +44,13 @@ const MAX_SUBMITTED: usize = 10_000;
 const IDENTITY_PROPERTIES: &[&str] = &["id", "name", "email", "replyTo", "bcc", "textSignature", "htmlSignature", "mayDelete"];
 
 /// An identity the account may send as (RFC 8621 §6): an address, or `*@domain` for every address of a domain.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Identity {
     pub id: String,
     pub name: String,
     pub email: String,
+    pub text_signature: String,
+    pub html_signature: String,
 }
 
 /// A message the stand-in was asked to send. It went nowhere.
@@ -91,7 +93,7 @@ impl Data {
     /// One more identity the account may send as (`ada@example.org`, or `*@example.org`): its id.
     pub fn identity(&mut self, email: &str) -> String {
         let id = self.id("I");
-        self.identities.push(Identity { id: id.clone(), name: String::new(), email: email.to_string() });
+        self.identities.push(Identity { id: id.clone(), email: email.to_string(), ..Default::default() });
         self.changed();
         id
     }
@@ -214,7 +216,8 @@ impl Data {
                     "name" => json!(identity.name),
                     "email" => json!(identity.email),
                     "replyTo" | "bcc" => Value::Null,
-                    "textSignature" | "htmlSignature" => json!(""),
+                    "textSignature" => json!(identity.text_signature),
+                    "htmlSignature" => json!(identity.html_signature),
                     "mayDelete" => json!(false),
                     _ => continue,
                 };
