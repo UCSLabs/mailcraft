@@ -5447,6 +5447,12 @@ msgstr "서버에 \"{name}\" 폴더를 만들 수 없습니다."
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr "서버에 \"{name}\" 폴더를 만들 수 없습니다. 액세스 권한 없이 이미 있을 수 있습니다"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "서버에 \"{name}\" 폴더를 만들 수 없습니다. 해당 이름의 다른 폴더가 있습니다."
 
@@ -24207,6 +24213,12 @@ msgstr "서버가 사용량이 많습니다. 몇 분 후에 다시 시도해 보
 msgid "The server lists no other address."
 msgstr "서버에 다른 주소가 없습니다."
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
+msgstr "서버가 \"{name}\" 폴더를 만들었지만 액세스 권한이 없습니다. 폴더 소유자가 권한을 줄 때까지 메시지는 대기합니다."
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -36048,6 +36060,18 @@ msgstr "{read}/{total}MB"
 #, fuzzy
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} 대신 계정의 일반 서명을 사용합니다."
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}. 포트 {port}은(는) TLS가 아니라 STARTTLS를 사용합니다. STARTTLS를 선택하세요"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}. 포트 {port}은(는) STARTTLS가 아니라 TLS를 사용합니다. TLS를 선택하세요"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

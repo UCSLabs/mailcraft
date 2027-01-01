@@ -5458,6 +5458,12 @@ msgstr "Dosarul „{name}” nu a putut fi creat pe server"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't make the folder \"{name}\" on the server. It may be there already, without access for you"
+msgstr "Dosarul „{name}” nu a putut fi creat pe server. Poate că există deja acolo, fără acces pentru dvs."
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "Dosarul „{name}” nu a putut fi creat pe server: există deja alt dosar cu acest nume"
 
@@ -24283,6 +24289,12 @@ msgstr "Serverul este ocupat. Încercați din nou peste câteva minute."
 msgid "The server lists no other address."
 msgstr "Serverul nu indică nicio altă adresă."
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "The server made the folder \"{name}\", but you have no access to it. The messages wait until its owner gives you access."
+msgstr "Serverul a creat dosarul „{name}”, dar nu aveți acces la el. Mesajele așteaptă până când proprietarul vă dă acces."
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -36511,6 +36523,18 @@ msgstr "{read} din {total} MB"
 #, fuzzy
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} Se folosește în schimb semnătura obișnuită a contului."
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}. Portul {port} folosește STARTTLS, nu TLS: alegeți STARTTLS"
+
+#. why a mail server couldn't be used
+#: crates/net/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}. Portul {port} folosește TLS, nu STARTTLS: alegeți TLS"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
