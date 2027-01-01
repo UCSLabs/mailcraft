@@ -291,30 +291,6 @@ fn a_move_back_to_the_outbox_is_undone_with_the_doubt_kept() {
     }
 }
 
-/// One that came into the Outbox from another account's folder stays with the account that may have
-/// sent it: never one account's message in another's folder.
-#[test]
-fn a_message_that_may_have_gone_doesnt_go_back_to_another_account() {
-    let (mut s, a) = imap();
-    let other =
-        s.run("account.add", &json!({"email": "bo@example.org", "incoming": {"host": "imap.bo.example"}, "outgoing": {"host": "smtp.bo.example"}}));
-    let other = other.unwrap()["id"].as_u64().unwrap();
-    let id = queued(&mut s, a);
-    apply(&mut s, SyncResult { account: a, refused_unsent: vec![(id, "the server said no".into())], ..Default::default() });
-    let outbox = s.mailbox.message(id).unwrap().folder;
-    let inbox = s.mailbox.folder_of_kind(other, FolderKind::Inbox).unwrap();
-    s.run("mail.move", &json!({"id": id, "folder": inbox})).unwrap();
-    assert_eq!(s.mailbox.message(id).unwrap().account, other);
-    s.run("mail.move", &json!({"id": id, "folder": outbox})).unwrap();
-    s.mailbox.message_mut(id).unwrap().set_held(crate::cmd::graph_send::MAY_HAVE_GONE.into(), false);
-    for command in ["edit.undo", "edit.undo", "edit.redo", "edit.redo"] {
-        s.run(command, &json!({})).unwrap();
-        let m = s.mailbox.message(id).unwrap();
-        assert_eq!(s.mailbox.folder(m.folder).unwrap().account, m.account, "{command}");
-        assert!(crate::cmd::graph_send::may_have_gone(m), "{command}");
-    }
-}
-
 /// Nor does the draft come back while the message is on its way.
 #[test]
 fn undo_gives_no_draft_back_of_a_message_being_sent() {

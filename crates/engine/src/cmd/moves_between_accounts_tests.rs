@@ -1228,6 +1228,28 @@ fn a_message_put_in_an_outbox_by_mistake_is_copied_into_another_account_and_stay
     assert_eq!(sync_request(&s, b).unwrap().places.iter().map(|p| p.message.id).collect::<Vec<_>>(), [copy]);
 }
 
+/// Mail moved into another account's Outbox, sent from there with the answer lost: undoing the move
+/// leaves it with the account that may have sent it, never one account's message in another's folder.
+#[test]
+fn a_message_that_may_have_gone_doesnt_go_back_to_another_account() {
+    let (mut s, _, _) = imap();
+    let b = second_imap(&mut s);
+    let outbox = s.mailbox.folder_of_kind(b, FolderKind::Outbox).unwrap();
+    let two = titled(&s, "Two");
+    s.run("mail.move", &json!({"ids": [two], "folder": outbox})).unwrap();
+    assert_eq!(s.mailbox.message(two).map(|m| (m.account, m.folder)), Some((b, outbox)));
+    s.run("mail.sendAgain", &json!({"id": two})).unwrap();
+    s.mailbox.message_mut(two).unwrap().set_held(crate::cmd::graph_send::MAY_HAVE_GONE.into(), false);
+    for command in ["edit.undo", "edit.undo", "edit.redo", "edit.redo"] {
+        let steps = s.undo_steps_moved();
+        s.run(command, &json!({})).unwrap();
+        assert_ne!(s.undo_steps_moved(), steps, "{command}: a step was taken");
+        let m = s.mailbox.message(two).unwrap();
+        assert_eq!((m.account, m.folder), (b, outbox), "{command}");
+        assert!(crate::cmd::graph_send::may_have_gone(m), "{command}");
+    }
+}
+
 #[test]
 fn a_draft_and_mail_a_server_wouldnt_send_stay_in_their_own_mailbox() {
     let (mut s, a, _) = imap();
