@@ -85,6 +85,7 @@ mod file_dialogs;
 mod file_launcher;
 #[cfg(windows)]
 mod recent_attachments;
+mod zimbra_devices;
 mod zimbra_runner;
 
 #[cfg(target_os = "linux")]

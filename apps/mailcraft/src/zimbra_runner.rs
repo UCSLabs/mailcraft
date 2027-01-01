@@ -134,24 +134,43 @@ pub(crate) fn run_mail(job: ZimbraJob, wake: &egui::Context) -> Receiver<ZimbraM
             return;
         }
         let transport = Transport::new(&request.trusted);
-        let credentials = credentials(&secret, code.as_ref(), trusted.as_ref());
+        let mut credentials = credentials(&secret, code.as_ref(), trusted.as_ref());
+        // The account's sign-ins take turns (`zimbra_devices`): while this one is under way no
+        // other job of the account signs in, and it goes with the newest token its device brought.
+        let mut turn =
+            Some(crate::zimbra_devices::DEVICES.turn(crate::zimbra_devices::key(&request.url, &request.username, &request.email), &mut credentials));
+        let went_with_trust = credentials.trusted.is_some();
+        let last_answer = std::cell::Cell::new((false, false));
         // The trust the sign-in brought is in the slot before any piece, so that the window finds it
         // with the last one.
         let mut keep = |brought: &mailcraft_zimbra::Trust| {
-            if let Some(token) = &brought.token
-                && !brought.device.is_empty()
-                && let Ok(mut slot) = trust.lock()
-            {
-                *slot = Some((mailcraft_model::secret::Secret::new(token.expose()), brought.device.clone()));
+            if let Some(mut turn) = turn.take() {
+                turn.keep(brought);
+                if let Some(token) = &brought.token
+                    && !brought.device.is_empty()
+                    && let Ok(mut slot) = trust.lock()
+                {
+                    *slot = Some((mailcraft_model::secret::Secret::new(token.expose()), brought.device.clone()));
+                }
+                wake.request_repaint();
             }
         };
         crate::block_on::block_on(mailcraft_zimbra::sync_mail(&transport, &request, &credentials, &cancel, &mut keep, &mut |piece| {
+            last_answer.set((piece.auth_refused, piece.code_needed));
             let piece = settled(piece, transport.problem().as_ref());
             if tx.send(piece).is_err() {
                 cancel.store(true, Ordering::Relaxed);
             }
             wake.request_repaint();
         }));
+        // `keep` never ran (the sign-in never went through): the turn ends here. A trusted token
+        // the server refused or wanted a code for is dead and the entry forgets it.
+        if let Some(mut turn) = turn.take()
+            && went_with_trust
+            && last_answer.get() != (false, false)
+        {
+            turn.clear();
+        }
     });
     if let Err(e) = spawned {
         log::error!("couldn't start Send/Receive for a Zimbra account: {e}");
@@ -172,13 +191,19 @@ pub(crate) fn run_revoke(job: ZimbraRevokeJob) {
             return;
         }
         let transport = Transport::new(&trusted_certificate);
-        let credentials = Credentials {
+        let mut credentials = Credentials {
             password: Secret::new(secret.as_str()),
             trusted: Some((Secret::new(trusted.0.as_str()), trusted.1)),
             ..Credentials::default()
         };
+        // The account's sign-ins take turns (`zimbra_devices`): the give-back goes with the
+        // newest token its device brought, and whatever comes of it the entry is emptied — the
+        // device is given back, so nothing it brought is a token any more.
+        let mut turn = crate::zimbra_devices::DEVICES.turn(crate::zimbra_devices::key(&url, &username, &email), &mut credentials);
         let done =
             crate::block_on::block_on(mailcraft_zimbra::revoke_trust(&transport, &url, &username, &email, &credentials, &AtomicBool::new(false)));
+        turn.clear();
+        drop(turn);
         match done {
             Ok(()) => log::info!("a removed Zimbra account's trusted device was given back"),
             // The error's own words are fixed texts: no address, name or secret is in them.
@@ -203,16 +228,33 @@ pub(crate) fn run_fetch(job: ZimbraFetchJob, wake: &egui::Context) -> Receiver<G
             return;
         }
         let transport = Transport::new(&request.trusted);
-        let credentials = credentials(&secret, None, trusted.as_ref());
+        let mut credentials = credentials(&secret, None, trusted.as_ref());
+        // The account's sign-ins take turns (`zimbra_devices`): while this one is under way no
+        // other job of the account signs in, and it goes with the newest token its device brought.
+        let mut turn =
+            Some(crate::zimbra_devices::DEVICES.turn(crate::zimbra_devices::key(&request.url, &request.username, &request.email), &mut credentials));
+        let went_with_trust = credentials.trusted.is_some();
         let mut keep = |_: &Secret, brought: &mailcraft_zimbra::Trust| {
-            if let Some(token) = &brought.token
-                && !brought.device.is_empty()
-                && let Ok(mut slot) = trust.lock()
-            {
-                *slot = Some((mailcraft_model::secret::Secret::new(token.expose()), brought.device.clone()));
+            if let Some(mut turn) = turn.take() {
+                turn.keep(brought);
+                if let Some(token) = &brought.token
+                    && !brought.device.is_empty()
+                    && let Ok(mut slot) = trust.lock()
+                {
+                    *slot = Some((mailcraft_model::secret::Secret::new(token.expose()), brought.device.clone()));
+                }
+                wake.request_repaint();
             }
         };
         let mut result = crate::block_on::block_on(mailcraft_zimbra::fetch_messages(&transport, &request, &credentials, &cancel, &mut keep));
+        // `keep` never ran (the sign-in never went through): the turn ends here. A trusted token
+        // the server refused is dead and the entry forgets it.
+        if let Some(mut turn) = turn.take()
+            && went_with_trust
+            && result.auth_refused
+        {
+            turn.clear();
+        }
         if let Some(problem) = transport.problem() {
             result.errors.insert(0, format!("Couldn't download the messages from the server: {problem}"));
         }
