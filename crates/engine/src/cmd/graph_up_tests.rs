@@ -773,3 +773,60 @@ fn a_failed_move_here_keeps_the_refusal() {
     assert_eq!(s.mailbox.message(m).unwrap().server.as_ref().unwrap().refused_move, Some(archive));
     assert_eq!(changes(&s, account), [], "still not asked again");
 }
+
+/// #3700: Empty Folder on a large folder leaves tens of thousands of deletes waiting. Those the
+/// server has done are taken in together, without a look through the queue for each.
+#[test]
+fn many_deletes_answered_leave_the_queue_together_and_the_rest_wait_in_their_order() {
+    let (mut s, account, _, _) = setup();
+    let id = |n: usize| format!("AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0A{n:010}AAA=");
+    s.mailbox.queued = (0..31_577).map(|n| Queued::DeleteMessage { account, id: id(n), kept: None }).collect();
+    let done = |n: usize| MessageChangeDone {
+        change: MessageChange::Delete { id: id(n) },
+        outcome: if n.is_multiple_of(2) {
+            MessageOutcome::Gone
+        } else {
+            MessageOutcome::Done { categories: None, flag: None, folder: String::new(), id: String::new() }
+        },
+        there: None,
+    };
+    let started = std::time::Instant::now();
+    let taken = apply_graph_mail(&mut s, result(account, (0..3_000).map(done).collect())).unwrap();
+    println!("3,000 answers with 31,577 waiting: {:?}", started.elapsed());
+    assert_eq!(taken["errors"], json!([]), "a delete already done isn't reported as refused");
+    let left: Vec<&str> = s
+        .mailbox
+        .queued
+        .iter()
+        .filter_map(|q| match q {
+            Queued::DeleteMessage { id, .. } => Some(id.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(left.len(), 28_577);
+    assert_eq!((left[0], left[28_576]), (id(3_000).as_str(), id(31_576).as_str()));
+}
+
+/// #3700: more deletes wait than one request takes, and the first ones may wait for good (held in a
+/// shared mailbox): those after them get their turn. A copy still goes before the delete of the
+/// message it is made of, which would leave nothing to copy.
+#[test]
+fn deletes_past_what_a_request_takes_get_their_turn_and_never_go_before_a_copy() {
+    let (mut s, account, m, _) = setup();
+    let marker = "copy-1".to_string();
+    let copy = Queued::CopyMessage { account, id: "D-150".into(), to: "F-ar".into(), copy: m, marker };
+    s.mailbox.queued = (0..250).map(|n| Queued::DeleteMessage { account, id: format!("D-{n}"), kept: None }).collect();
+    s.mailbox.queued.insert(150, copy);
+    let mut asked = HashSet::new();
+    for later in 0..250 {
+        s.clock.now = Some(NOW + later);
+        let (chosen, count) = message_changes(&s, account, 100);
+        assert_eq!((chosen.len(), count), (100, 251));
+        assert!(matches!(&chosen[0], MessageChange::Copy { id, .. } if id == "D-150"), "{:?}", chosen[0]);
+        asked.extend(chosen[1..].iter().map(|c| c.id().to_string()));
+    }
+    assert_eq!(asked.len(), 250, "every one of them has its turn");
+    // All of them when they fit, in their order.
+    let all = message_changes(&s, account, 1_000).0;
+    assert!(all[1..].iter().map(MessageChange::id).eq((0..250).map(|n| format!("D-{n}"))));
+}

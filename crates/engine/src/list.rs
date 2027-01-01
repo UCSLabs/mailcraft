@@ -668,9 +668,20 @@ pub(crate) fn listing(
             }
         }
         // Without a search, the rest of each conversation, in the account's other folders: a
-        // reply in Sent Items is part of it (#503). (A search lists what it finds where it looks.)
+        // reply in Sent Items is part of it (#503). (A search lists what it finds where it
+        // looks, both copies of one sent to oneself too: deleting the row deletes each.)
         if query.is_empty() {
             elsewhere(s, &me, kept.as_deref(), (&threads, &index), &mut out, &mut kept_only);
+            // One the owner sent to themselves counts once, as in the reading pane: the copy listed
+            // here, else the one that arrived.
+            let sent = mb.sent_folders();
+            let digest = s.words_digest();
+            for row in out.iter_mut().filter(|r| !r.others.is_empty()) {
+                let all: Vec<&Message> = row.members.iter().chain(&row.others).filter_map(|id| mb.message(*id)).collect();
+                let members: HashSet<Id> = row.members.iter().copied().collect();
+                let twice = mailcraft_model::second_copies(&sent, &all, |m| members.contains(&m.id), &digest);
+                row.others.retain(|id| !twice.contains(id));
+            }
         }
         let newest = |id: &Id| std::cmp::Reverse(mb.message(*id).map(|m| (when(m), m.id)));
         for row in &mut out {
