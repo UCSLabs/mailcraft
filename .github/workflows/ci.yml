@@ -196,7 +196,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           # A failed run saves nothing: a half-filled cache would stay until the key changes.
           cache-on-failure: false
-      # These are the two slowest test builds on Windows (#2688). Cargo's config also
+      # These are the slowest test builds on Windows (#2688). Cargo's config also
       # reaches Nextest and doctests launched by xtask. Set it after rust-cache keys the checkout.
       - name: Set Windows test optimization
         if: runner.os == 'Windows'
@@ -204,6 +204,9 @@ jobs:
         run: |
           $overrides = @'
           [profile.test.package.mailcraft-engine]
+          opt-level = 0
+
+          [profile.test.package.mailcraft-engine-tests]
           opt-level = 0
 
           [profile.test.package.mailcraft-ui-egui]
