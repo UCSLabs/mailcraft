@@ -24,11 +24,11 @@ fn a_file_goes_with_the_one_above_it() {
 #[test]
 fn a_part_stands_only_on_those_before_it_and_a_file_is_in_one() {
     for (n, part) in PARTS.iter().enumerate() {
-        for on in part.on {
+        for on in &part.on {
             assert!(PARTS.iter().take(n).any(|p| p.name == *on), "{} stands on {on}", part.name);
         }
-        for file in part.files {
-            assert_eq!(PARTS.iter().flat_map(|p| p.files).filter(|f| *f == file).count(), 1, "{file}");
+        for file in &part.files {
+            assert_eq!(PARTS.iter().flat_map(|p| &p.files).filter(|f| *f == file).count(), 1, "{file}");
         }
     }
 }
@@ -70,13 +70,19 @@ fn comments_strings_and_tests_take_nothing() {
     // What comes after them does.
     let text = "struct A {\n    #[cfg(test)]\n    seen: crate::import_pst::Running,\n    memo: crate::cmd::graph_up::Memo,\n}";
     assert_eq!(taken("session.rs", text), ["cmd::graph_up::Memo"]);
+    // A field ends at its own comma, not at one of its type, and whether or not it is `pub`.
+    for field in ["pub seen: u8", "pub(crate) seen: u8", "seen: HashMap<String, crate::import_pst::Running>", "pub seen: Box<dyn Fn(u8) -> Vec<u8>>"]
+    {
+        let text = format!("struct A {{\n    #[cfg(test)]\n    {field},\n    memo: crate::cmd::graph_up::Memo,\n}}");
+        assert_eq!(taken("session.rs", &text), ["cmd::graph_up::Memo"], "{field}");
+    }
     assert_eq!(taken("session.rs", "#[cfg(not(test))]\nuse crate::import_pst::Running;"), ["import_pst::Running"]);
 }
 
 /// Every file of [`PARTS`], empty but for `texts`.
 fn engine(texts: &[(&str, &str)]) -> Vec<(String, String)> {
     let text = |file: &str| texts.iter().find(|(f, _)| *f == file).map_or(String::new(), |(_, t)| t.to_string());
-    PARTS.iter().flat_map(|p| p.files).map(|f| (f.to_string(), text(f))).collect()
+    PARTS.iter().flat_map(|p| &p.files).map(|f| (f.to_string(), text(f))).collect()
 }
 
 #[test]

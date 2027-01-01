@@ -18,6 +18,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
+use std::sync::LazyLock;
 
 use crate::account_list::test_modules;
 use crate::test_files::is_test_file;
@@ -29,187 +30,25 @@ const SRC: &str = "crates/engine/src/";
 /// A part of the engine: its name, the parts it stands on, and its files.
 pub struct Part {
     pub name: &'static str,
-    pub on: &'static [&'static str],
-    pub files: &'static [&'static str],
+    pub on: Vec<&'static str>,
+    pub files: Vec<&'static str>,
 }
 
-/// The parts, from the lowest up. A new file goes beside what it is about.
-pub const PARTS: &[Part] = &[
-    Part {
-        name: "base",
-        on: &[],
-        files: &[
-            "arrivals.rs",
-            "attext.rs",
-            "cmd/mod.rs",
-            "columns.rs",
-            "composing.rs",
-            "conversations.rs",
-            "counts.rs",
-            "date_format.rs",
-            "dav_raw.rs",
-            "gmail.rs",
-            "io.rs",
-            "keys.rs",
-            "lib.rs",
-            "list.rs",
-            "mailbox_lock.rs",
-            "mark.rs",
-            "opening.rs",
-            "rules_due.rs",
-            "session.rs",
-            "store.rs",
-            "store_before.rs",
-            "store_convert.rs",
-            "store_export.rs",
-            "store_index.rs",
-            "store_pack.rs",
-            "store_seal.rs",
-            "store_stream.rs",
-            "test_support.rs",
-            "undo.rs",
-            "unified.rs",
-            "unpushed_cache.rs",
-            "words.rs",
-        ],
-    },
-    Part {
-        name: "pim",
-        on: &["base"],
-        files: &[
-            "cmd/calendar.rs",
-            "cmd/calendar_extra.rs",
-            "cmd/calendar_opened.rs",
-            "cmd/calendar_reminders.rs",
-            "cmd/calendar_settings.rs",
-            "cmd/calendar_subscribed.rs",
-            "cmd/categories_remote.rs",
-            "cmd/category.rs",
-            "cmd/contacts_move.rs",
-            "cmd/contacts_remote.rs",
-            "cmd/dav_account.rs",
-            "cmd/dav_answers.rs",
-            "cmd/dav_contacts.rs",
-            "cmd/dav_contacts_up.rs",
-            "cmd/dav_sync.rs",
-            "cmd/line_marks.rs",
-            "cmd/notes.rs",
-            "cmd/organisation.rs",
-            "cmd/people.rs",
-            "cmd/people_merge.rs",
-            "cmd/remote.rs",
-            "cmd/repeats.rs",
-            "cmd/tasks.rs",
-            "cmd/tasks_remote.rs",
-            "cmd/todo.rs",
-            "cmd/zones.rs",
-            "dav_aside.rs",
-            "dav_cards.rs",
-        ],
-    },
-    Part {
-        name: "mail",
-        on: &["base", "pim"],
-        files: &[
-            "cmd/attach_item.rs",
-            "cmd/attached.rs",
-            "cmd/compose.rs",
-            "cmd/encrypting.rs",
-            "cmd/folder.rs",
-            "cmd/followup.rs",
-            "cmd/format.rs",
-            "cmd/item_from_message.rs",
-            "cmd/junk.rs",
-            "cmd/keys.rs",
-            "cmd/mail.rs",
-            "cmd/mail_source.rs",
-            "cmd/pasted_pictures.rs",
-            "cmd/picture.rs",
-            "cmd/quote_edit.rs",
-            "cmd/react.rs",
-            "cmd/rules.rs",
-            "cmd/rules_remote.rs",
-            "cmd/save_all.rs",
-            "cmd/save_picture.rs",
-            "cmd/send_later.rs",
-            "cmd/senders.rs",
-            "cmd/signature.rs",
-            "cmd/signing.rs",
-            "cmd/snooze.rs",
-            "cmd/undeliverable.rs",
-            "cmd/unsubscribe.rs",
-            "cmd/view.rs",
-            "cmd/writing_tools.rs",
-            "decrypt.rs",
-            "digital_signature.rs",
-            "picture_fit.rs",
-            "private_keys.rs",
-            "send_warnings.rs",
-            "sender_warnings.rs",
-            "shared.rs",
-            "spelling.rs",
-        ],
-    },
-    Part {
-        name: "servers",
-        on: &["base", "pim", "mail"],
-        files: &[
-            "cmd/account.rs",
-            "cmd/auto_replies.rs",
-            "cmd/check_again.rs",
-            "cmd/device_limits.rs",
-            "cmd/ews_directory.rs",
-            "cmd/ews_down.rs",
-            "cmd/ews_mail.rs",
-            "cmd/ews_signature.rs",
-            "cmd/ews_up.rs",
-            "cmd/gmail_move.rs",
-            "cmd/gone_folders.rs",
-            "cmd/graph_down.rs",
-            "cmd/graph_drafts.rs",
-            "cmd/graph_mail.rs",
-            "cmd/graph_place.rs",
-            "cmd/graph_send.rs",
-            "cmd/graph_switch.rs",
-            "cmd/graph_up.rs",
-            "cmd/imap_again.rs",
-            "cmd/imap_fetch.rs",
-            "cmd/jmap_down.rs",
-            "cmd/jmap_mail.rs",
-            "cmd/jmap_up.rs",
-            "cmd/offline.rs",
-            "cmd/search_server.rs",
-            "cmd/send_receive.rs",
-            "cmd/shared.rs",
-            "cmd/sync_progress.rs",
-            "cmd/thread_ids.rs",
-            "cmd/unmarked_drafts.rs",
-            "cmd/zimbra_down.rs",
-            "cmd/zimbra_mail.rs",
-        ],
-    },
-    Part {
-        name: "import",
-        on: &["base", "pim"],
-        files: &[
-            "cmd/import.rs",
-            "cmd/imported_dupes.rs",
-            "cmd/print.rs",
-            "import_mbox.rs",
-            "import_pst.rs",
-            "import_tree.rs",
-            "print.rs",
-            "print_views.rs",
-            "spill.rs",
-            "system_fonts.rs",
-        ],
-    },
-    Part {
-        name: "top",
-        on: &["base", "pim", "mail", "servers", "import"],
-        files: &["agent.rs", "catalog.rs", "cmd/edit.rs", "cmd/file.rs", "cmd/help.rs", "cmd/registry.rs", "sample.rs", "sync_driver.rs"],
-    },
-];
+/// The parts, from the lowest up, as `xtask/engine-parts.txt` has them.
+pub static PARTS: LazyLock<Vec<Part>> = LazyLock::new(|| read_parts(include_str!("../engine-parts.txt")));
+
+/// The parts `text` lists: a line `name: the parts it stands on` for each, and its files under it.
+fn read_parts(text: &'static str) -> Vec<Part> {
+    let mut parts: Vec<Part> = Vec::new();
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        if let Some((name, on)) = line.split_once(':') {
+            parts.push(Part { name, on: on.split_whitespace().collect(), files: Vec::new() });
+        } else if let Some(part) = parts.last_mut() {
+            part.files.push(line);
+        }
+    }
+    parts
+}
 
 /// The part the file (`cmd/calendar/share.rs`, below `crates/engine/src`) belongs to.
 pub fn part_of(file: &str) -> Option<&'static Part> {
@@ -252,10 +91,14 @@ fn without_tests(code: &str) -> String {
 /// Where what begins at `from` ends: after its `;` or its `{ … }`, or, for a field or an argument,
 /// at the `,` or the closing bracket after it.
 fn item_end(code: &str, from: usize) -> usize {
-    let is_item = code.get(from..).unwrap_or_default().split(|c: char| !c.is_alphanumeric()).find(|w| !w.is_empty()).is_some_and(|w| {
-        matches!(w, "pub" | "fn" | "impl" | "struct" | "enum" | "use" | "mod" | "const" | "static" | "type" | "trait" | "let" | "unsafe")
+    // (A `pub` says nothing of which it is: a field has one too.)
+    let after_pub = code.get(from..).unwrap_or_default().trim_start();
+    let after_pub = after_pub.strip_prefix("pub").filter(|rest| rest.starts_with([' ', '(', '\n'])).map_or(after_pub, str::trim_start);
+    let after_pub = after_pub.strip_prefix('(').and_then(|rest| rest.split_once(')')).map_or(after_pub, |(_, rest)| rest);
+    let is_item = after_pub.split(|c: char| !c.is_alphanumeric()).find(|w| !w.is_empty()).is_some_and(|w| {
+        matches!(w, "fn" | "async" | "impl" | "struct" | "enum" | "use" | "mod" | "const" | "static" | "type" | "trait" | "let" | "unsafe" | "extern")
     });
-    let mut depth = 0usize;
+    let (mut depth, mut angles, mut before) = (0usize, 0usize, ' ');
     for (i, c) in code.get(from..).unwrap_or_default().char_indices() {
         let at = from + i;
         match c {
@@ -264,9 +107,13 @@ fn item_end(code: &str, from: usize) -> usize {
             '}' if depth == 1 => return at + 1,
             '}' | ')' | ']' => depth -= 1,
             ';' if depth == 0 => return at + 1,
-            ',' if depth == 0 && !is_item => return at,
+            // (`HashMap<String, u8>`: a `<` right after a name or a `::` opens what a type is given.)
+            '<' if before.is_alphanumeric() || matches!(before, '_' | ':') => angles += 1,
+            '>' if !matches!(before, '-' | '=') => angles = angles.saturating_sub(1),
+            ',' if depth == 0 && angles == 0 && !is_item => return at,
             _ => {}
         }
+        before = c;
     }
     code.len()
 }
@@ -426,11 +273,11 @@ impl Tie {
 pub fn ties(files: &[(String, String)]) -> Result<Vec<Tie>, String> {
     let mut wrong = Vec::new();
     for (file, _) in files.iter().filter(|(f, _)| part_of(f).is_none()) {
-        wrong.push(format!("{SRC}{file} is in no part: add it to the one it is about in PARTS (xtask/src/engine_parts.rs)"));
+        wrong.push(format!("{SRC}{file} is in no part: add it to the one it is about in xtask/engine-parts.txt"));
     }
-    for part in PARTS {
+    for part in PARTS.iter() {
         for file in part.files.iter().filter(|f| !files.iter().any(|(there, _)| there == *f)) {
-            wrong.push(format!("{SRC}{file} is no longer there: take it out of PARTS (xtask/src/engine_parts.rs)"));
+            wrong.push(format!("{SRC}{file} is no longer there: take it out of xtask/engine-parts.txt"));
         }
     }
     if !wrong.is_empty() {

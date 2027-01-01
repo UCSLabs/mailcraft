@@ -67,7 +67,7 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
 ### The parts of the engine
 
 `crates/engine/src` falls into six parts, on the way to a crate for each (#2688). A part names only what
-is in itself and in the parts it stands on; `PARTS` in `xtask/src/engine_parts.rs` says which file belongs
+is in itself and in the parts it stands on; `xtask/engine-parts.txt` says which file belongs
 where. A new file goes beside what it is about.
 
 | Part | Stands on | What it is for |
