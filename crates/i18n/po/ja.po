@@ -117,6 +117,12 @@ msgstr "「{name}」は完全に削除されます。"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" will be removed from your templates."
+msgstr "「{name}」はテンプレートから削除されます。"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\", {when}"
 msgstr "「{name}」、{when}"
 
@@ -7639,6 +7645,12 @@ msgstr "フィードバック"
 msgid "Fewer than two of these contacts are still here, so there is nothing to merge."
 msgstr "これらの連絡先のうち、残っているものが 2 件未満のため、統合するものがありません。"
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Fields such as {fields} are filled in when the template is inserted."
+msgstr "{fields} などのフィールドは、テンプレートの挿入時に入力されます。"
+
 #. command label, interface, name, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -9854,7 +9866,7 @@ msgid "Inbox"
 msgstr "受信トレイ"
 
 #. ribbon, ribbon location
-#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/template.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Include"
 msgstr "含める"
@@ -9908,7 +9920,7 @@ msgid "Info and File"
 msgstr "情報とファイル"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/writing_tools.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/symbol.rs
+#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/writing_tools.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/symbol.rs
 #, fuzzy
 msgid "Insert"
 msgstr "挿入"
@@ -9930,6 +9942,12 @@ msgstr "リンクの挿入"
 #, fuzzy
 msgid "Insert Picture"
 msgstr "画像の挿入"
+
+#. command label, interface
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Insert Template"
+msgstr "テンプレートを挿入"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -11091,6 +11109,12 @@ msgid "List Tasks"
 msgstr "タスクの一覧表示"
 
 #. command label
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "List Templates"
+msgstr "テンプレートの一覧"
+
+#. command label
 #: crates/engine/src/cmd/todo.rs
 #, fuzzy
 msgid "List To-Do Items"
@@ -12221,7 +12245,7 @@ msgid "Merged PRs"
 msgstr "マージされた PR"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/template.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Message"
 msgstr "メッセージ"
@@ -14112,6 +14136,12 @@ msgid "No tasks."
 msgstr "タスクはありません。"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "No templates yet"
+msgstr "テンプレートはまだありません"
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "No testers credited yet."
@@ -15184,6 +15214,12 @@ msgstr "このコンピューター上のみ: {why}"
 #, fuzzy
 msgid "Only one part of this message was signed, and what's shown here holds more than that part: what's outside it could say anything."
 msgstr "このメッセージの一部のみが署名されており、ここに表示されている内容には、その部分以外も含まれています。署名されていない部分には何が書かれていてもおかしくありません。"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Only plain text is kept; formatting and images are not saved."
+msgstr "プレーン テキストのみ保持されます。書式と画像は保存されません。"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -17252,7 +17288,7 @@ msgid "Reminders Window"
 msgstr "アラーム ウィンドウ"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Remove"
 msgstr "削除"
@@ -17402,6 +17438,12 @@ msgstr "サインインを削除"
 #, fuzzy
 msgid "Remove Style"
 msgstr "スタイルを削除"
+
+#. command label, interface
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Remove Template"
+msgstr "テンプレートを削除"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -18436,6 +18478,18 @@ msgstr "PDF として保存"
 #, fuzzy
 msgid "Save as PDF…"
 msgstr "PDF として保存…"
+
+#. command label, interface
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Save as Template"
+msgstr "テンプレートとして保存"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Save as Template…"
+msgstr "テンプレートとして保存…"
 
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/dialogs.rs
@@ -21692,6 +21746,30 @@ msgstr "Teams 会議"
 #, fuzzy
 msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
 msgstr "MailCraft の開発者に、GitHub またはメールで問題を知らせます。レポートは確認してからご自身で送信します。"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Template #{n}"
+msgstr "テンプレート #{n}"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Template #{n} will be removed from your templates."
+msgstr "テンプレート #{n} はテンプレートから削除されます。"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Template name"
+msgstr "テンプレート名"
+
+#. ribbon, ribbon location
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Templates"
+msgstr "テンプレート"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -29337,6 +29415,12 @@ msgstr "タスクにはタイトルが必要です"
 msgid "a task that repeats needs a due date"
 msgstr "繰り返すタスクには期限が必要です"
 
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "a template named \"{name}\" already exists"
+msgstr "「{name}」という名前のテンプレートは既にあります"
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
 #, fuzzy
@@ -29938,6 +30022,12 @@ msgstr "{from}から{to}まで"
 #, fuzzy
 msgid "from {words}"
 msgstr "差出人が{words}"
+
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "give the template a name, subject or body"
+msgstr "テンプレートに名前、件名、または本文を指定してください"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30685,7 +30775,7 @@ msgid "no message being written has the id {id}"
 msgstr "ID {id}の作成中のメッセージはありません"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/template.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "作成中のメッセージはありません"
@@ -30797,6 +30887,18 @@ msgstr "そのような署名はありません"
 #, fuzzy
 msgid "no task with id {id}"
 msgstr "ID {id}のタスクはありません"
+
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "no template named \"{name}\""
+msgstr "「{name}」という名前のテンプレートはありません"
+
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "no template with id {id}"
+msgstr "ID {id} のテンプレートはありません"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs
@@ -31427,6 +31529,12 @@ msgstr "件名に{words}を含む"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "件名または本文に{words}を含む"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "templates exceed the total size limit"
+msgstr "テンプレートが合計サイズの上限を超えています"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -33685,6 +33793,12 @@ msgstr "同じ名前のファイルが多すぎます"
 #, fuzzy
 msgid "too many flags for one command"
 msgstr "1 つのコマンドに指定したフラグが多すぎます"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "too many templates"
+msgstr "テンプレートが多すぎます"
 
 #. what a command says
 #: crates/engine/src/cmd/junk.rs

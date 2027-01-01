@@ -114,6 +114,12 @@ msgstr "\"{name}\" יימחק לצמיתות."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" will be removed from your templates."
+msgstr "„{name}” תוסר מהתבניות שלך."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\", {when}"
 msgstr "״{name}״, {when}"
 
@@ -7655,6 +7661,12 @@ msgstr "משוב"
 msgid "Fewer than two of these contacts are still here, so there is nothing to merge."
 msgstr "נותרו כאן פחות משני אנשי קשר, ולכן אין מה למזג."
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Fields such as {fields} are filled in when the template is inserted."
+msgstr "שדות כגון {fields} ימולאו בעת הוספת התבנית."
+
 #. command label, interface, name, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -9875,7 +9887,7 @@ msgid "Inbox"
 msgstr "דואר נכנס"
 
 #. ribbon, ribbon location
-#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/template.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Include"
 msgstr "הכללה"
@@ -9929,7 +9941,7 @@ msgid "Info and File"
 msgstr "מידע וקובץ"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/writing_tools.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/symbol.rs
+#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/writing_tools.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/symbol.rs
 #, fuzzy
 msgid "Insert"
 msgstr "הוספה"
@@ -9951,6 +9963,12 @@ msgstr "הוספת קישור"
 #, fuzzy
 msgid "Insert Picture"
 msgstr "הוספת תמונה"
+
+#. command label, interface
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Insert Template"
+msgstr "הוספת תבנית"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -11113,6 +11131,12 @@ msgid "List Tasks"
 msgstr "הצגת משימות"
 
 #. command label
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "List Templates"
+msgstr "הצגת רשימת תבניות"
+
+#. command label
 #: crates/engine/src/cmd/todo.rs
 #, fuzzy
 msgid "List To-Do Items"
@@ -12245,7 +12269,7 @@ msgid "Merged PRs"
 msgstr "בקשות מיזוג ממוזגות (PRs)"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/template.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Message"
 msgstr "הודעה"
@@ -14137,6 +14161,12 @@ msgid "No tasks."
 msgstr "אין משימות."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "No templates yet"
+msgstr "אין עדיין תבניות"
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "No testers credited yet."
@@ -15209,6 +15239,12 @@ msgstr "במחשב זה בלבד: {why}"
 #, fuzzy
 msgid "Only one part of this message was signed, and what's shown here holds more than that part: what's outside it could say anything."
 msgstr "רק חלק אחד מהודעה זו נחתם, והתצוגה כאן כוללת יותר מאותו חלק: כל תוכן שמחוץ לחלק החתום עלול להיות בלתי מהימן."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Only plain text is kept; formatting and images are not saved."
+msgstr "רק טקסט רגיל נשמר; עיצוב ותמונות אינם נשמרים."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -17279,7 +17315,7 @@ msgid "Reminders Window"
 msgstr "חלון תזכורות"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Remove"
 msgstr "הסרה"
@@ -17429,6 +17465,12 @@ msgstr "הסרת פרטי התחברות"
 #, fuzzy
 msgid "Remove Style"
 msgstr "הסרת הסגנון"
+
+#. command label, interface
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Remove Template"
+msgstr "הסרת תבנית"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -18463,6 +18505,18 @@ msgstr "שמירה כ-PDF"
 #, fuzzy
 msgid "Save as PDF…"
 msgstr "שמירה כ-PDF…"
+
+#. command label, interface
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Save as Template"
+msgstr "שמירה כתבנית"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Save as Template…"
+msgstr "שמירה כתבנית…"
 
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/dialogs.rs
@@ -21725,6 +21779,30 @@ msgstr "פגישת Teams"
 #, fuzzy
 msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
 msgstr "ניתן לדווח למפתחי MailCraft על התקלה ב־GitHub או בדוא״ל, לעיין בדוח ולשלוח אותו ישירות."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Template #{n}"
+msgstr "תבנית מס׳ {n}"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Template #{n} will be removed from your templates."
+msgstr "תבנית מס׳ {n} תוסר מהתבניות שלך."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Template name"
+msgstr "שם התבנית"
+
+#. ribbon, ribbon location
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Templates"
+msgstr "תבניות"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -29407,6 +29485,12 @@ msgstr "משימה זקוקה לכותרת"
 msgid "a task that repeats needs a due date"
 msgstr "משימה חוזרת זקוקה לתאריך יעד"
 
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "a template named \"{name}\" already exists"
+msgstr "כבר קיימת תבנית בשם „{name}”"
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
 #, fuzzy
@@ -30013,6 +30097,12 @@ msgstr "מ־{from} עד {to}"
 #, fuzzy
 msgid "from {words}"
 msgstr "מאת {words}"
+
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "give the template a name, subject or body"
+msgstr "יש לתת לתבנית שם, נושא או תוכן"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30761,7 +30851,7 @@ msgid "no message being written has the id {id}"
 msgstr "אין הודעה בכתיבה עם המזהה {id}"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/template.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "אין הודעה שנמצאת כעת בכתיבה"
@@ -30873,6 +30963,18 @@ msgstr "אין חתימה כזו"
 #, fuzzy
 msgid "no task with id {id}"
 msgstr "אין משימה עם המזהה {id}"
+
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "no template named \"{name}\""
+msgstr "אין תבנית בשם „{name}”"
+
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "no template with id {id}"
+msgstr "אין תבנית עם המזהה {id}"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs
@@ -31504,6 +31606,12 @@ msgstr "הנושא מכיל {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "הנושא או גוף ההודעה מכילים {words}"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "templates exceed the total size limit"
+msgstr "התבניות חורגות ממגבלת הגודל הכוללת"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -33764,6 +33872,12 @@ msgstr "יותר מדי קבצים בעלי אותו שם"
 #, fuzzy
 msgid "too many flags for one command"
 msgstr "יותר מדי דגלים עבור פקודה אחת"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "too many templates"
+msgstr "יותר מדי תבניות"
 
 #. what a command says
 #: crates/engine/src/cmd/junk.rs

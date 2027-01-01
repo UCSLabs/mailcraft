@@ -115,6 +115,12 @@ msgstr "„{name}“ bo trajno izbrisano."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" will be removed from your templates."
+msgstr "»{name}« bo odstranjena iz vaših predlog."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\", {when}"
 msgstr "\"{name}\", {when}"
 
@@ -7690,6 +7696,12 @@ msgstr "Povratne informacije"
 msgid "Fewer than two of these contacts are still here, so there is nothing to merge."
 msgstr "Tu je ostalo manj kot dva od teh stikov, zato ni ničesar za združitev."
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Fields such as {fields} are filled in when the template is inserted."
+msgstr "Polja, kot je {fields}, se izpolnijo ob vstavljanju predloge."
+
 #. command label, interface, name, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -9920,7 +9932,7 @@ msgid "Inbox"
 msgstr "Prejeto"
 
 #. ribbon, ribbon location
-#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/template.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Include"
 msgstr "Vključi"
@@ -9974,7 +9986,7 @@ msgid "Info and File"
 msgstr "Informacije in Datoteka"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/writing_tools.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/symbol.rs
+#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/writing_tools.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/symbol.rs
 #, fuzzy
 msgid "Insert"
 msgstr "Vstavi"
@@ -9996,6 +10008,12 @@ msgstr "Vstavi povezavo"
 #, fuzzy
 msgid "Insert Picture"
 msgstr "Vstavi sliko"
+
+#. command label, interface
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Insert Template"
+msgstr "Vstavi predlogo"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -11160,6 +11178,12 @@ msgid "List Tasks"
 msgstr "Navedi opravila"
 
 #. command label
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "List Templates"
+msgstr "Seznam predlog"
+
+#. command label
 #: crates/engine/src/cmd/todo.rs
 #, fuzzy
 msgid "List To-Do Items"
@@ -12296,7 +12320,7 @@ msgid "Merged PRs"
 msgstr "Združene zahteve"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/template.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Message"
 msgstr "Sporočilo"
@@ -14190,6 +14214,12 @@ msgid "No tasks."
 msgstr "Ni opravil."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "No templates yet"
+msgstr "Predlog še ni"
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "No testers credited yet."
@@ -15262,6 +15292,12 @@ msgstr "Samo na tem računalniku: {why}"
 #, fuzzy
 msgid "Only one part of this message was signed, and what's shown here holds more than that part: what's outside it could say anything."
 msgstr "Podpisan je samo en del tega sporočila, prikazano tukaj pa vsebuje več kot ta del: kar je zunaj njega, lahko pove karkoli."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Only plain text is kept; formatting and images are not saved."
+msgstr "Ohrani se le navadno besedilo; oblikovanje in slike se ne shranijo."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -17336,7 +17372,7 @@ msgid "Reminders Window"
 msgstr "Okno opomnikov"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Remove"
 msgstr "Odstrani"
@@ -17486,6 +17522,12 @@ msgstr "Odstrani prijave"
 #, fuzzy
 msgid "Remove Style"
 msgstr "Odstrani slog"
+
+#. command label, interface
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Remove Template"
+msgstr "Odstrani predlogo"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -18520,6 +18562,18 @@ msgstr "Shrani kot PDF"
 #, fuzzy
 msgid "Save as PDF…"
 msgstr "Shrani kot PDF…"
+
+#. command label, interface
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Save as Template"
+msgstr "Shrani kot predlogo"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Save as Template…"
+msgstr "Shrani kot predlogo…"
 
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/dialogs.rs
@@ -21794,6 +21848,30 @@ msgstr "Srečanje v Teams"
 #, fuzzy
 msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
 msgstr "Sporočite ustvarjalcem MailCrafta, kaj je šlo narobe, na GitHubu ali po e-pošti. Poročilo preverite in ga pošljete sami."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Template #{n}"
+msgstr "Predloga št. {n}"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Template #{n} will be removed from your templates."
+msgstr "Predloga št. {n} bo odstranjena iz vaših predlog."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Template name"
+msgstr "Ime predloge"
+
+#. ribbon, ribbon location
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Templates"
+msgstr "Predloge"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -29538,6 +29616,12 @@ msgstr "opravilo potrebuje naslov"
 msgid "a task that repeats needs a due date"
 msgstr "ponavljajoče se opravilo potrebuje datum roka"
 
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "a template named \"{name}\" already exists"
+msgstr "Predloga z imenom »{name}« že obstaja"
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
 #, fuzzy
@@ -30154,6 +30238,12 @@ msgstr "od {from} do {to}"
 #, fuzzy
 msgid "from {words}"
 msgstr "od {words}"
+
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "give the template a name, subject or body"
+msgstr "Predlogi dajte ime, zadevo ali besedilo"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30904,7 +30994,7 @@ msgid "no message being written has the id {id}"
 msgstr "nobeno sporočilo, ki se piše, nima identifikatorja {id}"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/template.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "nobeno sporočilo se ne piše"
@@ -31016,6 +31106,18 @@ msgstr "ni takega podpisa"
 #, fuzzy
 msgid "no task with id {id}"
 msgstr "ni opravila z identifikatorjem {id}"
+
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "no template named \"{name}\""
+msgstr "Ni predloge z imenom »{name}«"
+
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "no template with id {id}"
+msgstr "Ni predloge z id {id}"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs
@@ -31649,6 +31751,12 @@ msgstr "zadeva vsebuje {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "zadeva ali telo vsebuje {words}"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "templates exceed the total size limit"
+msgstr "Predloge presegajo omejitev skupne velikosti"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -33913,6 +34021,12 @@ msgstr "preveč datotek z istim imenom"
 #, fuzzy
 msgid "too many flags for one command"
 msgstr "preveč zastavic za en ukaz"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "too many templates"
+msgstr "Preveč predlog"
 
 #. what a command says
 #: crates/engine/src/cmd/junk.rs

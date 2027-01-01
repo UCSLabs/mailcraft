@@ -115,6 +115,12 @@ msgstr "„{name}“ სამუდამოდ წაიშლება."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" will be removed from your templates."
+msgstr "„{name}“ წაიშლება თქვენი შაბლონებიდან."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\", {when}"
 msgstr "„{name}“, {when}"
 
@@ -7656,6 +7662,12 @@ msgstr "გამოხმაურება"
 msgid "Fewer than two of these contacts are still here, so there is nothing to merge."
 msgstr "ამ კონტაქტებიდან ორზე ნაკლებია დარჩენილი, ამიტომ შესარწყმელი არაფერია."
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Fields such as {fields} are filled in when the template is inserted."
+msgstr "ველები, როგორიცაა {fields}, შეივსება შაბლონის ჩასმისას."
+
 #. command label, interface, name, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -9876,7 +9888,7 @@ msgid "Inbox"
 msgstr "შემოსულები"
 
 #. ribbon, ribbon location
-#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/template.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Include"
 msgstr "დართვა"
@@ -9930,7 +9942,7 @@ msgid "Info and File"
 msgstr "ინფორმაცია და ფაილი"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/writing_tools.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/symbol.rs
+#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/writing_tools.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/symbol.rs
 #, fuzzy
 msgid "Insert"
 msgstr "ჩასმა"
@@ -9952,6 +9964,12 @@ msgstr "ბმულის ჩასმა"
 #, fuzzy
 msgid "Insert Picture"
 msgstr "სურათის ჩასმა"
+
+#. command label, interface
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Insert Template"
+msgstr "შაბლონის ჩასმა"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -11114,6 +11132,12 @@ msgid "List Tasks"
 msgstr "დავალებების ჩამოთვლა"
 
 #. command label
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "List Templates"
+msgstr "შაბლონების სია"
+
+#. command label
 #: crates/engine/src/cmd/todo.rs
 #, fuzzy
 msgid "List To-Do Items"
@@ -12246,7 +12270,7 @@ msgid "Merged PRs"
 msgstr "გაერთიანებული PR-ები"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/template.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Message"
 msgstr "წერილი"
@@ -14138,6 +14162,12 @@ msgid "No tasks."
 msgstr "დავალებები არ არის."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "No templates yet"
+msgstr "შაბლონები ჯერ არ არის"
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "No testers credited yet."
@@ -15210,6 +15240,12 @@ msgstr "მხოლოდ ამ კომპიუტერზე: {why}"
 #, fuzzy
 msgid "Only one part of this message was signed, and what's shown here holds more than that part: what's outside it could say anything."
 msgstr "ამ წერილის მხოლოდ ერთ ნაწილზეა ხელმოწერილი, აქ ნაჩვენები კი ამ ნაწილზე მეტს შეიცავს: მის გარეთ შეიძლება ნებისმიერი რამ ეწეროს."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Only plain text is kept; formatting and images are not saved."
+msgstr "ინახება მხოლოდ უბრალო ტექსტი; ფორმატირება და სურათები არ ინახება."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -17280,7 +17316,7 @@ msgid "Reminders Window"
 msgstr "შეხსენებების ფანჯარა"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Remove"
 msgstr "წაშლა"
@@ -17430,6 +17466,12 @@ msgstr "შესვლების წაშლა"
 #, fuzzy
 msgid "Remove Style"
 msgstr "სტილის მოცილება"
+
+#. command label, interface
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Remove Template"
+msgstr "შაბლონის წაშლა"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -18464,6 +18506,18 @@ msgstr "PDF-ად შენახვა"
 #, fuzzy
 msgid "Save as PDF…"
 msgstr "PDF-ად შენახვა…"
+
+#. command label, interface
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Save as Template"
+msgstr "შაბლონად შენახვა"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Save as Template…"
+msgstr "შაბლონად შენახვა…"
 
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/dialogs.rs
@@ -21726,6 +21780,30 @@ msgstr "Teams-ის შეხვედრა"
 #, fuzzy
 msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
 msgstr "აცნობეთ MailCraft-ის შემქმნელებს, რა მოხდა არასწორად, GitHub-ზე ან ელფოსტით. მოხსენებას თავად ამოწმებთ და აგზავნით."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Template #{n}"
+msgstr "შაბლონი #{n}"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Template #{n} will be removed from your templates."
+msgstr "შაბლონი #{n} წაიშლება თქვენი შაბლონებიდან."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Template name"
+msgstr "შაბლონის სახელი"
+
+#. ribbon, ribbon location
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Templates"
+msgstr "შაბლონები"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -29407,6 +29485,12 @@ msgstr "დავალებას სათაური სჭირდებ�
 msgid "a task that repeats needs a due date"
 msgstr "განმეორებად დავალებას ვადა სჭირდება"
 
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "a template named \"{name}\" already exists"
+msgstr "შაბლონი სახელით „{name}“ უკვე არსებობს"
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
 #, fuzzy
@@ -30013,6 +30097,12 @@ msgstr "{from} – {to}"
 #, fuzzy
 msgid "from {words}"
 msgstr "„ვისგან“: {words}"
+
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "give the template a name, subject or body"
+msgstr "მიუთითეთ შაბლონის სახელი, თემა ან ტექსტი"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30761,7 +30851,7 @@ msgid "no message being written has the id {id}"
 msgstr "დასაწერ წერილებში id {id} არცერთს არ აქვს"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/template.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "არცერთი წერილი არ იწერება"
@@ -30873,6 +30963,18 @@ msgstr "ასეთი ხელმოწერა არ არსებობ
 #, fuzzy
 msgid "no task with id {id}"
 msgstr "დავალება id-ით {id} არ არსებობს"
+
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "no template named \"{name}\""
+msgstr "შაბლონი სახელით „{name}“ არ არსებობს"
+
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "no template with id {id}"
+msgstr "შაბლონი იდენტიფიკატორით {id} არ არსებობს"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs
@@ -31504,6 +31606,12 @@ msgstr "თემა შეიცავს {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "თემა ან ტექსტი შეიცავს {words}"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "templates exceed the total size limit"
+msgstr "შაბლონები აჭარბებს საერთო ზომის ლიმიტს"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -33764,6 +33872,12 @@ msgstr "ერთი სახელის ზედმეტად ბევრ
 #, fuzzy
 msgid "too many flags for one command"
 msgstr "ერთი ბრძანებისთვის ზედმეტად ბევრი დროშა"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "too many templates"
+msgstr "ძალიან ბევრი შაბლონი"
 
 #. what a command says
 #: crates/engine/src/cmd/junk.rs

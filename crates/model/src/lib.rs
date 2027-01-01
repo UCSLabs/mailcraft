@@ -83,6 +83,9 @@ mod signing_tests;
 pub mod subscription;
 pub mod sync;
 mod task;
+pub mod template;
+#[cfg(test)]
+mod template_tests;
 pub mod thread_index;
 pub mod unsubscribe;
 pub mod update;
@@ -148,6 +151,9 @@ pub use senders::{MAX_SENDER_ADDRESSES, SenderAddress, SenderKind, SenderProblem
 pub use sign_in_wait::{MOST_WAIT, SignInWait, wait_after as sign_in_wait_after};
 pub use signature::Signature;
 pub use task::{LocalTasks, MAX_TASK_GONE, SharedTaskList, SharedTaskLists, Task, TaskFields, TaskGone, TaskPatch, TaskRepeat};
+pub use template::{
+    MAX_TEMPLATE_BODY, MAX_TEMPLATE_NAME, MAX_TEMPLATE_SUBJECT, MAX_TEMPLATES, MAX_TEMPLATES_TOTAL_BYTES, Template, TemplateFields, expand_text,
+};
 pub use thread_index::{Joined, ThreadIndex, ThreadKey};
 pub use zimbra_server::ZimbraServer;
 

@@ -173,6 +173,7 @@ pub(crate) enum Menu {
     CategorizeTask,
     FilterTasks,
     Signature,
+    Templates,
     MoveFolder,
     ReadingPane,
     GmailCategories,
@@ -276,6 +277,7 @@ pub(crate) fn holds_a_field(menu: Menu) -> bool {
         | Menu::CategorizeTask
         | Menu::FilterTasks
         | Menu::Signature
+        | Menu::Templates
         | Menu::ReadingPane
         | Menu::GmailCategories
         | Menu::NavigationBar
@@ -1045,6 +1047,7 @@ fn message(app: &MailApp) -> Tab {
                 Item::small("attach", "Attach\nFile", "", "ui.attach", no()).at(2, 2),
                 Item::small("open", "Attach Item", "", "compose.attachItem", no()).classic_only(),
                 Item::small_menu("signature", "signature", "Signature", "Signature", Menu::Signature).at(2, 3),
+                Item::small_menu("templates", "templates", "Templates", "Templates", Menu::Templates).at(2, 5),
                 Item::small("insertLink", "Link", "Link", "compose.link", no()).checked(look.link && !look.plain).at(2, 3),
             ],
         ),
@@ -1246,6 +1249,7 @@ fn insert() -> Tab {
                 Item::big("people", "Contact\nCard", "insert.businessCard", no()).at(0, 4),
                 Item::small("calendar", "Calendar", "Insert Calendar", "insert.calendar", no()).at(0, 4),
                 Item::big_menu("signature", "signature", "Signature", "Signature", Menu::Signature).at(0, 3),
+                Item::big_menu("templates", "templates", "Templates", "Templates", Menu::Templates).at(0, 1),
             ],
         ),
         g("Tables", vec![Item::pending("insert.table", "Table", 1)]),
@@ -2172,6 +2176,7 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
                 let _ = app.run("ui.backstage", json!({"value": true, "page": "signatures"}));
             }
         }
+        Menu::Templates => templates_menu(ui, app),
         Menu::MoveFolder => {
             if ui.add(egui::Button::new(tl!("Top Level")).min_size(vec2(200.0, 0.0))).clicked() {
                 let _ = app.run("folder.move", json!({"parent": null}));
@@ -2264,6 +2269,85 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
         Menu::FontColor => color_menu(ui, app),
         Menu::Highlight => highlight_menu(ui, app),
         Menu::FontSize => size_menu(ui, app),
+    }
+}
+
+/// The reusable message templates menu while composing (#952): save the message being written
+/// as a template, insert one with fields filled in, or remove one.
+pub(crate) fn templates_menu(ui: &mut Ui, app: &mut MailApp) {
+    const MENU_W: f32 = 240.0;
+    const ROW_H: f32 = 24.0;
+    const REMOVE_W: f32 = 22.0;
+    const NAME_W: f32 = MENU_W - REMOVE_W - 4.0;
+
+    ui.set_width(MENU_W);
+    let t = Tokens::get(ui.ctx());
+    let composing = app.session.compose.is_some();
+
+    let left_row = |ui: &mut Ui, width: f32, label: &str, enabled: bool| -> egui::Response {
+        let sense = if enabled { egui::Sense::click() } else { egui::Sense::hover() };
+        let (r, resp) = ui.allocate_exact_size(vec2(width, ROW_H), sense);
+        if resp.hovered() && enabled {
+            let fill = if resp.is_pointer_button_down_on() { t.pressed } else { t.hover };
+            ui.painter().rect_filled(r, 4.0, fill);
+        }
+        let ink = if enabled { t.text } else { t.text_disabled };
+        paint_clipped(ui.painter(), pos2(r.min.x + 8.0, r.center().y), width - 16.0, label, regular(12.5), ink);
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+        resp
+    };
+
+    if left_row(ui, MENU_W, tl!("Save as Template…"), composing).clicked() {
+        let _ = app.run("template.create", json!({}));
+        ui.close();
+    }
+    ui.separator();
+
+    let templates = app.session.mailbox.templates_sorted();
+    if templates.is_empty() {
+        left_row(ui, MENU_W, tl!("No templates yet"), false);
+        return;
+    }
+
+    let mut insert_id = None;
+    let mut remove_id = None;
+    // A long list scrolls, so that it stays on the screen.
+    egui::ScrollArea::vertical().id_salt("templates-menu").max_height(360.0).show(ui, |ui| {
+        for tpl in templates {
+            let label = if tpl.name.is_empty() { crate::i18n::fmt(tl!("Template #{n}"), &[("n", &tpl.id.to_string())]) } else { tpl.name.clone() };
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let mut resp = left_row(ui, NAME_W, &label, composing);
+                app.hit.add("templateMenuRow", tpl.id, resp.rect);
+                if !tpl.subject.is_empty() && tpl.subject != label {
+                    resp = resp.on_hover_text(format!("{label}\n{}", tpl.subject));
+                } else {
+                    resp = resp.on_hover_text(&label);
+                }
+                if resp.clicked() && composing {
+                    insert_id = Some(tpl.id);
+                }
+                let (xr, xresp) = ui.allocate_exact_size(vec2(REMOVE_W, ROW_H), egui::Sense::click());
+                app.hit.add("templateMenuRemove", tpl.id, xr);
+                if xresp.hovered() {
+                    let fill = if xresp.is_pointer_button_down_on() { t.pressed } else { t.hover };
+                    ui.painter().rect_filled(xr, 4.0, fill);
+                }
+                icons::paint(ui.painter(), Rect::from_center_size(xr.center(), vec2(12.0, 12.0)), "close", t.icon, t.accent);
+                xresp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Remove")));
+                if xresp.on_hover_text(tl!("Remove")).clicked() {
+                    remove_id = Some(tpl.id);
+                }
+            });
+        }
+    });
+    if let Some(id) = insert_id {
+        let _ = app.run("template.insert", json!({"id": id}));
+        ui.close();
+    }
+    if let Some(id) = remove_id {
+        let _ = app.run("template.remove", json!({"id": id}));
+        ui.close();
     }
 }
 

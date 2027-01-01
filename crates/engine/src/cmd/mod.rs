@@ -329,6 +329,9 @@ mod tasks_remote_tests;
 mod tasks_repeat_tests;
 #[cfg(test)]
 mod tasks_tests;
+pub mod template;
+#[cfg(test)]
+mod template_tests;
 mod thread_ids;
 pub mod todo;
 #[cfg(test)]
@@ -405,6 +408,7 @@ pub fn registry() -> Registry {
     v.extend(unsubscribe::specs());
     v.extend(keys::specs());
     v.extend(category::specs());
+    v.extend(template::specs());
     v.extend(categories_remote::specs());
     v.extend(account::specs());
     v.extend(auto_replies::specs());

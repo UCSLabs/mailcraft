@@ -118,6 +118,12 @@ msgstr "A \"{name}\" véglegesen törlésre kerül."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" will be removed from your templates."
+msgstr "A(z) „{name}” eltávolításra kerül a sablonok közül."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\", {when}"
 msgstr "„{name}”, {when}"
 
@@ -7643,6 +7649,12 @@ msgstr "Visszajelzés"
 msgid "Fewer than two of these contacts are still here, so there is nothing to merge."
 msgstr "Ketten még mindig itt vannak, szóval nincs mit összehozni."
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Fields such as {fields} are filled in when the template is inserted."
+msgstr "Az olyan mezők, mint a {fields}, a sablon beszúrásakor töltődnek ki."
+
 #. command label, interface, name, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -9857,7 +9869,7 @@ msgid "Inbox"
 msgstr "Beérkezett üzenetek"
 
 #. ribbon, ribbon location
-#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/template.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Include"
 msgstr "Belefoglalás"
@@ -9911,7 +9923,7 @@ msgid "Info and File"
 msgstr "Információ és fájl"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/writing_tools.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/symbol.rs
+#: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/writing_tools.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/symbol.rs
 #, fuzzy
 msgid "Insert"
 msgstr "Beszúrás"
@@ -9933,6 +9945,12 @@ msgstr "Link beszúrása"
 #, fuzzy
 msgid "Insert Picture"
 msgstr "Kép beszúrása"
+
+#. command label, interface
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Insert Template"
+msgstr "Sablon beszúrása"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
@@ -11095,6 +11113,12 @@ msgid "List Tasks"
 msgstr "Listafeladatok"
 
 #. command label
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "List Templates"
+msgstr "Sablonok listázása"
+
+#. command label
 #: crates/engine/src/cmd/todo.rs
 #, fuzzy
 msgid "List To-Do Items"
@@ -12227,7 +12251,7 @@ msgid "Merged PRs"
 msgstr "Egyesített PR-ek"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/template.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Message"
 msgstr "Üzenet"
@@ -14115,6 +14139,12 @@ msgid "No tasks."
 msgstr "Nincsenek feladatok."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "No templates yet"
+msgstr "Még nincsenek sablonok"
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "No testers credited yet."
@@ -15187,6 +15217,12 @@ msgstr "Csak ezen a számítógépen: {why}"
 #, fuzzy
 msgid "Only one part of this message was signed, and what's shown here holds more than that part: what's outside it could say anything."
 msgstr "Csak egy részét írták alá ennek az üzenetnek, és ami itt látható, az több annál a résznél: ami kívül van, az bármit elmondhat."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Only plain text is kept; formatting and images are not saved."
+msgstr "Csak az egyszerű szöveg marad meg; a formázás és a képek nem kerülnek mentésre."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -17253,7 +17289,7 @@ msgid "Reminders Window"
 msgstr "Emlékeztető ablak"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Remove"
 msgstr "Eltávolítás"
@@ -17403,6 +17439,12 @@ msgstr "Bejelentkezések eltávolítása"
 #, fuzzy
 msgid "Remove Style"
 msgstr "Stílus eltávolítása"
+
+#. command label, interface
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Remove Template"
+msgstr "Sablon eltávolítása"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -18435,6 +18477,18 @@ msgstr "Mentés PDF-ként"
 #, fuzzy
 msgid "Save as PDF…"
 msgstr "Mentés PDF-ként…"
+
+#. command label, interface
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Save as Template"
+msgstr "Mentés sablonként"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Save as Template…"
+msgstr "Mentés sablonként…"
 
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/dialogs.rs
@@ -21693,6 +21747,30 @@ msgstr "Teams-értekezlet"
 #, fuzzy
 msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
 msgstr "Mondd el MailCraft készítőinek, mi történt rosszul, GitHub-on vagy e-mailben."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Template #{n}"
+msgstr "{n}. sablon"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Template #{n} will be removed from your templates."
+msgstr "A(z) {n}. sablon eltávolításra kerül a sablonok közül."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Template name"
+msgstr "Sablon neve"
+
+#. ribbon, ribbon location
+#: crates/engine/src/cmd/template.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Templates"
+msgstr "Sablonok"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -29367,6 +29445,12 @@ msgstr "a feladatnak címre van szüksége"
 msgid "a task that repeats needs a due date"
 msgstr "az ismétlődő feladatnak határidőre van szüksége"
 
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "a template named \"{name}\" already exists"
+msgstr "Már létezik „{name}” nevű sablon"
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
 #, fuzzy
@@ -29973,6 +30057,12 @@ msgstr "{from} – {to}"
 #, fuzzy
 msgid "from {words}"
 msgstr "feladó: {words}"
+
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "give the template a name, subject or body"
+msgstr "Adjon a sablonnak nevet, tárgyat vagy szöveget"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30721,7 +30811,7 @@ msgid "no message being written has the id {id}"
 msgstr "Nincs olyan üzenet, amiben megírnák az azonosító {id}-t."
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/template.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "nincs megnyitva szerkesztésre üzenet"
@@ -30833,6 +30923,18 @@ msgstr "nincs ilyen aláírás"
 #, fuzzy
 msgid "no task with id {id}"
 msgstr "nincs feladat az id {id}-val"
+
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "no template named \"{name}\""
+msgstr "Nincs „{name}” nevű sablon"
+
+#. what a command says
+#: crates/engine/src/cmd/template.rs
+#, fuzzy
+msgid "no template with id {id}"
+msgstr "Nincs {id} azonosítójú sablon"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs
@@ -31464,6 +31566,12 @@ msgstr "a tárgy tartalmazza: {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "a tárgy vagy a szöveg tartalmazza: {words}"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "templates exceed the total size limit"
+msgstr "A sablonok túllépik az összesített méretkorlátot"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -33724,6 +33832,12 @@ msgstr "túl sok fájl egy névvel"
 #, fuzzy
 msgid "too many flags for one command"
 msgstr "Túl sok zászló egy parancshoz"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "too many templates"
+msgstr "Túl sok sablon"
 
 #. what a command says
 #: crates/engine/src/cmd/junk.rs

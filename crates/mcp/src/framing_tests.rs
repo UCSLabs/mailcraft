@@ -254,6 +254,8 @@ fn params(f: &Fixture, id: &str) -> Value {
         "notes.get" => json!({"id": f.note}),
         "journal.get" => json!({"id": f.entry}),
         "tasks.list" => json!({"account": "all", "filter": "all"}),
+        "template.create" => json!({"name": marked("templateName"), "subject": marked("templateSubject"), "body": marked("templateBody")}),
+        "template.list" => json!({}),
         "edit.copy" | "edit.cut" => json!({"from": 0, "to": marked("composed").chars().count()}),
         // Any other command is about the marked item of its kind.
         _ => {
@@ -276,6 +278,8 @@ fn params(f: &Fixture, id: &str) -> Value {
 /// What the earlier list of framed commands held, and the ones it missed: each of them has to
 /// answer with the marked items, so that the test below sees what it is meant to.
 const REACHED: &[&str] = &[
+    "template.list",
+    "template.insert",
     "mail.get",
     "mail.viewSource",
     "mail.details",
@@ -364,6 +368,15 @@ fn run_marked(id: &str, none: bool, allow: bool) -> (String, Vec<String>) {
             ("mail.select", json!({"id": f.message})),
         ] {
             exec(&mut h, &Policy::default(), setup, p).unwrap();
+        }
+        // The owner's saved template (#952), for the commands that read or remove one.
+        let mut p = p;
+        if matches!(id, "template.list" | "template.insert" | "template.remove") {
+            let t = json!({"name": marked("templateName"), "subject": marked("templateSubject"), "body": marked("templateBody")});
+            let made = h.session.run("template.create", &t).unwrap();
+            if !none && id != "template.list" {
+                p = json!({"id": made["id"]});
+            }
         }
         (h, p)
     };

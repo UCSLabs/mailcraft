@@ -114,6 +114,8 @@ pub mod close_to_tray;
 mod close_to_tray_tests;
 pub mod compose;
 #[cfg(test)]
+mod compose_template_tests;
+#[cfg(test)]
 mod confirm_ids_tests;
 mod contact_pictures;
 pub mod control;
@@ -3757,7 +3759,7 @@ impl MailApp {
         // Before a message goes (#509): a recipient who looks like somebody the owner writes to,
         // or people outside the organisation who would see each other.
         // A yes holds for the message as it was asked about.
-        let params = if id == "compose.send" { send_warnings::settle(self, params) } else { params };
+        let mut params = if id == "compose.send" { send_warnings::settle(self, params) } else { params };
         if id == "compose.send"
             && let Some(ask) = send_warnings::question(self, &params)
         {
@@ -3855,6 +3857,11 @@ impl MailApp {
             // said below like any other.)
             "ui.removeAllData" if !cfg!(target_arch = "wasm32") => self.start_data_removal(),
             _ => {
+                if id == "template.remove"
+                    && let Some(map) = params.as_object_mut()
+                {
+                    map.remove("confirmed");
+                }
                 self.windows.place = place;
                 let r = self.execute(id, params);
                 self.windows.place = None;

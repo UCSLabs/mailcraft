@@ -502,6 +502,8 @@ const SAFE: &[&str] = &[
     // (Asked when it renames a category in Outlook: `classify`, #661.)
     "category.rename",
     "category.list",
+    "template.list",
+    "template.insert",
     "account.list",
     "account.senderAddresses",
     // What counts as the owner's organisation: read, never changed; and its Exchange server asked
@@ -620,6 +622,7 @@ const DELETE: &[&str] = &[
     "people.moveToFolder",
     "tasks.delete",
     "category.remove",
+    "template.remove",
     "compose.discard",
     "ui.closeWindow",
 ];
@@ -736,6 +739,7 @@ const SETTINGS: &[&str] = &[
     "signature.open",
     "signature.save",
     "signature.close",
+    "template.create",
     "ui.alwaysDownloadPictures",
     "ui.downloadPicturesAutomatically",
     "ui.downloadPicturesFromContacts",
@@ -3654,6 +3658,14 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let outlook = removes_in_outlook(s, params);
             let there = if outlook { " and from Outlook" } else { "" };
             format!("delete the category {}{whose}{there}, taking it off everything that has it{shared}", quoted(st("name")))
+        }
+        "template.remove" => {
+            let tpl = p::id_strict(params, "id").ok().flatten().and_then(|t| s.mailbox.template(t));
+            match tpl {
+                Some(t) if !t.name.is_empty() => format!("delete the template {}", quoted(&clip(&t.name, 80))),
+                Some(t) => format!("delete template #{}", t.id),
+                None => "delete a template".to_string(),
+            }
         }
         // (A category the rules beside it then make in Outlook is said after it, #661.)
         "view.timeZone"
