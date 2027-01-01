@@ -348,6 +348,27 @@ fn what_the_owner_did_calls_off_that_accounts_run_alone() {
     assert_eq!(asked.len(), 3);
 }
 
+/// A message sent after its account's run began and before that run brings mail down isn't in the
+/// run: it is called off too, and not left to read every folder first.
+#[test]
+fn what_the_owner_did_before_a_run_beside_reads_calls_it_off_too() {
+    let (mut a, host) = app();
+    let (first, second) = (account(&mut a, "ada", "imap.ada.example"), account(&mut a, "bo", "imap.bo.example"));
+    round(&mut a);
+    host.say(piece(second, SyncStage::Connecting));
+    frames(&mut a);
+    a.execute("mail.new", json!({"account": second, "to": "zoe@example.org", "subject": "Re: Plan"})).unwrap();
+    a.execute("compose.send", json!({})).unwrap();
+    a.ews_extra_checked = 0.0;
+    a.auto_sync();
+    assert!(!host.stopped(second), "not while it tells its server");
+    host.say(reading(second));
+    a.poll_sync();
+    a.ews_extra_checked = 0.0;
+    a.auto_sync();
+    assert!(host.stopped(second) && !host.stopped(first));
+}
+
 /// A message sent from an account that isn't being read goes at once, beside a long read.
 #[test]
 fn a_message_goes_beside_a_long_read_of_another_account() {
@@ -390,6 +411,20 @@ fn a_token_that_ran_out_is_renewed_while_others_are_read() {
     assert_eq!(&*host.asked.lock().unwrap()[1].access_token, "second");
     assert_eq!(a.session.sync_status, line, "the status line is the first run's");
     assert!(a.session.driver.round.queue.is_empty());
+}
+
+/// An account whose token has to be renewed first holds up none of those behind it.
+#[test]
+fn a_renewal_waits_for_those_that_can_go() {
+    let (mut a, host) = app();
+    let first = account(&mut a, "ada", "imap.ada.example");
+    let second = oauth(&mut a, "bo", "imap.bo.example", 60);
+    let third = account(&mut a, "cy", "imap.cy.example");
+    assert_eq!(a.execute("ui.sync", json!({})).unwrap()["started"], true);
+    a.auto_sync();
+    assert_eq!(host.accounts(), [first, third]);
+    frames(&mut a);
+    assert_eq!(host.sign_ins.lock().unwrap().iter().map(|(request, _)| request.account).collect::<Vec<_>>(), [second]);
 }
 
 #[test]

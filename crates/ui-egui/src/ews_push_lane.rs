@@ -75,6 +75,8 @@ pub(crate) struct ExtraRun {
     /// How much was waiting to go when it began: more than that is the owner's doing meanwhile. Of
     /// an IMAP account's run, when it turned to bringing mail down (unknown until then).
     baseline: Option<usize>,
+    /// How much was waiting to go when it was handed over.
+    started_with: usize,
     /// It was called off to let what the owner did go up first: it goes on after.
     called_off: bool,
     /// The owner pressed Stop: it ends at its next safe place and is not made again.
@@ -195,12 +197,18 @@ impl MailApp {
         };
         if first && self.whole_beside() < MOST_FULL && self.session.driver.round.inbox_queue.is_empty() {
             let line: Vec<(Id, bool)> = self.session.driver.round.queue.iter().copied().collect();
+            // (One whose token is to be renewed holds up none behind it that can go: nothing starts
+            // while a sign-in is under way.)
+            let mut renew = None;
             for (account, quiet) in line {
                 match self.may_go_beside(account, quiet) {
                     Beside::Now => return self.start_front_extra(account, quiet),
-                    Beside::Renew => return self.renew_beside(account),
+                    Beside::Renew => renew = renew.or(Some(account)),
                     Beside::Wait => {}
                 }
+            }
+            if let Some(account) = renew {
+                return self.renew_beside(account);
             }
         }
         self.ews_push_lane();
@@ -345,7 +353,9 @@ impl MailApp {
         baseline: Option<usize>,
         (sent, signer): (Option<mailcraft_model::secret::Secret>, Option<String>),
     ) {
+        let started_with = self.waiting_looked(account);
         self.ews_extra.push(ExtraRun {
+            started_with,
             account,
             opening: self.session.openings(),
             pieces,
@@ -396,13 +406,13 @@ impl MailApp {
         if (!request.outbox.is_empty() && gate_shut) || (push && !request.push_only && self.whole_beside() >= MOST_FULL) {
             return ExtraStart::GateShut;
         }
-        self.session.driver.round.push_only_next.remove(&account);
         self.imap_renewed.remove(&account);
         let push_only = request.push_only;
         let so_far = Box::new(self.so_far_of(account, &request, outbox_left));
         let stop = self.services.sync_cancel.clone();
         let (rx, cancel) = stop.beside(|| self.hand_imap(account, request));
         let Ok(rx) = rx else { return ExtraStart::Failed };
+        self.session.driver.round.push_only_next.remove(&account);
         self.keep_extra(account, Pieces::Imap(rx, so_far), cancel, (push_only, quiet), None, (None, None));
         log::info!("send/receive: an IMAP account's run goes beside the one under way");
         ExtraStart::Started
@@ -563,10 +573,11 @@ impl MailApp {
             self.finish_imap_extra(at, so_far);
             return Ok(true);
         }
-        // Once it brings mail down, what waits beyond what waits now was done here since.
+        // Once it brings mail down, what waits beyond what waits now was done here since; and so was
+        // what waits now beyond what waited when it began, which it knows nothing of.
         let waiting = taken.downloading.then(|| self.waiting_to_go(account));
         if let Some(run) = self.ews_extra.get_mut(at) {
-            run.baseline = run.baseline.or(waiting);
+            run.baseline = run.baseline.or(waiting.map(|waiting| waiting.min(run.started_with)));
             if let Pieces::Imap(_, kept) = &mut run.pieces {
                 **kept = so_far;
             }
