@@ -12647,7 +12647,7 @@ msgstr "Secondo nome"
 #. interface
 #: crates/ui-egui/src/caption.rs crates/ui-egui/src/menubar.rs
 msgid "Minimize"
-msgstr "Contrai"
+msgstr "Riduci a icona"
 
 #. interface
 #: crates/ui-egui/src/snooze.rs

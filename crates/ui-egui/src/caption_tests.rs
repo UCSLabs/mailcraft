@@ -193,6 +193,29 @@ fn the_row_draws_the_windows_buttons() {
     assert!(h.query_by_label("Restore").is_some() && h.query_by_label("Maximize").is_none());
 }
 
+/// In a narrow window, or a larger interface in one (760 points across at 200% are 380), what stands
+/// at the right gives way rather than lie over Send/Receive, Undo and Redo: first words, then the two
+/// helpers, which Help has too. The account and Account Problems stay.
+#[test]
+fn a_narrow_row_keeps_its_buttons_apart() {
+    for problems in [false, true] {
+        let mut h = captioned();
+        if problems {
+            let added = json!({"email": "cy@example.org", "kind": "exchange", "ews": {"url": "https://mail.example.org/EWS/Exchange.asmx"}});
+            let account = h.state_mut().execute("account.add", added).unwrap()["id"].as_u64().unwrap();
+            h.state_mut().note_sign_in_needed(account, true);
+        }
+        for across in [1280.0, 760.0, 600.0, 507.0, 434.0, 380.0] {
+            h.set_size(egui::vec2(across + 16.0, 600.0));
+            h.run_steps(4);
+            let [quick, right, ..] = h.state().caption.row.controls[..] else { panic!("both groups") };
+            assert!(quick.max.x <= right.min.x, "{across} points, problems {problems}: {quick:?} {right:?}");
+            assert_eq!(h.state().hit.rect("accountProblems", 0).is_some(), problems, "{across}");
+            assert!(across < 760.0 || h.query_by_label("Report a Problem").is_some(), "{across}");
+        }
+    }
+}
+
 /// A click on a button asks the window for what the system's own does.
 #[test]
 fn the_buttons_minimise_maximise_restore_and_close() {

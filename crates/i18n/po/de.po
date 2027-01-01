@@ -12075,7 +12075,7 @@ msgstr "Zweiter Vorname"
 #. interface
 #: crates/ui-egui/src/caption.rs crates/ui-egui/src/menubar.rs
 msgid "Minimize"
-msgstr "Im Dock ablegen"
+msgstr "Minimieren"
 
 #. interface
 #: crates/ui-egui/src/snooze.rs

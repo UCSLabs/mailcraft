@@ -40,9 +40,9 @@ fn diagnostics_pill(ui: &mut Ui, app: &mut MailApp, h: f32, words: bool) {
 
 /// "Report a Problem", beside Copy Diagnostics: the same command as Help › Report a Problem,
 /// which opens its window ([`crate::report_problem`]).
-fn report_pill(ui: &mut Ui, app: &mut MailApp, h: f32) {
+fn report_pill(ui: &mut Ui, app: &mut MailApp, h: f32, words: bool) {
     let tip = tl!("Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself.");
-    pill(ui, app, h, "report", report_label(), true, tip, "ui.reportProblem");
+    pill(ui, app, h, "report", report_label(), words, tip, "ui.reportProblem");
 }
 
 fn copy_label() -> &'static str {
@@ -455,26 +455,32 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
                         let _ = app.run("ui.backstage", json!({"value": true, "page": "info"}));
                     }
                     ui.add_space(8.0);
+                    let icon = avatar_h.min(PILL);
+                    let between = PILL_GAP + ui.spacing().item_spacing.x;
+                    // In a narrow window they give way to what is at the left: Report a Problem its
+                    // words first, then both of them (Help has them too).
+                    let problems = !app.to_sign_in().is_empty();
+                    let spare = ui.available_rect_before_wrap().max.x - qat_end - between - icon - if problems { icon + between } else { 0.0 };
                     // Clean Header leaves Copy Diagnostics and Report a Problem to Help (`ui.cleanHeader`).
-                    let pills = !app.ui.clean_header;
+                    let pills = !app.ui.clean_header && spare >= icon;
+                    let report_words = spare >= pill_width(ui, report_label());
                     // What the pills may take: all that the search box leaves.
-                    let gap = PILL_GAP + ui.spacing().item_spacing.x;
+                    let gap = between;
                     let after = if pills { gap + pill_width(ui, copy_label()) + gap + pill_width(ui, report_label()) } else { 0.0 };
                     let room = ui.available_rect_before_wrap().max.x - qat_end - after - SEARCH_SIDES - SEARCH_LEAST;
-                    let problems = !app.to_sign_in().is_empty();
                     // Copy Diagnostics gives up its words where the search box would go, after
                     // Account Problems has given up its own: longer languages, a narrow window.
-                    let copy_words = room >= if problems { gap + avatar_h.min(PILL) } else { 0.0 };
+                    let copy_words = room >= if problems { gap + icon } else { 0.0 };
                     // An account that has to be signed in again (#1556): beside the account's picture,
                     // under Clean Header too.
                     if problems {
-                        crate::sign_in_needed::indicator(app, ui, avatar_h.min(PILL), room);
+                        crate::sign_in_needed::indicator(app, ui, icon, room);
                         ui.add_space(PILL_GAP);
                     }
                     if pills {
-                        diagnostics_pill(ui, app, avatar_h.min(PILL), copy_words);
+                        diagnostics_pill(ui, app, icon, copy_words);
                         ui.add_space(PILL_GAP);
-                        report_pill(ui, app, avatar_h.min(PILL));
+                        report_pill(ui, app, icon, report_words);
                     }
                     right_start = ui.min_rect().min.x;
                     right = Rect::from_min_max(pos2(right_start, full.min.y), pos2(controls_end, full.max.y));

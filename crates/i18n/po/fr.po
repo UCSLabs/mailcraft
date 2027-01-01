@@ -12196,7 +12196,7 @@ msgstr "Deuxième prénom"
 #. interface
 #: crates/ui-egui/src/caption.rs crates/ui-egui/src/menubar.rs
 msgid "Minimize"
-msgstr "Placer dans le Dock"
+msgstr "Réduire"
 
 #. interface
 #: crates/ui-egui/src/snooze.rs
