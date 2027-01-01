@@ -135,9 +135,10 @@ fn remove(s: &mut Session, v: &Value) -> CmdResult {
     };
     let account = s.mailbox.account(id).ok_or_else(|| failed!("no account with id {id}", id))?;
     if !account.is_shared() {
-        return Err(failed!("{name} isn't a shared mailbox: remove it with account.remove", name = account.name));
+        return Err(failed!("{name} isn't a shared mailbox: remove it with account.remove", name = account.shown_name(120)));
     }
-    let left = super::account::remove_with_content(s, id)?;
+    // (A shared mailbox has no calendar server of its own: nothing is to be told.)
+    let (left, _) = super::account::remove_with_content(s, id)?;
     if s.mailbox.folder(s.view.folder).is_none() {
         s.view.folder = s.mailbox.default_account().and_then(|a| s.mailbox.folder_of_kind(a.id, FolderKind::Inbox)).unwrap_or(0);
     }

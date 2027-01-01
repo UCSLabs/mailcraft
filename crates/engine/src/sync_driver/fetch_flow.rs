@@ -13,7 +13,7 @@ use mailcraft_model::{AccountKind, Id};
 use serde_json::{Value, json};
 
 use super::fetch::{Came, apply_fetch, forward_of, forwarded, needs_whole, still_to_fetch, to_fetch};
-use crate::cmd::compose;
+use crate::cmd::{compose, ews_mail};
 use crate::{CmdError, Session};
 
 /// A command that waits for messages to be fetched whole.
@@ -238,13 +238,19 @@ impl Session {
             let not_kept = came.sent.iter().find(|m| self.mailbox.message(**m).is_some_and(|m| m.unfetched)).copied();
             let at = |m: Id| judged.iter().position(|x| *x == m);
             let printing = crate::print::prints(&command);
+            // (Known by now to be too large to come: that is why, #3129.)
+            let too_large = |m: Id| self.mailbox.message(m).filter(|m| m.never_coming()).map(|m| crate::cmd::fail(ews_mail::too_large_said(self, m)));
             let stop = match (came.not_sent, not_kept) {
                 // Not taken in as a whole: that is why, whatever it said of each.
                 _ if refused.is_some() => refused.take(),
                 (Some((m, gone)), k) if k.is_none_or(|k| at(m) < at(k)) => {
-                    Some(if printing { crate::print::not_sent(self, m, gone) } else { compose::not_sent(self, m, gone) })
+                    let otherwise = || if printing { crate::print::not_sent(self, m, gone) } else { compose::not_sent(self, m, gone) };
+                    Some(too_large(m).filter(|_| !gone).unwrap_or_else(otherwise))
                 }
-                (_, Some(k)) => Some(if printing { crate::print::not_kept(self, k) } else { compose::not_kept(self, k) }),
+                (_, Some(k)) => {
+                    let otherwise = || if printing { crate::print::not_kept(self, k) } else { compose::not_kept(self, k) };
+                    Some(too_large(k).unwrap_or_else(otherwise))
+                }
                 _ if came.answered.is_empty() && self.driver.fetch.offline && printing => {
                     judged.iter().any(|m| !whole(self, m)).then(|| crate::cmd::fail(crate::print::NOT_HERE))
                 }
@@ -261,6 +267,9 @@ impl Session {
             }
         } else if waits.iter().all(|m| whole(self, m)) {
             NowNext::Run(Waiting { command, params, opening, tried: None, waits })
+        } else if let Some(m) = waits.iter().filter_map(|m| self.mailbox.message(*m)).find(|m| m.never_coming()) {
+            // (It isn't coming, online or not, #3129.)
+            NowNext::Note(NowNote::Why(ews_mail::too_large_said(self, m)))
         } else {
             NowNext::Note(NowNote::NotHere)
         };
@@ -271,6 +280,38 @@ impl Session {
     /// open in the reading pane, if it was of it, is asked for again once these are here.
     pub fn fetch_replaced(&mut self, before: &[Id], now: &[Id]) {
         if self.driver.fetch.opened.is_some_and(|m| before.contains(&m) && !now.contains(&m)) {
+            self.driver.fetch.opened = None;
+        }
+    }
+
+    /// Whether the owner's fetch of `now` gives way to another message opened: it is of one message,
+    /// which was itself only opened. One a command waits for (a reply, a save, a forward of several)
+    /// is waited for.
+    pub fn fetch_gives_way(&self, now: &[Id]) -> bool {
+        now.len() == 1 && self.driver.fetch.then.as_ref().is_none_or(|then| then.opening != self.openings())
+    }
+
+    /// The owner stopped the fetch of `now`: what waited for it is called off. Whether anything did.
+    /// None of them was refused, so each is still to fetch. The message the reading pane shows is
+    /// stopped too when it only waited for these: one Stop is enough.
+    pub fn fetch_stopped(&mut self, now: &[Id]) -> bool {
+        let waits = self
+            .shown_alone()
+            .filter(|m| self.driver.fetch.opened != Some(*m) && self.mailbox.message(*m).is_some_and(|m| self.mailbox.fetchable(m)));
+        let fetch = &mut self.driver.fetch;
+        if waits.is_some() {
+            fetch.opened = waits;
+        }
+        fetch.stopped |= waits.is_some() || fetch.opened.is_some_and(|m| now.contains(&m));
+        fetch.for_save.take_if(|save| now.contains(&save.message) && save.copy == super::as_received::ServerCopy::Asked);
+        let opening = self.openings();
+        self.driver.fetch.then.take().is_some_and(|then| then.opening == opening)
+    }
+
+    /// A Send/Receive lets the downloads go on: a message that is still open, whose download the
+    /// owner had stopped, is asked for again.
+    pub fn fetch_resumed(&mut self) {
+        if std::mem::take(&mut self.driver.fetch.stopped) {
             self.driver.fetch.opened = None;
         }
     }
@@ -300,31 +341,43 @@ impl Session {
     }
 
     /// Whether `message`, the one the reading pane shows, is fetched once the batch under way
-    /// (`batch`: a fetch for the owner) has come: one at a time, and a forward's can take a while.
+    /// (`batch`: a fetch for the owner that doesn't give way to it, [`Session::fetch_gives_way`]) has
+    /// come: a forward's can take a while.
     pub fn fetch_after_batch(&self, message: Id, batch: bool) -> bool {
         batch && self.driver.fetch.opened != Some(message) && self.sel.messages == [message]
     }
 
-    /// The message the reading pane shows, when it is to be fetched at once: its account and the
-    /// message. `batch`: a fetch for the owner is under way. Remembers what was looked at.
-    pub fn fetch_shown(&mut self, batch: bool) -> Option<(Id, Id)> {
-        // (Not a collapsed group's row, which shows no message, #929.)
-        let shown = match self.sel.messages.as_slice() {
+    /// The one message the reading pane shows. (Not a collapsed group's row, which shows none, #929.)
+    fn shown_alone(&self) -> Option<Id> {
+        match self.sel.messages.as_slice() {
             [one] if self.reading().is_some() => Some(*one),
             _ => None,
-        };
+        }
+    }
+
+    /// The message the reading pane shows, when it is to be fetched at once: its account and the
+    /// message. `batch`: a fetch for the owner that doesn't give way to it is under way. Remembers what
+    /// was looked at.
+    pub fn fetch_shown(&mut self, batch: bool) -> Option<(Id, Id)> {
+        let shown = self.shown_alone();
         if shown == self.driver.fetch.opened {
             return None;
+        }
+        // (One whose text or a file went with the content folder is to be fetched too, #3255.)
+        if let Some(id) = shown {
+            self.ask_for_opened(id);
         }
         let to_fetch = shown.and_then(|m| self.mailbox.message(m)).filter(|m| self.mailbox.fetchable(m)).map(|m| (m.account, m.id));
         match to_fetch {
             Some((_, m)) if self.fetch_after_batch(m, batch) => None,
             Some((account, m)) => {
                 self.driver.fetch.opened = shown;
+                self.driver.fetch.stopped = false;
                 Some((account, m))
             }
             None => {
                 self.driver.fetch.opened = shown;
+                self.driver.fetch.stopped = false;
                 None
             }
         }

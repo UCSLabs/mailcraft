@@ -45,6 +45,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -330,23 +331,25 @@ private fun ShellScreen(
             onAddAccount = { onNav(nav.openAddAccount()) },
         )
     } else {
-        MainFrame(
-            texts = texts,
-            tab = nav.tab,
-            title = if (nav.tab == Tab.Mail) data.folderName else nav.tab.label(texts),
-            onTab = { onNav(nav.select(it)) },
-            onMenu = onMenu,
-            onBack = if (nav.message != null) ({ nav.back()?.let(onNav) }) else null,
-            snackbar = snackbar,
-            onNewMessage = if (nav.tab == Tab.Mail && nav.message == null) actions.writing.onNewMessage else null,
-            mailBar = if (nav.tab == Tab.Mail) data.mail.query?.let { MailBar(it, actions.mail) } else null,
-            onDrafts = if (nav.tab == Tab.Mail && nav.message == null) {
-                draftsOpener(data, actions, onNav, nav)
-            } else {
-                null
-            },
-        ) { modifier, expanded ->
-            TabBody(texts, data, actions, calendar, nav, onNav, modifier, expanded)
+        CompositionLocalProvider(LocalShellSnackbar provides snackbar) {
+            MainFrame(
+                texts = texts,
+                tab = nav.tab,
+                title = if (nav.tab == Tab.Mail) data.folderName else nav.tab.label(texts),
+                onTab = { onNav(nav.select(it)) },
+                onMenu = onMenu,
+                onBack = if (nav.message != null) ({ nav.back()?.let(onNav) }) else null,
+                snackbar = snackbar,
+                onNewMessage = if (nav.tab == Tab.Mail && nav.message == null) actions.writing.onNewMessage else null,
+                mailBar = if (nav.tab == Tab.Mail) data.mail.query?.let { MailBar(it, actions.mail) } else null,
+                onDrafts = if (nav.tab == Tab.Mail && nav.message == null) {
+                    draftsOpener(data, actions, onNav, nav)
+                } else {
+                    null
+                },
+            ) { modifier, expanded ->
+                TabBody(texts, data, actions, calendar, nav, onNav, modifier, expanded)
+            }
         }
     }
 }
@@ -629,23 +632,17 @@ private fun MailTab(
             if (messageId != null) {
                 ReadingPane(
                     texts, messageId, data.reading, actions.reading, Modifier.weight(1f),
-                    data.attachments, isDraft(data), tools,
+                    data.attachments, tools,
                 )
             } else {
                 Centered(texts.t("Select a message to read it."), Modifier.weight(1f))
             }
         }
     } else if (messageId != null) {
-        ReadingPane(texts, messageId, data.reading, actions.reading, modifier, data.attachments, isDraft(data), tools)
+        ReadingPane(texts, messageId, data.reading, actions.reading, modifier, data.attachments, tools)
     } else {
         MailListScreen(context, data.mail, actions.mail, modifier)
     }
-}
-
-/** Whether the message in the reading pane is in a Drafts folder: it is continued, not answered. */
-private fun isDraft(data: ShellData): Boolean {
-    val folder = data.reading.opened?.view?.folder ?: return false
-    return data.accounts.flatMap { it.folders }.firstOrNull { it.id == folder }?.kind == "drafts"
 }
 
 /** These actions with the list's own changed. */

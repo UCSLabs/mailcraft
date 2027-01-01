@@ -78,6 +78,11 @@ pub enum Object {
 /// command an agent may be asked about is here (a test holds every one to it).
 pub fn object(id: &str) -> Option<Object> {
     use Object::*;
+    // An event's reminder, dismissed or snoozed on its server (#2860): never an agent's, so never
+    // asked about.
+    if matches!(id, "calendar.dismissReminder" | "calendar.snoozeReminder") {
+        return None;
+    }
     Some(match id {
         // Messages named, selected or focused.
         "mail.delete"
@@ -105,7 +110,7 @@ pub fn object(id: &str) -> Option<Object> {
         // what goes, and is described again on the yes.)
         "file.import" | "calendar.deleteAnsweredRequests" | "mail.removeImportedDuplicates" => Folder,
         "people.delete" | "people.merge" | "people.moveToFolder" | "people.categorize" => Contact,
-        "tasks.delete" | "tasks.edit" | "tasks.complete" | "tasks.categorize" | "tasks.new" | "tasks.fromMessage" => Task,
+        "tasks.delete" | "tasks.edit" | "tasks.recurrence" | "tasks.complete" | "tasks.categorize" | "tasks.new" | "tasks.fromMessage" => Task,
         // A calendar command that writes to people is asked about whatever it is (`classify`).
         "calendar.forward" | "calendar.propose" | "calendar.delete" | "people.meeting" | "ui.joinMeeting" => Event,
         _ if id.starts_with("calendar.") && !CALENDARS.contains(&id) => Event,
@@ -168,6 +173,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.dockBadge"
         | "ui.repliesInWindow"
         | "ui.attachmentPictures"
+        | "ui.removeTrackingCodes"
         | "ui.swipeAction"
         | "ui.updateCheck"
         | "ui.updateInstall"
@@ -183,7 +189,9 @@ pub fn object(id: &str) -> Option<Object> {
         // The custom dictionary (File › Options › Spelling).
         | "ui.dictionary.add"
         | "ui.dictionary.remove"
-        | "ui.dictionary.list" => Options,
+        | "ui.dictionary.list"
+        // The domains counted as the organisation's (File > Options > Mail).
+        | "mail.setOrganisationDomains" => Options,
         _ => return None,
     })
 }
@@ -235,6 +243,11 @@ pub struct Shown {
     /// text of the question names none of it, and a yes must not reach another server than the
     /// owner was asked about (#209).
     dav: u64,
+    /// Which meeting an answer goes to through its calendar server, as the server had it when the question
+    /// was asked, or that it goes another way ([`answer`]).
+    answer: u64,
+    /// Whether that is all the yes is held to: for the window's own question about an answer.
+    answer_only: bool,
     /// The calendar items (or the one event a legacy one-event command names) and the destination
     /// state, independent of unrelated UI selection.
     pinned: Option<Pinned>,
@@ -269,6 +282,10 @@ pub(super) enum Shape {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Held {
     folder: Id,
+    /// Whether an emptying is for good, rather than to Deleted Items (#3363).
+    for_good: bool,
+    /// The effect of a folder deletion as shown when the owner was asked.
+    delete_effect: Option<super::FolderDeleteEffect>,
     /// The messages that go with it.
     messages: HashSet<Id>,
     /// The folders that go with it: those deleted into Deleted Items that its emptying takes, or
@@ -355,6 +372,7 @@ impl Shown {
             return None;
         }
         let encryption = encryption(&keys, s, id, params);
+        let answer = answer(&keys, s, id, params);
         Some(Shown {
             object,
             what: what.to_string(),
@@ -366,9 +384,17 @@ impl Shown {
             held,
             people: people(s, id, object, params),
             dav,
+            answer,
+            answer_only: false,
             pinned,
             encryption,
         })
+    }
+
+    /// For the window's question before `calendar.respond`: the yes is held to the meeting on a calendar
+    /// server it was asked about, or to there being none, and not to what is selected meanwhile.
+    pub fn new_for_answer(s: &Session, params: &Value) -> Option<Shown> {
+        Self::new(s, "calendar.respond", params, "").map(|shown| Shown { answer_only: true, ..shown })
     }
 
     pub fn object(&self) -> Object {
@@ -383,6 +409,12 @@ impl Shown {
                 "what `{id}` would do has changed since the owner was asked (or what it names is gone): nothing was done. Ask the owner again"
             ))
         };
+        if answer(&self.keys, s, id, params) != self.answer {
+            return changed();
+        }
+        if self.answer_only {
+            return Ok(Reach::All);
+        }
         if let Some(pinned) = &self.pinned {
             // The same reader that pinned it, batch or legacy, so that an untouched question is
             // answered and one whose event, destination or routing changed is not.
@@ -414,7 +446,8 @@ impl Shown {
         }
         if self.object == Object::FolderContent {
             let (Some(shown), Some(now)) = (&self.held, held(s, id, params)) else { return changed() };
-            if shown.folder != now.folder {
+            // (A yes to a move to Deleted Items is none to a deletion for good.)
+            if shown.folder != now.folder || shown.delete_effect != now.delete_effect || (now.for_good && !shown.for_good) {
                 return changed();
             }
             if now.messages.is_subset(&shown.messages) && now.folders.is_subset(&shown.folders) {
@@ -484,7 +517,17 @@ fn held(s: &Session, id: &str, params: &Value) -> Option<Held> {
     } else {
         (crate::cmd::folder::deleted_with(s, folder), s.mailbox.subtree(folder))
     };
-    Some(Held { folder, messages: messages.into_iter().collect(), folders: folders.into_iter().collect(), as_shown, zone: s.zone(), rules })
+    let delete_effect = (id == "folder.delete").then(|| super::folder_delete_effect(s, folder, &messages));
+    Some(Held {
+        folder,
+        for_good: id == "folder.empty" && crate::cmd::folder::empties_for_good(s, folder),
+        delete_effect,
+        messages: messages.into_iter().collect(),
+        folders: folders.into_iter().collect(),
+        as_shown,
+        zone: s.zone(),
+        rules,
+    })
 }
 
 /// A rule as far as what it reads and does: what only its server's answer changes (its copy
@@ -815,6 +858,9 @@ fn routing(out: &mut Digest, account: &mailcraft_model::Account) -> Option<()> {
         written(out, &dav.username)?;
         written(out, &dav.trusted)?;
         written(out, &dav.separate_password)?;
+        // (Whether the change goes there at all.)
+        written(out, &dav.send_calendars)?;
+        written(out, &dav.send_contacts)?;
     }
     Some(())
 }
@@ -860,8 +906,23 @@ fn dav_identity(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u6
                 out.write_u8(0xff);
             }
             out.write_u8(u8::from(dav.separate_password));
+            out.write_u8(u8::from(dav.send_calendars == Some(true)));
+            out.write_u8(u8::from(dav.send_contacts == Some(true)));
         }
     }
+    out.finish()
+}
+
+/// What an answer through a calendar server is to ([`crate::cmd::dav_answers::asked_about`]), as one number
+/// keyed by `keys`: a run that brings the meeting anew, a series now, say, makes it another. That it goes no
+/// such way is a number too; 0 for any other command.
+fn answer(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u64 {
+    if id != "calendar.respond" {
+        return 0;
+    }
+    let mut out = keys.build_hasher();
+    out.write_u64(s.openings());
+    crate::cmd::dav_answers::asked_about(s, params).map(|about| about.to_string()).hash(&mut out);
     out.finish()
 }
 

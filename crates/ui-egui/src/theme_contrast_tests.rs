@@ -43,6 +43,7 @@ const PAIRS: &[Pair] = &[
     ("text_dim on panel", |t| t.text_dim, |t| t.panel, TEXT),
     ("text_dim on window", |t| t.text_dim, |t| t.canvas, TEXT),
     ("text_dim on selection", |t| t.text_dim, |t| t.selection, TEXT),
+    ("text_dim on a folder under the pointer", |t| t.text_dim, |t| t.hover_nav, TEXT),
     ("text_dim on flagged_row", |t| t.text_dim, |t| t.flagged_row, TEXT),
     ("text_disabled on surface", |t| t.text_disabled, |t| t.surface, GRAPHIC),
     ("text_disabled on ribbon", |t| t.text_disabled, |t| t.ribbon, GRAPHIC),
@@ -65,6 +66,7 @@ const PAIRS: &[Pair] = &[
     // A group heading's words and arrow on its band.
     ("text on group_band", |t| t.text, |t| t.group_band(false), TEXT),
     ("text on group_band under the pointer", |t| t.text, |t| t.group_band(true), TEXT),
+    ("text_dim on a row's pressed button", |t| t.text_dim, |t| super::over(t.pressed, t.surface), GRAPHIC),
     ("icon on ribbon", |t| t.icon, |t| t.ribbon, GRAPHIC),
     ("input_border on surface", |t| t.input_border, |t| t.surface, GRAPHIC),
     ("red on surface", |t| t.red, |t| t.surface, TEXT),
