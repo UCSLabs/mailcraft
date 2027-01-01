@@ -928,3 +928,16 @@ fn an_own_providers_sign_in_is_shown_and_fingerprinted() {
     let plain = Account { oauth: None, ..base.clone() };
     assert_eq!(connects_text(&plain), mailcraft_engine::cmd::account::servers_text(&plain));
 }
+
+#[test]
+fn the_confirm_servers_instruction_uses_the_bars_translated_label() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    crate::i18n::set_current(crate::i18n::Lang::Dutch);
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut a = app(&runs);
+    a.execute("ui.dialog", json!({"name": "about"})).unwrap();
+    let button = tl!("Confirm servers");
+    let error = a.ask_to_confirm_servers().unwrap_err();
+    assert!(error.contains(button), "the instruction does not use the translated button {button:?}: {error}");
+    assert!(!error.contains("Confirm servers"), "the instruction still contains the English button label: {error}");
+}

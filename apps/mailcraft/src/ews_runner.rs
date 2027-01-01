@@ -476,6 +476,12 @@ impl Transport {
         // without takes one only to an address that asks for it.)
         let mut isolated = SignIn::default();
         let state = if request.is_optional() && (state.scheme.is_none() || state.learnt_at != request.url()) { &mut isolated } else { &mut *state };
+        // Optional requests never enter the required requests' refusal history. When another
+        // address or no scheme is known, their SignIn is isolated; an already learnt scheme is
+        // reused without recording a refusal.
+        if request.is_optional() {
+            return self.send_once(state, request);
+        }
         let asked = self.known.asking(request.url(), request.field("authorization").unwrap_or_default());
         let settles = match self.next(&asked) {
             Next::Send => false,

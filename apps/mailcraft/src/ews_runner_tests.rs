@@ -268,6 +268,59 @@ fn a_lookup_is_sent_the_password_only_when_its_own_address_asks_for_it() {
     }
 }
 
+#[test]
+fn optional_refusals_do_not_turn_down_the_required_hierarchy_request() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (tell, heard) = std::sync::mpsc::channel::<(bool, bool)>();
+    std::thread::spawn(move || {
+        let mut accepted = 0;
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut head = Vec::new();
+            let mut byte = [0u8; 1];
+            while !head.ends_with(b"\r\n\r\n") && matches!(stream.read(&mut byte), Ok(1)) {
+                head.push(byte[0]);
+            }
+            let head = String::from_utf8_lossy(&head).into_owned();
+            let autodiscover = head.contains("/autodiscover/");
+            let signed = head.to_lowercase().contains("authorization: basic");
+            let status = if !signed {
+                "401 Unauthorized"
+            } else if autodiscover && accepted == 0 {
+                accepted += 1;
+                "200 OK"
+            } else if autodiscover {
+                "401 Unauthorized"
+            } else {
+                "200 OK"
+            };
+            let challenge = if signed { "" } else { "WWW-Authenticate: Basic\r\n" };
+            let answer = format!("HTTP/1.1 {status}\r\n{challenge}Content-Length: 0\r\nConnection: close\r\n\r\n");
+            if tell.send((autodiscover, signed)).is_err() {
+                return;
+            }
+            let _ = stream.write_all(answer.as_bytes());
+        }
+    });
+    let transport = Transport::new("");
+    let basic = ("Authorization", "Basic ZGF2aWQ6b25jZS1vbmx5");
+    let to = |path: &str| HttpRequest::new(mailcraft_ews::Method::Post, &format!("http://127.0.0.1:{port}{path}"), &[basic], Vec::new()).unwrap();
+    let lookup = to("/autodiscover/autodiscover.svc").optional();
+    assert_eq!(transport.send(&lookup).unwrap().status(), 200);
+    assert_eq!(transport.send(&lookup).unwrap().status(), 401);
+    assert_eq!(transport.send(&to("/EWS/Exchange.asmx")).unwrap().status(), 200);
+    let asked: Vec<(bool, bool)> = heard.try_iter().collect();
+    assert!(asked.iter().any(|(autodiscover, signed)| !autodiscover && *signed), "the required hierarchy request must reach EWS: {asked:?}");
+    assert_eq!(
+        asked.iter().filter(|(autodiscover, signed)| *autodiscover && *signed).count(),
+        2,
+        "the optional request must not use the shared retry: {asked:?}"
+    );
+}
+
 /// The NTLM sign-in a public folder request couldn't have, after the run's sign-in was taken, is
 /// forgotten by the run (`forget_sign_in_trouble`): the run's last piece then says nothing of a
 /// sign-in that could not be had, and stays whole (CodeRabbit on #1270).

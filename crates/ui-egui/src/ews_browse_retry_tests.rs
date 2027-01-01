@@ -1095,6 +1095,20 @@ fn a_same_file_reload_keeps_the_line_in_order() {
     assert_eq!(a.session.driver.round.round(), vec![first, second], "the line is A, then B");
 }
 
+#[test]
+fn stop_leaves_an_active_browse_beside_its_queued_duplicate() {
+    let (mut a, account) = app_with_asked_browse(4);
+    let (_tx, rx) = std::sync::mpsc::channel();
+    a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+    a.sync_run = Some((account, None, false, false));
+    a.session.driver.round.queue.push_back((account, false));
+    assert!(a.public_listing_reading(account));
+    a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+    let listing = &a.session.public_folders[&account];
+    assert!(listing.asked && !listing.failed, "Stop failed the active browse because of its queued duplicate: {listing:?}");
+    assert!(a.session.driver.round.queue.is_empty(), "the queued duplicate is still dropped");
+}
+
 /// What the dialog's "reading" means: the browse the listing waits for now. A run that still
 /// carries the number of an older browse (asked before a removal and a new ask) reads nothing for
 /// it (#1270 review).

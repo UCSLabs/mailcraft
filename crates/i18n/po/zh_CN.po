@@ -5001,7 +5001,7 @@ msgstr "确认服务器"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
-msgid "Confirm this mailbox's servers first: the bar across the window has Confirm servers."
+msgid "Confirm this mailbox's servers first: the bar across the window has {button}."
 msgstr ""
 
 #. interface

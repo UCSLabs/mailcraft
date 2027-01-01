@@ -4933,7 +4933,9 @@ impl MailApp {
                 let queued: Vec<Id> = self.session.driver.round.queue.iter().map(|(account, _)| *account).collect();
                 let asking: Vec<Id> = self.sync_password_browses().collect();
                 for account in queued.into_iter().chain(asking) {
-                    self.browse_stopped(account);
+                    if !self.public_listing_reading(account) {
+                        self.browse_stopped(account);
+                    }
                 }
                 self.session.driver.round.queue.clear();
                 self.session.driver.round.inbox_queue.clear();
