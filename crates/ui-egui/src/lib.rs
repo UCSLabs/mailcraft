@@ -5621,8 +5621,32 @@ impl MailApp {
             return;
         }
         let Some(zimbra) = gone.zimbra.as_ref() else { return };
-        let password = self.passwords.get(&gone.id).cloned().or_else(|| self.secret_cache.get(&Self::secret_key("password", gone)).cloned());
-        let trusted = self.secret_cache.get(&Self::secret_key("trust", gone)).and_then(|kept| zimbra_mail::trust_of(kept.as_str()));
+        let password_key = Self::secret_key("password", gone);
+        let trust_key = Self::secret_key("trust", gone);
+        let mut password = self.passwords.get(&gone.id).cloned().or_else(|| self.secret_cache.get(&password_key).cloned());
+        let mut trusted = self.secret_cache.get(&trust_key).and_then(|kept| zimbra_mail::trust_of(kept.as_str()));
+        // When the removal beat the background secret read, neither memory nor the cache has
+        // them: the store is read here, just before `forget_account_secrets` deletes the entries.
+        if (password.is_none() || trusted.is_none())
+            && let Some(store) = self.services.secrets.clone()
+        {
+            // (Trouble from before is the owner's to hear of as ever, and isn't taken for this read's.)
+            if let Some(earlier) = store.take_trouble() {
+                self.note_secret_trouble(earlier);
+            }
+            // lean: read on the UI thread, as `forget_account_secrets` deletes there right
+            // after; a locked store that prompts holds the frame until answered. Upgrade: do
+            // both on the background secret read's thread.
+            if password.is_none() {
+                password = store.get(&password_key).filter(|kept| !kept.is_empty()).map(mailcraft_model::secret::Secret::new);
+            }
+            if trusted.is_none() {
+                trusted = store.get(&trust_key).and_then(|kept| zimbra_mail::trust_of(kept.as_str()));
+            }
+            if let Some(trouble) = store.take_trouble() {
+                self.note_secret_trouble(trouble);
+            }
+        }
         let revoke = self.services.zimbra_revoke.as_ref();
         let (Some(secret), Some(trusted), Some(revoke)) = (password, trusted, revoke) else {
             log::info!("a removed Zimbra account's trusted device is forgotten here only");

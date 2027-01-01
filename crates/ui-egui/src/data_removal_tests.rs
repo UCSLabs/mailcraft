@@ -983,3 +983,68 @@ fn an_account_or_message_named_by_a_decimal_number_is_the_one_asked_about() {
     assert_ne!(name(&a, json!(one)), name(&a, json!(other)));
     assert_eq!(name(&a, json!(other as f64)), name(&a, json!(other)));
 }
+
+/// A store that notes which keys were read.
+#[derive(Clone)]
+struct Read(Store, Arc<Mutex<Vec<String>>>);
+
+impl SecretStore for Read {
+    fn get(&self, key: &str) -> Option<String> {
+        self.1.lock().unwrap().push(key.to_string());
+        self.0.get(key)
+    }
+    fn set(&self, key: &str, secret: &str) -> Result<(), mailcraft_host::SecretError> {
+        self.0.set(key, secret)
+    }
+    fn delete(&self, key: &str) {
+        self.0.delete(key);
+    }
+}
+
+/// The removal can beat the background secret read: password and trusted device are asked of
+/// the store directly, once, just before both are deleted (#1540 review).
+#[test]
+fn removing_a_zimbra_account_reads_its_sign_in_from_the_store_when_the_read_is_out() {
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    let calls = revokes(&mut a);
+    let id = zimbra_account(&mut a);
+    let account = a.session.mailbox.account(id).unwrap();
+    store.set(&MailApp::secret_key("password", account), "pw").unwrap();
+    store.set(&MailApp::secret_key("trust", account), "tok\ndev").unwrap();
+    let (_send, receive) = std::sync::mpsc::channel();
+    a.secret_read = Some((a.session.openings(), receive));
+    a.execute("account.remove", json!({"id": id})).unwrap();
+    let jobs = calls.lock().unwrap();
+    let [job] = jobs.as_slice() else { panic!("one giving back, not {}", jobs.len()) };
+    assert_eq!(job.secret.as_str(), "pw");
+    assert_eq!((job.trusted.0.as_str(), job.trusted.1.as_str()), ("tok", "dev"));
+    drop(jobs);
+    assert!(store.0.lock().unwrap().is_empty(), "forgotten here all the same");
+}
+
+/// In a mailbox nobody confirmed nothing is sent, and the store is never read for it.
+#[test]
+fn a_mailbox_nobody_confirmed_sends_nothing_and_never_reads_the_store() {
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    let calls = revokes(&mut a);
+    let reads = Arc::new(Mutex::new(Vec::new()));
+    a.services.secrets = Some(Arc::new(Read(store.clone(), reads.clone())));
+    let id = zimbra_account(&mut a);
+    let account = a.session.mailbox.account(id).unwrap();
+    let password = MailApp::secret_key("password", account);
+    let trust = MailApp::secret_key("trust", account);
+    let refresh = MailApp::secret_key("refresh", account);
+    store.set(&password, "pw").unwrap();
+    store.set(&trust, "tok\ndev").unwrap();
+    a.unconfirmed = true;
+    a.execute("account.remove", json!({"id": id})).unwrap();
+    assert!(calls.lock().unwrap().is_empty());
+    // Deleting the entries looks each key up itself; a read for the giving back would come on
+    // top of that — against `refresh`, which the giving back never reads but deleting does.
+    let read = reads.lock().unwrap();
+    let count = |key: &String| read.iter().filter(|r| *r == key).count();
+    assert_eq!(count(&password), count(&refresh), "the store was read for the giving back: {read:?}");
+    assert_eq!(count(&trust), count(&refresh), "the store was read for the giving back: {read:?}");
+}
