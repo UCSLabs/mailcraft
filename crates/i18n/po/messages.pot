@@ -21576,7 +21576,7 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
-msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
 msgstr ""
 
 #. interface, what a command says

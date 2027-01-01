@@ -26004,8 +26004,8 @@ msgstr "A descrição desta reunião tem links para mais de uma reunião do Team
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
-msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
-msgstr "A descrição desta reunião é demasiado longa para ser lida na íntegra, pelo que não é retirado dela nenhum link para participar."
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "A descrição desta reunião é demasiado longa ou tem demasiados links para ser lida na íntegra, pelo que não é retirado dela nenhum link para participar."
 
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
@@ -36615,6 +36615,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "A descrição desta reunião é demasiado longa para ser lida na íntegra, pelo que não é retirado dela nenhum link para participar."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

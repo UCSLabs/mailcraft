@@ -26009,8 +26009,8 @@ msgstr "Bu toplantının açıklamasında birden fazla Teams toplantısının ba
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
-msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
-msgstr "Bu toplantının açıklaması tamamı okunamayacak kadar uzun, bu yüzden ondan katılma bağlantısı alınmıyor."
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "Bu toplantının açıklaması tamamı okunamayacak kadar uzun veya çok fazla bağlantı içeriyor, bu yüzden ondan katılma bağlantısı alınmıyor."
 
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
@@ -36620,6 +36620,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "Bu toplantının açıklaması tamamı okunamayacak kadar uzun, bu yüzden ondan katılma bağlantısı alınmıyor."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

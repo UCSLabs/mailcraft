@@ -26061,8 +26061,8 @@ msgstr "Popis této schůzky obsahuje odkazy na více než jednu schůzku v Team
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
-msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
-msgstr "Popis této schůzky je příliš dlouhý na to, aby byl přečten celý, proto se z něj žádný odkaz pro připojení nebere."
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "Popis této schůzky je příliš dlouhý nebo má příliš mnoho odkazů na to, aby byl přečten celý, proto se z něj žádný odkaz pro připojení nebere."
 
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
@@ -36856,6 +36856,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "Popis této schůzky je příliš dlouhý na to, aby byl přečten celý, proto se z něj žádný odkaz pro připojení nebere."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

@@ -26004,8 +26004,8 @@ msgstr "Tämän kokouksen kuvauksessa on linkkejä useampaan kuin yhteen Teams-k
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
-msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
-msgstr "Tämän kokouksen kuvaus on liian pitkä luettavaksi kokonaan, joten siitä ei oteta liittymislinkkiä."
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "Tämän kokouksen kuvaus on liian pitkä tai siinä on liian monta linkkiä luettavaksi kokonaan, joten siitä ei oteta liittymislinkkiä."
 
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
@@ -36616,6 +36616,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Rivit"
+
+#, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "Tämän kokouksen kuvaus on liian pitkä luettavaksi kokonaan, joten siitä ei oteta liittymislinkkiä."
 
 #, fuzzy
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."

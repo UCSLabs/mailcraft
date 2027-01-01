@@ -25938,8 +25938,8 @@ msgstr "此会议的说明中有多个 Teams 会议的链接，因此无法确�
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
-msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
-msgstr "此会议的说明过长，无法完整读取，因此不会从中提取加入链接。"
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "此会议的说明过长或链接过多，无法完整读取，因此不会从中提取加入链接。"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
@@ -36369,6 +36369,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "此会议的说明过长，无法完整读取，因此不会从中提取加入链接。"
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

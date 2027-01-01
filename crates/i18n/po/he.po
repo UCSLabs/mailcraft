@@ -26005,8 +26005,8 @@ msgstr "בתיאור של פגישה זו יש קישורים ליותר מפג�
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
-msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
-msgstr "התיאור של פגישה זו ארוך מכדי שייקרא במלואו, ולכן לא נלקח ממנו קישור להצטרפות."
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "התיאור של פגישה זו ארוך מדי או מכיל יותר מדי קישורים מכדי שייקרא במלואו, ולכן לא נלקח ממנו קישור להצטרפות."
 
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
@@ -36618,6 +36618,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "התיאור של פגישה זו ארוך מכדי שייקרא במלואו, ולכן לא נלקח ממנו קישור להצטרפות."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

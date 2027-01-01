@@ -26005,8 +26005,8 @@ msgstr "ამ შეხვედრის აღწერაში ერთზ
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
-msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
-msgstr "ამ შეხვედრის აღწერა ზედმეტად გრძელია სრულად წასაკითხად, ამიტომ მისგან შეერთების ბმული არ აიღება."
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "ამ შეხვედრის აღწერა ზედმეტად გრძელია ან ზედმეტად ბევრ ბმულს შეიცავს სრულად წასაკითხად, ამიტომ მისგან შეერთების ბმული არ აიღება."
 
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
@@ -36618,6 +36618,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "ამ შეხვედრის აღწერა ზედმეტად გრძელია სრულად წასაკითხად, ამიტომ მისგან შეერთების ბმული არ აიღება."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

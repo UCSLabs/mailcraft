@@ -418,7 +418,9 @@ fn join(s: &mut Session, v: &Value) -> CmdResult {
         JoinedBy::Unclear => fail(
             "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description.",
         ),
-        JoinedBy::Unread => fail("This meeting's description is too long to be read in full, so no link to join by is taken from it."),
+        JoinedBy::Unread => {
+            fail("This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it.")
+        }
         _ if event.online.is_some() => fail("The account's server hasn't given this meeting a link to join by yet."),
         _ => fail("This isn't an online meeting."),
     })

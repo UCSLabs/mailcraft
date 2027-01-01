@@ -25403,8 +25403,8 @@ msgstr "De beschrijving van deze vergadering bevat koppelingen naar meer dan é�
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
-msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
-msgstr "De beschrijving van deze vergadering is te lang om volledig te worden gelezen, dus er wordt geen koppeling om deel te nemen uit gehaald."
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "De beschrijving van deze vergadering is te lang of bevat te veel koppelingen om volledig te worden gelezen, dus er wordt geen koppeling om deel te nemen uit gehaald."
 
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
@@ -35950,6 +35950,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "De beschrijving van deze vergadering is te lang om volledig te worden gelezen, dus er wordt geen koppeling om deel te nemen uit gehaald."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
