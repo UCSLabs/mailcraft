@@ -286,10 +286,11 @@ pub fn cards_folder(mailbox_file: &Path, account: Id) -> Folder {
     Folder { mailbox: mailbox_file.to_path_buf(), place: format!("{account}/cards") }
 }
 
-// How many times a folder was listed (for tests, which count work instead of timing it).
+// How many times a folder was listed, and a document read (for tests, which count work instead of timing it).
 #[cfg(any(test, feature = "test-support"))]
 thread_local! {
     pub static LISTINGS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// The folder of an account's documents as it stands during one taking-in: listed once, with what
@@ -496,6 +497,8 @@ fn came_with(line: &[u8], etag: &str) -> bool {
 /// (module's note).
 pub fn read(mailbox_file: &Path, account: Id, href: &str, etag: &str) -> Option<String> {
     settle();
+    #[cfg(any(test, feature = "test-support"))]
+    READS.with(|n| n.set(n.get() + 1));
     let bytes = Folder::of(mailbox_file, account).read(href).ok()?;
     let at = bytes.iter().position(|b| *b == b'\n')?;
     let (line, raw) = (bytes.get(..at)?, bytes.get(at.checked_add(1)?..)?);
