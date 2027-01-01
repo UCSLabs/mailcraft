@@ -2201,7 +2201,8 @@ fn theme_tile_widths(ui: &Ui) -> Vec<f32> {
     let needs: Vec<f32> = crate::theme::Appearance::ALL
         .iter()
         .map(|a| {
-            let words = tl!(a.label()).split_whitespace();
+            // With the space after it: one that doesn't fit would get a line of its own.
+            let words = tl!(a.label()).split_inclusive(' ');
             words.map(|w| crate::widgets::text_w_font(ui, w, &semibold(12.5))).fold(0.0, f32::max).ceil() + THEME_NAME_INSET
         })
         .collect();

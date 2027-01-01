@@ -227,20 +227,26 @@ fn the_themes_stand_in_one_row_and_wrap_in_a_narrow_window() {
     assert!(switch.max.x < bar.min.x, "{bar:?}: {switch:?}");
 }
 
-/// A theme's name is whole in every language: no word of it broken, and inside its tile.
+/// A theme's name is whole in every language, with the system's fonts and without them (the letters
+/// are of other widths then): no word of it broken, no empty line, and inside its tile.
 #[test]
 fn the_themes_names_are_whole_in_every_language() {
     let _language = crate::i18n::RestoreLanguage::hold();
-    let mut w = options("appearance");
-    for lang in mailcraft_i18n::Lang::ALL {
-        w.state_mut().execute("ui.language", json!({"language": lang.code()})).unwrap();
-        w.run_steps(3);
-        for (a, tile) in crate::theme::Appearance::ALL.iter().zip(themes(&w)) {
-            let name = crate::i18n::t(a.label());
-            let (at, galley) = drawn(&w, name);
-            assert!(tile.contains_rect(at), "{} {name}: {at:?} in {tile:?}", lang.code());
-            let words = name.split_whitespace().count();
-            assert!(!name.contains(' ') || galley.rows.len() <= words, "{} {name}: {} lines", lang.code(), galley.rows.len());
+    for system_fonts in [true, false] {
+        let mut w = options("appearance");
+        if !system_fonts {
+            crate::theme::install_fonts_with(&w.ctx, &crate::theme::SystemFont::none());
+        }
+        for lang in mailcraft_i18n::Lang::ALL {
+            w.state_mut().execute("ui.language", json!({"language": lang.code()})).unwrap();
+            w.run_steps(3);
+            for (a, tile) in crate::theme::Appearance::ALL.iter().zip(themes(&w)) {
+                let name = crate::i18n::t(a.label());
+                let (at, galley) = drawn(&w, name);
+                assert!(tile.contains_rect(at), "{} {name}: {at:?} in {tile:?}", lang.code());
+                let words = name.split_whitespace().count();
+                assert!(!name.contains(' ') || galley.rows.len() <= words, "{} {name}: {} lines", lang.code(), galley.rows.len());
+            }
         }
     }
 }
