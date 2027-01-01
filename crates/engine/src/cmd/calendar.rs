@@ -1033,10 +1033,10 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         // so an appointment is made again there and the original deleted once that went through
         // ([`remote::note_moved`]). Anything else stays where it is, and is told why.
         if moved {
-            meeting::movable(s, &before, &e, who)?;
+            let target_account = meeting::movable(s, &before, &e, who)?;
             spell_categories(s, v, &mut e, &before)?;
             *s.mailbox.event_mut(id)? = e;
-            remote::note_moved(s, id, &before)?;
+            remote::note_moved(s, id, &before, target_account)?;
             return Ok(json!({"id": id, "moved": true}));
         }
         send = may_change(s, v, &before, &e)?;

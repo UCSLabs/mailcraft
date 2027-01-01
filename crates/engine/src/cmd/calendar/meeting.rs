@@ -126,7 +126,7 @@ fn mailbox_of(c: &Calendar) -> (Id, Option<String>) {
 /// (in a mailbox that is not the same, only an appointment: a meeting would send cancellations
 /// and break its replies); what would not arrive whole, or would write to other people on the
 /// way, stays where it is and is told why.
-pub(super) fn movable(s: &Session, before: &Event, e: &Event, who: &str) -> Result<(), CmdError> {
+pub(super) fn movable(s: &Session, before: &Event, e: &Event, who: &str) -> Result<Id, CmdError> {
     let target = remote::row_of(&s.mailbox, e.calendar, e.origin.account).ok_or_else(|| fail("the calendar is gone"))?;
     if remote::keeper(&s.mailbox, &target.origin).is_none() {
         return Err(failed!(
@@ -169,7 +169,7 @@ pub(super) fn movable(s: &Session, before: &Event, e: &Event, who: &str) -> Resu
     if before.origin.id.is_empty() || s.mailbox.event_changes.iter().any(waits) {
         return Err(fail("This item is still on its way to the account's server. Move it once it is there (in a moment)."));
     }
-    Ok(())
+    Ok(target.origin.account)
 }
 
 /// An event as one of the three commands that change one thing of it would leave it.

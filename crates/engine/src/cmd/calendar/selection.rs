@@ -573,7 +573,7 @@ fn checked(s: &Session, v: &Value) -> Result<Checked, CmdError> {
                 && let Some(who) = super::kept_by(s, &r.event)
             {
                 let after = Event { calendar: *destination, start: from, end: to, ..(*r.event).clone() };
-                super::meeting::movable(s, &r.event, &after, &who)?;
+                let _ = super::meeting::movable(s, &r.event, &after, &who)?;
             }
             stays.push(stay);
         } else {
@@ -674,9 +674,9 @@ fn cut_one(s: &mut Session, source: &Resolved, calendar: Id, start: DateTime, en
     match super::kept_by(s, before) {
         Some(who) => {
             if moved {
-                super::meeting::movable(s, before, &after, &who)?;
+                let target_account = super::meeting::movable(s, before, &after, &who)?;
                 *s.mailbox.event_mut(before.id)? = after;
-                remote::note_moved(s, before.id, before)?;
+                remote::note_moved(s, before.id, before, target_account)?;
             } else {
                 *s.mailbox.event_mut(before.id)? = after;
                 super::changed(s, before)?;

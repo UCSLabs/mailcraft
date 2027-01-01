@@ -2538,13 +2538,12 @@ pub(crate) fn note_forward(
 /// ([`finish_move`], [`waits_for_copy`]); should either step be refused, or the copy not be
 /// there after all, it is put back as it was ([`move_refused`], [`take_back_copy`],
 /// [`move_not_seen`]). Until then a download leaves the original out.
-pub(crate) fn note_moved(s: &mut Session, id: Id, before: &Event) -> Result<(), CmdError> {
+pub(crate) fn note_moved(s: &mut Session, id: Id, before: &Event, target_account: Id) -> Result<(), CmdError> {
     room_for_change(&s.mailbox)?;
     let token = new_token(id, s.rev() ^ s.now().unsigned_abs().rotate_left(16));
-    // The account that keeps the calendar it is in now: the original's, or (#70) another's, a
-    // shared mailbox's say, when the appointment goes across.
-    let target = s.mailbox.event(id).and_then(|event| row_of(&s.mailbox, event.calendar, 0)).map(|calendar| calendar.origin.account);
-    let account = target.filter(|account| *account != 0).unwrap_or(before.origin.account);
+    // The move guard resolved this destination row; zero is a local destination, which keeps the
+    // original account, while another account is a shared mailbox's or an opened calendar's.
+    let account = if target_account == 0 { before.origin.account } else { target_account };
     let event = s.mailbox.event_mut(id)?;
     // A new event as far as the server goes, with a name of its own to come.
     event.origin = Origin { account, ..Default::default() };

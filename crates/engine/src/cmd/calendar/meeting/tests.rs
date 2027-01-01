@@ -968,7 +968,46 @@ fn an_accountless_duplicate_does_not_hide_the_destinations_account() {
         },
     );
     let after = Event { calendar: side, ..before.clone() };
-    assert!(super::movable(&s, &before, &after, "Ada").is_ok());
+    assert_eq!(super::movable(&s, &before, &after, "Ada").unwrap(), account);
+}
+
+#[test]
+fn a_move_records_the_validated_destination_account() {
+    use mailcraft_model::{Calendar, Origin, PublicFolder, PublicFolderKind, Rights};
+
+    let (mut s, account, _, side) = session();
+    serve(&mut s, account, "", vec![remote("e-1", "Eye test", at(13, 9, 0))]);
+    let before = event_called(&s, "e-1");
+    let bob = s
+        .run(
+            "account.add",
+            &json!({"email": "bob@example.org", "kind": "exchange", "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}}),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    s.mailbox.account_mut(bob).unwrap().opened_public.push(PublicFolder {
+        id: "pf-h".into(),
+        name: "Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.calendars.insert(
+        0,
+        Calendar {
+            id: side,
+            name: "Bob mirror".into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            rights: Rights::Read,
+            origin: Origin { account: bob, id: "pf-h".into(), ..Default::default() },
+            ..Default::default()
+        },
+    );
+
+    let moved = run(&mut s, "calendar.edit", json!({"id": before.id, "calendar": side}));
+    assert_eq!(moved, json!({"id": before.id, "moved": true}));
+    assert_eq!(s.mailbox.event(before.id).unwrap().origin.account, account);
+    let create = s.mailbox.event_changes.iter().find(|change| change.kind == EventChangeKind::Create && change.event == before.id).unwrap();
+    assert_eq!(create.account, account);
 }
 
 #[test]
