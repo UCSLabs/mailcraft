@@ -284,7 +284,7 @@ pub enum SaveStage {
 /// Where a host gets the content of a mailbox that isn't in memory: the attachments, and the
 /// bodies of mail older than the memory the mailbox was given when it was opened, which the
 /// desktop's `store` keeps in the content folder beside the mailbox file ([`ContentRef`]). The
-/// engine asks for a part when something needs its bytes ([`Session::content`]); nothing is
+/// engine asks for a part when something needs its bytes ([`crate::Session::content`]); nothing is
 /// fetched for a message nobody looks at. The browser keeps every mailbox in memory and has no
 /// source.
 pub trait ContentSource: Send + Sync {
