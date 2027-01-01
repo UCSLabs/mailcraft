@@ -65,7 +65,16 @@ impl Followed {
         if let Some(gaps) = &delta.uid_gaps {
             state.uid_gaps.clone_from(gaps);
         }
+        // (Sorted whole once in this run is enough: looked at again, only what is new is.)
+        if let Some(all) = delta.gmail_sorted {
+            state.gmail_sorted = all;
+        }
         self.whole |= delta.complete;
+    }
+
+    #[cfg(test)]
+    pub(super) fn sorted(&self) -> bool {
+        self.state.gmail_sorted
     }
 }
 

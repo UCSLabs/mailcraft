@@ -369,6 +369,63 @@ fn what_the_owner_did_before_a_run_beside_reads_calls_it_off_too() {
     assert!(host.stopped(second) && !host.stopped(first));
 }
 
+/// Nor does it take the place of one the run sent: as many wait as when the run began, and it is
+/// another that waits.
+#[test]
+fn a_message_sent_once_another_went_calls_the_run_off_too() {
+    let (mut a, host) = app();
+    let (first, second) = (account(&mut a, "ada", "imap.ada.example"), account(&mut a, "bo", "imap.bo.example"));
+    let send = |a: &mut MailApp| {
+        a.execute("mail.new", json!({"account": second, "to": "zoe@example.org", "subject": "Re: Plan"})).unwrap();
+        a.execute("compose.send", json!({})).unwrap()["id"].as_u64().unwrap()
+    };
+    let went = send(&mut a);
+    round(&mut a);
+    assert_eq!(host.asked.lock().unwrap()[1].outbox.len(), 1);
+    host.say(SyncResult { sent: vec![went], signed_in: true, ..piece(second, SyncStage::Connecting) });
+    frames(&mut a);
+    assert_eq!(a.waiting_to_go(second), 0);
+    send(&mut a);
+    host.say(reading(second));
+    a.poll_sync();
+    a.ews_extra_checked = 0.0;
+    a.auto_sync();
+    assert!(host.stopped(second) && !host.stopped(first));
+}
+
+/// An account whose user name is changed while its run is under way: that run is still at the
+/// server with the old one, so another account with the old one waits for it.
+#[test]
+fn a_run_is_at_the_server_with_the_name_it_went_with() {
+    let (mut a, host) = app();
+    let first = account(&mut a, "ada", "imap.example.org");
+    let same = account(&mut a, "sales", "imap.example.org");
+    a.session.mailbox.account_mut(same).unwrap().username = "ada@example.org".into();
+    round(&mut a);
+    a.session.mailbox.account_mut(first).unwrap().username = "another-name".into();
+    frames(&mut a);
+    assert_eq!(host.accounts(), [first], "the old name is still in use there");
+    host.say(over(first));
+    frames(&mut a);
+    assert_eq!(host.accounts(), [first, same]);
+}
+
+/// A run that only goes up and ends early doesn't show as going on for ever.
+#[test]
+fn a_run_that_only_goes_up_and_ends_early_is_over_in_the_progress_too() {
+    let (mut a, host) = app();
+    let (_, second) = (account(&mut a, "ada", "imap.ada.example"), account(&mut a, "bo", "imap.bo.example"));
+    round(&mut a);
+    a.ews_extra.iter_mut().for_each(|run| run.push_only = true);
+    host.say(piece(second, SyncStage::Connecting));
+    a.poll_sync();
+    let under_way = |a: &MailApp| a.session.sync_progress.accounts.iter().any(|row| row.account == second && row.state.under_way());
+    assert!(under_way(&a));
+    host.runs.lock().unwrap().remove(&second);
+    a.poll_sync();
+    assert!(!under_way(&a) && a.syncing());
+}
+
 /// A message sent from an account that isn't being read goes at once, beside a long read.
 #[test]
 fn a_message_goes_beside_a_long_read_of_another_account() {

@@ -119,6 +119,7 @@ impl MailApp {
 
     /// Hand an IMAP account's run to the host, its Outbox marked first.
     pub(crate) fn hand_imap(&mut self, account: Id, request: SyncRequest) -> Result<Receiver<SyncResult>, String> {
+        self.note_imap_went_to(account, &request);
         let going: Vec<Id> = request.outbox.iter().map(|m| m.id).collect();
         match self.saved_before_sending(account, &going) {
             Saved::Now => {

@@ -237,3 +237,19 @@ fn a_server_that_refuses_the_look_has_every_other_folder_read_and_nothing_said()
         assert!(result.read_through, "{refusal}");
     }
 }
+
+/// Gmail's tabs are looked up for the whole Inbox once in a run: what that came to is known when
+/// the Inbox is read again, and is forgotten with the numbers it was for.
+#[test]
+fn an_inbox_sorted_whole_in_this_run_isnt_sorted_whole_again() {
+    let inbox = Mailbox { raw: "INBOX".into(), ..Default::default() };
+    let state = FolderState { remote: "INBOX".into(), uid_validity: 7, ..Default::default() };
+    let mut followed = inbox_again::Followed::new(&inbox, "INBOX", Some(&state), &[], clock());
+    let said = |gmail_sorted, uid_validity| FolderDelta { remote: "INBOX".into(), uid_validity, gmail_sorted, ..Default::default() };
+    let mut sorted = Vec::new();
+    for delta in [said(None, 7), said(Some(true), 7), said(None, 7), said(Some(false), 7), said(Some(true), 7), said(None, 8)] {
+        followed.handed_over(&delta);
+        sorted.push(followed.sorted());
+    }
+    assert_eq!(sorted, [false, true, true, false, true, false]);
+}

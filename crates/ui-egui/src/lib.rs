@@ -2843,6 +2843,9 @@ pub struct MailApp {
     /// The servers that let an account in nowhere while another's run was there: theirs go one
     /// after another (#1119).
     imap_one_at_a_time: std::collections::HashSet<String>,
+    /// The server, and the user name there, that each IMAP account's last run went with: what it is
+    /// at while it is under way, whatever the account has been changed to since.
+    imap_went_to: std::collections::HashMap<Id, (Option<String>, String)>,
     /// The accounts in line whose access token was renewed, or tried, while others were read.
     imap_renewed: std::collections::HashSet<Id>,
     /// JMAP accounts whose server turned their credential down this session: no round that starts
@@ -3267,6 +3270,7 @@ impl MailApp {
             sync_outbox_left: false,
             sync_door: Default::default(),
             imap_one_at_a_time: Default::default(),
+            imap_went_to: Default::default(),
             imap_renewed: Default::default(),
             jmap_refused: Default::default(),
             ews_refused: Default::default(),

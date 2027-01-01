@@ -75,7 +75,7 @@ pub(crate) struct ExtraRun {
     /// How much was waiting to go when it began: more than that is the owner's doing meanwhile. Of
     /// an IMAP account's run, when it turned to bringing mail down (unknown until then).
     baseline: Option<usize>,
-    /// How much was waiting to go when it was handed over.
+    /// How much was waiting to go when it was handed over, less what its server took since.
     started_with: usize,
     /// It was called off to let what the owner did go up first: it goes on after.
     called_off: bool,
@@ -562,10 +562,15 @@ impl MailApp {
             run.cancel();
             return Ok(pieces.last().is_some_and(|piece| !piece.partial));
         }
-        let (account, mut so_far) = (run.account, std::mem::take(&mut **so_far));
+        let (account, telling, mut so_far) = (run.account, run.baseline.is_none(), std::mem::take(&mut **so_far));
         // (The status line says how far the first run has got.)
         let line = self.run_under_way().then(|| self.session.sync_status.clone());
+        // (What its server takes before it reads lowers the line, so that a message the owner sends
+        // meanwhile doesn't take the place of one that went. Counted at one time, as for Exchange.)
+        let now = self.session.now();
+        let before = telling.then(|| self.waiting_to_go_at(account, now));
         let taken = self.take_imap(account, pieces, &mut so_far);
+        let took = before.map_or(0, |before| before.saturating_sub(self.waiting_to_go_at(account, now)));
         if let Some(line) = line {
             self.session.sync_status = line;
         }
@@ -577,6 +582,7 @@ impl MailApp {
         // what waits now beyond what waited when it began, which it knows nothing of.
         let waiting = taken.downloading.then(|| self.waiting_to_go(account));
         if let Some(run) = self.ews_extra.get_mut(at) {
+            run.started_with = run.started_with.saturating_sub(took);
             run.baseline = run.baseline.or(waiting.map(|waiting| waiting.min(run.started_with)));
             if let Pieces::Imap(_, kept) = &mut run.pieces {
                 **kept = so_far;
@@ -607,7 +613,8 @@ impl MailApp {
         let (account, push_only) = (self.ews_extra[at].account, self.ews_extra[at].push_only);
         log::warn!("ews run: a run beside the first stopped without its last piece (its thread ended early)");
         self.session.end_run_unfinished(account);
-        if !push_only {
+        // (An IMAP account's run says how far it is also when it only goes up.)
+        if !push_only || self.ews_extra[at].is_imap() {
             self.logged_problems.end_run(account, "mail");
             // (Send/Receive Progress would show it as going for ever.)
             self.session.sync_progress.end(account, true);

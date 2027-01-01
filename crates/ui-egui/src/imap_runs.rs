@@ -150,7 +150,7 @@ impl MailApp {
             signer: self.signer(account),
             outgoing_password: outgoing.and_then(|password| self.session.mailbox.account(account).map(|a| (Self::secret_key("smtp", a), password))),
             outbox_left,
-            door: Door { company: self.imap_company(account), ..Door::default() },
+            door: Door { company: self.imap_company(account, host_of(&request.account).as_deref()), ..Door::default() },
             ..ImapSoFar::default()
         }
     }
@@ -166,26 +166,35 @@ impl MailApp {
 
     /// The host `account`'s mail comes from, as one name for one server.
     fn imap_host(&self, account: Id) -> Option<String> {
-        let a = self.session.mailbox.account(account).filter(|a| a.kind == AccountKind::Imap)?;
-        a.incoming.as_ref().map(|server| server.host.trim().trim_end_matches('.').to_ascii_lowercase()).filter(|host| !host.is_empty())
+        self.session.mailbox.account(account).filter(|a| a.kind == AccountKind::Imap).and_then(host_of)
     }
 
-    /// Whether another account's IMAP run is at the server `account`'s mail comes from.
-    fn imap_company(&self, account: Id) -> bool {
-        let host = self.imap_host(account);
-        host.is_some() && self.imap_running().any(|other| other != account && self.imap_host(other) == host)
+    /// `account`'s run is about to go with `request`.
+    pub(crate) fn note_imap_went_to(&mut self, account: Id, request: &SyncRequest) {
+        self.imap_went_to.insert(account, (host_of(&request.account), request.account.login().to_lowercase()));
+    }
+
+    /// The server the run of `account` under way is at, which an edit of the account since doesn't
+    /// change.
+    fn imap_run_host(&self, account: Id) -> Option<String> {
+        self.imap_went_to.get(&account).and_then(|(host, _)| host.clone())
+    }
+
+    /// Whether the IMAP run of an account other than `account` is at `host`.
+    fn imap_company(&self, account: Id, host: Option<&str>) -> bool {
+        host.is_some() && self.imap_running().any(|other| other != account && self.imap_run_host(other).as_deref() == host)
     }
 
     /// Whether a run of `account` may be at its server together with those under way: not with the
     /// user name another has there, nor at a server whose accounts go one after another.
     pub(crate) fn imap_may_go(&self, account: Id) -> bool {
         let Some(host) = self.imap_host(account) else { return true };
-        if self.imap_one_at_a_time.contains(&host) && self.imap_company(account) {
+        if self.imap_one_at_a_time.contains(&host) && self.imap_company(account, Some(&host)) {
             return false;
         }
-        let login = |account: Id| self.session.mailbox.account(account).map(|a| a.login().to_lowercase());
-        let own = login(account);
-        !self.imap_running().any(|other| other != account && self.imap_host(other).as_ref() == Some(&host) && login(other) == own)
+        let Some(login) = self.session.mailbox.account(account).map(|a| a.login().to_lowercase()) else { return true };
+        let own = (Some(host), login);
+        !self.imap_running().any(|other| other != account && self.imap_went_to.get(&other) == Some(&own))
     }
 
     /// Whether `account`, an IMAP account, can go beside the run under way, having asked nobody.
@@ -300,10 +309,12 @@ impl MailApp {
         let account = pieces.first().map_or(whose, |piece| piece.account);
         let last = pieces.last().is_some_and(|piece| !piece.partial);
         let downloading = pieces.iter().any(|piece| !piece.folders.is_empty());
+        let host = self.imap_run_host(account);
         for piece in &mut pieces {
             so_far.door.asked |= piece.step.as_ref().is_some_and(|step| step.stage == SyncStage::Connecting);
             so_far.door.let_in |= piece.signed_in;
-            if so_far.door.asked && !so_far.door.let_in && turned_away(piece) && (so_far.door.company || self.imap_company(account)) {
+            if so_far.door.asked && !so_far.door.let_in && turned_away(piece) && (so_far.door.company || self.imap_company(account, host.as_deref()))
+            {
                 so_far.door.not_now = true;
                 leave_unsaid(piece);
             }
@@ -493,7 +504,7 @@ impl MailApp {
     /// The server let `account`'s run in nowhere while another account's was there: its accounts go
     /// one after another from now on, and this one is last in line.
     fn imap_goes_later(&mut self, account: Id, quiet: bool) {
-        if let Some(host) = self.imap_host(account) {
+        if let Some(host) = self.imap_run_host(account) {
             self.imap_one_at_a_time.insert(host);
         }
         log::info!("send/receive: a server let one account in nowhere while another was there; its accounts go one after another");
@@ -501,6 +512,11 @@ impl MailApp {
             self.session.driver.round.queue.push_back((account, quiet));
         }
     }
+}
+
+/// The host `account`'s mail comes from, as one name for one server.
+fn host_of(account: &mailcraft_model::Account) -> Option<String> {
+    account.incoming.as_ref().map(|server| server.host.trim().trim_end_matches('.').to_ascii_lowercase()).filter(|host| !host.is_empty())
 }
 
 /// Whether `piece` ends a run whose incoming server let it in nowhere, without saying in so many
