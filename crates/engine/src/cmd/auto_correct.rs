@@ -59,9 +59,10 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     // (Taken out first: a full list still takes a change.)
     let was = p::str(v, "was").is_some_and(|was| was.trim() != replace.trim() && next.remove(was));
     let done = match next.set(replace, with).map_err(refused)? {
-        Set::Added if was => "changed",
-        Set::Added => "added",
         Set::Changed => "changed",
+        // (With `was` taken out the list isn't as it was, also when it had the pair already.)
+        Set::Added | Set::Unchanged if was => "changed",
+        Set::Added => "added",
         Set::Unchanged => "unchanged",
     };
     s.prefs.auto_correct_list = next;
@@ -90,7 +91,7 @@ fn import(s: &mut Session, v: &Value) -> CmdResult {
     let text = std::str::from_utf8(&bytes).map_err(|_| fail("the file isn't plain text (UTF-8)"))?;
     let mut next: List = s.prefs.auto_correct_list.clone();
     let done = next.add_text(text);
-    if done.added + done.changed + done.unchanged == 0 && done.left_out > 0 {
+    if done.added + done.changed + done.unchanged + done.no_room == 0 {
         return Err(fail("the file has no autocorrect entries: each is a line, with a tab between the text to replace and the text to put in"));
     }
     s.prefs.auto_correct_list = next;

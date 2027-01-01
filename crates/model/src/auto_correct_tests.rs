@@ -303,7 +303,7 @@ fn a_text_file_goes_out_and_comes_back() {
     assert_eq!(back.add_text(&text), Added { added: 3, ..Default::default() });
     assert_eq!(back.to_text(), text);
     let other = "\u{feff}teh\tten\r\n\r\nno tab here\r\n:)\tsmile\r\na\tb\tc\r\ncaf\tcaf\u{e9}\r\n";
-    assert_eq!(back.add_text(other), Added { added: 0, changed: 1, unchanged: 1, left_out: 3 });
+    assert_eq!(back.add_text(other), Added { added: 0, changed: 1, unchanged: 1, left_out: 3, no_room: 0 });
     assert_eq!(back.get("teh").map(|e| e.with.as_str()), Some("ten"));
 }
 

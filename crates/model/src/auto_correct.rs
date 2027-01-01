@@ -412,7 +412,10 @@ impl List {
                 Ok(Set::Added) => done.added += 1,
                 Ok(Set::Changed) => done.changed += 1,
                 Ok(Set::Unchanged) => done.unchanged += 1,
-                Err(_) => done.left_out += 1,
+                Err(refused) => {
+                    done.left_out += 1;
+                    done.no_room += usize::from(refused == Refused::Full);
+                }
             }
         }
         done
@@ -679,5 +682,8 @@ pub struct Added {
     pub changed: usize,
     /// Entries the list had already.
     pub unchanged: usize,
+    /// Lines that are no entry, or that the list has no room for.
     pub left_out: usize,
+    /// Of those left out, the entries the list has no room for.
+    pub no_room: usize,
 }
