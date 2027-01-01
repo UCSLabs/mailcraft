@@ -184,6 +184,20 @@ impl SignIns {
         kept.now = now;
     }
 
+    /// Seeds an isolated listing with an acceptance it already had, without erasing a later refusal.
+    pub(crate) fn seed_taken(&self, asked: &Asked, certificate: &[u8]) {
+        let mut kept = self.kept();
+        if kept.known.contains_key(&asked.sign_in) || kept.known.len() >= MOST_KNOWN {
+            return;
+        }
+        let now = kept.now.saturating_add(1);
+        let known = kept.known.entry(asked.sign_in).or_default();
+        known.good = true;
+        known.taken = now;
+        known.shown(&asked.address, certificate);
+        kept.now = now;
+    }
+
     /// The server, showing `certificate` (none: unknown), refused the sign-in of `asked`, sent with
     /// Basic or not. `at` is the time.
     pub(crate) fn refused(self: &Arc<Self>, asked: &Asked, certificate: Option<&[u8]>, basic: bool, at: Instant) -> Refusal {

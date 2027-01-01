@@ -315,6 +315,8 @@ impl<E: HttpExchange> Run<'_, E> {
         // turned down has no such word, and that refusal stays the sign-in's (CodeRabbit on
         // #1270). What the transport noted of a sign-in it couldn't have before them stays.)
         let noted = self.exchange.sign_in_noted();
+        let isolate = self.exchange.sign_in_accepted();
+        self.exchange.isolate_sign_in(isolate);
         out.public_browsed = true;
         out.public_browse_token = request.browse_token;
         // (Where requests about the public folders go, when the server says.)
@@ -327,6 +329,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             Err(stop) => Err(stop),
         };
+        self.exchange.isolate_sign_in(false);
         match listed {
             Err(Asked::Stop(crate::run::Stop::Auth)) if self.answered => {
                 // (The transport's own word of a sign-in it couldn't have goes with the refusal:

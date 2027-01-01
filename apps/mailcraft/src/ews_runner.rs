@@ -130,6 +130,8 @@ struct SignIn {
     /// of its body, to a request that carried the sign-in itself. (One on a connection signed in
     /// before says nothing of the password now, and one that isn't 200 may not be the server's.)
     taken: bool,
+    /// A required request took the sign-in, and no required refusal has taken it away.
+    accepted: bool,
     /// The certificate shown on the connection the sign-in last went out on ([`Transport::shown`]).
     certificate: Option<Vec<u8>>,
     /// The try that the request under way is, whose end others wait to hear: over as soon as the
@@ -187,6 +189,11 @@ pub(crate) struct Transport {
     known: Arc<SignIns>,
     /// How the one more try ends that this run was refused beside, or made itself.
     waiting: Mutex<Waiting>,
+    /// The retry state of a public-folder listing whose sign-in was already accepted.
+    isolated_known: Arc<SignIns>,
+    isolated_waiting: Mutex<Waiting>,
+    /// Whether the current public-folder listing uses that separate state.
+    listing_isolated: AtomicBool,
     /// The certificates that connections show, one after another, the last one from then on: the
     /// loopback server has none.
     #[cfg(test)]
@@ -223,6 +230,9 @@ impl Transport {
             began: 0,
             known: crate::ews_known_sign_in::of_this_run(),
             waiting: Mutex::default(),
+            isolated_known: Arc::default(),
+            isolated_waiting: Mutex::default(),
+            listing_isolated: AtomicBool::new(false),
             #[cfg(test)]
             shows: Mutex::default(),
             #[cfg(test)]
@@ -255,6 +265,7 @@ impl Transport {
     #[must_use]
     pub(crate) fn of_account(mut self, account: mailcraft_model::Id) -> Self {
         self.waiting = Mutex::new(Waiting::of(account));
+        self.isolated_waiting = Mutex::new(Waiting::of(account));
         self
     }
 
@@ -482,8 +493,26 @@ impl Transport {
         if request.is_optional() {
             return self.send_once(state, request);
         }
-        let asked = self.known.asking(request.url(), request.field("authorization").unwrap_or_default());
-        let settles = match self.next(&asked) {
+        let listing = self.listing_isolated.load(Ordering::Relaxed) && state.accepted;
+        let answer = self.send_required(state, request, listing);
+        if !listing {
+            match &answer {
+                Ok(answer) if answer.status() == 401 => state.accepted = false,
+                Ok(answer) if answer.status() == 200 && state.taken => state.accepted = true,
+                _ => {}
+            }
+        }
+        answer
+    }
+
+    /// The required-request path, with either the account's or the listing's retry state.
+    fn send_required(&self, state: &mut SignIn, request: &HttpRequest, listing: bool) -> Result<HttpResponse, TransportError> {
+        let (known, waiting) = if listing { (&self.isolated_known, &self.isolated_waiting) } else { (&self.known, &self.waiting) };
+        let asked = known.asking(request.url(), request.field("authorization").unwrap_or_default());
+        if listing && let Some(certificate) = state.certificate.as_deref() {
+            known.seed_taken(&asked, certificate);
+        }
+        let settles = match self.next_with(known, waiting, &asked) {
             Next::Send => false,
             Next::Settle(trial) => {
                 state.trial = Some(trial);
@@ -498,20 +527,24 @@ impl Transport {
             return answer;
         }
         if let Some(certificate) = state.certificate.as_deref().filter(|_| state.taken) {
-            self.known.taken(&asked, certificate);
+            known.taken(&asked, certificate);
         }
         let answer = answer?;
         if answer.status() != 401 {
             return Ok(answer);
         }
         let basic = state.scheme != Some(Scheme::Ntlm);
-        let Some(trial) = self.one_more(&asked, state.certificate.as_deref(), basic)? else { return Ok(answer) };
+        let Some(trial) = self.one_more_with(known, waiting, &asked, state.certificate.as_deref(), basic)? else { return Ok(answer) };
         self.send_again(state, request, trial, answer)
     }
 
     /// What goes for `asked`, before anything of it is sent.
+    fn next_with(&self, known: &Arc<SignIns>, waiting: &Mutex<Waiting>, asked: &Asked) -> Next {
+        waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).next(known, asked)
+    }
+
     fn next(&self, asked: &Asked) -> Next {
-        self.waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).next(&self.known, asked)
+        self.next_with(&self.known, &self.waiting, asked)
     }
 
     /// The try under way was answered with `answer`, which may say nothing of the password. (One the
@@ -527,13 +560,20 @@ impl Transport {
     /// is to be had; `None` when the refusal counts. A refusal that says nothing (another run is
     /// trying the same sign-in) is no answer. Either way nothing more is sent before it is known how
     /// the try ended.
-    fn one_more(&self, asked: &Asked, certificate: Option<&[u8]>, basic: bool) -> Result<Option<Trial>, TransportError> {
+    fn one_more_with(
+        &self,
+        known: &Arc<SignIns>,
+        waiting: &Mutex<Waiting>,
+        asked: &Asked,
+        certificate: Option<&[u8]>,
+        basic: bool,
+    ) -> Result<Option<Trial>, TransportError> {
         if self.auth_problem().is_some() {
             return Ok(None);
         }
-        let refusal = self.known.refused(asked, certificate, basic, Instant::now());
+        let refusal = known.refused(asked, certificate, basic, Instant::now());
         if !matches!(refusal, Refusal::Counts) {
-            self.waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).begin(&self.known, asked);
+            waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).begin(known, asked);
         }
         match refusal {
             Refusal::Counts => Ok(None),
@@ -544,6 +584,10 @@ impl Transport {
                 Ok(Some(trial))
             }
         }
+    }
+
+    fn one_more(&self, asked: &Asked, certificate: Option<&[u8]>, basic: bool) -> Result<Option<Trial>, TransportError> {
+        self.one_more_with(&self.known, &self.waiting, asked, certificate, basic)
     }
 
     /// `request`, which the server answered with the 401 `refused` and so did nothing with, once more
@@ -950,6 +994,14 @@ impl Transport {
 }
 
 impl HttpExchange for Transport {
+    fn sign_in_accepted(&self) -> bool {
+        self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).accepted
+    }
+
+    fn isolate_sign_in(&self, isolate: bool) {
+        self.listing_isolated.store(isolate, Ordering::Relaxed);
+    }
+
     fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
         // (The call blocks, on the run's own thread.)
         self.count_request();

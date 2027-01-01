@@ -734,3 +734,64 @@ fn a_download_that_waited_for_its_place_does_not_send_a_password_turned_down_mea
         }
     }
 }
+
+#[test]
+fn a_hierarchy_only_refusal_keeps_the_next_required_request() {
+    let server = serve(Mode::Basic);
+    {
+        let mut misbehaves = server.misbehaves.lock().unwrap();
+        (misbehaves.stray, misbehaves.stray_of) = (2, Some("publicfoldersroot"));
+    }
+    let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+    let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+    transport.known = Arc::<SignIns>::default();
+    let asked = EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: server.url.clone(),
+        username: USER.into(),
+        calendars: true,
+        contacts: false,
+        browse_public: true,
+        browse_token: 9,
+        ..Default::default()
+    };
+    let cancel = AtomicBool::new(false);
+    let result = crate::block_on::block_on(mailcraft_ews::sync_directory(&client, &transport, &asked, &cancel, &mut |_| true));
+    assert!(!result.auth_refused, "the listing must not brand the run: {:?}", result.errors);
+    assert!(result.errors.iter().any(|line| line.contains("turned the sign-in down for them")), "{:?}", result.errors);
+    assert!(result.calendars.as_ref().is_some_and(|list| list.complete), "{:?}", result.calendars);
+    assert_eq!(refused(&server), 2, "the listing must keep its own one more try");
+
+    let later = client.request(&mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::Inbox]).element()).unwrap();
+    let before = server.standin.state().requests.len();
+    let answer = transport.send(&later).unwrap();
+    assert_eq!(answer.status(), 200, "the later required request was answered from the hierarchy's retry state");
+    assert!(server.standin.state().requests.len() > before, "the later required request never reached the server");
+}
+
+#[test]
+fn a_first_hierarchy_refusal_remains_the_runs_refusal() {
+    let server = serve(Mode::Basic);
+    {
+        let mut misbehaves = server.misbehaves.lock().unwrap();
+        (misbehaves.stray, misbehaves.stray_of) = (2, Some("publicfoldersroot"));
+    }
+    let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+    let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+    transport.known = Arc::<SignIns>::default();
+    let asked = EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: server.url.clone(),
+        username: USER.into(),
+        calendars: false,
+        contacts: false,
+        browse_public: true,
+        browse_token: 9,
+        ..Default::default()
+    };
+    let cancel = AtomicBool::new(false);
+    let result = crate::block_on::block_on(mailcraft_ews::sync_directory(&client, &transport, &asked, &cancel, &mut |_| true));
+    assert!(result.auth_refused, "without an earlier successful request, the hierarchy refusal is the run's: {:?}", result.errors);
+}
