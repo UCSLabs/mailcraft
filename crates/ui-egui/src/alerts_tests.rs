@@ -602,10 +602,36 @@ fn a_finished_first_download_counts_on_the_next_run() {
     let (_tx, rx) = std::sync::mpsc::channel();
     app.sync_rx = Some(crate::MailRun::Imap { account: 0, opening: app.session.openings(), rx });
     frame(&mut app, &ctx, true);
+    frame(&mut app, &ctx, false);
     deliver(&mut app, account, inbox, &[(2, "Rowan", "New")]);
     app.sync_rx = None;
     frame(&mut app, &ctx, false);
     assert_eq!(app.taskbar_badge(), 1);
+}
+
+/// A frame takes in a run's mail after its look at the window, and draws it. The last of a run, or
+/// some of it, taken in by the last frame in front was seen: it lights no dot once the window has gone.
+#[test]
+fn mail_drawn_by_the_last_frame_in_front_does_not_light_the_dot() {
+    for over in [true, false] {
+        let (mut app, _, account, inbox) = window();
+        let ctx = egui::Context::default();
+        frame(&mut app, &ctx, true);
+        let (_tx, rx) = std::sync::mpsc::channel();
+        app.sync_rx = Some(crate::MailRun::Imap { account: 0, opening: app.session.openings(), rx });
+        frame(&mut app, &ctx, true);
+        deliver(&mut app, account, inbox, &[(2, "Rowan", "Drawn")]);
+        if over {
+            app.sync_rx = None;
+        }
+        frame(&mut app, &ctx, false);
+        app.sync_rx = None;
+        frame(&mut app, &ctx, false);
+        assert_eq!(app.taskbar_badge(), 0, "over at once: {over}");
+        // What comes next does.
+        run(&mut app, &ctx, false, account, inbox, &[(3, "Noor", "Later")]);
+        assert_eq!(app.taskbar_badge(), 1, "over at once: {over}");
+    }
 }
 
 /// Mail that arrives during a run and is looked at before the run ends does not light the dot

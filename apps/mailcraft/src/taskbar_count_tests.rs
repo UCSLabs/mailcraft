@@ -118,6 +118,18 @@ fn windows_is_told_only_when_what_is_shown_changes() {
     assert!(!send_overlay((&Shown::Nothing, 16), (&Shown::Nothing, 24), now, None, None));
 }
 
+/// A time to try again that has passed is let go of once nothing is to be sent: it would ask for
+/// frame after frame.
+#[cfg(target_os = "windows")]
+#[test]
+fn a_failure_is_not_waited_out_once_nothing_is_wanted() {
+    let mut icons = Icons::new();
+    // (No window to mark: it fails.)
+    assert!(icons.hand(Shown::Dot { words: "New mail".into() }, None).is_some_and(|at| at > std::time::Instant::now()));
+    icons.retry_at = Some(std::time::Instant::now());
+    assert_eq!(icons.hand(Shown::Nothing, None), None);
+}
+
 /// The badge goes on the window whose number it is given and on no other, whichever is in front.
 /// (Any program's windows do for the look-up; none is opened or marked here.)
 #[cfg(target_os = "windows")]

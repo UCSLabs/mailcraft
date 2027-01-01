@@ -200,6 +200,9 @@ impl Icons {
                     }
                 },
             }
+        } else if self.retry_at.is_some_and(|at| now >= at) {
+            // What failed isn't wanted any more: nothing is waited for.
+            self.retry_at = None;
         }
         self.retry_at.or(self.reassert_at)
     }

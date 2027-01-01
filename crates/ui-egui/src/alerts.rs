@@ -271,6 +271,8 @@ pub struct State {
     /// so mail looked at during a run is not counted again when that run ends. Desktop alerts
     /// keep [`State::run`].
     taskbar: Option<InboxMark>,
+    /// Whether the main window was in front in the last frame.
+    was_in_front: bool,
     /// New Inbox messages since the window was last in front ([`mailcraft_engine::arrivals::new_inbox_count`]).
     pub(crate) pending: usize,
     /// What the taskbar icon should show: `pending` while the switch is on and the window is elsewhere, else 0.
@@ -595,6 +597,8 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         app.alerts.asked = true;
     }
     let in_front = in_front(ctx);
+    // What the frame before took in after its own look here was drawn by it: seen, if it was in front.
+    let seen = std::mem::replace(&mut app.alerts.was_in_front, in_front) || in_front;
     let dot = app.ui.taskbar_icon == TaskbarIcon::Dot;
     // Looking at the window, or choosing another icon than the dot, clears it, even mid-run.
     // Looking also moves the taskbar's mark to the mailbox as it is now: mail already on screen
@@ -611,7 +615,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
             // Every run, in front or not, starts from the mark taken before it. A first download
             // that has since finished is in that mark; one still going is not.
             app.alerts.taskbar = app.alerts.run.as_ref().map(|(mark, _)| mark.clone());
-        } else if in_front || !dot {
+        } else if seen || !dot {
             // Mail already on screen, or that came while the icon showed no dot, is not counted
             // when the run ends. The Inboxes stay the ones the run started with.
             if let Some(mark) = app.alerts.taskbar.as_mut() {
@@ -642,7 +646,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         found.extend(arrivals::released(&app.session.mailbox, &over, |_| true).0);
         // The same run, counted once for the taskbar: every Inbox, including a shared mailbox.
         // From the taskbar's own mark, which a look during the run has moved forward.
-        if !in_front && dot {
+        if !seen && dot {
             let from = app.alerts.taskbar.as_ref().unwrap_or(&before);
             let n = arrivals::new_inbox_count(&app.session.mailbox, from);
             app.alerts.pending = app.alerts.pending.saturating_add(n).min(arrivals::MOST);
