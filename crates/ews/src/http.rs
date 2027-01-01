@@ -435,6 +435,9 @@ pub trait HttpExchange {
         false
     }
 
+    /// Keeps a public-folder listing's refusals in its own retry state while `isolate` is true.
+    fn isolate_sign_in(&self, _isolate: bool) {}
+
     /// Forgets that word: the refusal it went with was one part's alone (the public folders'
     /// hierarchy, after the sign-in was taken), not the run's.
     fn forget_sign_in_trouble(&self) {}

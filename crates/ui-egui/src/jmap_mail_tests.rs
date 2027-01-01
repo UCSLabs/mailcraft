@@ -108,6 +108,16 @@ pub(super) fn last(job: &JmapJob, how: JmapMailResult) -> JmapMailResult {
 }
 
 #[test]
+fn a_typed_password_clears_refusal_for_a_quiet_run() {
+    let (mut app, accounts, jobs) = window(&["ada@example.org"]);
+    let ada = accounts[0];
+    app.jmap_refused.insert(ada);
+    assert_eq!(app.execute("ui.sync", json!({"account": ada, "password": "replacement", "quiet": true})).unwrap()["jmap"], true);
+    assert!(!app.jmap_refused.contains(&ada), "the typed replacement clears the refusal even for a quiet run");
+    assert_eq!(taken(&jobs).len(), 1);
+}
+
+#[test]
 fn the_first_run_asks_for_the_password_and_the_run_goes_with_it() {
     let (mut app, accounts, jobs) = window(&["ada@example.org"]);
     let ada = accounts[0];

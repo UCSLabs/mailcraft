@@ -25,6 +25,8 @@ use serde_json::{Value, json};
 mod agent_signing_tests;
 pub mod bind;
 #[cfg(test)]
+mod category_gate_tests;
+#[cfg(test)]
 mod contact_move_tests;
 #[cfg(test)]
 mod delete_form_tests;
@@ -32,6 +34,7 @@ mod delete_form_tests;
 mod public_browse_tests;
 
 use crate::cmd::compose::{LEAVING, draft_gone};
+use crate::composing::BegunBy;
 use crate::{Session, p};
 
 /// What needs the owner, by kind. `--allow <class>` names them, but for [`Class::Leave`].
@@ -90,6 +93,36 @@ impl Class {
             Class::Settings => "it changes options, signatures or rules",
             Class::Input => "it clicks or types in the window",
         }
+    }
+}
+
+/// Why a request was never answered with what came of it, as the control channel's `reason` says
+/// it: a caller tells these apart by the code, never by the words. A refusal (the owner's no, the
+/// gate's, the command's own error) has none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unanswered {
+    /// The window didn't take the request in: it was not carried out, and won't be.
+    NotTakenIn,
+    /// The window took it in, or may have: it may have been carried out.
+    MaybeDone,
+    /// The owner didn't answer the question about it in time, or before MailCraft closed: it was
+    /// not carried out.
+    OwnerSilent,
+}
+
+impl Unanswered {
+    pub const ALL: [Unanswered; 3] = [Unanswered::NotTakenIn, Unanswered::MaybeDone, Unanswered::OwnerSilent];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Unanswered::NotTakenIn => "notTakenIn",
+            Unanswered::MaybeDone => "maybeDone",
+            Unanswered::OwnerSilent => "ownerSilent",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Unanswered> {
+        Unanswered::ALL.into_iter().find(|u| u.as_str() == s)
     }
 }
 
@@ -1109,10 +1142,11 @@ fn leaves(id: &str) -> bool {
 }
 
 /// Whether what is written in the message isn't all in Drafts to stay: changed since it was
-/// saved, its draft is gone (#494), or it is there only by the background saves, which `discard`
-/// takes out again (#286).
+/// saved, begun with its text by the owner's script and never saved (#3298; one an agent began is
+/// an agent's to let go), its draft is gone (#494), or it is there only by the background saves,
+/// which `discard` takes out again (#286).
 fn unsaved_message(s: &Session, c: &crate::Compose) -> bool {
-    c.dirty || c.autosaved || draft_gone(s, c)
+    c.dirty || c.begun == Some(BegunBy::Script) || c.autosaved || draft_gone(s, c)
 }
 
 /// Whether the owner wrote in the message being written that a call acts on (`compose`, else the
@@ -2426,6 +2460,9 @@ fn verdict(s: &Session, id: &str, params: &Value, allow: &[Class], yes: Option<C
     if let Some(text) = read_only_categories(s, id, params) {
         return Verdict::Refuse(format!("`{id}`: {text}"));
     }
+    if let Some(why) = crate::cmd::public_folders::question_refusal(s, id, params) {
+        return Verdict::Refuse(why);
+    }
     // An explicit batch must never borrow the owner's selection after a malformed target.
     if BATCH.contains(&id) {
         if let Err(e) = batch(s, id, params) {
@@ -2503,6 +2540,18 @@ fn clip(s: &str, n: usize) -> String {
     let clean: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let clean = clean.trim();
     if clean.chars().count() > n { format!("{}…", clean.chars().take(n).collect::<String>()) } else { clean.to_string() }
+}
+
+/// Who the account copies on all its mail from now on (#1996), every address whole: a copy of the
+/// owner's mail goes to each.
+fn always_cc_said(new: &mailcraft_model::Account) -> String {
+    match new.always_cc.as_slice() {
+        [] => "; its mail is no longer sent as Cc to anybody by itself".to_string(),
+        list => {
+            let to: Vec<String> = list.iter().map(|a| format!("\u{201c}{}\u{201d}", clip(&a.email, mailcraft_model::MAX_ADDRESS))).collect();
+            format!("; every message written from it is sent as Cc to {} too", to.join(", "))
+        }
+    }
 }
 
 /// How an account signs in, as what an agent asks to allow says it: where the owner's sign-in and
@@ -3484,7 +3533,15 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         }
         "calendar.forward" => format!("forward {} to {}", event_title(s, id, params), some(&addresses(params.get("to")), 12)),
         "calendar.propose" => format!("propose another time for {} to its organizer", event_title(s, id, params)),
-        "calendar.respond" => format!("answer {} ({}) and tell its organizer", event_title(s, id, params), clip(st("response"), 20)),
+        "calendar.respond" => {
+            // (Through a calendar server it is for all of a series, as the window's own question says.)
+            let series = match crate::cmd::dav_answers::series_asked_about(s, params) {
+                Some((true, false)) => ", for the entire series",
+                Some((true, true)) => ", for the series but not for the days of it that were changed on their own (they are answered separately)",
+                _ => "",
+            };
+            format!("answer {} ({}) and tell its organizer{series}", event_title(s, id, params), clip(st("response"), 20))
+        }
         "mail.unsubscribe" | "ui.unsubscribe" => {
             // Each by the key its command reads: what is approved is what is done.
             let key = if id == "ui.unsubscribe" { "message" } else { "id" };
@@ -4036,7 +4093,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             // (And where its sign-in goes, when it signs in on a provider's page: an own identity
             // provider's addresses are where the owner's sign-in and tokens go, #1844 review.)
             let signs_in = new.as_ref().map(|new| sign_in_said(None, new)).unwrap_or_default();
-            format!("add the account {}, which connects to {to}{signs_in}", clip(st("email"), 80))
+            let always_cc = new.as_ref().filter(|new| !new.always_cc.is_empty()).map(always_cc_said).unwrap_or_default();
+            format!("add the account {}, which connects to {to}{signs_in}{always_cc}", clip(st("email"), 80))
         }
         "file.open" => format!("open the mailbox {} as the mailbox in view; its {}", clip(st("path"), 160), crate::cmd::file::servers_in(params)),
         "ui.confirmServers" => {
@@ -4130,6 +4188,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     // address as it is shown: two addresses that first part past the clip read
                     // alike in the ask, and the fallback has to tell those apart too (#1270
                     // review round 40).)
+                    // `described` for open/close uses the full identity; this list question deliberately
+                    // compares the clipped text shown here (#1270 round 40), so one must not replace the other.
                     let same = |o: &mailcraft_model::Account| {
                         o.id != a.id && crate::cmd::public_folders::eligible(o) && clip(&o.email, 80).eq_ignore_ascii_case(&clip(&a.email, 80))
                     };
@@ -4288,6 +4348,9 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 }
                 if let Some(new) = &new {
                     text.push_str(&sign_in_said(Some(account), new));
+                    if new.always_cc != account.always_cc {
+                        text.push_str(&always_cc_said(new));
+                    }
                 }
                 text.push_str(&rules);
                 text.push_str(&reads);
@@ -4380,7 +4443,7 @@ fn leaving_text(s: &Session, params: &Value) -> String {
     let saved = c.is_some_and(|c| !unsaved_message(s, c));
     // In Drafts as it is, but only by the background saves (#286): kept when it is closed, thrown
     // away with `discard`.
-    let kept = c.is_some_and(|c| !c.dirty && !draft_gone(s, c));
+    let kept = c.is_some_and(|c| !crate::cmd::compose::to_save(s, c));
     let then = if kept { "it stays in Drafts as it was last saved" } else { "what isn't saved of it goes to Drafts first" };
     let autosaved = c.is_some_and(|c| c.autosaved);
     if p::bool(params, "discard") == Some(true) && autosaved {
@@ -4525,6 +4588,18 @@ fn value_text(v: &Value) -> String {
     }
 }
 
+/// Whether `after` has a change to an event that makes a server write to people and that `before`
+/// hasn't: also an answer to a meeting in place of another one, or with another note or time.
+pub(crate) fn sends_events(before: &Mailbox, after: &Mailbox) -> bool {
+    after.event_changes.iter().filter(|c| c.send).any(|c| {
+        !before.event_changes.iter().any(|b| {
+            (b.send, b.account, b.kind, b.event, &b.token) == (true, c.account, c.kind, c.event, &c.token)
+                && (&b.series, b.occurrence) == (&c.series, c.occurrence)
+                && (b.response, &b.comment, &b.proposed) == (c.response, &c.comment, &c.proposed)
+        })
+    })
+}
+
 /// What a command did that its grant didn't cover: mail put into an Outbox (it would be sent),
 /// or messages gone for good. Checked by [`Session::run`](crate::Session::run) for agents.
 pub(crate) fn overstep(before: &Mailbox, after: &Mailbox, allow: &[Class]) -> Option<Class> {
@@ -4548,11 +4623,7 @@ pub(crate) fn overstep(before: &Mailbox, after: &Mailbox, allow: &[Class]) -> Op
         }
     }
     if !allow.contains(&Class::Send) {
-        // A change that makes the server write to people, which the mailbox didn't have.
-        let new = after.event_changes.iter().filter(|c| c.send).any(|c| {
-            !before.event_changes.iter().any(|b| b.send && b.account == c.account && b.kind == c.kind && b.event == c.event && b.token == c.token)
-        });
-        if new {
+        if sends_events(before, after) {
             return Some(Class::Send);
         }
         // A to-do in a list shared with other people, changed by whatever path.

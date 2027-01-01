@@ -29,8 +29,8 @@ fn listing() -> Vec<PublicFolder> {
     ]
 }
 
-/// A public address book on the account's list as a file saved it: `publicFolders.open` refuses
-/// one (public address books come with a later part), but a pick a file holds stays as it is.
+/// A public address book on the account's list as a file saved it: `publicFolders.open` can pick
+/// one, and a pick a file holds stays as it is.
 fn keep_book_pick(s: &mut Session, account: u64, id: &str) {
     let name = s
         .public_folders
@@ -4803,6 +4803,28 @@ fn a_refused_file_open_leaves_the_public_listing_standing() {
     assert!(s.mailbox.events.values().any(|e| e.id == event), "and the appointment stands too");
 }
 
+/// A refused replacement restores both the opening and the kept-listing marker. The discarded
+/// replacement must not leave a marker that a later deferred browse could mistake for its own.
+#[test]
+fn a_refused_file_open_restores_the_kept_listing_marker() {
+    use mailcraft_model::Contact;
+    let (mut s, _) = session();
+    s.path = Some("mailbox.mailcraft".into());
+    let same = s.mailbox.clone();
+    let path = s.path.clone();
+    s.replace_mailbox(same, path);
+    let kept = s.kept_listing_reload.clone();
+    assert!(kept.is_some());
+    let contact = s.mailbox.add_contact(Contact::default());
+    let mut without = s.mailbox.clone();
+    let _ = without.remove_contact(contact);
+    let data = mailcraft_charset::base64::STANDARD.encode(crate::io::write_mailbox(&without).unwrap());
+    s.owner_changing = vec![contact];
+    s.agent = Some(crate::agent::Class::ALL.to_vec());
+    assert!(s.run("file.open", &json!({"name": "older.mailcraft", "data": data})).is_err());
+    assert_eq!(s.kept_listing_reload, kept, "the discarded replacement's marker survived");
+}
+
 /// `file.open` with `data` clears the file the mailbox saves back to, and a refusal brings the
 /// mailbox back — path and all: the owner's later edits must still reach the file the mailbox
 /// was opened from, not start a fresh unsaved one (#1270 review round 22).
@@ -4988,6 +5010,71 @@ fn an_open_or_over_the_limit_folder_reaches_no_approval() {
     }
     let other = json!({"account": account, "id": "pf-phones"});
     assert!(crate::cmd::public_folders::target(&s, "publicFolders.open", &other).is_none(), "nor is one over the limit");
+}
+
+#[test]
+fn agent_questions_keep_public_folder_refusals() {
+    let empty = Session::empty();
+    let verdict = crate::agent::check(&empty, "publicFolders.open", &json!({"id": "pf-holidays"}), &[]);
+    assert!(
+        matches!(&verdict, crate::agent::Verdict::Refuse(why) if why == "not available: public folders open under an Exchange server account"),
+        "{verdict:?}"
+    );
+
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
+    let check = |id: &str| crate::agent::check(&s, "publicFolders.open", &json!({"account": account, "id": id}), &[]);
+    for (id, expected) in [("pf-elsewhere", "last listing")] {
+        let verdict = check(id);
+        assert!(matches!(&verdict, crate::agent::Verdict::Refuse(why) if why.contains(expected)), "{id}: {verdict:?}");
+    }
+    let verdict = check("pf-phones");
+    assert!(
+        matches!(&verdict, crate::agent::Verdict::Ask(crate::agent::Class::Accounts, what) if what.contains("address book")),
+        "an address book is a valid target for the owner's question: {verdict:?}"
+    );
+    let close = json!({"account": account, "id": "pf-elsewhere"});
+    let verdict = crate::agent::check(&s, "publicFolders.close", &close, &[]);
+    assert!(matches!(&verdict, crate::agent::Verdict::Refuse(why) if why == "not available: no public folder is shown"), "{verdict:?}");
+    assert_eq!(s.run("publicFolders.close", &close).unwrap_err(), crate::CmdError::Disabled("no public folder is shown".into()));
+
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    let verdict = crate::agent::check(&s, "publicFolders.open", &json!({"account": account, "id": "pf-holidays"}), &[]);
+    assert!(matches!(&verdict, crate::agent::Verdict::Refuse(why) if why.contains("That public folder is shown already.")), "{verdict:?}");
+    let verdict = crate::agent::check(&s, "publicFolders.close", &close, &[]);
+    assert!(matches!(&verdict, crate::agent::Verdict::Refuse(why) if why.contains("That public folder isn't shown.")), "{verdict:?}");
+}
+
+#[test]
+fn agent_questions_keep_public_folder_forget_refusal() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-x".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.calendars.clear();
+    s.mailbox.calendars.push(Calendar {
+        id: 500,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    while s.mailbox.calendars.len() <= crate::cmd::remote::MAX_CALENDARS {
+        let id = 1_000 + s.mailbox.calendars.len() as u64;
+        s.mailbox.calendars.push(Calendar { id, subscription: Some(Default::default()), ..Default::default() });
+    }
+    let made = s.mailbox.add_event(mailcraft_model::Event { calendar: 500, title: "Mine".into(), ..Default::default() }).unwrap();
+    let params = json!({"account": account, "id": "pf-x"});
+    let verdict = crate::agent::check(&s, "publicFolders.close", &params, &[]);
+    let command = s.run("publicFolders.close", &params).unwrap_err().to_string();
+    assert!(command.contains("no room for a calendar"), "{command}");
+    assert!(matches!(&verdict, crate::agent::Verdict::Refuse(why) if why == &command), "{verdict:?}; command: {command}");
+    assert!(s.mailbox.account(account).unwrap().opened_public.iter().any(|folder| folder.id == "pf-x"));
+    assert!(s.mailbox.event(made).is_some());
 }
 
 /// A session whose account has the public folder `pf-h` picked, its mirror and an editable
@@ -8044,4 +8131,55 @@ fn what_waits_for_a_calendar_server_is_counted_beside_a_public_folder_under_its_
     s.mailbox.event_changes.push(EventChange { account, kind: EventChangeKind::Create, event: 901, token: "t".into(), ..Default::default() });
     assert_eq!(crate::cmd::dav_sync::waiting(&s, account, None).0, 1);
     assert!(crate::cmd::dav_sync::waiting_events(&s.mailbox).contains(&901));
+}
+
+#[test]
+fn an_orphaned_mirror_with_the_events_own_account_stays_read_only() {
+    let mut s = Session::at(mailcraft_model::Mailbox::default(), 0, 0);
+    let missing = 9_999;
+    let calendar = 9_001;
+    s.mailbox.calendars.push(Calendar {
+        id: calendar,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account: missing, id: "pf-team".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event = s
+        .mailbox
+        .add_event(mailcraft_model::Event {
+            calendar,
+            title: "Team meeting".into(),
+            origin: Origin { account: missing, id: "ev-team".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+
+    assert!(super::holds_on_mirror(&s.mailbox, s.mailbox.event(event).unwrap()));
+    assert!(crate::cmd::remote::writable_of(&s.mailbox, calendar, missing).is_err());
+    let said = s.run("calendar.forward", &json!({"id": event, "to": ["bo@example.org"], "send": true})).unwrap_err().to_string();
+    assert!(said.contains("public folder"), "{said}");
+}
+
+#[test]
+fn an_orphaned_mirror_is_never_the_local_calendar_home() {
+    let mut s = Session::at(mailcraft_model::Mailbox::default(), 0, 0);
+    let mirror = 9_001;
+    s.mailbox.calendars.push(Calendar {
+        id: mirror,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account: 9_999, id: "pf-team".into(), ..Default::default() },
+        ..Default::default()
+    });
+
+    s.view.in_calendar = mirror;
+    assert_eq!(crate::cmd::calendar::current_calendar(&s), 0, "the selected mirror is not a local home");
+    s.view.in_calendar = 0;
+    assert_eq!(crate::cmd::calendar::current_calendar(&s), 0, "the mirror is not the fallback either");
+    let home = crate::cmd::calendar::own_calendar_or_new(&mut s).unwrap();
+    assert_ne!(home, mirror);
+    assert!(s.mailbox.calendar(home).is_some_and(|c| c.origin.account == 0));
 }

@@ -2109,6 +2109,7 @@ fn event_of(entry: &Value) -> Option<RemoteEvent> {
         location: entry.get("location").map_or("", |place| text(place, "displayName")).to_string(),
         description: body.filter(|body| !body.trim().is_empty()).unwrap_or_else(|| text(entry, "bodyPreview")).to_string(),
         start,
+        id_only: false,
         end,
         all_day: flag("isAllDay"),
         organizer: entry.get("organizer").map(person),

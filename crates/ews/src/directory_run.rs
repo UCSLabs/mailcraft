@@ -253,7 +253,7 @@ impl ContactsRoom {
 
     /// Take one contact's room: false when the run has read enough — then the room is spent
     /// whole, so that nothing more is read in this run — or when this one copy outgrows the
-    /// bytes left, which only stops this read from keeping more of them.
+    /// bytes left, which leaves the budget available to smaller copies.
     fn spend(&mut self, contact: &RemoteContact) -> bool {
         let bytes = kept_bytes(contact);
         if self.contacts == 0 {
@@ -1878,6 +1878,11 @@ impl<E: HttpExchange> Run<'_, E> {
                     // its one contact on its own already (#1270 review round 21).)
                     let mut unread: Vec<String> = Vec::new();
                     for (row, (id, item)) in get.ids().iter().zip(items).enumerate() {
+                        // After a capacity stop, an ordinary read only tries to keep fitting
+                        // copies from this decoded batch. Further lookups still wait.
+                        if out_of_room && !confirm && (room.spent() || !matches!(item, directory::GotContact::Item(_))) {
+                            continue;
+                        }
                         match item {
                             directory::GotContact::Item(contact) => {
                                 // (A batch row answered this position: the walked prefix may
@@ -1888,19 +1893,11 @@ impl<E: HttpExchange> Run<'_, E> {
                                     // keep costs no room (#1270 review round 34).)
                                     continue;
                                 }
-                                if !out_of_room && room.spend(&contact) {
+                                if (!confirm || !out_of_room) && room.spend(&contact) {
                                     out.push(*contact);
                                 } else {
                                     out_of_room = true;
                                     whole = false;
-                                    if !confirm {
-                                        break;
-                                    }
-                                    // (A confirmation read that can't keep this copy keeps
-                                    // asking the rows behind it: the refusal says the room is
-                                    // done with, not the server's word about the rest - their
-                                    // "not found"s are owed, and none of them is a copy to
-                                    // keep any more (#1270 review round 35).)
                                 }
                             }
                             // (Listed a moment ago and gone now: the server hasn't it — its own
@@ -2232,11 +2229,11 @@ impl<E: HttpExchange> Run<'_, E> {
             capped |= page.items.len() < page.listed;
             for item in page.items {
                 // (A list that said nothing of the kind: read whole to know.)
-                let maybe = item.kind == RemoteEventKind::SeriesMaster || (plain && item.start == 0);
+                let maybe = item.kind == RemoteEventKind::SeriesMaster || item.id_only;
                 // (A series listed as a single appointment now isn't read here, but it stands when
                 // it is in the stretch, and that is recorded too. One outside the stretch clears
                 // no older removal, as in the answers below (#3184 review).)
-                let stands = maybe || (item.start != 0 && wanted(&item));
+                let stands = maybe || (!item.id_only && wanted(&item));
                 if !stands {
                     continue;
                 }
@@ -2247,7 +2244,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (#1270 review round 20) — nor of one the request didn't know, which that read
                 // found by itself (#3184 review).)
                 // (Of one not known, only where the list says its kind or its days.)
-                let said = item.kind == RemoteEventKind::SeriesMaster || item.start != 0;
+                let said = item.kind == RemoteEventKind::SeriesMaster || !item.id_only;
                 if known_ids.contains(item.id.as_str()) || (said && held.contains(item.id.as_str())) {
                     answered_out.insert(item.id.clone());
                 }
@@ -2359,7 +2356,9 @@ impl<E: HttpExchange> Run<'_, E> {
                 let whole_item = matches!(item.kind, RemoteEventKind::Single | RemoteEventKind::SeriesMaster);
                 // (One this read itself said is gone is meant too, known or not.)
                 let of_note = known_ids.contains(item.id.as_str()) || held.contains(item.id.as_str()) || said_gone.contains(&item.id);
-                if whole_item && item.start != 0 && wanted(&item) && of_note {
+                // An IdOnly row of a plain view has no time, but its presence in the view is evidence.
+                let in_view = (plain && item.id_only) || (!item.id_only && wanted(&item));
+                if whole_item && in_view && of_note {
                     answered_out.insert(item.id.clone());
                 }
                 // (A window later in the walk that names an item already walked: only a matching,

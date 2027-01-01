@@ -88,6 +88,20 @@ fn a_calendar_item_is_read_as_an_event() {
 }
 
 #[test]
+fn id_only_is_a_shape_not_a_zero_start() {
+    let full = find_items(
+        r#"<t:CalendarItem><t:ItemId Id="epoch" ChangeKey="key"/><t:Start>1970-01-01T00:00:00Z</t:Start><t:End>1970-01-01T00:00:01Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#,
+    );
+    assert_eq!(full.items.len(), 1);
+    assert_eq!(full.items[0].start, 0);
+    assert!(!full.items[0].id_only, "a full row with an epoch start is not IdOnly");
+
+    let listed = find_items(r#"<t:CalendarItem><t:ItemId Id="id-only" ChangeKey="key"/></t:CalendarItem>"#);
+    assert_eq!(listed.items.len(), 1);
+    assert!(listed.items[0].id_only, "a row without Start is IdOnly");
+}
+
+#[test]
 fn a_folder_listing_keeps_its_class_and_rights() {
     let reply = answer(
         "FindFolder",
