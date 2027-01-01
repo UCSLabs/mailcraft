@@ -10566,6 +10566,11 @@ msgid "Keep account"
 msgstr "Manter conta"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Keep calendar reminders until dismissed"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Keep categories on the mail server"
@@ -10696,6 +10701,11 @@ msgstr "Guardando uma cópia do que foi enviado"
 #, fuzzy
 msgid "Keeping in step"
 msgstr "Sincronização"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Keeps up to 400 calendar reminders until MailCraft quits. New reminders still appear when this limit is reached."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs

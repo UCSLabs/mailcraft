@@ -1594,6 +1594,14 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
         });
     });
+    let mut keep_reminders = prefs.keep_calendar_reminders;
+    if ui
+        .checkbox(&mut keep_reminders, tl!("Keep calendar reminders until dismissed"))
+        .on_hover_text(tl!("Keeps up to 400 calendar reminders until MailCraft quits. New reminders still appear when this limit is reached."))
+        .changed()
+    {
+        set(app, json!({"keepCalendarReminders": keep_reminders}));
+    }
     row(ui, tl!("Time scale"), |ui| {
         // What one row of the calendar's hours stands for.
         let current = mailcraft_engine::cmd::calendar_extra::time_scale(&app.session);

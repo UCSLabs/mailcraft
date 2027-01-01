@@ -407,3 +407,72 @@ fn a_failure_is_counted_beside_a_snooze_whose_time_came() {
     assert_eq!((taken.told, taken.given_up, taken.failed), (0, 1, 1));
     assert_eq!(s.mailbox.reminder_actions.len(), 1);
 }
+
+#[test]
+fn refused_calendar_edits_roll_back_reminder_links() {
+    let mut s = Session::at(Mailbox::with_local_account("Ann", "ann@example.org"), now(), OFFSET);
+    s.prefs.keep_calendar_reminders = true;
+    let id = run(
+        &mut s,
+        "calendar.new",
+        json!({
+            "title":"Weekly", "start":"2026-10-14T09:00","end":"2026-10-14T09:30",
+            "recurrence":{"freq":"weekly"}, "reminder":15
+        }),
+    )["id"]
+        .as_u64()
+        .unwrap();
+    s.owner_changing = vec![id];
+    s.agent = Some(crate::agent::Class::ALL.to_vec());
+    let edit = json!({"id":id, "occurrence":"2026-10-14","title":"Edited"});
+    assert!(s.run("calendar.edit", &edit).is_err());
+    assert!(s.reminder_splits.is_empty());
+    s.agent = None;
+    s.owner_changing.clear();
+    let result: Result<(), ()> = s.all_or_nothing(|s| {
+        run(s, "calendar.edit", edit);
+        assert_eq!(s.reminder_splits.len(), 1);
+        Err(())
+    });
+    assert!(result.is_err());
+    assert!(s.reminder_splits.is_empty());
+}
+
+#[test]
+fn retained_reminders_follow_an_exception_from_a_download() {
+    let Rig { mut s, account, series, .. } = rig();
+    let raised = crate::cmd::view::due_reminders(&s, s.local_now()).into_iter().find(|r| r.event == series && r.start.date.day == 14).unwrap();
+    let instant = Some(s.instant_of(raised.start));
+    s.clock.now = Some(now() + 2 * 86_400);
+    let mut download = october(account, None);
+    let replacement = download.events.iter_mut().find(|e| e.id == "AAMkSeries-1-14=").unwrap();
+    replacement.kind = RemoteEventKind::Exception;
+    replacement.title = "New room".into();
+    apply_events(&mut s, &download).unwrap();
+    let changed = crate::cmd::view::retained_reminders(&s)(&raised, instant).unwrap();
+    assert_eq!(changed.title, "New room");
+    assert_ne!(changed.event, series);
+    assert_eq!(changed.start, raised.start);
+    apply_events(&mut s, &october(account, Some(14))).unwrap();
+    assert!(crate::cmd::view::retained_reminders(&s)(&raised, instant).is_none());
+}
+
+#[test]
+fn one_full_reminders_window_fits_the_server_queue() {
+    let Rig { mut s, once, .. } = rig();
+    let template = s.mailbox.event(once).unwrap().clone();
+    let mut batch = Vec::new();
+    for i in 0..500 {
+        let mut event = template.clone();
+        event.id = 0;
+        event.origin.id = format!("AAMkBulk-{i}=");
+        let id = s.mailbox.add_event(event).unwrap();
+        batch.push(json!({"event":id,"occurrence":"2026-10-14T09:00"}));
+        if batch.len() == 100 {
+            run(&mut s, "calendar.dismissReminder", json!({"reminders":batch}));
+            batch.clear();
+        }
+    }
+    assert_eq!(s.mailbox.reminder_actions.len(), 500);
+    assert_eq!(s.mailbox.reminder_actions[0].remote, "AAMkBulk-0=");
+}
