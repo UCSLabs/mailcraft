@@ -493,6 +493,8 @@ fn the_copy_of_a_sent_message_is_told_from_what_the_owner_did() {
         from: None,
         tries: 0,
         stored: false,
+        past: Vec::new(),
+        was: None,
     });
     // Until Sent Items follows a mailbox of the server's, the copy counts neither way.
     s.mailbox.folder_mut(sent).unwrap().remote = String::new();

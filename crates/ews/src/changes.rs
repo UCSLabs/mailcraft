@@ -26,7 +26,7 @@ use crate::xml::Node;
 /// that can be a single item's (`ErrorItemNotFound` above all, which would have every item taken
 /// as gone from the server, #2417) isn't. Nothing else is told by this: an answer with a message
 /// short of one for each, that isn't such a refusal, is a truncated one.
-fn refusal_for_all(messages: &[Message<'_>], items: usize) -> Option<Result<ResponseCode, Error>> {
+pub(crate) fn refusal_for_all(messages: &[Message<'_>], items: usize) -> Option<Result<ResponseCode, Error>> {
     let [message] = messages else { return None };
     if items < 2 {
         return None;
@@ -56,7 +56,7 @@ fn refusal_for_all(messages: &[Message<'_>], items: usize) -> Option<Result<Resp
 /// ([`ResponseCode::ServerBusy`]), so that what was done is not asked for again: an item moved
 /// is no longer where the request names it, and would come back as gone. Any other error is the
 /// whole request's.
-fn each_answer<T>(messages: impl Iterator<Item = Result<T, Error>>) -> Result<Vec<Result<T, ResponseCode>>, Error> {
+pub(crate) fn each_answer<T>(messages: impl Iterator<Item = Result<T, Error>>) -> Result<Vec<Result<T, ResponseCode>>, Error> {
     let mut items = Vec::new();
     let mut busy = None;
     for message in messages {

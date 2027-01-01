@@ -5393,6 +5393,18 @@ msgstr "Ei voitu varmistaa, että palvelimella on kopio viestistä '{subject}', 
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr "Ei voitu varmistaa, että palvelin tallensi kopion viestistä '{subject}' Lähetetyt-kansioon; jos tallensi, se näkyy siellä. Sitä ei yritetä uudelleen."
 
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: it is too large for the server to take."
+msgstr "Viestiä '{subject}' ei voitu kopioida kansioon {folder}: se on liian suuri palvelimen vastaanotettavaksi."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "Viestiä '{subject}' ei voitu kopioida kansioon {folder}: palvelin ei antanut käyttökelpoista vastausta useiden yritysten jälkeen."
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5464,6 +5476,18 @@ msgstr "Kansiota \"{name}\" ei voitu luoda palvelimelle. Se voi olla siellä jo,
 #, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "kansiota \"{name}\" ei voitu luoda palvelimelle: siellä on jo samanniminen kansio"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: it is too large for the server to take."
+msgstr "Viestiä '{subject}' ei voitu siirtää kansioon {folder}: se on liian suuri palvelimen vastaanotettavaksi."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "Viestiä '{subject}' ei voitu siirtää kansioon {folder}: palvelin ei antanut käyttökelpoista vastausta useiden yritysten jälkeen."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs

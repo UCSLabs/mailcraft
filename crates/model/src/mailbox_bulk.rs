@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::{MailIdentity, Mailbox, ONLY_SERVER_FOLDERS, Pending, Queued, Waits, awaits_its_copy, invalid, kept_for_put_back, not_found};
-use crate::{FolderKind, Id, Message, ModelError};
+use crate::{AccountKind, FolderKind, Id, Message, ModelError};
 
 // How many times `Mailbox::move_each` was called on this thread: for the tests of what moves
 // messages in one go, like `ThreadIndex::work`.
@@ -131,6 +131,7 @@ impl Mailbox {
     pub fn move_each(&mut self, moves: &[(Id, Id)]) -> Result<Vec<(Id, Id)>, ModelError> {
         #[cfg(test)]
         MOVE_EACH_CALLS.with(|c| c.set(c.get() + 1));
+        self.forget_ids_taken(moves);
         let first = first_moves(self);
         let queued: HashSet<Id> = self
             .queued
@@ -159,6 +160,106 @@ impl Mailbox {
         Ok(moved)
     }
 
+    /// Of the messages on this computer (or on their way through it) that `moves` puts back into the
+    /// account whose server has them still, those that server has given as another message here since (it
+    /// was changed there, by another program): they are no longer that one, and are made there again.
+    /// Two messages here for one there would go together when either is deleted (#2181 review).
+    pub(super) fn forget_ids_taken(&mut self, moves: &[(Id, Id)]) {
+        if self.ids_looked_at {
+            return;
+        }
+        let to = moves
+            .iter()
+            .filter_map(|(id, folder)| Some((*id, self.folder(*folder)?.account)))
+            .filter(|(_, account)| self.keeps_changes_for_server(*account))
+            .collect();
+        self.forget_ids_taken_in(to);
+    }
+
+    /// The rules are to be run over `ids` one at a time, and may move any of them back:
+    /// [`Mailbox::forget_ids_taken`] for all of them at once, in place of a walk over every message for
+    /// each one moved. [`Mailbox::rules_have_run`] ends it.
+    pub fn rules_to_run_over(&mut self, ids: &[Id]) {
+        let ids: HashSet<Id> = ids.iter().copied().collect();
+        let owners: HashMap<&str, Id> = self.folders.iter().filter_map(|f| Some((f.server.as_ref()?.id.as_str(), f.account))).collect();
+        let mut to: Vec<(Id, Id)> = self
+            .queued
+            .iter()
+            .filter_map(|q| match q {
+                Queued::PlaceMessage { message, was: Some(was), .. } if ids.contains(message) => Some((*message, *owners.get(was.folder.as_str())?)),
+                _ => None,
+            })
+            .collect();
+        to.extend(ids.iter().filter_map(|id| {
+            let m = self.message(*id).filter(|m| self.account(m.account).is_some_and(|a| a.kind == AccountKind::Local))?;
+            Some((*id, *owners.get(m.server.as_ref()?.folder.as_str())?))
+        }));
+        // (Of two that name the same one, the first here keeps it, whatever the order they were found in.)
+        to.sort_unstable();
+        self.forget_ids_taken_in(to);
+        self.ids_looked_at = true;
+    }
+
+    /// The rules have run over the messages of [`Mailbox::rules_to_run_over`].
+    pub fn rules_have_run(&mut self) {
+        self.ids_looked_at = false;
+    }
+
+    /// [`Mailbox::forget_ids_taken`], of messages each with the account it goes to.
+    fn forget_ids_taken_in(&mut self, moves: Vec<(Id, Id)>) {
+        if moves.is_empty() {
+            return;
+        }
+        let local: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == AccountKind::Local).map(|a| a.id).collect();
+        let to: HashMap<Id, Id> = moves.iter().copied().collect();
+        let mut named: Vec<(Id, Id, String)> = Vec::new();
+        for (id, account) in &moves {
+            if let Some(server) = self.message(*id).filter(|m| local.contains(&m.account)).and_then(|m| m.server.as_ref()).filter(|s| !s.gone) {
+                named.push((*id, *account, server.id.clone()));
+            }
+        }
+        for q in &self.queued {
+            if let Queued::PlaceMessage { message, was: Some(was), .. } = q
+                && let Some(account) = to.get(message)
+            {
+                named.push((*message, *account, was.id.clone()));
+            }
+        }
+        // Two moved together that name the same one: the first is it, the other isn't.
+        let mut taken: HashSet<Id> = HashSet::new();
+        let mut wanted: HashMap<(Id, String), Id> = HashMap::new();
+        for (id, account, server) in named {
+            if *wanted.entry((account, server)).or_insert(id) != id {
+                taken.insert(id);
+            }
+        }
+        if wanted.is_empty() {
+            return;
+        }
+        let accounts: HashSet<Id> = wanted.keys().map(|(account, _)| *account).collect();
+        taken.extend(
+            self.messages
+                .values()
+                .filter(|m| accounts.contains(&m.account))
+                .filter_map(|m| wanted.get(&(m.account, m.server.as_ref()?.id.clone())).copied().filter(|id| *id != m.id)),
+        );
+        for id in &taken {
+            if self.message(*id).is_some_and(|m| m.server.is_some())
+                && let Ok(m) = self.message_mut(*id)
+                && let Some(server) = m.server.as_mut()
+            {
+                server.gone = true;
+            }
+        }
+        for q in &mut self.queued {
+            if let Queued::PlaceMessage { message, was, .. } = q
+                && taken.contains(message)
+            {
+                *was = None;
+            }
+        }
+    }
+
     /// The account and Message-ID of `id` when it is a message kept here as sent whose server's
     /// copy is still to be listed (#2211, #2952): that copy is to be deleted when it is, should the
     /// message leave its account. Not one in the Outbox, unless it went and was put back there
@@ -183,12 +284,22 @@ impl Mailbox {
         self.sent_copies_unwanted.push((account, message_id, 0));
     }
 
+    /// Whether `id`, moved into `account`, is a message that Exchange server account sent whose copy
+    /// there is still to be listed (#2952): it waits for that copy, and isn't put on the server
+    /// again (#451), where it would be twice.
+    pub(super) fn waits_for_its_copy_in(&self, id: Id, account: Id) -> bool {
+        self.account(account).is_some_and(|a| a.kind == super::AccountKind::Exchange)
+            && self.message(id).is_some_and(|m| {
+                m.sent_moved_from == Some(account) && self.sent_copies_unwanted.iter().any(|(a, id, _)| *a == account && *id == m.message_id)
+            })
+    }
+
     /// `id` was moved here from the account `came_from`: the server's copy still to be listed of a
     /// message kept as sent goes with that. Out of its account, `left` says whose copy is to be
     /// deleted when it is listed. Back into the account it was sent from before then, that copy is
     /// wanted again: it may be the only one the server has (#2964 review). An Exchange server
-    /// account's message waits for it as before; one put on its server again from here
-    /// ([`Mailbox::puts_on_server`]) doesn't, as it would be two there, and the copy comes down
+    /// account's message waits for it as before ([`Mailbox::waits_for_its_copy_in`]); one put on its
+    /// server again from here ([`Mailbox::puts_on_server`]) doesn't, as it would be two there, and the copy comes down
     /// beside it.
     pub(super) fn sent_copy_follows(&mut self, id: Id, came_from: Option<Id>, left: Option<(Id, String)>) {
         if let Some(entry) = left {
@@ -203,11 +314,10 @@ impl Mailbox {
         if came_from == Some(account) {
             return;
         }
+        let waits = self.waits_for_its_copy_in(id, account) || !self.puts_on_server(account);
         let Some(at) = self.sent_copies_unwanted.iter().position(|(a, id, _)| *a == account && *id == message_id) else { return };
         self.sent_copies_unwanted.remove(at);
-        if !self.puts_on_server(account)
-            && let Ok(m) = self.message_mut(id)
-        {
+        if waits && let Ok(m) = self.message_mut(id) {
             m.sent_clear = m.server.is_none();
         }
     }

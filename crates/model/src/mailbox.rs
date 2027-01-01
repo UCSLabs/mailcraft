@@ -1595,8 +1595,10 @@ pub enum Queued {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Id>,
         /// How many runs it went with and still waits. By it the copy of a sent message is given
-        /// up on before it can wait, or go up again, for ever (#2657), and any other goes up though
-        /// a copy put there before can't be looked for ([`crate::sync::ImapPlace::tries`]).
+        /// up on before it can wait, or go up again, for ever (#2657), a message an Exchange
+        /// server is to make is refused once that many got no answer that could be used
+        /// ([`crate::sync::MAX_PLACE_TRIES`]), and any other goes up though a copy put there
+        /// before can't be looked for ([`crate::sync::ImapPlace::tries`]).
         #[serde(default, skip_serializing_if = "is_zero_u8")]
         tries: u8,
         /// Of the copy of a sent message: a try of it ended where the server may have kept it
@@ -1604,8 +1606,36 @@ pub enum Queued {
         /// still looked for by its marker ([`Message::placed`]), never forgotten (#2657 review).
         #[serde(default, skip_serializing_if = "is_false")]
         stored: bool,
+        /// Into an Exchange server account: the folders there (their server ids) it was to be made
+        /// in before it was moved on in the account. A make whose answer was lost, or that the
+        /// program closed on, may have left it in one of them: it is looked for there too, and not
+        /// made a second time (#2181 review).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        past: Vec<String>,
+        /// Out of a folder on this computer, where it was put from an Exchange server account: what
+        /// that server has of it still. Refused, or moved back before it is made, it is that
+        /// message again, and isn't made there a second time beside it (#2181 review).
+        #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient_or_default")]
+        was: Option<Box<crate::sync::ServerMessage>>,
     },
 }
+
+impl Queued {
+    /// A message that waits to be made may have been made already in the folder `left` (its server's
+    /// id), which it was moved out of here.
+    pub fn may_be_made_in(&mut self, left: &str) {
+        if let Queued::PlaceMessage { past, .. } = self {
+            past.retain(|p| p != left);
+            past.push(left.to_owned());
+            let over = past.len().saturating_sub(MAX_PLACE_PAST);
+            past.drain(..over);
+        }
+    }
+}
+
+/// Most folders a message that waits to be made on a server is looked for in besides the one it
+/// goes to ([`Queued::PlaceMessage`]'s `past`): the last ones.
+const MAX_PLACE_PAST: usize = 4;
 
 /// The copy a [`Queued::DeleteMessage`] keeps, as a file has it: to be fetched again, whatever it
 /// holds (#793). A file written by 0.5.0 up to #793 kept the copy without the text and files it
@@ -2014,6 +2044,10 @@ pub struct Mailbox {
     /// wait ([`crate::RulesWaiting::deferred`]). Not in the file.
     #[serde(skip)]
     pub rule_work: Option<crate::rule::RuleWork>,
+    /// The rules are run over messages looked at together ([`Mailbox::rules_to_run_over`]). Not in the
+    /// file.
+    #[serde(skip)]
+    pub(crate) ids_looked_at: bool,
     /// The to-dos whose message was moved into another mailbox of the owner's whose server gave
     /// it no new id (between a mailbox and its online archive, #1834 review), by the account it
     /// went into and the message's Internet Message-ID: the copy a later read of that account
@@ -2183,6 +2217,7 @@ impl Default for Mailbox {
             category_sweeps: BTreeMap::new(),
             category_stamp: 0,
             rule_work: None,
+            ids_looked_at: false,
             tasks_awaiting_message: BTreeMap::new(),
             moved_across: BTreeMap::new(),
             gone_with_folders: BTreeMap::new(),
@@ -3629,6 +3664,7 @@ impl Mailbox {
     /// that account keeps it ([`Mailbox::takes_over`]): then the original goes from its own
     /// server once the message is safe there (#451).
     fn move_message_anyway(&mut self, id: Id, folder: Id) -> Result<(), ModelError> {
+        self.forget_ids_taken(&[(id, folder)]);
         self.move_anyway(id, folder, Waits::Unknown)
     }
 
@@ -3709,6 +3745,7 @@ impl Mailbox {
             self.sent_copy_follows(id, came_from, copy_to_come);
             return Ok(());
         }
+        self.place_moved_on(id, account);
         // Moved within its account, a message whose copy of what was sent was given up on stays
         // given up on: the copy, should it come down in Sent Items, is known by its marker, and
         // the message follows it there; no change waits for a copy that may never come (#2657
@@ -3725,6 +3762,23 @@ impl Mailbox {
         moved_on(m);
         self.sent_copy_follows(id, came_from, copy_to_come);
         Ok(())
+    }
+
+    /// `id` moves on within the Exchange server account `account` while it waits to be made there:
+    /// the folder it leaves is one it may have been made in already ([`Queued::PlaceMessage`]).
+    fn place_moved_on(&mut self, id: Id, account: Id) {
+        let Some(m) = self.message(id).filter(|m| m.account == account && m.server.is_none()) else { return };
+        if !self.account(account).is_some_and(|a| a.kind == AccountKind::Exchange) {
+            return;
+        }
+        let Some(left) = self.folder(m.folder).and_then(|f| f.server.as_ref()).map(|s| s.id.clone()).filter(|s| !s.is_empty()) else { return };
+        for q in &mut self.queued {
+            if let Queued::PlaceMessage { account: a, message, .. } = q
+                && (*a, *message) == (account, id)
+            {
+                q.may_be_made_in(&left);
+            }
+        }
     }
 
     /// What IMAP servers are to be told of moving `id` into `folder` of `account` (whose server
@@ -3878,9 +3932,9 @@ impl Mailbox {
     }
 
     /// Whether mail moved or copied into `account` from another account is put on its server
-    /// (#451): a Microsoft account's or an IMAP account's.
+    /// (#451): a Microsoft account's, an Exchange server account's or an IMAP account's.
     pub fn puts_on_server(&self, account: Id) -> bool {
-        self.account(account).is_some_and(|a| matches!(a.kind, AccountKind::Microsoft | AccountKind::Imap))
+        self.account(account).is_some_and(|a| matches!(a.kind, AccountKind::Microsoft | AccountKind::Exchange | AccountKind::Imap))
     }
 
     /// Whether mail that goes from the account `from` into the account `to` is made on `to`'s
@@ -3959,7 +4013,17 @@ impl Mailbox {
         let marker = self.place_marker(id, "");
         let marker = self.sent_copy_marker(id, account, marker);
         let stored = sent_copy_back_marker(&marker);
-        self.queued.push(Queued::PlaceMessage { account, message: id, marker, copy: false, from: None, tries: 0, stored });
+        self.queued.push(Queued::PlaceMessage {
+            account,
+            message: id,
+            marker,
+            copy: false,
+            from: None,
+            tries: 0,
+            stored,
+            past: Vec::new(),
+            was: None,
+        });
     }
 
     /// The marker `id` goes up to `account` with: `marker`, unless it is the message, or a copy of
@@ -4073,7 +4137,7 @@ impl Mailbox {
         }
         let elsewhere = self.original_elsewhere(id, waits);
         let Some(m) = self.message(id) else { return };
-        if !elsewhere || !self.is_graph(m.account) {
+        if !elsewhere || !self.keeps_changes_for_server(m.account) {
             return;
         }
         let Some(server) = m.server.as_ref().filter(|s| !s.gone && !s.id.is_empty()) else { return };
@@ -4098,6 +4162,10 @@ impl Mailbox {
             || self.pending.iter().any(|p| matches!(p, Pending::Move { message, .. } if *message == id) && p.account() != m.account);
         if protected && held {
             self.queued.push(Queued::DeleteMessage { account: copy.account, id: copy.id, kept: None });
+            // (Nor is it that copy any more, wherever it goes: moved back there, it is made anew.)
+            if let Ok(m) = self.message_mut(id) {
+                m.server = None;
+            }
             return;
         }
         if let Ok(m) = self.message_mut(id) {
@@ -4131,10 +4199,41 @@ impl Mailbox {
         if from_account == to_account {
             return Ok(false);
         }
+        // A mailbox and its online archive are one server's: it moves mail between them by its
+        // own id, with nothing made from the whole message here (#1818). Only those two: a move
+        // out of an archive into another account, or into an archive from another account, is a
+        // move between servers like any other.
+        let archive_of = |archive: Id, owner: Id| self.account(archive).is_some_and(|a| a.archive_of == Some(owner));
+        if archive_of(from_account, to_account) || archive_of(to_account, from_account) {
+            return Ok(false);
+        }
         // Not into an Outbox that would send it, the account it came from's included; an IMAP
         // account's holds it (#607).
         if self.sends_from(folder) {
             return Err(invalid(INTO_OUTBOX));
+        }
+        // Put on this computer from an Exchange server account, then into this one, whose server hasn't
+        // got it yet: back on this computer, or in the account it came from, it is what that server has
+        // ([`Queued::PlaceMessage`]'s `was`).
+        let was = self.queued.iter().filter(|_| waits.may()).find_map(|q| match q {
+            Queued::PlaceMessage { message, was, .. } if *message == id => was.clone(),
+            _ => None,
+        });
+        let its_folder = |s: &crate::sync::ServerMessage| {
+            self.folders.iter().any(|f| f.account == to_account && f.server.as_ref().is_some_and(|at| at.id == s.folder))
+        };
+        if let Some(was) = was.clone().filter(|s| m.server.is_none() && m.moving_out.is_none() && !s.gone) {
+            let there = self.keeps_changes_for_server(to_account) && its_folder(&was);
+            if there || self.account(to_account).is_some_and(|a| a.kind == AccountKind::Local) {
+                let whole = !m.only_a_part_here();
+                self.place_called_off(id, to_account, waits);
+                let m = self.message_mut(id)?;
+                m.server = Some(*was);
+                if there && whole {
+                    m.returned = crate::RETURNED_LISTINGS;
+                }
+                return Ok(false);
+            }
         }
         // Of an IMAP account's message that is only its headers and preview here (#653), what
         // would go is not the message: it is downloaded when it is opened.
@@ -4182,16 +4281,43 @@ impl Mailbox {
             m.returned = crate::RETURNED_LISTINGS;
             return Ok(true);
         }
-        if self.puts_on_server(to_account) {
+        // Back from a folder on this computer into the Exchange server account it came from, whose
+        // server has it still: it is that server's message again, whole here or not, and isn't made
+        // there a second time beside it (#2181 review).
+        let on_its_server = |s: &crate::sync::ServerMessage| {
+            let there = |f: &Folder| f.account == to_account && f.server.as_ref().is_some_and(|at| at.id == s.folder);
+            !s.gone && !s.id.is_empty() && self.folders.iter().any(there)
+        };
+        if self.account(from_account).is_some_and(|a| a.kind == AccountKind::Local)
+            && self.keeps_changes_for_server(to_account)
+            && m.server.as_ref().is_some_and(on_its_server)
+        {
+            // Its server may have lost it meanwhile (deleted by another program): whole here, it is
+            // then kept rather than go with it.
+            let whole = !m.only_a_part_here();
+            self.place_called_off(id, to_account, waits);
+            if whole {
+                self.message_mut(id)?.returned = crate::RETURNED_LISTINGS;
+            }
+            return Ok(false);
+        }
+        // (A sent message back in the Exchange server account whose copy of it is still to be listed
+        // waits for that copy, and isn't made there a second time.)
+        if self.puts_on_server(to_account) && !self.waits_for_its_copy_in(id, to_account) {
             if !self.placed_into(from_account, to_account) {
                 return Err(invalid(BETWEEN_MAILBOXES));
             }
-            let source = m.server.clone().filter(|s| !s.gone && !s.id.is_empty());
+            // (What a message on this computer was on a server once isn't where it comes from: no run
+            // of this computer's would ever take it away there.)
+            let here = self.account(from_account).is_some_and(|a| a.kind == AccountKind::Local);
+            let source = m.server.clone().filter(|s| !here && !s.gone && !s.id.is_empty());
+            let was = if here { m.server.clone().filter(|s| !s.gone && !s.id.is_empty()).map(Box::new) } else { was };
             let first = self.original_elsewhere(id, waits);
             // Not fetched yet out of a Microsoft account whose server has it, into an IMAP account:
             // that account's run fetches it whole before anything else, and its copy goes once it
             // is (S19). Into a Microsoft account it waits to be whole here first (#70).
-            let fetched_first = !self.is_graph(to_account) && (m.moving_out.is_some() || (self.is_graph(from_account) && source.is_some()));
+            let fetched_first =
+                !self.keeps_changes_for_server(to_account) && (m.moving_out.is_some() || (self.is_graph(from_account) && source.is_some()));
             if let Some(why) = Mailbox::not_whole(m, "moved", fetched_first) {
                 return Err(invalid(why));
             }
@@ -4222,7 +4348,17 @@ impl Mailbox {
             crate::auth_results::forget_stamps(m);
             m.lies_in(folder, to_account, uid, synced);
             let stored = sent_copy_back_marker(&marker);
-            self.queued.push(Queued::PlaceMessage { account: to_account, message: id, marker, copy: false, from, tries: 0, stored });
+            self.queued.push(Queued::PlaceMessage {
+                account: to_account,
+                message: id,
+                marker,
+                copy: false,
+                from,
+                tries: 0,
+                stored,
+                past: Vec::new(),
+                was,
+            });
             return Ok(true);
         }
         if !self.is_graph(from_account) {
@@ -4340,7 +4476,17 @@ impl Mailbox {
             let marker = self.place_marker(new, &source);
             let marker = self.sent_copy_marker(new, to_account, marker);
             let stored = sent_copy_back_marker(&marker);
-            self.queued.push(Queued::PlaceMessage { account: to_account, message: new, marker, copy: true, from: None, tries: 0, stored });
+            self.queued.push(Queued::PlaceMessage {
+                account: to_account,
+                message: new,
+                marker,
+                copy: true,
+                from: None,
+                tries: 0,
+                stored,
+                past: Vec::new(),
+                was: None,
+            });
             return Ok(new);
         }
         if from_account != to_account && self.puts_on_server(to_account) {
@@ -4900,6 +5046,9 @@ impl Mailbox {
         // all new IMAP mail comes as its start, and is fetched whole afterwards, #2804.)
         let only_a_preview = self.device_limits.is_none() && self.account(account).is_some_and(|a| a.kind == AccountKind::Imap);
         let waits = ruling == Ruling::Arriving && listed && !only_a_preview;
+        // A move that needs the whole message waits for it for mail found as well (its server had it
+        // before): refused as "not downloaded yet", the rule's marks would stay and the move be lost.
+        let waits_to_move = ruling != Ruling::Now && listed && !only_a_preview;
         let mut waiting = Vec::new();
         for mut rule in order {
             let Some(m) = self.message(id) else { break };
@@ -4928,11 +5077,27 @@ impl Mailbox {
                 let copies_whole = waits && rule.actions.iter().any(|a| matches!(a, Action::CopyTo(f) if imap || other(f)));
                 // One that moves it out of its account while a rule before it can't tell yet
                 // waits too: in another account, on another server, it would be past that rule's
-                // reach, which may have stopped the rest.
-                let moves_out = waits && unsure && rule.actions.iter().any(|a| matches!(a, Action::MoveTo(f) if other(f)));
+                // reach, which may have stopped the rest. So does one that moves the mail of an
+                // account that isn't a Microsoft account's (an Exchange server account's, say):
+                // the move into another mailbox is made of the whole message, as a copy is, and
+                // one refused as "not downloaded yet" left the mail, read, in the Inbox for good
+                // with nothing waiting for it. Nor is a Microsoft account's mail moved as it comes
+                // down (`moving_out`) into an Exchange server account's folder: that move needs the
+                // whole message here too (an IMAP account fetches it first itself, and between two
+                // Microsoft accounts it comes down as it is moved).
+                let into_other_kind = |f: &Id| {
+                    self.folder(*f).is_some_and(|f| f.account != account && !self.is_graph(f.account) && self.keeps_changes_for_server(f.account))
+                };
+                let moves_out = waits_to_move
+                    && rule
+                        .actions
+                        .iter()
+                        .any(|a| matches!(a, Action::MoveTo(f) if other(f) && (unsure || !self.is_graph(account) || into_other_kind(f))));
                 if copies_whole || moves_out {
                     waiting.push(crate::RuleWaiting { rule: rule.id, delete_only: false });
-                    unsure |= copies_whole;
+                    // (A move that waits is a barrier too: the rules after it move or copy nothing into
+                    // another account before it has, or the mail would go there ahead of it.)
+                    unsure |= copies_whole || moves_out;
                 } else {
                     alert |= rule.alert && ruling == Ruling::Arriving;
                     // (Copied as it first arrived, or there before: years of an Inbox aren't
@@ -4975,8 +5140,11 @@ impl Mailbox {
                 let marked = Some(crate::Marks::of(m));
                 categorized.retain(|name| m.has_category(name));
                 categorized.truncate(MAX_CATEGORIES);
+                // (Found or renumbered mail keeps that: a copy it waits to make isn't made again as new.)
+                let found = matches!(ruling, Ruling::Found | Ruling::Renumbered);
                 let folder = m.folder;
-                m.rules_waiting = Some(Box::new(crate::RulesWaiting { folder, rules: waiting, marked, categorized, binned, ..Default::default() }));
+                m.rules_waiting =
+                    Some(Box::new(crate::RulesWaiting { folder, rules: waiting, marked, categorized, binned, found, ..Default::default() }));
             }
         }
         (ran, problems)
@@ -7019,6 +7187,40 @@ impl Mailbox {
         self.junk_accounts.retain(|_, lists| !lists.is_empty());
         if tidied {
             fixed.push("Safe and Blocked Senders tidied".to_string());
+        }
+        // A message of a server account whose server copy lies in a folder of another account's
+        // (a move between two accounts that left it so: it was asked of the wrong server by the
+        // other's id, and refused at every run) is that account's message again, where its server
+        // has it.
+        // (The server folders are indexed once, and a message is named by its key in the map: ids
+        // are repaired only after this.)
+        let server_folders: HashSet<(Id, &str)> =
+            self.folders.iter().filter_map(|f| f.server.as_ref().filter(|s| !s.id.is_empty()).map(|s| (f.account, s.id.as_str()))).collect();
+        let stranded: Vec<(Id, Id, Id)> = self
+            .messages
+            .iter()
+            .filter_map(|(key, m)| {
+                let server = m.server.as_ref().filter(|s| !s.id.is_empty() && !s.gone)?;
+                if !self.keeps_changes_for_server(m.account)
+                    || m.moving_out.is_some()
+                    || server_folders.contains(&(m.account, server.folder.as_str()))
+                {
+                    return None;
+                }
+                let home = self.folders.iter().find(|f| {
+                    f.account != m.account && self.keeps_changes_for_server(f.account) && f.server.as_ref().is_some_and(|s| s.id == server.folder)
+                })?;
+                Some((*key, home.account, home.id))
+            })
+            .collect();
+        for (id, account, folder) in &stranded {
+            if let Some(m) = self.messages.get_mut(id) {
+                let m = Arc::make_mut(m);
+                (m.account, m.folder) = (*account, *folder);
+            }
+        }
+        if !stranded.is_empty() {
+            fixed.push(format!("{} messages put back in the account whose server has them", stranded.len()));
         }
         // Ids stay within what JSON numbers hold exactly; anything above gets a new id, so the
         // counter can't run into the end of u64.

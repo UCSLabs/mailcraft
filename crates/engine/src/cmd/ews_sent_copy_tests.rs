@@ -529,6 +529,8 @@ fn a_sent_message_moved_away_and_back_before_its_copy_is_listed_takes_it() {
     let sent = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
     s.run("mail.move", &json!({"id": id, "folder": sent})).unwrap();
     assert!(s.mailbox.sent_copies_unwanted.is_empty());
+    // (Not made on the server again beside the copy it has, #451.)
+    assert!(!s.mailbox.queued.iter().any(|q| matches!(q, mailcraft_model::Queued::PlaceMessage { .. })));
     listed(&mut s, account, &message_id, "S1");
     s.note_saved();
     let same: Vec<Id> = s.mailbox.messages.values().filter(|m| m.message_id == message_id).map(|m| m.id).collect();

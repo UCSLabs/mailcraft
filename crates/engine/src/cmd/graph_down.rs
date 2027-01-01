@@ -174,6 +174,33 @@ impl Down {
     }
 }
 
+/// The messages moved to a folder on this computer that name a copy `page` says left its folder, or
+/// may no longer be there (the folder is listed afresh, and lists it as another): it isn't there to go
+/// back to, and one moved back into the account is made there again (#2181 review).
+fn gone_from_this_computer(mb: &mut Mailbox, page: &MessagePage) {
+    let removed: HashSet<&str> = page.removed.iter().map(String::as_str).collect();
+    if removed.is_empty() && !page.afresh {
+        return;
+    }
+    let left = |s: &ServerMessage| !s.gone && s.folder == page.folder && (page.afresh || removed.contains(s.id.as_str()));
+    let here = |m: &Message| mb.account(m.account).is_some_and(|a| a.kind == AccountKind::Local);
+    let found: Vec<Id> = mb.messages.values().filter(|m| m.server.as_ref().is_some_and(left) && here(m)).map(|m| m.id).collect();
+    for q in &mut mb.queued {
+        if let mailcraft_model::Queued::PlaceMessage { was, .. } = q
+            && was.as_deref().is_some_and(left)
+        {
+            *was = None;
+        }
+    }
+    for id in found {
+        if let Ok(m) = mb.message_mut(id)
+            && let Some(s) = m.server.as_mut()
+        {
+            s.gone = true;
+        }
+    }
+}
+
 /// Take in one page of a folder's delta, with its link. A page for a folder this mailbox doesn't
 /// have (yet) is passed over, and so is its link: it comes again.
 pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &MessagePage, down: &mut Down) {
@@ -257,6 +284,9 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                 (out.left, out.listing) = (true, true);
             }
         }
+    }
+    if mb.account(account).is_some_and(|a| matches!(a.kind, AccountKind::Exchange | AccountKind::Microsoft)) {
+        gone_from_this_computer(mb, page);
     }
     for id in &page.removed {
         mb.release_refused_copy(account, id);
