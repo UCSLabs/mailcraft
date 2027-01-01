@@ -72,7 +72,7 @@ where. A new file goes beside what it is about.
 
 | Part | Stands on | What it is for |
 |---|---|---|
-| `base` | | `Session`, undo, the message list, the mailbox file and its store, the search index, and what every command file uses: errors, parameters, answers, the types of the registry |
+| `base` | | `Session`, what it remembers for the parts above it (`state.rs`: plain data), undo, the message list, the mailbox file and its store, the search index, and what every command file uses: errors, parameters, answers, the types of the registry |
 | `pim` | `base` | Calendars, contacts, tasks, notes and the categories they share with mail, and keeping them with the servers that have them (CalDAV, CardDAV, Microsoft Graph) |
 | `mail` | `base`, `pim` | Reading, filing and writing mail: folders, rules, signatures, signing and encryption |
 | `servers` | `base`, `pim`, `mail` | Accounts, and the mail of each kind of server (Graph, Exchange, JMAP, IMAP, Zimbra): what to ask it for, what it brought taken in, what is made here sent up, and what of it stays on this computer |

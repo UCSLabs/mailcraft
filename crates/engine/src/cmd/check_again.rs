@@ -16,6 +16,17 @@ use serde_json::{Value, json};
 use super::{fail, needs_message};
 use crate::{CmdResult, Session, p};
 
+/// Most messages one synchronisation request asks to have downloaded again, over all folders.
+pub const MAX_AGAIN: usize = 200;
+
+/// Whether `m` holds a character that couldn't be read, in its subject, names or text.
+pub(crate) fn unreadable(m: &Message) -> bool {
+    const MARK: char = char::REPLACEMENT_CHARACTER;
+    let names = std::iter::once(&m.from).chain(&m.to).chain(&m.cc).chain(&m.reply_to).map(|a| a.name.as_str());
+    let texts = [m.subject.as_str(), m.body.text.as_str(), m.body.html.as_deref().unwrap_or("")];
+    names.chain(texts).any(|text| text.contains(MARK))
+}
+
 /// Why message `m` can't be checked again, or `None` when it can: it looks Digitally signed or
 /// Encrypted, hasn't the bytes it came as, and a server still has it whole; or its move waits
 /// for them from the copy it came from, which is asked no more ([`held_move`]).
@@ -313,7 +324,7 @@ pub(crate) fn check_again(s: &mut Session, v: &Value) -> CmdResult {
     let kind = s.mailbox.account(m.account).map(|a| a.kind);
     // Text read wrongly before (U+FFFD), here or on disk (read in above): the whole of what comes
     // is taken, text and all, as for #650, not the original alone.
-    let garbled = kind == Some(AccountKind::Imap) && crate::cmd::imap_again::unreadable(m);
+    let garbled = kind == Some(AccountKind::Imap) && unreadable(m);
     let m = s.mailbox.message_mut(id)?;
     ask(kind, m);
     if garbled {

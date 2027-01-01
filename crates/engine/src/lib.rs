@@ -78,6 +78,7 @@ mod opening_tests;
 mod openpgp_reader_tests;
 #[cfg(test)]
 mod openpgp_signature_tests;
+mod origins;
 mod picture_fit;
 pub mod print;
 pub mod print_views;
@@ -105,6 +106,7 @@ mod signed_by_gnupg_tests;
 mod signed_whole_tests;
 pub mod spelling;
 pub(crate) mod spill;
+mod state;
 #[cfg(test)]
 mod steps_aside_tests;
 #[cfg(not(target_arch = "wasm32"))]

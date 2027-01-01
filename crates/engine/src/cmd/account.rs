@@ -23,6 +23,7 @@ use serde_json::{Map, Value, json};
 
 use super::sync_progress::{self, Piece};
 use super::{bad, fail};
+pub use crate::composing::MAX_ALWAYS_CC;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -554,9 +555,6 @@ fn found_username(template: &str, email: &str, domain: &str) -> String {
     filled.push_str(rest);
     if filled.chars().count() > 254 { email.to_string() } else { filled }
 }
-
-/// Most addresses an account's Always Cc may have.
-pub const MAX_ALWAYS_CC: usize = 20;
 
 /// The addresses of an account's Always Cc as typed (#1996), each checked and kept once.
 fn always_cc(typed: &str) -> Result<Vec<Address>, CmdError> {

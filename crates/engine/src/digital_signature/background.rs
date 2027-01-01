@@ -24,10 +24,6 @@ use super::{Basis, Found, basis, looks_smime_signed};
 use crate::Session;
 use crate::session::Clock;
 
-/// The most bytes a message came as that are checked at once, on the thread that asks: a few
-/// milliseconds' work, so that such a message is never seen being checked.
-pub const CHECK_AT_ONCE: u64 = 1 << 20;
-
 /// A message whose Digital signature is to be checked, with all that rests on.
 pub struct SignatureJob {
     pub id: Id,

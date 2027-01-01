@@ -14,20 +14,11 @@
 
 use std::collections::HashMap;
 
+pub use super::check_again::MAX_AGAIN;
+pub(crate) use super::check_again::unreadable;
 use mailcraft_model::sync::FolderDelta;
 use mailcraft_model::{AccountKind, Address, Id, Mailbox, Message, ORIGINAL_PATIENCE, ORIGINAL_TRIES};
 use mailcraft_time::Timestamp;
-
-/// Most messages one synchronisation request asks to have downloaded again, over all folders.
-pub const MAX_AGAIN: usize = 200;
-
-/// Whether `m` holds a character that couldn't be read, in its subject, names or text.
-pub(crate) fn unreadable(m: &Message) -> bool {
-    const MARK: char = char::REPLACEMENT_CHARACTER;
-    let names = std::iter::once(&m.from).chain(&m.to).chain(&m.cc).chain(&m.reply_to).map(|a| a.name.as_str());
-    let texts = [m.subject.as_str(), m.body.text.as_str(), m.body.html.as_deref().unwrap_or("")];
-    names.chain(texts).any(|text| text.contains(MARK))
-}
 
 /// The messages of IMAP accounts that the server has (they have a UID) and whose subject, names
 /// or text hold U+FFFD are marked to be downloaded again, each at most once

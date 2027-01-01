@@ -40,6 +40,7 @@ use super::dav_sync::{Seen, Took, settings_of, within};
 use super::fail;
 use crate::dav_aside::LetGo;
 use crate::dav_cards::{Cards, sweep};
+pub use crate::state::pim::Memory;
 use crate::{CmdError, CmdResult, Session};
 
 /// An account's contacts are read this often (seconds).
@@ -51,27 +52,6 @@ const RELIST_AFTER: i64 = 3_600;
 const REREAD_AFTER: i64 = 86_400;
 /// At most this many cards an account is remembered by in [`Memory`].
 const MAX_SEEN: usize = 50_000;
-
-/// What the session remembers of each account's contacts server ([`Session::dav_contacts`]).
-#[derive(Clone, Debug, Default)]
-pub struct Memory {
-    /// When its address books were last listed (Unix seconds).
-    listed: HashMap<Id, i64>,
-    /// When it was last asked; none when its last read left something to go on with.
-    asked: HashMap<Id, i64>,
-    /// Its place in the order the accounts were asked in (the one asked longest ago is next, also
-    /// when another has something left to go on with every time), and how many times it was, so
-    /// that each address book has its turn at being read first.
-    turns: HashMap<Id, (u64, usize)>,
-    /// Cards read in that no contact here tells the state of: `bare` (it gave no contact: not read
-    /// again until it changes), without an ETag, or not kept as it came (both read again after a
-    /// day).
-    seen: HashMap<Id, HashMap<String, Seen>>,
-    /// The cards of contacts that went from the server ([`super::dav_contacts_up`]).
-    pub(super) old: super::dav_contacts_up::OldCards,
-    /// What the owner is yet to hear of changes that couldn't be sent.
-    pub(super) say: Vec<String>,
-}
 
 impl Memory {
     pub(super) fn forget(&mut self, account: Id) {

@@ -16,7 +16,6 @@ cmd/calendar/selection.rs cmd::view::calendar_range
 
 cmd/calendar_extra.rs cmd::view::calendar_range
 
-cmd/compose.rs cmd::account::MAX_ALWAYS_CC
 cmd/compose.rs cmd::account::added_by_newer
 cmd/compose.rs cmd::ews_mail::ews_resolve_request
 cmd/compose.rs cmd::ews_mail::too_large_said
@@ -60,7 +59,6 @@ print.rs cmd::ews_mail::too_large_said
 print.rs cmd::view::calendar_range
 
 session.rs agent::Class
-session.rs agent::bind::Only
 session.rs agent::changes_shared_tasks
 session.rs agent::mark_agent_contacts
 session.rs agent::needs_owner
@@ -72,63 +70,23 @@ session.rs agent::undo_rules_in_outlook
 session.rs agent::undo_rules_onto_another_server
 session.rs agent::undo_rules_onto_named
 session.rs cmd::account::sign_in_identity
-session.rs cmd::auto_replies::Known
-session.rs cmd::calendar::days_gone
-session.rs cmd::calendar_settings::MailboxHours
-session.rs cmd::calendar_settings::forget_gone_hours
-session.rs cmd::compose::SendCounts
-session.rs cmd::compose::always_cc_of
 session.rs cmd::compose::saves_first
-session.rs cmd::compose::subject_of
-session.rs cmd::compose::swap_always_cc
 session.rs cmd::contacts_remote::after_undo
-session.rs cmd::dav_contacts::Memory
 session.rs cmd::dav_contacts_up::check
 session.rs cmd::dav_contacts_up::choose_places
-session.rs cmd::dav_sync::Seen
-session.rs cmd::dav_sync::WANTED_READS
 session.rs cmd::dav_sync::after_undo
-session.rs cmd::dav_sync::resource_of
-session.rs cmd::encrypting::Sealer
-session.rs cmd::ews_directory::BooksRead
-session.rs cmd::ews_directory::Places
-session.rs cmd::followup::FollowUpPlan
 session.rs cmd::format::spelling_stop
-session.rs cmd::graph_down::ServerIndex
-session.rs cmd::graph_send::UNREADABLE_COPY_HELD
-session.rs cmd::graph_send::UNREADABLE_HELD
-session.rs cmd::graph_up::WalkMemo
-session.rs cmd::imap_again::MAX_AGAIN
-session.rs cmd::mail::check_again
 session.rs cmd::people::reveal
-session.rs cmd::remote::from_dav
 session.rs cmd::remote::note_changed
-session.rs cmd::remote::offset_of
 session.rs cmd::remote::writable
-session.rs cmd::search_server::ServerSearch
-session.rs cmd::send_receive::ASKS_A_SERVER
-session.rs cmd::send_receive::OFFLINE
 session.rs cmd::sync_progress::SyncProgress
 session.rs cmd::todo::shows_message
-session.rs dav_aside::Aside
 session.rs decrypt::Decryptions
 session.rs digital_signature::SignatureChecks
-session.rs digital_signature::background::CHECK_AT_ONCE
-session.rs import_mbox::Progress
-session.rs import_mbox::Read
-session.rs import_pst::Running
 session.rs import_pst::Staged
-session.rs import_tree::Parsed
-session.rs import_tree::Progress
 session.rs sender_warnings::SenderChecks
 session.rs sync_driver::Driver
-session.rs sync_driver::keep_waits
-
-store.rs cmd::mail::check_again
 
 store_convert.rs cmd::graph_switch::backups_of
 store_convert.rs cmd::graph_switch::parts_of_backups
 store_convert.rs import_pst::reports_beside
-
-undo.rs cmd::dav_sync::MAX_CALENDARS
-undo.rs cmd::remote::from_dav

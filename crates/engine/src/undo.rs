@@ -1062,13 +1062,13 @@ fn dav_staying<'a>(out: &Mailbox, touched: &Touched, now: &'a Mailbox) -> Vec<&'
     let of = |c: &Calendar| (c.origin.account, c.origin.id.clone());
     let have: HashSet<(Id, String)> = out.calendars.iter().map(of).collect();
     let since = |c: &&Calendar| {
-        crate::cmd::remote::from_dav(now, c)
+        crate::origins::from_dav(now, c)
             && !touched.changed_calendars.contains(&c.id)
             && out.calendar(c.id).is_none()
             && !have.contains(&of(c))
             && same(c.origin.account)
     };
-    let room = crate::cmd::dav_sync::MAX_CALENDARS.saturating_sub(out.calendars.len());
+    let room = crate::origins::MAX_CALENDARS.saturating_sub(out.calendars.len());
     now.calendars.iter().filter(since).take(room).collect()
 }
 
@@ -1126,7 +1126,7 @@ fn dav_books_stay(out: &mut Mailbox, now: &Mailbox) {
 /// account and address: they weren't here, or were the mailbox's own by then under the same id.
 pub(crate) fn dav_back<'a>(out: &'a Mailbox, now: &'a Mailbox) -> impl Iterator<Item = (Id, &'a str)> {
     let same = |c: &Calendar| now.calendar(c.id).is_some_and(|n| (n.origin.account, &n.origin.id) == (c.origin.account, &c.origin.id));
-    out.calendars.iter().filter(move |c| crate::cmd::remote::from_dav(out, c) && !same(c)).map(|c| (c.origin.account, c.origin.id.as_str()))
+    out.calendars.iter().filter(move |c| crate::origins::from_dav(out, c) && !same(c)).map(|c| (c.origin.account, c.origin.id.as_str()))
 }
 
 /// Whether an undo (or redo) to `then` of a change that did `touched` has the event `id` as `then`
@@ -2279,6 +2279,15 @@ fn queue(out: &mut Mailbox, now: &Mailbox, g: &BTreeSet<Id>) {
         }
     }
     out.queued = queued;
+}
+
+/// An undo step (`now` is the mailbox it is taken in) brings back no wait that is over, and ends none.
+pub(crate) fn keep_waits(accounts: &mut [Account], now: &[Account]) {
+    for a in accounts {
+        if let Some(as_now) = now.iter().find(|n| n.id == a.id) {
+            a.sign_in_waits.clone_from(&as_now.sign_in_waits);
+        }
+    }
 }
 
 #[cfg(test)]

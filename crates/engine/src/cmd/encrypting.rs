@@ -30,6 +30,7 @@ use mailcraft_model::{Account, Address, Mailbox, Message, format_list};
 use serde_json::{Value, json};
 
 use super::{bad, fail, needs_compose};
+pub use crate::state::mail::Sealer;
 use crate::{CmdResult, CommandSpec, Compose, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -433,16 +434,6 @@ pub fn was_encrypted(m: &Message) -> bool {
 /// (#30 part 7). Judged by its own bytes, never by the name of a file it carries.
 pub fn kept_encrypted(m: &Message) -> bool {
     m.sealed_draft || m.original_bytes().is_some_and(mailcraft_mime::is_encrypted)
-}
-
-/// What the host does so that a draft that is to be Encrypted is kept Encrypted (#30 part 7): a
-/// draft is Encrypted to the owner's own key alone, so that nothing in the mailbox file, and
-/// nothing any server is given, holds what the owner wrote in the clear. The host has the owner's
-/// key and the random numbers; the engine has neither.
-pub trait Sealer: Send + Sync {
-    /// The body of an Encrypted message (content fields and body, as a message is kept) of the MIME
-    /// entity `entity`, in `format`, to the owner's own key for `address`; why not, in words.
-    fn seal(&self, format: SignatureFormat, address: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, String>;
 }
 
 /// Why a draft kept Encrypted can't be opened to edit yet.

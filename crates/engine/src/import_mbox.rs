@@ -24,27 +24,18 @@ use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Read as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 use mailcraft_mime_model::{MboxItem, MboxReader};
-use mailcraft_model::{AccountKind, Id, Message};
+use mailcraft_model::{AccountKind, Id};
 use serde_json::Value;
 
 use crate::cmd::fail;
-use crate::cmd::imported_dupes::{Key, Twins, identity};
+use crate::cmd::imported_dupes::{Twins, identity};
 use crate::io::{Format, MAX_FILE, MAX_IMPORT_MESSAGES};
 use crate::spill::{Batch, Spill, Watched};
+pub use crate::state::import_mbox::{Progress, Read};
 use crate::{CmdError, Session};
-
-/// How far the reading of a file has come, and whether its owner has had enough: shared between
-/// the thread that reads and the window that shows it.
-#[derive(Default)]
-pub struct Progress {
-    read: AtomicU64,
-    total: AtomicU64,
-    messages: AtomicU64,
-    cancelled: AtomicBool,
-}
 
 impl Progress {
     /// Ask the reading to stop: it ends with an error, and nothing has changed.
@@ -87,26 +78,6 @@ pub struct Job {
     /// A rule reads the header of mail on this computer as it came (else the mailbox drops it).
     keep_header: bool,
     caps: Caps,
-}
-
-/// An mbox file read, waiting to be put into the mailbox ([`crate::cmd::import::import_read`]).
-pub struct Read {
-    pub(crate) name: String,
-    pub(crate) folder: Id,
-    pub(crate) keep_at: Option<PathBuf>,
-    pub(crate) messages: Vec<Arc<Message>>,
-    /// What each of them needs the bytes it came as for.
-    pub(crate) sealed: Vec<crate::cmd::import::Sealed>,
-    /// Left out as they are in the folder already, or twice in the file.
-    pub(crate) already: usize,
-    /// What those are: one gone from the folder since must not be said to be there.
-    pub(crate) left_out: HashSet<Key>,
-    /// Passed over: larger than one message may be.
-    pub(crate) too_large: usize,
-    /// Not looked at, after the most one import takes.
-    pub(crate) not_read: usize,
-    /// (After the messages, which name it: let go of last.)
-    pub(crate) written: Option<crate::store::Written>,
 }
 
 /// Whether the file at `path`, called `name`, is an mbox, as [`Format::detect`] says (a mailbox is

@@ -20,7 +20,10 @@ use super::encrypting::SEALED_DRAFT;
 use super::followup::FollowUpPlan;
 use super::zimbra_mail::SENDING_NOT_BUILT;
 use super::{bad, base64_decode, done, fail, needs_compose, needs_message, source};
+use crate::composing::{add_always_cc, always_cc_of, take_always_cc};
+pub(crate) use crate::composing::{composing_account, subject_of};
 use crate::session::SubjectStep;
+use crate::state::mail::{Seen, SendCounts};
 use crate::{BodyFormat, CmdError, CmdResult, CommandSpec, Compose, ComposeMode, InsertedSignature, Quote, Session, p};
 
 /// Largest single attachment and most attachments on one message.
@@ -489,30 +492,6 @@ fn sender_of(s: &Session, account: Id, from: Option<&str>) -> Result<String, Cmd
     })
 }
 
-/// The Always Cc addresses of `account` (#1996), those of a mailbox file checked again.
-pub(crate) fn always_cc_of(s: &Session, account: Id) -> Vec<Address> {
-    let list = s.mailbox.account(composing_account(s, account)).map(|a| a.always_cc.as_slice()).unwrap_or_default();
-    list.iter().filter(|a| a.is_valid()).take(super::account::MAX_ALWAYS_CC).cloned().collect()
-}
-
-/// Put the addresses of `always` that `c` isn't going to yet on its Cc line, after what is there.
-fn add_always_cc(c: &mut Compose, always: &[Address]) {
-    let there: Vec<Address> = [&c.to, &c.cc, &c.bcc].into_iter().flat_map(|line| Address::parse_list(line)).collect();
-    let room = mailcraft_mime::MAX_RECIPIENTS.saturating_sub(there.len());
-    c.always_cc = always.iter().filter(|a| !there.iter().any(|x| x.same_mailbox(a))).take(room).cloned().collect();
-    if !c.always_cc.is_empty() {
-        let before = c.cc.trim().trim_end_matches([',', ';']);
-        let added = format_list(&c.always_cc);
-        c.cc = if before.is_empty() { added } else { format!("{before}; {added}") };
-    }
-}
-
-/// Sent from another account, `c` has that one's Always Cc (`always`) in place of the other's.
-pub(crate) fn swap_always_cc(c: &mut Compose, always: &[Address]) {
-    take_always_cc(c);
-    add_always_cc(c, always);
-}
-
 /// Whether all `c` goes to is what its account's Always Cc put there: nobody the owner chose.
 fn only_always_cc(c: &Compose) -> bool {
     let line = Address::parse_list;
@@ -520,17 +499,6 @@ fn only_always_cc(c: &Compose) -> bool {
         && line(&c.to).is_empty()
         && line(&c.bcc).is_empty()
         && line(&c.cc).iter().all(|a| c.always_cc.iter().any(|x| x.same_mailbox(a)))
-}
-
-/// Take the addresses the account's Always Cc put on the Cc line off it again.
-fn take_always_cc(c: &mut Compose) {
-    let added = std::mem::take(&mut c.always_cc);
-    let mut cc = Address::parse_list(&c.cc);
-    let before = cc.len();
-    cc.retain(|a| !added.iter().any(|x| x.same_mailbox(a)));
-    if cc.len() < before {
-        c.cc = format_list(&cc);
-    }
 }
 
 fn is_response(mode: ComposeMode) -> bool {
@@ -954,13 +922,6 @@ fn with_window(id: Id, v: &Value) -> Value {
         Some(w) => json!({"id": id, "window": w}),
         None => json!({"id": id}),
     }
-}
-
-/// The account a message of `account`'s is answered, forwarded or sent again from: its own, but
-/// for an online archive's, which has no Drafts or Outbox and sends nothing: its owner's, whose
-/// server and sign-in it is (#1834 review).
-pub(crate) fn composing_account(s: &Session, account: Id) -> Id {
-    s.mailbox.archive_owner(account).map_or(account, |owner| owner.id)
 }
 
 /// `m` went to nobody but the sign-in's own mailboxes: at least one address in To or Cc, and
@@ -1393,18 +1354,6 @@ fn too_large(s: &Session, ids: &[Id]) -> CmdError {
 
 fn too_large_to_download(m: &Message) -> CmdError {
     failed!("“{subject}” was too large to download: only its header is here, so it can't be forwarded as an attachment", subject = subject_of(m))
-}
-
-/// A message as a refusal names it: its subject on one line, at most 80 characters of it.
-pub(crate) fn subject_of(m: &Message) -> mailcraft_i18n::Arg {
-    let line = m.subject.split(char::is_control).flat_map(str::split_whitespace).collect::<Vec<_>>().join(" ");
-    if line.is_empty() {
-        return mailcraft_i18n::Arg::words("(no subject)");
-    }
-    match line.char_indices().nth(80) {
-        Some((at, _)) => mailcraft_i18n::Arg::Plain(format!("{}…", line.get(..at).unwrap_or(""))),
-        None => mailcraft_i18n::Arg::Plain(line),
-    }
 }
 
 /// `name`, or `name (2).eml` and on when an attachment has that name already.
@@ -3912,34 +3861,6 @@ fn send_weight(at: i64, date: i64) -> u128 {
     let part = (age % HALF_LIFE) as f64 / HALF_LIFE as f64;
     let first = ((-part).exp2() * (1_u64 << 52) as f64) as u128;
     (first << 44).checked_shr(halvings).unwrap_or(0)
-}
-
-/// What the owner's mail to each address counts for: the sum of [`send_weight`] and the latest
-/// send (as its date, before it is held to now), by lower-cased address. Kept per mailbox revision
-/// ([`send_counts`]).
-#[derive(Default)]
-pub(crate) struct SendCounts {
-    by_address: HashMap<String, (u128, i64)>,
-    /// When they were counted: the moment the sends are seen from.
-    at: i64,
-    /// A message sent, or a delivery report left out for it, is dated ahead of `at`: they are
-    /// counted again after [`RECOUNT_AHEAD`].
-    ahead: bool,
-    /// The addresses a delivery report says don't exist, by lower-cased address
-    /// ([`super::undeliverable`]).
-    unknown: HashSet<String>,
-    /// The one name each address that may be suggested is shown with, by lower-cased address.
-    seen: HashMap<String, Seen>,
-    /// `seen` stopped taking new addresses at [`MAX_SUGGEST_TRACKED`].
-    seen_full: bool,
-}
-
-/// An address as mail names it: its first spelling, the name used with it most often (ties: the
-/// latest use), and the latest message it is on.
-struct Seen {
-    email: String,
-    name: String,
-    last: i64,
 }
 
 /// Names tallied per address while counting. More than this many different names for one address

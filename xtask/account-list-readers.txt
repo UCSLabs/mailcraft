@@ -28,7 +28,7 @@ crates/engine/src/cmd/calendar/share.rs 1
 
 crates/engine/src/cmd/calendar_opened.rs 7
 
-crates/engine/src/cmd/calendar_settings.rs 2
+crates/engine/src/cmd/calendar_settings.rs 1
 
 crates/engine/src/cmd/compose.rs 5
 
@@ -112,6 +112,7 @@ crates/engine/src/sender_warnings.rs 1
 
 crates/engine/src/session.rs 9
 
+crates/engine/src/state/pim.rs 1
 crates/engine/src/store.rs 4
 
 crates/engine/src/sync_driver/ask.rs 1

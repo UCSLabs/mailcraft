@@ -358,12 +358,3 @@ fn let_try(a: &mut Account, now: i64, outgoing_alone: bool) -> bool {
     }
     held
 }
-
-/// An undo step (`now` is the mailbox it is taken in) brings back no wait that is over, and ends none.
-pub(crate) fn keep_waits(accounts: &mut [Account], now: &[Account]) {
-    for a in accounts {
-        if let Some(as_now) = now.iter().find(|n| n.id == a.id) {
-            a.sign_in_waits.clone_from(&as_now.sign_in_waits);
-        }
-    }
-}

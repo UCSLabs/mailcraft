@@ -3765,7 +3765,7 @@ fn a_document_a_crash_left_old_or_missing_is_fetched_again_once_the_owner_goes_t
         assert_eq!(from(&s, id).0, "t2", "the mailbox is as it was");
         // The server wasn't reached: asked for again, a few times.
         apply(&mut s, id, None, vec![]);
-        for _ in 2..=super::dav_sync::WANTED_READS {
+        for _ in 2..=crate::session::WANTED_READS {
             assert_eq!(known(&ask(&mut s)), 1, "still wanted");
         }
         assert_eq!(known(&ask(&mut s)), 2, "not for good");

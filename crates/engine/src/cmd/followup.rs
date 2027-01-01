@@ -17,6 +17,7 @@ use mailcraft_model::MAX_FOLLOW_UP_AHEAD;
 use serde_json::{Value, json};
 
 use super::{bad, fail, needs_message, targets};
+pub use crate::state::mail::FollowUpPlan;
 use crate::{CmdResult, CommandSpec, Session};
 
 /// The years a reminder given as a date and time may be in.
@@ -26,16 +27,6 @@ const LAST_YEAR: i32 = 2200;
 pub const MOST_DAYS: u16 = 365;
 /// The longest a reminder may be put off, in minutes: a week.
 pub const MOST_POSTPONE_MINUTES: u64 = 10_080;
-
-/// What a message being written asks for ([`Compose::follow_up`]): to be reminded if nobody replies.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum FollowUpPlan {
-    /// After so many days from sending.
-    Days(u16),
-    /// At a time.
-    At(i64),
-}
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![

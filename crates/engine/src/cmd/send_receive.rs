@@ -14,27 +14,8 @@ use mailcraft_model::{FolderKind, Id};
 use serde_json::{Value, json};
 
 use super::sync_progress::RunState;
+pub use crate::session::{ASKS_A_SERVER, OFFLINE};
 use crate::{CmdResult, CommandSpec, Session, p};
-
-/// What a refusal says while Work Offline is on.
-pub const OFFLINE: &str = "You're working offline. Turn off Work Offline (Send / Receive) to connect.";
-
-/// The commands that say what a host should ask a server for: refused while working offline.
-pub const ASKS_A_SERVER: &[&str] = &[
-    "sync.request",
-    "sync.graphRequest",
-    "sync.graphFetchRequest",
-    "sync.graphSearchRequest",
-    "sync.jmapRequest",
-    "sync.jmapFetchRequest",
-    "sync.ewsRequest",
-    "sync.ewsFetchRequest",
-    "sync.zimbraRequest",
-    "sync.zimbraFetchRequest",
-    "sync.imapFetchRequest",
-    "sync.eventChanges",
-    "sync.taskChanges",
-];
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![

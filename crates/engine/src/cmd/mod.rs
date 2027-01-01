@@ -49,6 +49,7 @@ mod category_spelling_tests;
 mod category_sweep_tests;
 #[cfg(test)]
 mod category_tests;
+pub(crate) mod check_again;
 #[cfg(test)]
 mod clock_choice_tests;
 pub mod compose;

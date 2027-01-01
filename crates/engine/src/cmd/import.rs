@@ -10,6 +10,7 @@ use super::{bad, fail, source};
 use crate::io::{Format, MAX_IMPORT_MESSAGES, OPENED_FROM, file_sha256, mail_aimed_at};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::io::{Lands, lands_in};
+pub(crate) use crate::state::import_tree::Sealed;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -238,19 +239,6 @@ pub(crate) fn import_read(s: &mut Session, read: crate::import_mbox::Read) -> Re
         written.keep();
     }
     Ok(done)
-}
-
-/// What a message read from a file loses with the bytes it came as, when there is no room to keep
-/// them (`mailcraft_model::MAX_ORIGINAL`, `MAX_ORIGINALS`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Sealed {
-    /// Nothing: it is neither signed nor Encrypted.
-    No,
-    /// The check of its signature.
-    Signed,
-    /// All it says: an Encrypted message is only ever opened from those bytes, and no server has
-    /// them again.
-    Encrypted,
 }
 
 /// The message `bytes` of an mbox or message file that is imported, and what it needs those for.

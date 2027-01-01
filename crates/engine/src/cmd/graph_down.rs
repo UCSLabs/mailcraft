@@ -22,36 +22,15 @@
 //! - **A folder listed afresh** (its link was no longer taken, S11) marks all its messages gone
 //!   first: what the complete new listing brings is kept, and the rest goes at the end of the run.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, Weak};
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 
 use super::mail::check_again;
-use mailcraft_model::messages::Chunk;
+use crate::state::servers::MovingOut;
+pub use crate::state::servers::ServerIndex;
 use mailcraft_model::sync::{GraphMessage, GraphProgress, MessagePage, ServerMessage, merge_categories};
 use mailcraft_model::time::Timestamp;
 use mailcraft_model::{AccountKind, Address, Body, FlagStatus, FolderKind, Id, Listed, Mailbox, Message, OfflineWindow};
-
-/// Where each message a server knows is, by its server id: kept between pages, as finding one
-/// otherwise means a walk through every message of the mailbox.
-#[derive(Debug, Default)]
-pub struct ServerIndex {
-    /// By account and server id: each mailbox names its messages by itself, so two mailboxes
-    /// (an account and a shared mailbox opened through it) may use the same id for two messages.
-    ids: HashMap<(Id, String), Id>,
-    /// How many messages the mailbox had when this was last right: anything else that added or
-    /// removed one makes it walk again.
-    count: usize,
-    /// The messages being moved out of a server's mailbox, for each page to ask of.
-    moving: MovingOut,
-}
-
-/// The messages with a [`Message::moving_out`], by the chunk of the map of messages they are in: a
-/// page looks again only into the chunks changed since the one before it, as
-/// [`crate::rules_due`] does (each chunk is held weakly there for the same reason).
-#[derive(Debug, Default)]
-struct MovingOut {
-    chunks: BTreeMap<Id, (Weak<Chunk>, Vec<(Id, String)>)>,
-}
 
 impl MovingOut {
     /// The server ids of the messages being moved out of `account`.

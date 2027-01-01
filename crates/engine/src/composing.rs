@@ -9,6 +9,7 @@
 //! message it names is made current while the command runs, and the one that was current is
 //! current again after it. An agent names it whenever more than one is open.
 
+use mailcraft_model::{Address, Id, Message, format_list};
 use serde_json::Value;
 
 use crate::{CmdError, Compose, Session, p};
@@ -179,5 +180,62 @@ impl Session {
             }
         }
         result
+    }
+}
+
+/// Most addresses an account's Always Cc may have.
+pub const MAX_ALWAYS_CC: usize = 20;
+
+/// The Always Cc addresses of `account` (#1996), those of a mailbox file checked again.
+pub(crate) fn always_cc_of(s: &Session, account: Id) -> Vec<Address> {
+    let list = s.mailbox.account(composing_account(s, account)).map(|a| a.always_cc.as_slice()).unwrap_or_default();
+    list.iter().filter(|a| a.is_valid()).take(MAX_ALWAYS_CC).cloned().collect()
+}
+
+/// Put the addresses of `always` that `c` isn't going to yet on its Cc line, after what is there.
+pub(crate) fn add_always_cc(c: &mut Compose, always: &[Address]) {
+    let there: Vec<Address> = [&c.to, &c.cc, &c.bcc].into_iter().flat_map(|line| Address::parse_list(line)).collect();
+    let room = mailcraft_mime::MAX_RECIPIENTS.saturating_sub(there.len());
+    c.always_cc = always.iter().filter(|a| !there.iter().any(|x| x.same_mailbox(a))).take(room).cloned().collect();
+    if !c.always_cc.is_empty() {
+        let before = c.cc.trim().trim_end_matches([',', ';']);
+        let added = format_list(&c.always_cc);
+        c.cc = if before.is_empty() { added } else { format!("{before}; {added}") };
+    }
+}
+
+/// Sent from another account, `c` has that one's Always Cc (`always`) in place of the other's.
+pub(crate) fn swap_always_cc(c: &mut Compose, always: &[Address]) {
+    take_always_cc(c);
+    add_always_cc(c, always);
+}
+
+/// Take the addresses the account's Always Cc put on the Cc line off it again.
+pub(crate) fn take_always_cc(c: &mut Compose) {
+    let added = std::mem::take(&mut c.always_cc);
+    let mut cc = Address::parse_list(&c.cc);
+    let before = cc.len();
+    cc.retain(|a| !added.iter().any(|x| x.same_mailbox(a)));
+    if cc.len() < before {
+        c.cc = format_list(&cc);
+    }
+}
+
+/// The account a message of `account`'s is answered, forwarded or sent again from: its own, but
+/// for an online archive's, which has no Drafts or Outbox and sends nothing: its owner's, whose
+/// server and sign-in it is (#1834 review).
+pub(crate) fn composing_account(s: &Session, account: Id) -> Id {
+    s.mailbox.archive_owner(account).map_or(account, |owner| owner.id)
+}
+
+/// A message as a refusal names it: its subject on one line, at most 80 characters of it.
+pub(crate) fn subject_of(m: &Message) -> mailcraft_i18n::Arg {
+    let line = m.subject.split(char::is_control).flat_map(str::split_whitespace).collect::<Vec<_>>().join(" ");
+    if line.is_empty() {
+        return mailcraft_i18n::Arg::words("(no subject)");
+    }
+    match line.char_indices().nth(80) {
+        Some((at, _)) => mailcraft_i18n::Arg::Plain(format!("{}…", line.get(..at).unwrap_or(""))),
+        None => mailcraft_i18n::Arg::Plain(line),
     }
 }

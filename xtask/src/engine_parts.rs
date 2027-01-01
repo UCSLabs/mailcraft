@@ -41,6 +41,7 @@ pub const PARTS: &[Part] = &[
         files: &[
             "arrivals.rs",
             "attext.rs",
+            "cmd/check_again.rs",
             "cmd/mod.rs",
             "columns.rs",
             "composing.rs",
@@ -56,8 +57,10 @@ pub const PARTS: &[Part] = &[
             "mailbox_lock.rs",
             "mark.rs",
             "opening.rs",
+            "origins.rs",
             "rules_due.rs",
             "session.rs",
+            "state.rs",
             "store.rs",
             "store_before.rs",
             "store_convert.rs",
@@ -156,7 +159,6 @@ pub const PARTS: &[Part] = &[
         files: &[
             "cmd/account.rs",
             "cmd/auto_replies.rs",
-            "cmd/check_again.rs",
             "cmd/device_limits.rs",
             "cmd/ews_directory.rs",
             "cmd/ews_down.rs",

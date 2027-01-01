@@ -3437,10 +3437,10 @@ fn fill(st: &mut State, dir: &Path, mailbox: &mut Mailbox, head: Head, mut parts
             }
             // Its file surely gone (a build from before #30 swept it, say): the message is
             // written from its parts, and asks its server for the bytes again, keeping them
-            // named until a download brings them ([`crate::cmd::mail::check_again::lost`]).
+            // named until a download brings them ([`crate::cmd::check_again::lost`]).
             if m.original.as_ref().and_then(|o| o.kept).is_some_and(|r| gone_originals.contains(&Ref::from_model(&r))) {
                 let kind = mailbox.accounts.iter().find(|a| a.id == m.account).map(|a| a.kind);
-                crate::cmd::mail::check_again::lost(kind, m);
+                crate::cmd::check_again::lost(kind, m);
             }
         }
         // The header block stays on disk, named on the message (HS); a name that isn't one: no
@@ -3456,13 +3456,13 @@ fn fill(st: &mut State, dir: &Path, mailbox: &mut Mailbox, head: Head, mut parts
         let gone = |w: &Option<Want>| w.as_ref().and_then(|w| w.r).is_some_and(|r| gone_parts.contains(&r));
         if gone(&text) || gone(&html) || attachments.iter().any(gone) {
             let kind = mailbox.accounts.iter().find(|a| a.id == m.account).map(|a| a.kind);
-            if crate::cmd::mail::check_again::content_lost(kind, m, |r| gone_parts.contains(&Ref::from_model(r))) {
+            if crate::cmd::check_again::content_lost(kind, m, |r| gone_parts.contains(&Ref::from_model(r))) {
                 filled.again = filled.again.saturating_add(1);
             }
         }
         // A draft that waited for its server's words, and has its own here again (#3255).
-        if crate::cmd::mail::check_again::words_here(m) {
-            crate::cmd::mail::check_again::no_words_come(m);
+        if crate::cmd::check_again::words_here(m) {
+            crate::cmd::check_again::no_words_come(m);
         }
         if let (Some(parts), Some(held)) = (parts.as_deref_mut(), held) {
             parts.insert(id, held);

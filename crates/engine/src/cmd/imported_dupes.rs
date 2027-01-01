@@ -34,6 +34,7 @@ use mailcraft_model::{FolderKind, Id, MailIdentity, Mailbox, Message, Pending, Q
 use serde_json::{Value, json};
 
 use super::fail;
+pub use crate::state::import_tree::Key;
 use crate::{CmdResult, CommandSpec, Session, p};
 
 /// Most messages one clean-up names in its answer; the rest are counted.
@@ -44,10 +45,6 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 const PARAMS: &str = r#"{"folder"?: number (one folder; default every folder), "preview"?: bool (only count, change nothing)} — removes messages that only this computer has (imported from a file, nothing waiting to go to a server) when the same folder holds the same mail from its server (same Message-ID, date, sender, subject and To/Cc). A copy whose flag, follow-up date, categories, pin, snooze or read mark differ from the server's, or that a to-do was made from, is kept and counted (`kept`). The server's copy is never touched and the server is told nothing; undo puts them back until the next Send/Receive → {"removed": number, "ids": [number] (at most 500), "kept": number, "preview": bool}"#;
-
-/// What makes a message the same mail as another: its Message-ID, and a digest of the rest of its
-/// [`MailIdentity`] (a quick look-up; a hit is compared whole, [`Twins`]).
-pub type Key = (String, u64);
 
 /// What makes `m` the same mail as another ([`Key`]); `None` for a message with no Message-ID or
 /// no date, which is never taken for another.

@@ -62,6 +62,8 @@ use serde_json::{Value, json};
 
 use super::{bad, fail};
 use crate::dav_aside::LetGo;
+pub(crate) use crate::origins::{MAX_CALENDARS, resource_of};
+pub use crate::state::pim::Seen;
 use crate::{CmdError, CmdResult, CommandSpec, Session};
 
 /// What the commands that send changes up say while they have nothing to do yet.
@@ -78,23 +80,8 @@ const OWN_AFTER: i64 = 86_400;
 const OWN_AGAIN: i64 = 3_600;
 /// At most this many resources an account is remembered by in [`Session::dav_seen`].
 const MAX_SEEN: usize = 50_000;
-
-/// A resource read in that no event here names by its ETag ([`Session::dav_seen`]).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Seen {
-    /// The collection it is in.
-    pub collection: String,
-    /// The ETag it came with (empty: none).
-    pub etag: String,
-    /// When it was read (Unix seconds).
-    pub at: i64,
-    /// It gave no event here (a to-do, or a document that isn't a calendar).
-    pub bare: bool,
-}
 /// Most events one resource is taken to hold (a series with its changed occurrences).
 pub(super) const MAX_PER_RESOURCE: usize = 1_000;
-/// Most calendars a mailbox has (as for those made elsewhere).
-pub(crate) const MAX_CALENDARS: usize = 200;
 /// Longest note kept of a server's event, and most attendees and skipped days: as for a subscribed
 /// calendar.
 const MAX_NOTE: usize = 100_000;
@@ -1300,15 +1287,6 @@ fn forget_asked(s: &mut Session, account: Id) {
     s.dav_asked.remove(&account);
     s.dav_own_asked.remove(&account);
     s.dav_asked_from.remove(&account);
-}
-
-/// How many reads ask for a document that wasn't here ([`Session::want_document`]) while the server
-/// can't be reached: not for good, for one that fails whole listings would never be read again.
-pub(crate) const WANTED_READS: u8 = 5;
-
-/// The part of an item's key that is its resource's address.
-pub(crate) fn resource_of(key: &str) -> &str {
-    key.split('#').next().unwrap_or(key)
 }
 
 // ---- asking ---------------------------------------------------------------------------------

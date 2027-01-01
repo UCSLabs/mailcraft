@@ -27,7 +27,6 @@ pub mod share;
 mod share_tests;
 
 pub use meeting::teams_refusal;
-pub(crate) use selection::days_gone;
 pub use selection::{
     Notice, NoticeKind, delete_items, delete_notice, delete_notices, item_starts, paste_notices, paste_places, reached, recipients, selected_items,
 };

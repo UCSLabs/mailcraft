@@ -22,6 +22,7 @@ use mailcraft_time::{Date, DateTime, Timestamp};
 use serde_json::{Value, json};
 
 use crate::cmd::{bad, fail, remote};
+use crate::session::on_rule;
 use crate::{CmdError, CmdResult, CommandSpec, MAX_SELECTED_EVENTS, SelectedEvent, Session, p};
 
 #[cfg(test)]
@@ -245,27 +246,6 @@ fn occurrence_times(event: &Event, day: Date, here: &dyn Fn(Timestamp) -> i32) -
         return None;
     }
     Some(event.occurrence_times(day, here))
-}
-
-/// Whether the series' rule gives its own day `day`, cancelled or not.
-fn on_rule(event: &Event, day: Date, here: &dyn Fn(Timestamp) -> i32) -> bool {
-    event.series_days(day, day, here).contains(&day)
-}
-
-/// Which of `days` (the series' own days, as the typed selection names them) the series `event`
-/// no longer has: cancelled, or no day of its rule. The same test as [`occurrence_times`], with the
-/// cancelled days read once for all of them rather than once per day.
-pub(crate) fn days_gone(event: &Event, days: &[Date], here: &dyn Fn(Timestamp) -> i32) -> HashSet<Date> {
-    let mut asked = days.to_vec();
-    asked.sort_unstable();
-    asked.dedup();
-    let mut gone: HashSet<Date> = event.exceptions.iter().copied().filter(|day| asked.binary_search(day).is_ok()).collect();
-    for day in asked {
-        if !gone.contains(&day) && !on_rule(event, day, here) {
-            gone.insert(day);
-        }
-    }
-    gone
 }
 
 /// Point the selection at the typed items, the last of them having the focus: its own day, and the
