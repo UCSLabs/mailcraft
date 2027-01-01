@@ -597,37 +597,52 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
             let notes = file.notes;
             let mut short = crate::cmd::repeats::Short::default();
             file.events.iter().for_each(|event| short.add(event));
-            let (mut events, mut tasks, mut updated) = (Vec::new(), Vec::new(), 0);
+            let (mut events, mut updated) = (Vec::new(), 0);
             // Match local unsubscribed events by (UID, normalized organizer), matching `same_organizer`,
             // and by the title where the UID is only a number.
             let organizer_key = |event: &mailcraft_model::Event| event.organizer.as_ref().map_or("", |who| who.email.trim()).to_ascii_lowercase();
             let own_key = |event: &mailcraft_model::Event| (event.uid.clone(), organizer_key(event), again::numbered_title(event));
-            let mut own_uids = std::collections::HashMap::<_, (mailcraft_model::Id, mailcraft_model::Id)>::new();
+            let mut own_uids = std::collections::HashMap::<_, std::collections::VecDeque<mailcraft_model::Id>>::new();
             for x in s.mailbox.events.values() {
                 if !x.uid.is_empty() && again::replaceable(&s.mailbox, x) {
-                    own_uids.entry(own_key(x)).or_insert((x.id, x.calendar));
+                    own_uids.entry(own_key(x)).or_default().push_back(x.id);
                 }
             }
             let offset_at = crate::cmd::remote::offset_of(s);
-            // (Each of those made here is one of the file's at most. One with a UID may be in the file
-            // twice, as it was and as it was changed since: the last is how it is.)
+            // What a file says is cut to size as an invitation's is.
+            let from_file: Vec<_> = file.events.into_iter().map(|e| crate::cmd::calendar::tidy_imported(e, &offset_at)).collect();
+            // (Each one whose UID is only a number is one of the file's at most, and first of all the
+            // one that the file has as it is here. One with another UID may be in the file twice, as
+            // it was and as it was changed since: the last is how it is.)
             let mut taken = std::collections::HashSet::new();
-            for e in file.events {
-                // What a file says is cut to size as an invitation's is.
-                let mut e = crate::cmd::calendar::tidy_imported(e, &offset_at);
+            let as_here = |e: &mailcraft_model::Event| {
+                let named = own_uids.get_mut(&own_key(e));
+                let first = named.as_ref().and_then(|named| named.front().copied());
+                let same = again::unchanged(s, e, first, &taken, &offset_at)?;
+                if first == Some(same) {
+                    named?.pop_front();
+                } else {
+                    taken.insert(same);
+                }
+                Some(same)
+            };
+            let same: Vec<_> = from_file.iter().map(as_here).collect();
+            for (mut e, same) in from_file.into_iter().zip(same) {
                 // The same event again (same UID, same organizer) replaces the one already here.
                 // A file can carry any UID: one that names another organizer, or none, is a
                 // different meeting and is added beside it. One that a server keeps is not the
                 // owner's to replace (the next download would bring it back as well) either.
                 // (Two that name nobody are the owner's own appointment, exported and imported again.)
-                let saved = again::saved_event(s, &e, &offset_at).filter(|id| taken.insert(*id));
-                let saved = saved.and_then(|id| s.mailbox.event(id)).map(|have| (have.id, have.calendar));
-                // (It goes on without a UID of its own.)
-                let key = (saved.is_none() && !e.uid.is_empty()).then(|| own_key(&e));
-                let existing = saved.or_else(|| {
-                    let same = key.as_ref().and_then(|k| own_uids.get(k).copied());
-                    same.filter(|(id, _)| s.mailbox.event(*id).is_some_and(|have| crate::cmd::calendar::same_organizer(have, &e)))
+                let (key, numbered) = (own_key(&e), again::numbered(&e));
+                let existing = same.or_else(|| again::saved_event(s, &e, &offset_at).filter(|id| taken.insert(*id))).or_else(|| {
+                    let named = own_uids.get_mut(&key)?;
+                    let first = named
+                        .front()
+                        .copied()
+                        .filter(|id| s.mailbox.event(*id).is_some_and(|have| crate::cmd::calendar::same_organizer(have, &e)))?;
+                    if numbered { named.pop_front() } else { Some(first) }
                 });
+                let existing = existing.and_then(|id| s.mailbox.event(id)).map(|have| (have.id, have.calendar));
                 // What a file brings is the owner's, on this computer, until the owner moves it
                 // (#1050): never into a calendar that an account's server keeps, where it would
                 // look sent and never be, and where nothing would offer to send it.
@@ -637,32 +652,23 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                             e = again::replaced(s, have, e, &offset_at);
                         }
                         e.calendar = if crate::cmd::calendar::served(s, calendar) { crate::cmd::calendar::own_calendar_or_new(s)? } else { calendar };
-                        if let Some(k) = key
-                            && e.calendar != calendar
-                        {
-                            own_uids.insert(k, (id, e.calendar));
-                        }
                         *s.mailbox.event_mut(id)? = e;
                         updated += 1;
                         events.push(id);
                     }
                     None => {
                         e.calendar = crate::cmd::calendar::own_calendar_or_new(s)?;
-                        let (calendar, id) = (e.calendar, s.mailbox.add_event(e)?);
-                        if let Some(k) = key {
-                            own_uids.entry(k).or_insert((id, calendar));
+                        let again = !e.uid.is_empty() && !numbered;
+                        let id = s.mailbox.add_event(e)?;
+                        if again {
+                            own_uids.entry(key).or_default().push_back(id);
                         }
                         events.push(id);
                     }
                 }
             }
             // To-dos the same way: one that is here already is replaced.
-            let (mut own_tasks, mut updated_tasks) = (again::Tasks::of(&s.mailbox), 0);
-            for t in file.tasks {
-                let (id, again) = own_tasks.put(&mut s.mailbox, t);
-                updated_tasks += usize::from(again);
-                tasks.push(id);
-            }
+            let (tasks, updated_tasks) = again::Tasks::of(&s.mailbox).put(s, file.tasks, &offset_at);
             if let Some(first) = events.first().and_then(|id| s.mailbox.event(*id)) {
                 s.sel.event_day = Some(first.start.date);
                 s.view.date = first.start.date;

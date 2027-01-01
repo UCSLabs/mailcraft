@@ -198,6 +198,89 @@ fn a_copy_from_before_stays_the_copy() {
     assert_eq!([id, copy].map(|id| s.mailbox.event(id).unwrap().location.as_str()), ["New St", "Main St"]);
 }
 
+/// An appointment and a to-do made here, and one of each that came in under their number, with the same
+/// title at the same time: the numbers of (those that came, those made here).
+fn two_of_one_number(s: &mut Session, came_first: bool) -> [(Id, Id); 2] {
+    let mut event = |place: &str| new(s, "calendar.new", json!({"title": "Dentist", "start": "2026-10-20T09:00", "location": place}));
+    let events = if came_first { (event("Main St"), event("New St")) } else { (event("New St"), event("Main St")) };
+    let mut task = |notes: &str| new(s, "tasks.new", json!({"title": "Call", "due": "2026-10-20", "notes": notes}));
+    let tasks = if came_first { (task("Ask for Lee"), task("Ask for Sam")) } else { (task("Ask for Sam"), task("Ask for Lee")) };
+    let [events, tasks] = [events, tasks].map(|(first, second)| if came_first { (first, second) } else { (second, first) });
+    s.mailbox.event_mut(events.0).unwrap().uid = format!("mailcraft-{}@mailcraft.local", events.1);
+    s.mailbox.task_mut(tasks.0).unwrap().uid = format!("mailcraft-task-{}@mailcraft.local", tasks.1);
+    [events, tasks]
+}
+
+fn what_they_say(s: &Session) -> (Vec<(Id, &str)>, Vec<(Id, &str)>) {
+    (s.mailbox.events.values().map(|e| (e.id, e.location.as_str())).collect(), s.mailbox.tasks.values().map(|t| (t.id, t.notes.as_str())).collect())
+}
+
+/// Whichever of the two the file has first, each gets what the file says of it, and not what it says
+/// of the other: one that the file has just as it is here is known by that.
+#[test]
+fn two_under_one_number_dont_take_each_others_place() {
+    for came_first in [true, false] {
+        let mut s = empty();
+        let [(came, made), (came_task, made_task)] = two_of_one_number(&mut s, came_first);
+        let (before, file) = (all(&s), saved(&mut s));
+        assert_eq!(import(&mut s, &file), (2, 2));
+        assert_eq!(all(&s), before, "{came_first}");
+        for (event, task) in [(came, came_task), (made, made_task)] {
+            s.run("calendar.edit", &json!({"id": event, "location": "Elm St"})).unwrap();
+            s.run("tasks.edit", &json!({"id": task, "notes": "Ask for Kim"})).unwrap();
+            assert_eq!(import(&mut s, &file), (2, 2));
+            let said = what_they_say(&s);
+            let was: Vec<_> = before.0.values().map(|e| (e.id, e.location.as_str())).collect();
+            assert_eq!(said.0, was, "{came_first}");
+            let was: Vec<_> = before.1.values().map(|t| (t.id, t.notes.as_str())).collect();
+            assert_eq!(said.1, was, "{came_first}");
+        }
+        // The one made here is at another time now: the file's comes in beside it, and not in the
+        // place of the other.
+        s.run("calendar.edit", &json!({"id": made, "start": "2026-10-22T09:00"})).unwrap();
+        s.run("tasks.edit", &json!({"id": made_task, "due": "2026-10-22"})).unwrap();
+        let moved = all(&s);
+        assert_eq!(import(&mut s, &file), (1, 1));
+        let now = all(&s);
+        assert!(moved.0.iter().all(|(id, e)| now.0.get(id) == Some(e)) && moved.1.iter().all(|(id, t)| now.1.get(id) == Some(t)), "{came_first}");
+        let said = what_they_say(&s);
+        assert_eq!((said.0.last().unwrap().1, said.1.last().unwrap().1, now.0.len(), now.1.len()), ("New St", "Ask for Sam", 3, 3));
+    }
+}
+
+/// In another mailbox both of them come in, and are there once however often they are imported.
+#[test]
+fn two_under_one_number_both_come_in() {
+    for came_first in [true, false] {
+        let (mut s, mut other) = (empty(), empty());
+        two_of_one_number(&mut other, came_first);
+        let file = saved(&mut other);
+        assert_eq!(import(&mut s, &file), (0, 0));
+        let once = all(&s);
+        assert_eq!((once.0.len(), once.1.len()), (2, 2));
+        assert_eq!(import(&mut s, &file), (2, 2));
+        assert_eq!(all(&s), once);
+    }
+}
+
+/// A file's line is read up to a megabyte: longer notes of a to-do come back cut, and aren't cut here
+/// by that.
+#[test]
+fn notes_longer_than_a_file_gives_back_stay_whole() {
+    let mut s = empty();
+    let notes = "abcdefg ".repeat(150_000);
+    let id = new(&mut s, "tasks.new", json!({"title": "Call", "notes": notes}));
+    let file = saved(&mut s);
+    assert_eq!(import(&mut s, &file), (0, 1));
+    assert!(s.mailbox.task(id).unwrap().notes == notes, "{} bytes of {}", s.mailbox.task(id).unwrap().notes.len(), notes.len());
+    // Other notes in the file are taken.
+    s.run("tasks.edit", &json!({"id": id, "notes": "Short"})).unwrap();
+    let short = saved(&mut s);
+    s.run("tasks.edit", &json!({"id": id, "notes": notes})).unwrap();
+    assert_eq!(import(&mut s, &short), (0, 1));
+    assert_eq!(s.mailbox.task(id).unwrap().notes, "Short");
+}
+
 /// Of what came from another mailbox, a third mailbox has the numbers too: only the title tells them
 /// apart then.
 #[test]
