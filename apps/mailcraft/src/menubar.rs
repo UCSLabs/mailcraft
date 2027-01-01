@@ -13,6 +13,7 @@
 use std::sync::mpsc::{Receiver, channel};
 
 use egui::Context;
+use mailcraft_engine::keys::KeySet;
 use mailcraft_ui_egui::MailApp;
 use mailcraft_ui_egui::i18n::{self, Lang};
 use mailcraft_ui_egui::menubar::{self, Action, Chord, Entry, Item};
@@ -62,7 +63,9 @@ pub struct MenuBar {
     /// Every item that runs something.
     items: Vec<Native>,
     events: Receiver<String>,
+    /// The language and the keys it was made with.
     lang: Lang,
+    keys: KeySet,
 }
 
 /// Make the menu bar and put it in place of winit's menu. Call once, from the eframe creator
@@ -85,22 +88,23 @@ pub fn install(ctx: &Context, app: &MailApp) -> Result<MenuBar, Box<dyn std::err
         }
         ctx.request_repaint();
     })));
-    Ok(MenuBar { _menu: menu, items, events, lang: i18n::current() })
+    Ok(MenuBar { _menu: menu, items, events, lang: i18n::current(), keys: app.session.key_set() })
 }
 
 impl MenuBar {
     /// Once a frame, from `logic`: take the items chosen and run them, and keep each item
     /// enabled as its command is.
     pub fn pump(&mut self, app: &mut MailApp, ctx: &Context) {
-        if i18n::current() != self.lang {
-            self.lang = i18n::current();
+        let now = (i18n::current(), app.session.key_set());
+        if now != (self.lang, self.keys) {
+            (self.lang, self.keys) = now;
             match build(app) {
                 Ok(built) => {
                     built.put();
                     self._menu = built.menu;
                     self.items = built.items;
                 }
-                Err(e) => log::warn!("the menu bar couldn't be made again in the new language: {e}"),
+                Err(e) => log::warn!("the menu bar couldn't be made again in the new language or with the new keys: {e}"),
             }
         }
         for id in self.events.try_iter().take(PER_FRAME) {

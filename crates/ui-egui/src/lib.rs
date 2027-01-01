@@ -3426,6 +3426,10 @@ impl MailApp {
         self.bound_kept_lists();
         updates::sanitize(&mut self.ui);
         self.ui.options.columns.sanitize();
+        // (Saved on a Mac, and read on another computer.)
+        if !self.ui.options.keys.offered() {
+            self.ui.options.keys = Default::default();
+        }
         self.session.prefs = self.ui.options.clone();
         // Layout choices carry over; the folder, the day and the search start fresh.
         let saved = self.ui.view.clone();

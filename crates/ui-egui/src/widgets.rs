@@ -42,17 +42,38 @@ pub(crate) fn control_shortcut_in(app: &MailApp, key: &str, id: &str, browser: b
     crate::compose::editor::key_in(key, browser).map_or_else(|| shortcut_text(app, id), key_text)
 }
 
-/// A key as the platform writes it (`⌘⇧K` on macOS, `Ctrl+Shift+K` elsewhere).
+/// A key as the platform writes it (`⇧⌘K` on macOS, `Ctrl+Shift+K` elsewhere).
 pub fn key_text(sc: &str) -> String {
     if sc.is_empty() {
         return String::new();
     }
     let sc = sc.replace("Arrow", "");
-    if cfg!(target_os = "macos") {
-        sc.replace("Mod+", "⌘").replace("Shift+", "⇧").replace("Alt+", "⌥").replace("Ctrl+", "⌃")
-    } else {
-        sc.replace("Mod+", "Ctrl+")
+    if cfg!(target_os = "macos") { mac_key_text(&sc) } else { sc.replace("Mod+", "Ctrl+") }
+}
+
+/// A key as a Mac writes it: the signs of its modifiers in the Mac's order (⌃ ⌥ ⇧ ⌘), whatever
+/// order they are named in, then the key. The menu bar writes a key that way, and a tooltip then
+/// reads the same (`Mod+Ctrl+A` is ⌃⌘A, #2833). Wherever modifiers are named in the text, one
+/// after the other: each alternative of several, and a key inside other words (`Bold (Mod+B)`).
+fn mac_key_text(sc: &str) -> String {
+    const SIGNS: [(&str, char); 4] = [("Ctrl+", '⌃'), ("Alt+", '⌥'), ("Shift+", '⇧'), ("Mod+", '⌘')];
+    let mut text = String::with_capacity(sc.len());
+    let mut rest = sc;
+    loop {
+        // The modifiers named from here on, in whatever order.
+        let mut named: Vec<char> = Vec::new();
+        while let Some((after, sign)) = SIGNS.iter().find_map(|(name, sign)| Some((rest.strip_prefix(name)?, *sign))) {
+            named.push(sign);
+            rest = after;
+        }
+        text.extend(SIGNS.iter().map(|(_, sign)| *sign).filter(|sign| named.contains(sign)));
+        // What is no modifier is written as it came.
+        let mut chars = rest.chars();
+        let Some(next) = chars.next() else { break };
+        text.push(next);
+        rest = chars.as_str();
     }
+    text
 }
 
 /// The tooltip of the control called `key` that runs command `id`: its name and key, where it is
@@ -591,11 +612,36 @@ mod tests {
     #[test]
     fn keys_read_like_the_platform() {
         if cfg!(target_os = "macos") {
-            assert_eq!(key_text("Mod+Shift+R"), "⌘⇧R");
+            assert_eq!(key_text("Mod+Shift+R"), "⇧⌘R");
         } else {
             assert_eq!(key_text("Mod+Shift+R"), "Ctrl+Shift+R");
             assert_eq!(key_text("ArrowDown"), "Down");
         }
         assert_eq!(key_text(""), "");
+    }
+
+    /// The modifiers are in the Mac's order whatever order the registry or a key set names them
+    /// in (#2833: Archive's is written `Mod+Ctrl+A`), for each alternative and inside other words,
+    /// and a key without any is left as it is.
+    #[test]
+    fn a_macs_key_has_its_modifiers_in_the_macs_order() {
+        for (named, written) in [
+            ("Mod+Ctrl+A", "⌃⌘A"),
+            ("Mod+Shift+R", "⇧⌘R"),
+            ("Mod+Alt+1", "⌥⌘1"),
+            ("Mod+Shift+Alt+K", "⌥⇧⌘K"),
+            ("Alt+S", "⌥S"),
+            ("Mod+Enter", "⌘Enter"),
+            ("F9", "F9"),
+            ("Delete / Backspace / Mod+D", "Delete / Backspace / ⌘D"),
+            ("Mod+Shift+N / F9", "⇧⌘N / F9"),
+            // A key inside other words, as a test writes a whole tooltip.
+            ("Bold (Mod+B)", "Bold (⌘B)"),
+            ("Archive (Mod+Ctrl+A)", "Archive (⌃⌘A)"),
+            ("Shift+Mod+Shift+K", "⇧⌘K"),
+            ("Modern+Altar", "Modern+Altar"),
+        ] {
+            assert_eq!(mac_key_text(named), written, "{named}");
+        }
     }
 }

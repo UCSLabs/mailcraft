@@ -304,8 +304,8 @@ impl Registry {
     pub fn all(&self) -> &[CommandSpec] {
         &self.specs
     }
-    /// Command list as JSON (for agents: `commands` / `list_commands`), with the keys each has in
-    /// `keys`.
+    /// Command list as JSON (for agents: `commands` / `list_commands`). A command's `shortcut` is the
+    /// keys it has in the set `keys`.
     pub fn describe(&self, keys: keys::KeySet) -> Value {
         Value::Array(
             self.specs

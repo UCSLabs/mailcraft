@@ -402,10 +402,17 @@ impl Windows {
     }
 
     /// What the module's window (#287) numbered `id` holds.
-    #[cfg(test)]
     pub(crate) fn module(&mut self, id: u64) -> Option<&mut ModuleWindow> {
         self.open.iter_mut().find(|w| w.id == id).and_then(|w| match &mut w.what {
             What::Module(module) => Some(module.as_mut()),
+            _ => None,
+        })
+    }
+
+    /// The same, to read.
+    pub(crate) fn module_shown(&self, id: u64) -> Option<&ModuleWindow> {
+        self.open.iter().find(|w| w.id == id).and_then(|w| match &w.what {
+            What::Module(module) => Some(module.as_ref()),
             _ => None,
         })
     }
@@ -1275,7 +1282,7 @@ fn take_key(input: &mut egui::InputState, modifiers: Modifiers, key: Key) -> boo
 }
 
 /// The viewport of the window numbered `id`, where it is a window of the system.
-fn viewport_of(id: u64) -> egui::ViewportId {
+pub(crate) fn viewport_of(id: u64) -> egui::ViewportId {
     egui::ViewportId::from_hash_of(("mailcraft-window", id))
 }
 
@@ -1290,6 +1297,11 @@ pub(crate) fn message_in_viewport(app: &MailApp, viewport: egui::ViewportId) -> 
     let What::Message { message, seen } = &window.what else { return None };
     let now = app.session.mailbox.message(*message)?;
     same_message(seen, now).then_some(*message)
+}
+
+/// The number of the Calendar or People window of its own (#287) that this native window shows.
+pub(crate) fn module_in_viewport(app: &MailApp, viewport: egui::ViewportId) -> Option<u64> {
+    in_viewport(app, viewport).filter(|w| matches!(w.what, What::Module(_))).map(|w| w.id)
 }
 
 /// The message being written in this native window, if it is one of those.
@@ -2129,16 +2141,28 @@ fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: 
     let mut asked = None;
     // The keys the main window has for these, when this window has the keyboard to itself.
     if own_keys && !ui.ctx().egui_wants_keyboard_input() {
-        let pressed: Vec<String> = ui.input(|i| {
+        let pressed: Vec<(String, bool)> = ui.input(|i| {
             let keys = i.events.iter().filter_map(|e| match e {
-                egui::Event::Key { key, pressed: true, modifiers, .. } => keys::key_name(*key).map(|name| keys::combo(*modifiers, name)),
+                egui::Event::Key { key, pressed: true, repeat, modifiers, .. } => {
+                    keys::key_name(*key).map(|name| (keys::combo(*modifiers, name), *repeat))
+                }
                 _ => None,
             });
             keys.take(8).collect()
         });
+        let set = app.session.key_set();
+        let hit = |command: &str| {
+            let spec = app.session.registry.get(command);
+            spec.is_some_and(|spec| pressed.iter().any(|(p, _)| set.has(spec, p)))
+        };
+        // A key set can have one key for Mark as Read and Unread (#2833). It marks once a press,
+        // not again on each repeat of a key held down, and each press of a frame counts, as in the
+        // main window: two that come together, after the window was kept waiting, leave the
+        // message as it was.
+        let toggles =
+            app.session.registry.get(keys::TOGGLES_READ).map_or(0, |spec| pressed.iter().filter(|(p, repeat)| !repeat && set.has(spec, p)).count());
         for (.., command, action, _) in &row {
-            let keys = app.session.key_set();
-            if app.session.registry.get(command).is_some_and(|spec| pressed.iter().any(|p| keys.has(spec, p))) {
+            if hit(command) || (*action == Action::Read && toggles % 2 == 1) {
                 asked = Some(*action);
             }
         }

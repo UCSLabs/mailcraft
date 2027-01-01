@@ -382,23 +382,37 @@ fn command_f_is_finds_while_writing_and_forwards_otherwise() {
 }
 
 /// The keys of the items are those of the key set in force (#2833), and so are the ones two items
-/// have in turn: in this set ⌘F is Find's while a message is being written and Search's otherwise,
-/// and Forward has a key of its own.
+/// have in turn: in the Mac's set ⌘F is Find's while a message is being written and Search's
+/// otherwise, and Forward has a key of its own.
 #[test]
 fn the_items_have_the_keys_of_the_set() {
-    use mailcraft_engine::keys::KeySet;
+    use mailcraft_engine::keys::KeyChoice;
     use serde_json::json;
-    const OTHER: KeySet =
-        KeySet::new(&[("mail.forward", "Mod+Shift+F"), ("view.search", "F3 / Mod+F"), ("mail.archive", "Mod+Ctrl+A"), ("mail.reply", "")]);
     let (mut app, _) = sample();
-    app.session.use_key_set(OTHER);
+    app.session.prefs.keys = KeyChoice::Mac;
     let key = |app: &MailApp, id: &str| {
         let bar = menus(app);
         bar.iter().flat_map(items).find(|i| matches!(&i.action, Action::Command { id: i, .. } if *i == id)).and_then(|i| i.chord.clone())
     };
     let f = Chord::new(false, false, "F");
-    assert_eq!((key(&app, "mail.forward"), key(&app, "view.search")), (Some(Chord::new(true, false, "F")), Some(f.clone())));
-    assert_eq!((key(&app, "edit.find"), key(&app, "mail.archive"), key(&app, "mail.reply")), (None, None, None));
+    let shift = |key: &str| Some(Chord::new(true, false, key));
+    for (id, chord) in [
+        ("mail.forward", shift("F")),
+        ("compose.send", shift("D")),
+        ("mail.junk", shift("J")),
+        ("sync.request", shift("N")),
+        ("view.search", Some(f.clone())),
+        // Find's, while a message is being written.
+        ("edit.find", None),
+        // ⌫ and ⌦ are a text field's as well, and ⌃ with ⌘ is no key the bar shows.
+        ("mail.delete", Some(Chord::new(false, false, "D"))),
+        ("mail.archive", None),
+        // One of the set's that is a text field's: the window handles it.
+        ("compose.attach", None),
+        ("mail.reply", Some(Chord::new(false, false, "R"))),
+    ] {
+        assert_eq!(key(&app, id), chord, "{id}");
+    }
     let shared = |app: &MailApp| {
         let ctx = egui::Context::default();
         ctx.set_embed_viewports(false);
@@ -498,6 +512,66 @@ fn mail_commands_are_greyed_and_not_run_outside_mail() {
     run(&mut app, &cmd("view.mail"), String::new);
     assert_eq!(app.session.view.module, mailcraft_engine::Module::Mail);
     assert!(enabled(&app, &cmd("mail.reply")));
+}
+
+/// A key of the menu bar is one item's, and macOS takes a press of it whether or not the item can
+/// be chosen, so the window never sees it. ⌘D is Delete's: where the key set in force gives it to
+/// the Delete of the module in front as well (the Mac's, #2833), the item deletes what is selected
+/// there, as the key does in the window, and never the message still selected in Mail. With
+/// Outlook's keys, where ⌘D does nothing there, it stays greyed.
+#[test]
+fn delete_in_the_menu_bar_is_the_module_in_fronts_where_the_set_gives_it_the_key() {
+    use mailcraft_engine::keys::KeyChoice;
+    use serde_json::json;
+    let lunch = json!({"title": "Lunch", "start": "2026-10-14T12:00", "end": "2026-10-14T13:00"});
+    type Count = fn(&MailApp) -> usize;
+    let modules: [(&str, &str, Value, &str, Count); 3] = [
+        ("view.calendar", "calendar.new", lunch, "calendar.select", |app| app.session.mailbox.events.len()),
+        ("view.people", "people.new", json!({"first": "Ada", "last": "Quill"}), "people.select", |app| app.session.mailbox.contacts.len()),
+        ("view.tasks", "tasks.new", json!({"title": "Water the plants"}), "tasks.select", |app| app.session.mailbox.tasks.len()),
+    ];
+    for (module, new, params, select, count) in modules {
+        for set in KeyChoice::ALL {
+            let (mut app, message) = sample();
+            app.session.prefs.keys = set;
+            let folder = app.session.mailbox.message(message).map(|m| m.folder);
+            let id = app.execute(new, params.clone()).unwrap()["id"].as_u64().unwrap();
+            app.execute(module, json!({})).unwrap();
+            // With nothing selected there, there is nothing to delete, whatever the keys.
+            app.session.sel.event = None;
+            app.session.sel.events.clear();
+            app.session.sel.contact = None;
+            app.session.sel.task = None;
+            let before = count(&app);
+            assert!(!enabled(&app, &cmd("mail.delete")), "{module}, {set:?}: nothing selected");
+            run(&mut app, &cmd("mail.delete"), String::new);
+            assert_eq!(count(&app), before, "{module}, {set:?}: nothing selected");
+            assert!(app.dialog.is_none(), "{module}, {set:?}: nothing selected");
+
+            app.execute(select, json!({"id": id})).unwrap();
+            let mac = set == KeyChoice::Mac;
+            assert_eq!(enabled(&app, &cmd("mail.delete")), mac, "{module}, {set:?}");
+            run(&mut app, &cmd("mail.delete"), String::new);
+            // (A contact has no Deleted Items to go to: the window asks first, as for its key.)
+            let asked = matches!(&app.dialog, Some(crate::dialogs::Dialog::Confirm { command, .. }) if command == "people.delete");
+            let gone = count(&app) + 1 == before;
+            assert_eq!(gone || asked, mac, "{module}, {set:?}");
+            assert_eq!(asked, mac && module == "view.people", "{module}, {set:?}");
+            // The other items of Mail stay greyed there, and the message in Mail is where it was.
+            assert!(!enabled(&app, &cmd("mail.reply")), "{module}, {set:?}");
+            assert_eq!(app.session.mailbox.message(message).map(|m| m.folder), folder, "{module}, {set:?}: the message in Mail");
+        }
+    }
+    // In Mail the item is Mail's own, in either set.
+    for set in KeyChoice::ALL {
+        let (mut app, message) = sample();
+        app.session.prefs.keys = set;
+        let folder = app.session.mailbox.message(message).map(|m| m.folder);
+        assert!(enabled(&app, &cmd("mail.delete")), "{set:?}");
+        assert_eq!(crate::keys::delete_in_front(&app, "mail.delete"), None, "{set:?}");
+        run(&mut app, &cmd("mail.delete"), String::new);
+        assert_ne!(app.session.mailbox.message(message).map(|m| m.folder), folder, "{set:?}");
+    }
 }
 
 /// #253 review: while File or a dialog is open the window takes no command keys, and the menu bar

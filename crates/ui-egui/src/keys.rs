@@ -15,6 +15,7 @@
 
 use egui::{Event, Key, LayerId, Modifiers, Order, ViewportId, ViewportIdMap};
 use mailcraft_engine::Module;
+use mailcraft_engine::keys::KeySet;
 use serde_json::json;
 
 use crate::MailApp;
@@ -746,7 +747,13 @@ pub(crate) fn file_is_open(app: &MailApp) -> bool {
 /// Whether the window takes command keys now: not while File (backstage), a dialog or an agent's
 /// question is open (#503), or MailCraft's data is being removed (#1876). The menu bar asks the same, so its items are greyed then.
 pub fn takes_commands(app: &MailApp) -> bool {
-    !file_is_open(app) && app.dialog.is_none() && app.asking.is_empty() && app.data_removal.is_none()
+    !file_is_open(app) && takes_commands_beside_file(app)
+}
+
+/// [`takes_commands`] for a Calendar or People window of its own, asked from outside it (the menu
+/// bar is): File covers the main window alone ([`file_is_open`]), so it is left out.
+pub(crate) fn takes_commands_beside_file(app: &MailApp) -> bool {
+    app.dialog.is_none() && app.asking.is_empty() && app.data_removal.is_none()
 }
 
 /// What the window runs for a command asked for by a key or from the menu bar: nothing when the
@@ -781,15 +788,81 @@ pub fn resolve(app: &MailApp, key: &str) -> Option<&'static str> {
     hits.into_iter().find(|c| (c.enabled)(&app.session).is_none()).map(|c| c.id)
 }
 
-/// The same key in the other modules: Delete on a selected event (or a set of them), contact or
-/// task.
-fn module_delete(app: &MailApp) -> Option<&'static str> {
-    match app.session.view.module {
-        Module::Calendar if app.session.sel.event.is_some() || !app.session.sel.events.is_empty() => Some("calendar.delete"),
-        Module::People if app.session.sel.contact.is_some() => Some("people.delete"),
-        Module::Tasks if app.session.sel.task.is_some() => Some("tasks.delete"),
-        _ => None,
+/// Marks as read or unread, whichever a message isn't: a key for it does that once a press, not
+/// again on each repeat of a key held down, which would mark it back (#2833).
+pub(crate) const TOGGLES_READ: &str = "mail.toggleRead";
+
+/// The same key in the other modules: Delete, or a key the key set in force has for it there
+/// (#2833), on a selected event (or a set of them), contact or task.
+fn module_delete(app: &MailApp, key: &str) -> Option<&'static str> {
+    let id = match app.session.view.module {
+        Module::Calendar if app.session.sel.event.is_some() || !app.session.sel.events.is_empty() => "calendar.delete",
+        Module::People if app.session.sel.contact.is_some() => "people.delete",
+        Module::Tasks if app.session.sel.task.is_some() => "tasks.delete",
+        _ => return None,
+    };
+    let keys = app.session.key_set();
+    (key == "Delete" || app.session.registry.get(id).is_some_and(|spec| keys.has(spec, key))).then_some(id)
+}
+
+/// What [`module_delete`]'s command is run with. A typed set of more than one event is deleted as
+/// that set, never as the one series its focus might name: the occurrence scope keeps its one
+/// accurate question.
+fn delete_params(app: &MailApp, id: &str) -> serde_json::Value {
+    if id == "calendar.delete" && app.session.sel.events.len() > 1 { json!({ "scope": "occurrence" }) } else { json!({}) }
+}
+
+/// What the menu bar's item for `id` runs in another module than its own, and with what: Delete's
+/// item deletes what is selected in the module in front, where the key set in force gives that
+/// the item's key as well (⌘D in the Mac's set, #2833). A key of the menu bar is one item's, and
+/// macOS takes a press of it whether or not the item can be chosen, so the window never sees it:
+/// left to Mail's Delete, greyed there, the key would do nothing in the other modules.
+pub fn delete_in_front(app: &MailApp, id: &str) -> Option<(&'static str, serde_json::Value)> {
+    if id != "mail.delete" {
+        return None;
     }
+    let keys = app.session.key_set();
+    let key = keys.each(app.session.registry.get(id)?).find(|k| crate::menubar::chord(k).is_some())?;
+    let run = module_delete(app, key)?;
+    Some((run, delete_params(app, run)))
+}
+
+/// Whether the menu bar's Delete has something to delete in the window being laid out: a Calendar
+/// or People window of its own keeps the answer for the menu bar, which asks from outside it
+/// ([`crate::module_window::deletes`]).
+pub(crate) fn menu_deletes(app: &MailApp) -> bool {
+    delete_in_front(app, "mail.delete").is_some_and(|(run, _)| app.enabled(run))
+}
+
+/// The menu bar's Delete, done in the window being laid out as its key is there
+/// ([`global_shortcuts`]): not while a dialog is open, and only what [`delete_in_front`] deletes.
+pub(crate) fn delete_from_menu(app: &mut MailApp) {
+    if takes_commands(app)
+        && let Some((run, params)) = delete_in_front(app, "mail.delete")
+    {
+        let _ = app.run(run, params);
+    }
+}
+
+/// The commands the key set in force gives this chord to over what the text would do with it
+/// (#2833): those on the message being written, wherever the keyboard is in it, from a field too
+/// (⇧⌘A attaches a file, and doesn't select all as ⌘A does); and any other the set adds the chord
+/// to (⌃⌘A archives, ⇧⌘U marks as read or unread). One the set only lists again beside what it adds
+/// stays the text's: ⌘E centres a paragraph, though Search has it as well. A key without a chord
+/// is always the text's: the delete key deletes in it.
+fn given(app: &MailApp, key: Key, modifiers: Modifiers) -> impl Iterator<Item = &mailcraft_engine::CommandSpec> {
+    let keys = app.session.key_set();
+    let pressed = key_name(key).filter(|_| modifiers.command || modifiers.alt).map(|name| combo(modifiers, name));
+    let has = move |spec: &&mailcraft_engine::CommandSpec| {
+        pressed.as_deref().is_some_and(|k| keys.has(spec, k) && (spec.writing || !KeySet::OUTLOOK.has(spec, k)))
+    };
+    keys.changes().iter().filter_map(move |(id, _)| app.session.registry.get(id)).filter(has)
+}
+
+/// Whether the text of a message being written leaves this chord to a command, whether or not that
+/// command can run now ([`given`]).
+pub(crate) fn given_over_text(app: &MailApp, key: Key, modifiers: Modifiers) -> bool {
+    given(app, key, modifiers).next().is_some()
 }
 
 /// Command shortcuts when no text field has the keyboard and no dialog is open. Keys with Mod (or
@@ -850,7 +923,7 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
             let _ = app.run(id, json!({}));
             continue;
         }
-        let egui::Event::Key { key, pressed: true, modifiers, .. } = *e else { continue };
+        let egui::Event::Key { key, pressed: true, repeat, modifiers, .. } = *e else { continue };
         // Escape alone is handed out above (an open menu keeps it, to close).
         if key == Key::Escape && modifiers.is_none() {
             continue;
@@ -886,6 +959,10 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
         }
         let Some(name) = key_name(key) else { continue };
         let function = name.len() > 1 && name.starts_with('F') && name[1..].chars().all(|c| c.is_ascii_digit());
+        // (One of a command on the message being written in the reading pane: with none there the
+        // key is the text field's, as ever.)
+        let on_message = || resolve(app, &combo(modifiers, name)).and_then(|id| app.session.registry.get(id)).is_some_and(|spec| spec.writing);
+        let given = typing && given(app, key, modifiers).any(|spec| !spec.writing || on_message());
         if typing {
             // The text field keeps plain keys and the editing chords.
             let editing = matches!(
@@ -912,19 +989,21 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
             if in_body && modifiers.command && crate::compose::editor::owns_chord(app, ctx, key, modifiers) {
                 continue;
             }
-            if !(function || chord && !editing) {
+            if !(function || chord && (given || !editing)) {
                 continue;
             }
+        }
+        // Not the text's as well, also when its command can't run now.
+        if given {
+            ctx.input_mut(|i| {
+                i.events.retain(|e| !matches!(e, egui::Event::Key { key: k, pressed: true, modifiers: m, .. } if *k == key && *m == modifiers))
+            });
         }
         // A `+` typed with Shift is the same key as one without.
         let modifiers = if name == "Plus" { Modifiers { shift: false, ..modifiers } } else { modifiers };
         let k = combo(modifiers, name);
-        if k == "Delete"
-            && let Some(id) = module_delete(app)
-        {
-            // A typed set of more than one is deleted as that set, never as the one series its
-            // focus might name: the occurrence scope keeps its one accurate question.
-            let params = if id == "calendar.delete" && app.session.sel.events.len() > 1 { json!({ "scope": "occurrence" }) } else { json!({}) };
+        if let Some(id) = module_delete(app, &k) {
+            let params = delete_params(app, id);
             let _ = app.run(id, params);
             continue;
         }
@@ -941,6 +1020,9 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
             // Ctrl+A…) neither move a selection it hides nor take the message away (#727): a
             // click on a row does that.
             if (MOVES_IN_LIST.contains(&id) || id == "mail.selectAll") && crate::windows::compose_window::pane_compose(app).is_some() {
+                continue;
+            }
+            if repeat && id == TOGGLES_READ {
                 continue;
             }
             let params = key_params(app, id, modifiers);
@@ -967,7 +1049,7 @@ mod tests {
     fn every_shortcut_in_the_registry_names_a_real_key() {
         let s = mailcraft_engine::Session::empty();
         let names: Vec<&str> = Key::ALL.iter().filter_map(|k| key_name(*k)).collect();
-        for (c, set) in s.registry.all().iter().flat_map(|c| mailcraft_engine::keys::KeySet::ALL.iter().map(move |set| (c, set))) {
+        for (c, set) in s.registry.all().iter().flat_map(|c| KeySet::ALL.iter().map(move |set| (c, set))) {
             for k in set.each(c) {
                 let key = k.rsplit('+').next().unwrap();
                 assert!(names.contains(&key), "{}: \"{k}\" has no key named {key}", c.id);

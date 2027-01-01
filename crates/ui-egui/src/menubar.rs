@@ -10,20 +10,27 @@
 //! labelled with the registry's own label. An item does what its key does in the window, and only
 //! when the key would: the same id (Search focuses the search box, Send/Receive is the host's),
 //! nothing of another module than the one in front, and nothing while File or a dialog is open
-//! (`crate::keys` decides all three for both). While a window of its own has the keyboard, an item
+//! (`crate::keys` decides all three for both). Delete is the one item that is another module's as
+//! well: where the key set in force gives the Delete of Calendar, People and Tasks its key (⌘D in
+//! the Mac's set), it deletes what is selected there ([`keys::delete_in_front`]), since the window
+//! never sees a key the menu bar has. While a window of its own has the keyboard, an item
 //! acts on that window or is greyed ([`for_focus`], #2937): never on the main window's selection.
+//! Delete is a Calendar or People window's too, on the same terms ([`Action::ModuleDelete`]).
 //! The Edit menu's Undo, Redo, Cut, Copy, Paste and
 //! Select All are not commands: they are the key presses a text field already understands, so
 //! they work in whatever has the focus, the message being written included.
 //!
-//! A menu item's key is a key equivalent: AppKit takes the key press before the window sees it.
-//! So a key is shown only where the item may have it: never one a text field needs for editing
-//! (⌘A, ⌘C, ⌘X, ⌘V, ⌘Z, ⌘Y) or ⌘Q, W, H and M, which the system's own items have; and never a key
+//! A menu item's key is a key equivalent: AppKit takes the key press before the window sees it,
+//! whether or not the item can be chosen now. So a key is shown only where the item may have it:
+//! never one a text field needs for editing (⌘A, ⌘C, ⌘X, ⌘V, ⌘Z, ⌘Y, with ⇧ too: the window leaves
+//! those to a text field unless the key set gives one to a command on the message being written,
+//! as the Mac's gives ⇧⌘A to Attach File, and an item that had it would take it from every other
+//! field as well) or ⌘Q, W, H and M, which the system's own items have; and never a key
 //! without ⌘ (Delete, Escape, the arrows), which a text field needs as well. Those items still
 //! work with their keys, as before: the window handles them. The keys are those of the key set in
 //! force (#2833). One that a command on a message being written shares with another command goes to
 //! the first while a message is being written, and to the other otherwise ([`shared_keys`]): ⌘F is
-//! Find's, then Forward's.
+//! Find's, then Forward's, or Search's in the Mac's set.
 
 use std::collections::HashSet;
 
@@ -63,6 +70,9 @@ pub enum Action {
     /// had the keyboard in the frame it was chosen, run with its id as `compose`, so that it never
     /// falls to another message being written (#2937).
     Compose { id: &'static str, compose: u64 },
+    /// Delete, for a Calendar or People window of its own that has the keyboard: that window
+    /// deletes what is selected in it, as its key does (#2833).
+    ModuleDelete { window: u64 },
     /// One of the Edit menu's standard items.
     Edit(EditKey),
 }
@@ -510,7 +520,8 @@ const MAIN_VIEW: &[&str] = &[
 /// Resolve a command against the focus reported for this frame. The native menu is pumped before
 /// the window updates its remembered focus. For a window of its own that has the keyboard
 /// (#2937): a message window runs the commands of its own action row on its message (Mark as Read
-/// and Unread too); a command that takes a selection, a folder in view or a message being written
+/// and Unread too); a Calendar or People window does Delete on what is selected in it (#2833); a
+/// command that takes a selection, a folder in view or a message being written
 /// acts on the main window or its reading pane, so it is greyed there. A command on a message
 /// being written, from any window, becomes [`Action::Compose`] for the message of the window that
 /// has the keyboard this frame (the reading pane's, for the main window), and only while that one
@@ -545,22 +556,34 @@ pub fn for_focus(app: &MailApp, ctx: &egui::Context, action: &Action) -> Option<
     {
         return Some(Action::WindowCommand { window, command });
     }
+    if *id == "mail.delete"
+        && let Some(window) = child.and_then(|viewport| crate::windows::module_in_viewport(app, viewport))
+    {
+        return Some(Action::ModuleDelete { window });
+    }
     let main_only = MAIN_VIEW.contains(id) || app.session.registry.get(id).is_some_and(|spec| spec.selection || spec.writing);
     (!main_only).then(|| action.clone())
 }
 
 /// Whether the item can be chosen now: a command when the window would run it for its key
 /// ([`keys::takes_commands`], [`keys::window_command`]: not while File or a dialog is open, not a
-/// command of another module than the one in front) and it can run. The Edit menu's items always
+/// command of another module than the one in front, but for Delete where its key is that module's
+/// too, [`keys::delete_in_front`]) and it can run. Delete for a Calendar or People window of its
+/// own goes by what that window found selected in it ([`crate::module_window::deletes`]), and not
+/// by File, which covers the main window alone. The Edit menu's items always
 /// can: the text field that has the focus decides what they do.
 pub fn enabled(app: &MailApp, action: &Action) -> bool {
     match action {
         Action::Command { id, .. } => {
             keys::takes_commands(app)
-                && keys::window_command(app, id).is_some_and(|run| app.enabled(run) && crate::windows::compose_window::acts_here(app, run))
+                && match keys::window_command(app, id) {
+                    Some(run) => app.enabled(run) && crate::windows::compose_window::acts_here(app, run),
+                    None => keys::delete_in_front(app, id).is_some_and(|(run, _)| app.enabled(run)),
+                }
         }
 
         Action::WindowCommand { window, .. } => keys::takes_commands(app) && crate::windows::is_open(app, *window),
+        Action::ModuleDelete { window } => keys::takes_commands_beside_file(app) && crate::module_window::deletes(app, *window),
         Action::Compose { id, compose } => {
             keys::takes_commands(app) && keys::window_command(app, id) == Some(*id) && app.session.compose_id() == Some(*compose) && app.enabled(id)
         }
@@ -580,8 +603,14 @@ pub fn run(app: &mut MailApp, action: &Action, clipboard_text: impl FnOnce() -> 
     }
     match action {
         Action::Command { id, params } => {
-            let Some(id) = keys::window_command(app, id) else { return };
-            let params = serde_json::from_str::<Value>(params).ok().filter(Value::is_object).unwrap_or_else(|| serde_json::json!({}));
+            let (id, params) = match keys::window_command(app, id) {
+                Some(id) => (id, serde_json::from_str::<Value>(params).ok().filter(Value::is_object).unwrap_or_else(|| serde_json::json!({}))),
+                // (Delete's, in another module: what is selected there.)
+                None => match keys::delete_in_front(app, id) {
+                    Some(there) => there,
+                    None => return,
+                },
+            };
             let _ = app.run(id, params);
         }
         Action::Compose { id, compose } => {
@@ -589,6 +618,7 @@ pub fn run(app: &mut MailApp, action: &Action, clipboard_text: impl FnOnce() -> 
             let _ = app.run(id, serde_json::json!({"compose": compose}));
         }
         Action::WindowCommand { window, command } => crate::windows::ask_from_menu(app, *window, command),
+        Action::ModuleDelete { window } => crate::module_window::ask_delete(app, *window),
         Action::MarkMessage { message, read } => {
             let id = if *read { "mail.markRead" } else { "mail.markUnread" };
             let _ = app.run(id, serde_json::json!({"id": message}));
