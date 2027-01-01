@@ -79,6 +79,7 @@ mod openpgp_reader_tests;
 #[cfg(test)]
 mod openpgp_signature_tests;
 mod origins;
+mod permissions;
 mod picture_fit;
 pub mod print;
 pub mod print_views;
@@ -329,10 +330,10 @@ impl Registry {
 /// Add `agent` (`"safe"`, `"owner"`, `"never"`) and, for `"owner"`, `needs` (the `--allow`
 /// class) to a command's description.
 pub fn agent_fields(v: &mut Value, id: &str) {
-    let a = agent::access(id).unwrap_or(agent::Access::Never);
+    let a = agent::access(id).unwrap_or(permissions::Access::Never);
     if let Some(o) = v.as_object_mut() {
         o.insert("agent".into(), Value::from(a.label()));
-        if let agent::Access::Owner(c) = a {
+        if let permissions::Access::Owner(c) = a {
             o.insert("needs".into(), Value::from(c.as_str()));
         }
     }

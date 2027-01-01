@@ -1925,7 +1925,7 @@ pub struct Session {
     pub(crate) jmap_calendars_read: std::collections::HashMap<Id, Timestamp>,
     /// Set while a command an agent asked for runs (with what the owner allowed it): what the
     /// command did is checked against that ([`crate::agent`]), and undone when it oversteps.
-    pub agent: Option<Vec<crate::agent::Class>>,
+    pub agent: Option<Vec<crate::permissions::Class>>,
     /// A script is running commands (the CLI). A compose opened then is marked as started by an
     /// agent or a script, so opening the draft later leaves the original (#1584). Never saved.
     /// Not an agent: the CLI still runs as the owner, without an agent's allow list.
@@ -6209,6 +6209,12 @@ impl Session {
         cur
     }
 
+    /// The step that Undo (`redo`: Redo) would take: the mailbox it goes to, and what it did to what
+    /// servers keep. For the questions about it that are asked above this file.
+    pub(crate) fn undo_step(&self, redo: bool) -> Option<(&Mailbox, &crate::undo::Touched)> {
+        (if redo { self.redo.last() } else { self.history.last() }).map(|step| (&step.mailbox, &step.touched))
+    }
+
     /// Whether undoing the last step (or redoing, `redo`) would take away the event, contact or
     /// task `item` as it is now (#494: what the owner is changing in a window or the dialog goes
     /// with it). Worked out of the mailbox the undo runs on (`Session::as_run_finds`).
@@ -6362,59 +6368,6 @@ impl Session {
         names
     }
 
-    /// What undoing (`redo`: redoing) would put back besides mail and the like: the accounts, or
-    /// the rules and signatures, as they were; or a draft, taken away or as it was before. For
-    /// the agent gate, which asks the owner first.
-    pub fn undo_reverts(&self, redo: bool) -> Option<crate::agent::Class> {
-        self.undo_reverts_with(redo, || !self.undo_places(redo).is_empty() || !self.undo_rules_onto_server(redo).is_empty())
-    }
-
-    /// [`Session::undo_reverts`], told by `onto` whether the step puts mail or a rule on its way
-    /// onto another account's server ([`Session::undo_places`], [`Session::undo_rules_onto_server`]),
-    /// for a question that has worked those out already: each works the undo out on a copy.
-    pub(crate) fn undo_reverts_with(&self, redo: bool, onto: impl FnOnce() -> bool) -> Option<crate::agent::Class> {
-        use crate::agent::Class;
-        let step = if redo { self.redo.last() } else { self.history.last() }?;
-        let (to, now) = (&step.mailbox, &self.mailbox);
-        // (What an account's server said its mailbox takes mail at is no part of it: the undo
-        // leaves it, #3005 review.)
-        if crate::undo::accounts_change(to, now) {
-            return Some(Class::Accounts);
-        }
-        if self.undo_sends_items(redo) {
-            return Some(Class::Send);
-        }
-        // A message the step puts on its way onto another account's server again, or a rule it
-        // brings back or switches on that files mail there (#566): an agent's move there, or its
-        // rule that does, is a send too.
-        if onto() {
-            return Some(Class::Send);
-        }
-        // A category kept on this computer alone that the step has go to Outlook (#661), as Add
-        // to Outlook asks.
-        if !self.undo_sends_categories(redo).is_empty() {
-            return Some(Class::Send);
-        }
-        // So does one it has made in Outlook again, or given another colour there: a deletion or
-        // a rename undone after it went there, a new one or a colour redone (#661).
-        if !self.undo_makes_categories(redo).is_empty() {
-            return Some(Class::Send);
-        }
-        // And one that has a server give its own mail and events another name (#851), as the
-        // rename asks.
-        if !self.undo_renames_on_server(redo).is_empty() {
-            return Some(Class::Send);
-        }
-        // And one the rules it puts back give mail, as the rule calls ask.
-        if !self.undo_rules_make_categories(redo).is_empty() {
-            return Some(Class::Send);
-        }
-        if self.undo_deletes(redo) {
-            return Some(Class::Delete);
-        }
-        self.undo_changes_settings(redo).then_some(Class::Settings)
-    }
-
     /// Whether undoing (`redo`: redoing) puts back rules, signatures, Safe and Blocked Senders or
     /// Public keys: a change of settings, whatever else it does (#661).
     pub fn undo_changes_settings(&self, redo: bool) -> bool {
@@ -6427,22 +6380,6 @@ impl Session {
             || to.junk_accounts != now.junk_accounts
             || to.organisation_domains != now.organisation_domains
             || step.touched.changed_keys()
-    }
-
-    /// Whether undoing (`redo`: redoing) puts back a change that other people see or that goes to
-    /// an account's To Do: a meeting's, a to-do's in a list shared with other people, a to-do put
-    /// in an account's To Do, or the owner's answer about local to-dos.
-    pub fn undo_sends_items(&self, redo: bool) -> bool {
-        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return false };
-        let (to, now) = (&step.mailbox, &self.mailbox);
-        // A send-bearing change to an event that the mailbox hasn't got: the step brings it back.
-        crate::agent::sends_events(now, to)
-            // A to-do in a list shared with other people that the step changes, brings back or
-            // removes.
-            || crate::agent::changes_shared_tasks(now, to)
-            // A to-do the step puts in an account's To Do, or the owner's answer about local
-            // to-dos.
-            || crate::agent::places_tasks(now, to)
     }
 
     /// The categories of a list kept in step with Outlook, kept on this computer alone now, that
@@ -6522,21 +6459,6 @@ impl Session {
         out
     }
 
-    /// The categories the rules that undoing (`redo`: redoing) puts back give mail and put on a list
-    /// kept in step with Outlook that hasn't got them, each with that list's account, so that the
-    /// next job makes them there (#661); and those the rules give the mail that a step putting back
-    /// what they read (the Safe or Blocked Senders, an account's address) lets reach them, or
-    /// all of them when it changes a list of categories (#566). None when the step leaves the
-    /// rules, what they read and the lists as they are.
-    pub fn undo_rules_make_categories(&self, redo: bool) -> Vec<(String, Id)> {
-        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return Vec::new() };
-        if step.mailbox.rules == self.mailbox.rules && !crate::agent::undo_changes_what_rules_read(&self.mailbox, &step.mailbox) {
-            return Vec::new();
-        }
-        let (back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, &self.mailbox, self.interface_language);
-        crate::agent::undo_rules_in_outlook(&self.mailbox, &back)
-    }
-
     /// The accounts on whose servers undoing the last step (or redoing, `redo`) puts a message on
     /// its way again: one brought back that waits to be made there and doesn't wait now (#566).
     /// Read off the queue the undo itself makes, by the merge it runs (on a copy, O(n)).
@@ -6555,32 +6477,10 @@ impl Session {
         onto
     }
 
-    /// The accounts on whose servers rules file mail, when undoing the last step (or redoing,
-    /// `redo`) changes the rules and leaves such rules switched on (#566), as
-    /// [`Session::undo_places`] reads a message.
-    pub fn undo_rules_onto_server(&self, redo: bool) -> Vec<Id> {
-        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return Vec::new() };
-        crate::agent::undo_rules_onto_another_server(self, &step.mailbox)
-    }
-
-    /// [`Session::undo_rules_onto_server`], and the names of those rules, quoted.
-    pub(crate) fn undo_rules_onto_named(&self, redo: bool) -> (Vec<String>, Vec<Id>) {
-        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return (Vec::new(), Vec::new()) };
-        crate::agent::undo_rules_onto_named(self, &step.mailbox)
-    }
-
     /// The contacts and the like of [`Session::undo_takes`]: things that go for good (they don't go
     /// to Deleted Items) and that the mailbox the undo makes lacks.
     pub fn undo_removed_items(&self, redo: bool) -> Vec<String> {
         self.undo_takes(redo).1
-    }
-
-    /// Whether undoing the last step (or redoing, `redo`) writes to people or puts mail or a rule
-    /// on its way onto another account's server, which [`Session::undo_reverts`] asks as Send when
-    /// the accounts it puts back don't come first: a yes to those covers this too, as it does a
-    /// delete (#566).
-    pub fn undo_sends(&self, redo: bool) -> bool {
-        self.undo_sends_items(redo) || !self.undo_places(redo).is_empty() || !self.undo_rules_onto_server(redo).is_empty()
     }
 
     /// Whether undoing the last step (or redoing, `redo`) needs Delete: it takes away contacts and

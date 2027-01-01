@@ -23,6 +23,7 @@ base:
   mark.rs
   opening.rs
   origins.rs
+  permissions.rs
   rules_due.rs
   session.rs
   state.rs

@@ -29,93 +29,10 @@ mod contact_move_tests;
 #[cfg(test)]
 mod delete_form_tests;
 
+pub use crate::permissions::{Access, Class};
+
 use crate::cmd::compose::{LEAVING, draft_gone};
 use crate::{Session, p};
-
-/// What needs the owner, by kind. `--allow <class>` names them, but for [`Class::Leave`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Class {
-    /// Writes to anybody (sends mail, answers or forwards meetings, puts mail in the Outbox or on
-    /// another account's server) or reaches out to the web for a message (its pictures, a
-    /// meeting's link).
-    Send,
-    /// Deletes for good (or throws away what an agent wrote in a message and didn't save; what
-    /// the owner wrote is [`Access::Asked`] about, #494).
-    Delete,
-    /// Closes the message the owner is writing, or puts another in its place, when the owner has
-    /// changes in it that aren't saved; they go to Drafts first (#494). Asked every time: no
-    /// `--allow` names it, as the owner leaves their message themselves when they mean to.
-    Leave,
-    /// Accounts, sign-ins, the application id, what is remembered of them.
-    Accounts,
-    /// Opens, replaces or saves the mailbox file.
-    Mailbox,
-    /// Options, signatures, rules, the Safe and Blocked Senders lists, picture download settings.
-    Settings,
-    /// Raw pointer and keyboard input into the window (anything, including Send). Never asked
-    /// about: only `--allow input` lets it through.
-    Input,
-}
-
-impl Class {
-    /// The classes `--allow` names: every one but [`Class::Leave`].
-    pub const ALL: [Class; 6] = [Class::Send, Class::Delete, Class::Accounts, Class::Mailbox, Class::Settings, Class::Input];
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Class::Send => "send",
-            Class::Delete => "delete",
-            Class::Leave => "leave",
-            Class::Accounts => "accounts",
-            Class::Mailbox => "mailbox",
-            Class::Settings => "settings",
-            Class::Input => "input",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<Class> {
-        Class::ALL.into_iter().find(|c| c.as_str().eq_ignore_ascii_case(s.trim()))
-    }
-
-    /// What the class is, for a refusal or the docs.
-    pub fn what(self) -> &'static str {
-        match self {
-            Class::Send => "it writes to other people or reaches out to the web",
-            Class::Delete => "it deletes for good",
-            Class::Leave => "it takes the window off the message the owner is writing",
-            Class::Accounts => "it changes an account or a sign-in",
-            Class::Mailbox => "it opens, replaces or saves the mailbox file",
-            Class::Settings => "it changes options, signatures or rules",
-            Class::Input => "it clicks or types in the window",
-        }
-    }
-}
-
-/// A command's class for agents.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Access {
-    /// Reading, searching, flagging, filing, local edits, ordinary synchronisation.
-    Safe,
-    /// Only with the owner's yes (bridged: a question in the window; headless: `--allow`).
-    Owner(Class),
-    /// Only with the owner's yes in the window, every time, whatever `--allow` says (#494): what
-    /// the owner is writing or changing and hasn't saved. Headless never: only the window's owner
-    /// writes or changes anything.
-    Asked(Class),
-    /// Not for agents at all (the host's own protocol, file pickers, the clipboard).
-    Never,
-}
-
-impl Access {
-    /// `"safe"`, `"owner"` or `"never"` (`engine.commands` lists it as `agent`, with `needs`).
-    pub fn label(self) -> &'static str {
-        match self {
-            Access::Safe => "safe",
-            Access::Owner(_) | Access::Asked(_) => "owner",
-            Access::Never => "never",
-        }
-    }
-}
 
 const SAFE: &[&str] = &[
     // A result the servers found for the owner's search, opened (and so fetched) as any message.
@@ -2459,6 +2376,114 @@ fn verdict(s: &Session, id: &str, params: &Value, allow: &[Class], yes: Option<C
             }
             Verdict::Ask(c, what)
         }
+    }
+}
+
+/// What the next undo or redo does that an agent isn't let do by itself.
+impl Session {
+    /// What undoing (`redo`: redoing) would put back besides mail and the like: the accounts, or
+    /// the rules and signatures, as they were; or a draft, taken away or as it was before. For
+    /// the agent gate, which asks the owner first.
+    pub fn undo_reverts(&self, redo: bool) -> Option<Class> {
+        self.undo_reverts_with(redo, || !self.undo_places(redo).is_empty() || !self.undo_rules_onto_server(redo).is_empty())
+    }
+
+    /// [`Session::undo_reverts`], told by `onto` whether the step puts mail or a rule on its way
+    /// onto another account's server ([`Session::undo_places`], [`Session::undo_rules_onto_server`]),
+    /// for a question that has worked those out already: each works the undo out on a copy.
+    pub(crate) fn undo_reverts_with(&self, redo: bool, onto: impl FnOnce() -> bool) -> Option<Class> {
+        let (to, _) = self.undo_step(redo)?;
+        let now = &self.mailbox;
+        // (What an account's server said its mailbox takes mail at is no part of it: the undo
+        // leaves it, #3005 review.)
+        if crate::undo::accounts_change(to, now) {
+            return Some(Class::Accounts);
+        }
+        if self.undo_sends_items(redo) {
+            return Some(Class::Send);
+        }
+        // A message the step puts on its way onto another account's server again, or a rule it
+        // brings back or switches on that files mail there (#566): an agent's move there, or its
+        // rule that does, is a send too.
+        if onto() {
+            return Some(Class::Send);
+        }
+        // A category kept on this computer alone that the step has go to Outlook (#661), as Add
+        // to Outlook asks.
+        if !self.undo_sends_categories(redo).is_empty() {
+            return Some(Class::Send);
+        }
+        // So does one it has made in Outlook again, or given another colour there: a deletion or
+        // a rename undone after it went there, a new one or a colour redone (#661).
+        if !self.undo_makes_categories(redo).is_empty() {
+            return Some(Class::Send);
+        }
+        // And one that has a server give its own mail and events another name (#851), as the
+        // rename asks.
+        if !self.undo_renames_on_server(redo).is_empty() {
+            return Some(Class::Send);
+        }
+        // And one the rules it puts back give mail, as the rule calls ask.
+        if !self.undo_rules_make_categories(redo).is_empty() {
+            return Some(Class::Send);
+        }
+        if self.undo_deletes(redo) {
+            return Some(Class::Delete);
+        }
+        self.undo_changes_settings(redo).then_some(Class::Settings)
+    }
+
+    /// Whether undoing (`redo`: redoing) puts back a change that other people see or that goes to
+    /// an account's To Do: a meeting's, a to-do's in a list shared with other people, a to-do put
+    /// in an account's To Do, or the owner's answer about local to-dos.
+    pub fn undo_sends_items(&self, redo: bool) -> bool {
+        let Some((to, _)) = self.undo_step(redo) else { return false };
+        let now = &self.mailbox;
+        // A send-bearing change to an event that the mailbox hasn't got: the step brings it back.
+        sends_events(now, to)
+            // A to-do in a list shared with other people that the step changes, brings back or
+            // removes.
+            || changes_shared_tasks(now, to)
+            // A to-do the step puts in an account's To Do, or the owner's answer about local
+            // to-dos.
+            || places_tasks(now, to)
+    }
+
+    /// The categories the rules that undoing (`redo`: redoing) puts back give mail and put on a list
+    /// kept in step with Outlook that hasn't got them, each with that list's account, so that the
+    /// next job makes them there (#661); and those the rules give the mail that a step putting back
+    /// what they read (the Safe or Blocked Senders, an account's address) lets reach them, or
+    /// all of them when it changes a list of categories (#566). None when the step leaves the
+    /// rules, what they read and the lists as they are.
+    pub fn undo_rules_make_categories(&self, redo: bool) -> Vec<(String, Id)> {
+        let Some((to, touched)) = self.undo_step(redo) else { return Vec::new() };
+        if to.rules == self.mailbox.rules && !undo_changes_what_rules_read(&self.mailbox, to) {
+            return Vec::new();
+        }
+        let (back, _) = crate::undo::keep_in_step(to.clone(), touched, &self.mailbox, self.interface_language);
+        undo_rules_in_outlook(&self.mailbox, &back)
+    }
+
+    /// The accounts on whose servers rules file mail, when undoing the last step (or redoing,
+    /// `redo`) changes the rules and leaves such rules switched on (#566), as
+    /// [`Session::undo_places`] reads a message.
+    pub fn undo_rules_onto_server(&self, redo: bool) -> Vec<Id> {
+        let Some((to, _)) = self.undo_step(redo) else { return Vec::new() };
+        undo_rules_onto_another_server(self, to)
+    }
+
+    /// [`Session::undo_rules_onto_server`], and the names of those rules, quoted.
+    pub(crate) fn undo_rules_onto_named(&self, redo: bool) -> (Vec<String>, Vec<Id>) {
+        let Some((to, _)) = self.undo_step(redo) else { return (Vec::new(), Vec::new()) };
+        undo_rules_onto_named(self, to)
+    }
+
+    /// Whether undoing the last step (or redoing, `redo`) writes to people or puts mail or a rule
+    /// on its way onto another account's server, which [`Session::undo_reverts`] asks as Send when
+    /// the accounts it puts back don't come first: a yes to those covers this too, as it does a
+    /// delete (#566).
+    pub fn undo_sends(&self, redo: bool) -> bool {
+        self.undo_sends_items(redo) || !self.undo_places(redo).is_empty() || !self.undo_rules_onto_server(redo).is_empty()
     }
 }
 
