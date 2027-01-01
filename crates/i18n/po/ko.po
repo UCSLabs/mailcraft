@@ -7587,7 +7587,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "아직 여기에 연락처가 2개 미만이므로 병합할 항목이 없습니다."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/import.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/print.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "파일"
@@ -9459,7 +9459,7 @@ msgid "Illustrations"
 msgstr "일러스트레이션"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
+#: crates/engine/src/cmd/import.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Import"
 msgstr "가져오기"
@@ -9495,7 +9495,7 @@ msgid "Import Your Certificate or Key"
 msgstr "인증서 또는 키 가져오기"
 
 #. command label, interface
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
+#: crates/engine/src/cmd/import.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Import a .pst File"
 msgstr ".pst 파일 가져오기"
@@ -9507,7 +9507,7 @@ msgid "Import a Certificate"
 msgstr "인증서 가져오기"
 
 #. command label, interface
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
+#: crates/engine/src/cmd/import.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Import a Folder of Mailboxes"
 msgstr "사서함 폴더 가져오기"
@@ -15253,7 +15253,7 @@ msgstr ""
 "열기"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/import.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Open & Export"
 msgstr "열기 및 내보내기"
@@ -16531,7 +16531,7 @@ msgid "Primary, Social, Promotions, Updates and Forums, as Gmail sorts your Inbo
 msgstr "Gmail가 받은 편지함을 정렬하므로 기본, 소셜, 프로모션, 업데이트 및 포럼. 메일은 받은사서함에 남아 있습니다."
 
 #. command label, interface, ribbon, ribbon location
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/print.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Print"
 msgstr "인쇄"
@@ -18264,7 +18264,7 @@ msgid "Save All Files in This Message…"
 msgstr "이 메시지의 모든 파일 저장…"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/file.rs crates/engine/src/cmd/print.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Save As"
 msgstr "다른 이름으로 저장"
@@ -18354,7 +18354,7 @@ msgid "Save Without Sending"
 msgstr "보내지 않고 저장"
 
 #. command label, interface
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs
+#: crates/engine/src/cmd/print.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Save as PDF"
 msgstr "PDF로 저장"
@@ -30722,7 +30722,7 @@ msgid "nothing is selected in the message"
 msgstr "메시지에서 아무것도 선택되지 않았습니다"
 
 #. what a command says
-#: crates/engine/src/cmd/file.rs crates/engine/src/import_pst.rs crates/engine/src/import_tree.rs
+#: crates/engine/src/cmd/import.rs crates/engine/src/import_pst.rs crates/engine/src/import_tree.rs
 #, fuzzy
 msgid "nothing is waiting to be imported"
 msgstr "가져오기를 기다리는 항목이 없습니다."
@@ -32090,7 +32090,7 @@ msgid "the mail server's name can't be sent with a sign-in"
 msgstr "메일 서버의 이름은 로그인과 함께 보낼 수 없습니다"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "the mailbox changed while the file was read, so nothing was imported: import it again"
 msgstr "파일을 읽는 동안 사서함이 변경되어 아무것도 가져오지 않았습니다. 다시 가져오세요"
@@ -32138,7 +32138,7 @@ msgid "the mailbox isn't kept in a file, so content outside memory can't be read
 msgstr "메일함은 파일에 보관되지 않으므로 메모리 외부의 콘텐츠는 읽을 수 없습니다."
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "the mailbox was moved to another file while the file was read, so nothing was imported: import it again"
 msgstr "파일을 읽는 동안 사서함이 다른 파일로 옮겨져 아무것도 가져오지 않았습니다. 다시 가져오세요"
@@ -33332,7 +33332,7 @@ msgid "this mailbox can't be reached through Microsoft Graph (MailboxNotEnabledF
 msgstr "이 사서함은 Microsoft Graph(MailboxNotEnabledForRESTAPI)를 통해 접근할 수 없습니다."
 
 #. what a command says
-#: crates/engine/src/io.rs crates/model/src/mailbox.rs
+#: crates/engine/src/cmd/import.rs crates/model/src/mailbox.rs
 #, fuzzy
 msgid "this mailbox has no room left for another Encrypted message"
 msgstr "이 사서함에는 암호화된 메시지를 더 담을 공간이 없습니다"
@@ -34312,19 +34312,19 @@ msgid "{name} has no Zimbra server address that can be used"
 msgstr "{name}에는 사용할 수 있는 Zimbra 서버 주소가 없습니다"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "{name} has no contacts"
 msgstr "{name} 연락처가 없습니다"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "{name} has no events or tasks"
 msgstr "{name}에는 일정 항목이나 작업이 없습니다."
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "{name} has no messages"
 msgstr "{name}에는 메시지가 없습니다"
@@ -34594,13 +34594,13 @@ msgid "{name}, pending development"
 msgstr "{name}, 개발 대기 중"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs crates/engine/src/io.rs
 #, fuzzy
 msgid "{name}: not a message file"
 msgstr "{name}: 메시지 파일이 아닙니다."
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "{name}: not a message, calendar or contact file MailCraft reads"
 msgstr "{name}: 메시지, 캘린더 또는 연락처 파일이 아님 MailCraft 읽기"

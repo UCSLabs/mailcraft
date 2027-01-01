@@ -7,8 +7,8 @@
 //! [`Caps::held`] bytes, their content goes to the content folder beside the mailbox file, as a
 //! save would put it there, and what stays in memory is what an open mailbox holds of them: their
 //! headers. Nothing goes into the mailbox before the whole file is read ([`Read`], put in by
-//! [`crate::io::import_read`] in one step), so an import that fails or is cancelled leaves it as it
-//! was, and the content already written is taken away again ([`crate::store::Written`]).
+//! [`crate::cmd::import::import_read`] in one step), so an import that fails or is cancelled leaves
+//! it as it was, and the content already written is taken away again ([`crate::store::Written`]).
 //!
 //! The reading takes no `Session`: the window does it on a thread. The file is hostile: a message
 //! over [`Caps::message`] bytes is passed over and counted, as are the messages after the most one
@@ -89,14 +89,14 @@ pub struct Job {
     caps: Caps,
 }
 
-/// An mbox file read, waiting to be put into the mailbox ([`crate::io::import_read`]).
+/// An mbox file read, waiting to be put into the mailbox ([`crate::cmd::import::import_read`]).
 pub struct Read {
     pub(crate) name: String,
     pub(crate) folder: Id,
     pub(crate) keep_at: Option<PathBuf>,
     pub(crate) messages: Vec<Arc<Message>>,
     /// What each of them needs the bytes it came as for.
-    pub(crate) sealed: Vec<crate::io::Sealed>,
+    pub(crate) sealed: Vec<crate::cmd::import::Sealed>,
     /// Left out as they are in the folder already, or twice in the file.
     pub(crate) already: usize,
     /// What those are: one gone from the folder since must not be said to be there.
@@ -116,9 +116,9 @@ pub fn is_mbox(path: &Path, name: &str) -> bool {
     crate::io::regular_file(path).is_ok_and(|f| f.take(512).read_to_end(&mut head).is_ok()) && Format::detect(name, &head) == Some(Format::Mbox)
 }
 
-/// What reading the mbox file at `path` for `folder` (the default: as [`crate::io::import`]) takes.
-/// Refused here, before anything is read: a folder mail can't go to, and a file too large to hold
-/// in memory where there is no mailbox file to put its content beside.
+/// What reading the mbox file at `path` for `folder` (the default: as [`crate::cmd::import::import`])
+/// takes. Refused here, before anything is read: a folder mail can't go to, and a file too large to
+/// hold in memory where there is no mailbox file to put its content beside.
 pub fn job(s: &Session, path: &str, name: &str, folder: Option<Id>) -> Result<Job, CmdError> {
     let folder = crate::io::mail_aimed_at(&s.mailbox, s.view.folder, folder, true)?;
     let len = std::fs::metadata(path).map_err(|e| fail(format!("{path}: {e}")))?.len();
@@ -139,7 +139,7 @@ pub fn job(s: &Session, path: &str, name: &str, folder: Option<Id>) -> Result<Jo
         name: name.to_string(),
         folder,
         keep_at: s.path.clone(),
-        have: Twins::of(mb, &crate::io::looked_in(mb, folder)),
+        have: Twins::of(mb, &crate::cmd::import::looked_in(mb, folder)),
         keep_header: mb.accounts.iter().any(|a| a.kind == AccountKind::Local && mb.keeps_header_as_it_came(a.id)),
         caps: Caps { message: usize::try_from(MAX_FILE).unwrap_or(usize::MAX), messages, held: 64 << 20, headers: crate::store::headers_cap() },
     })
@@ -220,7 +220,7 @@ pub(crate) fn read_from(input: impl BufRead, job: Job, progress: &Progress) -> R
             }
         };
         progress.messages.fetch_add(1, Ordering::Relaxed);
-        let (mut m, sealed) = crate::io::read_message(&bytes);
+        let (mut m, sealed) = crate::cmd::import::read_message(&bytes);
         if !keep_header {
             (m.read_header, m.read_header_cut) = (String::new(), false);
         }
@@ -237,7 +237,7 @@ pub(crate) fn read_from(input: impl BufRead, job: Job, progress: &Progress) -> R
         }
         // (An Encrypted one may not come in for want of room: a later copy of it is held against it
         // only when they are put in.)
-        if sealed != crate::io::Sealed::Encrypted {
+        if sealed != crate::cmd::import::Sealed::Encrypted {
             have.add(&m);
         }
         out.messages.push(Arc::new(m));
@@ -259,7 +259,7 @@ pub(crate) fn read_from(input: impl BufRead, job: Job, progress: &Progress) -> R
 /// `file.import` of an mbox file by its path: read here and put in, in one go.
 pub(crate) fn run(s: &mut Session, path: &str, name: &str, folder: Option<Id>) -> Result<Value, CmdError> {
     let read = read(job(s, path, name, folder)?, &Progress::default())?;
-    crate::io::import_read(s, read)
+    crate::cmd::import::import_read(s, read)
 }
 
 #[cfg(test)]

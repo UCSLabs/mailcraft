@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Command implementations, one module per area. Each module exposes `specs()`.
+//! Command implementations, one module per area. Each module exposes `specs()`, gathered in
+//! `registry.rs`.
 
 pub mod account;
 #[cfg(test)]
@@ -175,6 +176,7 @@ pub mod imap_fetch;
 mod imap_fetch_tests;
 #[cfg(test)]
 mod imap_outbox_tests;
+pub mod import;
 pub mod imported_dupes;
 #[cfg(test)]
 mod imported_dupes_tests;
@@ -235,6 +237,7 @@ pub mod picture;
 mod picture_link_tests;
 #[cfg(test)]
 mod picture_tests;
+pub mod print;
 #[cfg(test)]
 mod protected_moves_tests;
 #[cfg(test)]
@@ -253,6 +256,7 @@ mod react_tests;
 mod read_receipt_tests;
 #[cfg(test)]
 mod refused_delete_tests;
+mod registry;
 #[cfg(test)]
 mod relay_without_sign_in_tests;
 pub mod remote;
@@ -361,77 +365,9 @@ use mailcraft_model::{Id, Message};
 use serde_json::{Value, json};
 
 use crate::list::{Row, position_of};
-use crate::{CmdError, CmdResult, Registry, Session, p};
+use crate::{CmdError, CmdResult, Session, p};
 
-/// The full registry.
-pub fn registry() -> Registry {
-    let mut v = Vec::new();
-    v.extend(file::specs());
-    v.extend(help::specs());
-    v.extend(edit::specs());
-    v.extend(mail::specs());
-    v.extend(snooze::specs());
-    v.extend(followup::specs());
-    v.extend(gmail_move::specs());
-    v.extend(compose::specs());
-    v.extend(format::specs());
-    v.extend(picture::specs());
-    v.extend(quote_edit::specs());
-    v.extend(writing_tools::specs());
-    v.extend(folder::specs());
-    v.extend(view::specs());
-    v.extend(calendar::specs());
-    v.extend(calendar_extra::specs());
-    v.extend(calendar_opened::specs());
-    v.extend(calendar_reminders::specs());
-    v.extend(calendar_subscribed::specs());
-    v.extend(calendar_settings::specs());
-    v.extend(zones::specs());
-    v.extend(people::specs());
-    v.extend(people_merge::specs());
-    v.extend(imported_dupes::specs());
-    v.extend(tasks::specs());
-    v.extend(todo::specs());
-    v.extend(item_from_message::specs());
-    v.extend(notes::specs());
-    v.extend(rules::specs());
-    v.extend(rules_remote::specs());
-    v.extend(junk::specs());
-    v.extend(unsubscribe::specs());
-    v.extend(keys::specs());
-    v.extend(category::specs());
-    v.extend(categories_remote::specs());
-    v.extend(account::specs());
-    v.extend(auto_replies::specs());
-    v.extend(offline::specs());
-    v.extend(device_limits::specs());
-    v.extend(send_receive::specs());
-    v.extend(send_later::specs());
-    v.extend(react::specs());
-    v.extend(signature::specs());
-    v.extend(signing::specs());
-    v.extend(encrypting::specs());
-    v.extend(senders::specs());
-    v.extend(organisation::specs());
-    v.extend(graph_mail::specs());
-    v.extend(imap_fetch::specs());
-    v.extend(jmap_mail::specs());
-    v.extend(ews_mail::specs());
-    v.extend(dav_account::specs());
-    v.extend(dav_sync::specs());
-    v.extend(ews_directory::specs());
-    v.extend(zimbra_mail::specs());
-    v.extend(shared::specs());
-    v.extend(graph_switch::specs());
-    v.extend(graph_send::specs());
-    v.extend(remote::specs());
-    v.extend(tasks_remote::specs());
-    v.extend(contacts_remote::specs());
-    v.extend(contacts_move::specs());
-    v.extend(sync_progress::specs());
-    v.extend(search_server::specs());
-    Registry::new(v)
-}
+pub use registry::registry;
 
 /// A shortcut that differs on macOS: `mac` there, `other` everywhere else.
 pub const fn mac_or(mac: &'static str, other: &'static str) -> &'static str {
@@ -914,6 +850,14 @@ pub(crate) fn deliver(v: &Value, name: &str, bytes: Vec<u8>) -> CmdResult {
         }
         None => Ok(json!({"name": name, "bytes": bytes.len(), "data": base64_encode(&bytes)})),
     }
+}
+
+/// `r`, a command's answer, with `key` too.
+pub(crate) fn with(mut r: Value, key: &str, value: Value) -> Value {
+    if let Some(o) = r.as_object_mut() {
+        o.insert(key.into(), value);
+    }
+    r
 }
 
 /// The bytes a command reads: base64 `data`, or the file at `path`.

@@ -58,6 +58,8 @@ crates/engine/src/cmd/imap_again.rs 2
 
 crates/engine/src/cmd/imap_fetch.rs 1
 
+crates/engine/src/cmd/import.rs 1
+
 crates/engine/src/cmd/jmap_mail.rs 2
 
 crates/engine/src/cmd/junk.rs 1
@@ -100,7 +102,7 @@ crates/engine/src/import_mbox.rs 1
 
 crates/engine/src/import_pst.rs 1
 
-crates/engine/src/io.rs 2
+crates/engine/src/io.rs 1
 
 crates/engine/src/list.rs 1
 

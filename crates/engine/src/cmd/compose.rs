@@ -1386,7 +1386,7 @@ pub fn not_kept(s: &Session, id: Id) -> CmdError {
 fn too_large(s: &Session, ids: &[Id]) -> CmdError {
     let mb = MAX_ATTACHMENT >> 20;
     match ids {
-        [one] => failed!("{name} is larger than {mb} MB", name = s.mailbox.message(*one).map(super::file::eml_name).unwrap_or_default(), mb),
+        [one] => failed!("{name} is larger than {mb} MB", name = s.mailbox.message(*one).map(crate::opening::eml_name).unwrap_or_default(), mb),
         _ => failed!("the messages to forward are larger than {mb} MB together", mb),
     }
 }
@@ -1459,7 +1459,7 @@ fn eml_attachment(s: &Session, id: Id) -> Result<Attachment, CmdError> {
         ..Message::clone(&m)
     };
     let bytes = mailcraft_mime_model::write(&unmarked, &opts);
-    Ok(Attachment::new(super::file::eml_name(&m), "message/rfc822", bytes))
+    Ok(Attachment::new(crate::opening::eml_name(&m), "message/rfc822", bytes))
 }
 
 #[path = "attach_item.rs"]

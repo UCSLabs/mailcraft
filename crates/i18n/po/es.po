@@ -7598,7 +7598,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Quedan menos de dos de estos contactos, así que no hay nada que combinar."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/import.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/print.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "Archivo"
@@ -9464,7 +9464,7 @@ msgid "Illustrations"
 msgstr "Ilustraciones"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
+#: crates/engine/src/cmd/import.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Import"
 msgstr "Importar"
@@ -9500,7 +9500,7 @@ msgid "Import Your Certificate or Key"
 msgstr "Importar su certificado o clave"
 
 #. command label, interface
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
+#: crates/engine/src/cmd/import.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Import a .pst File"
 msgstr "Importar un archivo .pst"
@@ -9512,7 +9512,7 @@ msgid "Import a Certificate"
 msgstr "Importar un certificado"
 
 #. command label, interface
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
+#: crates/engine/src/cmd/import.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Import a Folder of Mailboxes"
 msgstr "Importar una carpeta de buzones"
@@ -15263,7 +15263,7 @@ msgstr ""
 "calendario"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/import.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Open & Export"
 msgstr "Abrir y exportar"
@@ -16543,7 +16543,7 @@ msgid "Primary, Social, Promotions, Updates and Forums, as Gmail sorts your Inbo
 msgstr "Principal, Social, Promociones, Actualizaciones y Foros, como Gmail ordena su Bandeja de entrada. Su correo permanece en la Bandeja de entrada."
 
 #. command label, interface, ribbon, ribbon location
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/print.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Print"
 msgstr "Imprimir"
@@ -18274,7 +18274,7 @@ msgid "Save All Files in This Message…"
 msgstr "Guardar todos los archivos de este mensaje…"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/file.rs crates/engine/src/cmd/print.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Save As"
 msgstr "Guardar como"
@@ -18364,7 +18364,7 @@ msgid "Save Without Sending"
 msgstr "Guardar sin enviar"
 
 #. command label, interface
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs
+#: crates/engine/src/cmd/print.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Save as PDF"
 msgstr "Guardar como PDF"
@@ -30756,7 +30756,7 @@ msgid "nothing is selected in the message"
 msgstr "no hay nada seleccionado en el mensaje"
 
 #. what a command says
-#: crates/engine/src/cmd/file.rs crates/engine/src/import_pst.rs crates/engine/src/import_tree.rs
+#: crates/engine/src/cmd/import.rs crates/engine/src/import_pst.rs crates/engine/src/import_tree.rs
 #, fuzzy
 msgid "nothing is waiting to be imported"
 msgstr "no hay nada esperando para importarse"
@@ -32124,7 +32124,7 @@ msgid "the mail server's name can't be sent with a sign-in"
 msgstr "el nombre del servidor de correo no se puede enviar con un inicio de sesión"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "the mailbox changed while the file was read, so nothing was imported: import it again"
 msgstr "el buzón cambió mientras se leía el archivo, así que no se importó nada: impórtelo de nuevo"
@@ -32172,7 +32172,7 @@ msgid "the mailbox isn't kept in a file, so content outside memory can't be read
 msgstr "el buzón no se guarda en un archivo, así que no se puede leer el contenido que no está en memoria"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "the mailbox was moved to another file while the file was read, so nothing was imported: import it again"
 msgstr "el buzón se movió a otro archivo mientras se leía el archivo, así que no se importó nada: impórtelo de nuevo"
@@ -33366,7 +33366,7 @@ msgid "this mailbox can't be reached through Microsoft Graph (MailboxNotEnabledF
 msgstr "no se puede acceder a este buzón a través de Microsoft Graph (MailboxNotEnabledForRESTAPI)"
 
 #. what a command says
-#: crates/engine/src/io.rs crates/model/src/mailbox.rs
+#: crates/engine/src/cmd/import.rs crates/model/src/mailbox.rs
 #, fuzzy
 msgid "this mailbox has no room left for another Encrypted message"
 msgstr "este buzón no tiene espacio para otro mensaje cifrado"
@@ -34349,19 +34349,19 @@ msgid "{name} has no Zimbra server address that can be used"
 msgstr "{name} no tiene ninguna dirección de servidor Zimbra que se pueda usar"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "{name} has no contacts"
 msgstr "{name} no tiene contactos"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "{name} has no events or tasks"
 msgstr "{name} no tiene eventos ni tareas"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "{name} has no messages"
 msgstr "{name} no tiene mensajes"
@@ -34631,13 +34631,13 @@ msgid "{name}, pending development"
 msgstr "{name}, en desarrollo"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs crates/engine/src/io.rs
 #, fuzzy
 msgid "{name}: not a message file"
 msgstr "{name}: no es un archivo de mensaje"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "{name}: not a message, calendar or contact file MailCraft reads"
 msgstr "{name}: no es un archivo de mensaje, calendario o contacto que MailCraft pueda leer"

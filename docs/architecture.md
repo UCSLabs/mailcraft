@@ -64,6 +64,24 @@ outside: messages, server answers and files are read by Rust, which gives the ap
 display blocks. Their lint is part of the build and enforces never-crash (no `!!`, no `lateinit` where it
 can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`).
 
+### The parts of the engine
+
+`crates/engine/src` falls into six parts, on the way to a crate for each (#2688). A part names only what
+is in itself and in the parts it stands on; `PARTS` in `xtask/src/engine_parts.rs` says which file belongs
+where. A new file goes beside what it is about.
+
+| Part | Stands on | What it is for |
+|---|---|---|
+| `base` | | `Session`, undo, the message list, the mailbox file and its store, the search index, and what every command file uses: errors, parameters, answers, the types of the registry |
+| `pim` | `base` | Calendars, contacts, tasks, notes and the categories they share with mail, and keeping them with the servers that have them (CalDAV, CardDAV, Microsoft Graph) |
+| `mail` | `base`, `pim` | Reading, filing and writing mail: folders, rules, signatures, signing and encryption |
+| `servers` | `base`, `pim`, `mail` | Accounts, and the mail of each kind of server (Graph, Exchange, JMAP, IMAP, Zimbra): what to ask it for, what it brought taken in, what is made here sent up, and what of it stays on this computer |
+| `import` | `base`, `pim` | Files brought into the mailbox (`.eml`, `.mbox`, `.ics`, `.vcf`, `.pst`), and printing |
+| `top` | all of them | What knows every part: the list of commands, the commands of File and Undo, what agents may do, the sync driver, the feature catalog, the sample mailbox |
+
+`cargo xtask engine-parts` fails on a new name taken from a part the file's own doesn't stand on, and says
+what to do about it. The ones there still are stand in `xtask/engine-ties.txt`, which only gets shorter.
+
 ## Data flow
 
 1. **Open:** the desktop app reads `<settings>/mailbox.mailcraft` (JSON) through `engine::io`;

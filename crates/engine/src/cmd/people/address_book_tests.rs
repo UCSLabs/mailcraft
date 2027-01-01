@@ -91,7 +91,7 @@ fn contacts_imported_leave_the_address_list() {
     exchange(&mut s, "me@example.org");
     s.run("people.addressBook", &json!({})).unwrap();
     let file = b"BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada Lovelace\r\nEMAIL:ada@example.org\r\nEND:VCARD\r\n";
-    assert_eq!(crate::io::import(&mut s, "ada.vcf", file, None).unwrap()["contacts"], 1);
+    assert_eq!(crate::cmd::import::import(&mut s, "ada.vcf", file, None).unwrap()["contacts"], 1);
     assert_eq!(shown_book(&s), None);
     assert!(s.sel.contact.is_some());
 }

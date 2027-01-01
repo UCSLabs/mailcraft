@@ -1,0 +1,122 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use super::{Modules, PARTS, Tie, module_of, names, part_of, problems, sources, ties};
+
+/// The names `text`, the file `file`, takes from the engine's other files, sorted.
+fn taken(file: &str, text: &str) -> Vec<String> {
+    let files = ["lib.rs", "session.rs", "cmd/mod.rs", "cmd/mail.rs", "cmd/graph_up.rs", "cmd/calendar.rs", "cmd/calendar/share.rs", "import_pst.rs"];
+    let modules: Modules = files.iter().map(|f| (module_of(f), f.to_string())).collect();
+    let mut taken: Vec<String> = names(&modules, file, text).into_keys().map(|(_, name)| name).collect();
+    taken.sort();
+    taken
+}
+
+#[test]
+fn a_file_goes_with_the_one_above_it() {
+    let part = |file| part_of(file).map(|p| p.name);
+    assert_eq!(part("session.rs"), Some("base"));
+    assert_eq!(part("cmd/calendar/share.rs"), Some("pim"));
+    assert_eq!(part("sync_driver/fetch.rs"), Some("top"));
+    assert_eq!(part("cmd/not_there.rs"), None);
+}
+
+#[test]
+fn a_part_stands_only_on_those_before_it_and_a_file_is_in_one() {
+    for (n, part) in PARTS.iter().enumerate() {
+        for on in part.on {
+            assert!(PARTS.iter().take(n).any(|p| p.name == *on), "{} stands on {on}", part.name);
+        }
+        for file in part.files {
+            assert_eq!(PARTS.iter().flat_map(|p| p.files).filter(|f| *f == file).count(), 1, "{file}");
+        }
+    }
+}
+
+#[test]
+fn paths_are_followed_to_the_file_they_name() {
+    assert_eq!(taken("session.rs", "fn f() { crate::cmd::graph_up::walk(1); }"), ["cmd::graph_up::walk"]);
+    assert_eq!(taken("session.rs", "memo: Option<crate::import_pst::Running>,"), ["import_pst::Running"]);
+    // Only the first name after the module counts, and each name once.
+    assert_eq!(taken("session.rs", "crate::import_pst::Running::new(); crate::import_pst::Running::end()"), ["import_pst::Running"]);
+    assert_eq!(taken("cmd/mail.rs", "super::graph_up::walk(); super::fail(1); self::own(); std::mem::take(x)"), ["cmd::fail", "cmd::graph_up::walk"]);
+    assert_eq!(taken("cmd/calendar/share.rs", "super::day(); super::super::mail::open()"), ["cmd::calendar::day", "cmd::mail::open"]);
+    // A module below the file's own is named without `self`.
+    assert_eq!(taken("cmd/mod.rs", "graph_up::walk(); other::thing()"), ["cmd::graph_up::walk"]);
+}
+
+#[test]
+fn use_trees_are_followed_branch_by_branch() {
+    let text = "use crate::{Session, cmd::{fail, graph_up::{self, walk as go}, mail}};\npub use super::*;\nfn f() { graph_up::end(); mail::open() }";
+    let all = ["Session", "cmd::calendar::*", "cmd::fail", "cmd::graph_up::end", "cmd::graph_up::walk", "cmd::mail::open"];
+    assert_eq!(taken("cmd/calendar/share.rs", text), all);
+    // By another name; and a module brought in and not used takes nothing.
+    assert_eq!(taken("cmd/mail.rs", "use crate::cmd::graph_up as up;\nfn f() { up::walk() }"), ["cmd::graph_up::walk"]);
+    assert!(taken("cmd/mail.rs", "use super::graph_up;").is_empty());
+    assert_eq!(taken("cmd/mail.rs", "use super::graph_up::*;"), ["cmd::graph_up::*"]);
+}
+
+#[test]
+fn comments_strings_and_tests_take_nothing() {
+    for text in [
+        "/// As [`crate::cmd::graph_up::walk`].",
+        "let s = \"crate::cmd::graph_up::walk\";",
+        "#[cfg(test)]\nmod t {\n    fn f() { crate::cmd::graph_up::walk() }\n}",
+        "#[cfg(test)]\nuse crate::cmd::graph_up::walk;",
+        "#[cfg(any(test, feature = \"test-support\"))]\npub fn f() -> [u8; 2] { crate::cmd::graph_up::walk() }",
+    ] {
+        assert!(taken("cmd/mail.rs", text).is_empty(), "{text}");
+    }
+    // What comes after them does.
+    let text = "struct A {\n    #[cfg(test)]\n    seen: crate::import_pst::Running,\n    memo: crate::cmd::graph_up::Memo,\n}";
+    assert_eq!(taken("session.rs", text), ["cmd::graph_up::Memo"]);
+    assert_eq!(taken("session.rs", "#[cfg(not(test))]\nuse crate::import_pst::Running;"), ["import_pst::Running"]);
+}
+
+/// Every file of [`PARTS`], empty but for `texts`.
+fn engine(texts: &[(&str, &str)]) -> Vec<(String, String)> {
+    let text = |file: &str| texts.iter().find(|(f, _)| *f == file).map_or(String::new(), |(_, t)| t.to_string());
+    PARTS.iter().flat_map(|p| p.files).map(|f| (f.to_string(), text(f))).collect()
+}
+
+#[test]
+fn a_name_from_a_part_not_stood_on_is_a_tie() {
+    let files = engine(&[
+        ("session.rs", "fn f() {}\nfn g() { crate::cmd::graph_up::walk() }"),
+        // Down, and within a part, is no tie.
+        ("cmd/graph_up.rs", "crate::cmd::mail::open(); crate::cmd::graph_down::take()"),
+        // `import` doesn't stand on `mail`.
+        ("print.rs", "crate::cmd::mail::open()"),
+    ]);
+    let found = ties(&files).unwrap();
+    assert_eq!(found.iter().map(Tie::listed).collect::<Vec<_>>(), ["print.rs cmd::mail::open", "session.rs cmd::graph_up::walk"]);
+    let tie = found.last().unwrap();
+    assert_eq!((tie.line, tie.from, tie.to), (2, "base", "servers"));
+}
+
+#[test]
+fn a_new_tie_and_a_line_whose_tie_is_gone_are_said() {
+    let files = engine(&[("session.rs", "crate::cmd::graph_up::walk(); crate::cmd::mail::open()")]);
+    let found = ties(&files).unwrap();
+    let (new, gone) = problems(&found, &["session.rs cmd::graph_up::walk", "session.rs cmd::graph_up::end"]);
+    assert_eq!(new.into_iter().map(Tie::listed).collect::<Vec<_>>(), ["session.rs cmd::mail::open"]);
+    assert_eq!(gone, ["session.rs cmd::graph_up::end"]);
+}
+
+#[test]
+fn a_file_in_no_part_and_one_that_is_gone_are_said() {
+    let mut files = engine(&[]);
+    files.retain(|(f, _)| f != "undo.rs");
+    files.push(("cmd/new_thing.rs".into(), String::new()));
+    let said = ties(&files).unwrap_err();
+    assert!(said.contains("cmd/new_thing.rs is in no part") && said.contains("undo.rs is no longer there"), "{said}");
+}
+
+/// The check reads the engine as it is: a word that nothing else would notice missing.
+#[test]
+fn the_engines_own_files_are_read() {
+    let files = sources(&crate::root()).unwrap();
+    assert!(files.iter().any(|(f, _)| f == "cmd/calendar/share.rs"));
+    assert!(!files.iter().any(|(f, _)| f == "cmd/calendar/meeting/tests.rs" || f.ends_with("_tests.rs")));
+    ties(&files).unwrap();
+}

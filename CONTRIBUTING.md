@@ -56,9 +56,10 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
 - **`cargo xtask ci` passes** on your machine before every commit: the cheap checks first (fmt,
   assets, spdx, test-files, text-part (a message's text part read as it is only where
   `xtask/text-part-readers.txt` says why), account-list (no new read of `mailbox.accounts` outside
-  `crates/model`: ask `crates/model/src/accounts.rs`), workflows, layers, wasm-clock (no std clock in code the browser runs),
-  i18n --check, release-notes, docs-log), then clippy, the tests, wasm, and cargo-deny when it is
-  installed. Commits carry the task id (`R3.2: messages come down by delta`).
+  `crates/model`: ask `crates/model/src/accounts.rs`), workflows, layers, engine-parts (a part of the
+  engine names only what is in the parts it stands on: `docs/architecture.md`), wasm-clock (no std
+  clock in code the browser runs), i18n --check, release-notes, docs-log), then clippy, the tests,
+  wasm, and cargo-deny when it is installed. Commits carry the task id (`R3.2: messages come down by delta`).
 - **No AI co-author lines.** Commits and pull requests carry no `Co-Authored-By` (or
   `Co-authored-by`) trailer naming an AI tool or model, and no commit is authored as one: the
   person who opens the pull request is its author and signs the CLA. If AI helped, end the commit

@@ -189,7 +189,7 @@ fn an_imported_card_is_shown_on_this_computer() {
     let (mut s, work, ..) = session();
     run(&mut s, "view.peopleAccount", json!({"value": work}));
     let card = b"BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ivana Example\r\nEND:VCARD\r\n";
-    let read = crate::io::import(&mut s, "ivana.vcf", card, None).unwrap();
+    let read = crate::cmd::import::import(&mut s, "ivana.vcf", card, None).unwrap();
     assert_eq!(read["contacts"], 1);
     assert_eq!(shown_account(&s), AccountChoice::Here);
     assert!(sorted(&s, "").contains(&s.sel.contact.unwrap()));
@@ -298,7 +298,7 @@ fn a_contact_made_or_picked_is_not_hidden_by_the_search() {
     assert!(sorted(&s, "").contains(&made));
     // An imported card too.
     run(&mut s, "people.search", json!({"query": "zz-nobody"}));
-    crate::io::import(&mut s, "ivana.vcf", b"BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ivana Example\r\nEND:VCARD\r\n", None).unwrap();
+    crate::cmd::import::import(&mut s, "ivana.vcf", b"BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ivana Example\r\nEND:VCARD\r\n", None).unwrap();
     assert_eq!(s.view.people_search, "");
 }
 

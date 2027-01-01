@@ -748,6 +748,12 @@ pub fn export_name_or(stem: &str, ext: &str, fallback: &str) -> String {
     if ext.is_empty() { clean(stem) } else { clean(&format!("{stem}.{ext}")) }
 }
 
+/// The name of a message as a file of its own: its subject, fit for a file name, as `.eml`;
+/// `message.eml` when nothing of the subject is left (none, or only what a name can't keep).
+pub fn eml_name(m: &mailcraft_model::Message) -> String {
+    export_name_or(&m.subject, "eml", "message")
+}
+
 /// [`file_name`] of a name with no folders in it, which may come out empty.
 fn clean(leaf: &str) -> String {
     let cleaned: String = leaf.chars().map(|c| if c.is_control() || "\\/:*?\"<>|".contains(c) || is_invisible(c) { '_' } else { c }).collect();

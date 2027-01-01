@@ -88,7 +88,7 @@ pub struct ParsedFile {
     /// go of), and these hold their headers.
     messages: Vec<std::sync::Arc<Message>>,
     /// What each of them needs the bytes it came as for.
-    sealed: Vec<crate::io::Sealed>,
+    sealed: Vec<crate::cmd::import::Sealed>,
 }
 
 /// What the mailbox allows a tree import: where content may go, and how many messages may come in.
@@ -490,7 +490,7 @@ fn child(mb: &mut Mailbox, account: Id, parent: Option<Id>, name: &str, made: &m
 #[derive(Default)]
 struct FileRead {
     messages: Vec<std::sync::Arc<Message>>,
-    sealed: Vec<crate::io::Sealed>,
+    sealed: Vec<crate::cmd::import::Sealed>,
     /// More messages than `limit` (or than the headers may hold): the rest were not read.
     more: bool,
     /// Messages over what one may be, left out.
@@ -525,7 +525,7 @@ fn stream(input: impl std::io::BufRead, limit: usize, spill: &mut Spill, progres
             break;
         }
         progress.messages.fetch_add(1, Ordering::Relaxed);
-        let (m, sealed) = crate::io::read_message(&bytes);
+        let (m, sealed) = crate::cmd::import::read_message(&bytes);
         out.messages.push(std::sync::Arc::new(m));
         out.sealed.push(sealed);
         spill.added(&mut out.messages, &mut batch, bytes.len() as u64)?;
@@ -796,7 +796,7 @@ pub fn finish(s: &mut Session, parsed: Parsed, dry: bool) -> Result<Value, CmdEr
                 dups += 1;
                 continue;
             }
-            if !crate::io::has_room(mb, &mut m, sealed, &mut unchecked) {
+            if !crate::cmd::import::has_room(mb, &mut m, sealed, &mut unchecked) {
                 no_room += 1;
                 continue;
             }

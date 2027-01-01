@@ -30,11 +30,11 @@ fn ics(uid: &str, title: &str, organizer: &str) -> Vec<u8> {
 #[test]
 fn an_ics_file_replaces_a_meeting_only_for_the_same_organizer() {
     let (mut s, _) = session();
-    crate::io::import(&mut s, "a.ics", &ics("uid-1", "Design review", "bo@example.org"), None).unwrap();
+    crate::cmd::import::import(&mut s, "a.ics", &ics("uid-1", "Design review", "bo@example.org"), None).unwrap();
     let first: Vec<_> = s.mailbox.events.values().filter(|e| e.uid == "uid-1").map(|e| (e.id, e.title.clone())).collect();
     assert_eq!(first.len(), 1);
     // Another organizer, same UID: the meeting stays, the file's event is added beside it.
-    let said = crate::io::import(&mut s, "b.ics", &ics("uid-1", "Pay the invoice", "mallory@example.org"), None).unwrap();
+    let said = crate::cmd::import::import(&mut s, "b.ics", &ics("uid-1", "Pay the invoice", "mallory@example.org"), None).unwrap();
     assert_eq!(said["updated"], 0);
     let mallory_id = s
         .mailbox
@@ -47,30 +47,30 @@ fn an_ics_file_replaces_a_meeting_only_for_the_same_organizer() {
     assert_eq!(titles.len(), 2, "{titles:?}");
     assert_eq!(s.mailbox.event(first[0].0).unwrap().title, "Design review");
     // Re-importing the second organizer's event updates that copy instead of adding a duplicate.
-    let said = crate::io::import(&mut s, "b2.ics", &ics("uid-1", "Pay the invoice 2", "MALLORY@example.org"), None).unwrap();
+    let said = crate::cmd::import::import(&mut s, "b2.ics", &ics("uid-1", "Pay the invoice 2", "MALLORY@example.org"), None).unwrap();
     assert_eq!(said["updated"], 1);
     assert_eq!(s.mailbox.events.values().filter(|e| e.uid == "uid-1").count(), 2);
     assert_eq!(s.mailbox.event(mallory_id).unwrap().title, "Pay the invoice 2");
     assert_eq!(s.mailbox.event(first[0].0).unwrap().title, "Design review");
     // No organizer in the file does not replace one that has an organizer either.
-    crate::io::import(&mut s, "c.ics", &ics("uid-1", "Nobody's", ""), None).unwrap();
+    crate::cmd::import::import(&mut s, "c.ics", &ics("uid-1", "Nobody's", ""), None).unwrap();
     let nobody_id = s.mailbox.events.values().find(|e| e.uid == "uid-1" && e.organizer.is_none()).unwrap().id;
     assert_eq!(s.mailbox.event(first[0].0).unwrap().title, "Design review");
     // Re-importing the organizerless copy updates it in place as well.
-    let said = crate::io::import(&mut s, "c2.ics", &ics("uid-1", "Nobody's 2", ""), None).unwrap();
+    let said = crate::cmd::import::import(&mut s, "c2.ics", &ics("uid-1", "Nobody's 2", ""), None).unwrap();
     assert_eq!(said["updated"], 1);
     assert_eq!(s.mailbox.events.values().filter(|e| e.uid == "uid-1").count(), 3);
     assert_eq!(s.mailbox.event(nobody_id).unwrap().title, "Nobody's 2");
     // The same organizer (any case) is an update.
-    let said = crate::io::import(&mut s, "d.ics", &ics("uid-1", "Design review 2", "BO@example.org"), None).unwrap();
+    let said = crate::cmd::import::import(&mut s, "d.ics", &ics("uid-1", "Design review 2", "BO@example.org"), None).unwrap();
     assert_eq!(said["updated"], 1);
     assert_eq!(s.mailbox.event(first[0].0).unwrap().title, "Design review 2");
     // The owner's own appointment (no organizer), exported and imported again, is updated.
-    crate::io::import(&mut s, "e.ics", &ics("uid-own", "Dentist", ""), None).unwrap();
-    let said = crate::io::import(&mut s, "e.ics", &ics("uid-own", "Dentist", ""), None).unwrap();
+    crate::cmd::import::import(&mut s, "e.ics", &ics("uid-own", "Dentist", ""), None).unwrap();
+    let said = crate::cmd::import::import(&mut s, "e.ics", &ics("uid-own", "Dentist", ""), None).unwrap();
     assert_eq!(said["updated"], 1);
     // ... but an organizer's meeting does not take it over.
-    let said = crate::io::import(&mut s, "f.ics", &ics("uid-own", "Pay", "mallory@example.org"), None).unwrap();
+    let said = crate::cmd::import::import(&mut s, "f.ics", &ics("uid-own", "Pay", "mallory@example.org"), None).unwrap();
     assert_eq!(said["updated"], 0);
 }
 
@@ -78,7 +78,7 @@ fn an_ics_file_replaces_a_meeting_only_for_the_same_organizer() {
 fn an_ics_file_is_cut_to_size_like_an_invitation() {
     let (mut s, _) = session();
     let long = "x".repeat(5_000);
-    crate::io::import(&mut s, "a.ics", &ics("uid-long", &long, "bo@example.org"), None).unwrap();
+    crate::cmd::import::import(&mut s, "a.ics", &ics("uid-long", &long, "bo@example.org"), None).unwrap();
     let event = s.mailbox.events.values().find(|e| e.uid == "uid-long").unwrap();
     assert!(event.title.chars().count() < 1_000, "{}", event.title.len());
 }
@@ -94,20 +94,20 @@ fn an_import_never_puts_mail_in_a_send_queue() {
     let eml = b"From: eve@example.net\r\nTo: ada@example.org\r\nSubject: hello\r\nMessage-ID: <a@example.net>\r\n\r\nbody\r\n";
     // From the view: the account's Drafts.
     s.view.folder = outbox;
-    let said = crate::io::import(&mut s, "m.eml", eml, None).unwrap();
+    let said = crate::cmd::import::import(&mut s, "m.eml", eml, None).unwrap();
     assert_eq!(said["folder"].as_u64(), Some(drafts));
     assert_eq!(s.mailbox.messages_in(outbox).count(), 0);
     let id = said["ids"][0].as_u64().unwrap();
     assert!(s.mailbox.message(id).unwrap().draft);
     // Asked for by name: refused, and nothing is added.
     let before = s.mailbox.messages.len();
-    assert!(crate::io::import(&mut s, "m.eml", eml, Some(outbox)).is_err());
+    assert!(crate::cmd::import::import(&mut s, "m.eml", eml, Some(outbox)).is_err());
     assert_eq!(s.mailbox.messages.len(), before);
     // A folder under an Outbox is one too.
     if let Ok(sub) = s.mailbox.add_folder(account, Some(outbox), "Queue") {
-        assert!(crate::io::import(&mut s, "m.eml", eml, Some(sub)).is_err());
+        assert!(crate::cmd::import::import(&mut s, "m.eml", eml, Some(sub)).is_err());
         s.view.folder = sub;
-        let said = crate::io::import(&mut s, "m.eml", eml, None).unwrap();
+        let said = crate::cmd::import::import(&mut s, "m.eml", eml, None).unwrap();
         assert_eq!(said["folder"].as_u64(), Some(drafts));
     }
     // Nothing is waiting to be sent.
@@ -140,7 +140,7 @@ fn an_ics_file_beside_a_server_calendar_goes_to_this_computer_and_can_be_moved()
     // #1050: with the server's calendar the only one, an imported appointment went into it as
     // the owner's own: shown there, never sent, and with nothing offering to send it.
     let (mut s, account, server) = served();
-    let said = crate::io::import(&mut s, "delivery.ics", &ics("uid-delivery", "Grocery delivery", ""), None).unwrap();
+    let said = crate::cmd::import::import(&mut s, "delivery.ics", &ics("uid-delivery", "Grocery delivery", ""), None).unwrap();
     assert_eq!(said["events"], 1);
     let id = s.sel.event.unwrap();
     assert!(kept_here(&s, id));
@@ -151,7 +151,7 @@ fn an_ics_file_beside_a_server_calendar_goes_to_this_computer_and_can_be_moved()
     // So the line over the calendar counts it, and the menu's Move to Calendar has the server's.
     assert_eq!(crate::cmd::remote::only_here(&s.mailbox), [(home, 1)]);
     // The same file again replaces it where it is.
-    let again = crate::io::import(&mut s, "delivery.ics", &ics("uid-delivery", "Grocery delivery", ""), None).unwrap();
+    let again = crate::cmd::import::import(&mut s, "delivery.ics", &ics("uid-delivery", "Grocery delivery", ""), None).unwrap();
     assert_eq!((again["updated"].as_u64(), s.mailbox.event(id).map(|e| e.calendar)), (Some(1), Some(home)));
     // Moved to the account, it is made on the server.
     s.run("calendar.moveToAccount", &json!({})).unwrap();

@@ -18,7 +18,7 @@ const ALLOWED: &[(&str, &str)] = &[("store_stream.rs", "serde_json::Deserializer
 /// The engine's sources that read mailbox files: the store, `io`, `file.open` and the imports.
 fn readers() -> Vec<PathBuf> {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut out = vec![src.join("io.rs"), src.join("cmd/file.rs")];
+    let mut out = vec![src.join("io.rs"), src.join("cmd/file.rs"), src.join("cmd/import.rs")];
     let mut dirs = vec![src.clone()];
     while let Some(dir) = dirs.pop() {
         for entry in std::fs::read_dir(&dir).unwrap() {
