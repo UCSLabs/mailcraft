@@ -57,8 +57,8 @@ fn wanted_id() -> egui::Id {
 /// What a lookup was for: the account whose organisation is asked, and the name as it is
 /// compared: what of it is sent ([`mailcraft_host::people_lookup::sent`]: no quotation marks or
 /// backslashes, trimmed, 64 characters at most), in small letters. Two names that send the same
-/// are one lookup, and the fewest characters are counted on it ([`MIN_TYPED`]), so that nothing
-/// shorter than that ever goes.
+/// are one lookup. (The fewest characters, [`MIN_TYPED`], are counted on what is sent itself and
+/// not on this: small letters can be more characters than were typed.)
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Key {
     account: Id,
@@ -89,6 +89,9 @@ struct Asking {
     /// The mailbox opening it was asked under: an answer that comes after another mailbox took
     /// its place is nobody's.
     opening: u64,
+    /// The account's sign-in changed, or the owner's page for it came back, while this was under
+    /// way ([`OrgPeople::forget_account`]): what it brings is of the sign-in before, and dropped.
+    overtaken: bool,
     rx: Receiver<PeopleFound>,
 }
 
@@ -107,8 +110,8 @@ pub(crate) struct OrgPeople {
     /// on Microsoft's page (Options).
     pub(crate) consent_needed: BTreeSet<Id>,
     /// The accounts no sign-in is kept for that a token could be had with (never signed in here,
-    /// or not remembered): the owner's page brings one (Options), and so does the account
-    /// signing in again, which is looked for each time a name waits.
+    /// not remembered, or one Microsoft takes no more): the owner's page brings one (Options),
+    /// and so does the account signing in again, which is looked for each time a name waits.
     no_sign_in: BTreeSet<Id>,
     /// The accounts the status bar has told so, once each.
     told: BTreeSet<Id>,
@@ -162,8 +165,14 @@ impl OrgPeople {
         self.consent_needed.contains(&account) || self.no_sign_in.contains(&account)
     }
 
-    /// Everything of an account goes: its sign-in changed, or it went.
+    /// Everything of an account goes: its sign-in changed, the owner's page for it came back,
+    /// or it went. A lookup under way for it went with what it had before: its answer is dropped
+    /// when it comes (taken in, it could say once more that the page is needed, just after the
+    /// page was agreed to: #2886 review).
     pub(crate) fn forget_account(&mut self, account: Id) {
+        if let Some(asking) = self.asking.as_mut().filter(|asking| asking.key.account == account) {
+            asking.overtaken = true;
+        }
         self.tokens.remove(&account);
         self.found.retain(|(k, _)| k.account != account);
         self.consent_needed.remove(&account);
@@ -264,7 +273,10 @@ impl MailApp {
             _ => now,
         };
         self.org_people.wanted = Some((key.clone(), since));
-        if key.typed.chars().count() < MIN_TYPED || self.org_people.known(&key) || self.org_account(account) != Some(account) {
+        // Counted on what is sent, not on the key: in small letters `İx` is three characters,
+        // and two of them would have gone (#2886 review).
+        let sent = mailcraft_host::people_lookup::sent(&typed).map_or(0, |sent| sent.chars().count());
+        if sent < MIN_TYPED || self.org_people.known(&key) || self.org_account(account) != Some(account) {
             return;
         }
         let waited = now - since;
@@ -318,7 +330,7 @@ impl MailApp {
         let held = matches!(access, Access::Held(_));
         let rx = lookup(PeopleLookup { account, typed, access, most: MOST });
         let signer = self.sign_in_now(account);
-        self.org_people.asking = Some(Asking { key, held, signer, opening: self.session.openings(), rx });
+        self.org_people.asking = Some(Asking { key, held, signer, opening: self.session.openings(), overtaken: false, rx });
     }
 
     /// Take in the answer of the lookup under way, when it has come.
@@ -333,7 +345,7 @@ impl MailApp {
         let account = asking.key.account;
         // Asked with a sign-in the account no longer has: neither its token nor who it found is
         // the new one's.
-        if !self.sign_in_still(Some(&asking.signer), account) {
+        if asking.overtaken || !self.sign_in_still(Some(&asking.signer), account) {
             return;
         }
         let Some(found) = answer else {
@@ -352,6 +364,14 @@ impl MailApp {
             self.org_people.consent_needed.insert(account);
             return self.people_need_the_page(account);
         }
+        // Microsoft takes the sign-in no more: no token is had with it, and the owner's own page
+        // brings one, so the Options offer it and the status bar says so (#2886 review: nothing
+        // said it, and nothing could be pressed). The account is left alone a while, as after
+        // any lookup that came to nothing, and then tried again: once it has signed in again, as
+        // its mail asks it to, that is enough.
+        if found.renewal.sign_in_refused && self.org_people.no_sign_in.insert(account) {
+            self.people_need_the_page(account);
+        }
         match found.people {
             // (A sign-in tried, with nothing typed: it covers it, and nothing more is to be said.)
             Ok(_) if asking.key.typed.is_empty() => {}
@@ -363,11 +383,16 @@ impl MailApp {
                 self.org_people.generation = self.org_people.generation.wrapping_add(1);
                 ctx.request_repaint();
             }
-            // A token of this session that Graph no longer takes, or that doesn't cover it, goes,
-            // and the next pause has one made for it (which says so when the owner's page is
-            // needed).
-            Err(Why::TokenRefused | Why::Forbidden) if asking.held => {
+            // A token that Graph doesn't take, or that doesn't cover it, goes. After one of
+            // this session's, the next pause has one made for it (which says so when the owner's
+            // page is needed). One made for this very lookup goes as well, and the account is
+            // left alone a while: another would be no better. (Kept, it was tried once more
+            // before it went: #2886 review.)
+            Err(Why::TokenRefused | Why::Forbidden) => {
                 self.org_people.tokens.remove(&account);
+                if !asking.held {
+                    self.org_people.quiet_until.insert(account, now + QUIET_MS);
+                }
             }
             // "Not now, later": the token is as good as it was, and the account is left alone for
             // as long as Graph asked, never less than after any other failure.

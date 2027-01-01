@@ -21,6 +21,11 @@ fn answer(people: Vec<Value>) -> Value {
     json!({"@odata.context": "https://graph.example.org/v1.0/$metadata#users('ada')/people", "value": people})
 }
 
+/// The people in an answer that lists them.
+fn read(answer: &Value, most: usize) -> People {
+    people_of(answer, most).expect("a list of people")
+}
+
 /// The query of the request line `GET <path>?<query> HTTP/1.1`, its names and values decoded.
 fn query_of(request: &str) -> Vec<(String, String)> {
     let line = request.lines().next().unwrap_or_default();
@@ -95,25 +100,39 @@ fn hostile_people_are_left_out_and_cleaned() {
         person("Bea Again", &["BEA@example.org"]),
         // A name that only says the address is none.
         person("cy@example.org", &["cy@example.org"]),
+        // An address with what a URL reads as well is somebody's: it is written in a header, and
+        // never in a URL (#2886 review: such a person was left out).
+        person("Dee News", &["dee/news#1%?@example.org"]),
         // Not a person at all.
         json!("dee@example.org"),
         json!(null),
         json!([{"address": "eve@example.org"}]),
     ];
-    let found = people_of(&answer(people), 10).people;
+    let found = read(&answer(people), 10).people;
     let shown: Vec<(&str, &str)> = found.iter().map(|a| (a.name.as_str(), a.email.as_str())).collect();
-    assert_eq!(shown, [("Bea Smith", "bea@example.org"), ("", "cy@example.org")]);
+    assert_eq!(shown, [("Bea Smith", "bea@example.org"), ("", "cy@example.org"), ("Dee News", "dee/news#1%?@example.org")]);
     // Names are capped.
-    let long = people_of(&answer(vec![person(&"N".repeat(10_000), &["n@example.org"])]), 10).people;
+    let long = read(&answer(vec![person(&"N".repeat(10_000), &["n@example.org"])]), 10).people;
     assert!(long.first().is_some_and(|a| a.name.chars().count() <= 128));
     // No more than asked for, whatever the answer holds.
     let many: Vec<Value> = (0..1000).map(|i| person("P", &[&format!("p{i}@example.org")])).collect();
-    assert_eq!(people_of(&answer(many), 7).people.len(), 7);
-    // An answer that isn't a list of people is none, and says nothing of how many there are.
+    assert_eq!(read(&answer(many), 7).people.len(), 7);
+}
+
+/// An answer with no list of people is no answer, and an error: taken for nobody, it would be
+/// kept as the name's answer, and the name not asked for again (#2886 review). A list with nobody
+/// in it is a good answer.
+#[test]
+fn an_answer_with_no_list_of_people_is_an_error_and_not_nobody() {
     for odd in [json!({}), json!({"value": null}), json!({"value": "x"}), json!({"value": {"a": 1}}), json!([])] {
-        let read = people_of(&odd, 10);
-        assert!(read.people.is_empty() && read.more, "{odd}");
+        assert_eq!(people_of(&odd, 10), None, "{odd}");
     }
+    for body in ["{}", "{\"value\":null}", "{\"value\":\"x\"}"] {
+        let server = FakeHttp::answering(json_answer("200 OK", body));
+        assert!(matches!(find_people_at(&server.url(""), TOKEN, "ada", 6), Err(NetError::Proto(_))), "{body}");
+    }
+    let server = FakeHttp::answering(json_answer("200 OK", "{\"value\":[]}"));
+    assert_eq!(find_people_at(&server.url(""), TOKEN, "ada", 6).unwrap(), People::default());
 }
 
 /// Whether an answer is all there are goes by what Graph sent, not by who of it could be shown: a
@@ -124,27 +143,27 @@ fn an_answer_as_long_as_was_asked_for_may_have_more_whoever_is_left_out() {
         (0..6).map(|i| if i < bad { json!({"displayName": "No address"}) } else { person("P", &[&format!("p{i}@example.org")]) }).collect()
     };
     // Six of six, all of them good: there may be more.
-    let full = people_of(&answer(six(0)), 6);
+    let full = read(&answer(six(0)), 6);
     assert_eq!((full.people.len(), full.more), (6, true));
     // Six of six, one with no address and one named twice: five, then four, are shown, and there
     // may still be more.
-    let one_out = people_of(&answer(six(1)), 6);
+    let one_out = read(&answer(six(1)), 6);
     assert_eq!((one_out.people.len(), one_out.more), (5, true));
     let mut twice = six(1);
     twice[5] = person("P again", &["P4@example.org"]);
-    let two_out = people_of(&answer(twice), 6);
+    let two_out = read(&answer(twice), 6);
     assert_eq!((two_out.people.len(), two_out.more), (4, true));
     // Five of six: all there are.
     let mut five = six(0);
     five.pop();
-    let short = people_of(&answer(five.clone()), 6);
+    let short = read(&answer(five.clone()), 6);
     assert_eq!((short.people.len(), short.more), (5, false));
     // Unless the answer names a page after them.
     let mut paged = answer(five);
     paged["@odata.nextLink"] = json!("https://graph.example.org/v1.0/me/people?$skip=5");
-    assert!(people_of(&paged, 6).more);
+    assert!(read(&paged, 6).more);
     // Nobody at all is all there are.
-    let none = people_of(&answer(Vec::new()), 6);
+    let none = read(&answer(Vec::new()), 6);
     assert!(none.people.is_empty() && !none.more);
     // (Nothing of who in its `Debug` output.)
     let shown = format!("{full:?}");
@@ -160,6 +179,17 @@ fn a_refusal_says_what_and_nothing_that_was_typed() {
     let said = e.to_string();
     assert!(said.contains("look people up"), "{said}");
     assert!(!said.contains("adalovelace") && !said.contains(TOKEN), "{said}");
+    // Graph's own name for the refusal isn't said, nor logged (the log line is made from the
+    // same reply): a short name could come back inside one, and the check for an echo of what
+    // was sent looks for runs of eight characters (#2886 review).
+    assert!(!said.contains("ErrorAccessDenied"), "{said}");
+    let body = json!({"error": {"code": "NoMatch_qvx", "message": "Nobody is called qvx"}}).to_string();
+    for status in ["400 Bad Request", "401 Unauthorized", "403 Forbidden", "404 Not Found", "500 Internal Server Error"] {
+        let server = FakeHttp::answering(json_answer(status, &body));
+        let e = find_people_at(&server.url(""), TOKEN, "qvx", 6).unwrap_err();
+        let said = format!("{e} {e:?}").to_lowercase();
+        assert!(!said.contains("qvx") && !said.contains("nomatch"), "{status}: {said}");
+    }
     // An answer that isn't JSON is an error, not a list.
     let server = FakeHttp::answering(json_answer("200 OK", "<html>"));
     assert!(find_people_at(&server.url(""), TOKEN, "ada", 6).is_err());
@@ -169,10 +199,10 @@ proptest! {
     #[test]
     fn any_answer_reads_without_harm(body in proptest::collection::vec(any::<u8>(), 0..2048), most in 0usize..40) {
         let json = serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null);
-        let found = people_of(&json, most).people;
+        let found = people_of(&json, most).map(|read| read.people).unwrap_or_default();
         prop_assert!(found.len() <= most);
         for a in found {
-            prop_assert!(mailcraft_model::mailbox_address(&a.email).as_deref() == Some(a.email.as_str()));
+            prop_assert!(mailcraft_model::mail_address(&a.email).as_deref() == Some(a.email.as_str()));
             prop_assert!(!a.name.chars().any(char::is_control));
         }
     }

@@ -515,7 +515,8 @@ fn an_answer_that_may_go_on_covers_no_longer_name() {
 fn the_fewest_characters_are_counted_on_what_is_sent() {
     let (mut app, a, lookups, ctx) = app();
     turned_on(&mut app, &lookups, &ctx);
-    for (n, typed) in ["\"An", "A\\n\"", " \"\"a ", "\\\\\\", "  an  "].iter().enumerate() {
+    // (`İx` is two characters, and three in small letters, which is how the answers are kept.)
+    for (n, typed) in ["\"An", "A\\n\"", " \"\"a ", "\\\\\\", "  an  ", "İx", "\"İx\""].iter().enumerate() {
         assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, typed, 10_000.0 * (n + 1) as f64), 0, "{typed:?}");
     }
     // A third character that is sent, and it is asked.
@@ -667,4 +668,93 @@ fn a_page_whose_token_isnt_kept_leaves_the_line_about_a_forgotten_sign_in() {
     app.poll_sign_in();
     assert!(!app.org_people.holds_token(again));
     assert_eq!(app.microsoft_removed.len(), 1);
+}
+
+/// A sign-in Microsoft takes no more has no token made with it: the Options offer the owner's
+/// page, and the status bar says so, where the account was only left alone a minute and tried
+/// again, with nothing said and nothing to press (#2886 review). It is still tried again after
+/// a while: once the account has signed in again, that is enough.
+#[test]
+fn a_sign_in_microsoft_takes_no_more_is_offered_the_page() {
+    let (mut app, a, lookups, ctx) = app();
+    app.execute("ui.suggestOrganisation", json!({"value": true})).unwrap();
+    app.drive_org_people_at(&ctx, 0.0);
+    answer(&lookups, Err(Why::NoToken), Renewal { sign_in_refused: true, ..Default::default() });
+    app.drive_org_people_at(&ctx, 10.0);
+    assert!(app.org_people.page_needed(a));
+    assert!(status(&app).contains("File › Options › Mail"), "{}", status(&app));
+    assert_eq!(app.execute("ui.suggestOrganisation", json!({"value": true})).unwrap()["consentNeeded"], json!([a]));
+    // Left alone a while, as after any lookup that came to nothing…
+    assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "ada", 1_000.0), 0);
+    // …and refused again then: still offered, and said once.
+    app.status_msg = None;
+    assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "ada", 70_000.0), 1);
+    answer(&lookups, Err(Why::NoToken), Renewal { sign_in_refused: true, ..Default::default() });
+    app.drive_org_people_at(&ctx, 72_000.0);
+    assert!(app.org_people.page_needed(a));
+    assert_eq!(status(&app), "");
+    // The account signs in again (for its mail, as it would anyway): that is enough.
+    app.seed_graph_token(a, Tokens { refresh: "second-refresh".into(), tenant: TENANT.into(), ..Default::default() });
+    assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "ada", 140_000.0), 1);
+    let job = answer(&lookups, Ok(Vec::new()), Renewal { tokens: Some(token("people-access")), ..Default::default() });
+    assert!(matches!(&job.access, Access::Renew { refresh, .. } if refresh == "second-refresh"));
+    app.drive_org_people_at(&ctx, 142_000.0);
+    assert!(!app.org_people.page_needed(a));
+}
+
+/// A token made for the very lookup that Graph then refuses goes, as one of the session's does,
+/// and the account is left alone a while: another made the same way would be no better (#2886
+/// review: it was kept, and tried once more before it went).
+#[test]
+fn a_token_made_for_a_lookup_that_graph_refuses_is_not_kept() {
+    for why in [Why::TokenRefused, Why::Forbidden] {
+        let (mut app, a, lookups, ctx) = app();
+        app.execute("ui.suggestOrganisation", json!({"value": true})).unwrap();
+        app.drive_org_people_at(&ctx, 0.0);
+        let job = answer(&lookups, Err(why), Renewal { tokens: Some(token("made-for-it")), ..Default::default() });
+        assert!(matches!(job.access, Access::Renew { .. }), "{why:?}");
+        app.drive_org_people_at(&ctx, 10.0);
+        assert!(!app.org_people.holds_token(a), "{why:?}");
+        // Left alone a while…
+        assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "ada", 1_000.0), 0, "{why:?}");
+        // …and then another is made: that one is not used again.
+        assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "ada", 70_000.0), 1, "{why:?}");
+        let job = answer(&lookups, Ok(Vec::new()), Renewal::default());
+        assert!(matches!(job.access, Access::Renew { .. }), "{why:?}");
+    }
+}
+
+/// A lookup that was under way when the owner's page came back went with the sign-in before: its
+/// answer is dropped, where it said once more that the page is needed just after the owner had
+/// agreed on it, or put its own token in the place of the page's (#2886 review). The name is
+/// asked for again, with what the page brought.
+#[test]
+fn a_lookup_under_way_when_the_page_comes_back_is_dropped() {
+    let stale = [
+        Renewal { consent_needed: true, ..Default::default() },
+        Renewal { sign_in_refused: true, ..Default::default() },
+        Renewal { tokens: Some(token("made-before-the-page")), ..Default::default() },
+    ];
+    for (n, renewal) in stale.into_iter().enumerate() {
+        let (mut app, a, lookups, ctx) = app();
+        let pages = pages(&mut app);
+        app.execute("ui.suggestOrganisation", json!({"value": true})).unwrap();
+        app.drive_org_people_at(&ctx, 0.0);
+        assert_eq!(asked(&lookups), 1, "{n}: the account's sign-in is being tried");
+        // The owner agrees on the page before that has answered.
+        app.execute("ui.connectPeople", json!({"account": a})).unwrap();
+        let (_, tx) = pages.lock().unwrap().remove(0);
+        tx.send(Ok(token("page-access"))).unwrap();
+        app.poll_sign_in();
+        assert!(app.org_people.holds_token(a), "{n}");
+        // Now it answers, for the sign-in as it was.
+        let found = if renewal.tokens.is_some() { Ok(Vec::new()) } else { Err(Why::NoToken) };
+        answer(&lookups, found, renewal);
+        app.drive_org_people_at(&ctx, 10.0);
+        assert!(!app.org_people.page_needed(a), "{n}: the page was agreed to");
+        assert!(status(&app).contains("will be suggested"), "{n}: {}", status(&app));
+        assert_eq!(typed_and_paused(&mut app, &lookups, &ctx, a, "ada", 1_000.0), 1, "{n}");
+        let job = answer(&lookups, Ok(Vec::new()), Renewal::default());
+        assert!(matches!(&job.access, Access::Held(token) if token == "page-access"), "{n}");
+    }
 }

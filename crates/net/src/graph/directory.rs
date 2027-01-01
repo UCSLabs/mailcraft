@@ -13,7 +13,8 @@
 //! any of the answer, goes into a log line. The answer is hostile JSON like everything else from a
 //! server: it is capped, a name is one line without control or format characters, an address is a
 //! mailbox's own (`local@domain`, nothing that could carry it out of a header), and a person with
-//! no such address is not suggested.
+//! no such address is not suggested. A refusal is said by its status alone: Graph's own name for
+//! it is left out, as a short name could come back inside one.
 
 use mailcraft_model::Address;
 use serde_json::Value;
@@ -85,13 +86,19 @@ pub(super) fn find_people_at(base: &str, token: &str, typed: &str, most: usize) 
     let query = http::form(&[("$search", quoted.as_str()), ("$top", top.as_str()), ("$select", PEOPLE_FIELDS)]);
     let reply = graph.ask(&graph.url(&format!("{PEOPLE}?{query}")), "GET", &[SOURCES], None, ASK_TIMEOUT, MAX_ANSWER)?;
     // (A 403 is the permission the owner gives on a page of its own: said as what it is. Nothing of
-    // what was typed comes back in the error.)
+    // what was typed comes back in the error, nor goes into the log line about it: the refusal is
+    // said by its status alone, without the name Graph gives it (`error.code`). That name is
+    // checked for an echo of what was sent by runs of eight characters, so a name shorter than
+    // that, written back inside one by a careless server, would have passed: #2886 review.)
     if reply.status != 200 {
-        return Err(graph.refusal(Doing::People, &reply, &search));
+        let bare = http::Reply { body: Vec::new(), ..reply };
+        return Err(graph.refusal(Doing::People, &bare, &search));
     }
     let json = serde_json::from_slice::<Value>(&reply.body).ok().filter(Value::is_object);
     let Some(json) = json else { return Err(nonsense("Microsoft Graph's answer isn't the JSON it should be")) };
-    let people = people_of(&json, most);
+    // (No list at all is no answer: taken for nobody, it would be kept, and the name not asked
+    // for again.)
+    let Some(people) = people_of(&json, most) else { return Err(nonsense("Microsoft Graph's answer has no list of people")) };
     // (How many, and nothing of who: the log never names a person.)
     log::debug!("people: {} suggested from the organisation", people.people.len());
     Ok(people)
@@ -101,18 +108,22 @@ pub(super) fn find_people_at(base: &str, token: &str, typed: &str, most: usize) 
 /// [{"address": "…"}]}]}`), in its order, each once by address, `most` at most. A person's
 /// address is the first of theirs that is a mailbox's own; one with none is left out. There may
 /// be more ([`People::more`]) when it lists as many as were asked for, whoever of them is then
-/// left out, when it names a next page, and when it lists nothing that can be read: only a list
-/// shorter than was asked for, with no page after it, is all there are.
-pub(super) fn people_of(answer: &Value, most: usize) -> People {
+/// left out, and when it names a next page: only a list shorter than was asked for, with no page
+/// after it, is all there are. `None` when it has no list: that is no answer, not nobody.
+///
+/// An address is checked as one that is written in a header, not as one that names a mailbox in
+/// a URL ([`mailcraft_model::mail_address`]): it becomes a recipient, and `ada/news@example.org`
+/// is somebody too.
+pub(super) fn people_of(answer: &Value, most: usize) -> Option<People> {
     let mut people: Vec<Address> = Vec::new();
-    let Some(listed) = answer.get("value").and_then(Value::as_array) else { return People { people, more: true } };
+    let listed = answer.get("value").and_then(Value::as_array)?;
     let more = listed.len() >= most || answer.get("@odata.nextLink").is_some_and(|next| !next.is_null());
     for entry in listed.iter().take(MAX_ENTRIES).filter(|entry| entry.is_object()) {
         if people.len() >= most {
             break;
         }
         let addresses = entry.get("scoredEmailAddresses").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
-        let email = addresses.iter().take(MAX_ADDRESSES).find_map(|scored| mailcraft_model::mailbox_address(text(scored, "address")));
+        let email = addresses.iter().take(MAX_ADDRESSES).find_map(|scored| mailcraft_model::mail_address(text(scored, "address")));
         let Some(email) = email else { continue };
         if people.iter().any(|known| known.email.eq_ignore_ascii_case(&email)) {
             continue;
@@ -120,5 +131,5 @@ pub(super) fn people_of(answer: &Value, most: usize) -> People {
         let name = mailcraft_names::incoming(text(entry, "displayName"), MAX_NAME).filter(|name| !name.eq_ignore_ascii_case(&email));
         people.push(Address::new(name.unwrap_or_default(), email));
     }
-    People { people, more }
+    Some(People { people, more })
 }

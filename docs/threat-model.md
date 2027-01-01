@@ -558,11 +558,14 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
   is sent and a pause, one lookup at a time, at most 64 characters of it sent, one line, without the
   quotation marks and backslashes that would end or escape the search's own quotes, and none of it,
   nor anybody found, in a log line, an error or a `Debug` output: a lookup that fails logs what kind
-  of failure it was, in the program's own words, never the text of the error. The answer is read as
+  of failure it was, in the program's own words, never the text of the error, and a refusal is said
+  by its status alone, without the name Microsoft Graph gives it (a short name could come back
+  inside one). The answer is read as
   hostile: at most 256 KB, 100 entries and 16 addresses each looked at, 25 people kept; a name is one
   line without control or format characters, at most 128 characters; an address is a mailbox's own
-  (`mailcraft_model::mailbox_address`: plain `local@domain`, nothing that could end a header or carry
-  it elsewhere), and a person without one is not suggested. Who comes back is only offered, after
+  (`mailcraft_model::mail_address`: plain `local@domain` as it is written in a header, nothing that
+  could end one or carry it elsewhere; it becomes a recipient, and is never put in a URL), a person
+  without one is not suggested, and an answer with no list of people is an error, not nobody. Who comes back is only offered, after
   this computer's suggestions and marked as the organisation's, each address once; nothing is put in
   a line unless the owner takes it, and the owner sees the address first. It takes `People.Read`,
   asked for on a page of its own when the owner turns the choice on, and its token is kept in memory

@@ -207,8 +207,8 @@ pub fn mailbox_address(text: &str) -> Option<String> {
 }
 
 /// As [`mailbox_address`], with the characters of a local part that a URL reads as well
-/// (`ada/news@example.org`). Only for an address that is compared with others: never for one that
-/// goes into a URL.
+/// (`ada/news@example.org`). Only for an address that is compared with others, or offered as a
+/// recipient: never for one that goes into a URL.
 pub fn mail_address(text: &str) -> Option<String> {
     plain_address(text, b"#%/?")
 }
