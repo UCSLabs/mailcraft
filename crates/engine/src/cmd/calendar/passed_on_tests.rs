@@ -206,9 +206,12 @@ fn an_invitation_passed_on_as_a_file_is_answered_in_every_kind_of_account() {
         let here = meetings(&s);
         assert!(here.len() == 1 && here[0].origin.is_local(), "{kind:?}: {here:?}");
         assert!(s.mailbox.event_changes.is_empty(), "{kind:?}: nothing goes to the server's calendar");
-        // It can be thought better of.
+        // It can be thought better of: the answer that still waits gives way to the new one.
         respond(&mut s, message, "decline").unwrap();
-        assert!(meetings(&s).is_empty() && outbox(&s, account).len() == 2, "{kind:?}");
+        let waiting = outbox(&s, account);
+        let [(to, part)] = waiting.as_slice() else { panic!("{kind:?}: {waiting:?}") };
+        assert!(to == "bo@example.org" && part.contains("PARTSTAT=DECLINED"), "{kind:?}: {part}");
+        assert!(meetings(&s).is_empty(), "{kind:?}");
     }
 }
 
