@@ -5,7 +5,8 @@
 # Android release). The client's id is an identifier, not a secret: the repository variable
 # MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID.
 #
-#   android-google-id.sh           before the build: the id is there and is one of Google's form
+#   android-google-id.sh           before the build: the id is there, is one of Google's form, and is neither
+#                                  the desktop client's (MAILCRAFT_GOOGLE_CLIENT_ID) nor a test's made-up one
 #   android-google-id.sh <files>   after it: the Rust library for each ABI in each APK or AAB has the id
 #
 # SIGN=true (a release run) makes what is wrong an error; any other build, which can't reach
@@ -27,6 +28,15 @@ wrong() {
   wrong "the repository variable MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID is not set: the Android app would be built without Google sign-in"
 [[ "$id" =~ ^[0-9]+-[0-9a-z]+\.apps\.googleusercontent\.com$ ]] ||
   wrong "the repository variable MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID is not a Google client id (digits-letters.apps.googleusercontent.com)"
+[[ "$id" != *-placeholder.* ]] ||
+  wrong "the repository variable MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID is the made-up id of the tests"
+if [[ $# == 0 ]]; then
+  desktop="${MAILCRAFT_GOOGLE_CLIENT_ID-}"
+  [[ -n "$desktop" ]] ||
+    wrong "the desktop's Google client id (the secret MAILCRAFT_GOOGLE_CLIENT_ID) is not here, so the Android one can't be told from it"
+  [[ "$id" != "$desktop" ]] ||
+    wrong "the repository variable MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID is the desktop's client: the Android app needs its own"
+fi
 
 for file in "$@"; do
   libs="$(unzip -Z1 "$file" | grep '/libmailcraft_mobile\.so$')" || wrong "$file has no Rust library"

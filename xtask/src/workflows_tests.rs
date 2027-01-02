@@ -144,7 +144,9 @@ fn curl_must_be_https_only() {
 #[cfg(unix)]
 #[test]
 fn an_android_release_without_its_google_client_id_is_stopped() {
-    const ID: &str = "0000-placeholder.apps.googleusercontent.com";
+    const ID: &str = "0000-phone.apps.googleusercontent.com";
+    const DESKTOP: &str = "0000-desktop.apps.googleusercontent.com";
+    const MADE_UP: &str = "0000-placeholder.apps.googleusercontent.com";
     let base = std::env::temp_dir().join(format!("mailcraft-google-id-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     let app = |name: &str, libs: &[(&str, &str)]| {
@@ -166,12 +168,23 @@ fn an_android_release_without_its_google_client_id_is_stopped() {
     let run = |sign: &str, id: Option<&str>, file: &str| {
         let mut script = std::process::Command::new("bash");
         script.arg(crate::root().join("packaging/ci/android-google-id.sh")).current_dir(&base).env("SIGN", sign);
-        script.env_remove("MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID").args((!file.is_empty()).then_some(file));
+        script.env_remove("MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID").args(file.ends_with(".apk").then_some(file));
         script.envs(id.map(|id| ("MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID", id)));
+        script.env("MAILCRAFT_GOOGLE_CLIENT_ID", if file == "no desktop" { "" } else { DESKTOP });
         script.output().unwrap().status.success()
     };
     assert!(run("true", Some(ID), "") && run("true", Some(ID), "good.apk"));
-    for (id, file) in [(None, ""), (Some(""), ""), (Some("not an id"), ""), (Some(ID), "half.apk"), (Some(ID), "one.apk"), (Some(ID), "gone.apk")] {
+    for (id, file) in [
+        (None, ""),
+        (Some(""), ""),
+        (Some("not an id"), ""),
+        (Some(DESKTOP), ""),
+        (Some(MADE_UP), ""),
+        (Some(ID), "no desktop"),
+        (Some(ID), "half.apk"),
+        (Some(ID), "one.apk"),
+        (Some(ID), "gone.apk"),
+    ] {
         assert!(!run("true", id, file), "{id:?} {file}");
         assert!(run("false", id, file), "{id:?} {file}: a test build goes on");
     }
@@ -179,6 +192,10 @@ fn an_android_release_without_its_google_client_id_is_stopped() {
     let workflow = std::fs::read_to_string(crate::root().join(".github/workflows/android.yml")).unwrap();
     assert_eq!(workflow.matches("bash packaging/ci/android-google-id.sh").count(), 2);
     assert!(workflow.contains("SIGN: ${{ inputs.sign }}"));
+    // And it has the desktop's id to tell the phone's from, from the release alone.
+    let desktop = "MAILCRAFT_GOOGLE_CLIENT_ID: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_ID }}";
+    let release = std::fs::read_to_string(crate::root().join(".github/workflows/release.yml")).unwrap();
+    assert_eq!((workflow.matches(desktop).count(), release.matches(desktop).count()), (1, 2));
     let _ = std::fs::remove_dir_all(&base);
 }
 
