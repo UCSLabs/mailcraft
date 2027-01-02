@@ -15212,11 +15212,11 @@ msgstr "E-mailuri mai vechi după lună și an"
 msgid "Oldest on top"
 msgstr "Cele mai vechi deasupra"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
-msgstr "Pe"
+msgstr "Activat"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -30207,6 +30207,13 @@ msgstr "se pot redirecționa împreună cel mult 200 de mesaje"
 #, fuzzy
 msgid "attachment {index} isn't an attached message"
 msgstr "atașamentul {index} nu este un mesaj atașat"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "before a month and a day"
+msgid "On"
+msgstr "Pe"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

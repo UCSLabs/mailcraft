@@ -2283,7 +2283,7 @@ mod event {
                     });
                     tall_row(ui, "", |ui| {
                         ui.horizontal(|ui| {
-                            if ui.radio(self.repeat.nth.is_none(), tl!("On")).clicked() {
+                            if ui.radio(self.repeat.nth.is_none(), tlc!("before a month and a day", "On")).clicked() {
                                 self.repeat.nth = None;
                             }
                             pick_month(ui, "by_date", &mut self.month);

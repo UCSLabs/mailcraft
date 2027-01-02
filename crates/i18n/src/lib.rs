@@ -56,6 +56,8 @@ mod said_tests;
 mod slovenian_tests;
 #[cfg(test)]
 mod turkish_tests;
+#[cfg(test)]
+mod two_words_tests;
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};

@@ -15188,8 +15188,8 @@ msgstr "דואר ישן יותר לפי חודש ושנה"
 msgid "Oldest on top"
 msgstr "ההודעות הישנות ביותר בראש הרשימה"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
 msgstr "מופעל"
@@ -30142,6 +30142,13 @@ msgstr "ניתן להעביר יחד לכל היותר 200 הודעות"
 #, fuzzy
 msgid "attachment {index} isn't an attached message"
 msgstr "הקובץ המצורף {index} אינו הודעה מצורפת"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "before a month and a day"
+msgid "On"
+msgstr "בתאריך"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

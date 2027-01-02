@@ -15215,8 +15215,8 @@ msgstr "Starsza poczta według miesiąca i roku"
 msgid "Oldest on top"
 msgstr "Najstarsze na górze"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
 msgstr "Włączone"
@@ -30211,6 +30211,13 @@ msgstr "razem można przekazać dalej najwyżej 200 wiadomości"
 #, fuzzy
 msgid "attachment {index} isn't an attached message"
 msgstr "załącznik {index} nie jest załączoną wiadomością"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "before a month and a day"
+msgid "On"
+msgstr "Dnia"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
