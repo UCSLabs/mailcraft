@@ -9,6 +9,7 @@ use mailcraft_model::{Address, Attachment, Attendee, CalendarOwner, FolderKind, 
 use mailcraft_time::{Date, DateTime, Timestamp};
 use serde_json::{Value, json};
 
+use crate::agent::{self, Class, Verdict};
 use crate::{CmdError, Session, cmd::remote};
 
 fn clock(day: u8, hour: u8) -> DateTime {
@@ -549,4 +550,74 @@ fn a_message_that_isnt_downloaded_yet_is_not_said_to_carry_no_invitation() {
     message.attachments.clear();
     let said = s.run("calendar.invitation", &json!({"message": invited})).unwrap_err().to_string();
     assert_eq!(said, "This message carries no invitation.");
+}
+
+fn verdict(s: &Session, id: &str, params: &Value) -> Verdict {
+    agent::check(s, id, params, &[])
+}
+
+/// A meeting its organizer called off goes from the server that keeps it: a deletion, as Delete's own is.
+#[test]
+fn taking_out_a_cancelled_meeting_a_server_keeps_asks_as_a_deletion() {
+    let (mut s, a) = session();
+    let event = served_guest_meeting(&mut s, a);
+    let real = mail(&mut s, a, "bo@example.org", "CANCEL", "uid-1", "bo@example.org");
+    let stray = mail(&mut s, a, "mallory@example.org", "CANCEL", "uid-1", "bo@example.org");
+    let params = json!({"message": real});
+    let Verdict::Ask(Class::Delete, what) = verdict(&s, "calendar.removeCancelled", &params) else { panic!("it runs unasked") };
+    assert!(what.contains("Design review") && what.contains("ada@example.org"), "{what}");
+    // One the command refuses is refused by it, with no question.
+    assert_eq!(verdict(&s, "calendar.removeCancelled", &json!({"message": stray})), Verdict::Run);
+    refused(&mut s, stray);
+    assert_eq!(agent::check(&s, "calendar.removeCancelled", &params, &[Class::Delete]), Verdict::Run);
+    run(&mut s, "calendar.removeCancelled", params);
+    assert!(s.mailbox.event(event).is_none());
+}
+
+/// A decline is said to take the meeting out of the calendar only when it does.
+#[test]
+fn a_decline_the_command_refuses_is_not_asked_about() {
+    for (name, change) in [
+        ("the owner's own", (|e| e.origin.guest = false) as fn(&mut mailcraft_model::Event)),
+        ("not on the server yet", |e| e.origin.id.clear()),
+        ("a guest's", |_| {}),
+    ] {
+        let (mut s, a) = session();
+        let event = served_guest_meeting(&mut s, a);
+        change(s.mailbox.event_mut(event).unwrap());
+        let params = json!({"id": event, "response": "decline", "send": false});
+        let verdict = verdict(&s, "calendar.respond", &params);
+        let ran = s.run("calendar.respond", &params);
+        assert_eq!(matches!(verdict, Verdict::Ask(Class::Delete, _)), ran.is_ok() && s.mailbox.event(event).is_none(), "{name}: {verdict:?} {ran:?}");
+        assert_eq!(ran.is_ok(), name == "a guest's", "{name}: {ran:?}");
+    }
+    // And for the invitation in the mail.
+    for (name, from, organizer) in
+        [("its organizer's", "bo@example.org", "bo@example.org"), ("a stranger's", "mallory@example.org", "mallory@example.org")]
+    {
+        let (mut s, a) = session();
+        let event = served_guest_meeting(&mut s, a);
+        let request = mail(&mut s, a, from, "REQUEST", "uid-1", organizer);
+        let params = json!({"message": request, "response": "decline", "send": false});
+        let verdict = verdict(&s, "calendar.respond", &params);
+        let ran = s.run("calendar.respond", &params);
+        assert_eq!(matches!(verdict, Verdict::Ask(Class::Delete, _)), ran.is_ok() && s.mailbox.event(event).is_none(), "{name}: {verdict:?} {ran:?}");
+        assert_eq!(ran.is_ok(), name == "its organizer's", "{name}: {ran:?}");
+    }
+}
+
+/// An invitation in the mail whose meeting is in a colleague's calendar is answered in that copy: asked
+/// about, as the answer to the meeting itself is.
+#[test]
+fn an_invitation_answered_in_a_colleagues_calendar_is_asked_about() {
+    let (mut s, a) = with_cys_calendar();
+    let theirs = bring(&mut s, a, "cy", "g-cy", "uid-1");
+    let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
+    let params = json!({"message": request, "response": "accept", "send": false});
+    let asked = verdict(&s, "calendar.respond", &params);
+    assert!(matches!(asked, Verdict::Ask(Class::Send, _)), "{asked:?}");
+    s.agent = Some(Vec::new());
+    assert!(s.run("calendar.respond", &params).is_err());
+    s.agent = Some(vec![Class::Send]);
+    assert_eq!(run(&mut s, "calendar.respond", params)["event"].as_u64(), Some(theirs));
 }

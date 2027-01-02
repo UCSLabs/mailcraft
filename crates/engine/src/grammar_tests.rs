@@ -517,6 +517,28 @@ fn a_draft_of_the_owners_words_alone_is_checked_again_once_reopened_also_from_a_
     assert_eq!(to_check(&s), Err(Withheld::QuoteInText));
 }
 
+/// What a mailbox file says of a draft's text is this installation's word only when it wrote the file.
+#[test]
+fn a_draft_in_a_mailbox_file_from_elsewhere_sends_nothing() {
+    use crate::cmd::from_file::{Known, hold};
+    for (known, sent) in [(Known::default(), false), (Known::UPDATED, true)] {
+        let mut s = session();
+        run(&mut s, "mail.new", json!({"to": "maya@lumen.example"}));
+        unsign(&mut s);
+        write(&mut s, "Words of whoever wrote the file.");
+        run(&mut s, "compose.saveDraft", json!({}));
+        let draft = s.compose.as_ref().unwrap().draft.unwrap();
+        run(&mut s, "compose.close", json!({}));
+        hold(&mut s.mailbox, known);
+        run(&mut s, "mail.editDraft", json!({"id": draft}));
+        if sent {
+            assert!(checked(&s).text.starts_with("Words of whoever"));
+        } else {
+            assert_eq!(to_check(&s), Err(Withheld::OriginalNotApart));
+        }
+    }
+}
+
 /// A signature that isn't found again is in the text above one put in afterwards.
 #[test]
 fn a_second_signature_doesnt_let_the_first_one_go() {
@@ -617,6 +639,13 @@ fn a_quote_mark_after_characters_that_show_nothing_is_still_one() {
         assert!(s.compose.as_ref().unwrap().body.plain().contains(&format!("{before}>")), "{before:?} is kept in the text");
         assert_eq!(to_check(&s), Err(Withheld::QuoteInText), "{before:?}");
     }
+    // After a paragraph separator inside a paragraph, as after a manual line break.
+    let mut s = session();
+    run(&mut s, "mail.new", json!({}));
+    write(&mut s, "Mine.");
+    run(&mut s, "compose.select", json!({"from": 5}));
+    run(&mut s, "compose.type", json!({"text": "\u{2029}> theirs"}));
+    assert_eq!(to_check(&s), Err(Withheld::QuoteInText));
     // A mark further on in the line quotes nothing.
     let mut s = session();
     run(&mut s, "mail.new", json!({}));

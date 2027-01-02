@@ -122,6 +122,8 @@ pub struct Summary {
     /// The one calendar named, when one was.
     name: Option<String>,
     items: Vec<Item>,
+    /// The accounts whose calendars those are in (0: this computer).
+    accounts: std::collections::BTreeSet<mailcraft_model::Id>,
     /// Appointments past [`MAX_ITEMS`], [`MAX_TEXT`] or [`MAX_LINES`].
     more: usize,
 }
@@ -198,6 +200,7 @@ impl Summary {
             .collect();
         occurrences.sort_by_key(|(o, e)| (o.start, o.end, e.id));
         let found = occurrences.len();
+        let accounts = occurrences.iter().map(|(_, e)| e.origin.account).collect();
         let (mut text, mut lines) = (0, 0);
         let items: Vec<Item> = occurrences
             .into_iter()
@@ -212,7 +215,7 @@ impl Summary {
             })
             .collect();
         let more = found - items.len();
-        Ok(Summary { from, to, detail, name, items, more })
+        Ok(Summary { from, to, detail, name, items, accounts, more })
     }
 
     /// How many appointments it lists.
@@ -340,6 +343,7 @@ fn email(s: &mut Session, v: &Value) -> CmdResult {
     let text = summary.text(s);
     let ics = attach.then(|| summary.ics(s));
     let compose = s.run("mail.new", &json!({"subject": summary.subject(s.dated()), "body": text}))?["compose"].clone();
+    s.note_carried(&compose, summary.accounts.iter().copied());
     if let Some(ics) = ics {
         let file = json!({"name": "calendar.ics", "data": base64_encode(ics.as_bytes()), "mime": "text/calendar", "compose": compose});
         s.run("compose.attach", &file)?;
@@ -353,6 +357,7 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
     let summary = Summary::read(s, v)?;
     let text = summary.text(s);
     s.run("compose.type", &json!({"text": text}))?;
+    s.note_carried(&Value::Null, summary.accounts.iter().copied());
     Ok(json!({"inserted": true, "events": summary.len(), "detail": summary.detail().code()}))
 }
 
@@ -389,6 +394,7 @@ fn message_about(s: &mut Session, e: &Event, to: &[Address], subject: String) ->
         fields.insert("account".into(), json!(account));
     }
     let compose = s.run("mail.new", &params)?["compose"].clone();
+    s.note_carried(&compose, [e.origin.account]);
     Ok(json!({"composing": true, "to": to.len(), "compose": compose}))
 }
 

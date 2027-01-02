@@ -80,6 +80,11 @@ impl Entry {
 }
 
 impl Grammar {
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
     /// [`Entry::forget`] for every message.
     fn forget(&mut self) {
         for entry in self.entries.values_mut() {

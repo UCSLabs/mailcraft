@@ -143,8 +143,9 @@ pub fn to_check_in(s: &Session, c: &Compose) -> Result<Option<ToCheck>, Withheld
         Some(at) => paragraphs.get(..at).unwrap_or_default(),
         None => paragraphs,
     };
-    // A line quoted with `>`, in any message: every line, those after a manual line break too.
-    if own.iter().any(|p| p.text().split(LINE_BREAK).any(quoted)) {
+    // A line quoted with `>`, in any message: every line, those after a manual line break or
+    // a paragraph separator (U+2029) inside a paragraph too.
+    if own.iter().any(|p| p.text().split([LINE_BREAK, '\u{2029}']).any(quoted)) {
         return Err(Withheld::QuoteInText);
     }
     let mut out = String::new();

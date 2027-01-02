@@ -55,6 +55,10 @@ fn a_suggestion_is_one_plain_line() {
     ] {
         assert_eq!(clean_replacement(&format!("wo{hidden}rd")), None, "{hidden:?} shows nothing");
     }
+    assert_eq!(clean_replacement("I \u{2764}\u{FE0F} it").as_deref(), Some("I \u{2764}\u{FE0F} it"), "an emoji's own selector");
+    for stray in ["word\u{E0101}\u{E0102}", "\u{FE0F}word", "two \u{FE00}words", "a\u{180B}\u{180F}"] {
+        assert_eq!(clean_replacement(stray), None, "{stray:?}");
+    }
     assert_eq!(clean_replacement("كلمة").as_deref(), Some("كلمة"), "Arabic itself is welcome");
     assert_eq!(clean_replacement("\u{fffc}"), None);
     assert_eq!(clean_replacement(&"a".repeat(121)), None);

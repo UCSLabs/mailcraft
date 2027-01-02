@@ -79,12 +79,18 @@ pub fn shown_text(text: &str, max: usize) -> String {
 }
 
 /// A suggestion fit to put in the text: one line, no control or format character a message could
-/// hide something with, and no longer than [`MAX_REPLACEMENT_CHARS`]. `None` refuses it.
+/// hide something with, and no longer than [`MAX_REPLACEMENT_CHARS`]. A variation selector stays
+/// where it picks how the character before it is drawn (❤️); more of them would draw nothing and
+/// could only carry hidden text. `None` refuses it.
 pub fn clean_replacement(text: &str) -> Option<String> {
-    let mut count = 0usize;
+    let (mut count, mut shows) = (0usize, false);
     for c in text.chars() {
         count = count.saturating_add(1);
-        if count > MAX_REPLACEMENT_CHARS || c.is_control() || crate::rich::OBJECT == c || hidden(c) {
+        // (Of what draws nothing, only the selectors aren't refused as `hidden`.)
+        let selector = crate::confusables::draws_nothing(c);
+        let stray = selector && !shows;
+        shows = !selector && !c.is_whitespace();
+        if stray || count > MAX_REPLACEMENT_CHARS || c.is_control() || crate::rich::OBJECT == c || hidden(c) {
             return None;
         }
     }

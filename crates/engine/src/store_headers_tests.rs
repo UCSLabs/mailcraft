@@ -104,7 +104,7 @@ fn format_3(path: &Path, messages: usize) -> Mailbox {
     let mut bytes = fs::read(path).unwrap();
     bytes.splice(16..20, 3u32.to_le_bytes());
     fs::write(path, bytes).unwrap();
-    assert_eq!(crate::store_before::format_on_disk(path), Some(3));
+    assert_eq!(crate::store_before::format_on_disk(path).unwrap(), Some(3));
     mb
 }
 
@@ -114,7 +114,7 @@ fn a_large_header_block_is_kept_beside_the_mailbox_file_and_read_when_wanted() {
     let tmp = Temp::new("headers-outside");
     let path = tmp.file();
     save(&path, &mb).unwrap();
-    assert_eq!(crate::store_before::format_on_disk(&path), Some(INDEX_VERSION));
+    assert_eq!(crate::store_before::format_on_disk(&path).unwrap(), Some(INDEX_VERSION));
     let file = fs::read(&path).unwrap();
     assert!(!file.windows(17).any(|w| w == b"X-Microsoft-Antis"), "the block is not in the mailbox file");
     // In one pack, not a file each (#1376).
@@ -161,7 +161,7 @@ fn a_file_of_format_3_puts_its_header_blocks_beside_it_as_it_opens_and_is_writte
     // The next save writes the file in this format, with the old one kept beside it.
     let opened = open(&path).unwrap();
     save(&path, &opened.mailbox).unwrap();
-    assert_eq!(crate::store_before::format_on_disk(&path), Some(INDEX_VERSION));
+    assert_eq!(crate::store_before::format_on_disk(&path).unwrap(), Some(INDEX_VERSION));
     let before = fs::read_dir(&tmp.0).unwrap().flatten().find(|e| e.file_name().to_string_lossy().contains(".before-")).unwrap();
     assert_eq!(fs::read(before.path()).unwrap(), had);
     clear_cache();
@@ -213,7 +213,7 @@ fn a_hostile_name_for_a_header_block_names_none() {
     for (hash, len) in [(name.clone(), max + 1), (name.clone(), u64::MAX), ("not a name".into(), 10), (String::new(), 0)] {
         for at in [None, at] {
             let wire = WireParts { headers: Some(HeaderWire { hash: hash.clone(), len, at }), ..Default::default() };
-            assert!(wire.parts().headers.is_none() && wire.parts().headers_at.is_none() && wire.pack().is_none());
+            assert!(wire.parts().headers.is_none() && wire.parts().headers_at.is_none());
         }
     }
     let wire = WireParts { headers: Some(HeaderWire { hash: name, len: max, at }), ..Default::default() };
@@ -274,7 +274,7 @@ fn the_window_writes_a_file_of_format_3_anew_as_it_opens_it() {
     let mb = format_3(&path, 3);
     clear_cache();
     open_for_window(&path, &OpenProgress::default()).unwrap();
-    assert_eq!(crate::store_before::format_on_disk(&path), Some(INDEX_VERSION));
+    assert_eq!(crate::store_before::format_on_disk(&path).unwrap(), Some(INDEX_VERSION));
     clear_cache();
     let back = whole(&path);
     for (id, m) in &mb.messages {

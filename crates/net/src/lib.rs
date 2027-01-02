@@ -68,11 +68,17 @@ pub mod languagetool;
 #[cfg(not(target_arch = "wasm32"))]
 mod languagetool_tests;
 #[cfg(not(target_arch = "wasm32"))]
+mod nat64;
+#[cfg(test)]
+mod nat64_tests;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod oauth;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod pictures;
 #[cfg(not(target_arch = "wasm32"))]
 mod pinned;
+#[cfg(not(target_arch = "wasm32"))]
+mod port_hint;
 #[cfg(not(target_arch = "wasm32"))]
 mod push;
 #[cfg(not(target_arch = "wasm32"))]

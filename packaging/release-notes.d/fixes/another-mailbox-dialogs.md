@@ -1,0 +1,3 @@
+- A dialog about a folder, a message, a contact, an appointment or an account closes when another mailbox takes the place of the one it was opened for, and a file chosen for that one is not written. File › New and File › Open wait while a form has changes that aren't saved.
+- After an account's sign-in is changed, automatic replies, free and busy times and Check Names no longer show what the old sign-in could see, and a change to the automatic replies that was still waiting isn't sent.
+- An appointment or a meeting in a window of its own belongs to the mailbox it was opened in: File › New and File › Open wait while one has changes that aren't saved, and its window closes with its mailbox. A reminder put off in one mailbox no longer hides one of another.

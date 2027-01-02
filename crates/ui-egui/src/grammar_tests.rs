@@ -469,6 +469,24 @@ fn a_host_gone_away_while_the_text_changed_holds_nothing_back() {
     assert_eq!(asked.lock().unwrap().len(), 1);
 }
 
+/// The text of what was written in one mailbox, and a check of it still out, go with that mailbox.
+#[test]
+fn nothing_of_a_check_outlives_its_mailbox() {
+    let (mut app, asked) = window();
+    let ctx = egui::Context::default();
+    app.execute("ui.grammar", json!({"local": true})).unwrap();
+    app.execute("mail.new", json!({})).unwrap();
+    app.execute("compose.set", json!({"body": "Thiss is mine."})).unwrap();
+    frame(&mut app, &ctx, 0.0);
+    frame(&mut app, &ctx, QUIET);
+    assert_eq!(asked.lock().unwrap().len(), 1);
+    assert!(!app.grammar.is_empty());
+    let other = app.session.mailbox.clone();
+    app.session.replace_mailbox(other, None);
+    app.drop_secrets_if_replaced();
+    assert!(app.grammar.is_empty());
+}
+
 #[test]
 fn a_message_never_has_two_checks_out() {
     let (mut app, asked) = window();
