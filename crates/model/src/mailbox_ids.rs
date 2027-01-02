@@ -173,6 +173,8 @@ impl Mailbox {
         self.task_gone.iter().for_each(|g| see(g.account));
         self.reminder_actions.iter().for_each(|a| see(a.account));
         self.dav_said.iter().for_each(|d| see(d.account));
+        // (A sender's address is known as a contact's by its number, also while that contact isn't here.)
+        self.known_aliases.iter().for_each(|a| see(a.contact));
         self.shared_task_lists.keys().copied().for_each(&mut *see);
         if let crate::LocalTasks::SendTo(account) = self.local_tasks {
             see(account);
