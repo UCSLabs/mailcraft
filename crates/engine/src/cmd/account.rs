@@ -858,7 +858,7 @@ pub(crate) fn archive_changes_wait(s: &Session, archive: Id) -> bool {
     use mailcraft_model::sync::MessageChange;
     let mb = &s.mailbox;
     let Some(owner) = mb.archive_owner(archive).map(|o| o.id) else { return false };
-    if !super::graph_mail::folder_changes(mb, archive, 1).0.is_empty() {
+    if !super::graph_mail::folder_changes(mb, archive, 1).0.is_empty() || super::ews_moved::waits(s, archive) {
         return true;
     }
     let put_back = |id: Id| {

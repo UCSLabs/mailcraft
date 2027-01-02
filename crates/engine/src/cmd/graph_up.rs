@@ -315,7 +315,7 @@ pub(super) fn has_unsent(mb: &Mailbox, account: Id, m: &Message) -> bool {
         || (server.refused_move != Some(m.folder) && destination(mb, account, m.folder).is_some_and(|(to, _)| to != server.folder))
 }
 
-fn update_of(m: &Message, server: &ServerMessage, today: Timestamp, now: Timestamp) -> Option<MessageChange> {
+pub(super) fn update_of(m: &Message, server: &ServerMessage, today: Timestamp, now: Timestamp) -> Option<MessageChange> {
     let read = (m.read != server.read.unwrap_or(false)).then_some(m.read);
     let flag_changed = m.flag != server.flag || (m.flag == FlagStatus::Flagged && m.flag_due != server.flag_due);
     let flag = flag_changed.then(|| match m.flag {
@@ -459,6 +459,26 @@ pub(super) fn mine<'m>(mb: &'m mut Mailbox, account: Id, message: Id, id: &str) 
     (m.account == account && m.server.as_ref().is_some_and(|s| s.id == id)).then_some(m)
 }
 
+/// The kind of a change of a message's marks, or of the change `change` is.
+pub(super) fn kind_of(change: &MessageChange) -> Kind {
+    match change {
+        MessageChange::Update { read, flag, categories, importance, .. } => {
+            let props = [read.is_some(), flag.is_some(), categories.is_some(), importance.is_some()];
+            match props {
+                _ if props.iter().filter(|p| **p).count() > 1 => Kind::Several,
+                [true, ..] => Kind::Read(read.unwrap_or_default()),
+                [_, true, ..] => Kind::Flag,
+                [_, _, true, _] => Kind::Categories,
+                _ => Kind::Importance,
+            }
+        }
+        MessageChange::Move { .. } => Kind::Move,
+        MessageChange::Copy { .. } => Kind::Copy,
+        MessageChange::Delete { .. } => Kind::Delete,
+        MessageChange::MovedOut { .. } => Kind::MovedOut,
+    }
+}
+
 /// Whether `done` is a delete for good that the server has carried out, now or before.
 pub(super) fn delete_is_done(done: &MessageChangeDone) -> bool {
     matches!((&done.change, &done.outcome), (MessageChange::Delete { .. }, MessageOutcome::Done { .. } | MessageOutcome::Gone))
@@ -481,14 +501,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
     let why = Why::of(&done.outcome);
     match &done.change {
         MessageChange::Update { message, id, read, flag, categories, importance } => {
-            let props = [read.is_some(), flag.is_some(), categories.is_some(), importance.is_some()];
-            let kind = match props {
-                _ if props.iter().filter(|p| **p).count() > 1 => Kind::Several,
-                [true, ..] => Kind::Read(read.unwrap_or_default()),
-                [_, true, ..] => Kind::Flag,
-                [_, _, true, _] => Kind::Categories,
-                _ => Kind::Importance,
-            };
+            let kind = kind_of(&done.change);
             let Some(m) = mine(mb, account, *message, id) else { return false };
             let Some(server) = m.server.clone() else { return false };
             let mut server = server;

@@ -305,6 +305,13 @@ impl State {
         Some(item)
     }
 
+    /// Another program moves an item into `folder`, where it gets an id of its own: that id.
+    pub fn move_elsewhere(&mut self, id: &str, folder: &str) -> Option<String> {
+        let to = self.folders.iter().find(|f| f.id == folder)?.clone();
+        let at = self.at(id)?;
+        self.relocate(at, &to, false).map(|item| item.id)
+    }
+
     fn move_item(&mut self, name: &str, operation: &Node) -> Answer {
         Check::is(operation, MESSAGES, name, &[])?;
         let parts = Check::children(operation, MESSAGES, &["ToFolderId", "ItemIds", "ReturnNewItemIds"])?;

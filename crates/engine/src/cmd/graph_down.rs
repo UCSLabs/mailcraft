@@ -114,6 +114,8 @@ pub struct Down {
     pub removed: usize,
     /// New messages a rule moved out of the account as they arrived (#567).
     pub left: usize,
+    /// The new messages, in the order they came.
+    pub(crate) came: Vec<Id>,
     /// New here but not new mail: of a folder's first round, or one read afresh
     /// ([`crate::Session::filled`]).
     pub filled: Vec<Id>,
@@ -480,6 +482,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                 }
                 if let Ok(m) = mb.add_message(message) {
                     index.note(mb, account, &there.server.id, m);
+                    down.came.push(m);
                     added.push(m);
                     // By the Safe and Blocked Senders lists first (#504), then the rules: mail a
                     // list sends to Junk E-mail isn't the rules' to file, and a safe sender's taken
