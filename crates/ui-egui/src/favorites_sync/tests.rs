@@ -499,6 +499,9 @@ fn the_pane_lists_outlooks_favorites_in_their_order_under_the_heading() {
     // A row there shows its folder, like any other.
     click(&mut harness, rows[1].center());
     assert_eq!(harness.state().session.view.folder, sent);
+    // (The pane went on to the folder in its account's list, #3526: pinned, the Favorites are in view.)
+    harness.state_mut().ui.show_all_accounts = false;
+    harness.state_mut().ui.pin_favorites = true;
 
     // The folder's own menu and the ribbon don't offer what is changed in Outlook: the command
     // says so when it is run all the same.
