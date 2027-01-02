@@ -23,6 +23,9 @@ pub struct DavPasswordAsk {
     account: Id,
     /// The origins that want a password, each with what is typed and whether its eye is open.
     pub(crate) fields: Vec<(String, String, bool)>,
+    /// The name each origin's password is kept under, as the settings were when it was asked for: the
+    /// server, the user and the certificate trusted for it.
+    asked_for: Vec<(String, Option<String>)>,
     /// Some passwords waited: the old one under the same name is still being removed.
     pub(crate) waiting: bool,
 }
@@ -56,16 +59,23 @@ impl DavPasswordAsk {
     /// For the account `account`, when its servers want a password. `None` otherwise.
     pub(crate) fn open(app: &MailApp, account: Id) -> Option<Self> {
         let origins = app.dav_origins_wanting_password(account);
+        let asked_for = origins.iter().map(|origin| (origin.clone(), key(app, account, origin))).collect();
         if origins.is_empty() {
             return None;
         }
-        Some(Self { account, fields: origins.into_iter().map(|origin| (origin, String::new(), false)).collect(), waiting: false })
+        Some(Self { account, fields: origins.into_iter().map(|origin| (origin, String::new(), false)).collect(), asked_for, waiting: false })
     }
 
     /// Hold what was typed, and have the account's servers tried with it now. A field that
     /// couldn't be held (the old password under its name is still being removed) keeps what was
-    /// typed, and the others are emptied. Whether every one was held.
+    /// typed, and the others are emptied. Whether every one was held. Settings that changed since
+    /// they were asked for are given nothing: what was typed goes, and the window says so.
     pub(crate) fn give(&mut self, app: &mut MailApp) -> bool {
+        if self.asked_for.iter().any(|(origin, was)| was.is_none() || key(app, self.account, origin) != *was) {
+            self.fields.clear();
+            app.status(tl!("The server's settings changed since its password was asked for: nothing was sent. Enter it again in File › Info."));
+            return true;
+        }
         let mut given = false;
         let mut all = true;
         for (origin, password, _) in &mut self.fields {
@@ -87,6 +97,10 @@ impl DavPasswordAsk {
         self.waiting = !all;
         all
     }
+}
+
+fn key(app: &MailApp, account: Id, origin: &str) -> Option<String> {
+    app.session.mailbox.account(account).and_then(|a| MailApp::dav_secret_key(a, origin))
 }
 
 pub fn show(ctx: &egui::Context, d: &mut DavPasswordAsk, app: &mut MailApp, t: &Tokens, enter: bool) -> Outcome {

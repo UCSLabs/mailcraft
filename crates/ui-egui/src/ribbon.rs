@@ -221,9 +221,7 @@ pub(crate) fn usable(app: &MailApp, ctx: &egui::Context, item: &Item) -> bool {
             let explicit_attachment = matches!(
                 *command,
                 "mail.openAttachment" | "mail.openAttachmentWith" | "mail.removeAttachment" | "mail.saveAttachment" | "mail.saveAllAttachments"
-            ) && params
-                .get("id")
-                .and_then(Value::as_u64)
+            ) && mailcraft_engine::p::u64(params, "id")
                 .is_some_and(|id| crate::attachment_preview::target(app, app.hit.window(), id).is_some());
             explicit_attachment || crate::text_menu::compose_clipboard_enabled(app, ctx, command).unwrap_or_else(|| app.enabled(command))
         }
@@ -2458,6 +2456,15 @@ fn entry(ui: &mut Ui, app: &mut MailApp, item: &Item) {
     }
 }
 
+/// Whether a button's command is to run. Send is run here ([`crate::compose::send_if_pressed`]).
+fn clicked(app: &mut MailApp, command: &str, button: &egui::Response) -> bool {
+    if command == "compose.send" {
+        crate::compose::send_if_pressed(app, "ribbon", button);
+        return false;
+    }
+    button.clicked()
+}
+
 fn run_ribbon_command(app: &mut MailApp, ui: &Ui, command: &'static str, params: &Value) {
     if !crate::text_menu::compose_clipboard(app, ui.ctx(), command) {
         let _ = app.run(pressed(ui, command), params.clone());
@@ -2693,7 +2700,7 @@ fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, lab
         return;
     };
     let main = command_tooltip(app, main, &item.tip_text(), item.key, command);
-    if main.clicked() && on {
+    if clicked(app, command, &main) && on {
         run_ribbon_command(app, ui, command, params);
     }
     if !b.has_drop() {
@@ -2812,7 +2819,7 @@ fn classic_big(app: &mut MailApp, ui: &mut Ui, item: &Item) {
             app.hit.add("ribbon", hit_id(item.key), resp.rect);
             app.hit.add("ribbonLabel", hit_id(item.key), text);
             let resp = command_tooltip(app, resp, &item.tip_text(), item.key, command);
-            if resp.clicked() && on {
+            if clicked(app, command, &resp) && on {
                 run_ribbon_command(app, ui, command, params);
             }
         }
@@ -2852,7 +2859,7 @@ fn classic_small(app: &mut MailApp, ui: &mut Ui, item: &Item, labelled: bool, wi
         }
         (Some((command, params)), _) => {
             let resp = command_tooltip(app, resp, &item.tip_text(), item.key, command);
-            if resp.clicked() && on {
+            if clicked(app, command, &resp) && on {
                 run_ribbon_command(app, ui, command, params);
             }
         }

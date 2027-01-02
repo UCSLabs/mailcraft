@@ -7,7 +7,9 @@
 use std::process::Command;
 
 fn cli() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_mailcraft-cli"))
+    let mut cli = Command::new(env!("CARGO_BIN_EXE_mailcraft-cli"));
+    cli.env("MAILCRAFT_NO_PREFS", "1");
+    cli
 }
 
 const HELD: &str = "open in MailCraft or in another MCP server";
