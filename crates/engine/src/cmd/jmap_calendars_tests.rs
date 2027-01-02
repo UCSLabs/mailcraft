@@ -3,7 +3,7 @@
 //! A JMAP account's calendars (#1072) as the engine asks for them and takes them in, with results made
 //! by hand: read only, never where a new event goes, the events of a calendar the list didn't make left
 //! out, and read again only a quarter of an hour on. (Against the crate's JMAP server in the process:
-//! `apps/mailcraft-cli/tests/jmap_calendars.rs`.)
+//! `apps/mailcraft-cli/tests/all/jmap_calendars.rs`.)
 
 use mailcraft_model::Rights;
 use mailcraft_model::remote::{CalendarsDownload, EventsDownload, RemoteCalendar, RemoteEvent};

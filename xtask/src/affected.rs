@@ -51,8 +51,8 @@ pub const TREE_WIDE: &[(&str, &str)] = &[
     ("crates/engine/src/cmd/senders_tests.rs", "(package(mailcraft-engine) & test(/a_new_reader_of_sender_addresses_is_looked_at$/))"),
     ("crates/ews/src/read_receipt_tests.rs", "(package(mailcraft-ews) & test(/every_builder_of_a_delete_or_an_update_goes_through_the_one_rule$/))"),
     (
-        "apps/mailcraft-cli/tests/graph_changes.rs",
-        "(binary_id(mailcraft-cli::graph_changes) & test(/graphs_delete_past_the_retention_period_is_nowhere_in_the_code$/))",
+        "apps/mailcraft-cli/tests/all/graph_changes.rs",
+        "(binary_id(mailcraft-cli::all) & test(/graphs_delete_past_the_retention_period_is_used_in_one_place_only$/))",
     ),
 ];
 

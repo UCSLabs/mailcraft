@@ -354,7 +354,7 @@ The command line's tests have the JMAP server they test against, in the process,
 this computer, for the desktop app or a browser:
 
 ```text
-cargo test -p mailcraft-cli --test jmap_loopback -- --ignored --nocapture
+cargo test -p mailcraft-cli --test all jmap_loopback -- --ignored --nocapture
 ```
 
 It serves `http://127.0.0.1:8780/jmap/session` with a few mailboxes and messages, lets in the bearer

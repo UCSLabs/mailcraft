@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A JMAP account (M6), as the engine works out what a host should read and takes in what it
 //! brings back, with results made by hand. (Against the crate's JMAP server in the process itself:
-//! `apps/mailcraft-cli/tests/jmap_mail.rs`.)
+//! `apps/mailcraft-cli/tests/all/jmap_mail.rs`.)
 
 use mailcraft_model::sync::{FolderListing, GraphFetched, GraphFolder, GraphMessage, JmapKnown, MessagePage, ServerMessage};
 use mailcraft_model::{Address, FlagStatus, Importance, Message, SenderAddress};
