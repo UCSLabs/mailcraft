@@ -249,3 +249,29 @@ fn a_refusal_elsewhere_on_the_server_says_nothing_while_the_sign_in_is_tried() {
     assert!(matches!(refuse(&known, ELSEWHERE, ADA), Refusal::Counts));
     assert!(matches!(refuse(&known, URL, ADA), Refusal::TryOnce(_)));
 }
+
+/// While a try is lent, a request of the lending history that is refused says nothing; how the try
+/// ends decides (CodeRabbit on #3287).
+#[test]
+fn a_refusal_while_the_try_is_lent_waits_for_how_it_ends() {
+    for taken in [true, false] {
+        let (account, listing) = (Arc::<SignIns>::default(), Arc::<SignIns>::default());
+        account.taken(&account.asking(URL, ADA), CERTIFICATE);
+        let asked = listing.asking(URL, ADA);
+        listing.taken(&asked, CERTIFICATE);
+        let shared = account.asking(URL, ADA);
+        let lent = || account.lend_try(&shared, false, Instant::now());
+        let Refusal::TryOnce(mut trial) = listing.refused_within(&asked, Some(CERTIFICATE), false, Instant::now(), lent) else {
+            panic!("the listing has its try")
+        };
+        trial.lent_by(account.clone(), shared.clone());
+        let download = account.asking(URL, ADA);
+        assert!(matches!(account.refused(&download, Some(CERTIFICATE), false, Instant::now()), Refusal::Unclear), "the try is still out");
+        if taken {
+            trial.taken(Some(CERTIFICATE));
+        } else {
+            trial.refused();
+        }
+        assert_eq!(account.turned_down_since(&download, 0), !taken, "taken: {taken}");
+    }
+}
