@@ -469,7 +469,7 @@ impl AccountSetup {
         } else {
             tl!("Only if your provider gave one")
         };
-        let resp = secret_field::field(ui, &mut self.own.secret.0, &mut self.own.reveal, app.secret_watch(), FIELD_MARGIN, |edit| {
+        let resp = secret(ui, &t, &mut self.own.secret.0, &mut self.own.reveal, app.secret_watch(), |edit| {
             edit.id(field_id(("account", "clientSecret"))).char_limit(1024).hint_text(hint.to_owned())
         });
         pass.field(&resp);

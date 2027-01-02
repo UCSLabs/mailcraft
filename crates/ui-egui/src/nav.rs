@@ -56,6 +56,110 @@ const FAVORITES_MAX_SHARE: f32 = 0.4;
 /// How wide the strip is that stays when the pane is hidden.
 const STRIP_W: f32 = 30.0;
 
+/// The folder pane's sizes: the card look's ([`Tokens::cards`]), rows of 30 with an icon before
+/// each folder's name and roomier type, or the window's own, more compact ones (the other themes).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Metrics {
+    /// A folder's row, and the size of its name and of a heading's.
+    pub row_h: f32,
+    pub name_size: f32,
+    pub heading_size: f32,
+    /// Where a name starts (without an icon), and how much further in each level under it starts.
+    pub name_left: f32,
+    pub indent: f32,
+    /// Where a row's chevron and a heading's are centred, and where a heading's name starts.
+    pub chevron_x: f32,
+    pub heading_chevron_x: f32,
+    pub heading_left: f32,
+    /// Counts end this far from the pane's right edge; their pill's height.
+    pub count_right: f32,
+    pub pill_h: f32,
+    /// The highlight of a row stops this short of the pane's edges, its corners this round.
+    pub highlight_left: f32,
+    pub highlight_right: f32,
+    pub radius: f32,
+    /// A folder's icon before its name.
+    pub icons: bool,
+    /// A heading under another: its height, where its name's line is, and the rule above it.
+    pub ruled_h: f32,
+    pub ruled_text_y: f32,
+    pub rule_y: f32,
+    /// The first heading: its height and where its name's line is.
+    pub first_h: f32,
+    pub first_text_y: f32,
+}
+
+impl Metrics {
+    pub(crate) fn of(t: &Tokens) -> Metrics {
+        if t.cards {
+            Metrics {
+                row_h: 30.0,
+                name_size: 13.5,
+                heading_size: 14.0,
+                name_left: 40.0,
+                indent: 16.0,
+                chevron_x: 22.5,
+                heading_chevron_x: 20.5,
+                heading_left: 33.0,
+                count_right: 20.0,
+                pill_h: 20.0,
+                highlight_left: 8.0,
+                highlight_right: 8.0,
+                radius: f32::from(t.control_radius),
+                icons: true,
+                ruled_h: 51.0,
+                ruled_text_y: 36.0,
+                rule_y: 10.5,
+                first_h: 30.0,
+                first_text_y: 15.0,
+            }
+        } else {
+            Metrics {
+                row_h: ROW_H,
+                name_size: NAME_SIZE,
+                heading_size: HEADING_SIZE,
+                name_left: NAME_LEFT,
+                indent: INDENT,
+                chevron_x: CHEVRON_X,
+                heading_chevron_x: CHEVRON_X,
+                heading_left: NAME_LEFT,
+                count_right: COUNT_RIGHT,
+                pill_h: 18.0,
+                highlight_left: HIGHLIGHT_LEFT,
+                highlight_right: HIGHLIGHT_RIGHT,
+                radius: 6.0,
+                icons: false,
+                ruled_h: 2.0 * ROW_H,
+                ruled_text_y: 34.5,
+                rule_y: 9.5,
+                first_h: ROW_H,
+                first_text_y: 7.5,
+            }
+        }
+    }
+
+    /// Where a folder's icon is centred and where its name starts, from the start of its level
+    /// `x`: after the `chevron` or the room kept for one, else in its place.
+    fn name_at(&self, x: f32, chevron: bool) -> (f32, f32) {
+        let icon = if chevron { x + self.chevron_x + 22.5 } else { x + self.chevron_x + 1.5 };
+        if self.icons { (icon, icon + 16.0) } else { (icon, x + self.name_left) }
+    }
+}
+
+/// The icon of a folder of `kind` in the card look's folder pane.
+pub(crate) fn folder_icon(kind: FolderKind) -> &'static str {
+    match kind {
+        FolderKind::Inbox => "inbox",
+        FolderKind::Drafts => "drafts",
+        FolderKind::Sent => "sent",
+        FolderKind::Deleted => "deleted",
+        FolderKind::Junk => "junk",
+        FolderKind::Archive => "archive",
+        FolderKind::Outbox => "outbox",
+        FolderKind::Custom => "folder",
+    }
+}
+
 /// The id the Favorites heading is folded under in `UiState::collapsed_folders`, beside the
 /// folders' ids and the accounts' (an account's heading folds under the account's own id).
 /// Accounts and folders are numbered from 1 in one sequence, so none of the three collide.
@@ -79,6 +183,10 @@ pub fn module_bar(app: &mut MailApp, ui: &mut Ui) {
         return;
     }
     let t = Tokens::get(ui.ctx());
+    if t.cards {
+        card_module_bar(app, ui, &t);
+        return;
+    }
     egui::Panel::left("modules").exact_size(RAIL_W).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(t.nav)).show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         for (n, (m, icon, id)) in module_buttons().into_iter().enumerate() {
@@ -121,6 +229,132 @@ pub fn module_bar(app: &mut MailApp, ui: &mut Ui) {
             resp.on_hover_text(format!("{name}: {}", tl!("Pending development")));
         }
     });
+}
+
+/// The card look's module bar ([`Tokens::cards`]): its width, a module's button, the size of the
+/// name under its icon, and the square of File › Options at its foot.
+const CARD_RAIL_W: f32 = 68.0;
+const CARD_MODULE: egui::Vec2 = egui::Vec2::new(52.0, 50.0);
+const CARD_MODULE_NAME: f32 = 10.5;
+const CARD_SETTINGS: f32 = 38.0;
+
+/// The module bar of the card look: a strip down the window's whole left edge with a line along
+/// its right, MailCraft's mark at its top (in line with the title bar, beside which it stands),
+/// each module's icon with its name under it, the one in view on the accent's wash, and at its
+/// foot the button that opens File › Options.
+fn card_module_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    // Beside the title bar, unless that is the band a Mac draws the window's buttons in.
+    let beside_title = crate::chrome::tabs_in_title(app, t);
+    egui::Panel::left("modules").exact_size(CARD_RAIL_W).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(t.nav)).show(
+        ui,
+        |ui| {
+            let full = ui.max_rect();
+            let edge = full.max.x - 0.5;
+            ui.painter().vline(edge, full.y_range(), Stroke::new(1.0, t.border));
+            ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
+            if beside_title {
+                let (top, _) = ui.allocate_exact_size(vec2(CARD_RAIL_W, crate::chrome::CARD_TITLE_BAR), Sense::hover());
+                if let Some(icon) = crate::chrome::app_mark(ui.ctx()) {
+                    let mark = Rect::from_center_size(top.center(), vec2(30.0, 30.0));
+                    ui.painter().image(icon.id(), mark, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                }
+                ui.add_space(4.0);
+            } else {
+                ui.add_space(crate::theme::CARD_GAP);
+            }
+            for (n, (m, icon, id)) in module_buttons().into_iter().enumerate() {
+                let (row, _) = ui.allocate_exact_size(vec2(CARD_RAIL_W, CARD_MODULE.y), Sense::hover());
+                let r = Rect::from_center_size(row.center(), CARD_MODULE);
+                let resp = ui.interact(r, ui.scope_id().with(("module", n)), Sense::click());
+                app.hit.add("module", n as u64, r);
+                let active = switch_active(&app.session, m, id);
+                let radius = f32::from(t.control_radius) + 2.0;
+                // Messages dragged over Calendar, Tasks or People are taken there (#873); Mail takes nothing.
+                let takes = dropped_as(m).is_some();
+                let dragged_over = takes && resp.dnd_hover_payload::<crate::mail_view::MessageDrag>().is_some();
+                if dragged_over {
+                    crate::drag_pointer::note_folder(ui.ctx(), true);
+                    app.hit.add("moduleDrop", n as u64, r);
+                    ui.painter().rect_filled(r, radius, t.hover);
+                    ui.painter().rect_stroke(r, radius, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+                } else if active {
+                    ui.painter().rect_filled(r, radius, t.accent_soft);
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(r, radius, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+                }
+                // Reached with Tab (Enter or Space switches): where the keyboard is.
+                if resp.has_focus() {
+                    ui.painter().rect_stroke(r, radius, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+                }
+                let ink = if active { t.accent_text } else { t.text_dim };
+                let name = tl!(switch_label(m, id));
+                icons::paint(ui.painter(), Rect::from_center_size(pos2(r.center().x, r.min.y + 18.0), vec2(20.0, 20.0)), icon, ink, ink);
+                let font = if active { crate::theme::semibold(CARD_MODULE_NAME) } else { regular(CARD_MODULE_NAME) };
+                // Centred under the icon; a name too long for the button ends in an ellipsis.
+                let name_w = crate::theme::text_width(ui.painter(), name, &font, 0.0, ink);
+                if name_w <= r.width() - 4.0 {
+                    ui.painter().text(pos2(r.center().x, r.min.y + 38.0), egui::Align2::CENTER_CENTER, name, font, ink);
+                } else {
+                    paint_clipped(ui.painter(), pos2(r.min.x + 2.0, r.min.y + 38.0), r.width() - 4.0, name, font, ink);
+                }
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, name));
+                let sc = crate::widgets::shortcut_text(app, id);
+                if takes && let Some(drag) = resp.dnd_release_payload::<crate::mail_view::MessageDrag>() {
+                    drop_on_module(app, m, &drag.0);
+                }
+                window_menu(app, &resp, m);
+                if crate::widgets::tip(resp, format!("{name} ({sc})")).clicked() {
+                    let _ = app.run(id, json!({}));
+                }
+            }
+            // Where the modules end: what stands at the bar's foot keeps below them, and gives way
+            // in a window too short for it.
+            let modules_end = ui.cursor().min.y;
+            // The navigation to the foot of the pane instead, over Options, as the design has it.
+            let move_to_foot =
+                Rect::from_center_size(pos2(full.center().x, full.max.y - 10.0 - CARD_SETTINGS * 1.5 - 4.0), vec2(CARD_SETTINGS, CARD_SETTINGS));
+            if move_to_foot.min.y >= modules_end + 4.0 {
+                let resp = ui.interact(move_to_foot, ui.scope_id().with("module_nav_foot"), Sense::click());
+                app.hit.add("moduleNavFoot", 0, move_to_foot);
+                if resp.hovered() {
+                    ui.painter().rect_filled(
+                        move_to_foot,
+                        f32::from(t.control_radius),
+                        if resp.is_pointer_button_down_on() { t.pressed } else { t.hover },
+                    );
+                }
+                if resp.has_focus() {
+                    ui.painter().rect_stroke(move_to_foot, f32::from(t.control_radius), Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+                }
+                icons::paint(ui.painter(), Rect::from_center_size(move_to_foot.center(), vec2(19.0, 19.0)), "navBottom", t.text_dim, t.text_dim);
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Move navigation to bottom")));
+                if resp.on_hover_text(tl!("Move navigation to bottom")).clicked() {
+                    let _ = app.run("view.navigationBar", json!({"value": "foot"}));
+                }
+            }
+            // File › Options, at the foot.
+            let foot = Rect::from_center_size(pos2(full.center().x, full.max.y - 10.0 - CARD_SETTINGS / 2.0), vec2(CARD_SETTINGS, CARD_SETTINGS));
+            if foot.min.y >= modules_end + 4.0 {
+                let resp = ui.interact(foot, ui.scope_id().with("module_options"), Sense::click());
+                app.hit.add("moduleOptions", 0, foot);
+                let on = app.ui.backstage && app.ui.backstage_page == "options";
+                if on {
+                    ui.painter().rect_filled(foot, f32::from(t.control_radius), t.accent_soft);
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(foot, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+                }
+                if resp.has_focus() {
+                    ui.painter().rect_stroke(foot, f32::from(t.control_radius), Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+                }
+                let ink = if on { t.accent_text } else { t.text_dim };
+                icons::paint(ui.painter(), Rect::from_center_size(foot.center(), vec2(19.0, 19.0)), "gear", ink, ink);
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Options")));
+                if resp.on_hover_text(tl!("Options")).clicked() {
+                    let _ = app.run("ui.backstage", json!({"value": true, "page": "options"}));
+                }
+            }
+        },
+    );
 }
 
 /// A right-click on the module `m` in the bar or the row: Open in New Window (#287), for those that
@@ -263,6 +497,10 @@ pub fn module_foot(app: &mut MailApp, ui: &mut Ui) {
         return;
     }
     let t = Tokens::get(ui.ctx());
+    if t.cards {
+        card_module_foot(app, ui, &t);
+        return;
+    }
     egui::Panel::bottom("modules_foot")
         .exact_size(FOOT_H)
         .resizable(false)
@@ -317,6 +555,63 @@ pub fn module_foot(app: &mut MailApp, ui: &mut Ui) {
             }
         });
 }
+
+/// The card look's modules at the foot of the pane, as the design has them: an icon each (the
+/// module in view on the accent's wash, its name under the pointer), and at the row's end the
+/// button that moves them back to the side.
+fn card_module_foot(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    egui::Panel::bottom("modules_foot").exact_size(CARD_FOOT_H).resizable(false).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |ui| {
+        let room = ui.max_rect();
+        app.hit.add("moduleFootBar", 0, room);
+        // The design's size where the pane has room for the five and the button back; narrower,
+        // never over each other, where it hasn't (Tasks' filters, a pane drawn in).
+        let gap = 4.0;
+        let each = ((room.width() - 16.0 - 5.0 * gap - 4.0) / 6.0).clamp(18.0, 34.0);
+        let size = vec2(each, 32.0);
+        let mid = room.center().y;
+        for (i, (m, icon, id)) in module_buttons().into_iter().enumerate() {
+            let r = Rect::from_center_size(pos2(room.min.x + 8.0 + size.x / 2.0 + i as f32 * (size.x + gap), mid), size);
+            let resp = ui.interact(r, ui.scope_id().with(("module_foot", icon)), Sense::click());
+            let active = switch_active(&app.session, m, id);
+            if active {
+                ui.painter().rect_filled(r, f32::from(t.control_radius), t.accent_soft);
+            } else if resp.hovered() {
+                ui.painter().rect_filled(r, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+            }
+            if resp.has_focus() {
+                ui.painter().rect_stroke(r, f32::from(t.control_radius), Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+            }
+            let ink = if active { t.accent_soft_text } else { t.icon };
+            let glyph = if each < 28.0 { 16.0 } else { 18.0 };
+            icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(glyph, glyph)), icon, ink, ink);
+            app.hit.add("moduleFoot", i as u64, r);
+            let name = tl!(switch_label(m, id));
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+            ui.ctx().accesskit_node_builder(resp.id, |node| node.set_selected(active));
+            let sc = crate::widgets::shortcut_text(app, id);
+            window_menu(app, &resp, m);
+            if crate::widgets::tip(resp, format!("{name} ({sc})")).clicked() {
+                let _ = app.run(id, json!({}));
+            }
+        }
+        let back = Rect::from_center_size(pos2(room.max.x - 8.0 - size.x / 2.0, mid), size);
+        let resp = ui.interact(back, ui.scope_id().with("module_nav_side"), Sense::click());
+        app.hit.add("moduleNavSide", 0, back);
+        let fill = if resp.hovered() { if resp.is_pointer_button_down_on() { t.pressed } else { t.hover } } else { t.hover_subtle };
+        ui.painter().rect_filled(back, f32::from(t.control_radius), fill);
+        if resp.has_focus() {
+            ui.painter().rect_stroke(back, f32::from(t.control_radius), Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+        }
+        icons::paint(ui.painter(), Rect::from_center_size(back.center(), vec2(18.0, 18.0)), "navSide", t.icon, t.icon);
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Move navigation to side")));
+        if resp.on_hover_text(tl!("Move navigation to side")).clicked() {
+            let _ = app.run("view.navigationBar", json!({"value": "bar"}));
+        }
+    });
+}
+
+/// The height of the card look's row of modules at the foot of the pane.
+const CARD_FOOT_H: f32 = 48.0;
 
 /// How deep the pane follows subfolders, and how many rows it lists for one account: a mailbox
 /// may come from anywhere, and the pane is laid out again every frame. As many rows as a mailbox
@@ -423,12 +718,6 @@ fn list_under(tree: &HashMap<Option<Id>, Vec<&Folder>>, folded: &[Id], parent: O
     }
 }
 
-/// A folder's name is bold while it is selected or holds unread mail, and regular otherwise
-/// (#2199). A total in brackets (Drafts, Outbox, Junk Email) doesn't make it bold.
-pub(crate) fn name_font(count: Count, selected: bool) -> egui::FontId {
-    if selected || matches!(count, Count::Unread(n) if n > 0) { bold(NAME_SIZE) } else { regular(NAME_SIZE) }
-}
-
 /// What a folder shows beside its name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Count {
@@ -485,8 +774,8 @@ pub(crate) fn chevron(painter: &Painter, c: Pos2, half: f32, open: bool, color: 
 }
 
 /// Where a row's highlight goes.
-fn highlight(r: Rect) -> Rect {
-    Rect::from_min_max(pos2(r.min.x + HIGHLIGHT_LEFT, r.min.y), pos2(r.max.x - HIGHLIGHT_RIGHT, r.max.y))
+fn highlight(r: Rect, m: &Metrics) -> Rect {
+    Rect::from_min_max(pos2(r.min.x + m.highlight_left, r.min.y), pos2(r.max.x - m.highlight_right, r.max.y))
 }
 
 /// A heading of the pane (Favorites, an account): a chevron and the name, `height` tall with the
@@ -495,9 +784,23 @@ fn highlight(r: Rect) -> Rect {
 /// own, beside another, #702) is dragged up or down the pane by it. While it is folded it shows
 /// `folded`, the unread mail of the rows it hides (#1950), flush right as a folder's count is.
 #[allow(clippy::too_many_arguments)]
-fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text_y: f32, ruled: bool, movable: bool, folded: Count) -> bool {
+fn heading(
+    app: &mut MailApp,
+    ui: &mut Ui,
+    id: Id,
+    name: &str,
+    height: f32,
+    text_y: f32,
+    ruled: bool,
+    movable: bool,
+    folded: Count,
+    room: f32,
+) -> bool {
     let t = Tokens::get(ui.ctx());
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let m = Metrics::of(&t);
+    let (whole, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    // (`room` is kept at its right end for another button, the one that hides the pane.)
+    let r = Rect::from_min_max(whole.min, pos2(whole.max.x - room, whole.max.y));
     let resp = ui.interact(r, ui.scope_id().with(("heading", id)), if movable { Sense::click_and_drag() } else { Sense::click() });
     app.hit.add("folderHeading", id, r);
     if movable {
@@ -521,12 +824,21 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
         let _ = app.run("folder.move", json!({"id": drag.id, "parent": null}));
     }
     if ruled {
-        let y = r.min.y + 9.5;
-        ui.painter().line_segment([pos2(r.min.x + HIGHLIGHT_LEFT, y), pos2(r.max.x - HIGHLIGHT_RIGHT, y)], Stroke::new(1.0, t.border));
+        let y = r.min.y + m.rule_y;
+        // In the card look a fainter line, further in.
+        let (left, right, line) = if m.icons { (14.0, 14.0, t.border_faint) } else { (m.highlight_left, m.highlight_right, t.border) };
+        ui.painter().line_segment([pos2(r.min.x + left, y), pos2(r.max.x - right, y)], Stroke::new(1.0, line));
     }
     let open = !app.ui.collapsed_folders.contains(&id);
     let y = r.min.y + text_y;
-    chevron(ui.painter(), pos2(r.min.x + CHEVRON_X, y), HEADING_CHEVRON, open, if resp.hovered() { t.accent_text } else { t.text });
+    let chevron_ink = if resp.hovered() {
+        t.accent_text
+    } else if m.icons {
+        t.text_dim
+    } else {
+        t.text
+    };
+    chevron(ui.painter(), pos2(r.min.x + m.heading_chevron_x, y), HEADING_CHEVRON, open, chevron_ink);
     // An account's colour (#893): a dot after its name, which leaves room for it.
     let color = app.session.mailbox.account(id).and_then(|a| a.color).filter(|_| id != FAVORITES && id != ALL_ACCOUNTS);
     let room = if color.is_some() { ACCOUNT_DOT_ROOM } else { 0.0 };
@@ -536,24 +848,20 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
     // Folded, the unread mail under it, on the line of the name; open, its rows show it (#1950).
     // (The dot has its column at the pane's right, so the count and the name end before it.)
     let count = if open { Count::Nothing } else { folded };
-    let line = Rect::from_min_max(pos2(r.min.x, y - ROW_H / 2.0), pos2(r.max.x - room, y + ROW_H / 2.0));
+    let line = Rect::from_min_max(pos2(r.min.x, y - m.row_h / 2.0), pos2(r.max.x - room, y + m.row_h / 2.0));
     let name_end = if count == Count::Nothing { r.max.x - 8.0 - room } else { count_pill(ui, &t, line, count, false) };
     if count != Count::Nothing {
         app.hit.add("headingCount", id, Rect::from_min_max(pos2(name_end, line.min.y), pos2(line.max.x, line.max.y)));
     }
-    let w = paint_clipped(
-        ui.painter(),
-        pos2(r.min.x + NAME_LEFT, y),
-        (name_end - r.min.x - NAME_LEFT - mark_room).max(0.0),
-        name,
-        regular(HEADING_SIZE),
-        t.text,
-    );
+    let font = if m.icons { bold(m.heading_size) } else { regular(m.heading_size) };
+    let name_x = r.min.x + m.heading_left;
+    let w = paint_clipped(ui.painter(), pos2(name_x, y), (name_end - name_x - mark_room).max(0.0), name, font, t.text);
     if marked {
-        crate::sign_in_needed::marker(app, ui, id, r.min.x + NAME_LEFT + w, y + 1.0);
+        crate::sign_in_needed::marker(app, ui, id, name_x + w, y + 1.0);
     }
     if let Some(color) = color {
-        // At the pane's right, in one column for every account (under the button that puts the pane away).
+        // At the pane's right, in one column for every account (under the button that puts the pane
+        // away).
         let center = pos2(r.max.x - 14.0, y + 1.0);
         ui.painter().circle_filled(center, ACCOUNT_DOT_RADIUS, crate::theme::c32(color));
         // (In High Contrast a ring in the text's colour, so that a mid-tone stays in sight.)
@@ -580,9 +888,9 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
             // The keyboard's and the menu's way of a drag (#702), for the accounts that drag.
             if movable {
                 let own = owners(&app.session.mailbox);
-                for (label, up) in [(tl!("Move Up"), true), (tl!("Move Down"), false)] {
+                for (icon, label, up) in [("moveUp", tl!("Move Up"), true), ("moveDown", tl!("Move Down"), false)] {
                     let before = move_before(&own, id, up);
-                    if ui.add_enabled(before.is_some(), egui::Button::new(label).min_size(vec2(180.0, 0.0))).clicked() {
+                    if pane_menu_row(ui, before.is_some(), icon, label).clicked() {
                         if let Some(before) = before {
                             let _ = app.run("account.move", json!({"id": id, "before": before}));
                         }
@@ -593,12 +901,12 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
             }
             // An online archive (#1818): read again from its server, or hidden.
             if app.session.mailbox.account(id).is_some_and(mailcraft_model::Account::is_archive) {
-                if ui.add(egui::Button::new(tl!("Refresh")).min_size(vec2(180.0, 0.0))).clicked() {
+                if pane_menu_row(ui, true, "sync", tl!("Refresh")).clicked() {
                     // (Run as the owner asked: why it can't, offline say, goes to the status bar.)
                     let _ = app.run("ui.sync", json!({"account": id}));
                     ui.close();
                 }
-                if ui.add(egui::Button::new(tl!("Hide Online Archive")).min_size(vec2(180.0, 0.0))).clicked() {
+                if pane_menu_row(ui, true, "archive", tl!("Hide Online Archive")).clicked() {
                     let _ = app.run("account.archive.hide", json!({"account": id}));
                     ui.close();
                 }
@@ -607,7 +915,7 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
             // Its owner's, while the owner has it hidden: the way back (#1834 review). Or while the
             // server says there is none: a new one doesn't have to wait a week (#2683).
             if offers_archive(&app.session.mailbox, id) {
-                if ui.add(egui::Button::new(tl!("Show Online Archive")).min_size(vec2(180.0, 0.0))).clicked() {
+                if pane_menu_row(ui, true, "archive", tl!("Show Online Archive")).clicked() {
                     // (Then a run of the owner's, as Refresh starts one: the server is asked now,
                     // and the archive comes back with its answer, #1834 review.)
                     if app.run("account.archive.show", json!({"account": id})).is_ok() {
@@ -618,18 +926,26 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
                 ui.separator();
             }
             // A folder of its own at the account's top level, beside Inbox rather than in it (#3173).
-            if ui.add(egui::Button::new(tl!("New Folder…")).min_size(vec2(180.0, 0.0))).clicked() {
+            if pane_menu_row(ui, true, "newFolder", tl!("New Folder…")).clicked() {
                 let _ = app.run("ui.dialog", json!({"name": "folder", "mode": "new", "parent": null, "account": id}));
                 ui.close();
             }
             ui.separator();
-            if ui.add(egui::Button::new(tl!("Properties…")).min_size(vec2(180.0, 0.0))).clicked() {
+            if pane_menu_row(ui, true, "settings", tl!("Properties…")).clicked() {
                 let _ = app.run("folder.properties", json!({"account": id}));
                 ui.close();
             }
         });
     }
     open
+}
+
+/// A row of the folder pane's menus: with its `icon` in the card look, elsewhere its name alone.
+fn pane_menu_row(ui: &mut Ui, enabled: bool, icon: &'static str, label: &str) -> egui::Response {
+    if Tokens::get(ui.ctx()).cards {
+        return crate::widgets::menu_icon_row(ui, enabled, icon, None, label, "");
+    }
+    ui.add_enabled(enabled, egui::Button::new(label).min_size(vec2(180.0, 0.0)))
 }
 
 /// Whether the menu of `account`'s heading offers Show Online Archive: an Exchange server account
@@ -800,8 +1116,9 @@ fn account_drop(app: &mut MailApp, ui: &mut Ui, blocks: &[Block], end: f32) {
     }
     let gap = gap_at(blocks, end, pos.y);
     let t = Tokens::get(ui.ctx());
+    let m = Metrics::of(&t);
     let y = blocks.get(gap).map_or(end + 2.0, |b| b.line);
-    let (left, right) = (pane.min.x + HIGHLIGHT_LEFT, pane.max.x - HIGHLIGHT_RIGHT);
+    let (left, right) = (pane.min.x + m.highlight_left, pane.max.x - m.highlight_right);
     ui.painter().line_segment([pos2(left + 3.0, y), pos2(right, y)], Stroke::new(2.0, t.accent));
     ui.painter().circle_stroke(pos2(left + 3.0, y), 3.0, Stroke::new(2.0, t.accent));
     app.hit.add("accountGap", gap as u64, Rect::from_min_max(pos2(left, y - 3.0), pos2(right, y + 3.0)));
@@ -877,52 +1194,73 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
     // another account's folder has too (two Inboxes); in its tree, its name.
     let name = if key == "fav" { result_folder_label(&app.session.mailbox, f) } else { folder_name(f).to_string() };
     let t = Tokens::get(ui.ctx());
+    let m = Metrics::of(&t);
     // An account whose Favorites are Outlook's has them changed in Outlook: nothing to do here.
     let from_outlook = mailcraft_engine::cmd::folder::favorites_from_server(&app.session, f.account);
     // Dragged up or down among the folders beside it, or among the Favorites kept here (#1514).
     let favorite_row = key == "fav";
     let movable = !favorite_row || (f.favorite && !from_outlook);
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), m.row_h), Sense::hover());
     let resp = ui.interact(r, ui.scope_id().with((key, f.id)), if movable { Sense::click_and_drag() } else { Sense::click() });
     app.hit.add("folder", f.id, r);
     if movable {
         resp.dnd_set_drag_payload(FolderDrag { id: f.id, favorite: favorite_row });
     }
-    let row = highlight(r).shrink2(vec2(0.0, ROW_HIGHLIGHT_INSET));
+    let row = highlight(r, &m).shrink2(vec2(0.0, ROW_HIGHLIGHT_INSET));
     if selected {
-        ui.painter().rect_filled(row, 6.0, t.accent_soft);
-        ui.painter().rect_filled(Rect::from_center_size(pos2(row.min.x + 1.5, row.center().y), vec2(3.0, 14.0)), 1.5, t.selection_edge);
+        ui.painter().rect_filled(row, m.radius, t.accent_soft);
+        // (In the card look the wash alone marks it.)
+        if !m.icons {
+            ui.painter().rect_filled(Rect::from_center_size(pos2(row.min.x + 1.5, row.center().y), vec2(3.0, 14.0)), 1.5, t.selection_edge);
+        }
     } else if resp.hovered() {
         // Quieter than on the ribbon: the pane is darker, and the selected row must stay the one that stands out.
-        ui.painter().rect_filled(row, 6.0, t.hover_nav);
+        ui.painter().rect_filled(row, m.radius, t.hover_nav);
     }
-    let x = r.min.x + depth.min(MAX_INDENT_DEPTH) as f32 * INDENT;
+    let name_end = count_pill(ui, &t, r, count, selected);
+    let indent = depth.min(MAX_INDENT_DEPTH) as f32 * m.indent;
+    // (Under another folder the room for a chevron is kept, so that none starts left of the one it is in.)
+    let chevron_room = has_children || depth > 0;
+    let (_, name_start) = m.name_at(r.min.x, chevron_room);
+    let indent = if m.icons { indent.min((name_end - name_start - 36.0).max(0.0)) } else { indent };
+    let x = r.min.x + indent;
+    let (icon_x, name_x) = m.name_at(x, chevron_room);
     // The chevron has its own click target, only on a folder with something under it.
     if has_children {
-        let tr = Rect::from_min_max(pos2(x + HIGHLIGHT_LEFT, r.min.y), pos2(x + NAME_LEFT, r.max.y));
+        let tr = Rect::from_min_max(pos2(x + m.highlight_left, r.min.y), pos2(x + m.chevron_x + 9.0, r.max.y));
         let tresp = ui.interact(tr, ui.scope_id().with((key, "twisty", f.id)), Sense::click());
         let open = !app.ui.collapsed_folders.contains(&f.id);
-        chevron(ui.painter(), pos2(x + CHEVRON_X, r.center().y), ROW_CHEVRON, open, if tresp.hovered() { t.accent_text } else { t.text });
+        chevron(ui.painter(), pos2(x + m.chevron_x, r.center().y), ROW_CHEVRON, open, if tresp.hovered() { t.accent_text } else { t.text });
         if tresp.clicked() {
             let _ = app.execute("ui.toggleFolder", json!({"id": f.id}));
         }
     }
     let y = r.center().y;
-    let name_end = count_pill(ui, &t, r, count, selected);
-    let font = name_font(count, selected);
-    // In the Folders view (#2727), an icon of its kind before its name.
-    let name_x = if app.session.view.folder_list {
+    let ink = if selected { t.accent_soft_text } else { t.text };
+    let snoozed = app.session.mailbox.snoozed_folder(f.account) == Some(f.id);
+    // An icon of its kind before its name: always in the card look, in the Folders view (#2727) in
+    // the other themes.
+    let name_x = if m.icons {
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(pos2(icon_x, y), vec2(16.0, 16.0)),
+            if snoozed { "snooze" } else { folder_icon(f.kind) },
+            if selected { ink } else { t.icon },
+            ink,
+        );
+        name_x
+    } else if app.session.view.folder_list {
         let ink = if selected { t.accent_soft_text } else { t.text_dim };
-        let icon = if app.session.mailbox.snoozed_folder(f.account) == Some(f.id) { "snooze" } else { kind_icon(f.kind) };
+        let icon = if snoozed { "snooze" } else { kind_icon(f.kind) };
         icons::paint(ui.painter(), Rect::from_center_size(pos2(x + NAME_LEFT + 7.0, y), vec2(14.0, 14.0)), icon, ink, t.accent);
         x + NAME_LEFT + ICON_ROOM
     } else {
-        x + NAME_LEFT
+        name_x
     };
-    paint_clipped(ui.painter(), pos2(name_x, y), (name_end - name_x).max(0.0), &name, font, if selected { t.accent_soft_text } else { t.text });
+    paint_clipped(ui.painter(), pos2(name_x, y), (name_end - name_x).max(0.0), &name, name_font(&m, selected, count), ink);
     // Where the keyboard is, as [`row_backdrop`] shows it on the other rows.
     if resp.has_focus() {
-        ui.painter().rect_stroke(row, 6.0, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(row, m.radius, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
     }
     if resp.clicked() {
         let _ = app.run("folder.select", json!({"id": f.id}));
@@ -959,7 +1297,7 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
         if (upper || !subtree_shows) && folder_drop(app, *drag, f.id, favorite_row, upper).is_some() {
             crate::drag_pointer::note_folder(ui.ctx(), true);
             let y = if upper { r.min.y + 0.5 } else { r.max.y - 0.5 };
-            let (left, right) = (r.min.x + depth.min(MAX_INDENT_DEPTH) as f32 * INDENT + HIGHLIGHT_LEFT, r.max.x - HIGHLIGHT_RIGHT);
+            let (left, right) = (x + m.highlight_left, r.max.x - m.highlight_right);
             ui.painter().line_segment([pos2(left + 3.0, y), pos2(right, y)], Stroke::new(2.0, t.accent));
             ui.painter().circle_stroke(pos2(left + 3.0, y), 3.0, Stroke::new(2.0, t.accent));
             app.hit.add("folderGap", f.id, Rect::from_min_max(pos2(left, y - 3.0), pos2(right, y + 3.0)));
@@ -986,8 +1324,8 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
     let takes_folders = !(f.kind == FolderKind::Custom && f.server_owned());
     resp.context_menu(|ui| {
         ui.set_min_width(190.0);
-        let item = |ui: &mut Ui, app: &mut MailApp, label: &str, cmd: &str, params: serde_json::Value, enabled: bool| {
-            if ui.add_enabled(enabled, egui::Button::new(tl!(label)).min_size(vec2(180.0, 0.0))).clicked() {
+        let item = |ui: &mut Ui, app: &mut MailApp, icon: &'static str, label: &str, cmd: &str, params: serde_json::Value, enabled: bool| {
+            if pane_menu_row(ui, enabled, icon, tl!(label)).clicked() {
                 let _ = app.run(cmd, params);
                 ui.close();
             }
@@ -996,9 +1334,9 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
         if movable {
             let peers = reorder_peers(app, id, favorite_row);
             let cmd = if favorite_row { "folder.reorderFavorite" } else { "folder.reorder" };
-            for (label, up) in [(tl!("Move Up"), true), (tl!("Move Down"), false)] {
+            for (icon, label, up) in [("moveUp", tl!("Move Up"), true), ("moveDown", tl!("Move Down"), false)] {
                 let before = move_before(&peers, id, up);
-                if ui.add_enabled(before.is_some(), egui::Button::new(label).min_size(vec2(180.0, 0.0))).clicked() {
+                if pane_menu_row(ui, before.is_some(), icon, label).clicked() {
                     if let Some(before) = before {
                         let _ = app.run(cmd, json!({"id": id, "before": before}));
                     }
@@ -1007,28 +1345,29 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
             }
             ui.separator();
         }
-        item(ui, app, tl_later!("New Folder…"), "ui.dialog", json!({"name": "folder", "mode": "new", "parent": id}), takes_folders);
+        item(ui, app, "newFolder", tl_later!("New Folder…"), "ui.dialog", json!({"name": "folder", "mode": "new", "parent": id}), takes_folders);
         // (Not one that is or holds what a JMAP account's server has, which stays for now.)
         let renamable = custom && !app.session.mailbox.renaming_stays_on_server(id);
-        item(ui, app, tl_later!("Rename Folder…"), "ui.dialog", json!({"name": "folder", "mode": "rename", "id": id}), renamable);
+        item(ui, app, "rename", tl_later!("Rename Folder…"), "ui.dialog", json!({"name": "folder", "mode": "rename", "id": id}), renamable);
         let deletable = custom && !app.session.mailbox.folder_stays_on_server(id);
-        item(ui, app, tl_later!("Delete Folder"), "folder.delete", json!({"id": id}), deletable);
+        item(ui, app, "delete", tl_later!("Delete Folder"), "folder.delete", json!({"id": id}), deletable);
         ui.separator();
-        item(ui, app, tl_later!("Mark All as Read"), "mail.markAllRead", json!({"folder": id}), true);
+        item(ui, app, "markAllRead", tl_later!("Mark All as Read"), "mail.markAllRead", json!({"folder": id}), true);
         // (Not over a shared mailbox's folder: the rules leave its mail alone.)
         let ruled = app.session.mailbox.rules_reach(app.session.mailbox.folder(id).map_or(0, |f| f.account));
-        item(ui, app, tl_later!("Run Rules Now"), "rules.run", json!({"folder": id}), ruled);
+        item(ui, app, "rules", tl_later!("Run Rules Now"), "rules.run", json!({"folder": id}), ruled);
         if matches!(kind, FolderKind::Deleted | FolderKind::Junk) {
             let emptiable = !app.session.mailbox.emptying_stays_on_server(id);
-            item(ui, app, tl_later!("Empty Folder"), "folder.empty", json!({"id": id}), emptiable);
+            item(ui, app, "empty", tl_later!("Empty Folder"), "folder.empty", json!({"id": id}), emptiable);
         }
         ui.separator();
         if from_outlook {
-            item(ui, app, tl_later!("Favorites Are Set in Outlook"), "folder.favorite", json!({"id": id}), false);
+            item(ui, app, "favorite", tl_later!("Favorites Are Set in Outlook"), "folder.favorite", json!({"id": id}), false);
         } else {
             item(
                 ui,
                 app,
+                "favorite",
                 if favorite { tl_later!("Remove from Favorites") } else { tl_later!("Add to Favorites") },
                 "folder.favorite",
                 json!({"id": id}),
@@ -1036,7 +1375,7 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
             );
         }
         ui.separator();
-        item(ui, app, tl_later!("Properties…"), "folder.properties", json!({"id": id}), true);
+        item(ui, app, "settings", tl_later!("Properties…"), "folder.properties", json!({"id": id}), true);
     });
 }
 
@@ -1110,17 +1449,23 @@ fn place_rows(app: &mut MailApp, ui: &mut Ui, account: Id, listed: &HashSet<Id>)
 /// Whether it was clicked.
 fn place_row(app: &mut MailApp, ui: &mut Ui, key: &'static str, id: Id, icon: &str, name: &str) -> bool {
     let t = Tokens::get(ui.ctx());
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
+    let m = Metrics::of(&t);
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), m.row_h), Sense::hover());
     let resp = ui.interact(r, ui.scope_id().with((key, id)), Sense::click());
     app.hit.add(key, id, r);
-    let row = highlight(r).shrink2(vec2(0.0, ROW_HIGHLIGHT_INSET));
+    let row = highlight(r, &m).shrink2(vec2(0.0, ROW_HIGHLIGHT_INSET));
     if resp.hovered() {
-        ui.painter().rect_filled(row, 6.0, t.hover_nav);
+        ui.painter().rect_filled(row, m.radius, t.hover_nav);
     }
     let y = r.center().y;
-    icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + NAME_LEFT + 7.0, y), vec2(14.0, 14.0)), icon, t.text_dim, t.accent);
-    let x = r.min.x + NAME_LEFT + ICON_ROOM;
-    paint_clipped(ui.painter(), pos2(x, y), (r.max.x - COUNT_RIGHT - x).max(0.0), name, regular(NAME_SIZE), t.text);
+    let (icon_x, x, side) = if m.icons {
+        let (icon_x, name_x) = m.name_at(r.min.x, false);
+        (icon_x, name_x, 16.0)
+    } else {
+        (r.min.x + NAME_LEFT + 7.0, r.min.x + NAME_LEFT + ICON_ROOM, 14.0)
+    };
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(icon_x, y), vec2(side, side)), icon, t.text_dim, t.accent);
+    paint_clipped(ui.painter(), pos2(x, y), (r.max.x - m.count_right - x).max(0.0), name, regular(m.name_size), t.text);
     let said = name.to_string();
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::TreeItem, true, false, &said));
     resp.clicked()
@@ -1188,33 +1533,43 @@ fn saved_search_count(app: &MailApp, ctx: &egui::Context, fav: &SearchFavorite) 
 /// A search saved from Advanced Search, at the top of Favorites. Clicking it runs that search.
 fn search_favorite_row(app: &mut MailApp, ui: &mut Ui, fav: &SearchFavorite, selected: bool) {
     let t = Tokens::get(ui.ctx());
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
+    // (A folder's row's measures: in the card look its height, its wash and its icon's place.)
+    let m = Metrics::of(&t);
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), m.row_h), Sense::hover());
     let resp = ui.interact(r, ui.scope_id().with(("search_favorite", fav.id)), Sense::click());
     app.hit.add("searchFavorite", fav.id, r);
-    let row = highlight(r);
+    let row = highlight(r, &m).shrink2(vec2(0.0, ROW_HIGHLIGHT_INSET));
     if selected {
-        ui.painter().rect_filled(row, 6.0, t.accent_soft);
-        ui.painter().rect_filled(Rect::from_center_size(pos2(row.min.x + 1.5, row.center().y), vec2(3.0, 14.0)), 1.5, t.selection_edge);
+        ui.painter().rect_filled(row, m.radius, t.accent_soft);
+        // (In the card look the wash alone marks it.)
+        if !m.icons {
+            ui.painter().rect_filled(Rect::from_center_size(pos2(row.min.x + 1.5, row.center().y), vec2(3.0, 14.0)), 1.5, t.selection_edge);
+        }
     } else if resp.hovered() {
-        ui.painter().rect_filled(row, 6.0, t.hover_nav);
+        ui.painter().rect_filled(row, m.radius, t.hover_nav);
     }
-    let icon = Rect::from_center_size(pos2(r.min.x + CHEVRON_X, r.center().y), vec2(14.0, 14.0));
+    let (icon_x, name_x, side) = if m.icons {
+        let (icon_x, name_x) = m.name_at(r.min.x, false);
+        (icon_x, name_x, 16.0)
+    } else {
+        (r.min.x + CHEVRON_X, r.min.x + NAME_LEFT, 14.0)
+    };
     let ink = if selected { t.accent_soft_text } else { t.text };
-    icons::paint(ui.painter(), icon, "search", if selected { ink } else { t.text_dim }, t.accent);
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(pos2(icon_x, r.center().y), vec2(side, side)),
+        "search",
+        if selected { ink } else { t.text_dim },
+        t.accent,
+    );
     // Its unread mail, as a folder's row shows its own (#2626).
     let count = saved_search_count(app, ui.ctx(), fav);
     let name_end = count_pill(ui, &t, r, count, selected);
     if count != Count::Nothing {
         app.hit.add("searchFavoriteCount", fav.id, Rect::from_min_max(pos2(name_end, r.min.y), r.max));
     }
-    paint_clipped(
-        ui.painter(),
-        pos2(r.min.x + NAME_LEFT, r.center().y),
-        (name_end - r.min.x - NAME_LEFT).max(0.0),
-        &fav.name,
-        name_font(count, selected),
-        ink,
-    );
+    let y = r.center().y;
+    paint_clipped(ui.painter(), pos2(name_x, y), (name_end - name_x).max(0.0), &fav.name, name_font(&m, selected, count), ink);
     let said = match count {
         Count::Unread(n) => format!("{}, {}", fav.name, tln!(n, "{n} unread", "{n} unread")),
         _ => fav.name.clone(),
@@ -1222,7 +1577,7 @@ fn search_favorite_row(app: &mut MailApp, ui: &mut Ui, fav: &SearchFavorite, sel
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::TreeItem, true, selected, &said));
     // Where the keyboard is, as [`row_backdrop`] shows it on the other rows.
     if resp.has_focus() {
-        ui.painter().rect_stroke(row, 6.0, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(row, m.radius, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
     }
     if resp.clicked() {
         app.search_text = fav.query.clone();
@@ -1239,7 +1594,7 @@ fn search_favorite_row(app: &mut MailApp, ui: &mut Ui, fav: &SearchFavorite, sel
     let id = fav.id;
     resp.context_menu(|ui| {
         ui.set_min_width(190.0);
-        if ui.add(egui::Button::new(tl!("Remove from Favorites")).min_size(vec2(180.0, 0.0))).clicked() {
+        if pane_menu_row(ui, true, "favorite", tl!("Remove from Favorites")).clicked() {
             let _ = app.run("search.unfavorite", json!({"id": id}));
             ui.close();
         }
@@ -1275,33 +1630,23 @@ fn gmail_hit(category: GmailCategory) -> &'static str {
 /// categories are on ([`crate::gmail_move`]), and stays where it was otherwise.
 fn gmail_row(app: &mut MailApp, ui: &mut Ui, inbox: Id, depth: usize, category: GmailCategory, unread: usize, selected: bool) {
     let t = Tokens::get(ui.ctx());
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
+    let m = Metrics::of(&t);
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), m.row_h), Sense::hover());
     let resp = ui.interact(r, ui.scope_id().with(("gmail", inbox, category.code())), Sense::click());
     app.hit.add(gmail_hit(category), inbox, r);
-    let row = highlight(r).shrink2(vec2(0.0, ROW_HIGHLIGHT_INSET));
+    let row = highlight(r, &m).shrink2(vec2(0.0, ROW_HIGHLIGHT_INSET));
     row_backdrop(ui, &t, row, selected, &resp);
-    let x = r.min.x + depth.min(MAX_INDENT_DEPTH) as f32 * INDENT;
+    let x = r.min.x + depth.min(MAX_INDENT_DEPTH) as f32 * m.indent;
     let y = r.center().y;
-    let mut name_end = r.max.x - COUNT_RIGHT;
-    if unread > 0 {
-        let fill = if selected { t.surface } else { t.accent_soft };
-        let galley = ui.painter().layout_no_wrap(unread.to_string(), bold(NAME_SIZE - 1.0), t.accent_soft_text);
-        let w = (galley.size().x + 12.0).max(20.0);
-        let pill = Rect::from_center_size(pos2(r.max.x - COUNT_RIGHT + 4.0 - w / 2.0, r.center().y), vec2(w, 18.0));
-        ui.painter().rect_filled(pill, 9.0, fill);
-        ui.painter().galley(pill.center() - galley.size() / 2.0, galley, t.accent_soft_text);
-        name_end = pill.min.x - 6.0;
-    }
+    let (icon_x, name_x) = m.name_at(x, depth > 0);
+    let count = if unread > 0 { Count::Unread(unread) } else { Count::Nothing };
+    let name_end = count_pill(ui, &t, r, count, selected);
     let name = gmail_name(category);
-    let font = name_font(Count::Unread(unread), selected);
-    paint_clipped(
-        ui.painter(),
-        pos2(x + NAME_LEFT, y),
-        (name_end - x - NAME_LEFT).max(0.0),
-        name,
-        font,
-        if selected { t.accent_soft_text } else { t.text },
-    );
+    let ink = if selected { t.accent_soft_text } else { t.text };
+    if m.icons {
+        icons::paint(ui.painter(), Rect::from_center_size(pos2(icon_x, y), vec2(16.0, 16.0)), "folder", if selected { ink } else { t.icon }, ink);
+    }
+    paint_clipped(ui.painter(), pos2(name_x, y), (name_end - name_x).max(0.0), name, name_font(&m, selected, count), ink);
     // Read out as its name and how many of its messages are unread.
     let said = if unread > 0 { format!("{name}, {}", tln!(unread, "{n} unread", "{n} unread")) } else { name.to_string() };
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::TreeItem, true, selected, &said));
@@ -1329,18 +1674,27 @@ pub(crate) fn unified_name(kind: FolderKind) -> &'static str {
 /// again, kept in the mailbox alone.
 fn unified_row(app: &mut MailApp, ui: &mut Ui, kind: FolderKind, count: Count, selected: bool, favorite_row: bool) {
     let t = Tokens::get(ui.ctx());
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
+    let m = Metrics::of(&t);
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), m.row_h), Sense::hover());
     let resp = ui.interact(r, ui.scope_id().with(("unified", kind.code(), favorite_row)), Sense::click());
     let place = mailcraft_engine::unified::KINDS.iter().position(|k| *k == kind).unwrap_or(0) as Id;
     app.hit.add(if favorite_row { "unifiedFavorite" } else { "unifiedFolder" }, place, r);
-    let row = highlight(r).shrink2(vec2(0.0, ROW_HIGHLIGHT_INSET));
+    let row = highlight(r, &m).shrink2(vec2(0.0, ROW_HIGHLIGHT_INSET));
     row_backdrop(ui, &t, row, selected, &resp);
-    let x = r.min.x;
+    let (icon_x, name_x) = m.name_at(r.min.x, false);
     let name_end = count_pill(ui, &t, r, count, selected);
     let name = unified_name(kind);
-    let font = name_font(count, selected);
     let ink = if selected { t.accent_soft_text } else { t.text };
-    paint_clipped(ui.painter(), pos2(x + NAME_LEFT, r.center().y), (name_end - x - NAME_LEFT).max(0.0), name, font, ink);
+    if m.icons {
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(pos2(icon_x, r.center().y), vec2(16.0, 16.0)),
+            folder_icon(kind),
+            if selected { ink } else { t.icon },
+            ink,
+        );
+    }
+    paint_clipped(ui.painter(), pos2(name_x, r.center().y), (name_end - name_x).max(0.0), name, name_font(&m, selected, count), ink);
     let said = match count {
         Count::Unread(n) => format!("{name}, {}", tln!(n, "{n} unread", "{n} unread")),
         _ => name.to_string(),
@@ -1353,7 +1707,7 @@ fn unified_row(app: &mut MailApp, ui: &mut Ui, kind: FolderKind, count: Count, s
     resp.context_menu(|ui| {
         ui.set_min_width(190.0);
         let label = if favorite { tl!("Remove from Favorites") } else { tl!("Add to Favorites") };
-        if ui.add(egui::Button::new(label).min_size(vec2(180.0, 0.0))).clicked() {
+        if pane_menu_row(ui, true, "favorite", label).clicked() {
             let _ = app.run("folder.favorite", json!({"allAccounts": kind.code(), "value": !favorite}));
             ui.close();
         }
@@ -1377,30 +1731,32 @@ fn unified_count(app: &MailApp, counts: &mailcraft_engine::counts::FolderCounts,
 /// rows at most, in the quiet colour. Where it was put.
 fn quiet_lines(ui: &mut Ui, text: &str) -> Rect {
     let t = Tokens::get(ui.ctx());
-    let width = (ui.available_width() - NAME_LEFT - COUNT_RIGHT).max(40.0);
-    let mut job = egui::text::LayoutJob::simple(text.to_string(), regular(NAME_SIZE), t.text_dim, width);
+    let m = Metrics::of(&t);
+    let width = (ui.available_width() - m.name_left - m.count_right).max(40.0);
+    let mut job = egui::text::LayoutJob::simple(text.to_string(), regular(m.name_size), t.text_dim, width);
     job.wrap.max_rows = 3;
     let said = ui.painter().layout_job(job);
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), (said.size().y + 8.0).max(ROW_H)), Sense::hover());
-    ui.painter().galley(pos2(r.min.x + NAME_LEFT, r.min.y + 4.0), said, t.text_dim);
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), (said.size().y + 8.0).max(m.row_h)), Sense::hover());
+    ui.painter().galley(pos2(r.min.x + m.name_left, r.min.y + 4.0), said, t.text_dim);
     r
 }
 
 /// A link under such a sentence, a row of its own: what the owner can do about it.
 fn quiet_link(app: &mut MailApp, ui: &mut Ui, account: Id, step: crate::favorites_sync::Step) {
     let t = Tokens::get(ui.ctx());
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
-    let resp = ui.interact(highlight(r), ui.scope_id().with(("favorites_step", account, step.code())), Sense::click());
+    let m = Metrics::of(&t);
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), m.row_h), Sense::hover());
+    let resp = ui.interact(highlight(r, &m), ui.scope_id().with(("favorites_step", account, step.code())), Sense::click());
     let kind = match step {
         crate::favorites_sync::Step::CopyMessage => "favoritesCopyMessage",
         crate::favorites_sync::Step::Help => "favoritesHelp",
     };
     app.hit.add(kind, account, r);
     if resp.hovered() {
-        ui.painter().rect_filled(highlight(r), 0.0, t.hover_nav);
+        ui.painter().rect_filled(highlight(r, &m), 0.0, t.hover_nav);
     }
-    let width = (r.max.x - COUNT_RIGHT - r.min.x - NAME_LEFT).max(0.0);
-    paint_clipped(ui.painter(), pos2(r.min.x + NAME_LEFT, r.center().y), width, tl!(step.label()), regular(NAME_SIZE), t.accent_text);
+    let width = (r.max.x - m.count_right - r.min.x - m.name_left).max(0.0);
+    paint_clipped(ui.painter(), pos2(r.min.x + m.name_left, r.center().y), width, tl!(step.label()), regular(m.name_size), t.accent_text);
     if resp.on_hover_text(tl!(step.about())).clicked() {
         crate::favorites_sync::step_taken(app, account, step);
     }
@@ -1413,6 +1769,7 @@ fn quiet_link(app: &mut MailApp, ui: &mut Ui, account: Id, step: crate::favorite
 /// sentence that says so, and under it a row for each thing the owner can do about it.
 fn favorites_note(app: &mut MailApp, ui: &mut Ui, account: Id, note: &Note) {
     let t = Tokens::get(ui.ctx());
+    let m = Metrics::of(&t);
     if matches!(note, Note::Approval) {
         let r = quiet_lines(ui, tl!(note.text()));
         app.hit.add("favoritesNote", account, r);
@@ -1425,18 +1782,18 @@ fn favorites_note(app: &mut MailApp, ui: &mut Ui, account: Id, note: &Note) {
         }
         return;
     }
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), m.row_h), Sense::hover());
     let y = r.center().y;
-    let left = r.min.x + NAME_LEFT;
-    let width = (r.max.x - COUNT_RIGHT - left).max(0.0);
-    let font = regular(NAME_SIZE);
+    let left = r.min.x + m.name_left;
+    let width = (r.max.x - m.count_right - left).max(0.0);
+    let font = regular(m.name_size);
     match note {
         // The whole line is the offer.
         Note::Offer => {
-            let resp = ui.interact(highlight(r), ui.scope_id().with(("favorites_offer", account)), Sense::click());
+            let resp = ui.interact(highlight(r, &m), ui.scope_id().with(("favorites_offer", account)), Sense::click());
             app.hit.add("favoritesOffer", account, r);
             if resp.hovered() {
-                ui.painter().rect_filled(highlight(r), 0.0, t.hover_nav);
+                ui.painter().rect_filled(highlight(r, &m), 0.0, t.hover_nav);
             }
             paint_clipped(ui.painter(), pos2(left, y), width, tl!("Show Outlook's Favorites"), font, t.accent_text);
             // Signing in with Microsoft once more, for that alone.
@@ -1452,7 +1809,7 @@ fn favorites_note(app: &mut MailApp, ui: &mut Ui, account: Id, note: &Note) {
         // (Said above, in more than a row.)
         Note::Approval => {}
         Note::Refused(why) => {
-            let resp = ui.interact(highlight(r), ui.scope_id().with(("favorites_note", account)), Sense::hover());
+            let resp = ui.interact(highlight(r, &m), ui.scope_id().with(("favorites_note", account)), Sense::hover());
             app.hit.add("favoritesNote", account, r);
             paint_clipped(ui.painter(), pos2(left, y), width, tl!(why), font, t.text_dim);
             resp.on_hover_text(tl!(
@@ -1465,7 +1822,7 @@ fn favorites_note(app: &mut MailApp, ui: &mut Ui, account: Id, note: &Note) {
             let again = tl!("Try again");
             let again_w = crate::theme::text_width(ui.painter(), again, &font, 0.0, t.accent_text);
             let used = paint_clipped(ui.painter(), pos2(left, y), (width - again_w - 10.0).max(0.0), tl!(why), font.clone(), t.text_dim);
-            let link = Rect::from_min_size(pos2(left + used + if used > 0.0 { 10.0 } else { 0.0 }, r.min.y), vec2(again_w, ROW_H));
+            let link = Rect::from_min_size(pos2(left + used + if used > 0.0 { 10.0 } else { 0.0 }, r.min.y), vec2(again_w, m.row_h));
             let resp = ui.interact(link, ui.scope_id().with(("favorites_retry", account)), Sense::click());
             app.hit.add("favoritesRetry", account, link);
             let ink = if resp.hovered() { t.accent } else { t.accent_text };
@@ -1487,8 +1844,11 @@ fn sheet(painter: &Painter, r: Rect, t: &Tokens, fill: Color32) {
 }
 
 /// The line of [`sheet`]. A pane whose rows or headings are filled to its edges draws it again
-/// over them, so they don't break it.
+/// over them, so they don't break it. (Not in the card look: a card has its own outline.)
 pub(crate) fn sheet_line(painter: &Painter, r: Rect, t: &Tokens) {
+    if t.cards {
+        return;
+    }
     let radius = f32::from(SHEET_CORNER);
     // Up the left edge from where the bottom corner ends, round the corner, along the top: half a
     // pixel in, so the line is crisp. ([`sheet_foot`] draws the bottom corner and the foot's line.)
@@ -1508,6 +1868,11 @@ pub(crate) fn sheet_line(painter: &Painter, r: Rect, t: &Tokens) {
 /// at its foot. The pane's contents follow. The answer is the pane's rect, for [`sheet_line`].
 pub(crate) fn left_sheet(app: &mut MailApp, ui: &mut Ui, t: &Tokens, fill: Color32) -> Rect {
     let whole = ui.max_rect();
+    // In the card look the panel is a card already ([`side_frame`]).
+    if t.cards {
+        module_foot(app, ui);
+        return whole;
+    }
     // (Before the module bar: the pane's colour would paint over it.)
     sheet(ui.painter(), whole, t, fill);
     let foot = foot_in_use(&app.session);
@@ -1533,7 +1898,7 @@ pub(crate) fn left_sheet(app: &mut MailApp, ui: &mut Ui, t: &Tokens, fill: Color
 /// the list leaves free after its last row, which then ends inside the curve.
 pub(crate) fn rows_to_foot(app: &MailApp, ui: &Ui) -> (Rect, f32) {
     let mut rows = ui.available_rect_before_wrap();
-    let room = if foot_in_use(&app.session) { 0.0 } else { f32::from(SHEET_CORNER) - 1.0 };
+    let room = if foot_in_use(&app.session) || Tokens::get(ui.ctx()).cards { 0.0 } else { f32::from(SHEET_CORNER) - 1.0 };
     rows.max.y += room;
     (rows, room)
 }
@@ -1581,8 +1946,11 @@ fn sheet_foot(painter: &Painter, r: Rect, t: &Tokens, foot: f32) {
 
 /// The line [`sheet`] draws for the pane at the window's left, for the one at its right: down its
 /// right edge and along its foot, rounded at the corners, and along its top (rounded) when `top`.
-/// (Its fill is the panel's own, rounded the same, see [`right_corner`].)
+/// (Its fill is the panel's own, rounded the same, see [`right_corner`]; nothing in the card look.)
 pub(crate) fn sheet_right(painter: &Painter, r: Rect, t: &Tokens, top: bool) {
+    if t.cards {
+        return;
+    }
     let radius = f32::from(SHEET_CORNER);
     let (right, upper, bottom) = (r.max.x - 0.5, r.min.y + 0.5, r.max.y - 0.5);
     let arc = |centre: Pos2, from: f32| {
@@ -1611,23 +1979,42 @@ pub(crate) fn right_corner(top: bool) -> CornerRadius {
 
 /// The frame of the pane at the window's right: its colour, its rounded corners, and the room of a
 /// corner at its foot, so that what is drawn to the edge of the pane (a scroll bar, the last cell
-/// of the month, a row's fill) ends inside the curve instead of over it.
+/// of the month, a row's fill) ends inside the curve instead of over it. In the card look a card.
 pub(crate) fn right_frame(t: &Tokens, top: bool) -> egui::Frame {
+    if t.cards {
+        return t.card(t.surface, egui::Margin::ZERO);
+    }
     egui::Frame::NONE.fill(t.surface).corner_radius(right_corner(top)).inner_margin(egui::Margin { bottom: SHEET_CORNER as i8, ..Default::default() })
 }
 
 /// The top of the pane: the button that puts the pane away.
 fn pane_top(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    let m = Metrics::of(t);
+    // In the card look a little air only: the button is at the end of the first heading's row.
+    if m.icons {
+        ui.add_space(CARD_PANE_TOP);
+        return;
+    }
     // The line along the pane's top, and a little air under it.
     ui.add_space(4.0);
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
-    let button = Rect::from_center_size(pos2(r.max.x - 14.0, r.center().y), vec2(20.0, 20.0));
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), m.row_h), Sense::hover());
+    hide_button(app, ui, t, Rect::from_center_size(pos2(r.max.x - 14.0, r.center().y), vec2(20.0, 20.0)));
+}
+
+/// The air above the card look's first heading, and the room kept at the end of that heading's row
+/// for the button that hides the pane.
+const CARD_PANE_TOP: f32 = 8.0;
+const CARD_HIDE_ROOM: f32 = 30.0;
+
+/// The button that hides the folder pane, in `button`.
+fn hide_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, button: Rect) {
     let resp = ui.interact(button, ui.scope_id().with("hide_pane"), Sense::click());
     if resp.hovered() {
         ui.painter().rect_filled(button, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
     }
     let c = button.center();
-    ui.painter().add(Shape::line(vec![pos2(c.x + 1.75, c.y - 3.4), pos2(c.x - 1.65, c.y), pos2(c.x + 1.75, c.y + 3.4)], Stroke::new(1.5, t.text)));
+    let ink = if t.cards && !resp.hovered() { t.text_dim } else { t.text };
+    ui.painter().add(Shape::line(vec![pos2(c.x + 1.75, c.y - 3.4), pos2(c.x - 1.65, c.y), pos2(c.x + 1.75, c.y + 3.4)], Stroke::new(1.5, ink)));
     app.hit.add("folderPaneHide", 0, button);
     if resp.on_hover_text(tl!("Hide the folder pane")).clicked() {
         let _ = app.run("view.folderPane", json!({"value": false}));
@@ -1658,15 +2045,27 @@ fn favorites_pin(app: &mut MailApp, ui: &mut Ui, t: &Tokens, button: Rect) {
 /// brings it back, where the button that hid it was.
 pub fn folder_pane_strip(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    egui::Panel::left("folders_hidden").exact_size(STRIP_W).resizable(false).frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
-        let whole = ui.max_rect();
-        sheet(ui.painter(), whole, &t, t.panel);
-        // (No module bar at its foot: the line along the bottom is the strip's own.)
-        sheet_foot(ui.painter(), whole, &t, 0.0);
+    let m = Metrics::of(&t);
+    // In the card look a narrow card of its own, with a gap before the list.
+    let (w, frame) = if t.cards {
+        let gap = crate::theme::CARD_GAP;
+        (STRIP_W + gap, t.card(t.panel, egui::Margin { right: gap as i8, ..Default::default() }))
+    } else {
+        (STRIP_W, egui::Frame::NONE.fill(t.canvas))
+    };
+    egui::Panel::left("folders_hidden").exact_size(w).resizable(false).show_separator_line(!t.cards).frame(frame).show(ui, |ui| {
+        if !t.cards {
+            let whole = ui.max_rect();
+            sheet(ui.painter(), whole, &t, t.panel);
+            // (No module bar at its foot: the line along the bottom is the strip's own.)
+            sheet_foot(ui.painter(), whole, &t, 0.0);
+        }
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-        ui.add_space(4.0);
-        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
-        let button = Rect::from_center_size(r.center(), vec2(20.0, 20.0));
+        // Where the button that hid it was: in the card look, level with the first heading.
+        let (space, row, side) = if m.icons { (CARD_PANE_TOP, m.first_h, 24.0) } else { (4.0, m.row_h, 20.0) };
+        ui.add_space(space);
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), row), Sense::hover());
+        let button = Rect::from_center_size(r.center(), vec2(side, side));
         let resp = ui.interact(button, ui.scope_id().with("show_pane"), Sense::click());
         if resp.hovered() {
             ui.painter().rect_filled(button, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
@@ -1688,6 +2087,12 @@ pub(crate) fn side_panel(app: &MailApp) -> egui::Panel {
     egui::Panel::left("folders").default_size(app.ui.folder_pane_width).size_range(160.0..=420.0).resizable(true)
 }
 
+/// The frame of the pane at the window's left ([`side_panel`]): in the card look a card of its
+/// colour `fill` with a gap after it, else the window's colour, on which [`left_sheet`] draws it.
+pub(crate) fn side_frame(t: &Tokens, fill: Color32) -> egui::Frame {
+    if t.cards { t.card(fill, egui::Margin { right: crate::theme::CARD_GAP as i8, ..Default::default() }) } else { egui::Frame::NONE.fill(t.canvas) }
+}
+
 /// After the pane at the window's left is shown: only the owner's resize changes the width kept
 /// for every module and the next start; a module that drew it narrower (a small window, or Tasks
 /// keeping room for its list beside a task's details) leaves the owner's width alone, and the next
@@ -1706,12 +2111,14 @@ pub(crate) fn restore_side_width(app: &MailApp, ui: &Ui) {
 /// The folder pane: favourites, then every account's folders.
 pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
+    let m = Metrics::of(&t);
     crate::mail_view::restore_pane_width(ui, "folders", app.ui.folder_pane_width);
     let panel = side_panel(app)
         // In the dark the pane and the list beside it are told apart by their own colours; on a
-        // light window they are nearly one white, and a line parts them.
-        .show_separator_line(t.pane_rule)
-        .frame(egui::Frame::NONE.fill(t.canvas));
+        // light window they are nearly one white, and a line parts them. In the card look the pane
+        // is a card, with a gap before the list.
+        .show_separator_line(t.pane_rule && !t.cards)
+        .frame(side_frame(&t, t.panel));
     let shown = panel.show(ui, |ui| {
         // (After the sheet: the pane's background would paint over the row.)
         left_sheet(app, ui, &t, t.panel);
@@ -1781,11 +2188,21 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
         // new block, with a rule above it.
         let pane_top = ui.cursor().min.y;
         let first = std::cell::Cell::new(true);
+        let mut hide_shown = false;
         let mut head = |app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, folded: Count| {
             if first.replace(false) {
-                heading(app, ui, id, name, ROW_H, 7.5, false, movable.contains(&id), folded)
+                // In the card look the button that hides the pane is at the end of its first row.
+                let (top, right) = (ui.cursor().min.y, ui.max_rect().max.x);
+                let hides = m.icons && !std::mem::replace(&mut hide_shown, true);
+                let room = if hides { CARD_HIDE_ROOM } else { 0.0 };
+                let open = heading(app, ui, id, name, m.first_h, m.first_text_y, false, movable.contains(&id), folded, room);
+                if hides {
+                    let at = pos2(right - m.highlight_right - room / 2.0, top + m.first_text_y);
+                    hide_button(app, ui, &t, Rect::from_center_size(at, vec2(24.0, 24.0)));
+                }
+                open
             } else {
-                heading(app, ui, id, name, 2.0 * ROW_H, 34.5, true, movable.contains(&id), folded)
+                heading(app, ui, id, name, m.ruled_h, m.ruled_text_y, true, movable.contains(&id), folded, 0.0)
             }
         };
         // All Accounts and the Favorites, the pane's first two groups. Pinned (the pin on the
@@ -1817,7 +2234,7 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                 if !has_favorites {
                     // No Favorites heading to carry the pin: it goes on this first heading.
                     let half = PIN_SIZE / 2.0;
-                    let y = row_top + 7.5_f32.max(half + 1.0);
+                    let y = row_top + m.first_text_y.max(half + 1.0);
                     favorites_pin(
                         app,
                         ui,
@@ -1838,7 +2255,9 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                 // (Wholly inside the heading and the pane: the first heading's name sits high in its row,
                 // so its pin is kept a margin under the row's top, not centred on the name.)
                 let half = PIN_SIZE / 2.0;
-                let y = row_top + if offered { 34.5 } else { 7.5_f32.max(half + 1.0) };
+                let y = row_top + if offered { m.ruled_text_y } else { m.first_text_y.max(half + 1.0) };
+                // (In the card look the first heading has the button that hides the pane at its end.)
+                let width = if m.icons && !offered { width - CARD_HIDE_ROOM } else { width };
                 favorites_pin(app, ui, &t, Rect::from_center_size(pos2(left + width - HIGHLIGHT_RIGHT - half - 2.0, y), vec2(PIN_SIZE, PIN_SIZE)));
                 if open {
                     if let Some((account, note)) = &note {
@@ -1890,7 +2309,7 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                 if movable.contains(account) {
                     let top = ui.cursor().min.y;
                     // (On the rule above a heading; at the top of the pane, just under it.)
-                    let line = if top <= pane_top || first.get() { top + 1.0 } else { top + 9.5 };
+                    let line = if top <= pane_top || first.get() { top + 1.0 } else { top + m.rule_y };
                     blocks.push(Block { account: *account, top, line });
                 }
                 let unread = folded_unread.get(account).copied().unwrap_or(0);
@@ -1917,8 +2336,8 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
                     // folders), but is still known where it is.
                     let top = ui.cursor().min.y;
                     let clip = ui.clip_rect();
-                    if !gmail && (top > clip.max.y || top + ROW_H < clip.min.y) {
-                        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
+                    if !gmail && (top > clip.max.y || top + m.row_h < clip.min.y) {
+                        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), m.row_h), Sense::hover());
                         app.hit.add("folder", f.id, r);
                         continue;
                     }
@@ -1947,6 +2366,11 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             drag_edge_scroll(ui);
             ui.add_space(8.0);
         });
+        // (Without an account or a favorite there is no heading to have it.)
+        if m.icons && !hide_shown {
+            let at = pos2(ui.max_rect().max.x - m.highlight_right - CARD_HIDE_ROOM / 2.0, pane_top + m.first_text_y);
+            hide_button(app, ui, &t, Rect::from_center_size(at, vec2(24.0, 24.0)));
+        }
         drag_ghost(app, ui);
     });
     keep_side_width(app, ui, shown.response.rect);
@@ -2070,11 +2494,12 @@ pub(crate) fn result_folder_label(mb: &Mailbox, f: &Folder) -> String {
 /// failed, or that has no password to go with, says so. Opening it starts that read.
 fn archive_note(app: &mut MailApp, ui: &mut Ui, archive: Id) {
     let t = Tokens::get(ui.ctx());
+    let m = Metrics::of(&t);
     let offline = app.offline();
     let text =
         if offline { tl!("The online archive needs a connection to the server") } else { app.archive_not_read(archive).unwrap_or(tl!("Loading…")) };
     ui.horizontal(|ui| {
-        ui.add_space(NAME_LEFT);
+        ui.add_space(m.name_left);
         ui.label(egui::RichText::new(text).color(t.text_dim).size(12.0));
     });
     if !offline {
@@ -2095,6 +2520,9 @@ pub(crate) fn heading_name(app: &MailApp, a: &mailcraft_model::Account) -> Strin
 }
 
 #[cfg(test)]
+#[path = "nav_place_tests.rs"]
+mod nav_place_tests;
+#[cfg(test)]
 #[path = "nav_tests.rs"]
 pub(crate) mod tests;
 
@@ -2113,14 +2541,30 @@ mod unified_tests;
 /// A folder-pane row's background: the selection (soft fill and an edge mark), the hover, and the
 /// keyboard's focus ring (reached with Tab or the arrow keys; Enter or Space shows it).
 fn row_backdrop(ui: &Ui, t: &Tokens, row: Rect, selected: bool, resp: &egui::Response) {
+    let m = Metrics::of(t);
     if selected {
-        ui.painter().rect_filled(row, 6.0, t.accent_soft);
-        ui.painter().rect_filled(Rect::from_center_size(pos2(row.min.x + 1.5, row.center().y), vec2(3.0, 14.0)), 1.5, t.selection_edge);
+        ui.painter().rect_filled(row, m.radius, t.accent_soft);
+        // (In the card look the wash alone marks it.)
+        if !m.icons {
+            ui.painter().rect_filled(Rect::from_center_size(pos2(row.min.x + 1.5, row.center().y), vec2(3.0, 14.0)), 1.5, t.selection_edge);
+        }
     } else if resp.hovered() {
-        ui.painter().rect_filled(row, 6.0, t.hover_nav);
+        ui.painter().rect_filled(row, m.radius, t.hover_nav);
     }
     if resp.has_focus() {
-        ui.painter().rect_stroke(row, 6.0, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(row, m.radius, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+    }
+}
+
+/// A folder's name is heavier while selected or holding unread mail (#2199).
+fn name_font(m: &Metrics, selected: bool, count: Count) -> egui::FontId {
+    let heavy = selected || matches!(count, Count::Unread(n) if n > 0);
+    if !heavy {
+        regular(m.name_size)
+    } else if m.icons {
+        crate::theme::semibold(m.name_size)
+    } else {
+        bold(m.name_size)
     }
 }
 
@@ -2128,17 +2572,20 @@ fn row_backdrop(ui: &Ui, t: &Tokens, row: Rect, selected: bool, resp: &egui::Res
 /// (Drafts, Junk) as quiet text alone, since its brackets set it apart already. Answers where the
 /// name must end.
 fn count_pill(ui: &Ui, t: &Tokens, r: Rect, count: Count, selected: bool) -> f32 {
+    let m = Metrics::of(t);
     if count == Count::Nothing {
-        return r.max.x - COUNT_RIGHT;
+        return r.max.x - m.count_right;
     }
     if let Count::Total(n) = count {
         return total_count(ui, t, r, n);
     }
     let (fill, ink) = (if selected { t.surface } else { t.accent_soft }, t.accent_soft_text);
-    let galley = ui.painter().layout_no_wrap(count.text(), bold(NAME_SIZE - 1.0), ink);
-    let w = (galley.size().x + 12.0).max(20.0);
-    let pill = Rect::from_center_size(pos2(r.max.x - COUNT_RIGHT + 4.0 - w / 2.0, r.center().y), vec2(w, 18.0));
-    ui.painter().rect_filled(pill, 9.0, fill);
+    // (The card look's count in a size of its own, a little heavier than a name.)
+    let font = if m.icons { crate::theme::semibold(11.5) } else { bold(m.name_size - 1.0) };
+    let galley = ui.painter().layout_no_wrap(count.text(), font, ink);
+    let w = (galley.size().x + 12.0).max(if m.icons { m.pill_h } else { 20.0 });
+    let pill = Rect::from_center_size(pos2(r.max.x - m.count_right + 4.0 - w / 2.0, r.center().y), vec2(w, m.pill_h));
+    ui.painter().rect_filled(pill, m.pill_h / 2.0, fill);
     ui.painter().galley(pill.center() - galley.size() / 2.0, galley, ink);
     pill.min.x - 6.0
 }
@@ -2148,10 +2595,13 @@ fn count_pill(ui: &Ui, t: &Tokens, r: Rect, count: Count, selected: bool) -> f32
 fn total_count(ui: &Ui, t: &Tokens, r: Rect, n: usize) -> f32 {
     /// Between a bracket and the digits.
     const HAIR: f32 = 1.0;
+    let m = Metrics::of(t);
     let painter = ui.painter();
-    let digits = painter.layout_no_wrap(n.to_string(), bold(NAME_SIZE - 1.0), t.text_dim).size().x;
-    let right = r.max.x - COUNT_RIGHT + 4.0 - ((digits + 12.0).max(20.0) - digits) / 2.0;
-    let format = TextFormat::simple(regular(NAME_SIZE - 1.0), t.text_dim);
+    let (heavy, size) = if m.icons { (crate::theme::semibold(11.5), 11.5) } else { (bold(m.name_size - 1.0), m.name_size - 1.0) };
+    let digits = painter.layout_no_wrap(n.to_string(), heavy, t.text_dim).size().x;
+    let least = if m.icons { m.pill_h } else { 20.0 };
+    let right = r.max.x - m.count_right + 4.0 - ((digits + 12.0).max(least) - digits) / 2.0;
+    let format = TextFormat::simple(regular(size), t.text_dim);
     let mut job = LayoutJob::default();
     job.append("[", 0.0, format.clone());
     job.append(&n.to_string(), HAIR, format.clone());

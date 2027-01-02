@@ -865,17 +865,21 @@ pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         return;
     }
     ui.add_space(10.0);
+    let (font, ink) = if t.cards { (crate::theme::semibold(15.0), t.text) } else { (crate::theme::semibold(14.0), t.accent_text) };
     if app.services.data_wipe.as_ref().is_some_and(|host| host.in_browser()) {
-        ui.label(egui::RichText::new(tl!("Data in this browser")).font(crate::theme::semibold(14.0)).color(t.accent_text));
+        ui.label(egui::RichText::new(tl!("Data in this browser")).font(font).color(ink));
         ui.label(
             egui::RichText::new(tl!("Take everything MailCraft keeps here with you when you are done with a shared computer.")).color(t.text_dim),
         );
-        if ui.button(tl!("Remove MailCraft's data from this browser…")).on_hover_text(tl!("Mail on the servers is not touched.")).clicked() {
+        if crate::widgets::quiet_button(ui, tl!("Remove MailCraft's data from this browser…"), true)
+            .on_hover_text(tl!("Mail on the servers is not touched."))
+            .clicked()
+        {
             let _ = app.run("ui.removeAllData", json!({}));
         }
         return;
     }
-    ui.label(egui::RichText::new(tl!("Data on this computer")).font(crate::theme::semibold(14.0)).color(t.accent_text));
+    ui.label(egui::RichText::new(tl!("Data on this computer")).font(font).color(ink));
     ui.label(
         egui::RichText::new(tl!(
             "Take everything MailCraft keeps here with you when you are done: for a shared or work computer, or before deleting a portable copy."
@@ -900,12 +904,14 @@ pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                     ),
                 ),
             };
-            if ui.button(label).on_hover_text(tip).clicked() {
+            if crate::widgets::quiet_button(ui, label, true).on_hover_text(tip).clicked() {
                 let _ = app.run("ui.openDataFolder", json!({}));
             }
         }
         if app.services.data_wipe.is_some()
-            && ui.button(tl!("Remove MailCraft's data from this computer…")).on_hover_text(tl!("Mail on the servers is not touched.")).clicked()
+            && crate::widgets::quiet_button(ui, tl!("Remove MailCraft's data from this computer…"), true)
+                .on_hover_text(tl!("Mail on the servers is not touched."))
+                .clicked()
         {
             let _ = app.run("ui.removeAllData", json!({}));
         }

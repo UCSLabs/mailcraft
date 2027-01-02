@@ -107,6 +107,61 @@ fn a_contacts_birthday_has_its_calendar() {
     assert_eq!(field(&h, "birthday"), "");
 }
 
+/// The card look's All day is a switch, as the design has it, and so is its name beside it: a
+/// click on either turns it on, and again off. The other themes keep their check box.
+#[test]
+fn all_day_is_a_switch_in_the_card_look() {
+    let all_day = |h: &Window| fields(h)["allDay"].as_bool().unwrap_or(false);
+    let mut h = window("view.calendar", json!({"name": "event", "title": "Planning"}));
+    h.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+    h.run_steps(4);
+    assert!(!all_day(&h));
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, tl!("All day")).click();
+    h.run_steps(3);
+    assert!(all_day(&h), "the switch");
+    calendar(&mut h, 1);
+    egui::Popup::close_all(&h.ctx);
+    h.run_steps(2);
+    h.get_by_role_and_label(egui::accesskit::Role::Label, tl!("All day")).click();
+    h.run_steps(3);
+    assert!(!all_day(&h), "its name");
+}
+
+/// The card look's appointment, as the design has it: its people as chips, its day said as people
+/// say it with the start and the end on one line, and how it repeats on a line of its own.
+#[test]
+fn the_card_looks_appointment_is_the_designs() {
+    let mut h = window("view.calendar", json!({"name": "event", "title": "Planning", "attendees": "maya@lumen.example"}));
+    h.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+    h.run_steps(4);
+    assert!(h.query_by_label("Remove Maya Okafor").is_some(), "the attendee as a chip, by the contact's name");
+    assert!(h.query_by_label_contains(tl!("Doesn't repeat")).is_some());
+    let day = today(&h);
+    let said = crate::dates::weekday_medium(day);
+    let shown = h.output().shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == said));
+    assert!(shown, "the day said as {said}");
+    // One day: the end's date has no field of its own, only its calendar.
+    let typed = crate::dates::numeric(day);
+    let dates = h.query_all_by_role(egui::accesskit::Role::TextInput).filter(|n| n.value().as_deref() == Some(typed.as_str())).count();
+    assert_eq!(dates, 1, "the start's day alone");
+    assert_eq!(h.get_all_by_label(tl!("Pick a date")).count(), 2, "the start's calendar and the end's");
+}
+
+#[test]
+fn an_attendee_chip_uses_the_edited_contact_name_with_the_same_address() {
+    let email = "maya@lumen.example";
+    let mut h = window("view.calendar", json!({"name": "event", "title": "Planning", "attendees": email}));
+    h.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+    h.run_steps(4);
+    assert!(h.query_by_label("Remove Maya Okafor").is_some());
+    let id = h.state().session.mailbox.contact_by_email(email).unwrap().id;
+    h.state_mut().session.run("people.edit", &json!({"id": id, "first": "Amaya"})).unwrap();
+    h.run_steps(3);
+    assert!(h.query_by_label("Remove Amaya Okafor").is_some());
+    assert!(h.query_by_label("Remove Maya Okafor").is_none());
+    assert_eq!(field(&h, "attendees"), email);
+}
+
 #[test]
 fn a_start_set_by_a_button_is_not_held_back_by_an_old_typing() {
     // A form closed while its start was typed (Ctrl+Enter) leaves what was typed behind under the

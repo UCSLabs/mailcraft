@@ -69,6 +69,54 @@ mod desktop {
         assert!(harness.state().quit_requested, "Exit quits MailCraft");
     }
 
+    /// The card look's column ends with Exit too, below its rows; Tab comes to it with a ring
+    /// round it, and Enter quits. In a window too short for the rows they scroll above it. Options'
+    /// own column has none, where it would read as leaving the settings.
+    #[test]
+    fn the_card_looks_column_ends_with_exit() {
+        for page in ["info", "about"] {
+            let mut harness = window(app());
+            harness.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+            harness.state_mut().execute("ui.backstage", json!({"value": true, "page": page})).unwrap();
+            for height in [800.0, 300.0] {
+                harness.set_size(egui::vec2(1280.0, height));
+                harness.run_steps(3);
+                let exit = exit_rect(&harness).expect("Exit in the card look's column");
+                assert!(exit.min.y > height - 100.0 && exit.max.y < height, "{page}: Exit at the foot of the column, at {exit:?} of {height}");
+                for code in ["info", "open", "options", "signatures", "about"] {
+                    let row = harness.state().hit.rect(&format!("backstagePage_{code}"), 0);
+                    assert!(row.is_none_or(|r| r.max.y <= exit.min.y), "{page}: {code} at {row:?} is above Exit at {exit:?}");
+                }
+            }
+            let row = exit_rect(&harness).unwrap();
+            let ring = crate::theme::Tokens::get(&harness.ctx).focus_ring;
+            let ringed = |harness: &egui_kittest::Harness<'static, MailApp>| {
+                harness
+                    .output()
+                    .shapes
+                    .iter()
+                    .any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.stroke.color == ring && row.contains_rect(r.rect)))
+            };
+            for _ in 0..40 {
+                if ringed(&harness) {
+                    break;
+                }
+                harness.key_press(egui::Key::Tab);
+                harness.run_steps(2);
+            }
+            assert!(ringed(&harness), "{page}: Tab comes to Exit, and it shows");
+            harness.key_press(egui::Key::Enter);
+            harness.run_steps(2);
+            assert!(harness.state().quit_requested, "{page}: Enter quits");
+        }
+        let mut harness = window(app());
+        harness.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+        harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+        harness.run_steps(3);
+        assert!(harness.state().hit.rect("optionsPage", 0).is_some(), "Options' own column");
+        assert!(exit_rect(&harness).is_none(), "without Exit");
+    }
+
     /// The keyboard shows where it is: Tab from Back, over the five pages, comes to Exit, which has a
     /// ring around it only then, and Enter quits.
     #[test]

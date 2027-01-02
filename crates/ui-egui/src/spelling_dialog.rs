@@ -760,7 +760,7 @@ fn press(ui: &mut Ui, app: &mut MailApp, hit: &'static str, label: &str, primary
     resp.clicked()
 }
 
-/// The spelling dialog, placed so the word stays visible. Same chrome as [`crate::dialogs::window`].
+/// The spelling dialog ([`crate::dialogs::window`]), placed so the word stays visible.
 pub(crate) fn positioned_window(
     ctx: &egui::Context,
     title: &str,
@@ -769,26 +769,13 @@ pub(crate) fn positioned_window(
     pane: Option<Rect>,
     add: impl FnOnce(&mut Ui),
 ) -> bool {
-    let mut open = true;
-    let id = egui::Id::unique("dialog");
-    ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, id));
     let screen = ctx.content_rect();
+    let id = egui::Id::unique("dialog");
     let size = ctx.memory(|m| m.area_rect(id)).map(|r| r.size()).unwrap_or(vec2(width, PLACE_FALLBACK_HEIGHT));
     let pos = place(screen, word, pane, size);
-    egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
-        .id(id)
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(false)
-        .current_pos(pos)
-        .default_width(width)
-        .min_width(width)
-        .max_width(width)
-        .show(ctx, |ui| {
-            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            add(ui);
-        });
-    open
+    // (The card look's has no title band to drag it by.)
+    let movable = !Tokens::get(ctx).cards;
+    crate::dialogs::window_put(ctx, id, true, (title, true), width, |window| window.movable(movable).current_pos(pos), add)
 }
 
 /// `value` kept inside `[min, max]`. `f32::clamp` panics on an empty range (the dialog is larger

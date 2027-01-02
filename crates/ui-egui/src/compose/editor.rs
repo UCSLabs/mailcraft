@@ -59,6 +59,45 @@ fn indent_of(p: &Paragraph) -> f32 {
     INDENT * (f32::from(p.level) + marker)
 }
 
+/// How far the card look sets in the quoted original under a reply or a forward, its rule down
+/// the left of that room.
+const QUOTE_INDENT: f32 = 14.0;
+
+/// The paragraph that opens a quoted original written into the text ("-----Original Message-----"
+/// in whichever language wrote it): from it on, the card look draws the original as a block.
+fn quote_opening(paragraphs: &[Paragraph]) -> Option<usize> {
+    // (A marker with white space round it could never be a paragraph's trimmed text.)
+    let markers: Vec<&str> = mailcraft_i18n::Lang::ALL
+        .iter()
+        .map(|lang| lang.t("-----Original Message-----"))
+        .filter(|marker| !marker.is_empty() && marker.trim() == *marker)
+        .collect();
+    paragraphs.iter().position(|p| markers.iter().any(|marker| reads_as(p, marker)))
+}
+
+/// Whether a paragraph's text, without the white space round it, is `marker`. Read from its runs
+/// as they are, never copied (this is asked of every paragraph of the message in every pass), and
+/// given up at the first character that differs.
+fn reads_as(p: &Paragraph, marker: &str) -> bool {
+    let mut text = p.runs.iter().flat_map(|r| r.text.chars()).skip_while(|c| c.is_whitespace());
+    marker.chars().all(|wanted| text.next() == Some(wanted)) && text.all(char::is_whitespace)
+}
+
+/// How many characters at the start of a quoted paragraph name its header line ("From:",
+/// "Sent:", "To:", "Cc:", "Subject:" in whichever language wrote them): the card look sets them
+/// in bold.
+fn header_name_len(p: &Paragraph) -> usize {
+    let text: String = p.runs.iter().map(|r| r.text.as_str()).collect();
+    let names = ["From:", "Sent:", "To:", "Cc:", "Subject:"];
+    mailcraft_i18n::Lang::ALL
+        .iter()
+        .flat_map(|lang| names.iter().map(move |n| lang.t(n)))
+        .filter(|name| text.starts_with(*name))
+        .map(|name| name.chars().count())
+        .max()
+        .unwrap_or(0)
+}
+
 /// How large the text of `which` is drawn, as a factor: the message being written follows the
 /// owner's zoom (`view.zoom`, #2484), as the message being read does; a signature in File ›
 /// Signatures is drawn as it comes. The zoom is the screen's alone: what is sent keeps its sizes.
@@ -309,6 +348,8 @@ struct Para {
     spelling: Option<spelling::Checked>,
     spelling_retry_at: f64,
     tables: Vec<TableBox>,
+    /// Part of the quoted original, which the card look draws as a block ([`quote_opening`]).
+    quoted: bool,
     /// The horizontal lines, each with its place in the paragraph.
     rules: Vec<(usize, Rect)>,
     /// How far right of its indent it is drawn: beside a signature's picture (#2068), else 0.
@@ -427,6 +468,9 @@ impl Layout {
         }
         self.atlas = atlas;
         let numbers = numbers(paragraphs);
+        // In the card look the quoted original is a block, as the design has it.
+        let opening = if t.cards { quote_opening(paragraphs) } else { None };
+        let quoted = |i: usize| opening.is_some_and(|at| i >= at);
         // A signature laid out with its picture beside the text (#2068): the picture's paragraph,
         // and the rest of the signature after it right of the picture, as it goes out. Where the
         // body is too narrow for the text beside it, it is drawn as it stands.
@@ -444,7 +488,7 @@ impl Layout {
             _ => (0.0, false),
         };
         self.lead = column.map(|(lead, ..)| lead);
-        let same = |new: usize, old: usize| matches!((paragraphs.get(new), numbers.get(new), self.paras.get(old)), (Some(p), Some(n), Some(o)) if o.number == *n && o.source == *p && (o.left, o.lead) == place(new));
+        let same = |new: usize, old: usize| matches!((paragraphs.get(new), numbers.get(new), self.paras.get(old)), (Some(p), Some(n), Some(o)) if o.number == *n && o.source == *p && (o.left, o.lead) == place(new) && o.quoted == quoted(new));
         let (n_new, n_old) = (paragraphs.len(), self.paras.len());
         let shorter = n_new.min(n_old);
         let prefix = (0..shorter).take_while(|&i| same(i, i)).count();
@@ -458,7 +502,8 @@ impl Layout {
         let fresh: Vec<Para> = (prefix..n_new - suffix)
             .filter_map(|i| {
                 let (left, lead) = place(i);
-                let mut p = self.lay(ctx, paragraphs.get(i)?, numbers.get(i).copied().unwrap_or(0), key, pictures, t, width - left, &mut fonts);
+                let mut p =
+                    self.lay(ctx, paragraphs.get(i)?, numbers.get(i).copied().unwrap_or(0), key, quoted(i), pictures, t, width - left, &mut fonts);
                 p.left = left;
                 p.lead = lead;
                 Some(p)
@@ -491,6 +536,7 @@ impl Layout {
         p: &Paragraph,
         number: u32,
         key: LayoutKey,
+        quoted: bool,
         pictures: &[Picture],
         t: &Tokens,
         width: f32,
@@ -498,8 +544,11 @@ impl Layout {
     ) -> Para {
         let LayoutKey { plain, marks, .. } = key;
         // The text is zoomed, and the indents with it; pictures and tables keep their own sizes.
+        // (The quoted original's room for its rule is the rule's, which isn't zoomed.)
         let zoom = f32::from_bits(key.zoom);
-        let indent = indent_of(p) * zoom;
+        let indent = indent_of(p) * zoom + if quoted { QUOTE_INDENT } else { 0.0 };
+        // A quoted header line's name ("From:"), in bold.
+        let named = if quoted { header_name_len(p) } else { 0 };
         let room = (width - indent).max(24.0);
         // A picture is a gap in the line as wide as the picture before an unseen character, in a
         // line as tall as the picture; it is painted into the gap.
@@ -573,10 +622,24 @@ impl Layout {
                         k += 1;
                     }
                     None => {
-                        // A manual line break is one character, laid out as a line break, so the
-                        // caret's positions stay the text's.
                         let laid = layout_text(&run.text);
-                        job.append(&laid, carry, zoomed(text_format(&run.style, plain, t, fonts), zoom));
+                        let format = zoomed(text_format(&run.style, plain, t, fonts), zoom);
+                        if quoted {
+                            // The quoted original in the quieter ink, the name of a header line
+                            // in bold.
+                            let quiet = TextFormat { color: t.text_dim, ..format };
+                            let head = if r == 0 { named } else { 0 };
+                            let split = laid.char_indices().nth(head).map_or(laid.len(), |(i, _)| i);
+                            if split > 0 {
+                                let bold = TextFormat { font_id: semibold(quiet.font_id.size), color: t.text, ..quiet.clone() };
+                                job.append(&laid[..split], carry, bold);
+                                job.append(&laid[split..], 0.0, quiet);
+                            } else {
+                                job.append(&laid, carry, quiet);
+                            }
+                        } else {
+                            job.append(&laid, carry, format);
+                        }
                         rises.push((laid.chars().count(), if plain { 0 } else { crate::raised::rise(run.style.raised) }));
                         carry = 0.0;
                     }
@@ -666,6 +729,7 @@ impl Layout {
             rules,
             spelling: None,
             spelling_retry_at: 0.0,
+            quoted,
             left: 0.0,
             lead: false,
         }
@@ -1903,6 +1967,11 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
             break;
         }
         let at = origin + vec2(p.indent(), p.top);
+        // The quoted original's rule, down the left of its block.
+        if p.quoted {
+            let x = origin.x + p.indent() - QUOTE_INDENT + 1.0;
+            painter.line_segment([pos2(x, origin.y + p.top), pos2(x, origin.y + p.top + p.height())], Stroke::new(2.0, t.border));
+        }
         if !sel.is_empty() && sel.start() <= p.end() && sel.end() >= p.start {
             paint_selection(painter, p, at, sel, fill);
         }

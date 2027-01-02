@@ -501,6 +501,30 @@ fn the_card_says_when_a_contact_is_the_agents() {
     }
 }
 
+/// The card look's contact card, as the design has it: the name beside a large avatar with what
+/// they do and where, a star that makes them a favorite, Email, Meeting, Edit and the rest behind
+/// `…`, and the fields in a grid, each its name over its value (an address a click away).
+#[test]
+fn the_card_looks_contact_card_is_the_designs() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut w = crate::people_view::testing::modern_window("view.people");
+    let maya = w.state().session.mailbox.contacts.values().find(|c| c.name().starts_with("Maya")).map(|c| c.id).unwrap();
+    w.state_mut().execute("people.select", serde_json::json!({"id": maya})).unwrap();
+    w.run_steps(3);
+    for label in ["Email", "Meeting", "Edit", "More Actions"] {
+        assert!(w.query_all_by_label(label).count() >= 1, "{label}");
+    }
+    assert!(w.query_by_label_contains("Email · Work: maya@lumen.example").is_some(), "the address in the grid");
+    assert!(w.query_by_label_contains("Company: Lumen Studio").is_some());
+    let favorite = w.state().session.mailbox.contacts[&maya].favorite;
+    w.get_by_role_and_label(egui::accesskit::Role::Button, "Favorite").click();
+    w.run_steps(3);
+    assert_ne!(w.state().session.mailbox.contacts[&maya].favorite, favorite, "the star");
+    w.get_by_label_contains("Email · Work: maya@lumen.example").click();
+    w.run_steps(3);
+    assert_eq!(w.state().session.compose.as_ref().map(|c| c.to.contains("maya@lumen.example")), Some(true), "writes to it");
+}
+
 /// Email is drawn as the buttons beside it are, an icon and a text, and comes first (#3457).
 #[test]
 fn the_cards_email_button_is_as_the_others_in_its_row() {

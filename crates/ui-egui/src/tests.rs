@@ -2174,6 +2174,31 @@ fn a_mailto_link_handed_to_the_program_starts_a_message() {
 
 /// D1: the title bar's pill copies the same report as Help › Copy Diagnostics.
 #[test]
+fn copy_diagnostics_is_where_a_tester_finds_it() {
+    // (D1) The card look has it on File's column; the other themes, in the title bar beside the
+    // window's own buttons.
+    let mut a = app();
+    a.services.diagnostics = Some(Box::new(|| "the host's report".into()));
+    let mut harness = window(a);
+    harness.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+    harness.run_steps(4);
+    use egui_kittest::kittest::Queryable as _;
+    harness.state_mut().execute("ui.backstage", json!({"value": true})).unwrap();
+    harness.run_steps(2);
+    harness.get_by_label("Copy Diagnostics").click();
+    harness.run_steps(2);
+    assert_eq!(harness.state().status_msg.as_ref().map(|(s, _)| s.as_str()), Some("Diagnostics copied. Nothing was sent."));
+    harness.state_mut().status_msg = None;
+    harness.state_mut().execute("ui.backstage", json!({"value": false})).unwrap();
+    harness.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+    harness.run_steps(3);
+    harness.get_by_label("Copy Diagnostics").click();
+    harness.run_steps(2);
+    assert_eq!(harness.state().status_msg.as_ref().map(|(s, _)| s.as_str()), Some("Diagnostics copied. Nothing was sent."));
+}
+
+/// D1: the title bar's pill copies the same report as Help › Copy Diagnostics.
+#[test]
 fn the_title_bar_pill_copies_diagnostics() {
     let mut a = app();
     a.services.diagnostics = Some(Box::new(|| "the host's report".into()));

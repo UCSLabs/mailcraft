@@ -228,6 +228,9 @@ fn route(ui: &mut Ui, source: &Source, t: &Tokens) {
                 ui.label(arrow);
             }
             frame.show(ui, |ui| {
+                // (egui rounds the room left in the row up: a name that fills it would make the
+                // dialog a fraction of a point wider than the window.)
+                ui.set_max_width((ui.available_width() - 1.0).max(0.0));
                 ui.vertical(|ui| {
                     for line in lines {
                         ui.label(line);
