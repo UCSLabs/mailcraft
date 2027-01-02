@@ -5145,6 +5145,12 @@ msgstr "Yhdistä, niin luokkien värit ja työajat näkyvät"
 msgid "Connecting to the mail server"
 msgstr "Yhdistetään sähköpostipalvelimeen"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Connection refused on port {port}"
+msgstr "Yhteys hylättiin portissa {port}"
+
 #. interface, ribbon location
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -5537,6 +5543,12 @@ msgstr "kopiota viestistä \"{subject}\" ei voitu tallentaa palvelimelle: {error
 msgid "Couldn't look for \"{subject}\" in \"{folder}\" on the server"
 msgstr "viestiä \"{subject}\" ei voitu etsiä palvelimen kansiosta \"{folder}\""
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Couldn't look up the server's name"
+msgstr "Palvelimen nimeä ei löytynyt"
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5704,6 +5716,12 @@ msgstr "sähköpostia ei voitu lähettää: tilillä ei ole lähtevän postin pa
 #, fuzzy
 msgid "Couldn't send through Outlook.com's mail server"
 msgstr "lähettäminen Outlook.comin sähköpostipalvelimen kautta ei onnistunut"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Couldn't sign in"
+msgstr "Kirjautuminen epäonnistui"
 
 #. interface
 #: crates/ui-egui/src/subscribed.rs
@@ -10039,17 +10057,17 @@ msgstr "Liitä diagnostiikkatiedot"
 msgid "Include the original message when replying"
 msgstr "Sisällytä alkuperäinen viesti vastattaessa"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Incoming (IMAP)"
+msgstr "Saapuva (IMAP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Incoming mail (IMAP)"
 msgstr "Saapuva posti (IMAP)"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Incoming mail server (IMAP)"
-msgstr "Saapuvan postin palvelin (IMAP)"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -10709,6 +10727,12 @@ msgstr "Vain tämä"
 msgid "KB"
 msgstr "kt"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
+msgid "Keep"
+msgstr "Säilytä"
+
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
@@ -10816,12 +10840,6 @@ msgstr "Pidä ajan tasalla Outlookin kanssa"
 #, fuzzy
 msgid "Keep it here, invite nobody"
 msgstr "Pidä se täällä, älä kutsu ketään"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Keep mail from the last"
-msgstr "Säilytä sähköposti ajalta"
 
 #. interface
 #: crates/ui-egui/src/categories_on_server.rs
@@ -11658,7 +11676,7 @@ msgid "Mail on the servers is not touched. This can't be undone."
 msgstr "Palvelimilla olevaan sähköpostiin ei kosketa. Tätä ei voi kumota."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
 #, fuzzy
 msgid "Mail on this phone"
 msgstr "Sähköposti tässä puhelimessa"
@@ -11836,12 +11854,6 @@ msgstr "MailCraft ei vielä voinut tallentaa viimeisimpiä muutoksiasi. Se yritt
 #, fuzzy
 msgid "MailCraft couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."
 msgstr "MailCraft ei voinut siirtää syrjään tallennettua postilaatikkoa, jota se ei pystynyt lukemaan, joten muutoksia ei tallenneta tällä kertaa. Vapauta tilaa ja käynnistä sovellus uudelleen."
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-#, fuzzy
-msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
-msgstr "MailCraft ei voinut kirjautua postipalvelimille. Mitään ei tallennettu."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -13966,6 +13978,12 @@ msgstr "Minkään tilin palvelimella ei ole vielä kalenteria, joten näitä ei 
 #, fuzzy
 msgid "No addresses found: {reason}"
 msgstr "Osoitteita ei löytynyt: {reason}"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "No answer on port {port}"
+msgstr "Ei vastausta portista {port}"
 
 #. android, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/mobile/src/attachments.rs
@@ -16193,17 +16211,17 @@ msgstr "Poissa toimistolta"
 msgid "Outbox"
 msgstr "Lähtevät"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Outgoing (SMTP)"
+msgstr "Lähtevä (SMTP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Outgoing mail (SMTP)"
 msgstr "Lähtevä posti (SMTP)"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Outgoing mail server (SMTP)"
-msgstr "Lähtevän postin palvelin (SMTP)"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -17384,12 +17402,6 @@ msgstr "Viimeaikaiset tiedostot"
 #, fuzzy
 msgid "Recent mail"
 msgstr "Viimeaikainen sähköposti"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."
-msgstr "Viimeaikainen sähköposti säilytetään tässä puhelimessa, ja vanhempi sähköposti jää sähköpostipalvelimellesi. Palvelimelta ei poisteta mitään."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -19182,6 +19194,12 @@ msgstr "Haetaan…"
 #, fuzzy
 msgid "Second time zone"
 msgstr "Toinen aikavyöhyke"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "Secure connection failed"
+msgstr "Suojattu yhteys epäonnistui"
 
 #. interface, ribbon location
 #: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
@@ -21343,17 +21361,17 @@ msgstr "Ääni, värinä ja lukitusnäyttö puhelimen asetuksissa"
 msgid "Source of {subject}"
 msgstr "Lähdekoodi: {subject}"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+#, fuzzy
+msgid "Space"
+msgstr "Tila"
+
 #. command label
 #: crates/engine/src/cmd/offline.rs
 #, fuzzy
 msgid "Space Older Mail Takes"
 msgstr "Vanhemman postin viemä tila"
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Space for mail, at most"
-msgstr "Postin tila enintään"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -23627,12 +23645,6 @@ msgstr "Logo on allekirjoituksen ensimmäinen kuva: lisää sellainen komennolla
 msgid "The mail of this account is then downloaded again from Microsoft. The newest messages show within minutes; the rest follows in the background."
 msgstr "Tämän tilin sähköposti ladataan sitten uudelleen Microsoftilta. Uusimmat viestit näkyvät muutamassa minuutissa; loput tulevat taustalla."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-#, fuzzy
-msgid "The mail server didn't accept this user name and password. Check them and try again."
-msgstr "Postipalvelin ei hyväksynyt tätä käyttäjätunnusta ja salasanaa. Tarkista ne ja yritä uudelleen."
-
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -24190,6 +24202,12 @@ msgstr "Alueelle tarvitaan päättymispäivä"
 #, fuzzy
 msgid "The range needs a day to start on"
 msgstr "Alueelle tarvitaan alkamispäivä"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "The reason isn't known"
+msgstr "Syytä ei tiedetä"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -27866,6 +27884,12 @@ msgstr "Käytä muotoa {format}"
 #, fuzzy
 msgid "User name"
 msgstr "Käyttäjänimi"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "User name or password not accepted"
+msgstr "Käyttäjänimeä tai salasanaa ei hyväksytty"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -33798,7 +33822,7 @@ msgid "the server took too long"
 msgstr "palvelimelta kesti liian kauan"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/line.rs
+#: crates/proto/src/line.rs
 #, fuzzy
 msgid "the server took too long to answer"
 msgstr "palvelimelta kesti liian kauan vastata"
@@ -37287,6 +37311,12 @@ msgstr[1] "{sent} viestiä lähetetty"
 msgid "{server} (This server wants a sign-in: untick \"My outgoing server needs no sign-in\" in the account's settings.)"
 msgstr "{server} (Tämä palvelin vaatii kirjautumisen: poista valinta ”Lähtevän postin palvelin ei vaadi kirjautumista” tilin asetuksista.)"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "{server}: {problem}"
+msgstr "{server}: {problem}"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -37552,4 +37582,32 @@ msgstr "−Rivit"
 #, fuzzy
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
 #~ msgstr "Ilman valintamerkkiä näitä voi täällä vain lukea. Kokouksia, joissa on muita ihmisiä, ei voi vielä muuttaa MailCraftissa: muuta ne palveluntarjoajasi omassa kalenterissa."
+
+#, fuzzy
+#~ msgid "Incoming mail server (IMAP)"
+#~ msgstr "Saapuvan postin palvelin (IMAP)"
+
+#, fuzzy
+#~ msgid "Keep mail from the last"
+#~ msgstr "Säilytä sähköposti ajalta"
+
+#, fuzzy
+#~ msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
+#~ msgstr "MailCraft ei voinut kirjautua postipalvelimille. Mitään ei tallennettu."
+
+#, fuzzy
+#~ msgid "Outgoing mail server (SMTP)"
+#~ msgstr "Lähtevän postin palvelin (SMTP)"
+
+#, fuzzy
+#~ msgid "Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."
+#~ msgstr "Viimeaikainen sähköposti säilytetään tässä puhelimessa, ja vanhempi sähköposti jää sähköpostipalvelimellesi. Palvelimelta ei poisteta mitään."
+
+#, fuzzy
+#~ msgid "Space for mail, at most"
+#~ msgstr "Postin tila enintään"
+
+#, fuzzy
+#~ msgid "The mail server didn't accept this user name and password. Check them and try again."
+#~ msgstr "Postipalvelin ei hyväksynyt tätä käyttäjätunnusta ja salasanaa. Tarkista ne ja yritä uudelleen."
 

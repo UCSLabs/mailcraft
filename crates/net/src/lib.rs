@@ -43,6 +43,8 @@ mod dns;
 #[cfg(not(target_arch = "wasm32"))]
 mod dns_srv;
 #[cfg(not(target_arch = "wasm32"))]
+mod fault;
+#[cfg(not(target_arch = "wasm32"))]
 mod favorite_paths;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod gmail;
@@ -142,6 +144,7 @@ mod native {
         AutodiscoverTargets, DavRecords, DavService, SrvTarget, autodiscover_hosts, autodiscover_hosts_at, autodiscover_targets,
         autodiscover_targets_at, lookup_autodiscover, lookup_autodiscover_at, lookup_dav, lookup_dav_at,
     };
+    pub use crate::fault::{ServerFault, imap_port, smtp_port};
     pub use crate::imap_fetch::{fetch_imap, fetch_imap_in};
     pub use crate::pinned::pin_check_under_way;
     pub use crate::send::send;
@@ -465,6 +468,10 @@ mod password_tests;
 #[cfg(test)]
 #[cfg(not(target_arch = "wasm32"))]
 mod dsn_tests;
+
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
+mod fault_tests;
 
 #[cfg(test)]
 #[cfg(not(target_arch = "wasm32"))]

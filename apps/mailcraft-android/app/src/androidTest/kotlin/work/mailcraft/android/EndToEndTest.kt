@@ -97,7 +97,7 @@ class EndToEndTest {
         waitFor(hasText("Password") and hasSetTextAction())
         compose.onNode(hasText("Password") and hasSetTextAction()).performTextInput("not this one")
         click("Sign in")
-        waitFor(hasText("didn't accept", substring = true))
+        waitFor(hasText("not accepted", substring = true))
         compose.onNode(hasText("Password") and hasSetTextAction()).performTextReplacement(MAIL_PASSWORD)
         click("Sign in")
         bring(MAIL_SUBJECT)

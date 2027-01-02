@@ -91,9 +91,43 @@ class MailAccountScreenshotTest {
 
     @Test
     fun refusedLight100() = shoot("add_mail_refused_light_100", false, 1f, tall = true) {
-        val refused = MailResult.PasswordRefused("sign-in refused: an app password is required")
+        val refused = MailResult.ServerFailed(outgoing = false, 993, Trouble.SignInRefused, "an app password is required")
         Add(form(known, "invented").copy(notice = mailNotice(EnglishTexts, refused)))
     }
+
+    private val servers = known.copy(service = "", note = "")
+
+    /** The server settings open, after [result] when there is one. */
+    private fun open(result: MailResult? = null) =
+        form(servers, "invented").copy(showServers = true, notice = result?.let { mailNotice(EnglishTexts, it) })
+
+    private val noAnswer = MailResult.ServerFailed(outgoing = true, 587, Trouble.NoAnswer, "the server took too long to answer")
+    private val notSecure = MailResult.ServerFailed(outgoing = false, 993, Trouble.NotSecure, "the server doesn't offer STARTTLS")
+
+    @Test
+    fun serversLight100() = shoot("add_mail_compact_light_100", false, 1f) { Add(open()) }
+
+    @Test
+    fun serversDark100() = shoot("add_mail_compact_dark_100", true, 1f) { Add(open()) }
+
+    @Test
+    fun noAnswerLight100() = shoot("add_mail_no_answer_light_100", false, 1f) { Add(open(noAnswer)) }
+
+    @Test
+    fun noAnswerDark100() = shoot("add_mail_no_answer_dark_100", true, 1f) { Add(open(noAnswer)) }
+
+    @Test
+    fun notSecureDark200() = shoot("add_mail_not_secure_dark_200", true, 2f, tall = true) { Add(open(notSecure)) }
+
+    /** A narrow phone (320 dp) with text half as large again. */
+    @Test
+    fun narrowLight150() {
+        paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_5.copy(screenWidth = NARROW, screenHeight = TALL, fontScale = 1.5f))
+        paparazzi.snapshot("add_mail_narrow_light_150") { Add(open(noAnswer)) }
+    }
+
+    @Test
+    fun unknownFailureLight100() = shoot("add_mail_unknown_failure_light_100", false, 1f) { Add(open(MailResult.Failed(""))) }
 
     @Test
     fun checkingDark100() = shoot("add_mail_checking_dark_100", true, 1f, tall = true) { Add(form(known, "invented").copy(busy = true)) }
@@ -110,7 +144,7 @@ class MailAccountScreenshotTest {
 
     @Test
     fun passwordAgainDark200() = shoot("password_again_dark_200", true, 2f) {
-        Again(PasswordForm(mail, notice = mailNotice(EnglishTexts, MailResult.PasswordRefused(""))))
+        Again(PasswordForm(mail, notice = passwordNotice(EnglishTexts, MailResult.ServerFailed(outgoing = false, 993, Trouble.SignInRefused, ""))))
     }
 
     @Composable
@@ -164,3 +198,6 @@ class MailAccountScreenshotTest {
 }
 
 private const val TALL = 5200
+
+/** 320 dp at the Pixel 5's 440 dpi. */
+private const val NARROW = 880

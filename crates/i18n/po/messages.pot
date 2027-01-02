@@ -4271,6 +4271,11 @@ msgstr ""
 msgid "Connecting to the mail server"
 msgstr ""
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+msgid "Connection refused on port {port}"
+msgstr ""
+
 #. interface, ribbon location
 #: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 msgid "Contact"
@@ -4595,6 +4600,11 @@ msgstr ""
 msgid "Couldn't look for \"{subject}\" in \"{folder}\" on the server"
 msgstr ""
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+msgid "Couldn't look up the server's name"
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 msgid "Couldn't make a folder inside \"{name}\": the server keeps no folders inside others"
@@ -4733,6 +4743,11 @@ msgstr ""
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail.rs
 msgid "Couldn't send through Outlook.com's mail server"
+msgstr ""
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+msgid "Couldn't sign in"
 msgstr ""
 
 #. interface
@@ -8320,14 +8335,14 @@ msgstr ""
 msgid "Include the original message when replying"
 msgstr ""
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+msgid "Incoming (IMAP)"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Incoming mail (IMAP)"
-msgstr ""
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-msgid "Incoming mail server (IMAP)"
 msgstr ""
 
 #. command label, ribbon
@@ -8879,6 +8894,11 @@ msgstr ""
 msgid "KB"
 msgstr ""
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+msgid "Keep"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 msgid "Keep Both"
@@ -8967,11 +8987,6 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 msgid "Keep it here, invite nobody"
-msgstr ""
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-msgid "Keep mail from the last"
 msgstr ""
 
 #. interface
@@ -9670,7 +9685,7 @@ msgid "Mail on the servers is not touched. This can't be undone."
 msgstr ""
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
 msgid "Mail on this phone"
 msgstr ""
 
@@ -9817,11 +9832,6 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 msgid "MailCraft couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."
-msgstr ""
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
 msgstr ""
 
 #. what a command says
@@ -11573,6 +11583,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 msgid "No addresses found: {reason}"
+msgstr ""
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+msgid "No answer on port {port}"
 msgstr ""
 
 #. android, what a command says
@@ -13429,14 +13444,14 @@ msgstr ""
 msgid "Outbox"
 msgstr ""
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+msgid "Outgoing (SMTP)"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Outgoing mail (SMTP)"
-msgstr ""
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-msgid "Outgoing mail server (SMTP)"
 msgstr ""
 
 #. interface
@@ -14417,11 +14432,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/people_view.rs
 msgid "Recent mail"
-msgstr ""
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-msgid "Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."
 msgstr ""
 
 #. name
@@ -15895,6 +15905,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Second time zone"
+msgstr ""
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+msgid "Secure connection failed"
 msgstr ""
 
 #. interface, ribbon location
@@ -17689,14 +17704,14 @@ msgstr ""
 msgid "Source of {subject}"
 msgstr ""
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
+msgid "Space"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/offline.rs
 msgid "Space Older Mail Takes"
-msgstr ""
-
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-msgid "Space for mail, at most"
 msgstr ""
 
 #. interface
@@ -19590,11 +19605,6 @@ msgstr ""
 msgid "The mail of this account is then downloaded again from Microsoft. The newest messages show within minutes; the rest follows in the background."
 msgstr ""
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
-msgid "The mail server didn't accept this user name and password. Check them and try again."
-msgstr ""
-
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 msgid "The mail server didn't keep every category given in the folder \"{folder}\". What it didn't keep stays on this computer."
@@ -20058,6 +20068,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "The range needs a day to start on"
+msgstr ""
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+msgid "The reason isn't known"
 msgstr ""
 
 #. interface
@@ -23112,6 +23127,11 @@ msgstr ""
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
 msgid "User name"
+msgstr ""
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+msgid "User name or password not accepted"
 msgstr ""
 
 #. interface
@@ -28058,7 +28078,7 @@ msgid "the server took too long"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/proto/src/imap/idle.rs crates/proto/src/line.rs
+#: crates/proto/src/line.rs
 msgid "the server took too long to answer"
 msgstr ""
 
@@ -31023,6 +31043,11 @@ msgstr[1] ""
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
 msgid "{server} (This server wants a sign-in: untick \"My outgoing server needs no sign-in\" in the account's settings.)"
+msgstr ""
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+msgid "{server}: {problem}"
 msgstr ""
 
 #. interface

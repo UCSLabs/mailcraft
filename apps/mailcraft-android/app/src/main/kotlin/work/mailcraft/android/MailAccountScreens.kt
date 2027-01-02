@@ -6,12 +6,16 @@ package work.mailcraft.android
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,19 +24,25 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -44,6 +54,17 @@ import androidx.compose.ui.window.Dialog
 private val Gutter = 16.dp
 private val Gap = 12.dp
 private val Spinner = 28.dp
+private val SmallGap = 8.dp
+
+/** What a field has beside its text, left and right. */
+private val FieldEdges = 34.dp
+
+/**
+ * Room for the five digits of a port, and the least for a server's name beside it (imap.example.org), in heights of
+ * the field's text: Android enlarges a big size less than a small one, so neither is a size of its own.
+ */
+private const val PORT_TEXT = 3.2f
+private const val LEAST_HOST_TEXT = 8.75f
 
 /** Add Account's first page: whose the account is. */
 @Composable
@@ -80,7 +101,7 @@ internal fun MailAccountForm(texts: Texts, state: AddAccountState.Mail, actions:
     } else {
         ServersAndPassword(texts, state, setup, actions)
     }
-    state.notice?.let { NoticeCard(it) }
+    state.notice?.takeIf { it.at == MailNotice.Place.Page }?.let { NoticeCard(it.text) }
     if (state.busy) {
         Busy(if (setup == null) texts.t("Looking for your mail servers…") else texts.t("Signing in to your mail servers…"))
         OutlinedButton(onClick = actions.mail.onStop, modifier = Modifier.fillMaxWidth()) { Text(texts.t("Cancel")) }
@@ -116,8 +137,8 @@ private fun AddressFields(texts: Texts, state: AddAccountState.Mail, actions: Ma
         texts.t("Email address"),
         state.email,
         actions.onEmail,
-        KeyboardType.Email,
-        texts.t("When you continue, MailCraft looks up the mail servers of the part after the @. The rest of your address isn't sent."),
+        type = KeyboardType.Email,
+        help = texts.t("When you continue, MailCraft looks up the mail servers of the part after the @. The rest of your address isn't sent."),
     )
 }
 
@@ -137,11 +158,16 @@ private fun ServersAndPassword(texts: Texts, state: AddAccountState.Mail, setup:
                 .replace("{hosts}", outside.joinToString()),
         )
     }
-    PasswordField(texts, state.password, actions.mail.onPassword, actions.mail.onNext)
+    fun wrong(at: MailNotice.Place) = state.notice?.takeIf { it.at == at }?.text
+    PasswordField(texts, state.password, actions.mail.onPassword, actions.mail.onNext, wrong(MailNotice.Place.Password))
     if (state.showServers) {
         Field(texts.t("User name"), setup.username, { name -> actions.mail.onSetup { it.copy(username = name) } })
-        ServerFields(texts, texts.t("Incoming mail server (IMAP)"), setup.incoming) { change -> actions.mail.onSetup { it.copy(incoming = change(it.incoming)) } }
-        ServerFields(texts, texts.t("Outgoing mail server (SMTP)"), setup.outgoing) { change -> actions.mail.onSetup { it.copy(outgoing = change(it.outgoing)) } }
+        ServerFields(texts, incomingName(texts), setup.incoming, wrong(MailNotice.Place.Incoming)) { change ->
+            actions.mail.onSetup { it.copy(incoming = change(it.incoming)) }
+        }
+        ServerFields(texts, outgoingName(texts), setup.outgoing, wrong(MailNotice.Place.Outgoing)) { change ->
+            actions.mail.onSetup { it.copy(outgoing = change(it.outgoing)) }
+        }
     } else {
         Text(
             listOf(setup.service, setup.incoming.host, setup.outgoing.host).filter { it.isNotEmpty() }.joinToString(" · "),
@@ -153,25 +179,98 @@ private fun ServersAndPassword(texts: Texts, state: AddAccountState.Mail, setup:
     KeepOnPhone(texts, state.keep, actions, enabled = !state.busy)
 }
 
+/** A server: its encryption beside its [title], its name and port in one row, and under them what is [wrong] with it. */
 @Composable
-private fun ServerFields(texts: Texts, title: String, server: ServerForm, change: ((ServerForm) -> ServerForm) -> Unit) {
-    Text(title, style = MaterialTheme.typography.titleSmall)
-    Field(texts.t("Server"), server.host, { host -> change { it.copy(host = host, outside = false) } }, KeyboardType.Uri)
-    Field(texts.t("Port"), server.port, { port -> change { it.copy(port = port) } }, KeyboardType.Number)
-    Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-        FilterChip(selected = !server.startTls, onClick = { change { it.copy(startTls = false) } }, label = { Text("TLS") })
-        FilterChip(selected = server.startTls, onClick = { change { it.copy(startTls = true) } }, label = { Text("STARTTLS") })
+private fun ServerFields(texts: Texts, title: String, server: ServerForm, wrong: String?, change: ((ServerForm) -> ServerForm) -> Unit) {
+    // (With large text or a long title the choice goes under it.)
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        SecurityChoice(server.startTls) { startTls -> change { it.copy(startTls = startTls) } }
+    }
+    Column(modifier = Modifier.bringIntoViewRequester(rememberShownWhen(wrong)), verticalArrangement = Arrangement.spacedBy(SmallGap)) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val textSize = with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.fontSize.toDp() }
+            val portWidth = FieldEdges + textSize * PORT_TEXT
+            val hostWidth = FieldEdges + textSize * LEAST_HOST_TEXT
+            val oneRow = maxWidth - portWidth - SmallGap >= hostWidth
+            val host = @Composable { modifier: Modifier ->
+                Field(texts.t("Server"), server.host, { text -> change { it.copy(host = text, outside = false) } }, modifier, KeyboardType.Uri, wrong = wrong)
+            }
+            val port = @Composable { modifier: Modifier ->
+                Field(texts.t("Port"), server.port, { text -> change { it.copy(port = text) } }, modifier, KeyboardType.Number, wrong = wrong)
+            }
+            if (oneRow) {
+                Row(horizontalArrangement = Arrangement.spacedBy(SmallGap)) {
+                    host(Modifier.weight(1f))
+                    port(Modifier.width(portWidth))
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(SmallGap)) {
+                    host(Modifier)
+                    port(Modifier)
+                }
+            }
+        }
+        if (wrong != null) {
+            Text(
+                wrong,
+                modifier = Modifier.padding(horizontal = Gutter).spoken(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
     }
 }
 
+/** TLS or STARTTLS, one of the two. */
 @Composable
-private fun Field(label: String, value: String, onChange: (String) -> Unit, type: KeyboardType = KeyboardType.Text, help: String? = null) {
+private fun SecurityChoice(startTls: Boolean, onChoose: (Boolean) -> Unit) {
+    SingleChoiceSegmentedButtonRow {
+        listOf("TLS" to false, "STARTTLS" to true).forEachIndexed { index, (name, value) ->
+            SegmentedButton(
+                selected = startTls == value,
+                onClick = { onChoose(value) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
+                icon = {},
+            ) {
+                Text(name, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Brings what has it into view when something is [wrong] there: the button that asked may be a screen further down. */
+@Composable
+private fun rememberShownWhen(wrong: String?): BringIntoViewRequester {
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(wrong) {
+        if (wrong != null) requester.bringIntoView()
+    }
+    return requester
+}
+
+/** A line to type in; with something [wrong] it is outlined as in error, and a screen reader is told what. */
+@Composable
+private fun Field(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    type: KeyboardType = KeyboardType.Text,
+    help: String? = null,
+    wrong: String? = null,
+) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text(label) },
+        modifier = modifier.fillMaxWidth().semantics { if (wrong != null) error(wrong) },
+        label = { Text(label, maxLines = 1) },
         supportingText = help?.let { { Text(it) } },
+        isError = wrong != null,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = type, autoCorrectEnabled = false),
     )
@@ -180,15 +279,22 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit, type
 /**
  * The password: hidden, and the keyboard is told so (it learns nothing of it); its Done signs in, and the owner's
  * password manager may fill it. Its text is in the screen's state alone, never in what is saved of the screen.
+ * What is [wrong] with it takes the place of the line under it.
  */
 @Composable
-private fun PasswordField(texts: Texts, password: Typed, onChange: (String) -> Unit, onDone: () -> Unit) {
+private fun PasswordField(texts: Texts, password: Typed, onChange: (String) -> Unit, onDone: () -> Unit, wrong: String? = null) {
     OutlinedTextField(
         value = password.text,
         onValueChange = onChange,
-        modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
+        modifier = Modifier.bringIntoViewRequester(rememberShownWhen(wrong)).fillMaxWidth().semantics {
+            contentType = ContentType.Password
+            if (wrong != null) error(wrong)
+        },
         label = { Text(texts.t("Password")) },
-        supportingText = { Text(texts.t("Kept only in this phone's secure store.")) },
+        supportingText = {
+            if (wrong == null) Text(texts.t("Kept only in this phone's secure store.")) else Text(wrong, modifier = Modifier.spoken())
+        },
+        isError = wrong != null,
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
