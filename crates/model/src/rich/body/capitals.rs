@@ -117,7 +117,7 @@ fn sentence_ends(mut before: &str, starts_at_paragraph: bool, language: &str, fo
         // writing languages also put a dot after ordinal numbers in prose.
         if last.chars().all(|c| c.is_ascii_digit())
             && ((starts_at_paragraph && stem.trim_start() == last)
-                || ["cs", "da", "de", "fi", "hu", "nb", "nn", "no", "pl", "sk"].iter().any(|tag| language.eq_ignore_ascii_case(tag)))
+                || ["cs", "da", "de", "et", "fi", "hu", "nb", "nn", "no", "pl", "sk"].iter().any(|tag| language.eq_ignore_ascii_case(tag)))
         {
             return false;
         }

@@ -40,6 +40,7 @@ fn lang() -> &'static Lang {
         Lang::Korean => &Lang::Korean,
         Lang::Turkish => &Lang::Turkish,
         Lang::Finnish => &Lang::Finnish,
+        Lang::Estonian => &Lang::Estonian,
         Lang::Pseudo => &Lang::Pseudo,
     }
 }

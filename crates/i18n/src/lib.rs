@@ -39,6 +39,8 @@ mod chinese_tests;
 #[cfg(test)]
 mod czech_tests;
 #[cfg(test)]
+mod estonian_tests;
+#[cfg(test)]
 mod finnish_tests;
 #[cfg(test)]
 mod japanese_tests;
@@ -69,6 +71,10 @@ mod files {
 /// The context of a standard folder's name in the catalogues (`msgctxt "folder"`).
 pub const FOLDER: &str = "folder";
 
+/// The code and native name of Estonian in the language tables.
+const ESTONIAN_CODE: &str = "et";
+const ESTONIAN_NAME: &str = "Eesti";
+
 /// The interface language setting that follows the system's.
 pub const AUTO: &str = "auto";
 
@@ -98,6 +104,7 @@ pub enum Lang {
     Korean,
     Turkish,
     Finnish,
+    Estonian,
     /// Accented look-alikes of the English text, for finding text that skips translation. Set by
     /// command only; never offered.
     Pseudo,
@@ -105,7 +112,7 @@ pub enum Lang {
 
 impl Lang {
     /// Every language there is a name for (whether or not it has a catalogue yet).
-    pub const ALL: [Lang; 21] = [
+    pub const ALL: [Lang; 22] = [
         Lang::English,
         Lang::French,
         Lang::German,
@@ -126,6 +133,7 @@ impl Lang {
         Lang::Korean,
         Lang::Turkish,
         Lang::Finnish,
+        Lang::Estonian,
         Lang::Pseudo,
     ];
 
@@ -157,6 +165,7 @@ impl Lang {
             Lang::Korean => "ko",
             Lang::Turkish => "tr",
             Lang::Finnish => "fi",
+            Lang::Estonian => ESTONIAN_CODE,
             Lang::Pseudo => "pseudo",
         }
     }
@@ -211,6 +220,7 @@ impl Lang {
             }),
             "tr" => Some(Lang::Turkish),
             "fi" => Some(Lang::Finnish),
+            "et" => Some(Lang::Estonian),
             _ => None,
         }
     }
@@ -238,6 +248,7 @@ impl Lang {
             Lang::Korean => "한국어",
             Lang::Turkish => "Türkçe",
             Lang::Finnish => "Suomi",
+            Lang::Estonian => ESTONIAN_NAME,
             Lang::Pseudo => "Pseudo",
         }
     }
@@ -265,6 +276,7 @@ impl Lang {
                 | Lang::Korean
                 | Lang::Turkish
                 | Lang::Finnish
+                | Lang::Estonian
         )
     }
 
@@ -578,6 +590,7 @@ mod tests {
         }
         expected.push("Türkçe (önizleme)");
         expected.push("Suomi (esikatselu)");
+        expected.push("Eesti (eelvaade)");
         assert_eq!(names, expected);
         assert_eq!(Lang::from_pref("auto", Some("de_AT.UTF-8")), Lang::German);
         assert_eq!(Lang::from_pref("auto", Some("es-MX")), Lang::Spanish);
@@ -614,6 +627,8 @@ mod tests {
         assert_eq!(Lang::from_pref("tr", None), Lang::Turkish);
         assert_eq!(Lang::from_pref("auto", Some("fi_FI.UTF-8")), Lang::Finnish);
         assert_eq!(Lang::from_pref("fi", None), Lang::Finnish);
+        assert_eq!(Lang::from_pref("auto", Some("et_EE.UTF-8")), Lang::Estonian);
+        assert_eq!(Lang::from_pref("et", None), Lang::Estonian);
     }
 
     #[test]

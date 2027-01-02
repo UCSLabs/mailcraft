@@ -103,9 +103,15 @@ impl Lang {
                 };
                 Conventions { twelve_hour, week_start, pad_numeric: true, day_first: true }
             }
-            Lang::French | Lang::German | Lang::Spanish | Lang::Italian | Lang::Dutch | Lang::Romanian | Lang::Georgian | Lang::Turkish => {
-                Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true }
-            }
+            Lang::French
+            | Lang::German
+            | Lang::Spanish
+            | Lang::Italian
+            | Lang::Dutch
+            | Lang::Romanian
+            | Lang::Georgian
+            | Lang::Turkish
+            | Lang::Estonian => Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true },
             Lang::Hebrew => Conventions { twelve_hour: false, week_start: 6, pad_numeric: true, day_first: true },
             // Finland: day first, a 24-hour clock, weeks from Monday, numbers not padded (3.10.2025).
             Lang::Finnish => Conventions { twelve_hour: false, week_start: 0, pad_numeric: false, day_first: true },
@@ -534,5 +540,6 @@ mod tests {
         assert_eq!(said(Lang::Korean), ("2026년 10월 11일 일요일".into(), "2025. 10. 3.".into(), "21:05".into()));
         assert_eq!(said(Lang::Turkish), ("11 Ekim 2026 Pazar".into(), "03.10.2025".into(), "21:05".into()));
         assert_eq!(said(Lang::Finnish), ("sunnuntai 11. lokakuuta 2026".into(), "3.10.2025".into(), "21:05".into()));
+        assert_eq!(said(Lang::Estonian), ("pühapäev, 11. oktoober 2026".into(), "03.10.2025".into(), "21:05".into()));
     }
 }
