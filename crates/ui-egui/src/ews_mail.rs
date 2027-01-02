@@ -657,9 +657,11 @@ impl MailApp {
                     }
                     // (Called off to be started again, as at a run's end and for a run beside the first:
                     // the account goes back first in line, and the browse the run carried, or a piece
-                    // of it settled, is asked once more. Not after a refusal, which asks the owner first.)
+                    // of it settled, is asked once more. Not after a refusal, which asks the owner first, nor
+                    // after the owner's Stop.)
                     if current
                         && !refused
+                        && !self.sync_stopped
                         && let Some((whose, _, true, quiet)) = self.sync_run
                     {
                         self.sync_run = None;
@@ -667,7 +669,8 @@ impl MailApp {
                         if let Some(token) = browse.or(settled) {
                             mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token);
                         }
-                        self.session.driver.round.queue.push_front((whose, quiet));
+                        // (One turn for the account: a List pressed meanwhile may have queued it.)
+                        self.session.driver.round.put_back(whose, quiet);
                         self.put_run_marks_back(whose);
                     }
                     self.sync_sign_in_over();
