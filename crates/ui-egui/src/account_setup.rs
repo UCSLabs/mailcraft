@@ -1907,11 +1907,23 @@ impl AccountSetup {
     /// Account `id` with the servers the page has, and the kind `account.edit` gives it for them.
     fn proposed(&self, app: &MailApp, id: Id) -> Option<Account> {
         let mut a = app.session.mailbox.account(id)?.clone();
-        (a.incoming, a.outgoing) = (self.incoming.server(), self.outgoing.server());
+        // Overlay only the server fields Save actually sends: `edit_command` sends `incoming` or
+        // `outgoing` only when it differs from the baseline, and `account.edit` keeps the live
+        // account's for a field it is not given. Counting an unchanged form server that Save omits
+        // could predict `Imap` for an account another caller has cleared to `Local`, letting a
+        // trusted-server list be approved for one that stays `Local`, the list then refused only
+        // after the display name is written (#2198). So the kind is derived from the same servers
+        // `account.edit` will end with.
+        let sent = self.edit.as_ref().map(|edit| changes(&edit.baseline, &self.fields(), &[])).unwrap_or_default();
+        if sent.contains_key("incoming") {
+            a.incoming = self.incoming.server();
+        }
+        if sent.contains_key("outgoing") {
+            a.outgoing = self.outgoing.server();
+        }
         // As `account.edit` settles the kind from the servers it ends with (crates/engine/src/cmd/
         // account.rs): a plain account keeps `Imap` while a server remains and becomes `Local` when
-        // neither does, both ways, so a host added while the live account was cleared to `Local`
-        // elsewhere reads as `Imap` here. Other kinds (a provider, EWS, Zimbra) are left as they are.
+        // neither does. Other kinds (a provider, EWS, Zimbra) are left as they are.
         if matches!(a.kind, AccountKind::Imap | AccountKind::Local) {
             a.kind = if a.incoming.is_some() || a.outgoing.is_some() { AccountKind::Imap } else { AccountKind::Local };
         }

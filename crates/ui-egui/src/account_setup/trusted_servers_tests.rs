@@ -207,6 +207,26 @@ fn a_host_entered_after_the_account_was_cleared_to_local_saves_its_list() {
 }
 
 #[test]
+fn a_list_is_refused_before_any_write_when_clearing_incoming_leaves_the_account_local() {
+    // Another caller cleared both servers while the page was open, so the live account is Local. The
+    // owner clears the incoming host in the form and leaves the outgoing server as it was shown, so
+    // Save sends the cleared incoming but not the unchanged (stale) outgoing: account.edit keeps the
+    // account Local. proposed() must read the kind from the servers account.edit ends with, not from
+    // the stale outgoing the form still shows, or it would approve the list for a Local account and
+    // let the display name be written before setTrustedServers refuses it (#2198 review).
+    let (mut a, imap, _) = app();
+    let mut w = AccountSetup::open(&a, &json!({"id": imap})).unwrap();
+    a.session.run("account.edit", &json!({"id": imap, "incoming": null, "outgoing": null})).unwrap();
+    assert_eq!(a.session.mailbox.account(imap).unwrap().kind, mailcraft_model::AccountKind::Local, "the account was cleared to Local elsewhere");
+    w.incoming.host.clear();
+    w.name = "Renamed".into();
+    w.trusted_servers.as_mut().unwrap().text = "filter.gateway.example".into();
+    assert!(!w.act(&mut a, Action::Go), "Save is refused for a Local account: {}", w.error);
+    assert!(kept(&a, imap).is_empty(), "no list is stored on a Local account");
+    assert_ne!(a.session.mailbox.account(imap).unwrap().display_name, "Renamed", "refused before any write: the display name is unchanged");
+}
+
+#[test]
 fn a_name_typed_many_times_is_sent_once() {
     let (mut a, imap, _) = app();
     let mut w = AccountSetup::open(&a, &json!({"id": imap})).unwrap();
