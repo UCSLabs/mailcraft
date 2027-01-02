@@ -272,12 +272,31 @@ fn a_called_off_run_that_ends_early_asks_its_browse_again() {
         other => other,
     });
     a.sync_run = Some((9, None, true, false));
+    // (A turn nobody asked for already waits: it becomes the owner's, not a second one.)
+    a.session.driver.round.queue.push_back((9, true));
     drop(tx);
     a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(a.sync_rx.is_none() && a.sync_run.is_none(), "the run is over");
     let listing = a.session.public_folders.get(&9).expect("the listing stands");
     assert!(listing.asked && !listing.failed, "the browse is asked again: {listing:?}");
-    assert_eq!(a.session.driver.round.round(), vec![9], "the account goes back first in line");
+    assert_eq!(a.session.driver.round.queue.iter().copied().collect::<Vec<_>>(), [(9, false)], "one turn, and the owner's");
+}
+
+/// The owner's Stop stands: a called-off run that ends early after it asks nothing again and
+/// puts the account in no line.
+#[test]
+fn a_called_off_run_that_ends_early_after_a_stop_stays_stopped() {
+    let (mut a, tx) = running_browse(true, true);
+    a.sync_rx = a.sync_rx.take().map(|run| match run {
+        crate::MailRun::Ews { account, browse, pieces, .. } => crate::MailRun::Ews { account, opening: a.session.openings(), browse, pieces },
+        other => other,
+    });
+    (a.sync_run, a.sync_stopped) = (Some((9, None, true, false)), true);
+    drop(tx);
+    a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+    let listing = a.session.public_folders.get(&9).expect("the listing stands");
+    assert!(listing.failed && !listing.asked, "the stopped browse failed: {listing:?}");
+    assert!(a.session.driver.round.queue.is_empty(), "{:?}", a.session.driver.round.queue);
 }
 
 /// Siblings: a run that never carried the browse leaves an asked browse waiting for the run that
