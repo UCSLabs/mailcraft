@@ -25159,7 +25159,7 @@ msgid "copy it to {folder} - {who}"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 msgid "couldn't make a secure connection to {host}: {reason}"
 msgstr ""
 
@@ -25169,7 +25169,7 @@ msgid "couldn't open a port on this computer for the sign-in to come back to"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 msgid "couldn't reach {host}: {reason}"
 msgstr ""
 
@@ -25714,7 +25714,7 @@ msgid "its account"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 msgid "its address is on this computer or a private network"
 msgstr ""
 
@@ -25749,7 +25749,7 @@ msgid "its forwarded mark"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 msgid "its name isn't one a certificate can be checked against"
 msgstr ""
 
@@ -26011,7 +26011,7 @@ msgid "no account with id {id}"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 msgid "no address was found for the name"
 msgstr ""
 
@@ -26973,7 +26973,7 @@ msgid "the account's server doesn't download pictures, and this build can't"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 msgid "the account's server has no usable name"
 msgstr ""
 
@@ -27128,7 +27128,7 @@ msgid "the command was refused"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 msgid "the connection couldn't be set up"
 msgstr ""
 
@@ -27613,7 +27613,7 @@ msgid "the messages to forward are larger than {mb} MB together"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 msgid "the name couldn't be looked up"
 msgstr ""
 
@@ -27623,7 +27623,7 @@ msgid "the names of some sign-ins and private keys kept there couldn't be read, 
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 msgid "the network couldn't get there"
 msgstr ""
 
@@ -27783,7 +27783,7 @@ msgid "the server accepted a password that was not sent"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
 msgstr ""
 
@@ -27863,7 +27863,7 @@ msgid "the server changed its password authentication methods; try again later"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs crates/proto/src/line.rs
+#: crates/net-base/src/transport.rs crates/proto/src/line.rs
 msgid "the server closed the connection"
 msgstr ""
 
@@ -27878,7 +27878,7 @@ msgid "the server couldn't be reached"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 msgid "the server didn't answer"
 msgstr ""
 
@@ -27978,17 +27978,17 @@ msgid "the server offers no way to sign in with an access token (neither OAUTHBE
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 msgid "the server refused the connection"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/lib.rs
+#: crates/net-base/src/error.rs
 msgid "the server refused the {protocol} command {command}: {reason}"
 msgstr ""
 
@@ -28058,7 +28058,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 msgid "the server took too long"
 msgstr ""
 
@@ -29204,7 +29204,7 @@ msgid "{host} is in your address's own domain, but it isn't the Autodiscover ser
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net-base/src/transport.rs
 msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
 msgstr ""
 
@@ -30974,12 +30974,12 @@ msgid "{reason} Using the account's usual signature instead."
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/port_hint.rs
+#: crates/net-base/src/port_hint.rs
 msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/port_hint.rs
+#: crates/net-base/src/port_hint.rs
 msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
 msgstr ""
 

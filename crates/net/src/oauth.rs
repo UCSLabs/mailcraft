@@ -75,12 +75,10 @@ use serde_json::Value;
 
 use crate::NetError;
 use crate::http::{self, Answer, Url};
+pub use mailcraft_net_base::GOOGLE_REFRESH_REVOKED;
 
 /// How long the owner has to finish on the provider's page.
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
-/// Canonical, non-sensitive reason that Google's refresh grant was revoked or expired.
-/// A provider's error description is never used to decide whether to discard a token.
-pub const GOOGLE_REFRESH_REVOKED: &str = "Google's previous authorization has expired or been revoked";
 /// How often the wait looks for the browser and at the cancel flag.
 const TICK: Duration = Duration::from_millis(25);
 /// Largest request taken from the browser, and how long it may take to arrive.

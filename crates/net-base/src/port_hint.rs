@@ -46,7 +46,7 @@ impl Mismatch {
 /// port is one for TLS. A server of that kind waits for the other side to begin, so only silence or
 /// a closed connection says so: one that did greet, if with a refusal or with something odd, and a
 /// run that was called off are left as they are.
-pub(crate) fn no_greeting(server: &Server, service: Service, error: ProtoError) -> NetError {
+pub fn no_greeting(server: &Server, service: Service, error: ProtoError) -> NetError {
     let Some(mismatch) = Mismatch::of(server, service).filter(|m| matches!(m, Mismatch::WantsTls(_))) else { return error.into() };
     NetError::Proto(match error {
         ProtoError::Io(why) if why.to_string() != STOPPED => ProtoError::Io(mismatch.after(why)),

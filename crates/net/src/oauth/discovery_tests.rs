@@ -327,15 +327,15 @@ fn an_address_a_redirect_names_is_asked_only_on_the_public_internet() {
     let at: std::net::SocketAddr = format!("127.0.0.1:{}", server.port).parse().unwrap();
     // A name that leads to a private address, or to this computer, is refused before anything is sent.
     let private = |_: &str, _: u16, _: Duration, _: &crate::pictures::Cancel| vec![std::net::SocketAddr::from(([10, 1, 2, 3], 443))];
-    let reach = crate::pictures::Reach { lookup: &private, stand_ins: &[], dial: None };
+    let reach = crate::pictures::Reach::standing_in(&private, &[]);
     assert!(matches!(ask_public(&url("https://metadata.example.org/doc"), &reach), Err(NetError::Config(_))));
     let here = move |_: &str, _: u16, _: Duration, _: &crate::pictures::Cancel| vec![at];
-    let reach = crate::pictures::Reach { lookup: &here, stand_ins: &[], dial: None };
+    let reach = crate::pictures::Reach::standing_in(&here, &[]);
     assert!(ask_public(&url("https://intranet.example.org/doc"), &reach).is_err());
     assert_eq!(server.asked(), 0);
     // One on the public internet (a stand-in for it here) is asked, and nothing of the owner goes along.
     let allowed = [at];
-    let reach = crate::pictures::Reach { lookup: &here, stand_ins: &allowed, dial: None };
+    let reach = crate::pictures::Reach::standing_in(&here, &allowed);
     let got = ask_public(&url(&server.url("/realms/mail/doc")), &reach).unwrap();
     assert_eq!((got.status, got.body.as_slice()), (200, b"{}".as_slice()));
     let request = server.request(0);

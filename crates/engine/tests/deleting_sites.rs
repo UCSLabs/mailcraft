@@ -52,7 +52,7 @@ const REMOVING: &[(&str, usize, &str)] = &[
     ),
     ("crates/engine/src/mark.rs", 1, "the file it just made"),
     ("crates/mobile/src/keep.rs", 2, "the app's own folder, given by the phone's system"),
-    ("crates/net/src/update_download.rs", 8, "the download, by name; older ones by name in the folder itself"),
+    ("crates/net-base/src/update_download.rs", 8, "the download, by name; older ones by name in the folder itself"),
     ("crates/ui-egui/src/drag_out.rs", 2, "the folder just made for a drag out, in the temporary folder"),
     ("crates/ui-egui/src/own_temp.rs", 2, "what an earlier run left in the temporary folder: by exact name, this user's, old, itself looked at"),
     ("crates/engine/src/within.rs", 1, "the file it just made in the folder an agent may use"),
@@ -88,7 +88,7 @@ const OPENING: &[(&str, usize, &str)] = &[
         "in the folder an agent may use, which is held: read, or a new file only, never through a link; the mark on it",
     ),
     ("crates/ui-egui/src/control.rs", 1, "a screenshot in a folder just made for it in the temporary folder, a new file only"),
-    ("crates/net/src/update_download.rs", 1, "the download, in the folder of updates in MailCraft's own data"),
+    ("crates/net-base/src/update_download.rs", 1, "the download, in the folder of updates in MailCraft's own data"),
     ("apps/mailcraft/src/control_server.rs", 1, "the key file, a new file only"),
     ("apps/mailcraft/src/desktop_icons.rs", 1, "the desktop's icons, a new file only"),
     ("apps/mailcraft/src/install.rs", 1, "a probe where the program is, a new file only"),
@@ -240,7 +240,7 @@ const MAKING: &[(&str, usize, &str)] = &[
     ("crates/engine/src/store_own.rs", 2, "the folder of those notes, and the mark of the first start, in MailCraft's own settings"),
     ("crates/engine/src/words.rs", 3, "the word index, where keeps_words says yes"),
     ("crates/mobile/src/keep.rs", 2, "the app's own folder, given by the phone's system"),
-    ("crates/net/src/update_download.rs", 2, "the download"),
+    ("crates/net-base/src/update_download.rs", 2, "the download"),
     ("crates/ui-egui/src/drag_out.rs", 2, "in the temporary folder"),
 ];
 

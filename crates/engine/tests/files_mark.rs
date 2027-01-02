@@ -39,7 +39,7 @@ const OTHER_WRITERS: &[(&str, &str)] = &[
     ("crates/engine/src/io.rs", "reads a file named from outside"),
     ("crates/engine/src/within.rs", "a sender's bytes in one folder, for `mark::write_new_within`, which marks them"),
     ("crates/engine/src/import_pst.rs", "the import's own report"),
-    ("crates/net/src/update_download.rs", "a new version of the program, checked by its signature"),
+    ("crates/net-base/src/update_download.rs", "a new version of the program, checked by its signature"),
     ("crates/ui-egui/src/control.rs", "a picture of the window, asked for without a place for it"),
     ("crates/ui-egui/src/theme.rs", "its tests"),
     ("apps/mailcraft/src/control_server.rs", "the control channel's key"),

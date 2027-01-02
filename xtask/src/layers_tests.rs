@@ -3,7 +3,7 @@
 use super::*;
 
 fn c(name: &str, deps: &[(&str, DepKind, bool)]) -> Crate {
-    Crate { name: name.into(), deps: deps.iter().map(|(n, k, w)| Dep { name: (*n).into(), kind: *k, workspace: *w }).collect() }
+    Crate { name: name.into(), deps: deps.iter().map(|(n, k, w)| Dep { name: (*n).into(), kind: *k, workspace: *w, features: Vec::new() }).collect() }
 }
 use DepKind::*;
 
@@ -169,4 +169,50 @@ fn the_mailbox_adapter_uses_the_reader_and_not_the_other_way() {
     // `ber` stands on its own.
     let v = check(&[c("mailcraft-ber", &[("mailcraft-time", Normal, true)])]);
     assert!(matches!(&v[..], [Violation::StandaloneHasWorkspaceDep { .. }]), "{v:?}");
+}
+
+#[test]
+fn only_net_stands_on_net_base() {
+    let on_it = |krate: &str, kind: DepKind| check(&[c(krate, &[("mailcraft-net-base", kind, true)])]);
+    assert!(on_it("mailcraft-net", Normal).is_empty());
+    // Neither a crate above it, nor an app, nor a test of theirs.
+    for (krate, kind) in [("mailcraft-host", Normal), ("mailcraft-engine", Normal), ("mailcraft-cli", Normal), ("mailcraft", Dev)] {
+        let v = on_it(krate, kind);
+        assert!(matches!(&v[..], [Violation::KeptFor { dep, .. }] if dep == "mailcraft-net-base"), "{krate}: {v:?}");
+    }
+}
+
+#[test]
+fn a_feature_for_tests_is_a_dev_dependencys_alone() {
+    let with = |kind: DepKind| {
+        let mut net = c("mailcraft-net", &[("mailcraft-net-base", kind, true)]);
+        net.deps[0].features = vec!["stand-in".into(), "test-support".into()];
+        check(&[net])
+    };
+    assert!(with(Dev).is_empty());
+    assert!(matches!(with(Normal)[..], [Violation::TestOnlyFeature { .. }]));
+}
+
+/// Also when a feature of the crate's own passes it on, by the name the dependency goes by there.
+#[test]
+fn a_feature_for_tests_passed_on_by_a_crates_own_is_seen() {
+    let with = |rename: &str, asks: &str| {
+        let meta = format!(
+            r#"{{"packages":[
+                {{"name":"mailcraft-net","features":{{"default":["{asks}"]}},"dependencies":[
+                    {{"name":"mailcraft-net-base","rename":{rename},"kind":null,"path":"/x/crates/net-base"}}]}},
+                {{"name":"mailcraft-net-base","features":{{"test-support":[]}},"dependencies":[]}}
+            ]}}"#
+        );
+        check(&from_metadata(&serde_json::from_str(&meta).unwrap()).unwrap())
+    };
+    for (rename, asks) in
+        [("null", "mailcraft-net-base/test-support"), ("null", "mailcraft-net-base?/test-support"), ("\"base\"", "base/test-support")]
+    {
+        let v = with(rename, asks);
+        assert!(matches!(v[..], [Violation::TestOnlyFeature { .. }]), "{asks}: {v:?}");
+    }
+    for asks in ["mailcraft-net-base/other", "test-support", "elsewhere/test-support"] {
+        assert!(with("null", asks).is_empty(), "{asks}");
+    }
 }

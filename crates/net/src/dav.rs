@@ -73,8 +73,8 @@ use mailcraft_model::{
     DavRead, DavReadState, DavServer, DavUpdated, Rgb,
 };
 
+use crate::CertificateProblem;
 use crate::NetError;
-use crate::cert::CertificateProblem;
 use crate::https;
 
 /// Most redirects followed for one request.

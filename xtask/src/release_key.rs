@@ -5,7 +5,7 @@
 //!
 //! - `new <dir>` makes two ed25519 key pairs (the one in use and the spare), writes each private
 //!   key as base64 PKCS#8 into `<dir>` (a folder of the maintainer's, kept offline), and prints
-//!   the two public keys in base64 for `RELEASE_KEYS` in `crates/net/src/update.rs`. It never
+//!   the two public keys in base64 for `RELEASE_KEYS` in `crates/net-base/src/update.rs`. It never
 //!   writes over a file that is there, and on Unix the folder and the files are the owner's only.
 //! - `sign <file>` signs the file's bytes with the private key in the environment variable
 //!   `MAILCRAFT_RELEASE_KEY` (base64 PKCS#8, as `new` wrote it) and writes the signature, in
@@ -35,7 +35,7 @@ pub fn run(args: &[&str]) -> Result<(), String> {
             println!("Two release keys are in {dir}: {IN_USE} (in use) and {SPARE} (the spare).");
             println!("Keep both private keys offline, in two places. Put the one in use in the `release` environment as {KEY_VARIABLE}.");
             println!();
-            println!("The public keys, for RELEASE_KEYS in crates/net/src/update.rs (not secret):");
+            println!("The public keys, for RELEASE_KEYS in crates/net-base/src/update.rs (not secret):");
             println!("  in use: {in_use}");
             println!("  spare:  {spare}");
             Ok(())

@@ -1,0 +1,61 @@
+[package]
+name = "mailcraft-net-base"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The bottom of MailCraft's network transport, under mailcraft-net: sockets and TLS, certificates, HTTP, DNS lookups, pictures, updates (empty on wasm: a browser can't open sockets)"
+
+[lints]
+workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+mailcraft-time = { workspace = true }
+mailcraft-model = { workspace = true }
+mailcraft-proto = { workspace = true }
+mailcraft-i18n = { workspace = true }
+# The date a calendar server's answer gives, read as its own documents' dates are.
+mailcraft-dav = { workspace = true }
+thiserror = { workspace = true }
+log = { workspace = true }
+rustls = { workspace = true }
+rustls-platform-verifier = { workspace = true }
+# A picture that a web server sends packed although nobody asked it to (`Content-Encoding: gzip`)
+# is unpacked: in Rust all the way down, and already in the tree (the PNG decoder runs on it).
+flate2 = { workspace = true }
+serde_json = { workspace = true }
+mailcraft-charset = { workspace = true }
+# SHA-256 of a certificate, and the signature over an update (rustls runs on it).
+ring = { workspace = true }
+# A provider's description of its servers comes as an XML document (`autoconfig`): read by a
+# reader that takes no DTD and expands no entity.
+quick-xml = { workspace = true }
+# A test's own certificate authority (`test-support`).
+rcgen = { workspace = true, optional = true }
+
+# The authorities Windows trusts for secure mail (#30, `anchors`): its certificate store, through
+# the safe wrapper rustls already brings there. MIT.
+[target.'cfg(windows)'.dependencies]
+schannel = { workspace = true }
+
+# The roots Mozilla trusts for mail in NSS's own list (`libnssckbi.so`), where the system extracts
+# no bundle for mail (#30, `anchors_nss`): Debian, Ubuntu, Linux Mint, FreeBSD. The same PKCS#11
+# binding the desktop app reads tokens with (Apache-2.0); loading the module and calling it are
+# its unsafe, behind a safe API.
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+cryptoki = "0.12.1"
+
+[features]
+# The fake IMAP, SMTP and HTTP servers (`fake`), for the tests of the crates that sit on this one.
+# Never in a build that isn't a test's.
+stand-in = []
+# For the tests of `mailcraft-net` alone, which names it as a dev-dependency only (`cargo xtask
+# layers` holds that): a certificate authority a test trusts on its thread, and addresses of this
+# machine that stand in for the internet. Never in a build that isn't a test's: a release build with
+# it doesn't compile (so the tests of `mailcraft-net` don't run with `--release`).
+test-support = ["dep:rcgen"]
+
+[dev-dependencies]
+proptest = { workspace = true }
+# Runtime-generated certificates for the loopback fakes only.
+rcgen = { workspace = true }

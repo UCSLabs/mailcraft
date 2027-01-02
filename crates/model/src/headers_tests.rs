@@ -381,9 +381,18 @@ fn every_name_the_program_reads_stays_on_the_message() {
     let mut files = Vec::new();
     // The crates that read a mailbox's messages (the others' headers are HTTP's, a catalogue's or
     // another format's).
-    for top in
-        ["crates/model", "crates/mime-model", "crates/engine", "crates/ui-egui", "crates/mcp", "crates/net", "crates/jmap", "crates/ews", "apps"]
-    {
+    for top in [
+        "crates/model",
+        "crates/mime-model",
+        "crates/engine",
+        "crates/ui-egui",
+        "crates/mcp",
+        "crates/net",
+        "crates/net-base",
+        "crates/jmap",
+        "crates/ews",
+        "apps",
+    ] {
         sources(&workspace().join(top), &mut files);
     }
     // Stand-ins for servers, for the tests, and HTTP.

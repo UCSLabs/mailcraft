@@ -15,7 +15,7 @@ Microsoft describe how:
 
 This page says which of MS-OXDISCO's steps MailCraft takes and which it doesn't, and it
 specifies the one step of MailCraft's own: **the alias step** (#1103). The code is
-`crates/ews/src/autodiscover.rs` (the search, which does no I/O) and `crates/net/src/dns_srv.rs`
+`crates/ews/src/autodiscover.rs` (the search, which does no I/O) and `crates/net-base/src/dns_srv.rs`
 (the DNS questions). The rules on what is sent to whom are in
 [threat-model.md](threat-model.md) › Provider discovery, and in `AGENTS.md`.
 

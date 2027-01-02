@@ -42,7 +42,10 @@ static POOL: Pool = Pool::new(PER_HOST, MOST, IDLE_FOR);
 /// `repeatable` (a read, or a change that is the same however often it is made) a connection
 /// that waited may be used, and the request is asked once more on a new connection when that
 /// one had closed; without, the request always has a new connection and is asked once.
-pub(crate) fn request(url: &Url, request: &Request<'_>, repeatable: bool) -> Result<Reply, NetError> {
+///
+/// As with [`http::request`], the caller judges first whether the host of `url` may have the
+/// token in the headers.
+pub fn request(url: &Url, request: &Request<'_>, repeatable: bool) -> Result<Reply, NetError> {
     POOL.request(url, request, repeatable)
 }
 

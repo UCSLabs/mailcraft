@@ -17,12 +17,12 @@ pub(crate) fn trusted_roots() -> Option<Vec<CertificateDer<'static>>> {
 }
 
 /// A certificate authority made for one test, with a name of its own.
-pub(crate) struct Authority {
+pub struct Authority {
     issuer: CertifiedIssuer<'static, KeyPair>,
 }
 
 impl Authority {
-    pub(crate) fn new(name: &str) -> Self {
+    pub fn new(name: &str) -> Self {
         let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
         params.distinguished_name.push(DnType::CommonName, name);
         params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
@@ -31,12 +31,12 @@ impl Authority {
         Authority { issuer: CertifiedIssuer::self_signed(params, KeyPair::generate().unwrap()).unwrap() }
     }
 
-    pub(crate) fn root(&self) -> CertificateDer<'static> {
+    pub fn root(&self) -> CertificateDer<'static> {
         self.issuer.der().clone()
     }
 
     /// A server's settings, with a certificate for `names` that this authority issued.
-    pub(crate) fn server(&self, names: &[&str]) -> Arc<ServerConfig> {
+    pub fn server(&self, names: &[&str]) -> Arc<ServerConfig> {
         self.server_for(names, vec![ExtendedKeyUsagePurpose::ServerAuth]).0
     }
 
@@ -71,7 +71,7 @@ fn validity(params: &mut CertificateParams) {
 }
 
 /// Runs `run` with `roots` trusted beside the system's on this thread.
-pub(crate) fn trusting<T>(roots: Vec<CertificateDer<'static>>, run: impl FnOnce() -> T) -> T {
+pub fn trusting<T>(roots: Vec<CertificateDer<'static>>, run: impl FnOnce() -> T) -> T {
     struct Restore(Option<Vec<CertificateDer<'static>>>);
     impl Drop for Restore {
         fn drop(&mut self) {
@@ -83,7 +83,7 @@ pub(crate) fn trusting<T>(roots: Vec<CertificateDer<'static>>, run: impl FnOnce(
 }
 
 /// Runs `run` with a fresh authority trusted, handing it a server's settings for this machine.
-pub(crate) fn with_tls<T>(run: impl FnOnce(Arc<ServerConfig>) -> T) -> T {
+pub fn with_tls<T>(run: impl FnOnce(Arc<ServerConfig>) -> T) -> T {
     let authority = Authority::new("MailCraft Test Authority");
     let server = authority.server(&["localhost", "127.0.0.1"]);
     trusting(vec![authority.root()], || run(server))
