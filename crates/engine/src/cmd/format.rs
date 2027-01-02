@@ -166,7 +166,7 @@ pub(crate) fn spelling_stop(s: &Session) -> usize {
 
 /// Where autocorrect stops in the text being edited: where the spelling check does, and at an
 /// original in HTML that was made text of the message too (Edit Original), which that check reads.
-pub(crate) fn correction_stop(s: &Session) -> usize {
+pub fn correction_stop(s: &Session) -> usize {
     let stop = spelling_stop(s);
     if s.signature_edit.is_some() || !spelling_cuts_at_plain_quote(s) {
         return stop;
