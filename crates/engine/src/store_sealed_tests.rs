@@ -12,6 +12,15 @@ use super::*;
 #[path = "store_tidy_tests.rs"]
 mod tidy;
 
+#[path = "store_linked_tests.rs"]
+mod linked;
+
+#[path = "store_linked_files_tests.rs"]
+mod linked_files;
+#[cfg(unix)]
+#[path = "store_names_tests.rs"]
+mod names;
+
 /// Words of the mail that must be nowhere on the disk of an encrypted mailbox.
 const SECRETS: [&str; 7] = [
     "Zanzibar-subject",
@@ -343,7 +352,7 @@ fn an_older_mailcraft_takes_it_for_a_newer_ones() {
     let e = crate::io::read_mailbox(&bytes).unwrap_err();
     assert!(e.contains("encrypted"), "{e}");
     assert_eq!(crate::io::Format::detect("mail.bin", &bytes), Some(crate::io::Format::Mailbox));
-    assert_eq!(crate::store_before::format_on_disk(&path), Some(INDEX_VERSION));
+    assert_eq!(crate::store_before::format_on_disk(&path).unwrap(), Some(INDEX_VERSION));
 }
 
 /// The frames of a sealed file after its header: where each begins, its kind.
@@ -963,6 +972,28 @@ fn the_reports_of_imports_go_with_the_other_copies_in_the_clear() {
     assert!(!report.exists() && others.iter().all(|f| f.exists()));
 }
 
+/// What is beside a mailbox and the link beside it that it is opened by is told once, however their folder is spelled.
+#[test]
+fn what_is_beside_a_mailbox_and_its_link_is_told_once() {
+    for t in Temp::either_way("sealed-told-once") {
+        let (file, path) = (t.file(), t.0.join("mine.mailcraft"));
+        save(&file, &secret_mailbox(2)).unwrap();
+        chosen_anew(&file);
+        if !link(&file, &path) {
+            return;
+        }
+        // (It doesn't say whose it is; beside the link alone it could be the other's in the folder.)
+        let report = t.0.join("archive import report 2026-10-16T09-00-00Z.txt");
+        fs::write(&report, "MailCraft: import of the .pst file archive.pst \n").unwrap();
+        open(&path).unwrap();
+        let report = fs::canonicalize(&report).unwrap();
+        assert_eq!(convert::plain_copies(&path), std::slice::from_ref(&report));
+        assert_eq!(convert::unsure_reports(&path), Vec::<PathBuf>::new(), "and not as another mailbox's too, which stays");
+        assert_eq!(Sealed::new().encrypt(&path).left, Vec::<PathBuf>::new());
+        assert!(!report.exists());
+    }
+}
+
 /// A folder may hold more than one mailbox: a report goes with the one it says it is of.
 #[test]
 fn the_reports_of_another_mailbox_in_the_folder_stay() {
@@ -1033,6 +1064,66 @@ fn a_mailbox_kept_elsewhere_or_copied_stays_encrypted() {
     s.run("file.saveAs", &json!({"path": one.to_string_lossy()})).unwrap();
     assert_eq!(sealed_id(&one).unwrap(), None);
     assert_is(&one, &mb);
+}
+
+/// What the mailbox keeps only on disk is in the copy made before a switch to Graph too.
+#[test]
+fn a_copy_of_an_encrypted_mailbox_holds_what_is_only_on_disk() {
+    let t = Temp::new("sealed-copy-unloaded");
+    let path = t.file();
+    let mb = secret_mailbox(5);
+    save(&path, &mb).unwrap();
+    let sealed = Sealed::new();
+    sealed.encrypt(&path);
+    clear_cache();
+    let unloaded = with_budget(1, || open(&path).unwrap()).mailbox;
+    assert!(unloaded.messages.values().any(|m| !m.is_loaded()));
+    let copy = t.0.join("mailbox (backup 2026-12-25).mailcraft");
+    save_copy(&path, &copy, &unloaded).unwrap();
+    fs::remove_dir_all(blob_dir(&path)).unwrap();
+    clear_cache();
+    assert_is(&copy, &mb);
+}
+
+/// As of one in the clear: a copy that would lack a part of a message isn't made, and nothing switches.
+#[test]
+fn an_encrypted_mailbox_does_not_switch_to_graph_when_its_backup_would_miss_something() {
+    let mut mb = secret_mailbox(5);
+    let account = mb.accounts[0].id;
+    let a = mb.account_mut(account).unwrap();
+    (a.kind, a.oauth) = (mailcraft_model::AccountKind::Imap, Some(mailcraft_model::OAuth::default()));
+    let m = mb.messages.values().find(|m| m.body.text.len() > INLINE_MAX).unwrap().clone();
+    let file = &m.attachments.last().unwrap().data;
+    for (n, bytes) in [m.body.text.as_bytes(), file.as_slice()].into_iter().enumerate() {
+        let t = Temp::new(&format!("sealed-backup-missing-{n}"));
+        let path = t.file();
+        save(&path, &mb).unwrap();
+        Sealed::new().encrypt(&path);
+        clear_cache();
+        let mut s = Session::new(with_budget(1, || open(&path).unwrap()).mailbox);
+        s.path = Some(path.clone());
+        let before = s.mailbox.clone();
+        // (Shown a moment ago, it is still in memory: the copy is made of the files.)
+        fetch(&path, &Ref::of(bytes).to_model()).unwrap();
+        let (blob, aside) = (blob_file(&path, bytes), t.0.join("aside"));
+        fs::rename(&blob, &aside).unwrap();
+        let backups = || fs::read_dir(&t.0).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().contains("(backup ")).count();
+        let e = s.run("account.graphSwitch", &json!({"answer": "switchWithout"})).unwrap_err().to_string();
+        assert!(e.contains("so nothing was changed") && e.contains(&format!("\"{}\"", m.subject)), "{e}");
+        assert!(s.mailbox == before);
+        assert_eq!(backups(), 0);
+        // One that waits to be downloaded again is no reason not to switch.
+        let (target, mut copy) = crate::cmd::graph_switch::prepare_backup(&s, account).unwrap();
+        copy.message_mut(m.id).unwrap().unfetched = true;
+        save_copy(&path, &target, &copy).unwrap();
+        // There again, the switch goes on; a copy written over the earlier one is whole too.
+        fs::rename(&aside, &blob).unwrap();
+        let (_, copy) = crate::cmd::graph_switch::prepare_backup(&s, account).unwrap();
+        save_copy(&path, &target, &copy).unwrap();
+        assert_is(&target, &mb);
+        let r = s.run("account.graphSwitch", &json!({"answer": "switchWithout"})).unwrap();
+        assert_is(Path::new(r["backup"].as_str().unwrap()), &mb);
+    }
 }
 
 /// (Each try in a place of its own: a file known to be encrypted stays so when it is gone.)

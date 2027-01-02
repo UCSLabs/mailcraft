@@ -147,11 +147,12 @@ pub fn lookalike(facts: &Facts, address: &str) -> Option<String> {
     if mine.seen.len() < MIN_LOOKALIKE_NAME {
         return None;
     }
-    let known = facts.locals.get(domain)?;
-    if known.iter().any(|theirs| theirs.mailbox == mine.mailbox) {
+    let (known, doubted) = (facts.locals.get(domain).into_iter().flatten(), facts.doubted.get(domain).into_iter().flatten());
+    if known.clone().any(|theirs| theirs.mailbox == mine.mailbox) {
         return None;
     }
-    known.iter().find(|theirs| mine.looks_like(theirs)).map(|theirs| format!("{}@{}", theirs.text, wire(domain)))
+    let others = doubted.filter(|theirs| theirs.mailbox != mine.mailbox);
+    known.chain(others).find(|theirs| mine.looks_like(theirs)).map(|theirs| format!("{}@{}", theirs.text, wire(domain)))
 }
 
 /// Domains whose mailboxes ignore dots before the @.
@@ -165,10 +166,36 @@ fn differs_by_digits_only(a: &[char], b: &[char]) -> bool {
 /// `address` as a warning shows it: at most [`MAX_SHOWN`] characters before the @ ([`shown_local`]), and its domain written as it goes over the wire (`xn--…`), so that a
 /// look-alike letter shows for what it is.
 pub fn shown(address: &str) -> String {
-    match address_key(address).as_deref().and_then(|key| key.rsplit_once('@')) {
-        Some((local, domain)) => format!("{}@{}", shown_local(local), wire(domain)),
-        None => as_seen(address, MAX_SHOWN),
+    shown_to(address, MAX_SHOWN).unwrap_or_else(|| as_seen(address, MAX_SHOWN))
+}
+
+/// [`shown`] of the whole address, for a question that must not cut it. `None` for what is no
+/// address, or is longer before the @ than is read here.
+pub fn shown_whole(address: &str) -> Option<String> {
+    let shown = (address.chars().count() <= MAX_READ).then(|| shown_to(address, usize::MAX)).flatten()?;
+    let (local, domain) = shown.rsplit_once('@')?;
+    Some(format!("{}@{domain}", told_apart(local)))
+}
+
+/// The part before the @ with each letter that is drawn like a Latin one (`а`, Cyrillic) written as
+/// its code, when it stands among Latin ones or the whole part is made of such. (`иван` stays a word.)
+fn told_apart(local: &str) -> String {
+    // (A Latin letter with an accent is seen to have it.)
+    let accented = |c: char| ('\u{c0}'..='\u{24f}').contains(&c);
+    let passes =
+        |c: char| !c.is_ascii() && !accented(c) && matches!(skeleton(c.encode_utf8(&mut [0; 4])).as_str(), s if !s.is_empty() && s.is_ascii());
+    let strange = |c: &char| !c.is_ascii() && c.is_alphanumeric();
+    // (The codes [`shown_local`] wrote are no letters of the address; one only makes this stricter.)
+    if !local.chars().any(|c| c.is_ascii_alphabetic()) && !local.chars().filter(strange).all(passes) {
+        return local.to_string();
     }
+    local.chars().map(|c| if passes(c) { format!("<U+{:04X}>", u32::from(c)) } else { c.to_string() }).collect()
+}
+
+fn shown_to(address: &str, most: usize) -> Option<String> {
+    let key = address_key(address)?;
+    let (local, domain) = key.rsplit_once('@')?;
+    Some(format!("{}@{}", shown_local(local, most), wire(domain)))
 }
 
 /// The most characters of an address before the @ that a warning shows.
@@ -177,11 +204,11 @@ const MAX_SHOWN: usize = 100;
 /// The part before the @ as [`shown`] shows it: a character that draws nothing, or is drawn as
 /// an `@`, a `.` or a `+` ([`drawn_as`]), written as its code (`<U+200B>`, `<U+FF20>`), so that the
 /// address doesn't pass for the one it looks like.
-fn shown_local(local: &str) -> String {
+fn shown_local(local: &str, most: usize) -> String {
     let mut out = String::new();
     let mut kept = 0usize;
     for c in local.chars().take(MAX_READ) {
-        if kept >= MAX_SHOWN {
+        if kept >= most {
             break;
         }
         let piece =

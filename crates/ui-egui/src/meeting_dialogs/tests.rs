@@ -811,7 +811,7 @@ fn a_yes_is_for_the_meeting_that_was_selected_when_it_was_asked() {
         harness.run_steps(3);
         assert_eq!(dialog(&harness), Some("confirm"), "{command}");
         harness.state_mut().execute("calendar.select", json!({"id": second})).unwrap();
-        harness.run_steps(3);
+        harness.run_steps(45);
         hit(&mut harness, "questionAction", 0);
         let waiting: Vec<Id> = harness.state().session.mailbox.event_changes.iter().map(|c| c.event).collect();
         assert_eq!(waiting, [id], "{command}");

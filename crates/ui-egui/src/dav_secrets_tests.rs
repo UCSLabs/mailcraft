@@ -98,7 +98,8 @@ fn putting_the_server_away_or_removing_the_account_forgets_them() {
     a.execute("account.davOff", json!({"id": id})).unwrap();
     assert!(a.dav_passwords.is_empty());
     let (mut a, id) = app();
-    a.dav_passwords.insert((id + 1000, A.into()), "other account".into());
+    let other = a.execute("account.add", json!({"email": "noor@example.org", "incoming": {"host": "imap.example.org"}})).unwrap();
+    a.dav_passwords.insert((other["id"].as_u64().unwrap(), A.into()), "other account".into());
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert_eq!(a.dav_passwords.len(), 1, "only that account's go");
 }
@@ -151,7 +152,7 @@ fn a_read_that_was_out_when_the_key_was_dropped_does_not_bring_it_back() {
     let new = MailApp::dav_secret_key(a.session.mailbox.account(id).unwrap(), A).unwrap();
     let (send, receive) = std::sync::mpsc::channel();
     let answers = vec![(old.clone(), Some("one".to_string())), (new.clone(), Some("fresh".to_string()))];
-    send.send(SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None }).unwrap();
+    send.send(SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None, ..Default::default() }).unwrap();
     a.secret_read = Some((a.session.openings(), receive));
     a.poll_secret_read();
     assert!(!a.secret_cache.contains_key(&old), "a name the settings no longer give is let go");

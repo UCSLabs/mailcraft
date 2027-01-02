@@ -130,12 +130,29 @@ internal sealed interface Removal {
     /** Not everything went; what is left is still here, and trying again is allowed. */
     data object Failed : Removal
 
+    /** The owner keeps what is left, and that is being written down. */
+    data object Keeping : Removal
+
+    /** That could not be written down: the question stands. */
+    data object NotKept : Removal
+
     /** All of it went. */
     data object Done : Removal
 
     /** It went, but the core has words for the owner to read first ([message]). */
     data class Notice(val message: String) : Removal
 }
+
+/**
+ * What no server has, and a removal loses for good: messages in the Outbox, changes made here, and what is on this
+ * phone alone. Not [counted]: the core couldn't say.
+ */
+internal data class Unsent(
+    val messages: Long = 0L,
+    val changes: Long = 0L,
+    val onlyHere: Long = 0L,
+    val counted: Boolean = true,
+)
 
 /** What the core says came of removing the data: the words to show, when it has some. */
 internal data class DataRemoval(val notice: String? = null)
@@ -158,6 +175,10 @@ internal data class SettingsUi(
     /** Changing the cap did not go through. */
     val storageFailed: Boolean = false,
     val removal: Removal = Removal.Idle,
+    /** What the question before a removal says would be lost. */
+    val unsent: Unsent = Unsent(),
+    /** That is being counted, which takes a while with many large drafts: the question comes after it. */
+    val counting: Boolean = false,
 )
 
 /** What Settings asks of the app: one entry for each thing the owner can do there. */

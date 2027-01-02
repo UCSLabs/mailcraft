@@ -97,9 +97,19 @@ fn refuse_under_composer(s: &Session, redo: bool) -> Result<(), CmdError> {
     if held { Err(fail("that step changes a message that is open for writing: close it first")) } else { Ok(()) }
 }
 
+/// Whose a Public key is, is the owner's word alone (`keys.confirm`): no step taken by an agent, the
+/// control channel or input it injected brings it back.
+fn refuse_vouching(s: &Session, redo: bool) -> Result<(), CmdError> {
+    if (s.agent.is_some() || s.by_owner == Some(false)) && s.undo_vouches(redo) {
+        return Err(fail("that step would say again whose a Public key is, which only you say, by hand in the window"));
+    }
+    Ok(())
+}
+
 fn undo(s: &mut Session, _: &Value) -> CmdResult {
     refuse_under_composer(s, false)?;
     refuse_taking(s, "edit.undo", false)?;
+    refuse_vouching(s, false)?;
     let label = s.undo_label();
     s.undo();
     let said = said(s);
@@ -109,6 +119,7 @@ fn undo(s: &mut Session, _: &Value) -> CmdResult {
 fn redo(s: &mut Session, _: &Value) -> CmdResult {
     refuse_under_composer(s, true)?;
     refuse_taking(s, "edit.redo", true)?;
+    refuse_vouching(s, true)?;
     let label = s.redo_label();
     s.redo();
     let said = said(s);

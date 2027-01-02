@@ -19,7 +19,7 @@ internal class CalendarTab(val pane: CalendarPane, val requestTab: Tab?, val onT
 
 /**
  * The Calendar tab, read again when [reload] moves on (a sync, an account, a command of its own), and
- * the calendar file [handedOver] taken in once the mailbox is [ready] to take it.
+ * the calendar file [handedOver] asked about once the mailbox is [ready] to take it in.
  */
 @Composable
 internal fun rememberCalendarTab(
@@ -38,12 +38,24 @@ internal fun rememberCalendarTab(
     LaunchedEffect(handedOver, ready) {
         val read = handedOver
         if (read != null && ready) {
-            when (read) {
-                is IcsRead.Got -> calendar.importIcs(read.file.name, read.file.bytes)
-                else -> calendar.report(texts.t("That file could not be read as a calendar."))
-            }
             requestTab = Tab.Calendar
-            onHandled()
+            when (read) {
+                is IcsRead.Got -> calendar.askImport(read.file.name, read.file.bytes, onHandled)
+                else -> {
+                    calendar.report(texts.t("That file could not be read as a calendar."))
+                    onHandled()
+                }
+            }
+        }
+    }
+    val handoff = window?.handoff
+    val turnedAway = handoff?.turnedAway?.collectAsState()?.value == true
+    LaunchedEffect(turnedAway) {
+        if (turnedAway) {
+            calendar.report(
+                texts.t("Another calendar file is waiting for your answer. Open this one again after that."),
+            )
+            handoff?.turnedAwaySaid()
         }
     }
     return CalendarTab(CalendarPane(calendarState, CalendarActions.of(calendar)), requestTab) { requestTab = null }

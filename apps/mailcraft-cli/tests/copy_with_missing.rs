@@ -36,7 +36,7 @@ impl Drop for Scratch {
 
 /// Whether `mailcraft-cli args` succeeds, and what it says on its error stream.
 fn says(args: &[&str]) -> (bool, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_mailcraft-cli")).args(args).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_mailcraft-cli")).env("MAILCRAFT_NO_PREFS", "1").args(args).output().unwrap();
     (out.status.success(), String::from_utf8_lossy(&out.stderr).into_owned())
 }
 
@@ -95,7 +95,7 @@ fn a_copy_without_a_file_says_so_and_fails_and_never_replaces_a_whole_one() {
     let args = ["run", "--file", &home, "--cmd", &save_as(&name("closed.mailcraft")), "--print"];
     let (reads, writes) = std::io::pipe().unwrap();
     drop(reads);
-    let out = Command::new(env!("CARGO_BIN_EXE_mailcraft-cli")).args(args).stdout(writes).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_mailcraft-cli")).env("MAILCRAFT_NO_PREFS", "1").args(args).stdout(writes).output().unwrap();
     assert!(!out.status.success() && String::from_utf8_lossy(&out.stderr).contains(not_whole), "{out:?}");
 }
 

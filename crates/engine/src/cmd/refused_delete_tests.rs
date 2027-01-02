@@ -24,6 +24,8 @@ fn scratch(name: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("mailcraft-793-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
+    // (Saved and opened by one installation, whose own word the file is.)
+    crate::store::own::TEST_SETTINGS.set(Some(dir.join("settings")));
     dir
 }
 
