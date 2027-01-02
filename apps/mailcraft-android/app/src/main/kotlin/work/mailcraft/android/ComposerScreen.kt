@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -46,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +64,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -150,6 +153,7 @@ internal fun ComposerScreen(
     actions: ComposerActions,
     pickers: ComposerPickers,
     modifier: Modifier = Modifier,
+    scroll: ScrollState = rememberScrollState(),
 ) {
     val view = ui.view
     val snackbar = remember { SnackbarHostState() }
@@ -161,16 +165,22 @@ internal fun ComposerScreen(
         }
     }
     BackHandler(enabled = ui.open) { actions.onClose() }
+    val guard = ui.guard
+    if (guard != null) WatchFocus(guard)
     Scaffold(
-        modifier = modifier,
+        modifier = if (guard == null) modifier else modifier.watched(guard),
         topBar = { ComposerBar(texts, ui, actions, pickers) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         if (view == null) {
             Centered(ui.failed ?: texts.t("Loading…"), Modifier.padding(padding))
         } else {
-            Box(modifier = Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                ComposerBody(texts, ui, view, actions, pickers, Modifier.widthIn(max = MaxWidth))
+            Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+                // (Above what is scrolled: it says why Send is off, wherever the message is.)
+                if (covered(guard)) CoveredBanner(texts)
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    ComposerBody(texts, ui, view, actions, pickers, Modifier.widthIn(max = MaxWidth).fillMaxSize().imePadding().verticalScroll(scroll))
+                }
             }
         }
     }
@@ -202,14 +212,26 @@ private fun ComposerBar(texts: Texts, ui: ComposeUi, actions: ComposerActions, p
         },
         actions = {
             IconButton(onClick = pickers.file) { Icon(AppIcons.Attach, contentDescription = texts.t("Attach a file")) }
-            FilledTonalButton(onClick = actions.onSend, enabled = ui.view != null && !ui.sending, modifier = Modifier.padding(horizontal = 4.dp)) {
+            FilledTonalButton(
+                onClick = actions.onSend,
+                enabled = ui.view != null && !ui.sending && takesATap(ui.guard),
+                modifier = Modifier.padding(horizontal = 4.dp).saysWhyOff(texts, ui.guard),
+            ) {
                 Text(texts.t("Send"))
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(AppIcons.More, contentDescription = texts.t("More")) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                val guard = ui.guard
+                DropdownMenu(
+                    expanded = menu,
+                    onDismissRequest = { menu = false },
+                    modifier = if (guard == null) Modifier else Modifier.watched(guard),
+                ) {
+                    if (guard != null) WatchFocus(guard)
                     DropdownMenuItem(
                         text = { Text(texts.t("Discard")) },
+                        enabled = takesATap(guard),
+                        modifier = Modifier.saysWhyOff(texts, guard),
                         onClick = {
                             menu = false
                             actions.onDiscard()
@@ -231,7 +253,7 @@ private fun ComposerBody(
     modifier: Modifier,
 ) {
     var more by remember { mutableStateOf(false) }
-    Column(modifier = modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
+    Column(modifier = modifier) {
         ui.skipped?.let { SkippedBanner(texts, it, actions.onSkippedDismissed) }
         if (ui.accounts.size > 1) {
             FromRow(texts, ui.accounts, view.account, actions.onFrom)
@@ -271,6 +293,35 @@ private fun SkippedBanner(texts: Texts, text: String, onDismiss: () -> Unit) {
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
         TextButton(onClick = onDismiss) { Text(texts.t("Dismiss")) }
     }
+}
+
+/** Whether what sends or discards is live: at once in the owner's own message. */
+@Composable
+private fun takesATap(guard: OutsideYes?): Boolean = guard == null || guard.look.collectAsState().value.takes
+
+@Composable
+private fun covered(guard: OutsideYes?): Boolean = guard != null && guard.look.collectAsState().value.covered
+
+private fun whyCovered(texts: Texts) = texts.t("Another app is showing over this message. Close it, then try again.")
+
+/** A screen reader on what is off hears why, as the line above the message says it. */
+@Composable
+private fun Modifier.saysWhyOff(texts: Texts, guard: OutsideYes?): Modifier =
+    if (covered(guard)) semantics { stateDescription = whyCovered(texts) } else this
+
+/** Why Send and Discard are off. */
+@Composable
+private fun CoveredBanner(texts: Texts) {
+    Text(
+        whyCovered(texts),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onErrorContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.errorContainer)
+            .padding(horizontal = Gutter, vertical = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 @Composable

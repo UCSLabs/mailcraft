@@ -54,6 +54,8 @@ pub struct RoundDriver {
     pub light_next: HashSet<Id>,
     /// Per account: how much was still waiting after its last run, and when that was.
     pub push_seen: HashMap<Id, (usize, f64)>,
+    /// Per account with a run under way: what waited to go as it began ([`run_began`]).
+    pub run_had: HashMap<Id, HashSet<String>>,
 }
 
 impl RoundDriver {
@@ -70,6 +72,7 @@ impl RoundDriver {
         self.push_only_next.retain(|a| !gone.contains(a));
         self.light_next.retain(|a| !gone.contains(a));
         self.push_seen.retain(|a, _| !gone.contains(a));
+        self.run_had.retain(|a, _| !gone.contains(a));
     }
 
     /// Everything that waits its turn is let go of (a run stopped, a mailbox replaced).
@@ -203,6 +206,38 @@ impl RoundDriver {
     }
 }
 
+/// A run of `account` begins: what waits to go now is what it takes up. What is done here until
+/// it ends isn't, and [`run_ended`] tells the two apart.
+pub fn run_began(s: &mut crate::Session, account: Id) {
+    // (Mostly nothing waits, and no change is looked at by itself.)
+    let had = if waiting_to_go_looked(s, account) == 0 { HashSet::new() } else { crate::cmd::account::waiting_changes(s, account) };
+    s.driver.round.run_had.insert(account, had);
+}
+
+/// The run of `account` that [`run_began`] was told of is over ([`note_left`]). After one the
+/// owner stopped, all that waits is left for later: what it had is forgotten then. One called off
+/// for what was done meanwhile is first in line again, and takes that up itself.
+pub fn run_ended(s: &mut crate::Session, account: Id, now: f64) {
+    let had = s.driver.round.run_had.remove(&account);
+    let goes_on = s.driver.round.queue.front().is_some_and(|(next, _)| *next == account);
+    if let Some(had) = had.filter(|_| !goes_on) {
+        return note_left(s, account, &had, now);
+    }
+    let waiting = waiting_to_go(s, account);
+    s.driver.round.note_pushed(account, waiting, now);
+}
+
+/// Note what of `account` still waits as its run ends. What waited already when the run was planned
+/// (`had`) is what the server won't have, or can't take now: it doesn't start a run every few
+/// seconds. Anything else was done while it ran, and goes with one at the next look.
+pub fn note_left(s: &mut crate::Session, account: Id, had: &HashSet<String>, now: f64) {
+    let waiting = waiting_to_go(s, account);
+    s.driver.round.note_pushed(account, waiting, now);
+    if waiting > 0 && !crate::cmd::account::waiting_changes(s, account).is_subset(had) {
+        s.driver.round.push_again_soon(account, waiting, now);
+    }
+}
+
 /// How much of `account` waits to go to its server: mail in the Outbox, and changes made here that
 /// the server hasn't been told. (A held message waits for the owner, not for a run; and so does
 /// mail in a shared mailbox's Outbox that may not be sent from it yet, #70.)
@@ -220,7 +255,7 @@ pub fn waiting_to_go_at(s: &crate::Session, account: Id, now: i64) -> usize {
         0
     } else {
         mb.folder_of_kind(account, mailcraft_model::FolderKind::Outbox)
-            .map_or(0, |f| mb.messages_in(f).filter(|m| m.held.is_empty() && !m.waits_until(now)).count())
+            .map_or(0, |f| mb.messages_in(f).filter(|m| mb.may_go(m) && !m.waits_until(now)).count())
     };
     outbox + crate::cmd::account::unpushed(s, account)
 }
@@ -250,7 +285,7 @@ pub(crate) fn outbox(s: &crate::Session, account: Id) -> impl Iterator<Item = &m
         (Some(f), None) => mb.messages_in(f).map(std::sync::Arc::as_ref).collect(),
         (None, _) => Vec::new(),
     };
-    here.into_iter().filter(move |m| m.held.is_empty() && !m.waits_until(now))
+    here.into_iter().filter(move |m| mb.may_go(m) && !m.waits_until(now))
 }
 
 /// The accounts that have a server to be sent and received with, in the mailbox's order.

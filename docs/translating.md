@@ -1,10 +1,10 @@
 # Translating MailCraft
 
-> **Last reviewed:** 2026-10-29 · **Last updated:** 2026-11-28 · **Change:** minor
+> **Last reviewed:** 2026-10-29 · **Last updated:** 2026-12-20 · **Change:** minor
 
 MailCraft's interface comes in English and, as preview languages, French, German, Spanish,
-Italian, Dutch, Romanian, Hungarian, Polish, Slovenian, Czech, Simplified Chinese, Georgian, Japanese, Hebrew, Brazilian Portuguese, European Portuguese and Turkish. Preview translations may be marked for further review; the initial Simplified Chinese catalogue was reviewed by its contributor.
-Simplified Chinese, Japanese and Hebrew are offered on desktop only until the browser build has a CJK or Hebrew font.
+Italian, Dutch, Romanian, Hungarian, Polish, Slovenian, Czech, Simplified Chinese, Georgian, Japanese, Hebrew, Brazilian Portuguese, European Portuguese, Korean, Turkish and Finnish. Preview translations may be marked for further review; the initial Simplified Chinese catalogue was reviewed by its contributor, and the Korean catalogue is a machine-assisted draft.
+Simplified Chinese, Japanese and Korean are offered on desktop only until the browser build has a CJK font, and Hebrew until it has a Hebrew font.
 File › Options names each preview in its own words ("Français (aperçu)", "Deutsch (Vorschau)", "Português do Brasil (pré-visualização)", "Português europeu (pré-visualização)"). Reviewing
 one, or adding another, needs no Rust.
 
@@ -12,7 +12,7 @@ one, or adding another, needs no Rust.
 
 - `crates/i18n/po/messages.pot`: the template, every text the window and the engine show. It is
   generated; never edit it by hand.
-- `crates/i18n/po/<code>.po`: one catalogue per language (`fr.po`, `de.po`, `es.po`, `it.po`, `nl.po`, `ro.po`, `hu.po`, `pl.po`, `sl.po`, `cs.po`, `zh_CN.po`, `ka.po`, `ja.po`, `he.po`, `pt_BR.po`, `pt_PT.po`, `tr.po`), in
+- `crates/i18n/po/<code>.po`: one catalogue per language (`fr.po`, `de.po`, `es.po`, `it.po`, `nl.po`, `ro.po`, `hu.po`, `pl.po`, `sl.po`, `cs.po`, `zh_CN.po`, `ka.po`, `ja.po`, `he.po`, `pt_BR.po`, `pt_PT.po`, `ko.po`, `tr.po`, `fi.po`), in
   the gettext format any `.po` editor opens. The catalogues are compiled into the program.
 
 `cargo xtask i18n` gathers the texts from the code, rewrites the template, merges it into every
@@ -78,7 +78,9 @@ Agreement](../CLA.md).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-20 | minor | #1097: Finnish as a preview language (`fi.po`); File › Options names it Suomi (esikatselu); a month inside a date is in the partitive (*11. lokakuuta 2026*) through the patterns, with no engine change |
 | 2026-11-28 | minor | European Portuguese as a preview language (`pt_PT.po`, derived from the Brazilian catalogue and not yet reviewed by a native speaker); File › Options names it Português europeu (pré-visualização) |
+| 2026-11-27 | minor | Korean as a preview language (`ko.po`, `한국어 (미리 보기)`), a machine-assisted draft. |
 | 2026-11-23 | minor | Brazilian Portuguese as a preview language (`pt_BR.po`); File › Options names it Português do Brasil (pré-visualização) |
 | 2026-11-22 | minor | #1835: Japanese as a preview language (`ja.po`), on desktop only |
 | 2026-11-20 | minor | New texts in a pull request: a draft translation in every catalogue, marked `#, fuzzy`; empty ones don't block a review |

@@ -505,7 +505,7 @@ pub(crate) fn held_outbox_counts(app: &MailApp) -> BTreeMap<Id, u64> {
     let mailbox = &app.session.mailbox;
     let mut held = BTreeMap::new();
     let mut count = |message: &Message| {
-        if !message.held.is_empty() {
+        if message.on_hold() {
             *held.entry(message.account).or_default() += 1;
         }
     };
@@ -520,7 +520,7 @@ pub(crate) fn held_outbox_counts(app: &MailApp) -> BTreeMap<Id, u64> {
     } else {
         #[cfg(test)]
         HELD_OUTBOX_SCANS.with(|scans| scans.set(scans.get() + 1));
-        for message in mailbox.messages.values().filter(|message| !message.held.is_empty()) {
+        for message in mailbox.messages.values().filter(|message| message.on_hold()) {
             if mailbox.folder(message.folder).is_some_and(|folder| folder.kind == FolderKind::Outbox) {
                 count(message);
             }
@@ -554,6 +554,10 @@ pub(crate) fn sync_shown(app: &MailApp) -> SyncShown {
             }
         };
         return SyncShown::Bar { label, fraction };
+    }
+    // A download the owner waits for says so beside its Cancel; a Send/Receive keeps its words.
+    if app.fetching.long() && !app.stoppable_run() && !app.signing_in() && !app.approving() {
+        return SyncShown::Text(tl!("Downloading the whole message…").to_string());
     }
     let sync = &app.session.sync_status;
     if !app.syncing() && !app.signing_in() && !app.approving() {
@@ -645,6 +649,8 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                     }
                     if let Some((msg, at)) = &app.status_msg
                         && crate::now_ms() - at < STATUS_MSG_MS
+                        // (It may name a file or a server, which `ui.inspect` doesn't give an agent either.)
+                        && !app.agents_picture_waits()
                     {
                         let shown = st_most(ui, msg, t.accent_text, full_w * STATUS_MSG_SHARE);
                         app.hit.add("statusMessage", 0, shown.rect);
@@ -759,14 +765,10 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                             if (app.signing_in() || app.approving()) && ui.link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT)).clicked() {
                                 let _ = app.run("ui.cancelSignIn", json!({}));
                             }
-                            // So can a Send/Receive that is taking long: what it brought stays.
-                            if app.stoppable()
-                                && ui
-                                    .link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT))
-                                    .on_hover_text(tl!("Stop this Send/Receive; what has arrived stays"))
-                                    .clicked()
-                            {
-                                let _ = app.run("ui.cancelSync", json!({}));
+                            // So can a Send/Receive that is taking long: what it brought stays. And a
+                            // message the owner waits for, once that has taken a moment.
+                            if app.stoppable_run() || app.fetching.long() {
+                                stop_link(app, ui);
                             }
                             ui.add_space(6.0);
                             // What Send/Receive is doing, or did: a click shows it account by account.
@@ -795,6 +797,9 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                                     let _ = app.run("ui.dialog", json!({"name": "syncProgress"}));
                                 }
                             }
+                        } else if app.fetching.long() {
+                            // (With nothing said of a Send/Receive beside it.)
+                            stop_link(app, ui);
                         } else if app.session.mailbox.accounts.iter().all(|a| a.kind == mailcraft_model::AccountKind::Local) {
                             st(ui, tl!("This mailbox is on this device only"), t.text_dim)
                                 .on_hover_text(tl!("Add a mail server account in File › Add Account to send and receive."));
@@ -816,6 +821,14 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                 });
             })
         });
+}
+
+/// The link that stops a Send/Receive or a download the owner waits for.
+fn stop_link(app: &mut MailApp, ui: &mut Ui) {
+    let link = ui.link(egui::RichText::new(tl!("Cancel")).size(STATUS_TEXT));
+    if link.on_hover_text(app.stop_tip()).clicked() {
+        let _ = app.run("ui.cancelSync", json!({}));
+    }
 }
 
 /// A Send/Receive under way, in the status bar: its label, then a bar that fills as the run goes

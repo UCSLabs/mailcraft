@@ -330,6 +330,68 @@ proptest::proptest! {
     }
 }
 
+/// The index in use is written into its own file only: with a link in its place it goes on in memory, what
+/// the link leads to stays as it is, and nothing is made where it leads nowhere.
+#[test]
+fn a_link_in_the_place_of_the_file_in_use_is_not_written_through() {
+    for theirs in [Some(String::new()), Some("short".to_string()), Some("a long one ".repeat(5_000)), None] {
+        let tmp = Temp::new("linked");
+        let (file, elsewhere) = (tmp.file(), tmp.0.join("theirs.txt"));
+        let mut index = filled(Some(file.clone()));
+        index.flush();
+        assert!(std::fs::metadata(&file).unwrap().len() > HEADER_LEN);
+        if let Some(theirs) = &theirs {
+            std::fs::write(&elsewhere, theirs).unwrap();
+        }
+        std::fs::remove_file(&file).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&elsewhere, &file).unwrap();
+        // (Where this user may make one.)
+        #[cfg(windows)]
+        if std::os::windows::fs::symlink_file(&elsewhere, &file).is_err() {
+            let _ = std::io::Write::write_all(&mut std::io::stderr(), b"NOT TESTED: the word index (this user can't make a link to a file)\n");
+            return;
+        }
+        let m = message(9, "Harbour", "Cleo", "The ferry leaves at nine.");
+        index.insert(Doc::of(&m, &m.body.text), None);
+        index.flush();
+        assert_eq!(std::fs::read_to_string(&elsewhere).ok(), theirs);
+        assert_eq!(found(&index, "ferry", words::ALL), [9]);
+        assert_eq!(found(&index, "budget", words::ALL), [1, 2]);
+        // Nor is it read from there: what is no plain file is no index.
+        if theirs.is_some() {
+            std::fs::remove_file(&elsewhere).unwrap();
+            filled(Some(elsewhere.clone())).flush();
+        }
+        let theirs = std::fs::read(&elsewhere).ok();
+        assert!(Index::open(&file).is_err());
+        // Written whole, it takes the link's place.
+        index.compact();
+        assert_eq!(std::fs::read(&elsewhere).ok(), theirs);
+        assert!(std::fs::symlink_metadata(&file).unwrap().is_file());
+        assert_eq!(found(&Index::open(&file).unwrap(), "ferry", words::ALL), [9]);
+    }
+}
+
+/// Nor is one that has another name as well: it goes on in memory, and is built anew the next time.
+#[cfg(unix)]
+#[test]
+fn an_index_whose_file_has_another_name_is_not_written_into() {
+    let tmp = Temp::new("names");
+    let (file, theirs) = (tmp.file(), tmp.0.join("theirs.txt"));
+    let mut index = filled(Some(file.clone()));
+    index.flush();
+    std::fs::write(&theirs, "theirs").unwrap();
+    std::fs::remove_file(&file).unwrap();
+    std::fs::hard_link(&theirs, &file).unwrap();
+    let m = message(9, "Harbour", "Cleo", "The ferry leaves at nine.");
+    index.insert(Doc::of(&m, &m.body.text), None);
+    index.flush();
+    assert_eq!(std::fs::read(&theirs).unwrap(), b"theirs");
+    assert_eq!(found(&index, "ferry", words::ALL), [9]);
+    assert!(Index::open(&file).is_err());
+}
+
 // ---- kept in step with a session's mailbox ----
 
 mod in_step {
@@ -1628,6 +1690,106 @@ fn allocation_failure_during_replace_invalidates_old_slot_and_retries() {
     assert_eq!(found(&index, "brandnewtoken", words::ALL), [1]);
 }
 
+#[test]
+fn parking_a_different_mailbox_does_not_wait_for_an_old_index_open() {
+    let tmp = Temp::new("switch-while-opening");
+    let (path, _, _) = in_step::kept(&tmp);
+    let go_on = crate::test_support::hold_word_index(&path);
+    let mut session = in_step::session(&path);
+    let _ = session.rows();
+    let words = session.words().unwrap();
+    assert!(words.building());
+    let shared = words.shared.clone();
+    let (returned, gate) = std::sync::mpsc::channel();
+    let writer = std::thread::spawn(move || {
+        let parking_returned = gate.recv_timeout(std::time::Duration::from_secs(2)).is_ok();
+        go_on.send(()).unwrap();
+        parking_returned
+    });
+    session.path = Some(tmp.0.join("other.mailcraft"));
+    let parked = session.let_go_of_words();
+    let cancelled = shared.cancel.load(Ordering::Relaxed);
+    let _ = returned.send(());
+    assert!(writer.join().unwrap(), "parking waited for the old index open");
+    assert!(!parked, "the old mailbox's worker was still running");
+    assert!(cancelled, "switching while parked should cancel the old worker");
+}
+
+#[test]
+fn switching_visible_mailbox_returns_rows_before_the_old_worker_can_finish() {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let tmp = Temp::new("visible-switch-while-opening");
+    let (path, _, _) = in_step::kept(&tmp);
+    let go_on = crate::test_support::hold_word_index(&path);
+
+    let mut session = in_step::session(&path);
+    let before = session.rows();
+    let shared = session.words().unwrap().shared.clone();
+    let (returned, gate) = mpsc::channel();
+    let writer = std::thread::spawn(move || {
+        // If rows joins the worker, release the read so the test can report the failure.
+        let rows_returned = gate.recv_timeout(Duration::from_secs(2)).is_ok();
+        go_on.send(()).unwrap();
+        rows_returned
+    });
+    session.path = Some(tmp.0.join("other.mailcraft"));
+    session.view.search = "Meeting".into();
+    let after = session.rows();
+    let _ = returned.send(());
+    assert!(writer.join().unwrap(), "visible rows waited for the old index open");
+    assert!(!Arc::ptr_eq(&before, &after), "the new mailbox gets its own rows");
+    assert!(shared.cancel.load(Ordering::Relaxed), "the old visible worker should be cancelled");
+    session.wait_for_word_index();
+    assert_eq!(session.words().unwrap().mailbox(), session.path.as_deref().unwrap());
+}
+
+#[test]
+fn cancelling_an_index_read_leaves_the_file_for_the_next_open() {
+    let tmp = Temp::new("cancelled-index-read");
+    let file = tmp.0.join("words");
+    let mut index = Index::new(Some(file.clone()));
+    let original = message(1, "First message", "Ada", "original words");
+    index.insert(Doc::of(&original, &original.body.text), None);
+    index.flush();
+
+    let bytes = std::fs::read(&file).unwrap();
+    let mut input = std::io::Cursor::new(&bytes);
+    let mut partial = Index::new(None);
+    let checks = std::cell::Cell::new(0);
+    let active = || {
+        checks.set(checks.get() + 1);
+        checks.get() <= 2
+    };
+    assert!(!partial.read_from(&mut input, bytes.len() as u64, &active).unwrap());
+    assert!(input.position() < bytes.len() as u64, "the rest of the records were skipped");
+
+    let cancelled = AtomicBool::new(true);
+    assert!(open_or_new(&file, &cancelled).is_none());
+    assert_eq!(std::fs::read(&file).unwrap(), bytes);
+    assert_eq!(found(&Index::open(&file).unwrap(), "original", words::BODY), [1]);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_index_worker_keeps_the_original_target_when_the_mailbox_alias_changes() {
+    let tmp = Temp::new("worker-mailbox-target");
+    let previous = tmp.0.join("previous.mailcraft");
+    let current = tmp.0.join("current.mailcraft");
+    let alias = tmp.0.join("alias.mailcraft");
+    let mailbox = Mailbox::with_local_account("Avery", "avery@example.org");
+    crate::store::save(&previous, &mailbox).unwrap();
+    crate::store::save(&current, &mailbox).unwrap();
+    std::os::unix::fs::symlink(&previous, &alias).unwrap();
+    let mut index = Words::open(&alias, Vec::new());
+    index.wait();
+
+    std::fs::remove_file(&alias).unwrap();
+    std::os::unix::fs::symlink(&current, &alias).unwrap();
+    assert_eq!(index.worker_mailbox(), std::fs::canonicalize(&previous).unwrap(), "the lock follows the worker's original target");
+}
+
 /// #3101: a posting that can't be added leaves the message out, and uses its slot up, so that
 /// the postings which did go in are no later message's, here or in the file read back.
 #[test]
@@ -1673,4 +1835,128 @@ fn a_posting_that_fails_leaves_the_message_out_and_its_slot_used() {
     index.compact();
     assert_eq!(found(&index, "aardvark", words::ALL), [1]);
     assert_eq!(found(&index, "noodles", words::ALL), [2]);
+}
+
+/// Whether `a` and `b` answer alike, and hold the same messages in the same slots.
+fn assert_same_answers(a: &Index, b: &Index, step: &str) {
+    for query in ["", "a", "budget", "meet", "invoice", "harbour", "estimate", "avery", "b"] {
+        for fields in [words::ALL, words::SUBJECT, words::BODY, words::FROM] {
+            assert_eq!(found(a, query, fields), found(b, query, fields), "{step}: {query:?} in {fields}");
+        }
+    }
+    for id in 1..=4 {
+        assert_eq!(a.slot_of(id), b.slot_of(id), "{step}: message {id}");
+    }
+}
+
+/// #3102: an index in memory only records nothing for a file it hasn't got, and answers as one
+/// that has a file.
+#[test]
+fn an_index_without_a_file_records_nothing_and_answers_the_same() {
+    let tmp = Temp::new("memory-only");
+    let (mut memory, mut kept) = (filled(None), filled(Some(tmp.file())));
+    let same = |memory: &Index, kept: &mut Index, step: &str| {
+        assert!(memory.pending.is_empty(), "{step}: nothing recorded");
+        assert!(!kept.pending.is_empty(), "{step}: recorded for the file");
+        assert_same_answers(memory, kept, step);
+        kept.flush();
+        assert_same_answers(memory, &Index::open(&tmp.file()).unwrap(), step);
+    };
+    same(&memory, &mut kept, "inserted");
+
+    let replaced = message(2, "Re: Invoice", "Bram", "Paid.");
+    for index in [&mut memory, &mut kept] {
+        assert!(index.try_insert(Doc::of(&replaced, &replaced.body.text), None));
+    }
+    same(&memory, &mut kept, "replaced");
+
+    for index in [&mut memory, &mut kept] {
+        index.remove(1);
+    }
+    same(&memory, &mut kept, "removed");
+
+    // Its first posting goes in, the next one fails.
+    let failing = message(3, "Harbour", "Kit", "aardvark");
+    for index in [&mut memory, &mut kept] {
+        index.fail_posting_after = Some(1);
+        assert!(!index.try_insert(Doc::of(&failing, &failing.body.text), None));
+        index.fail_posting_after = None;
+    }
+    same(&memory, &mut kept, "a posting failed");
+
+    let next = message(4, "Budget", "Ada", "Harbour dues");
+    for index in [&mut memory, &mut kept] {
+        assert!(index.try_insert(Doc::of(&next, &next.body.text), None));
+    }
+    same(&memory, &mut kept, "inserted after that");
+}
+
+/// #3102: an index whose file couldn't be written records nothing either; written whole once it
+/// can be, its file holds all that changed meanwhile, and goes on from there.
+#[test]
+fn an_index_whose_file_failed_is_whole_again_once_compacted() {
+    let tmp = Temp::new("broken");
+    let dir = tmp.0.join("not there yet");
+    let file = dir.join("mailbox.mailcraft.words");
+    let mut index = filled(Some(file.clone()));
+    index.flush();
+    assert!(index.broken);
+
+    let replaced = message(2, "Re: Invoice", "Bram", "Paid.");
+    assert!(index.try_insert(Doc::of(&replaced, &replaced.body.text), None));
+    index.remove(1);
+    let failing = message(3, "Harbour", "Kit", "aardvark");
+    index.fail_posting_after = Some(1);
+    assert!(!index.try_insert(Doc::of(&failing, &failing.body.text), None));
+    index.fail_posting_after = None;
+    assert!(index.pending.is_empty());
+
+    std::fs::create_dir(&dir).unwrap();
+    index.compact();
+    assert!(!index.broken);
+    let again = Index::open(&file).unwrap();
+    assert_eq!(found(&again, "", words::ALL), [2]);
+    assert_eq!(found(&again, "invoice", words::SUBJECT), [2]);
+    assert_same_answers(&index, &again, "compacted");
+
+    let next = message(4, "Budget", "Ada", "Harbour dues");
+    assert!(index.try_insert(Doc::of(&next, &next.body.text), None));
+    index.remove(2);
+    index.flush();
+    let again = Index::open(&file).unwrap();
+    assert_eq!(found(&again, "harbour", words::BODY), [4]);
+    assert_same_answers(&index, &again, "gone on");
+}
+
+/// How long putting 100,000 made-up messages into an index in memory only takes (#3102), in
+/// batches as the background does. Build it on this commit and on the one before, then run the
+/// test program cargo names under `/usr/bin/time -l` (macOS) or `-v` (GNU) for its peak memory:
+///
+/// ```text
+/// cargo test --release -p mailcraft-engine --lib words_memory_bench -- --ignored --nocapture
+/// ```
+#[test]
+#[ignore]
+fn words_memory_bench() {
+    let mut index = Index::new(None);
+    let mut took = std::time::Duration::ZERO;
+    let ids: Vec<u64> = (1..=100_000).collect();
+    for batch in ids.chunks(BATCH) {
+        let docs: Vec<Doc> = batch
+            .iter()
+            .map(|&id| {
+                let text: String = (0..150).map(|j| format!("w{} ", (id * 31 + j * j * 7) % 50_000)).collect();
+                let m = message(id, "Report", "Ada", &text);
+                Doc::of(&m, &m.body.text)
+            })
+            .collect();
+        let start = std::time::Instant::now();
+        for doc in docs {
+            index.insert(doc, None);
+        }
+        index.flush();
+        took += start.elapsed();
+    }
+    assert_eq!(index.len(), ids.len());
+    println!("{} messages, {} words: indexed in {:.0} ms", index.len(), index.word_count(), took.as_secs_f64() * 1000.0);
 }

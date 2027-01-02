@@ -134,8 +134,9 @@ fn kept(result: &EwsDirectoryResult) -> (Vec<EwsCalendarState>, Vec<EwsFolderSta
 fn an_unchanged_calendar_and_address_book_are_not_read_again() {
     let server = Versioned::new();
     // The first run reads everything, and says where each folder is at.
-    let first = run(&server, &request(Vec::new(), Vec::new(), FROM, TO));
+    let first = run(&server, &EwsDirectoryRequest { read_at: 1_800_000_000, ..request(Vec::new(), Vec::new(), FROM, TO) });
     assert!(server.asked("<m:FindItem") > 0, "read whole");
+    assert!(first.events.iter().all(|d| d.read_at == 1_800_000_000), "each says when the run started");
     assert!(!first.events.is_empty() && first.events.iter().all(|d| !d.unchanged && d.complete));
     assert_eq!(first.calendar_states.len(), first.events.len());
     assert!(first.calendar_states.iter().all(|c| c.state.starts_with("S1.") && (c.from, c.to) == (FROM, TO)));
@@ -143,8 +144,9 @@ fn an_unchanged_calendar_and_address_book_are_not_read_again() {
     let (calendars, contacts) = kept(&first);
 
     // Nothing changed: nothing is read, and nothing here changes. (A stretch within the one read.)
-    let second = run(&server, &request(calendars.clone(), contacts.clone(), FROM + 600, TO));
+    let second = run(&server, &EwsDirectoryRequest { read_at: 1_800_000_900, ..request(calendars.clone(), contacts.clone(), FROM + 600, TO) });
     assert_eq!(server.asked("<m:FindItem") + server.asked("<m:GetItem"), 0, "nothing read");
+    assert!(second.events.iter().all(|d| d.read_at == 1_800_000_900), "one that didn't change too");
     assert!(second.events.iter().all(|d| d.unchanged && d.complete && d.events.is_empty() && (d.from, d.to) == (FROM + 600, TO)));
     assert_eq!(second.events.len(), first.events.len());
     assert!(second.calendar_states.iter().all(|c| (c.from, c.to) == (FROM, TO)), "still read for the stretch it was read for");

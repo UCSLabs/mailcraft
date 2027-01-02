@@ -48,6 +48,13 @@ impl Form {
             "editContact" => Form::Contact(Box::new(contact::ContactForm::edit(s, params)?)),
             "task" => Form::Task(Box::new(task::TaskForm::new(s, params))),
             "editTask" => Form::Task(Box::new(task::TaskForm::edit(s, params)?)),
+            "taskRecurrence" => {
+                // (An id named wrongly is refused, as by the command.)
+                mailcraft_engine::p::id_strict(params, "id").ok()?;
+                let mut form = task::TaskForm::edit(s, params)?;
+                form.open_recurrence();
+                Form::Task(Box::new(form))
+            }
             "account" => Form::Account(Box::new(account::AccountForm::open(app, params)?)),
             "gnomeAccounts" => Form::GnomeAccounts(Box::new(crate::gnome_accounts::Import::open(app)?)),
             "categories" => Form::Categories(Box::new(categories::CategoriesForm::new(s, params)?)),
@@ -201,10 +208,15 @@ impl Form {
     }
 
     /// What an agent or a command that waited may not take away (#494, #513): changes that aren't
-    /// saved, or the Appointment Recurrence dialog with something changed in it (what it holds
+    /// saved, or the recurrence editor with something changed in it (what it holds
     /// reaches the form only on its OK).
     pub(crate) fn changed(&self) -> bool {
-        self.dirty() || self.event().is_some_and(event::EventForm::recurrence_touched)
+        self.dirty()
+            || match self {
+                Form::Event(f) => f.recurrence_touched(),
+                Form::Task(f) => f.recurrence_touched(),
+                _ => false,
+            }
     }
 
     /// What an agent's question names of the form when it has changes that aren't saved (#494):
@@ -222,7 +234,7 @@ impl Form {
     /// Whether the keys are for something of the form's own that is open over it (a dialog), or
     /// the form waits for a question to be answered: its window leaves the keys alone.
     pub(crate) fn engaged(&self) -> bool {
-        self.event().is_some_and(|f| f.modal() || f.waiting())
+        self.modal() || self.waiting()
     }
 
     /// Whether a command of the form waits for the answer to a question the main window asks.
@@ -230,11 +242,60 @@ impl Form {
         self.event().is_some_and(event::EventForm::waiting)
     }
 
+    /// All that its buttons and keys run ([`crate::dialogs::Dialog::runs`]), with what it is filled in with
+    /// now: what a command needs of the owner goes by that.
+    pub(crate) fn runs(&self, s: &mailcraft_engine::Session) -> Vec<(&'static str, Value)> {
+        let all = |ids: &[&'static str]| ids.iter().map(|id| (*id, Value::Null)).collect::<Vec<_>>();
+        let (mut runs, delete) = match self {
+            Form::Event(f) => (vec![f.command(), ("calendar.newMeeting", serde_json::json!({"send": true}))], "calendar.delete"),
+            Form::Contact(f) => (vec![f.command()], "people.delete"),
+            Form::Task(f) => (vec![f.command()], "tasks.delete"),
+            Form::Account(_) | Form::GnomeAccounts(_) => {
+                let mut runs = all(&["account.add", "account.edit", "account.remove", "signature.defaults", "ui.keepOffline"]);
+                if let Form::Account(f) = self {
+                    runs.extend(f.add_command("").into_iter().chain(f.edit_command()));
+                }
+                return runs;
+            }
+            Form::Categories(f) => {
+                let mut runs = all(&["category.addToOutlook", "category.rename", "category.remove"]);
+                runs.push(f.add_command());
+                return runs;
+            }
+            // (And the buttons of each rule in the list.)
+            Form::Rules(f) => {
+                let listed = ["rules.enable", "rules.move", "rules.keepOnServer", "rules.remove", "rules.run"];
+                let mut runs = vec![f.command()];
+                runs.extend(all(&listed));
+                runs.extend(s.mailbox.rules.iter().flat_map(|r| listed.map(|id| (id, serde_json::json!({"id": r.id})))));
+                return runs;
+            }
+            Form::Junk(f) => {
+                let mut runs = vec![f.add_command()];
+                runs.extend(all(&["junk.remove"]));
+                runs.extend(f.remove_command());
+                return runs;
+            }
+        };
+        if let Some(id) = self.editing() {
+            runs.push((delete, serde_json::json!({"id": id})));
+        }
+        runs
+    }
+
+    /// Delete Rule's question, when it is open, goes unanswered.
+    pub(crate) fn stop_asking(&mut self) {
+        if let Form::Rules(f) = self {
+            f.stop_asking();
+        }
+    }
+
     /// Whether the form has a dialog of its own open over it (the recurrence editor, Delete
     /// Rule's question).
     pub(crate) fn modal(&self) -> bool {
         match self {
             Form::Rules(f) => f.asking(),
+            Form::Task(f) => f.modal(),
             _ => self.event().is_some_and(event::EventForm::modal),
         }
     }
@@ -1092,6 +1153,11 @@ pub(crate) mod kit {
                 .add(Shape::line(vec![pos2(c.x - 2.75, c.y - 1.0), pos2(c.x, c.y + 1.25), pos2(c.x + 2.75, c.y - 1.0)], Stroke::new(1.1, color)));
         }
 
+        /// Where the bar leaves what its Send said in this frame, for [`crate::agent_gate::send_pressed`].
+        pub fn send_id(window: u64) -> egui::Id {
+            egui::Id::unique(("window_bar_send", window))
+        }
+
         /// Lay the bar out across `ui`, for the window numbered `window`. `menu` lists what is
         /// under the `▾` of the button with the key it is given. Answers the key of the button
         /// that was clicked.
@@ -1118,6 +1184,7 @@ pub(crate) mod kit {
             };
             let (shown, more) = fit(items, &width, area.width());
             let mut clicked = None;
+            ui.data_mut(|d| d.remove::<egui::Response>(send_id(window)));
             let mut x = area.min.x;
             let mut before: Option<u8> = None;
             for (i, labelled) in &shown {
@@ -1163,8 +1230,13 @@ pub(crate) mod kit {
                         ui.set_min_width(200.0);
                         menu(ui, item.key);
                     });
-                } else if resp.clicked() && item.on {
-                    clicked = Some(item.key);
+                } else {
+                    if resp.clicked() && item.on {
+                        clicked = Some(item.key);
+                    }
+                    if item.key == "send" {
+                        ui.data_mut(|d| d.insert_temp(send_id(window), resp));
+                    }
                 }
                 x += w;
                 before = Some(item.section);
@@ -1187,12 +1259,16 @@ pub(crate) mod kit {
                         before = Some(item.section);
                         if item.menu {
                             ui.menu_button(item.tip.as_str(), |ui| menu(ui, item.key));
-                        } else if ui
-                            .add_enabled(item.on, egui::Button::new(item.tip.as_str()).selected(item.checked).min_size(vec2(190.0, 0.0)))
-                            .clicked()
-                        {
-                            clicked = Some(item.key);
-                            ui.close();
+                        } else {
+                            let resp =
+                                ui.add_enabled(item.on, egui::Button::new(item.tip.as_str()).selected(item.checked).min_size(vec2(190.0, 0.0)));
+                            if resp.clicked() {
+                                clicked = Some(item.key);
+                                ui.close();
+                            }
+                            if item.key == "send" {
+                                ui.data_mut(|d| d.insert_temp(send_id(window), resp));
+                            }
                         }
                     }
                 });
@@ -1215,6 +1291,8 @@ mod event {
     use mailcraft_model::{Address, Freq, Id, Importance, Recurrence, ResponseOptions, ShowAs, format_list};
     use mailcraft_time::{Date, DateTime, Weekday, Zone, month_name, time_short};
     use serde_json::{Map, Value, json};
+
+    use crate::agent_gate::{Item, Press, send_pressed};
 
     use super::kit::{
         self, Pass, bar, body_sized, category_chips, changes, chip, date_note, date_ok, day_chip, error, error_room, footer, multiline_rest, object,
@@ -1440,7 +1518,7 @@ mod event {
         /// The start moved from one day to another: a weekly rule on the old day alone, and a
         /// rule that counts weekdays of the month, follow it. So does the end of a series that is
         /// there already (`ends`): its last occurrence stays the last.
-        fn follow(&mut self, before: Option<Date>, now: Date, ends: bool) {
+        pub(super) fn follow(&mut self, before: Option<Date>, now: Date, ends: bool) {
             let was = before.and_then(|b| Some((b, self.rule(b)?)));
             if self.freq == Some(Freq::Weekly)
                 && let Some(b) = before
@@ -1462,7 +1540,7 @@ mod event {
     }
 
     /// A rule as `calendar.new` takes it.
-    fn rule_json(r: &Recurrence) -> Value {
+    pub(super) fn rule_json(r: &Recurrence) -> Value {
         let mut m = Map::new();
         m.insert("freq".into(), json!(r.freq.code()));
         m.insert("interval".into(), json!(r.interval));
@@ -1558,7 +1636,7 @@ mod event {
                     return a;
                 }
                 let typed = a.email.clone();
-                let mut hits = s.mailbox.contacts.values().filter(|k| k.matches(&typed)).filter_map(|k| k.address()).filter(Address::is_valid);
+                let mut hits = s.mailbox.contacts.values().filter(|k| k.matches(&typed)).filter_map(|k| k.owners_address()).filter(Address::is_valid);
                 match (hits.next(), hits.next()) {
                     (Some(one), None) => one,
                     _ => {
@@ -1732,7 +1810,7 @@ mod event {
 
     /// How the Appointment Recurrence dialog was left.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    enum Left {
+    pub(super) enum Left {
         Ok,
         Cancel,
         Remove,
@@ -1763,6 +1841,11 @@ mod event {
         pub month: u8,
         /// The item repeated when the dialog opened: there is a rule to remove.
         had_rule: bool,
+        /// It is a task's: it says nothing of the time of day.
+        task: bool,
+        /// The day a task's series has come to. Another pattern goes on from there, not from the
+        /// day the series once started on.
+        reached: Option<Date>,
         /// What it opened with: leaving it with OK untouched changes nothing.
         opened: Option<Box<RecurrenceDialog>>,
         focus: bool,
@@ -1789,6 +1872,8 @@ mod event {
                 weekday: start.weekday(),
                 month: start.month,
                 had_rule,
+                task: false,
+                reached: None,
                 opened: None,
                 focus: true,
             };
@@ -1796,12 +1881,39 @@ mod event {
             dialog
         }
 
+        /// The dialog for a task whose series starts on `start` and has come to `reached`, when
+        /// it has one that goes on.
+        pub(super) fn for_task(repeat: &Repeat, start: Date, reached: Option<Date>) -> RecurrenceDialog {
+            let mut dialog = RecurrenceDialog { task: true, reached, opened: None, ..RecurrenceDialog::open(repeat, start, "", "", 0, true) };
+            dialog.opened = Some(Box::new(dialog.clone()));
+            dialog
+        }
+
+        /// Whether a series that goes on only ends at another time: its days stay what they were.
+        pub(super) fn only_ends(&self) -> bool {
+            self.reached.is_some() && self.same_days()
+        }
+
+        /// How the dialog was left with OK: the day the series starts on, and the rule. `None`
+        /// when it was left as it opened.
+        pub(super) fn answer(&self) -> Option<(Date, Repeat)> {
+            if !self.touched() && self.had_rule {
+                return None;
+            }
+            let first = self.begins()?;
+            let mut repeat = self.as_repeat();
+            if repeat.days.is_empty() {
+                repeat.nth = repeat.nth.map(|n| fit_nth(first, n));
+            }
+            Some((first, repeat))
+        }
+
         fn freq(&self) -> Freq {
             self.repeat.freq.unwrap_or(Freq::Weekly)
         }
 
         /// Whether anything was changed since it opened.
-        fn touched(&self) -> bool {
+        pub(super) fn touched(&self) -> bool {
             let now = RecurrenceDialog { opened: None, focus: true, ..self.clone() };
             self.opened.as_deref().is_none_or(|opened| *opened != now)
         }
@@ -1834,17 +1946,25 @@ mod event {
         fn same_days(&self) -> bool {
             let days = |d: &RecurrenceDialog| {
                 let r = &d.repeat;
-                (d.start.clone(), r.freq, r.interval, r.days.clone(), r.nth, d.day, d.weekday, d.month)
+                // (Whatever order they were chosen in.)
+                let mut chosen = r.days.clone();
+                chosen.sort();
+                (d.start.clone(), r.freq, r.interval, chosen, r.nth, d.day, d.weekday, d.month)
             };
             self.had_rule && self.opened.as_deref().is_some_and(|opened| days(opened) == days(self))
         }
 
         /// The day the series starts on: [`first_day`](Self::first_day) from the range's start, or
         /// that start itself while its days are as they were (a series from a calendar document may
-        /// start on a day that isn't its rule's).
+        /// start on a day that isn't its rule's). A task's series goes on from the day it has come
+        /// to when only its pattern is another.
         fn begins(&self) -> Option<Date> {
             let from = Date::parse_iso(&self.start)?;
-            if self.same_days() { Some(from) } else { self.first_day(from) }
+            if self.same_days() {
+                return Some(from);
+            }
+            let same_start = self.opened.as_deref().is_some_and(|opened| opened.start == self.start);
+            self.first_day(self.reached.filter(|_| same_start).map_or(from, |reached| from.max(reached)))
         }
 
         /// The rule as the form keeps it.
@@ -1919,7 +2039,7 @@ mod event {
         }
 
         /// Lay the dialog out over the window that is being laid out. How it was left, once it was.
-        fn show(&mut self, ctx: &egui::Context, s: &Session) -> Option<Left> {
+        pub(super) fn show(&mut self, ctx: &egui::Context, s: &Session) -> Option<Left> {
             let t = Tokens::get(ctx);
             let mut left = None;
             let frame = egui::Frame::window(&ctx.global_style()).fill(t.surface).inner_margin(egui::Margin::same(16));
@@ -1929,16 +2049,22 @@ mod event {
             egui::Modal::new(kit::field_id("recurrence_dialog")).frame(frame).backdrop_color(t.scrim).show(ctx, |ui| {
                 ui.set_width(width);
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                ui.label(egui::RichText::new(tl!("Appointment Recurrence")).font(semibold(14.0)));
+                ui.label(egui::RichText::new(if self.task { tl!("Task Recurrence") } else { tl!("Appointment Recurrence") }).font(semibold(14.0)));
                 let mut pass = Pass::new(ui, s, &mut self.focus);
                 let twelve = pass.twelve;
                 let heading = |ui: &mut Ui, text: &str| {
                     ui.add_space(2.0);
                     ui.label(egui::RichText::new(text).font(semibold(12.0)).color(t.text_dim));
                 };
-                egui::ScrollArea::vertical().max_height((ui.ctx().content_rect().height() - 160.0).max(120.0)).show(ui, |ui| {
-                    heading(ui, tl!("Time"));
-                    if self.all_day {
+                // (As wide as the dialog, so that the bar is at its edge and not over a button.)
+                let most = (ui.ctx().content_rect().height() - 160.0).max(120.0);
+                egui::ScrollArea::vertical().auto_shrink([false, true]).max_height(most).show(ui, |ui| {
+                    if !self.task {
+                        heading(ui, tl!("Time"));
+                    }
+                    if self.task {
+                        // Its reminder is in the form.
+                    } else if self.all_day {
                         row(ui, tl!("Start"), |ui| {
                             ui.label(tl!("All day"));
                         });
@@ -1989,7 +2115,7 @@ mod event {
                             }
                             // A series that ends on a date starts with three months to run.
                             if self.repeat.ends == Ends::Until && self.repeat.until.trim().is_empty() {
-                                self.repeat.until = Date::parse_iso(&self.start).unwrap_or(pass.today).add_months(3).iso();
+                                self.repeat.until = self.reached.max(Date::parse_iso(&self.start)).unwrap_or(pass.today).add_months(3).iso();
                             }
                             if self.repeat.ends == Ends::Until {
                                 pass.date(ui, "recurrence_until", &mut self.repeat.until, true);
@@ -2312,9 +2438,7 @@ mod event {
                 // And it doesn't take the day up.
                 show_as: p.get("showAs").and_then(Value::as_str).and_then(ShowAs::parse).unwrap_or(if all_day { ShowAs::Free } else { ShowAs::Busy }),
                 // The calendar being worked in, unless another is named.
-                calendar: p
-                    .get("calendar")
-                    .and_then(Value::as_u64)
+                calendar: mailcraft_engine::p::u64(p, "calendar")
                     .filter(|c| s.mailbox.calendar(*c).is_some())
                     .unwrap_or_else(|| mailcraft_engine::cmd::calendar::current_calendar(s)),
                 categories: p
@@ -2987,10 +3111,7 @@ mod event {
         /// series starts on (the first one on or after the range's start that fits the pattern)
         /// and the rule. A dialog that was left as it opened changes nothing.
         fn apply_recurrence(&mut self, dialog: &RecurrenceDialog, twelve: bool) {
-            if !dialog.touched() && dialog.had_rule {
-                return;
-            }
-            let Some(first) = dialog.begins() else { return };
+            let Some((first, repeat)) = dialog.answer() else { return };
             if !self.all_day {
                 if let Some((h, m)) = parse_clock(&dialog.start_time) {
                     self.start_time = time_short(h, m, twelve);
@@ -3000,10 +3121,7 @@ mod event {
             self.start_date = first.iso();
             self.start_moved(twelve);
             self.settle_repeat();
-            self.repeat = dialog.as_repeat();
-            if self.repeat.days.is_empty() {
-                self.repeat.nth = self.repeat.nth.map(|n| fit_nth(first, n));
-            }
+            self.repeat = repeat;
         }
 
         /// The rule in a line: how it repeats, from when, and at what time of day.
@@ -3278,7 +3396,7 @@ mod event {
                         for link in links.iter() {
                             let target = rules.clean(link).unwrap_or_else(|| link.clone());
                             let shown = target.strip_prefix("https://").or_else(|| target.strip_prefix("http://")).unwrap_or(&target);
-                            let response = ui.add(egui::Link::new(kit::shown(shown, 80))).on_hover_text(rules.tip(link));
+                            let response = ui.add(egui::Link::new(kit::shown(shown, 80))).on_hover_text(crate::links::tip(&rules, link));
                             crate::links::menu(&response, link, &rules);
                             if response.clicked() {
                                 ui.ctx().open_url(egui::OpenUrl::new_tab(target.clone()));
@@ -3489,6 +3607,14 @@ mod event {
                 Ask::Send => Act::Save { close: true },
             });
             let mut asked = if windowed { self.bar(app, ui) } else { None };
+            let about = Item::Window(kit::window());
+            let press = match ui.data(|d| d.get_temp::<egui::Response>(bar::send_id(kit::window()))) {
+                Some(button) if windowed => send_pressed(app, "meeting", about, &button),
+                _ => Press::No,
+            };
+            if asked == Some("send") && press == Press::No {
+                asked = None;
+            }
             // In a window of its own the fields go down to the window's foot, less the room for
             // what a command refused.
             let margin = if windowed { MARGIN } else { 0 };
@@ -3521,7 +3647,8 @@ mod event {
             }
             match asked {
                 Some("save") => act = Some(Act::Save { close: true }),
-                Some("send") => act = Some(Act::Send { pressed: true }),
+                // (Not pressed by the owner, or too soon to have been meant: as by a key, it is asked about.)
+                Some("send") => act = Some(Act::Send { pressed: press == Press::Sends }),
                 Some("delete") => act = Some(Act::Delete),
                 Some("appointment") => self.page = Page::Appointment,
                 Some("scheduling") => self.page = Page::Scheduling,
@@ -3620,7 +3747,12 @@ mod event {
                     (command, params, After::Close)
                 }
             };
-            self.run(app, command, params, after)
+            let verdict = self.run(app, command, params, after);
+            // (A question about what an agent filled in waits until it can have been read.)
+            if self.waiting.is_some() && crate::agent_gate::is_agents(app, about) {
+                app.question_by_hand = None;
+            }
+            verdict
         }
 
         /// Run a command of the form. A change that reaches further than it looks (which of a
@@ -4117,7 +4249,7 @@ mod contact {
 
         /// The form for an existing contact: the one `p.id` names, else the selected one.
         pub fn edit(s: &Session, p: &Value) -> Option<ContactForm> {
-            let id = p.get("id").and_then(Value::as_u64).filter(|i| *i != 0).or(s.sel.contact)?;
+            let id = mailcraft_engine::p::id(p, "id").or(s.sel.contact)?;
             let c = s.mailbox.contact(id)?;
             let rows = |list: &[Labeled], label: &str| if list.is_empty() { vec![Labeled::new(label, "")] } else { list.to_vec() };
             let mut f = ContactForm {
@@ -4318,6 +4450,17 @@ mod contact {
                 if self.id.is_none() && mailcraft_engine::cmd::people::has_contact_accounts(&app.session.mailbox) {
                     row(ui, tl!("Kept in"), |ui| folder_combo(ui, app, &mut self.folder));
                 }
+                // The picture the contact's card carried, as it is: it is shown, not changed here.
+                if let Some(id) = self.id
+                    && let Some(texture) = crate::contact_pictures::of_contact(app, ui.ctx(), id)
+                {
+                    tall_row(ui, tl!("Picture"), |ui| {
+                        let (r, shown) = ui.allocate_exact_size(egui::vec2(64.0, 64.0), egui::Sense::hover());
+                        // (Named for a screen reader, as the row is.)
+                        shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, tl!("Picture")));
+                        crate::contact_pictures::paint(ui, r.center(), 32.0, &texture);
+                    });
+                }
                 row(ui, tl!("First name"), |ui| {
                     pass.text(ui, "first", &mut self.first, f32::INFINITY, "");
                 });
@@ -4425,13 +4568,14 @@ mod task {
     use egui::Ui;
     use mailcraft_engine::Session;
     use mailcraft_engine::cmd::{tasks, tasks_remote};
-    use mailcraft_model::{Id, Importance};
+    use mailcraft_model::{Id, Importance, Recurrence, TaskRepeat};
     use mailcraft_time::{Date, time_short};
     use serde_json::{Map, Value, json};
 
+    use super::event::{Left, RecurrenceDialog, Repeat, rule_json};
     use super::kit::{
-        Pass, body, category_chips, changes, date_note, date_ok, date_value, error, footer, multiline, object, row, segmented, stamp, tall_row,
-        time_ok,
+        Pass, body, category_chips, changes, date_note, date_ok, date_typing, date_value, error, footer, multiline, object, row, segmented, shown,
+        stamp, tall_row, time_ok,
     };
     use crate::MailApp;
 
@@ -4474,6 +4618,18 @@ mod task {
         completed: bool,
         /// The task was complete when the form opened.
         was_completed: bool,
+        /// How it repeats.
+        repeat: Repeat,
+        /// The first day of the series it is one of, while that goes on; `None` when the rule
+        /// starts on the due date.
+        first: Option<Date>,
+        /// The rule the task has.
+        own: Option<Recurrence>,
+        /// The due date the rule last went by.
+        followed: Option<Date>,
+        today: Date,
+        /// The Task Recurrence dialog, while it is open over the form.
+        recurrence: Option<RecurrenceDialog>,
         /// The hour a reminder gets when only its day is given (the start of the working day).
         day_start: u8,
         error: String,
@@ -4488,21 +4644,22 @@ mod task {
     impl TaskForm {
         /// A new task, prefilled from `p` (`title`, `due`, `start`, `notes`, `importance`).
         pub fn new(s: &Session, p: &Value) -> TaskForm {
-            let mut f = TaskForm { day_start: s.prefs.work_start.min(23), focus: true, ..Default::default() };
+            let mut f = TaskForm { day_start: s.prefs.work_start.min(23), today: s.today(), focus: true, ..Default::default() };
             // What OK sends is what differs from an empty form.
             f.baseline = f.fields();
             let text = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
             (f.title, f.due, f.start, f.notes) = (text("title"), text("due"), text("start"), text("notes"));
             f.importance = p.get("importance").and_then(Value::as_str).and_then(Importance::parse).unwrap_or_default();
-            f.place = p.get("account").and_then(Value::as_u64).or_else(|| tasks::new_task_place(s));
+            f.place = mailcraft_engine::p::u64(p, "account").or_else(|| tasks::new_task_place(s));
             f.opened_place = f.place;
+            f.followed = Date::parse_iso(&f.due);
             f.opened = f.fields();
             f
         }
 
         /// The form for an existing task: the one `p.id` names, else the selected one.
         pub fn edit(s: &Session, p: &Value) -> Option<TaskForm> {
-            let id = p.get("id").and_then(Value::as_u64).filter(|i| *i != 0).or(s.sel.task)?;
+            let id = mailcraft_engine::p::id(p, "id").or(s.sel.task)?;
             let t = s.mailbox.task(id)?;
             let reminder = t.reminder.map(|r| s.local(r));
             let mut f = TaskForm {
@@ -4519,6 +4676,11 @@ mod task {
                 notes: t.notes.clone(),
                 completed: t.is_complete(),
                 was_completed: t.is_complete(),
+                repeat: t.repeat.as_ref().map(|r| Repeat::of(Some(&r.rule), r.first)).unwrap_or_default(),
+                first: t.repeat.as_ref().map(|r| r.first),
+                own: t.repeat.as_ref().map(|r| r.rule.clone()),
+                followed: t.due,
+                today: s.today(),
                 day_start: s.prefs.work_start.min(23),
                 focus: true,
                 ..Default::default()
@@ -4541,7 +4703,111 @@ mod task {
         /// Whether the fields differ from what the form opened with, Completed and the Account
         /// list too: there is something to save.
         pub fn dirty(&self) -> bool {
-            self.fields() != self.opened || self.completed != self.was_completed || self.place != self.opened_place
+            self.fields() != self.opened || self.restarted() || self.completed != self.was_completed || self.place != self.opened_place
+        }
+
+        /// The day the rule counts from.
+        fn rule_start(&self) -> Date {
+            self.first.or(Date::parse_iso(&self.due)).unwrap_or(self.today)
+        }
+
+        /// The rule. While the series goes on it is the task's own with the end the fields say: they
+        /// don't hold every pattern (a fifth Friday that is the last one, two days of a month).
+        fn rule(&self) -> Option<Recurrence> {
+            let made = self.repeat.rule(self.rule_start())?;
+            Some(match (self.first, &self.own) {
+                (Some(_), Some(own)) => Recurrence { count: made.count, until: made.until, ..own.clone() },
+                _ => made,
+            })
+        }
+
+        /// Whether the series it was one of was given up for one that starts on the due date.
+        fn restarted(&self) -> bool {
+            self.first.is_none() && self.baseline.get("recurrence").is_some_and(|rule| !rule.is_null())
+        }
+
+        /// Whether the rule is another than the task has, or there is a new series: it is sent.
+        fn rule_changed(&self) -> bool {
+            self.restarted() || self.fields().get("recurrence") != self.baseline.get("recurrence")
+        }
+
+        /// The due date is another. Alone, that moves this task of the series, its start and its
+        /// reminder with it; with a rule that is new too, the series starts there.
+        fn due_changed(&mut self) {
+            let Some(due) = Date::parse_iso(&self.due).filter(|due| self.followed != Some(*due)) else { return };
+            if self.rule_changed() {
+                self.repeat.follow(self.followed, due, false);
+                self.first = None;
+            }
+            if self.repeat.freq.is_some() {
+                self.bring_along(self.followed, due);
+            }
+            self.followed = Some(due);
+        }
+
+        /// The due date of a task that repeats moved: the start and the reminder stay as far
+        /// before it, for the ones that follow have them as this one does. Without a due date it
+        /// was due today, as the command has it.
+        fn bring_along(&mut self, before: Option<Date>, due: Date) {
+            let before = before.unwrap_or(self.today);
+            for text in [&mut self.start, &mut self.remind_date] {
+                if let Some(day) = Date::parse_iso(text) {
+                    *text = day.add_days(before.days_until(due)).iso();
+                }
+            }
+        }
+
+        /// Whether how it repeats can be set: only on this computer, and not of what is done.
+        fn can_repeat(&self) -> bool {
+            self.place.unwrap_or(0) == 0 && !self.was_completed
+        }
+
+        /// Open the Task Recurrence dialog on the task as its fields have it.
+        pub fn open_recurrence(&mut self) {
+            if !self.can_repeat() || self.recurrence.is_some() {
+                return;
+            }
+            self.due_changed();
+            let due = Date::parse_iso(&self.due);
+            let opened_due = self.baseline.get("due").and_then(Value::as_str).and_then(Date::parse_iso);
+            // (With another due date the series starts there, so the dialog does too.)
+            let goes_on = self.first.filter(|_| self.repeat.freq.is_some() && due == opened_due);
+            let start = goes_on.or(due).unwrap_or(self.today);
+            let mut repeat = self.repeat.clone();
+            if let (None, Some(due)) = (goes_on, due) {
+                repeat.follow(opened_due, due, false);
+            }
+            self.recurrence = Some(RecurrenceDialog::for_task(&repeat, start, goes_on.and(due)));
+        }
+
+        /// Whether the Task Recurrence dialog is open: the keys are that dialog's.
+        pub fn modal(&self) -> bool {
+            self.recurrence.is_some()
+        }
+
+        /// Whether it is open with something changed in it.
+        pub fn recurrence_touched(&self) -> bool {
+            self.recurrence.as_ref().is_some_and(RecurrenceDialog::touched)
+        }
+
+        /// Take what the Task Recurrence dialog says.
+        fn apply_recurrence(&mut self, dialog: &RecurrenceDialog) {
+            let Some((first, repeat)) = dialog.answer() else { return };
+            self.repeat = repeat;
+            if !dialog.only_ends() {
+                self.first = None;
+                self.bring_along(Date::parse_iso(&self.due), first);
+                self.due = first.iso();
+                self.followed = Some(first);
+            }
+        }
+
+        /// The rule in a line: how it repeats, and from when.
+        fn recurrence_line(&self) -> Option<String> {
+            let start = self.rule_start();
+            let rule = self.rule()?;
+            let first = self.first.or_else(|| TaskRepeat::starting(rule.clone(), start).map(|r| r.first))?;
+            Some(crate::i18n::fmt(tl!("{rule}, from {day}"), &[("rule", &rule.describe(first)), ("day", &crate::dates::medium(first))]))
         }
 
         /// The task it changes; `None` for a new one.
@@ -4575,6 +4841,8 @@ mod task {
                 "importance": self.importance.code(),
                 "categories": self.categories,
                 "reminder": self.reminder(),
+                // (Not of a new task that is to go to an account: it can't repeat there.)
+                "recurrence": self.rule().filter(|_| self.can_repeat()).as_ref().map(rule_json),
             }))
         }
 
@@ -4585,6 +4853,15 @@ mod task {
             match self.id {
                 Some(id) => {
                     m.insert("id".into(), json!(id));
+                    // A due date takes the start and the reminder of a task that repeated along,
+                    // unless they are said: they are what the form shows.
+                    if m.contains_key("due") && self.own.is_some() {
+                        m.extend(self.fields().into_iter().filter(|(k, v)| matches!(k.as_str(), "start" | "reminder") && !v.is_null()));
+                    }
+                    // The same rule with the due date starts the series again.
+                    if self.restarted() {
+                        m.extend(self.fields().into_iter().filter(|(k, _)| matches!(k.as_str(), "due" | "recurrence")));
+                    }
                     ("tasks.edit", Value::Object(m))
                 }
                 None => {
@@ -4671,6 +4948,10 @@ mod task {
                     date_note(ui, &self.due, false);
                     quick_dates(ui, &mut self.due, today);
                 });
+                // (Not for a day on the way to the one that is typed: the rule would be another.)
+                if !date_typing(ui.ctx(), "due", &self.due) {
+                    self.due_changed();
+                }
                 row(ui, tl!("Start date"), |ui| {
                     pass.date(ui, "start", &mut self.start, false);
                     date_note(ui, &self.start, false);
@@ -4696,6 +4977,18 @@ mod task {
                         self.remind_time.clear();
                     }
                 });
+                if self.can_repeat() {
+                    let line = self.recurrence_line();
+                    row(ui, tl!("Recurrence"), |ui| {
+                        // (The link first, so that a long rule can't push it out.)
+                        if ui.link(if line.is_some() { tl!("Change…") } else { tl!("Make it repeat…") }).clicked() {
+                            self.open_recurrence();
+                        }
+                        if let Some(line) = &line {
+                            ui.add(egui::Label::new(egui::RichText::new(shown(line, 200)).color(pass.t.text)).truncate());
+                        }
+                    });
+                }
                 tall_row(ui, tl!("Categories"), |ui| category_chips(ui, &categories, &mut self.categories));
                 if self.id.is_some() {
                     row(ui, "", |ui| {
@@ -4706,6 +4999,16 @@ mod task {
                     multiline(ui, "notes", &mut self.notes, 4);
                 });
             });
+            // The Task Recurrence dialog, over the form; while it is open the keys are its.
+            let modal = self.recurrence.is_some();
+            if let Some(mut dialog) = self.recurrence.take() {
+                match dialog.show(ui.ctx(), &app.session) {
+                    None => self.recurrence = Some(dialog),
+                    Some(Left::Cancel) => {}
+                    Some(Left::Ok) => self.apply_recurrence(&dialog),
+                    Some(Left::Remove) => self.repeat = Repeat::default(),
+                }
+            }
             error(ui, &self.error);
             let ready = self.ready();
             let clicked = footer(ui, tl!("Save"), ready, self.id.is_some());
@@ -4721,9 +5024,10 @@ mod task {
                     }
                 };
             }
-            if !(clicked.ok || (pass.submit && ready)) {
+            if !(clicked.ok || (pass.submit && ready && !modal)) {
                 return false;
             }
+            self.due_changed();
             let (command, params) = self.command();
             let done = app.execute(command, params).and_then(|_| match self.completion() {
                 Some((command, params)) => app.execute(command, params),
@@ -4811,7 +5115,7 @@ mod categories {
         pub fn new(s: &Session, params: &Value) -> Option<CategoriesForm> {
             let named = match params.get("account") {
                 None | Some(Value::Null) => None,
-                Some(a) if a.as_u64() == Some(0) => Some(0),
+                Some(a) if mailcraft_engine::p::whole(a) == Some(0) => Some(0),
                 Some(_) => Some(mailcraft_engine::cmd::category::list_account(s, params).ok()?),
             };
             let account = named
@@ -6232,12 +6536,12 @@ pub(crate) mod rules {
             f.reset();
             // On an empty mailbox the builder is unfolded: there is nothing else to show.
             f.open = s.mailbox.rules.is_empty();
-            if let Some(folder) = params.get("folder").and_then(Value::as_u64) {
-                f.fill_from_message(s, folder, params.get("id").and_then(Value::as_u64).or(s.reading()));
-            } else if let Some(message) = params.get("message").and_then(Value::as_u64) {
+            if let Some(folder) = mailcraft_engine::p::u64(params, "folder") {
+                f.fill_from_message(s, folder, mailcraft_engine::p::u64(params, "id").or(s.reading()));
+            } else if let Some(message) = mailcraft_engine::p::u64(params, "message") {
                 f.offer_from_message(s, message);
             }
-            if let Some(edit_id) = params.get("edit").and_then(Value::as_u64) {
+            if let Some(edit_id) = mailcraft_engine::p::u64(params, "edit") {
                 f.edit(&s.mailbox, edit_id);
             }
             f
@@ -6483,6 +6787,11 @@ pub(crate) mod rules {
             self.deleting.is_some()
         }
 
+        /// That question goes, as Cancel makes it go.
+        pub(crate) fn stop_asking(&mut self) {
+            self.deleting = None;
+        }
+
         /// What Delete Rule's question says of rule `id`: its name, and for one its server has,
         /// or may have (sent with no answer yet), that the server's goes too, and when. `None`
         /// when it is gone or can't be deleted (a server's answer meanwhile): nothing is asked.
@@ -6514,7 +6823,8 @@ pub(crate) mod rules {
             let width = (ctx.content_rect().width() - 48.0).clamp(120.0, 420.0);
             let layer = crate::keys::modal_layer(egui::Id::unique("rule-delete-question"));
             let escape = crate::keys::take_escape(ctx, layer);
-            let mut answer = None;
+            let (mut answer, mut places) = (None, Vec::new());
+            let ready = crate::agent_gate::inline_ready(ctx, layer);
             egui::Modal::new(layer.id).frame(frame).backdrop_color(t.scrim).show(ctx, |ui| {
                 ui.set_width(width);
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
@@ -6524,7 +6834,8 @@ pub(crate) mod rules {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
                     // (Red as the maintainer asked, though Undo brings the rule back.)
-                    let delete = crate::widgets::danger_button(ui, tl!("Delete"), vec2(72.0, 26.0));
+                    let delete = ui.add_enabled_ui(ready, |ui| crate::widgets::danger_button(ui, tl!("Delete"), vec2(72.0, 26.0))).inner;
+                    places = vec![cancel.rect, delete.rect];
                     app.hit.add("questionCancel", 0, cancel.rect);
                     app.hit.add("questionAction", 0, delete.rect);
                     if cancel.clicked() {
@@ -6534,7 +6845,9 @@ pub(crate) mod rules {
                     }
                 });
             });
-            answer.or(escape.then_some(false))
+            let answer = answer.or(escape.then_some(false));
+            let stood = crate::agent_gate::inline_stood(ctx, layer, places, crate::agent_gate::work(app), answer.is_some());
+            answer.filter(|yes| stood || !yes)
         }
 
         fn fresh_action(&self) -> Act {
@@ -6694,7 +7007,7 @@ pub(crate) mod rules {
             }
             // Delete Rule asks first, over the lists: only the question's Delete deletes.
             if let Some(("rules.remove", params)) = &run {
-                self.deleting = params.get("id").and_then(Value::as_u64);
+                self.deleting = mailcraft_engine::p::u64(params, "id");
                 run = None;
             }
             match self.deleting.filter(|_| !self.open).map(|id| (id, Self::delete_question(app, ui.ctx(), id))) {

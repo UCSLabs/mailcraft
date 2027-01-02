@@ -165,6 +165,31 @@ pub fn mail_password_key(kind: &str, a: &mailcraft_model::Account) -> String {
     format!("{key}|user={}", a.login().replace('%', "%25").replace('|', "%7C"))
 }
 
+/// The name the servers know the owner by, as one user of theirs: the address is the same one in
+/// whatever case it is written, and any other name keeps its case (a server may take "Ada" and "ada"
+/// for two).
+pub fn user_of(a: &mailcraft_model::Account) -> String {
+    let login = a.login();
+    if login.eq_ignore_ascii_case(a.email.trim()) { login.to_ascii_lowercase() } else { login.to_string() }
+}
+
+/// The name the window keeps an account's secret of `kind` under: [`secret_key`], which for an IMAP
+/// account's `password` and `refresh` says nothing of the user, and there [`user_of`] too. What was
+/// kept for one user is then never found for another, whoever changed the name and whether or not
+/// the store let go of the entry.
+pub fn user_secret_key(kind: &str, a: &mailcraft_model::Account) -> String {
+    match nameless_secret_key(kind, a) {
+        Some(key) => format!("{key}|user={}", user_of(a).replace('%', "%25").replace('|', "%7C")),
+        None => secret_key(kind, a),
+    }
+}
+
+/// The name the window kept it under before the user was part of it; `None` where the name is as it was.
+pub fn nameless_secret_key(kind: &str, a: &mailcraft_model::Account) -> Option<String> {
+    use mailcraft_model::AccountKind::{Exchange, Jmap, Microsoft, Zimbra};
+    (matches!(kind, "password" | "refresh") && !matches!(a.kind, Exchange | Jmap | Microsoft | Zimbra)).then(|| secret_key(kind, a))
+}
+
 /// The name an account's secret of `kind` (`password`, `refresh` or `smtp`) is kept under in the
 /// credential store: bound to the address and to the server it is for, so that a secret remembered
 /// for one server is never handed to another. (`smtp` is the outgoing server's own password,
@@ -218,8 +243,9 @@ pub fn secret_key(kind: &str, a: &mailcraft_model::Account) -> String {
         // The outgoing server's own password (#1089), bound to that server and to the name it
         // knows the owner by: one kept for another server or another name is never sent.
         let esc = |s: &str| s.replace('%', "%25").replace('|', "%7C");
-        // (No name of its own, no outgoing password: the name the incoming server uses is not
-        // part of this key, so changing it never reaches the outgoing server's entry.)
+        // (No name of its own, no outgoing password. The name the incoming server uses is not part
+        // of this key: an outgoing server with a sign-in of its own keeps its password when only
+        // that one changes.)
         let user = if a.outgoing_own_sign_in { esc(&a.outgoing_login().trim().to_ascii_lowercase()) } else { String::new() };
         format!("smtp:{address}|imap={}|smtp={}|user={user}", server(&a.incoming), server(&a.outgoing))
     } else {

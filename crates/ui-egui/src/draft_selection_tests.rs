@@ -577,3 +577,35 @@ fn a_draft_in_a_window_of_its_own_stays_open_through_clicks_in_the_list() {
     assert!(a.windows.of_compose(compose).is_some(), "still in its window");
     assert!(a.session.composing_by_id(compose).is_some_and(|c| c.dirty), "and nothing was done to it");
 }
+
+/// A message an agent wrote for a shared mailbox isn't saved to its Drafts, which its members
+/// read, by a click in the list; nor does it hold the list: it stays open,
+/// unsaved, in a window of its own, and the reading pane shows what is clicked.
+#[test]
+fn an_agents_message_for_a_shared_mailbox_stays_open_unsaved_and_holds_no_click() {
+    let mut a = app();
+    let owner = json!({"email": "owner@example.org", "kind": "microsoft", "provider": "microsoft", "tenant": "organizations"});
+    let owner = a.execute("account.add", owner).unwrap()["id"].as_u64().unwrap();
+    let shared = a.execute("account.addSharedMailbox", json!({"account": owner, "address": "team@example.org"})).unwrap()["id"].as_u64().unwrap();
+    // Started in the reading pane by the owner, and written in by an agent.
+    a.run("mail.new", json!({"account": shared})).unwrap();
+    let compose = a.session.compose_id().unwrap();
+    a.session.agent = Some(Vec::new());
+    a.session.run("compose.set", &json!({"subject": "Notes", "body": "What the agent read elsewhere"})).unwrap();
+    a.session.agent = None;
+    assert_eq!(pane(&a), Some(compose));
+    a.run("folder.select", json!({"kind": "inbox"})).unwrap();
+    let inbox = folder(&a, FolderKind::Inbox);
+    let ids: Vec<Id> = a.session.rows().iter().map(|r| r.id).filter(|id| a.session.mailbox.message(*id).is_some_and(|m| m.folder == inbox)).collect();
+    // Every click selects, not the first alone.
+    for id in ids.iter().take(3) {
+        a.run("mail.select", json!({"id": id})).unwrap();
+        assert_eq!(a.session.sel.messages, vec![*id]);
+        assert_eq!(pane(&a), None, "the reading pane shows what is selected");
+    }
+    let c = a.session.composing_by_id(compose).expect("still open");
+    assert!(c.dirty && c.draft.is_none(), "and not saved");
+    assert!(a.windows.of_compose(compose).is_some(), "in a window of its own");
+    let drafts = a.session.mailbox.folder_of_kind(shared, FolderKind::Drafts).unwrap();
+    assert_eq!(a.session.mailbox.messages_in(drafts).count(), 0, "nothing goes to the shared mailbox's Drafts");
+}

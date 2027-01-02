@@ -324,6 +324,131 @@ fn white_space_collapses() {
     assert_eq!(parse("<p>a&nbsp;&nbsp;b</p>"), [para("a\u{a0}\u{a0}b")]);
 }
 
+/// A `white-space: pre-wrap` (or `pre`) block keeps the lines its text breaks at and the white
+/// space as it is written, while it stays the paragraph it is: a contact form written in a div
+/// shows one entry per line, as the mail programs that read the property show it.
+#[test]
+fn pre_wrap_keeps_the_lines_its_text_breaks_at() {
+    let blocks = parse("<div style=\"white-space: pre-wrap\">Nome: Ada\nCognome: Rossi\n\nAltro:  si</div>");
+    assert_eq!(blocks.len(), 1);
+    assert_eq!(blocks[0].kind, BlockKind::Paragraph, "a pre-wrap div is still a paragraph, not a preformatted one");
+    assert_eq!(blocks[0].text(), "Nome: Ada\nCognome: Rossi\n\nAltro:  si");
+    // `pre` asks for the same, and CRLF and a lone CR are one break, as in a `<pre>` element.
+    assert_eq!(parse("<div style='white-space: pre'>a\r\nb\rc</div>")[0].text(), "a\nb\nc");
+    // The property is inherited, as in a browser, and what is inside can ask for the collapsing.
+    assert_eq!(parse("<div style='white-space: pre-wrap'><span>a\nb</span> <i>c\nd</i></div>")[0].text(), "a\nb c\nd");
+    assert_eq!(parse("<div style='white-space: pre-wrap'><span style='white-space: normal'>a\nb</span></div>")[0].text(), "a b");
+    // A `<br>` inside still breaks the line, and the newlines of the source around it are kept.
+    assert_eq!(parse("<div style='white-space: pre-wrap'>a<br>\nb</div>")[0].text(), "a\n\nb");
+    // Without the property the newlines collapse, as ever.
+    assert_eq!(parse("<div>a\nb</div>")[0].text(), "a b");
+    // A style sheet says the same as the attribute: the property is one more source of the values.
+    let sheet = parse("<style>div{white-space:pre-wrap}</style><div>a\nb</div>");
+    assert_eq!(sheet[0].text(), "a\nb");
+}
+
+/// The line breaks a source is laid out with are no text of a table or a list item, though its
+/// style keeps white space: the cells stay side by side and the item keeps its marker.
+#[test]
+fn kept_white_space_between_the_tags_of_a_table_or_before_an_items_text_is_nothing() {
+    for value in ["pre-wrap", "pre-line"] {
+        for source in [
+            "<table>~<tr>~<td>One</td>~<td>Two</td>~</tr>~</table>",
+            "<table>~<tbody>~<tr>~<td>One</td>~</tr>~</tbody>~</table>",
+            "<td>One</td>~<td>Two</td>",
+            "<div style='display:table-cell'>One</div>~<div style='display:table-cell'>Two</div>",
+            "<ul><li>~<p>One</p></li><li>~  <b>Two</b></li></ul>",
+            "<ol><li>~<p>One</p></li><li>~~<p>Two</p></li></ol>",
+        ] {
+            let read = |gap: &str| parse(&format!("<div style='white-space:{value}'>{}</div>", source.replace('~', gap)));
+            let compact = read("");
+            assert!(!compact.is_empty());
+            for gap in ["\n", "\r\n\t", " "] {
+                assert_eq!(format!("{:?}", read(gap)), format!("{compact:?}"), "{value} {source} {gap:?}");
+            }
+        }
+        let items = parse(&format!("<ul style='white-space:{value}'><li>\n<p>One</p></li></ul>"));
+        assert!(matches!(items[0].kind, BlockKind::ListItem { marker: Marker::Bullet, .. }), "{:?}", items[0].kind);
+        // In a cell, it is the cell's text as ever.
+        let cell = parse(&format!("<table style='white-space:{value}'><tr><td>a\nb</td></tr></table>"));
+        assert!(format!("{cell:?}").contains("a\\nb"), "{cell:?}");
+    }
+}
+
+/// Kept spaces stay before a `<br>`, as before a newline of the text.
+#[test]
+fn kept_spaces_stay_before_a_line_break() {
+    assert_eq!(parse("<div style='white-space:pre-wrap'>a  <br>b</div>")[0].text(), "a  \nb");
+    assert_eq!(parse("<div style='white-space:pre-line'>a  <br>b</div>")[0].text(), "a\nb");
+    assert_eq!(parse("<div>a  <br>b</div>")[0].text(), "a\nb");
+}
+
+/// A newline kept after a picture ends the picture's line, as a `<br>` does: the text is below it.
+#[test]
+fn a_kept_newline_ends_the_line_of_a_picture() {
+    for (value, between, beside) in [
+        ("pre-wrap", "\n", false),
+        ("pre-wrap", "  \r\n", false),
+        ("pre-wrap", " <br>", false),
+        ("pre-line", "\n", false),
+        ("normal", "<br>", false),
+        ("pre-wrap", " ", true),
+        ("normal", "\n", true),
+    ] {
+        let blocks = parse(&format!("<div style='white-space:{value}'><img src='cid:x' width=40 height=40>{between}a</div>"));
+        assert_eq!(blocks.len(), 2, "{value} {between:?}");
+        assert_eq!((blocks[1].text().as_str(), blocks[1].beside), ("a", beside), "{value} {between:?}");
+    }
+}
+
+/// Spaces kept in a span stay before a `<br>` after it, and those of an ordinary one go before a
+/// `<br>` in a span that keeps its own.
+#[test]
+fn spaces_before_a_line_break_go_by_the_style_they_were_written_in() {
+    assert_eq!(parse("<div><span style='white-space:pre-wrap'>a  </span><br>b</div>")[0].text(), "a  \nb");
+    assert_eq!(parse("<div>a <span style='white-space:pre-wrap'><br>b</span></div>")[0].text(), "a\nb");
+}
+
+/// White space kept in front of the text is not read again at each newline after a picture, nor
+/// at each element that could be a box: a sender can write 2 MB of it.
+#[test]
+fn hostile_kept_white_space_is_linear() {
+    let n = 200_000;
+    let (spaces, newlines) = (" ".repeat(n), "\n".repeat(n));
+    for (value, before) in [("pre-wrap", "<img src='cid:x'>"), ("pre-line", "<img src='cid:x'>"), ("pre-wrap", "")] {
+        let boxes = "<a style='display:inline-block;padding:9px;background:#123456'>x</a>".repeat(20_000);
+        for rest in [newlines.as_str(), &"<br>".repeat(n), &" \n".repeat(n), &boxes, &"<img src='cid:x'> \n".repeat(20_000)] {
+            let html = format!("<div style='white-space:{value}'>{before}{spaces}\u{a0}a{rest}b</div>");
+            let started = std::time::Instant::now();
+            let blocks = parse(&html);
+            let took = started.elapsed();
+            assert!(!blocks.is_empty());
+            assert!(took < std::time::Duration::from_secs(10), "{value} {before:?} {:?} took {took:?}", rest.get(..20));
+        }
+    }
+}
+
+/// A newline the text of a `pre-line` block begins with is an empty line, also at the top.
+#[test]
+fn pre_line_keeps_the_empty_lines_a_text_begins_with() {
+    let text = |html: &str| parse(html).iter().map(Block::text).collect::<Vec<_>>();
+    assert_eq!(text("<div style='white-space:pre-line'>\na</div>"), ["\na"]);
+    assert_eq!(text("<div style='white-space:pre-line'> \r\n  \n a</div>"), ["\n\na"]);
+    let below = parse("<p>x</p><div style='white-space:pre-line'>\na</div>");
+    assert_eq!((below[1].text().as_str(), below[1].space), ("a", below[1].space.max(1)));
+    // A `<br>` there is room above the first block, which has none.
+    assert_eq!(text("<div style='white-space:pre-line'><br>a</div>"), ["a"]);
+}
+
+/// `white-space: pre-line` collapses the white space as ever but keeps the breaks of the text.
+#[test]
+fn pre_line_collapses_the_space_but_keeps_the_breaks() {
+    assert_eq!(parse("<div style=\"white-space: pre-line\">a   \n\t  b\n\nc</div>")[0].text(), "a\nb\n\nc");
+    assert_eq!(parse("<p style='white-space: pre-line'>a\nb</p>")[0].text(), "a\nb");
+    // The white space around a break collapses to none, as in a browser.
+    assert_eq!(parse("<div style='white-space: pre-line'>a \n b</div>")[0].text(), "a\nb");
+}
+
 #[test]
 fn blank_paragraphs_are_blank_lines_not_blocks() {
     assert_eq!(parse("<p></p><p> </p><p>&nbsp;</p><div><br></div><p>x</p><p>&zwnj;&nbsp;&#8203;</p>"), [para("x")]);
@@ -550,6 +675,23 @@ fn ordered_lists_count_the_way_they_are_told() {
     assert_eq!(dump("<ol type=i start=4000><li>x</ol>"), ["ol0#4000|x"]);
     assert_eq!(dump("<ol><li>a<li value=7>b<li>c</ol>"), ["ol0#1|a", "ol0#7|b", "ol0#8|c"]);
     assert_eq!(dump("<ol start=4294967295><li>a<li>b</ol>"), ["ol0#4294967295|a", "ol0#4294967295|b"]);
+}
+
+/// #3541: an item that isn't there takes no number; one that only can't be seen keeps its own.
+#[test]
+fn an_item_that_is_not_there_takes_no_number() {
+    for gone in ["hidden", "style='display:none'", "hidden value=7"] {
+        assert_eq!(dump(&format!("<ol><li>a</li><li {gone}>b</li><li>c</li></ol>")), ["ol0#1|a", "ol0#2|c"], "{gone}");
+    }
+    assert_eq!(dump("<style>.x{display:none}</style><ol><li class=x>a<li>b</ol>"), ["ol0#1|b"]);
+    assert_eq!(dump("<ol><li>a</li><li style='visibility:hidden'>b</li><li>c</li></ol>"), ["ol0#1|a", "ol0#3|c"]);
+    // Nor does one in something that isn't there.
+    for wrapper in ["div hidden", "div style='display:none'", "span hidden", "blockquote hidden"] {
+        let end = wrapper.split(' ').next().unwrap();
+        let html = format!("<ol><li>a</li><{wrapper}><li>b</li></{end}><li>c</li></ol>");
+        assert_eq!(dump(&html), ["ol0#1|a", "ol0#2|c"], "{wrapper}");
+    }
+    assert_eq!(dump("<ol><li>a</li><div style='visibility:hidden'><li>b</li></div><li>c</li></ol>"), ["ol0#1|a", "ol0#3|c"]);
 }
 
 #[test]
@@ -970,6 +1112,28 @@ fn stray_table_parts() {
         ["p|stray", "p|text", "data[(p|a)(p|b)][(p|c)(p|d)]"]
     );
     assert_eq!(dump("<table><tr><td>a</td></tr></table></td></tr>b"), ["p|a", "p|b"]);
+    // The end tag of the other kind of cell ends none, as in a browser.
+    for (stray, meant) in [
+        ("<table><tr><td>a</th>b</td><th>c</td>d</th></tr></table>", "<table><tr><td>ab</td><th>cd</th></tr></table>"),
+        ("<table><tr><td>a</th><td>b</th></tr></table>c", "<table><tr><td>a</td><td>b</td></tr></table>c"),
+        ("<td>a</th>b</td><td>c</td>", "<td>ab</td><td>c</td>"),
+        // Nor does it end a box in the line, a styled cell, or a cell outside the table it is in.
+        (
+            "<table><tr><td><a style=\"display:inline-block;background:#00f;padding:4px\">Go</a></th> now</td></tr></table>",
+            "<table><tr><td><a style=\"display:inline-block;background:#00f;padding:4px\">Go</a> now</td></tr></table>",
+        ),
+        (
+            "<table><tr><td><div><div style=\"display:table-cell\">x</th>y</div></div>z</td></tr></table>",
+            "<table><tr><td><div><div style=\"display:table-cell\">xy</div></div>z</td></tr></table>",
+        ),
+        ("<div><div style=\"display:table-cell\">x</td>y</div></div>", "<div><div style=\"display:table-cell\">xy</div></div>"),
+        (
+            "<style>th p{font-weight:bold}</style><table><tr><th><table><tr><td>a</th><p>b</p></td></tr></table></th></tr></table>",
+            "<style>th p{font-weight:bold}</style><table><tr><th><table><tr><td>a<p>b</p></td></tr></table></th></tr></table>",
+        ),
+    ] {
+        assert_eq!(crate::parse(stray), crate::parse(meant), "{stray}");
+    }
 }
 
 #[test]
@@ -2118,4 +2282,15 @@ fn retained_elements_end_across_a_later_native_row() {
         }
     }
     assert!(failures.is_empty(), "retained elements affected trailing text: {failures:?}");
+}
+
+/// The text of an `<xmp>` is shown as it is written, as a browser shows it, and what comes after
+/// it is read as before (#3542).
+#[test]
+fn an_xmps_text_is_shown_as_it_is_written() {
+    let text = |html: &str| crate::blocks_to_text(&parse(html));
+    assert_eq!(text("<xmp>a &amp; b &lt;i&gt;</xmp>"), "a &amp; b &lt;i&gt;");
+    assert_eq!(text("<xmp></xmp><p>a &amp; b</p>"), "a & b");
+    assert_eq!(text("<xmp>&amp;</xmp><p>a &amp; b</p>").split_whitespace().collect::<Vec<_>>(), ["&amp;", "a", "&", "b"]);
+    assert_eq!(text("<pre>a &amp; b</pre>"), "a & b");
 }

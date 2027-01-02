@@ -224,3 +224,23 @@ fn the_last_message_sent_is_late_too_once_its_wait_is_over() {
         assert_eq!(s.send_later_note().map_or(0, |n| n.late), count - 1, "{count} sent");
     }
 }
+
+/// What an agent started stays so in the Outbox: it is when Undo Send or Cancel Send gives it back.
+#[test]
+fn an_agents_message_taken_back_is_still_an_agents() {
+    for undo in [true, false] {
+        let (mut s, a) = imap();
+        s.run("sync.waitBeforeSending", &json!({"seconds": 15})).unwrap();
+        write(&mut s, a, "Check this");
+        s.compose.as_mut().unwrap().agent_started = true;
+        s.run("compose.send", &json!({})).unwrap();
+        let (id, _) = s.undo_send_wait().unwrap();
+        if undo {
+            s.run("compose.undoSend", &json!({})).unwrap();
+        } else {
+            s.run("mail.cancelSend", &json!({"id": id})).unwrap();
+            s.run("mail.editDraft", &json!({"id": id})).unwrap();
+        }
+        assert!(s.compose.as_ref().unwrap().agent_started, "undo: {undo}");
+    }
+}

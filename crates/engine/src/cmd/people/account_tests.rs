@@ -251,7 +251,7 @@ fn people_list_follows_the_window_unless_it_names_an_account_and_says_where_each
 
     let other = run(&mut s, "people.list", json!({"account": home}));
     assert_eq!((other["contacts"].as_array().unwrap().len(), &other["contacts"][0]["id"]), (1, &json!(at_home)));
-    let every = run(&mut s, "people.list", json!({"account": "all", "query": "work"}));
+    let every = run(&mut s, "people.list", json!({"account": "all", "query": "wren"}));
     assert_eq!(every["contacts"][0]["name"], "Wren Work");
     let local = run(&mut s, "people.list", json!({"account": 0}));
     assert_eq!(
@@ -471,6 +471,28 @@ fn whether_any_account_keeps_contacts_is_what_their_list_says() {
         ..Default::default()
     });
     assert!(!has_contact_accounts(&mailbox) && contact_accounts(&mailbox).is_empty(), "an online archive");
+}
+
+#[test]
+fn an_online_archive_is_refused_by_both_people_lists() {
+    let mut s = Session::empty();
+    let owner = s.mailbox.add_account(Account {
+        email: "ada@example.org".into(),
+        kind: AccountKind::Microsoft,
+        oauth: Some(OAuth { provider: OAuthProvider::Microsoft, ..Default::default() }),
+        ..Default::default()
+    });
+    let archive = s.mailbox.add_account(Account {
+        email: "ada-archive@example.org".into(),
+        kind: AccountKind::Microsoft,
+        oauth: Some(OAuth { provider: OAuthProvider::Microsoft, ..Default::default() }),
+        archive_of: Some(owner),
+        ..Default::default()
+    });
+    for command in ["people.list", "people.folders"] {
+        let error = s.run(command, &json!({"account": archive})).unwrap_err();
+        assert!(error.to_string().contains("contacts aren't read from its server"), "{command}: {error}");
+    }
 }
 
 /// Whether On this computer can stay chosen is asked of every contact the list counts, so it

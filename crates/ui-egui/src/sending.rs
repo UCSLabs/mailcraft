@@ -49,7 +49,8 @@ fn not_saved(why: &str) -> String {
 }
 
 impl MailApp {
-    /// Mark `ids` of `account` as being sent, and write the mailbox, before they leave.
+    /// Mark `ids` of `account` as being sent, and write the mailbox, before they leave. Every run
+    /// comes by here as it begins, whether it sends or not.
     fn saved_before_sending(&mut self, account: Id, ids: &[Id]) -> Saved {
         // The window is going away ([`crate::leaving`]): what waits goes when MailCraft starts again.
         if self.leaving {
@@ -62,6 +63,7 @@ impl MailApp {
         } else {
             self.left_with_changes.remove(&account);
         }
+        mailcraft_engine::sync_driver::run_began(&mut self.session, account);
         // What this tab has isn't kept in the browser's storage: no mark can be either, so nothing
         // goes (asked before anything is marked: a retry marks nothing new).
         if self.autosave
@@ -81,7 +83,7 @@ impl MailApp {
             return Saved::Now;
         }
         let written = if let Some(persist) = &self.services.persist {
-            mailcraft_engine::io::write_mailbox(&self.session.mailbox).and_then(|bytes| persist(&bytes))
+            crate::opening::write_kept(self, persist)
         } else if let (Some(saver), Some(path)) = (&self.services.saver, &self.session.path) {
             saver.follow(path);
             saver.submit(path, &self.session.mailbox, rev);

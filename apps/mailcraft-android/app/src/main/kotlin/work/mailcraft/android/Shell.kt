@@ -423,7 +423,7 @@ private fun AccountDialogs(texts: Texts, data: ShellData, actions: AccountAction
 @Composable
 private fun SpaceQuestion(texts: Texts, data: ShellData, actions: SettingsActions) {
     data.settingsUi.space?.let { SpaceDialog(texts, it, actions) }
-    RemovalDialogs(texts, data.settingsUi.removal, actions)
+    RemovalDialogs(texts, data.settingsUi, actions)
 }
 
 private val FabGap = Arrangement.spacedBy(12.dp)
@@ -632,23 +632,17 @@ private fun MailTab(
             if (messageId != null) {
                 ReadingPane(
                     texts, messageId, data.reading, actions.reading, Modifier.weight(1f),
-                    data.attachments, isDraft(data), tools,
+                    data.attachments, tools,
                 )
             } else {
                 Centered(texts.t("Select a message to read it."), Modifier.weight(1f))
             }
         }
     } else if (messageId != null) {
-        ReadingPane(texts, messageId, data.reading, actions.reading, modifier, data.attachments, isDraft(data), tools)
+        ReadingPane(texts, messageId, data.reading, actions.reading, modifier, data.attachments, tools)
     } else {
         MailListScreen(context, data.mail, actions.mail, modifier)
     }
-}
-
-/** Whether the message in the reading pane is in a Drafts folder: it is continued, not answered. */
-private fun isDraft(data: ShellData): Boolean {
-    val folder = data.reading.opened?.view?.folder ?: return false
-    return data.accounts.flatMap { it.folders }.firstOrNull { it.id == folder }?.kind == "drafts"
 }
 
 /** These actions with the list's own changed. */
