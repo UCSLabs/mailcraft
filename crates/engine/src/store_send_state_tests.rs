@@ -42,7 +42,7 @@ fn a_file_with_send_state_is_one_the_builds_before_refuse() {
     let path = tmp.file();
     let mb = with_send_state();
     save(&path, &mb).unwrap();
-    let format = crate::store_before::format_on_disk(&path).unwrap();
+    let format = crate::store_before::format_on_disk(&path).unwrap().unwrap();
     assert!(format > BEFORE_SEND_STATE, "format {format}");
     // A build that reads up to the format before says so rather than opening it.
     let head = fs::read(&path).unwrap();
@@ -68,7 +68,7 @@ fn a_file_of_the_format_before_opens_and_is_written_anew_the_old_one_kept() {
     clear_cache();
     let opened = open_for_window(&path, &OpenProgress::default()).unwrap();
     assert_eq!(opened.mailbox.messages.len(), 3);
-    assert_eq!(crate::store_before::format_on_disk(&path), Some(INDEX_VERSION));
+    assert_eq!(crate::store_before::format_on_disk(&path).unwrap(), Some(INDEX_VERSION));
     let before = fs::read_dir(&tmp.0).unwrap().flatten().find(|e| e.file_name().to_string_lossy().contains(".before-")).unwrap();
     assert_eq!(fs::read(before.path()).unwrap(), bytes);
 }
@@ -90,5 +90,5 @@ fn a_file_of_the_format_before_only_read_is_written_whole_in_this_one_at_its_nex
     (m.draft, m.local_only) = (true, true);
     mb.messages.insert(id, Arc::new(m));
     assert!(save(&path, &mb).unwrap().compacted);
-    assert_eq!(crate::store_before::format_on_disk(&path), Some(INDEX_VERSION));
+    assert_eq!(crate::store_before::format_on_disk(&path).unwrap(), Some(INDEX_VERSION));
 }

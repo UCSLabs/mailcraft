@@ -137,7 +137,7 @@ private const val MEBIBYTE = 1024L * 1024L
 
 /** Remove local data: what it takes off the phone, and the button that asks. */
 @Composable
-internal fun RemoveDataPage(texts: Texts, removal: Removal, actions: SettingsActions) {
+internal fun RemoveDataPage(texts: Texts, ui: SettingsUi, actions: SettingsActions) {
     Hint(
         texts.t(
             "Removes the mail, calendars, contacts and tasks kept on this phone, your accounts, and every sign-in. Nothing is deleted from your mail provider's servers, and you can add your accounts again later.",
@@ -146,14 +146,15 @@ internal fun RemoveDataPage(texts: Texts, removal: Removal, actions: SettingsAct
     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = Gutter), horizontalArrangement = Arrangement.End) {
         Button(
             onClick = actions.onRemoveAsk,
-            enabled = removal != Removal.Working,
+            enabled = ui.removal != Removal.Working && !ui.counting,
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.error,
                 contentColor = MaterialTheme.colorScheme.onError,
             ),
         ) { Text(texts.t("Remove local data")) }
     }
-    if (removal == Removal.Done) Hint(texts.t("Everything kept on this phone was removed."))
+    if (ui.counting) Hint(texts.t("Loading…"))
+    if (ui.removal == Removal.Done) Hint(texts.t("Everything kept on this phone was removed."))
 }
 
 @Composable
