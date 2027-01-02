@@ -2235,7 +2235,7 @@ fn type_in_cell(app: &mut MailApp, ui: &mut Ui, which: Which, st: &mut State, la
     // A word this frame ended is replaced, as in the message's text (never in a link, nor in the
     // quoted original): a step of undo to itself, after the one of what was typed.
     let caret = out.cursor_range.map_or(0, |r| usize::from(r.primary.index));
-    let theirs = || edit.place >= app.session.correction_reach();
+    let theirs = || edit.place >= mailcraft_engine::cmd::format::correction_stop(&app.session);
     let as_typed = if resp.lost_focus() || (resp.changed() && (table::in_link(&table, edit.cell, &text, caret) || theirs())) {
         None
     } else {
