@@ -22340,6 +22340,11 @@ msgstr "Le brouillon n'est plus ouvert"
 msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
 msgstr "L'adresse e-mail de la personne ou du groupe Microsoft 365 dont vous voulez ouvrir le calendrier"
 
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+msgid "The end time has passed: no replies would be sent"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar_reminders.rs
 #, fuzzy
@@ -28177,6 +28182,16 @@ msgstr "Votre propre clé n'est supprimée que par vous, dans la fenêtre"
 #, fuzzy
 msgid "Your own name."
 msgstr "Votre propre nom."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+msgid "Your reply names {date}, which has passed"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+msgid "Your reply to people outside your organization names {date}, which has passed"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs

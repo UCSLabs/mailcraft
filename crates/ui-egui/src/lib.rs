@@ -361,6 +361,9 @@ pub mod reading;
 mod recent_attachments;
 mod reminder_dialog;
 mod reminders;
+mod reply_dates;
+#[cfg(test)]
+mod reply_dates_tests;
 mod report_problem;
 pub mod ribbon;
 #[cfg(test)]

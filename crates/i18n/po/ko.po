@@ -22903,6 +22903,11 @@ msgstr "임시 저장 메시지가 더 이상 열려 있지 않습니다"
 msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
 msgstr "캘린더를 열려는 사람 또는 Microsoft 365 그룹의 이메일 주소"
 
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+msgid "The end time has passed: no replies would be sent"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar_reminders.rs
 #, fuzzy
@@ -28759,6 +28764,16 @@ msgstr "당신의 열쇠는 당신에 의해서만 창에서 제거됩니다"
 #, fuzzy
 msgid "Your own name."
 msgstr "당신의 이름."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+msgid "Your reply names {date}, which has passed"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+msgid "Your reply to people outside your organization names {date}, which has passed"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs

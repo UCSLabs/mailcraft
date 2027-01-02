@@ -22939,6 +22939,11 @@ msgstr "Luonnos ei ole enää auki"
 msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
 msgstr "Sen henkilön tai Microsoft 365 -ryhmän sähköpostiosoite, jonka kalenterin haluat avata"
 
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+msgid "The end time has passed: no replies would be sent"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar_reminders.rs
 #, fuzzy
@@ -28820,6 +28825,16 @@ msgstr "Oman avaimesi voit poistaa vain sinä itse, ikkunassa"
 #, fuzzy
 msgid "Your own name."
 msgstr "Oma nimesi."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+msgid "Your reply names {date}, which has passed"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+msgid "Your reply to people outside your organization names {date}, which has passed"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs

@@ -49,6 +49,7 @@ use serde_json::{Value, json};
 
 use crate::forms::kit;
 use crate::graph_fetch::SignedInWith;
+use crate::reply_dates::{Written, last_date};
 use crate::task_sync::fingerprint;
 use crate::theme::{Tokens, regular};
 use crate::{MailApp, Tokens as SignIn, now_ms};
@@ -780,6 +781,35 @@ impl Draft {
         self.filled = true;
     }
 
+    /// What to say of a day that has passed, in replies that are to be sent: their last, or the last
+    /// one a reply names, which is one from an earlier absence then.
+    pub(crate) fn passed(&self, app: &MailApp) -> Option<String> {
+        if !self.on {
+            return None;
+        }
+        let now = app.session.now();
+        let over = |end: (mailcraft_time::DateTime, Option<i32>)| app.session.instant_of(end.0) <= now;
+        if self.ranged && mailcraft_time::parse_iso(&kit::stamp(&self.end_date, &self.end_time)).is_some_and(over) {
+            return Some(tl!("The end time has passed: no replies would be sent").to_string());
+        }
+        let hint = crate::dates::numeric_hint();
+        let names = |name: fn(u8) -> &'static str| (1..=12).map(|m| name(m).trim_end_matches('.').to_lowercase()).collect::<Vec<_>>();
+        let (long, short) = (names(crate::dates::month_name), names(crate::dates::month_short));
+        let month = |word: &str| {
+            let word = word.to_lowercase();
+            let at = long.iter().position(|m| *m == word).or_else(|| short.iter().position(|m| *m == word && m.chars().count() > 2));
+            at.and_then(|at| u8::try_from(at + 1).ok())
+        };
+        let written = Written { day_first: hint.find("DD") < hint.find("MM"), month: &month };
+        let today = app.session.wall_at(now).date;
+        let passed = |reply: &str| last_date(reply, today, &written).filter(|d| d.to_days() < today.to_days()).map(crate::dates::medium);
+        if let Some(date) = passed(&self.internal) {
+            return Some(crate::i18n::fmt(tl!("Your reply names {date}, which has passed"), &[("date", &date)]));
+        }
+        let date = passed(&self.external).filter(|_| self.outside)?;
+        Some(crate::i18n::fmt(tl!("Your reply to people outside your organization names {date}, which has passed"), &[("date", &date)]))
+    }
+
     /// What `account.setAutomaticReplies` is given.
     pub fn params(&self) -> Value {
         let status = match (self.on, self.ranged) {
@@ -927,6 +957,9 @@ impl Draft {
                 }
             });
         });
+        if editable && let Some(passed) = self.passed(app) {
+            kit::error(ui, &passed);
+        }
         kit::error(ui, &self.error);
         let dates_ok = !self.on
             || !self.ranged
