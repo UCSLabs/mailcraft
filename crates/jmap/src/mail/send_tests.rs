@@ -245,14 +245,23 @@ fn a_run_that_asks_for_the_identities_brings_them_back_and_sends_with_the_same_a
     assert_eq!(listed, [&vec![address(USER, ""), address(ME, ""), address("ada@work.example", "Ada at work")]]);
     assert_eq!(stand_in.calls().iter().filter(|call| *call == "Identity/get").count(), 1, "the Outbox goes with the same answer");
 
-    // Identity/get that fails: no list, a line, and a run that is not whole; the mail is read all the same.
+    // Identity/get that fails: no list, a line, and a run that is not whole; the mail is read all the same,
+    // and nothing went wrong with it, so what the server no longer has can go.
     let (stand_in, _) = world();
     stand_in.with(|d| d.refuse_next.push_back(Some((500, None))));
     let pieces = run_stand_in(&stand_in, &JmapMailRequest { identities: true, ..asks(SESSION) });
     assert!(pieces.iter().all(|piece| piece.identities.is_none()));
     let end = last(&pieces);
     assert!(!end.whole && end.errors.iter().any(|line| line.contains("addresses the server sends from")), "{:?}", end.errors);
+    assert!(end.mail_whole && end.errors.len() == 1, "{:?}", end.errors);
     assert!(pieces.iter().any(|piece| !piece.pages.is_empty()));
+
+    // With a message waiting, the Outbox could not be sent either: that is more than the identities.
+    let (stand_in, _) = world();
+    stand_in.with(|d| d.refuse_next.extend([Some((500, None)), Some((500, None))]));
+    let pieces = run_stand_in(&stand_in, &JmapMailRequest { sends: vec![simple(41)], identities: true, ..asks(SESSION) });
+    let end = last(&pieces);
+    assert!(!end.whole && !end.mail_whole && end.errors.len() == 2, "{:?}", end.errors);
 
     // Not asked for, or a server that sends nothing for the account: no list, and nothing asked for one.
     for (asked, submission) in [(false, true), (true, false)] {
@@ -558,9 +567,11 @@ fn a_message_to_be_encrypted_is_held_before_anything_is_uploaded() {
         recipients: Vec::new(),
         own_address: String::new(),
     });
-    let pieces = send(&stand_in, vec![outbox(41, asked), outbox(43, decided), simple(42)]);
+    // (A draft moved into the Outbox too.)
+    let draft = Message { draft: true, ..asked.clone() };
+    let pieces = send(&stand_in, vec![outbox(41, asked), outbox(43, decided), outbox(44, draft), simple(42)]);
     let not = held(mailcraft_mime_model::NOT_ENCRYPTED);
-    assert_eq!(sent_of(&pieces), [is(41, not.clone()), is(43, not), is(42, SendOutcome::Sent)]);
+    assert_eq!(sent_of(&pieces), [is(41, not.clone()), is(43, not.clone()), is(44, not), is(42, SendOutcome::Sent)]);
     assert_eq!(uploads(&stand_in), 1, "only the clear one was uploaded");
 }
 

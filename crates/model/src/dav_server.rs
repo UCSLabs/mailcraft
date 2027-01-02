@@ -39,6 +39,11 @@ pub struct DavCollectionState {
     pub color: Option<Rgb>,
     /// The owner may not change what is in it (`current-user-privilege-set`, or not known yet).
     pub read_only: bool,
+    /// Whose it is: `Some(false)` once the server said that it is the account's own (`DAV:owner` is
+    /// the principal that signed in), `Some(true)` for somebody else's that is shared with the
+    /// account, `None` while it hasn't said. Only the first is taken for the account's own.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub theirs: Option<bool>,
     /// The server said that it tells a meeting's organizer what the owner answers in this
     /// calendar (`calendar-auto-schedule`, RFC 6638); false until it has.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -70,6 +75,7 @@ impl Default for DavCollectionState {
             contacts: false,
             color: None,
             read_only: true,
+            theirs: None,
             schedules: false,
             components: Vec::new(),
             sync_token: String::new(),

@@ -1,1 +1,0 @@
-- Archive and Delete are at the bottom of an open message, beside Reply, Reply all and Forward, which now have their icon above the label.

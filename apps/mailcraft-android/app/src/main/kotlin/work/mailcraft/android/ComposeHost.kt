@@ -57,7 +57,7 @@ private val Idle = MutableStateFlow(ComposeUi())
  * about that left for the shell to show once.
  */
 internal class ComposeHost(
-    private val core: Core,
+    private val source: ComposeSource,
     private val texts: Texts,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher = Dispatchers.IO,
@@ -80,9 +80,11 @@ internal class ComposeHost(
         blocked = null
     }
 
-    fun begin(start: ComposeStart) {
+    fun begin(start: ComposeStart) = begin(start, outside = false)
+
+    private fun begin(start: ComposeStart, outside: Boolean) {
         if (controller != null) return
-        controller = ComposeController(CoreCompose(core), scope).also { it.start(start) }
+        controller = ComposeController(source, scope).also { it.start(start, outside = outside) }
     }
 
     fun newMessage() = begin(ComposeStart.New(0uL, null))
@@ -98,7 +100,7 @@ internal class ComposeHost(
             return false
         }
         when (incoming) {
-            is Incoming.Mailto, is Incoming.Reply -> incoming.start?.let(::begin)
+            is Incoming.Mailto, is Incoming.Reply -> incoming.start?.let { begin(it, outside = true) }
             is Incoming.Share -> {
                 scope.launch {
                     reading = true
@@ -121,7 +123,7 @@ internal class ComposeHost(
                         ComposeStart.Shared(0uL, incoming.subject, incoming.text.orEmpty())
                     }
                     val told = load.refusals.takeIf { it.isNotEmpty() }?.let { refusalText(texts, it) }
-                    controller = ComposeController(CoreCompose(core), scope).also { it.start(start, load.files, told) }
+                    controller = ComposeController(source, scope).also { it.start(start, load.files, told, outside = true) }
                 }
             }
         }
@@ -155,4 +157,4 @@ internal class ComposeHost(
 
 @Composable
 internal fun rememberComposeHost(core: Core, texts: Texts, scope: CoroutineScope): ComposeHost =
-    remember(core) { ComposeHost(core, texts, scope) }
+    remember(core) { ComposeHost(CoreCompose(core), texts, scope) }

@@ -31,7 +31,7 @@ mod text;
 mod write;
 
 pub use card::{ServerCard, read_card};
-pub use edit::{CannotEdit, details, edit_card, is_v4, new_card, unshown};
+pub use edit::{CannotEdit, details, edit_card, is_v4, kept_addresses, new_card, unshown};
 pub use lines::mended;
 pub use read::{parse, parse_bytes};
 pub use write::write;

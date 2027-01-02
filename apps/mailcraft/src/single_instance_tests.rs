@@ -106,10 +106,10 @@ fn a_first_that_cannot_be_reached_is_said_so_and_the_mailbox_is_not_opened_twice
     std::fs::remove_file(beside(&mailbox, "instance")).unwrap();
     assert!(matches!(start_within(&mailbox, &[], Duration::from_millis(300)), Start::Unreachable(_)));
     let (closed, _held) = crate::test_ports::refusing_port();
-    std::fs::write(beside(&mailbox, "instance"), json!({"port": closed, "key": "k"}).to_string()).unwrap();
+    write_key_file(&beside(&mailbox, "instance"), &json!({"port": closed, "key": "k"}).to_string()).unwrap();
     assert!(matches!(start_within(&mailbox, &[], Duration::from_millis(300)), Start::Unreachable(_)));
     for junk in ["", "{", "[]", r#"{"port": 0, "key": "k"}"#, r#"{"port": 70000, "key": "k"}"#, r#"{"port": "x"}"#] {
-        std::fs::write(beside(&mailbox, "instance"), junk).unwrap();
+        write_key_file(&beside(&mailbox, "instance"), junk).unwrap();
         assert!(matches!(start_within(&mailbox, &[], Duration::from_millis(50)), Start::Unreachable(_)), "{junk}");
     }
     assert_eq!(first.handed_over(), None);
@@ -370,6 +370,32 @@ fn a_start_through_a_link_is_handed_to_the_window_that_has_the_file() {
     let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
 }
 
+/// Links left at the names of the lock and of the `.instance` file, in a folder somebody else can
+/// write: the window starts, and what they lead to is neither made, written
+/// nor removed, when it starts or when it closes.
+#[cfg(unix)]
+#[test]
+fn links_left_at_the_windows_own_names_are_not_followed() {
+    let mailbox = temp_mailbox("planted");
+    let dir = mailbox.parent().unwrap().to_path_buf();
+    let home = dir.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let (notes, missing) = (home.join("notes.txt"), home.join("not-there"));
+    std::fs::write(&notes, b"the owner's own notes").unwrap();
+    for target in [&notes, &missing] {
+        for name in ["lock", "instance"] {
+            let at = beside(&mailbox, name);
+            let _ = std::fs::remove_file(&at);
+            std::os::unix::fs::symlink(target, &at).unwrap();
+            drop(first_of(start(&mailbox, &[])));
+            assert_eq!(std::fs::read(&notes).unwrap(), b"the owner's own notes", "{name}");
+            assert_eq!(std::fs::read_dir(&home).unwrap().count(), 1, "{name}: nothing is made where the link leads");
+            let _ = std::fs::remove_file(&at);
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// #514: a GetURL Apple event's link opens only when it is a `mailto:` link that a later start's
 /// would pass; every other scheme, a file's address and a path among them, is dropped.
 #[test]
@@ -395,17 +421,15 @@ fn a_link_from_the_system_is_a_mailto_link_or_nothing() {
     let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
 }
 
-#[cfg(unix)]
 #[test]
 fn the_previous_mailbox_stays_locked_until_its_index_worker_exits() {
-    use mailcraft_engine::{Session, mailbox_lock, store};
+    use mailcraft_engine::{Session, mailbox_lock};
     use mailcraft_model::Mailbox;
 
     let previous = temp_mailbox("retiring-index");
     let current = previous.with_file_name("current.mailcraft");
     let guard = first_of(start(&previous, &[]));
-    let fifo = store::words_file(&previous);
-    assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+    let go_on = mailcraft_engine::test_support::hold_word_index(&previous);
 
     let mut session = Session::new(Mailbox::with_local_account("Avery", "avery@example.org"));
     session.index_words = true;
@@ -421,7 +445,7 @@ fn the_previous_mailbox_stays_locked_until_its_index_worker_exits() {
     let current_locked = mailbox_lock::lock(&current).is_err();
 
     // Release the old reader before asserting, so a failure can drop the session.
-    std::fs::OpenOptions::new().write(true).open(&fifo).unwrap();
+    go_on.send(()).unwrap();
     session.wait_for_word_index();
     guard.follow_mailbox(&mut session, &ctx);
     let previous_released = mailbox_lock::lock(&previous).is_ok_and(|lock| lock.is_some());
@@ -517,11 +541,14 @@ fn startup_does_not_replay_arguments_when_acknowledgement_is_lost() {
     write_key_file(&info, &json!({"port": listener.local_addr().unwrap().port(), "key": "synthetic-test-key"}).to_string()).unwrap();
     let previous = std::thread::spawn(move || {
         let (stream, _) = listener.accept().unwrap();
-        stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-        let accepted = read_line(&stream).is_some();
+        let conn = Conn::new(stream, Duration::from_secs(2));
+        let asked: Value = serde_json::from_str(&read_line(&conn).unwrap()).unwrap();
+        let (start, window) = conn.ends().unwrap();
+        conn.say(&json!({"proof": proof::proof("synthetic-test-key", asked["challenge"].as_str().unwrap(), start, window)})).unwrap();
+        let accepted = read_line(&conn).is_some();
         std::fs::remove_file(info).unwrap();
         drop(held);
-        drop(stream);
+        drop(conn);
         accepted
     });
     let result = start_within(&mailbox, &["mailto:avery@example.org".into()], Duration::from_secs(2));
@@ -672,4 +699,345 @@ fn unchanged_mailbox_paths_do_not_need_another_lock_lookup() {
     drop(guard);
     let _ = std::fs::remove_dir_all(previous.parent().unwrap());
     assert_eq!(before, after, "no additional lock identity lookups on unchanged frames");
+}
+
+/// The window tells later starts of itself beside its mailbox: closing, or going on to another mailbox, it takes away
+/// what it wrote there and not what another window did, in a folder that has the name of its own by then.
+#[cfg(unix)]
+#[test]
+fn what_another_window_tells_of_itself_stays() {
+    for closes in [true, false] {
+        let mailbox = temp_mailbox(if closes { "others-close" } else { "others-follow" });
+        let dir = mailbox.parent().unwrap().to_path_buf();
+        let (mine, theirs) = (dir.join("mine"), dir.join("theirs"));
+        for d in [&mine, &theirs] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let guard = first_of(start(&mine.join("m.mailcraft"), &[]));
+        assert!(mine.join("m.mailcraft.instance").is_file());
+        std::fs::write(theirs.join("m.mailcraft.instance"), "another window").unwrap();
+        std::fs::rename(&mine, dir.join("mine (old)")).unwrap();
+        std::os::unix::fs::symlink(&theirs, &mine).unwrap();
+        if closes {
+            guard.close();
+        } else {
+            let other = dir.join("other.mailcraft");
+            assert!(guard.claimer().claim(&other));
+            guard.follow(Some(&other), None);
+            assert!(beside(&other, "instance").is_file());
+            guard.close();
+            assert!(!beside(&other, "instance").exists(), "its own goes");
+        }
+        assert_eq!(std::fs::read(theirs.join("m.mailcraft.instance")).unwrap(), b"another window");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// What tells of the first window is read from a plain file alone: a pipe keeps nobody waiting, a link isn't followed.
+#[cfg(unix)]
+#[test]
+fn what_tells_of_a_window_is_read_from_a_plain_file() {
+    let mailbox = temp_mailbox("info");
+    let dir = mailbox.parent().unwrap().to_path_buf();
+    std::fs::create_dir_all(&dir).unwrap();
+    let (theirs, linked, pipe) = (dir.join("theirs"), dir.join("linked"), dir.join("pipe"));
+    std::fs::write(&theirs, r#"{"port": 0, "key": "k"}"#).unwrap();
+    std::os::unix::fs::symlink(&theirs, &linked).unwrap();
+    assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send([theirs, linked, pipe].map(|at| try_hand_over(&at, &[], None, &mut false).unwrap_err().detail));
+    });
+    let [plain, linked, pipe] = rx.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert_eq!(plain, "no port", "it was read");
+    assert!(linked != "no port" && pipe != "no port", "{linked}; {pipe}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A program that isn't MailCraft on the port a `.instance` file names: every line it is sent goes
+/// to the returned channel, and it answers what `answer` says to each.
+fn stranger(answer: impl Fn(&str) -> String + Send + 'static) -> (u16, Receiver<String>) {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+            let mut lines = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            while lines.read_line(&mut line).is_ok_and(|n| n > 0) {
+                let _ = tx.send(line.clone());
+                let _ = writeln!(stream, "{}", answer(&line));
+                line.clear();
+            }
+        }
+    });
+    (port, rx)
+}
+
+const LINK: &str = "mailto:maya@lumen.example?subject=Private";
+
+/// The port a window had may be another program's by now, of another user of the computer even: a
+/// later start sends it neither the key nor what it was started with, whatever it answers.
+#[test]
+fn a_listener_that_does_not_prove_it_is_mailcraft_is_handed_nothing() {
+    let mailbox = temp_mailbox("stranger");
+    std::fs::create_dir_all(mailbox.parent().unwrap()).unwrap();
+    let _held = lock(&mailbox).unwrap().unwrap();
+    // A window that has the key, for the one that passes lines on to it.
+    let other = temp_mailbox("stranger-window");
+    let window = first_of(start(&other, &[]));
+    let info: Value = serde_json::from_slice(&std::fs::read(beside(&other, "instance")).unwrap()).unwrap();
+    let (key, real) = (info["key"].as_str().unwrap().to_string(), u16::try_from(info["port"].as_u64().unwrap()).unwrap());
+    let relay = move |line: &str| {
+        let mut window = TcpStream::connect(("127.0.0.1", real)).unwrap();
+        window.write_all(line.as_bytes()).unwrap();
+        let mut answer = String::new();
+        let _ = BufReader::new(window).read_line(&mut answer);
+        answer.trim_end().to_string()
+    };
+    type Answer = Box<dyn Fn(&str) -> String + Send>;
+    let answers: [(&str, Answer); 6] = [
+        ("yes to everything", Box::new(|_| json!({"ok": true}).to_string())),
+        ("a made-up proof", Box::new(|_| json!({"ok": true, "proof": "ab".repeat(32)}).to_string())),
+        ("the line itself", Box::new(|line| line.trim_end().to_string())),
+        ("the start's own mark", Box::new(|line| json!({"proof": serde_json::from_str::<Value>(line).unwrap_or_default()["mark"]}).to_string())),
+        ("no JSON", Box::new(|_| "HTTP/1.1 200 OK".to_string())),
+        ("the window's own answers", Box::new(relay)),
+    ];
+    for (what, answer) in answers {
+        let (port, seen) = stranger(answer);
+        write_key_file(&beside(&mailbox, "instance"), &json!({"port": port, "key": key}).to_string()).unwrap();
+        let started = start_with(&mailbox, &strings(&[LINK]), Duration::from_millis(300), Some("token".into()));
+        assert!(matches!(started, Start::Unreachable(_)), "{what}: taken for MailCraft");
+        let seen: Vec<String> = seen.try_iter().collect();
+        assert!(!seen.is_empty(), "{what}: asked");
+        for line in seen {
+            assert!(!line.contains("maya") && !line.contains(&key) && !line.contains("token"), "{what}: sent {line}");
+        }
+    }
+    assert_eq!(window.handed_over(), None);
+    drop(window);
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
+    let _ = std::fs::remove_dir_all(other.parent().unwrap());
+}
+
+/// The window proves itself only to a start that shows it has the key, on that connection.
+#[test]
+fn the_window_answers_no_challenge_without_the_mark_of_the_key() {
+    let mailbox = temp_mailbox("mark");
+    let first = first_of(start(&mailbox, &[]));
+    let info: Value = serde_json::from_slice(&std::fs::read(beside(&mailbox, "instance")).unwrap()).unwrap();
+    let (key, port) = (info["key"].as_str().unwrap(), u16::try_from(info["port"].as_u64().unwrap()).unwrap());
+    let nonce = proof::new_nonce().unwrap();
+    let elsewhere = SocketAddr::from(([127, 0, 0, 1], 9));
+    let ask = |mark: &dyn Fn(SocketAddr, SocketAddr) -> String| {
+        let conn = Conn::new(TcpStream::connect(("127.0.0.1", port)).unwrap(), Duration::from_secs(5));
+        let (window, start) = conn.ends().unwrap();
+        conn.say(&json!({"challenge": nonce, "mark": mark(window, start)})).unwrap();
+        let answer: Value = serde_json::from_str(&read_line(&conn).unwrap()).unwrap();
+        answer["proof"].as_str().is_some_and(|given| proof::proof_ok(key, &nonce, start, window, given))
+    };
+    assert!(ask(&|window, start| proof::proof(key, &nonce, window, start)));
+    assert!(!ask(&|_, _| String::new()), "none");
+    assert!(!ask(&|window, start| proof::proof("another key", &nonce, window, start)), "another key's");
+    assert!(!ask(&|window, _| proof::proof(key, &nonce, window, elsewhere)), "another connection's");
+    assert!(!ask(&|window, start| proof::proof(key, &nonce, start, window)), "the window's own answer");
+    assert_eq!(first.handed_over(), None);
+    drop(first);
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
+}
+
+/// An old `.instance` file whose port is somebody's who never finishes an answer: the start gives
+/// up on it in time, and opens the mailbox once it is free.
+#[test]
+fn a_stale_address_does_not_keep_a_start_from_opening_the_mailbox() {
+    let mailbox = temp_mailbox("stall");
+    std::fs::create_dir_all(mailbox.parent().unwrap()).unwrap();
+    let held = lock(&mailbox).unwrap().unwrap();
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    write_key_file(&beside(&mailbox, "instance"), &json!({"port": port, "key": "0".repeat(64)}).to_string()).unwrap();
+    let stalls = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        drop(held);
+        for _ in 0..60 {
+            if stream.write_all(b" ").is_err() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    });
+    let began = Instant::now();
+    let guard = first_of(start_within(&mailbox, &strings(&[LINK]), Duration::from_millis(300)));
+    assert!(began.elapsed() < Duration::from_secs(8), "{:?}", began.elapsed());
+    drop(guard);
+    stalls.join().unwrap();
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
+}
+
+/// A listener that holds `key` and answers as a window does.
+#[cfg(unix)]
+fn holder(key: &'static str) -> (u16, Receiver<String>) {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let conn = Conn::new(stream, Duration::from_secs(5));
+            while let Some(line) = read_line(&conn) {
+                let asked: Value = serde_json::from_str(&line).unwrap_or_default();
+                let (start, window) = conn.ends().unwrap();
+                let answer = match asked["challenge"].as_str() {
+                    Some(nonce) => json!({"proof": proof::proof(key, nonce, start, window)}),
+                    None => json!({"ok": true}),
+                };
+                let _ = tx.send(line);
+                let _ = conn.say(&answer);
+            }
+        }
+    });
+    (port, rx)
+}
+
+/// In a folder others may write to, the `.instance` file may be somebody else's, and its key too: a
+/// file that isn't this user's alone is not gone by, whoever proves the key in it.
+#[cfg(unix)]
+#[test]
+fn an_address_others_may_have_written_is_not_gone_by() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mailbox = temp_mailbox("planted-address");
+    let window = first_of(start(&mailbox, &[]));
+    let (port, seen) = holder("a key of their own");
+    let info = beside(&mailbox, "instance");
+    for mode in [0o644, 0o660, 0o604, 0o620] {
+        write_key_file(&info, &json!({"port": port, "key": "a key of their own"}).to_string()).unwrap();
+        std::fs::set_permissions(&info, std::fs::Permissions::from_mode(mode)).unwrap();
+        let started = start_within(&mailbox, &strings(&[LINK]), Duration::from_millis(100));
+        assert!(matches!(started, Start::Unreachable(_)), "{mode:o}: handed over");
+        assert_eq!(seen.try_iter().count(), 0, "{mode:o}: asked");
+    }
+    // One of this user's alone is.
+    std::fs::set_permissions(&info, std::fs::Permissions::from_mode(0o600)).unwrap();
+    assert!(matches!(start_within(&mailbox, &strings(&[LINK]), Duration::from_secs(5)), Start::Handed));
+    assert!(seen.try_iter().any(|line| line.contains("maya")));
+    drop(window);
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
+}
+
+/// What is at the `.instance` name must be the file itself: a link, or a second name of a file, leads
+/// to one of this user's that says what somebody else wanted it to.
+#[cfg(unix)]
+#[test]
+fn a_link_where_the_address_was_is_not_gone_by() {
+    let mailbox = temp_mailbox("linked-address");
+    let _window = first_of(start(&mailbox, &[]));
+    let (port, seen) = holder("a key of their own");
+    let info = beside(&mailbox, "instance");
+    let saved = mailbox.with_file_name("saved.json");
+    write_key_file(&saved, &json!({"port": port, "key": "a key of their own"}).to_string()).unwrap();
+    for hard in [false, true] {
+        std::fs::remove_file(&info).unwrap();
+        if hard { std::fs::hard_link(&saved, &info) } else { std::os::unix::fs::symlink(&saved, &info) }.unwrap();
+        for args in [strings(&[LINK]), Vec::new()] {
+            let started = start_within(&mailbox, &args, Duration::from_millis(100));
+            assert!(matches!(&started, Start::Unreachable(r) if r.why == Why::NotOurs), "hard link: {hard}, {args:?}");
+            assert_eq!(seen.try_iter().count(), 0, "hard link: {hard}, {args:?}: asked");
+        }
+    }
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
+}
+
+/// A start with nothing to open brings the window forward also where others may write the address:
+/// all it says is that it was started, without even the desktop's token.
+#[cfg(unix)]
+#[test]
+fn a_plain_start_says_only_that_it_was_started_where_others_may_write_the_address() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mailbox = temp_mailbox("plain");
+    let window = first_of(start(&mailbox, &[]));
+    let info = beside(&mailbox, "instance");
+    let loosen = || std::fs::set_permissions(&info, std::fs::Permissions::from_mode(0o666)).unwrap();
+    loosen();
+    let plain = || start_with(&mailbox, &[], Duration::from_secs(5), Some("a-token".into()));
+    assert!(matches!(plain(), Start::Handed));
+    assert_eq!(window.handed_over(), Some(Handed::default()));
+    let (port, seen) = holder("a key of their own");
+    write_key_file(&info, &json!({"port": port, "key": "a key of their own"}).to_string()).unwrap();
+    loosen();
+    assert!(matches!(plain(), Start::Handed));
+    let request = seen.try_iter().last().unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&request).unwrap(), json!({"key": "a key of their own", "open": []}));
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
+}
+
+/// Which folders are the user's own on Windows, by real paths as Windows gives them.
+#[test]
+fn on_windows_only_what_is_inside_a_folder_of_the_users_is_their_own() {
+    let maya = r"\\?\C:\Users\maya";
+    for (place, own, expected) in [
+        (r"\\?\C:\Users\maya\Mail\m.mailcraft.instance", maya, true),
+        (r"\\?\C:\Users\maya\m.instance", r"\\?\C:\Users\maya\", true),
+        (r"\\?\UNC\files\homes\maya\AppData\MailCraft\m.instance", r"\\?\UNC\files\homes\maya\AppData\MailCraft", true),
+        // Other places, and names that only begin the same.
+        (r"\\?\D:\Mail\m.instance", maya, false),
+        (r"\\?\C:\Mail\m.instance", maya, false),
+        (r"\\?\C:\Users\Public\m.instance", maya, false),
+        (r"\\?\C:\Users\maya2\m.instance", maya, false),
+        (r"\\?\C:\Users\maya", maya, false),
+        (r"\\?\D:\Users\maya\m.instance", maya, false),
+        (r"\\?\UNC\files\C:\Users\maya\m.instance", maya, false),
+        // A whole drive or share, and a path that isn't a real one.
+        (r"\\?\D:\m.instance", r"\\?\D:\", false),
+        (r"\\?\D:\m.instance", r"\\?\D:", false),
+        (r"\\?\UNC\files\homes\m.instance", r"\\?\UNC\files\homes", false),
+        (r"C:\Users\maya\m.instance", r"C:\Users\maya", false),
+        (r"\\?\C:\m.instance", "", false),
+    ] {
+        assert_eq!(is_inside(place, own), expected, "{place} in {own}");
+    }
+}
+
+/// The same with real folders: a mailbox in the user's profile, one in the folder every user of the
+/// computer shares, and that one through a junction in the profile.
+#[cfg(windows)]
+#[test]
+fn on_windows_links_are_handed_over_only_in_the_users_own_folders() {
+    let own = temp_mailbox("own-folder");
+    let shared = PathBuf::from(std::env::var_os("PUBLIC").unwrap()).join(format!("mailcraft-instance-test-{}", std::process::id()));
+    let junction = own.with_file_name("junction");
+    std::fs::create_dir_all(junction.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(&shared).unwrap();
+    let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&junction).arg(&shared).status().unwrap();
+    assert!(made.success());
+    for (mailbox, ours) in [(own.clone(), true), (shared.join("m.mailcraft"), false), (junction.join("j.mailcraft"), false)] {
+        let window = first_of(start(&mailbox, &[]));
+        let started = start_within(&mailbox, &strings(&[LINK]), Duration::from_secs(5));
+        assert_eq!(matches!(&started, Start::Handed), ours, "{}", mailbox.display());
+        assert_eq!(matches!(&started, Start::Unreachable(r) if r.why == Why::NotOurs), !ours, "{}", mailbox.display());
+        assert_eq!(window.handed_over().is_some(), ours);
+        // Started again with nothing to open, the window comes forward in all three.
+        assert!(matches!(start_within(&mailbox, &[], Duration::from_secs(5)), Start::Handed), "{}", mailbox.display());
+        assert_eq!(window.handed_over(), Some(Handed::default()));
+    }
+    std::fs::remove_dir(&junction).unwrap();
+    let _ = std::fs::remove_dir_all(&shared);
+    let _ = std::fs::remove_dir_all(own.parent().unwrap());
+}
+
+/// A window of an earlier version refuses the challenge as a line without the key: the start says so
+/// at once rather than try for as long as it takes one to start.
+#[test]
+fn an_earlier_version_s_window_is_told_apart_at_once() {
+    let mailbox = temp_mailbox("earlier");
+    std::fs::create_dir_all(mailbox.parent().unwrap()).unwrap();
+    let _held = lock(&mailbox).unwrap().unwrap();
+    let (port, seen) = stranger(|_| json!({"ok": false}).to_string());
+    write_key_file(&beside(&mailbox, "instance"), &json!({"port": port, "key": "k"}).to_string()).unwrap();
+    let began = Instant::now();
+    let started = start(&mailbox, &strings(&[LINK]));
+    assert!(began.elapsed() < Duration::from_secs(4), "{:?}", began.elapsed());
+    assert!(matches!(started, Start::Unreachable(_)));
+    assert!(seen.try_iter().all(|line| !line.contains("maya")));
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
 }

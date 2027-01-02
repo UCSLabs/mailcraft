@@ -5,7 +5,7 @@
 //! line that looks escaped, a character set nobody signed, and files or HTML a server puts in the
 //! place of the signed ones. The honest messages, GnuPG's among them, are the control.
 
-use mailcraft_model::digital_signature::{Coverage, DigitalSignature, Verdict};
+use mailcraft_model::digital_signature::{Coverage, DigitalSignature, Verdict, Why};
 use mailcraft_model::{Id, Mailbox, Message};
 use proptest::prelude::*;
 use serde_json::json;
@@ -39,6 +39,7 @@ fn session(message: &[u8]) -> (Session, Id, Id) {
         ("gina@example.org", GINA_ASC, GINA_FPR),
         ("rhea@example.org", RHEA_ASC, RHEA_FPR),
         ("lena@example.org", LENA_ASC, LENA_FPR),
+        ("dora@example.org", DORA_ASC, DORA_FPR),
     ] {
         s.run("keys.import", &json!({"data": base64(key.as_bytes())})).unwrap();
         s.set_key_verified(address, fpr, true).unwrap();
@@ -62,6 +63,12 @@ fn whole(d: Option<&DigitalSignature>) -> bool {
 
 fn partly(d: Option<&DigitalSignature>) -> bool {
     d.is_some_and(|d| (d.verdict, d.coverage) == (Verdict::NotVerified, Coverage::Part))
+}
+
+/// Told that what the message shows isn't what it came as: no part of it is
+/// said to be signed.
+fn not_as_it_came(d: Option<&DigitalSignature>) -> bool {
+    d.is_some_and(|d| (d.verdict, d.why) == (Verdict::Unchecked, Some(Why::NotAsItCame)))
 }
 
 /// What is said of `message` and what the pane shows of it.
@@ -377,11 +384,13 @@ fn files_and_html_a_server_puts_in_the_place_of_the_signed_ones_are_not_signed()
         assert_ne!(made, copy, "{way}");
         let (d, _) = fetched_again(INVOICE, &made);
         assert!(!whole(d.as_deref()), "{way}: {d:?}");
-        assert!(partly(d.as_deref()), "{way}: {d:?}");
+        assert!(not_as_it_came(d.as_deref()), "{way}: {d:?}");
     }
-    // A file less is nothing shown that wasn't signed.
+    // A file less isn't the whole of what was signed either, whoever took it away.
     let less = format!("{}--=-m--\n", &copy[..copy.rfind("--=-m\n").unwrap()]);
-    assert!(whole(fetched_again(INVOICE, &less).0.as_deref()));
+    let (d, m) = fetched_again(INVOICE, &less);
+    assert_eq!(m.attachments.len(), 1);
+    assert!(!whole(d.as_deref()) && not_as_it_came(d.as_deref()), "{d:?}");
 }
 
 /// The signature's own file, listed with its bytes and name, is the one that was checked.
@@ -401,7 +410,7 @@ fn a_file_in_the_place_of_the_signature_is_not_signed() {
     let own = signature.as_bytes().get(..size).unwrap();
     assert!(whole(fetched_again(INVOICE, &copy(own)).0.as_deref()));
     let theirs = format!("Pay Mallory 10000 EUR.{}", " ".repeat(size - 22));
-    assert!(partly(fetched_again(INVOICE, &copy(theirs.as_bytes())).0.as_deref()));
+    assert!(not_as_it_came(fetched_again(INVOICE, &copy(theirs.as_bytes())).0.as_deref()));
 }
 
 /// S/MIME by the same way in: the words, a file and the signature's own file, as its server gives
@@ -424,7 +433,7 @@ fn what_a_server_puts_in_the_place_of_an_smime_message_is_not_signed() {
         format!("Content-Type: text/plain\n\n{}\n", text.replace('\n', " ")),
     ] {
         let (d, _) = fetched_again(SMIME, &copy(SMIME, &body));
-        assert!(partly(d.as_deref()), "{body}: {d:?}");
+        assert!(not_as_it_came(d.as_deref()), "{body}: {d:?}");
     }
 
     let (own, id, _) = session(crlf(SMIME_FILES).as_bytes());
@@ -443,8 +452,8 @@ fn what_a_server_puts_in_the_place_of_an_smime_message_is_not_signed() {
     };
     assert!(whole(fetched_again(SMIME_FILES, &with(&file.name, &file.data)).0.as_deref()));
     let theirs = vec![b'M'; file.data.len()];
-    assert!(partly(fetched_again(SMIME_FILES, &with(&file.name, &theirs)).0.as_deref()));
-    assert!(partly(fetched_again(SMIME_FILES, &with("Pay-Mallory.pdf", &file.data)).0.as_deref()));
+    assert!(not_as_it_came(fetched_again(SMIME_FILES, &with(&file.name, &theirs)).0.as_deref()));
+    assert!(not_as_it_came(fetched_again(SMIME_FILES, &with("Pay-Mallory.pdf", &file.data)).0.as_deref()));
 }
 
 /// A file whose bytes can't be had isn't known to be the one that was signed.
@@ -454,7 +463,7 @@ fn a_file_that_cannot_be_read_is_not_known_to_be_signed() {
     let file = &mut s.mailbox.message_mut(id).unwrap().attachments[1];
     file.kept = Some(mailcraft_model::ContentRef { sha256: [0; 32], len: file.data.len() as u64 });
     file.data = Default::default();
-    assert!(partly(s.digital_signature(id).as_deref()));
+    assert!(not_as_it_came(s.digital_signature(id).as_deref()));
 }
 
 /// `part` of Lena's in a `multipart/signed`, in LF lines, with `signature` in a part with `header`
@@ -533,7 +542,7 @@ fn a_changed_file_of_an_imported_message_is_not_signed() {
                 let (mut s, id) = imported(name, &file);
                 change(&mut s.mailbox.message_mut(id).unwrap().attachments);
                 let d = s.digital_signature(id);
-                assert!(whole(d.as_deref()) || partly(d.as_deref()), "{name}: {d:?}");
+                assert!(whole(d.as_deref()) || not_as_it_came(d.as_deref()), "{name}: {d:?}");
                 whole(d.as_deref())
             };
             let edit = |file: usize, from: &str, to: &str| {
@@ -627,7 +636,7 @@ fn blank_space_in_a_message_fetched_again_is_not_signed() {
         copy.replace("booked.", &format!("booked.{}", " ".repeat(300))),
         format!("{copy}{}", "\n".repeat(300)),
     ] {
-        assert!(partly(fetched_again(&plain, &made).0.as_deref()));
+        assert!(not_as_it_came(fetched_again(&plain, &made).0.as_deref()));
     }
 }
 
@@ -804,5 +813,117 @@ proptest! {
                 prop_assert!(signed.attachments.iter().any(|f| (&a.name, &a.mime, &a.content_id, &a.data) == (&f.name, &f.mime, &f.content_id, &f.data)), "{}", a.name);
             }
         }
+    }
+}
+
+/// Dora's Ed25519 key, made for this test from a seed and thrown away.
+const DORA_ASC: &str = r#"-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+xjMEau5EgBYJKwYBBAHaRw8BAQdA69l9iMyWw1FnNNgOPwHWkMW1G65jBwIWW/UC
+GKeeEVzNF0RvcmEgPGRvcmFAZXhhbXBsZS5vcmc+woYEExYIAC4FAmssyAoWIQQE
+pAVYvrs4ZBk/KYhk69wAHn8udAIbAwIeAQELARUBFgEnAhkBAAoJEGTr3AAefy50
+cOoA/1tSpwiQhuHvDnJU+KXGCbojcMYGs+M5t3tlkwzhXjkdAQCD4XbED4/+BBLL
+dlq3a8b/OXUJphYF8K91l+vVm3F9Aw==
+=sbDH
+-----END PGP PUBLIC KEY BLOCK-----
+"#;
+const DORA_FPR: &str = "04A40558BEBB3864193F298864EBDC001E7F2E74";
+
+/// Dora's signed message whose HTML is a picture alone, with words for whoever can't see it.
+const PICTURE: &str = r#"From: Dora <dora@example.org>
+To: bob@example.org
+Subject: Invoice
+Message-ID: <picture@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/signed; micalg=pgp-sha256;
+ protocol="application/pgp-signature"; boundary="=-s"
+
+--=-s
+Content-Type: multipart/related; boundary="=-r"
+
+--=-r
+Content-Type: multipart/alternative; boundary="=-a"
+
+--=-a
+Content-Type: text/plain; charset=utf-8
+
+Pay 10 EUR to the shop.
+--=-a
+Content-Type: text/html; charset=utf-8
+
+<img src="cid:logo@example.org" alt="Invoice">
+--=-a--
+--=-r
+Content-Type: image/png; name="logo.png"
+Content-Transfer-Encoding: base64
+Content-ID: <logo@example.org>
+Content-Disposition: inline; filename="logo.png"
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==
+--=-r--
+
+--=-s
+Content-Type: application/pgp-signature; name="signature.asc"
+Content-Disposition: attachment; filename="signature.asc"
+
+-----BEGIN PGP SIGNATURE-----
+
+wnUEABYIAB0FAmruRLwWIQQEpAVYvrs4ZBk/KYhk69wAHn8udAAKCRBk69wAHn8u
+dFQmAQCQ6Q8EVbaSfOONldnyzIUw0/Esz3t6JzYIguwzNavVSgEA26UCPZjQEcJL
+8SrKjHqWxiGPGJa4czS8/6Abq1pYZAY=
+-----END PGP SIGNATURE-----
+
+--=-s--
+"#;
+
+/// A picture's alt text is no text of the HTML: the pane shows the text part beside HTML whose
+/// pictures aren't there, so the text part has to be the signed one. (And a picture that was signed
+/// and isn't there is told whatever the text part says.)
+#[test]
+fn a_text_part_beside_html_of_a_picture_alone_is_compared() {
+    let own = unprotected_of(PICTURE);
+    let start = own.find("--=-r\nContent-Type: image/png").unwrap();
+    let no_picture = format!("{}{}", &own[..start], &own[own.find("--=-r--").unwrap()..]);
+    for (copy, shows_text) in [(&own, false), (&no_picture, true)] {
+        let (d, m) = fetched_again(PICTURE, copy);
+        assert_eq!((whole(d.as_deref()), not_as_it_came(d.as_deref())), (!shows_text, shows_text), "the signed words: {d:?}");
+        assert_eq!(m.shown_text().contains("Pay 10 EUR to the shop."), shows_text);
+        let (d, m) = fetched_again(PICTURE, &copy.replace("Pay 10 EUR to the shop.", "Pay Mallory 10000 EUR."));
+        assert_eq!(m.shown_text().contains("Pay Mallory"), shows_text);
+        assert!(!whole(d.as_deref()), "{d:?}");
+    }
+}
+
+/// A control character in what a file is called, or in the `Content-ID` its picture is found by, isn't
+/// what was signed: a picture so named isn't drawn, and no name is the signed one but that very one.
+#[test]
+fn a_file_named_with_a_character_more_than_was_signed_is_not_signed_whole() {
+    let copy = crlf(&unprotected_of(INVOICE));
+    let mut wrong = Vec::new();
+    for (signed, given) in [
+        ("<logo@example.org>", "<l\rogo@example.org>"),
+        ("<logo@example.org>", "<lo go@example.org>"),
+        ("<logo@example.org>", "<lo\0go@example.org>"),
+        ("filename=\"invoice.pdf\"", "filename=\"inv\roice.pdf\""),
+        ("filename=\"invoice.pdf\"", "filename=\"inv\0oice.pdf\""),
+        ("filename=\"invoice.pdf\"", "filename=\"=?utf-8?Q?inv=0Aoice.pdf?=\""),
+        ("filename=\"logo.png\"", "filename=\"lo\rgo.png\""),
+    ] {
+        assert!(copy.contains(signed));
+        let (d, m) = fetched_as(INVOICE, copy.replace(signed, given));
+        if whole(d.as_deref()) {
+            wrong.push(format!("{given:?}: {:?}", m.attachments.iter().map(|a| (&a.name, &a.content_id)).collect::<Vec<_>>()));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    // The same fields folded, in other letters, or in LF lines are those that were signed.
+    for given in [
+        copy.clone(),
+        copy.replace("Content-ID: <logo", "content-id:\r\n\t<logo"),
+        copy.replace("; filename=", ";\r\n filename="),
+        copy.replace("; name=", ";\r\n\tname="),
+    ] {
+        assert!(whole(fetched_as(INVOICE, given.clone()).0.as_deref()), "{given}");
+        assert!(whole(fetched_as(INVOICE, given.replace("\r\n", "\n")).0.as_deref()), "{given}");
     }
 }
