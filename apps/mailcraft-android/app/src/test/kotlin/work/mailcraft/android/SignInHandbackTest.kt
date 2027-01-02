@@ -222,7 +222,8 @@ class SignInHandbackTest {
         PendingSignIn(record).save(SignInProvider.Google.record("gina@example.org"))
         val told = mutableListOf<String>()
         // An hour later, and before the core is open.
-        val handback = SignInHandback(PendingSignIn(record, now = { record.lastModified() + 60 * 60 * 1000L }))
+        assertTrue(record.setLastModified(System.currentTimeMillis() - 60 * 60 * 1000L))
+        val handback = SignInHandback(PendingSignIn(record))
         handback.windowOpened()
         handback.interrupted = { told.add(it) }
         handback.windowOpened()
@@ -235,6 +236,20 @@ class SignInHandbackTest {
         handback.windowOpened()
         assertTrue(record.exists() && told.size == 1)
         handback.end(ticket)
+    }
+
+    /** The page comes back first, however late: it is told all the same, and the window says it once. */
+    @Test
+    fun aPageThatComesBackLateStillTellsOfTheSignInTheSystemCutShort() {
+        val record = java.io.File(tmp.newFolder("late"), "pending")
+        PendingSignIn(record).save(SignInProvider.Google.record("gina@example.org"))
+        assertTrue(record.setLastModified(System.currentTimeMillis() - 12 * 60 * 1000L))
+        val told = mutableListOf<String>()
+        val handback = SignInHandback(PendingSignIn(record))
+        handback.interrupted = { told.add(it) }
+        assertFalse(handback.deliver("work.mailcraft.android:/oauth2redirect?state=s&code=c"))
+        handback.windowOpened()
+        assertEquals(listOf(SignInProvider.Google to "gina@example.org"), told.map { SignInProvider.ofRecord(it) })
     }
 
     /** Remove local data was cut short with a sign-in's record there: the next start says nothing of whose it was. */
@@ -266,7 +281,7 @@ class SignInHandbackTest {
     }
 
     @Test
-    fun aSignInThatEndedLeavesNoRecordAndAnOldRecordIsNotBelieved() {
+    fun aSignInThatEndedLeavesNoRecordAndALostOneIsTakenOnce() {
         val dir = tmp.newFolder("r")
         val record = java.io.File(dir, "pending")
         val handback = SignInHandback(PendingSignIn(record))
@@ -275,9 +290,9 @@ class SignInHandbackTest {
         handback.end(ticket)
         assertFalse(record.exists())
         PendingSignIn(record).save("ada@example.org")
-        val later = PendingSignIn(record, now = { record.lastModified() + 11 * 60 * 1000L })
-        assertNull(later.take())
+        assertEquals("ada@example.org", PendingSignIn(record).take())
         assertFalse(record.exists())
+        assertNull(PendingSignIn(record).take())
     }
 
     @Test

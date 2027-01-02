@@ -105,7 +105,7 @@ internal class SignInHandback(private val pending: PendingSignIn? = null) {
      * short: it is told now, once, however long ago, whether or not its page ever comes back.
      */
     fun windowOpened() {
-        if (!live.get()) pending?.take(Long.MAX_VALUE)?.let(::tellInterrupted)
+        if (!live.get()) pending?.take()?.let(::tellInterrupted)
     }
 
     /**
@@ -169,10 +169,10 @@ internal class SignInHandback(private val pending: PendingSignIn? = null) {
  * The record that a sign-in was under way: the address it is for, in a file in the app's private
  * no-backup storage, and nothing else (no state, no verifier, no token: the Rust side keeps those in
  * memory, so a sign-in the system cut short can't be finished, only started again). It is made when the
- * sign-in begins and removed when it ends; one still there at the next start is a lost sign-in. An
- * address that comes back is believed to be its own for ten minutes (the sign-in itself waits five).
+ * sign-in begins and removed when it ends; one still there at the next start is a lost sign-in, and is
+ * told however long ago it was.
  */
-internal class PendingSignIn(private val file: File, private val now: () -> Long = System::currentTimeMillis) {
+internal class PendingSignIn(private val file: File) {
     fun save(email: String) {
         try {
             file.parentFile?.mkdirs()
@@ -182,7 +182,7 @@ internal class PendingSignIn(private val file: File, private val now: () -> Long
         }
     }
 
-    /** True when there is no record any more (one that is left ages out). */
+    /** True when there is no record any more. */
     fun clear(): Boolean =
         try {
             file.delete() || !file.exists()
@@ -190,19 +190,15 @@ internal class PendingSignIn(private val file: File, private val now: () -> Long
             false
         }
 
-    /**
-     * The address of the lost sign-in, once: the record is taken. Null when there is none or it is older
-     * than [most].
-     */
-    fun take(most: Long = MAX_AGE_MILLIS): String? =
+    /** The address of the lost sign-in, once: the record is taken. Null when there is none. */
+    fun take(): String? =
         try {
             if (!file.isFile) {
                 null
             } else {
-                val fresh = now() - file.lastModified() in 0..most
                 val email = file.readText().take(MAX_EMAIL)
                 file.delete()
-                email.takeIf { fresh }
+                email
             }
         } catch (_: java.io.IOException) {
             null
@@ -215,6 +211,5 @@ internal class PendingSignIn(private val file: File, private val now: () -> Long
 
     private companion object {
         const val MAX_EMAIL = 254
-        const val MAX_AGE_MILLIS = 10 * 60 * 1000L
     }
 }
