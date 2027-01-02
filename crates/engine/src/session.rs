@@ -451,6 +451,9 @@ pub struct ViewState {
     pub days: u8,
     /// Weeks selected in the date navigator. Zero shows the full calendar month.
     pub weeks: u8,
+    /// Those weeks are a month the mouse wheel went on from, not ones that were selected (#2933).
+    #[serde(skip)]
+    pub weeks_of_month: bool,
     /// The calendar the owner works in: where new events go (`calendar.setCurrent`). 0 for
     /// none chosen, which is the account's server calendar when there is one.
     pub in_calendar: Id,
@@ -524,6 +527,7 @@ impl Default for ViewState {
             date: Date::default(),
             days: 0,
             weeks: 0,
+            weeks_of_month: false,
             in_calendar: 0,
             overlay: Vec::new(),
             overlay_front: 0,

@@ -139,6 +139,7 @@ impl ModuleWindow {
                 swap(&mut theirs.date, &mut ours.date);
                 swap(&mut theirs.days, &mut ours.days);
                 swap(&mut theirs.weeks, &mut ours.weeks);
+                swap(&mut theirs.weeks_of_month, &mut ours.weeks_of_month);
                 swap(&mut theirs.in_calendar, &mut ours.in_calendar);
                 swap(&mut theirs.overlay, &mut ours.overlay);
                 swap(&mut theirs.overlay_front, &mut ours.overlay_front);
