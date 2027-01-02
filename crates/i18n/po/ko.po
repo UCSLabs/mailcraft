@@ -1031,6 +1031,11 @@ msgid "A preview may omit some content from the original file."
 msgstr "미리보기에서는 원본 파일의 일부 내용이 생략될 수 있습니다."
 
 #. interface
+#: crates/ui-egui/src/calendar_view.rs
+msgid "A public folder's calendar is read here, and can't be forwarded."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "A quote is opened and not closed."
@@ -1737,6 +1742,11 @@ msgstr "주소록"
 #, fuzzy
 msgid "Address Book"
 msgstr "주소록"
+
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "Address book"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
@@ -3039,6 +3049,11 @@ msgstr "최대 {n} 캘린더는 주소별로 열 수 있습니다. 먼저 하나
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "최대 {n} 캘린더를 구독할 수 있습니다. 먼저 하나를 구독 취소하세요."
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "At most {n} public folders can be shown: remove one first."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -3681,7 +3696,7 @@ msgid "By mail"
 msgstr "메일로"
 
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/public_folders.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Calendar"
 msgstr "캘린더"
@@ -3757,6 +3772,11 @@ msgstr "캘린더"
 #, fuzzy
 msgid "Calendars and Contacts"
 msgstr "캘린더 및 연락처"
+
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -4839,7 +4859,7 @@ msgid "Clock"
 msgstr "시계"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/view_source.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/public_folders.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Close"
 msgstr "닫기"
@@ -5081,6 +5101,11 @@ msgstr "주소 확인"
 #, fuzzy
 msgid "Confirm servers"
 msgstr "서버 확인"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+msgid "Confirm this mailbox's servers first: the bar across the window has {button}."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -5635,6 +5660,11 @@ msgstr "Gmail의 \"{name}\" 범주를 읽을 수 없습니다."
 #, fuzzy
 msgid "Couldn't read the list of folders"
 msgstr "폴더 목록을 읽을 수 없습니다."
+
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "Couldn't read the list of public folders from the server."
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/imap_fetch.rs
@@ -9369,7 +9399,7 @@ msgid "Hold Unsent Mail"
 msgstr "보내지 않은 메일 보관"
 
 #. ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/public_folders.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "Home"
 msgstr "홈"
@@ -10365,6 +10395,11 @@ msgstr "현재 {when}에 있습니다."
 msgid "It is on this device only: nothing is sent to or fetched from a server."
 msgstr "이 장치에만 있습니다. 서버로 아무 것도 전송되거나 서버에서 가져오지 않습니다."
 
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "It is read at the next Send/Receive."
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -11255,6 +11290,11 @@ msgstr "링크"
 msgid "List Accounts"
 msgstr "계정 나열"
 
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "List Again"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/calendar_settings.rs
 #, fuzzy
@@ -11309,6 +11349,11 @@ msgstr "메시지 나열"
 msgid "List Notes"
 msgstr "메모 나열"
 
+#. command label, interface
+#: crates/engine/src/cmd/public_folders.rs crates/ui-egui/src/public_folders.rs
+msgid "List Public Folders"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy
@@ -11326,6 +11371,11 @@ msgstr "할 일 항목 나열"
 #, fuzzy
 msgid "List {n}"
 msgstr "목록 {n}"
+
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "Listing them runs this account's Send/Receive, which also sends the mail and changes that are waiting."
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
@@ -12229,7 +12279,7 @@ msgid "Makes the original part of your text, so that you can cut, copy and delet
 msgstr "원본을 본문의 일부로 만들어 원하는 부분을 잘라내고 복사하고 삭제할 수 있습니다. 실행 취소하면 원래대로 되돌립니다."
 
 #. ribbon, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/public_folders.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Manage Calendars"
 msgstr "캘린더 관리"
@@ -13898,6 +13948,11 @@ msgstr "알림 없음"
 msgid "No Send/Receive is running"
 msgstr "보내기/받기가 실행 중이 아닙니다."
 
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "No account here can show public folders."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -14617,6 +14672,11 @@ msgstr "연결되지 않음: 이 메시지의 나머지 부분은 서버에 있�
 #, fuzzy
 msgid "Not every layout checked."
 msgstr "모든 레이아웃을 확인하지는 않았습니다."
+
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "Not every public folder could be looked through, so this list may be incomplete. Listing again may leave the same folders out."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -17036,17 +17096,49 @@ msgstr "제안된 시작"
 msgid "Proposed time"
 msgstr "제안된 시간"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"Public\n"
+"Folders"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Public Folders"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/public_folders.rs
+msgid "Public Folders Listed"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "Public Keys"
 msgstr "공개 키"
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "Public address books come with a later version."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "Public folder"
 msgstr "공용 폴더"
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "Public folders can be shown under an Exchange server account"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -17273,6 +17365,11 @@ msgstr "자동 회신 읽기가 예기치 않게 중단되었습니다."
 #, fuzzy
 msgid "Reading the calendar from Microsoft…"
 msgstr "Microsoft에서 캘린더를 읽는 중…"
+
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "Reading the list of public folders from the server…"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt
@@ -17649,6 +17746,11 @@ msgstr "원본 제거"
 #, fuzzy
 msgid "Remove Picture"
 msgstr "사진 제거"
+
+#. command label
+#: crates/engine/src/cmd/public_folders.rs
+msgid "Remove Public Folder"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/keys.rs
@@ -20288,6 +20390,11 @@ msgid "Show Progress"
 msgstr "진행률 표시"
 
 #. command label
+#: crates/engine/src/cmd/public_folders.rs
+msgid "Show Public Folder"
+msgstr ""
+
+#. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Show Recovery Key"
@@ -22158,6 +22265,11 @@ msgstr "해당 캘린더는 웹에 있는 캘린더의 복사본입니다. 현�
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
+msgid "That calendar is a public folder, which is only read: it stays where it is."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "That calendar is kept by an account's server already."
 msgstr "해당 캘린더는 이미 계정 서버에 보관되어 있습니다."
@@ -22294,6 +22406,11 @@ msgstr "보고서에 쓰기엔 너무 길어요. 줄이세요"
 msgid "That isn't a GitHub username: letters, digits and single hyphens, 39 at most. Leave the box empty if you have none."
 msgstr "이는 GitHub 사용자 이름이 아닙니다. 문자, 숫자, 단일 하이픈(최대 39개)입니다. 아무것도 없으면 상자를 비워 두십시오."
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "That isn't a calendar or an address book of the last listing of the public folders: list them first."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -22329,6 +22446,16 @@ msgstr "그 페이스트는 방금 만들어졌기 때문에 다시 붙여넣은
 #, fuzzy
 msgid "That printer can't be printed to."
 msgstr "해당 프린터로는 인쇄할 수 없습니다."
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "That public folder is shown already."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "That public folder isn't shown."
+msgstr ""
 
 #. what a command says
 #: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
@@ -22409,7 +22536,7 @@ msgid "The GNOME account is unavailable."
 msgstr "GNOME 계정을 사용할 수 없습니다."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The Microsoft 365 group's calendar \"{name}\" can only be read for now, for one of these reasons: your organisation's administrator hasn't allowed MailCraft to change groups (Group.ReadWrite.All) or your organisation asks for a further step of signing in first, this account isn't a member of the group, or whether it is couldn't be checked just now. It is checked again with the next look at the calendars."
 msgstr "Microsoft 365 그룹의 캘린더 \"{name}\"은(는) 다음 이유 중 하나로 지금은 읽기만 할 수 있습니다: 조직 관리자가 MailCraft의 그룹 변경(Group.ReadWrite.All)을 허용하지 않았거나 조직에서 먼저 추가 로그인 단계를 요구하는 경우, 이 계정이 그룹의 구성원이 아닌 경우, 또는 구성원인지 지금 확인할 수 없는 경우입니다. 다음에 캘린더를 확인할 때 다시 검사합니다."
@@ -22631,37 +22758,42 @@ msgid "The calendar \"{name}\" can only be read: calendar servers are only used 
 msgstr "캘린더 \"{name}\"은(는) 읽기만 할 수 있습니다. 캘린더 서버는 데스크톱 앱에서만 사용되며, 끈 상태로 시작하면 사용되지 않습니다."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" can only be read: its owner hasn't let this account change it."
 msgstr "캘린더 \"{name}\"은(는) 읽기만 가능합니다. 소유자가 이 계정에서 캘린더를 변경하도록 허용하지 않았습니다."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is a copy of one on the web: it can only be read here."
 msgstr "캘린더 \"{name}\"은(는) 웹에 있는 캘린더의 사본입니다. 여기에서만 읽을 수 있습니다."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
+msgid "The calendar \"{name}\" is a public folder, which is only read: it can't be changed from here."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
 msgstr "캘린더 \"{name}\"은(는) JMAP 서버에 있습니다. 이 버전은 읽기만 하고 아직 변경 내용을 보낼 수 없습니다."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet."
 msgstr "캘린더 \"{name}\"은(는) 캘린더 서버에 있습니다. 이 버전은 아직 해당 변경 내용을 보낼 수 없습니다."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
 msgstr "캘린더 서버의 캘린더 \"{name}\"은(는) 읽기만 할 수 있습니다. 서버에서 이 계정의 변경을 허용하지 않습니다."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" only shows when its owner is busy: this account can't change it."
 msgstr "캘린더 \"{name}\"은(는) 소유자가 바쁠 때만 표시됩니다. 이 계정은 캘린더를 변경할 수 없습니다."
@@ -23535,6 +23667,11 @@ msgstr "링크는 클립보드에 있습니다. 조직의 관리자에게 보내
 msgid "The linked GNOME account is no longer available."
 msgstr "연결된 GNOME 계정을 더 이상 사용할 수 없습니다."
 
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "The list is read at the next Send/Receive."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
@@ -24146,6 +24283,16 @@ msgstr "이 파일의 개인 키는 암호화되지 않으므로 MailCraft는 �
 #, fuzzy
 msgid "The proposed end has to be after the proposed start."
 msgstr "제안된 끝은 제안된 시작 이후여야 합니다."
+
+#. what a command says
+#: crates/engine/src/undo.rs
+msgid "The public calendar '{name}' is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "The public folders have no calendar or address book that you can see."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24869,7 +25016,7 @@ msgid "The shared mailbox opened through it is removed from this device too."
 msgstr "이를 통해 열린 공유 사서함도 이 장치에서 제거됩니다."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The shared mailbox's calendar \"{name}\" only shows when its owner is busy: this account can't change it."
 msgstr "공유 사서함의 캘린더 \"{name}\"은(는) 소유자가 바쁠 때만 표시됩니다. 이 계정은 이를 변경할 수 없습니다."
@@ -25646,7 +25793,7 @@ msgid "This account may not use its to-dos through Microsoft Graph"
 msgstr "이 계정은 Microsoft Graph를 통해 할 일을 사용할 수 없습니다."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "이 계정은 공유 사서함의 캘린더 \"{name}\"만 읽을 수 있습니다. 사서함 소유자가 편집 권한을 부여하지 않았습니다(또는 아직 읽지 않았습니다)."
@@ -25879,11 +26026,21 @@ msgstr "이 캘린더는 읽기만 가능합니다. 새 항목은 캘린더로 �
 msgid "This calendar is a copy of one on the web. Unsubscribe from it to remove it."
 msgstr "이 캘린더는 웹에 있는 캘린더의 사본입니다. 제거하려면 구독을 취소하세요."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This calendar is a public folder, which is only read: it can't be removed from here."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
 msgstr "이 캘린더는 아직 계정에 연결되지 않았습니다. 다른 곳에서 변경한 내용은 여기에 표시되지 않으며 여기서 변경한 내용은 이 컴퓨터에 유지됩니다."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This calendar number is shared by several calendars; repair the mailbox before removing it."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -26198,6 +26355,16 @@ msgstr "이 항목에는 파일이 첨부되어 있으며 서버에서만 보관
 #, fuzzy
 msgid "This item hasn't reached the server of {who} yet. Forward it once it is there (in a moment)."
 msgstr "이 아이템은 아직 {who} 서버에 도달하지 않았습니다. (잠시 후) 해당 내용을 전달하세요."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This item is in a public folder, which is only read: it can't be changed from here."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This item is in a public folder, which is only read: it can't be forwarded from there."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -26663,6 +26830,11 @@ msgstr "이 사진은 웹에 있습니다. 이 빌드는 사진을 다운로드�
 #, fuzzy
 msgid "This picture was downloaded, but can't be shown."
 msgstr "이 사진은 다운로드되었으나 표시할 수 없습니다."
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "This public folder holds appointments this mailbox made itself, and there is no room for a calendar of the mailbox's own to keep them: remove a calendar first."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -31418,6 +31590,11 @@ msgstr "이 서명에는 사진이 없습니다 {id}"
 msgid "no picture {id} was put in this message"
 msgstr "이 메시지에는 사진이 없습니다 {id}이(가) 포함되었습니다"
 
+#. why a command can't run
+#: crates/engine/src/cmd/public_folders.rs
+msgid "no public folder is shown"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -31856,6 +32033,11 @@ msgstr "작업은 한 번에 최대 {n}개까지 인쇄합니다"
 #, fuzzy
 msgid "private"
 msgstr "비공개"
+
+#. why a command can't run
+#: crates/engine/src/cmd/public_folders.rs
+msgid "public folders open under an Exchange server account"
+msgstr ""
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -32391,7 +32573,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr "계정에 로그인에 사용할 사용자 이름이나 이메일 주소가 없습니다."
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/dav_answers.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/dav_answers.rs crates/engine/src/cmd/public_folders.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "the account is gone"
 msgstr "계정이 사라졌어요"
@@ -36694,6 +36876,12 @@ msgid "{n} problem"
 msgid_plural "{n} problems"
 msgstr[0] "{n} 문제"
 
+#. what a command says
+#: crates/engine/src/undo.rs
+msgid "{n} public calendar is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
+msgid_plural "{n} public calendars are waiting: the calendar list is full, so they came back without their appointments. Remove calendars to free slots; the next send and receive then reads them again."
+msgstr[0] ""
+
 #. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
@@ -37140,6 +37328,11 @@ msgstr "{what} ({already})"
 #, fuzzy
 msgid "{who} was added by a newer version of MailCraft, {then}"
 msgstr "{who}은(는) MailCraft, {then}의 최신 버전에 의해 추가되었습니다."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "{why} Press List again to ask for it."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs

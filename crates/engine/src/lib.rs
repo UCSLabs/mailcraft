@@ -27,6 +27,7 @@ macro_rules! failed {
 pub mod agent;
 pub mod arrivals;
 pub mod attext;
+mod calendar_rows;
 pub mod catalog;
 pub mod cmd;
 pub mod columns;

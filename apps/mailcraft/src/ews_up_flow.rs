@@ -44,7 +44,7 @@ pub(crate) struct Misbehaviour {
     drop_answer_of: Option<&'static str>,
     /// An NTLM sign-in covers the one request it came with (IIS `Persistent-Auth: false`): the
     /// answer says so, and the next request on the connection without credentials gets 401.
-    one_request_per_sign_in: bool,
+    pub(crate) one_request_per_sign_in: bool,
     /// The connection is dropped after the answer to its first request, with no word of it in the
     /// answer (a server or a proxy that closes it while the client is already sending the next).
     close_after_first_answer: bool,
@@ -54,6 +54,8 @@ pub(crate) struct Misbehaviour {
     /// load balancer (#2325); with `stray_of`, only with a request of that operation (Basic).
     pub(crate) stray: usize,
     pub(crate) stray_of: Option<&'static str>,
+    /// A request with this in its body is answered with a fault of the service's own, HTTP 500.
+    pub(crate) fault_of: Option<&'static str>,
     /// The password is no longer the right one.
     pub(crate) changed: bool,
     /// How many sign-ins with a password this server refused for either reason.
@@ -67,6 +69,8 @@ pub(crate) struct Misbehaviour {
     /// So many such answers stop after their head, until the channel's other end is gone.
     pub(crate) held_after_head: Vec<std::sync::mpsc::Receiver<()>>,
 }
+
+const FAULT: &str = r#"<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault><faultcode xmlns:a="http://schemas.microsoft.com/exchange/services/2006/types">a:ErrorInternalServerError</faultcode><faultstring>An internal server error occurred.</faultstring><detail><e:ResponseCode xmlns:e="http://schemas.microsoft.com/exchange/services/2006/errors">ErrorInternalServerError</e:ResponseCode></detail></s:Fault></s:Body></s:Envelope>"#;
 
 impl Misbehaviour {
     /// Whether a sign-in, with `body`, is refused though the password was right.
@@ -269,6 +273,11 @@ fn connection(
                 stream.write_all(b"4\r\n<x/>\r\n4\r\n<y/>\r\n0\r\n\r\n")?;
             }
             return stream.flush();
+        }
+        let fault = misbehaves.lock().unwrap().fault_of.is_some_and(|named| String::from_utf8_lossy(&body).contains(named));
+        if fault {
+            write_answer(&mut stream, 500, &[], FAULT.as_bytes(), false)?;
+            return Ok(());
         }
         let secret = if mode == Mode::Basic { Secret::new(&authorization) } else { Secret::new(&standin.state().authorization) };
         let request = HttpRequest::soap(url, &secret, String::from_utf8_lossy(&body).into_owned()).unwrap();

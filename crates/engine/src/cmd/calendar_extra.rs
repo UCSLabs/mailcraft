@@ -58,7 +58,7 @@ pub fn days_shown(s: &Session) -> i64 {
 pub(crate) fn copyable(s: &Session, source: &Event) -> Result<(), CmdError> {
     // A calendar that only says when its owner is busy holds blocks, not appointments: there is
     // nothing in one to copy.
-    if s.mailbox.calendar(source.calendar).is_some_and(|c| c.rights == mailcraft_model::Rights::FreeBusy) {
+    if remote::row_of(&s.mailbox, source.calendar, source.origin.account).is_some_and(|c| c.rights == mailcraft_model::Rights::FreeBusy) {
         return Err(fail("A calendar that only shows when people are busy has no appointment to copy: open one of the calendars that can be read."));
     }
     // Its files stay on its server: a copy made from here would be without them (#1664).

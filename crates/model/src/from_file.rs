@@ -456,6 +456,7 @@ fn take_back_answers(a: &mut Account) {
         shared_of: _,
         archive_of: _,
         opened_calendars: _,
+        opened_public: _,
         listed_twice: _,
         sender_addresses: _,
         server_addresses: _,

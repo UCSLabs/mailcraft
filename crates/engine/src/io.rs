@@ -586,9 +586,11 @@ fn event_key(e: &mailcraft_model::Event) -> Option<(String, String)> {
 fn own_events(s: &Session) -> OwnEvents {
     let mut own = OwnEvents::new();
     for x in s.mailbox.events.values() {
-        // (Not a copy of a calendar on the web: the next refresh would take the import away.)
+        // (Not a copy of a calendar on the web: the next refresh would take the import away. Nor
+        // what may be a public folder's, which is only read.)
         if let Some(key) = event_key(x)
             && x.origin.is_local()
+            && !crate::calendar_rows::may_be_a_mirrors(s, x)
             && s.mailbox.calendar(x.calendar).is_none_or(|c| !c.is_subscribed())
         {
             own.entry(key).or_insert((x.id, x.calendar));

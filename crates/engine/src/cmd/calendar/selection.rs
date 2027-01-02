@@ -541,12 +541,13 @@ fn checked(s: &Session, v: &Value) -> Result<Checked, CmdError> {
             ));
         }
         if cut {
-            if *destination == r.event.calendar && remote::dav_addable(&s.mailbox, *destination) {
+            if *destination == r.event.calendar && remote::dav_addable_of(&s.mailbox, *destination, r.event.origin.account) {
                 // (At another time in the same calendar of a calendar server, as `calendar.move`.)
                 super::may_alter(s, &r.event)?;
                 super::document_kept(s, &r.event, false)?;
             } else {
-                super::writable(s, r.event.calendar)?;
+                super::not_a_mirrors(s, &r.event)?;
+                super::writable_of(s, r.event.calendar, r.event.origin.account)?;
             }
             if r.event.recurrence.is_some() && *destination != r.event.calendar {
                 return Err(fail(
@@ -579,9 +580,13 @@ fn checked(s: &Session, v: &Value) -> Result<Checked, CmdError> {
             stays.push(false);
         }
         if cut && *destination != r.event.calendar && super::served(s, *destination) {
-            super::fits_server(s, &Event { calendar: *destination, ..(*r.event).clone() })?;
+            super::fits_server(s, &Event { calendar: *destination, ..(*r.event).clone() }, 0)?;
         }
-        remote::writable_for_new(s, *destination)?;
+        // (What is cut and stays in its calendar is judged by the row of its account. A copy is a new
+        // appointment of no account's, wherever it comes from: the row it goes into is the one
+        // `remote::note_created` finds, CodeRabbit on #3243.)
+        let whose = if cut && *destination == r.event.calendar { r.event.origin.account } else { 0 };
+        remote::writable_for_new_of(s, *destination, whose)?;
     }
     // A cut of which nothing would move moves nothing; one where some items stay where they are
     // (all-day ones on their days while the timed ones move within the day) moves the rest.
@@ -681,7 +686,7 @@ fn cut_one(s: &mut Session, source: &Resolved, calendar: Id, start: DateTime, en
             }
         }
         None if moved && super::served(s, calendar) => {
-            super::fits_server(s, &after)?;
+            super::fits_server(s, &after, 0)?;
             if !after.attendees.is_empty() {
                 // The account whose calendar it goes into organizes it from now on.
                 let owner = s.mailbox.calendar(calendar).and_then(|c| remote::keeper(&s.mailbox, &c.origin)).map(|a| a.address());
@@ -890,7 +895,7 @@ pub(super) fn delete_selected(s: &mut Session, v: &Value) -> CmdResult {
                 // Its server is to have that day gone too; a series not there yet arrives without it.
                 // (A calendar server's series skips it: the series is changed there, as it was
                 // before the batch, so each of its days goes up in the one change.)
-                if super::kept_by(s, before).is_some() && remote::dav_addable(&s.mailbox, before.calendar) {
+                if super::kept_by(s, before).is_some() && remote::dav_addable_of(&s.mailbox, before.calendar, before.origin.account) {
                     super::changed(s, before)?;
                 } else if super::kept_by(s, before).is_some() && !before.origin.id.is_empty() {
                     let response = if answering { Response::Declined } else { Response::None };

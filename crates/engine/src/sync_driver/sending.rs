@@ -62,7 +62,7 @@ pub enum Pressed {
 }
 
 /// What the driver remembers of sending.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct SendingDriver {
     /// The shared mailboxes whose Outbox waits for the permission to send from them: until it is
     /// given, or the owner asks with a Send/Receive, nothing of it is handed to a server.

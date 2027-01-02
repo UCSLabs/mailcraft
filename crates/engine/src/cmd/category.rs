@@ -261,14 +261,14 @@ pub(crate) fn told(s: &Session, e: &mailcraft_model::Event) -> bool {
 /// [`told`], but for what its document at a calendar server says.
 fn goes(s: &Session, e: &mailcraft_model::Event) -> bool {
     let mb = &s.mailbox;
-    let shared = mb.calendar(e.calendar).and_then(|c| mb.account(c.origin.account)).is_some_and(|a| a.is_shared());
+    let shared = super::remote::row_of(mb, e.calendar, e.origin.account).and_then(|c| mb.account(c.origin.account)).is_some_and(|a| a.is_shared());
     let dav = s.sends_calendar_changes(e.origin.account)
-        && super::remote::dav_addable(mb, e.calendar)
+        && super::remote::dav_addable_of(mb, e.calendar, e.origin.account)
         && super::remote::dav_changeable(e, e).is_ok()
         // (Nor for one whose categories may not all be here: it keeps the old name there, too.)
         && !mailcraft_model::dav_down::categories_cut(e)
         && !super::dav_sync::untagged(s, e);
-    !shared && (super::remote::writable(mb, e.calendar).is_ok() || dav)
+    !shared && (super::remote::writable_of(mb, e.calendar, e.origin.account).is_ok() || dav)
 }
 
 /// The refusal of a rename or a deletion that changes more events of calendars kept on a server

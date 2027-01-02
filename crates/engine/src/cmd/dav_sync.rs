@@ -155,7 +155,7 @@ fn take_created(s: &mut Session, account: Id, created: &[DavCreated], proven: bo
             continue;
         };
         let (id, calendar, title) = (event.id, event.calendar, event.title.clone());
-        let Some(home) = s.mailbox.calendar(calendar).map(|c| c.origin.id.clone()) else { continue };
+        let Some(home) = super::remote::row_of(&s.mailbox, calendar, account).map(|c| c.origin.id.clone()) else { continue };
         let creating = |c: &EventChange| c.kind == EventChangeKind::Create && c.event == id;
         match answer.outcome {
             DavPut::Created | DavPut::Exists => {
@@ -255,7 +255,7 @@ fn found_there(s: &mut Session, account: Id, download: &DavDownload) -> Vec<DavC
         .filter(untold)
         .filter_map(|c| {
             let event = s.mailbox.event(c.event)?;
-            let home = &s.mailbox.calendar(event.calendar)?.origin.id;
+            let home = &super::remote::row_of(&s.mailbox, event.calendar, account)?.origin.id;
             Some((resource_at(home, &c.token), (c.event, sent_uid(event))))
         })
         .collect();
@@ -291,7 +291,7 @@ fn new_mark(c: &mut EventChange, now: i64) {
 /// way: it is to be deleted there, once a read shows it as it was sent ([`settle_delete`]).
 fn delete_made(s: &mut Session, account: Id, answer: &DavCreated, took: &mut Took) -> bool {
     let Some(sent) = s.dav_sent.get(&answer.event).filter(|e| e.origin.account == account && e.origin.id.is_empty()) else { return false };
-    let home = s.mailbox.calendar(sent.calendar).filter(|c| c.origin.account == account).map(|c| c.origin.id.as_str());
+    let home = super::remote::row_of(&s.mailbox, sent.calendar, account).filter(|c| c.origin.account == account).map(|c| c.origin.id.as_str());
     if home.is_none_or(|home| !within(home, &answer.href)) {
         return false;
     }
@@ -396,7 +396,7 @@ fn anew(s: &mut Session, account: Id, href: &str, took: &mut Took) {
     for id in here {
         let Some(e) = s.mailbox.event(id) else { continue };
         let title = e.title.clone();
-        if single && e.recurrence.is_none() && e.attendees.is_empty() && super::remote::dav_addable(&s.mailbox, e.calendar) {
+        if single && e.recurrence.is_none() && e.attendees.is_empty() && super::remote::dav_addable_of(&s.mailbox, e.calendar, account) {
             if let Ok(e) = s.mailbox.event_mut(id) {
                 (e.origin, e.categories_cut) = (Origin { account, ..Default::default() }, false);
             }
@@ -451,7 +451,7 @@ fn updates(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<Da
         let Some(event) = s.mailbox.event(change.event).filter(|e| e.origin.id == change.remote) else { continue };
         let Some(collection) = collections.iter().find(|c| within(&c.href, &change.remote)) else { continue };
         let etag = change.base.as_deref().map(|b| b.origin.change_key.clone()).unwrap_or_else(|| event.origin.change_key.clone());
-        if !strong_entity_tag(&etag) || !super::remote::dav_addable(&s.mailbox, event.calendar) {
+        if !strong_entity_tag(&etag) || !super::remote::dav_addable_of(&s.mailbox, event.calendar, account) {
             continue;
         }
         let Some(body) = raw::read(file, account, &change.remote, &etag).and_then(|raw| body_of(s, &raw, change)) else { continue };
@@ -497,7 +497,7 @@ pub(super) fn takes(s: &Session, id: Id) -> Result<(), CmdError> {
     let waiting = |c: &&EventChange| c.event == id && c.kind == EventChangeKind::Update;
     let Some(change) = s.mailbox.event_changes.iter().find(waiting) else { return Ok(()) };
     let (Some(base), Some(now)) = (change.base.as_deref(), s.mailbox.event(id)) else { return Ok(()) };
-    if !super::remote::dav_addable(&s.mailbox, now.calendar) || !properties_changed(Some(base), now).contains(&"RRULE") {
+    if !super::remote::dav_addable_of(&s.mailbox, now.calendar, now.origin.account) || !properties_changed(Some(base), now).contains(&"RRULE") {
         return Ok(());
     }
     let here = super::remote::offset_of(s);
@@ -735,7 +735,7 @@ fn without_document(
                 return true;
             }
             c.kind == EventChangeKind::Update
-                && (s.mailbox.event(c.event).is_some_and(|e| !super::remote::dav_addable(&s.mailbox, e.calendar))
+                && (s.mailbox.event(c.event).is_some_and(|e| !super::remote::dav_addable_of(&s.mailbox, e.calendar, account))
                     || file.is_none_or(|file| {
                         // (Out of reach for now, it is no reason to give a change up.)
                         if raw::unreadable_now(file, account) {
@@ -802,9 +802,9 @@ pub(super) fn wait_for_documents(s: &mut Session, file: &std::path::Path) -> usi
 /// if it had said so when asked.
 fn shut_out(s: &Session, account: Id, server: &DavServer) -> Vec<DavCreated> {
     let shut = |e: &Event| {
-        let home = s.mailbox.calendar(e.calendar).map(|c| c.origin.id.as_str()).unwrap_or_default();
+        let home = super::remote::row_of(&s.mailbox, e.calendar, account).map(|c| c.origin.id.as_str()).unwrap_or_default();
         server.collections.iter().any(|c| c.href == home)
-            && (!super::remote::dav_addable(&s.mailbox, e.calendar) || super::remote::dav_new_fits(e).is_err())
+            && (!super::remote::dav_addable_of(&s.mailbox, e.calendar, account) || super::remote::dav_new_fits(e).is_err())
     };
     let waiting = s.mailbox.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Create);
     waiting
@@ -1155,8 +1155,8 @@ fn creates(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<Da
         // (Nobody is invited by it, whatever the mailbox file says: [`shut_out`].)
         let fits = |e: &&Event| e.origin.id.is_empty() && super::remote::dav_new_fits(e).is_ok();
         let Some(event) = mb.event(change.event).filter(fits) else { continue };
-        let Some(calendar) = mb.calendar(event.calendar) else { continue };
-        if !collections.iter().any(|c| c.href == calendar.origin.id) || !super::remote::dav_addable(mb, calendar.id) {
+        let Some(calendar) = super::remote::row_of(mb, event.calendar, account) else { continue };
+        if !collections.iter().any(|c| c.href == calendar.origin.id) || !super::remote::dav_addable_of(mb, calendar.id, account) {
             continue;
         }
         let opts = mailcraft_ical::WriteOptions { method: String::new(), now };
@@ -1172,6 +1172,39 @@ fn changes(_: &mut Session, _: &Value) -> CmdResult {
 
 fn uploaded(_: &mut Session, _: &Value) -> CmdResult {
     Err(fail(NOT_YET))
+}
+
+/// Whether `e` belongs to another account's calendar than `account`'s of the same number: a damaged
+/// file can leave two under one, a public folder's mirror among them. What is in that one doesn't
+/// count when `account`'s goes, and it stays as it is. (A copy of a calendar on the web names no
+/// account, as what is made here names none: it is no calendar that could keep that, CodeRabbit on
+/// #3184.)
+fn in_another(mailbox: &mailcraft_model::Mailbox, e: &Event, account: Id) -> bool {
+    e.origin.account != account
+        && mailbox
+            .calendars
+            .iter()
+            .any(|c| c.id == e.calendar && c.origin.account == e.origin.account && (c.origin.account != 0 || !c.is_subscribed()))
+}
+
+/// Another calendar, including a same-account public mirror outside the collections being removed.
+fn in_another_collection(mailbox: &mailcraft_model::Mailbox, e: &Event, account: Id, homes: &[String]) -> bool {
+    in_another(mailbox, e, account)
+        || (e.origin.account == account
+            && e.origin.is_remote()
+            && !e.origin.id.is_empty()
+            && !homes.iter().any(|home| within(home, resource_of(&e.origin.id))))
+}
+
+/// Take `events`, made here and on no server, out of a calendar whose number a copy of a calendar on
+/// the web has too: its next read would take them along (CodeRabbit on #3184).
+fn off_subscriptions(mailbox: &mut mailcraft_model::Mailbox, events: &[Id]) {
+    let copies: HashSet<Id> = mailbox.calendars.iter().filter(|c| c.is_subscribed()).map(|c| c.id).collect();
+    for id in events {
+        if mailbox.event(*id).is_some_and(|e| copies.contains(&e.calendar)) {
+            super::remote::keep_whatever_the_room(mailbox, *id);
+        }
+    }
 }
 
 /// The titles of the events whose change ended with its server ([`forget_account`]).
@@ -1232,7 +1265,12 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
         .mailbox
         .events
         .values()
-        .filter(|e| followed_set.contains(&e.calendar) && e.origin.account == account && !e.origin.id.is_empty())
+        .filter(|e| {
+            followed_set.contains(&e.calendar)
+                && e.origin.account == account
+                && !e.origin.id.is_empty()
+                && hrefs.iter().any(|home| within(home, resource_of(&e.origin.id)))
+        })
         .map(|e| e.id)
         .collect();
     for id in &events {
@@ -1253,27 +1291,31 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
         }
     }
     s.mailbox.event_changes.retain(|c| !(c.account == account && unsent.contains(&c.event)));
+    off_subscriptions(&mut s.mailbox, &unsent);
     // A calendar with something of the owner's left in it becomes the mailbox's own. And one
     // calendar of the mailbox's own always stays, for new events to go in (as `calendar.remove`
     // keeps one): a subscribed copy of a calendar on the web is not one.
-    let in_use: HashSet<Id> = s.mailbox.events.values().map(|e| e.calendar).filter(|c| followed_set.contains(c)).collect();
+    let here = |e: &&std::sync::Arc<Event>| followed_set.contains(&e.calendar) && !in_another_collection(&s.mailbox, e, account, collections);
+    let in_use: HashSet<Id> = s.mailbox.events.values().filter(here).map(|e| e.calendar).collect();
     let mut stays: Vec<Id> = followed.iter().copied().filter(|id| in_use.contains(id)).collect();
-    let own_elsewhere = s
-        .mailbox
-        .calendars
-        .iter()
-        .any(|c| !followed_set.contains(&c.id) && super::remote::keeper(&s.mailbox, &c.origin).is_none() && !c.is_subscribed());
+    let own_elsewhere = s.mailbox.calendars.iter().any(|c| {
+        !followed_set.contains(&c.id)
+            && super::remote::keeper(&s.mailbox, &c.origin).is_none()
+            && !c.is_subscribed()
+            && !super::public_folders::is_mirror_row(&s.mailbox, c)
+    });
     if stays.is_empty()
         && !own_elsewhere
         && let Some(first) = followed.first()
     {
         stays.push(*first);
     }
-    for c in s.mailbox.calendars.iter_mut().filter(|c| stays.contains(&c.id)) {
+    let the_ones = |c: &mailcraft_model::Calendar| c.origin.account == account && hrefs.contains(c.origin.id.as_str());
+    for c in s.mailbox.calendars.iter_mut().filter(|c| stays.contains(&c.id) && the_ones(c)) {
         c.origin = Origin::default();
         c.rights = Rights::default();
     }
-    s.mailbox.calendars.retain(|c| !followed_set.contains(&c.id) || stays.contains(&c.id));
+    s.mailbox.calendars.retain(|c| !the_ones(c));
     let books = super::dav_contacts::forget_books(s, account, &hrefs);
     if some_stay {
         s.let_dav_go(LetGo::Events(account));
@@ -1292,7 +1334,10 @@ pub fn waiting(s: &Session, account: Id, of: Option<&[String]>) -> (usize, usize
     let known = mb.account(account).and_then(|a| a.dav.as_ref()).into_iter().flat_map(|d| &d.collections).filter(|c| !c.contacts);
     let calendars: HashSet<String> = calendars_here(mb, account).into_iter().chain(known.map(|c| c.href.clone())).collect();
     let in_one = |href: &str| calendars.iter().any(|home| (href == home || within(home, resource_of(href))) && of.is_none_or(|of| of.contains(home)));
-    let made_in = |c: &EventChange| mb.event(c.event).and_then(|e| mb.calendar(e.calendar)).map_or("", |c| c.origin.id.as_str());
+    // (The calendar of the change's account: a damaged file can leave another's under its number,
+    // a public folder's among them.)
+    let calendar = |c: &EventChange| mb.event(c.event).and_then(|e| super::remote::row_of(mb, e.calendar, c.account));
+    let made_in = |c: &EventChange| calendar(c).map_or("", |c| c.origin.id.as_str());
     // (An answer to a meeting is neither kept here nor lost: [`super::dav_answers::under_way`].)
     let events = mb.event_changes.iter().filter(|c| c.account == account && c.kind != EventChangeKind::Respond);
     let events = events.filter(|c| in_one(if c.kind == EventChangeKind::Create { made_in(c) } else { &c.remote })).count();
@@ -1303,10 +1348,13 @@ pub fn waiting(s: &Session, account: Id, of: Option<&[String]>) -> (usize, usize
 
 /// The events here that wait to go to a calendar server, new or changed, and the meetings whose answer does.
 pub fn waiting_events(mailbox: &Mailbox) -> HashSet<Id> {
-    let on_dav = |id: Id| mailbox.event(id).and_then(|e| mailbox.calendar(e.calendar)).is_some_and(|c| super::remote::from_dav(mailbox, c));
+    let on_dav = |change: &&EventChange| {
+        let calendar = mailbox.event(change.event).and_then(|e| super::remote::row_of(mailbox, e.calendar, change.account));
+        calendar.is_some_and(|c| super::remote::from_dav(mailbox, c))
+    };
     // (An answer that is out has been sent: it waits to be seen there.)
     let waits = |c: &&EventChange| c.kind != EventChangeKind::Respond || c.out.is_none();
-    mailbox.event_changes.iter().filter(waits).map(|c| c.event).filter(|id| on_dav(*id)).collect()
+    mailbox.event_changes.iter().filter(waits).filter(on_dav).map(|c| c.event).collect()
 }
 
 /// The account's calendars here that are from its calendar server, whatever its settings say it has: an
@@ -2153,21 +2201,29 @@ fn take_listing(
                 .mailbox
                 .events
                 .values()
-                .filter(|e| ids.contains(&e.calendar) && e.origin.account == account && !e.origin.id.is_empty())
+                .filter(|e| {
+                    ids.contains(&e.calendar) && e.origin.account == account && !e.origin.id.is_empty() && within(&href, resource_of(&e.origin.id))
+                })
                 .map(|e| e.id)
                 .collect();
             // (A calendar with something in it that waits to be sent, made here and not sent yet
             // too, stays until that is settled: a put the server now refuses keeps it on this
             // computer, and the owner is told.)
-            if s.mailbox.events.values().any(|e| ids.contains(&e.calendar) && pending.contains(&e.id)) {
+            if s.mailbox.events.values().any(|e| ids.contains(&e.calendar) && pending.contains(&e.id) && !in_another(&s.mailbox, e, account)) {
                 continue;
             }
             for event in events {
                 let _ = s.mailbox.remove_event(event);
                 took.removed += 1;
             }
-            let in_use: HashSet<Id> = s.mailbox.events.values().map(|e| e.calendar).filter(|c| ids.contains(c)).collect();
-            for c in s.mailbox.calendars.iter_mut().filter(|c| in_use.contains(&c.id)) {
+            let unsent = |e: &&std::sync::Arc<Event>| ids.contains(&e.calendar) && e.origin.account == account && e.origin.id.is_empty();
+            let unsent: Vec<Id> = s.mailbox.events.values().filter(unsent).map(|e| e.id).collect();
+            off_subscriptions(&mut s.mailbox, &unsent);
+            let homes = std::slice::from_ref(&href);
+            let here = |e: &&std::sync::Arc<Event>| ids.contains(&e.calendar) && !in_another_collection(&s.mailbox, e, account, homes);
+            let in_use: HashSet<Id> = s.mailbox.events.values().filter(here).map(|e| e.calendar).collect();
+            let the_one = |c: &mailcraft_model::Calendar| c.origin.account == account && c.origin.id == href;
+            for c in s.mailbox.calendars.iter_mut().filter(|c| in_use.contains(&c.id) && the_one(c)) {
                 c.origin = Origin::default();
                 c.rights = Rights::default();
             }
@@ -2179,7 +2235,7 @@ fn take_listing(
                     e.origin = Origin::default();
                 }
             }
-            s.mailbox.calendars.retain(|c| !ids.contains(&c.id) || in_use.contains(&c.id));
+            s.mailbox.calendars.retain(|c| !the_one(c));
             if let Ok(a) = s.mailbox.account_mut(account)
                 && let Some(d) = a.dav.as_mut()
             {
@@ -2333,7 +2389,11 @@ fn take_read(
     let mut of_resource: HashMap<String, Vec<String>> = HashMap::new();
     // (Only what the server gave: an event without an address is the mailbox's own, and no
     // listing of the server's can say it is gone.)
-    for event in s.mailbox.events.values().filter(|e| e.calendar == calendar && e.origin.account == account && !e.origin.id.is_empty()) {
+    for event in
+        s.mailbox.events.values().filter(|e| {
+            e.calendar == calendar && e.origin.account == account && !e.origin.id.is_empty() && within(collection, resource_of(&e.origin.id))
+        })
+    {
         here.insert(event.origin.id.clone(), event.id);
         of_resource.entry(resource_of(&event.origin.id).to_string()).or_default().push(event.origin.id.clone());
     }

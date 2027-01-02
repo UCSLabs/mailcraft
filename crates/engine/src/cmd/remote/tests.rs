@@ -2645,7 +2645,10 @@ fn every_calendar_of_the_account_is_a_calendar_here() {
     );
     push_done(&mut s, account);
     assert_eq!(s.mailbox.event(gym["id"].as_u64().unwrap()).map(|e| e.origin.id.clone()), Some("made-0".to_string()));
-    let expected = |s: &Session, calendar: &str, from: Timestamp, to: Timestamp| super::expected_series(s, account, calendar, from, to);
+    let expected = |s: &Session, calendar: &str, from: Timestamp, to: Timestamp| {
+        let row = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == calendar).unwrap();
+        super::expected_series(s, row, from, to)
+    };
     assert_eq!(expected(&s, "cal-team", at(2026, 10, 1, 0, 0), at(2026, 11, 1, 0, 0)), ["made-0"]);
     assert!(expected(&s, "", at(2026, 10, 1, 0, 0), at(2026, 11, 1, 0, 0)).is_empty());
     assert!(expected(&s, "cal-team", at(2026, 11, 1, 0, 0), at(2026, 12, 1, 0, 0)).is_empty(), "three times, and over by November");
@@ -3029,6 +3032,170 @@ fn an_event_of_another_calendar_is_sent_through_that_calendar() {
     assert!(ops(&s, account).iter().any(|op| op.remote == "e-1" && op.calendar.is_empty()));
 }
 
+/// An appointment in a calendar of this computer that names the account and is on no server is no copy
+/// of itself: it goes up, and isn't removed as one the server has (CodeRabbit on #3243).
+#[test]
+fn an_appointment_that_names_the_account_is_not_taken_for_its_own_copy() {
+    let (mut s, account, _, _, server) = served();
+    let local = s.mailbox.calendars.iter().find(|c| c.origin.is_local()).map(|c| c.id).unwrap();
+    let new = json!({"title": "Only here", "start": "2026-10-20T09:00", "end": "2026-10-20T10:00", "calendar": local});
+    let id = run(&mut s, "calendar.new", new)["id"].as_u64().unwrap();
+    s.mailbox.event_mut(id).unwrap().origin.account = account;
+    run(&mut s, "calendar.moveToAccount", json!({"send": false}));
+    assert_eq!(s.mailbox.event(id).map(|e| e.calendar), Some(server), "the only copy stands, in the account's calendar");
+    assert!(ops(&s, account).iter().any(|op| op.kind == EventChangeKind::Create && op.event == id), "and goes up");
+}
+
+/// The account's copy of an appointment is one its server has. One in a public folder isn't the
+/// owner's, and one that only names the account is on no server: neither makes the owner's go when it
+/// is moved to the account.
+#[test]
+fn only_what_the_accounts_server_has_stands_for_an_appointment_that_is_moved() {
+    for public in [true, false] {
+        let (mut s, account, _, _, server) = served();
+        let local = s.mailbox.calendars.iter().find(|c| c.origin.is_local()).map(|c| c.id).unwrap();
+        let new = json!({"title": "Team meeting", "start": "2026-10-20T10:00", "end": "2026-10-20T11:00", "calendar": local});
+        let mine = run(&mut s, "calendar.new", new)["id"].as_u64().unwrap();
+        let mut other = s.mailbox.event(mine).unwrap().clone();
+        other.origin.account = account;
+        if public {
+            s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+            (other.calendar, other.origin.id) = (9_001, "pf-ev".into());
+            let origin = Origin { account, id: "pf-t".into(), ..Default::default() };
+            let group = mailcraft_model::PUBLIC_GROUP.into();
+            s.mailbox.calendars.push(mailcraft_model::Calendar { id: 9_001, name: "Team".into(), group, origin, ..Default::default() });
+        } else {
+            // (People are invited to that one, so it stays here.)
+            other.attendees = vec![mailcraft_model::Attendee { address: Address::new("Bo", "bo@example.org"), ..Default::default() }];
+        }
+        s.mailbox.add_event(other).unwrap();
+        run(&mut s, "calendar.moveToAccount", json!({"send": false}));
+        assert_eq!(s.mailbox.event(mine).map(|e| e.calendar), Some(server), "public: {public}");
+    }
+}
+
+/// A creation a server refused where no calendar of the mailbox's own had room leaves the
+/// appointment on the server's calendar with no change waiting: that calendar's place isn't taken
+/// without it (CodeRabbit on #3243).
+#[test]
+fn an_appointment_no_server_named_is_kept_from_a_calendar_that_gives_up_its_place() {
+    let (mut s, account, _, _, server) = served();
+    let made = Event { calendar: server, title: "Mine".into(), origin: Origin { account, ..Default::default() }, ..Default::default() };
+    let made = s.mailbox.add_event(made).unwrap();
+    let mut full = s.mailbox.clone();
+    full.calendars.retain(|c| c.id == server);
+    assert!(!super::can_give_up(&full, server), "nothing is here to take it");
+    assert!(super::can_give_up(&s.mailbox, server));
+    super::give_up_calendar(&mut s.mailbox, server);
+    let home = s.mailbox.event(made).expect("the appointment is kept").calendar;
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == home && c.is_own()), "{home}");
+}
+
+/// A damaged file can leave calendars of the mailbox's own under the number of the server's: what
+/// is moved to the account is still sent to its server (CodeRabbit on #3243).
+#[test]
+fn what_is_moved_to_the_account_is_sent_though_local_calendars_share_the_number() {
+    let (mut s, account, _, _, server) = served();
+    for name in ["One", "Two"] {
+        s.mailbox.calendars.push(mailcraft_model::Calendar { id: server, name: name.into(), visible: true, ..Default::default() });
+    }
+    let local = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(mailcraft_model::Calendar { id: local, name: "Home".into(), visible: true, ..Default::default() });
+    let mine = s.mailbox.add_event(Event { calendar: local, title: "Lunch".into(), ..Default::default() }).unwrap();
+    run(&mut s, "calendar.moveToAccount", json!({"send": false}));
+    assert!(
+        s.mailbox.event_changes.iter().any(|c| c.event == mine && c.kind == EventChangeKind::Create && c.account == account),
+        "{:?}",
+        s.mailbox.event_changes
+    );
+}
+
+/// A damaged file can leave a public folder's calendar, which is only read, before the account's
+/// main one under the same number: what is moved to the account is judged by the main one
+/// (CodeRabbit on #3184).
+#[test]
+fn a_mirror_before_the_main_calendar_keeps_nothing_from_the_account() {
+    let (mut s, account, _, _, server) = served();
+    s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+    let origin = Origin { account, id: "pf-t".into(), ..Default::default() };
+    let (group, rights) = (mailcraft_model::PUBLIC_GROUP.into(), mailcraft_model::Rights::Read);
+    let mirror = mailcraft_model::Calendar { id: server, name: "Team".into(), group, rights, origin, ..Default::default() };
+    s.mailbox.calendars.insert(0, mirror);
+    let local = s.mailbox.calendars.iter().find(|c| c.origin.is_local()).map(|c| c.id).unwrap();
+    let mine = s.mailbox.add_event(Event { calendar: local, title: "Lunch".into(), ..Default::default() }).unwrap();
+    run(&mut s, "calendar.moveToAccount", json!({"send": false}));
+    assert_eq!(s.mailbox.event(mine).map(|e| e.calendar), Some(server));
+    assert!(
+        s.mailbox.event_changes.iter().any(|c| c.event == mine && c.kind == EventChangeKind::Create && c.account == account),
+        "{:?}",
+        s.mailbox.event_changes
+    );
+}
+
+/// A damaged file can leave a public folder's calendar under the number of one on this computer: what the
+/// folder holds isn't made in the owner's calendar, and nobody is invited to it in their name.
+#[test]
+fn a_public_folders_meeting_under_a_local_calendars_number_is_not_moved_to_the_account() {
+    let (mut s, account, _, _, _) = served();
+    let local = s.mailbox.calendars.iter().find(|c| c.origin.is_local()).map(|c| c.id).unwrap();
+    s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+    let origin = Origin { account, id: "pf-t".into(), ..Default::default() };
+    let group = mailcraft_model::PUBLIC_GROUP.into();
+    s.mailbox.calendars.push(mailcraft_model::Calendar { id: local, name: "Team".into(), group, origin, ..Default::default() });
+    let attendees = vec![Attendee { address: Address::new("Bo", "bo@example.org"), ..Default::default() }];
+    let origin = Origin { account, id: "pf-ev".into(), ..Default::default() };
+    let theirs = Event { calendar: local, title: "Team meeting".into(), attendees, origin, ..Default::default() };
+    let theirs = s.mailbox.add_event(theirs).unwrap();
+    let before = s.mailbox.event(theirs).cloned();
+    run(&mut s, "calendar.moveToAccount", json!({"send": true}));
+    assert_eq!(s.mailbox.event(theirs).cloned(), before);
+    assert!(s.mailbox.event_changes.iter().all(|c| c.event != theirs), "{:?}", s.mailbox.event_changes);
+}
+
+#[test]
+fn deleting_an_ordinary_series_preserves_public_mirror_occurrences() {
+    for shared in [false, true] {
+        let (mut s, account, _, _, ordinary) = served();
+        s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+        let mirror = if shared { ordinary } else { s.mailbox.alloc_id() };
+        s.mailbox.calendars.push(mailcraft_model::Calendar {
+            id: mirror,
+            name: "Team".into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            rights: mailcraft_model::Rights::Read,
+            origin: Origin { account, id: "pf-h".into(), ..Default::default() },
+            ..Default::default()
+        });
+        let add = |s: &mut Session, calendar: Id, id: &str, series: &str, repeats: bool| {
+            s.mailbox
+                .add_event(Event {
+                    calendar,
+                    title: id.into(),
+                    recurrence: if repeats { Some(Recurrence::every(Freq::Daily)) } else { None },
+                    origin: Origin { account, id: id.into(), series: series.into(), ..Default::default() },
+                    ..Default::default()
+                })
+                .unwrap()
+        };
+        let master = add(&mut s, ordinary, "s-1", "", true);
+        let loose = add(&mut s, ordinary, "ordinary-day", "s-1", false);
+        let mirrored = add(&mut s, mirror, "pf-day", "s-1", false);
+        let before = s.mailbox.event(master).unwrap().clone();
+        s.mailbox.remove_event(master).unwrap();
+        super::note_deleted(&mut s.mailbox, &before).unwrap();
+        assert!(s.mailbox.event(mirrored).is_some(), "shared={shared}: the public occurrence was removed");
+        if shared {
+            assert!(s.mailbox.event(loose).is_some(), "shared={shared}: an ambiguous ordinary occurrence was removed");
+        } else {
+            assert!(s.mailbox.event(loose).is_none(), "shared={shared}: the ordinary occurrence stayed");
+        }
+        assert!(
+            s.mailbox.event_changes.iter().any(|c| c.kind == EventChangeKind::Delete && c.remote == "s-1"),
+            "shared={shared}: the ordinary series deletion was not noted"
+        );
+    }
+}
+
 #[test]
 fn what_is_only_on_this_computer_says_so_and_can_be_moved_to_the_account() {
     // The sample's own events, beside a server calendar that has two.
@@ -3212,6 +3379,657 @@ fn a_calendar_that_goes_keeps_what_was_not_sent_yet_on_this_computer() {
         let origin = Origin { account: other, id: format!("y-{id}"), ..Default::default() };
         s.mailbox.calendars.push(mailcraft_model::Calendar { id, name: format!("Other {id}"), origin, ..Default::default() });
     }
-    super::apply_calendars(&mut s, &list(vec![entry("cal-main", true)])).unwrap();
-    assert!(s.mailbox.event(made).is_some_and(|kept| kept.origin.is_local() && s.mailbox.calendar(kept.calendar).is_some()));
+    // (Nor does one calendar too many, which an undo can leave, take the room away: what waits to go
+    // up, and what was made here with nothing queued, CodeRabbit on #3184.)
+    let mut over = Session::empty();
+    over.mailbox = s.mailbox.clone();
+    let id = over.mailbox.alloc_id();
+    let origin = Origin { account: other, id: format!("z-{id}"), ..Default::default() };
+    over.mailbox.calendars.push(mailcraft_model::Calendar { id, name: "One more".into(), origin, ..Default::default() });
+    let origin = Origin { account, ..Default::default() };
+    let unqueued = over.mailbox.add_event(Event { calendar: team, title: "Dentist".into(), origin, ..Default::default() }).unwrap();
+    for (s, kept) in [(&mut s, vec![made]), (&mut over, vec![made, unqueued])] {
+        super::apply_calendars(s, &list(vec![entry("cal-main", true)])).unwrap();
+        for id in kept {
+            let kept = s.mailbox.event(id).expect("kept on this computer");
+            assert!(kept.origin.is_local() && s.mailbox.calendar(kept.calendar).is_some_and(|c| c.origin.is_local()), "{}", kept.title);
+            let listed = crate::cmd::calendar_settings::calendar_groups(s);
+            assert!(listed.iter().any(|g| g.calendars.contains(&kept.calendar)), "{}: its calendar is listed", kept.title);
+        }
+    }
+}
+
+/// The Graph server lists a group of the very name the label reserves for public folders: its
+/// row is an ordinary calendar, made once — a repeated download reuses it instead of adding a
+/// calendar on every refresh (#1270 review round 21).
+#[test]
+fn a_group_named_like_the_public_ones_reuses_its_row_across_downloads() {
+    let (mut s, account) = session();
+    let download = EventsDownload {
+        calendar: "cal-shared".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        events: vec![remote("e-one", "Shared", at(2026, 10, 12, 13, 0), 30)],
+        ..october(account, Vec::new())
+    };
+    apply_events(&mut s, &download).unwrap();
+    apply_events(&mut s, &download).unwrap();
+    let rows: Vec<Id> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == "cal-shared").map(|c| c.id).collect();
+    assert_eq!(rows.len(), 1, "the second download reused the row: {rows:?}");
+    assert_eq!(s.mailbox.events.values().filter(|e| e.origin.id == "e-one").count(), 1, "and did not double the appointment");
+}
+
+#[test]
+fn an_orphaned_mirror_is_not_a_local_or_ordinary_event_home() {
+    use mailcraft_model::{Account, AccountKind, Calendar, Rights};
+
+    let mut s = Session::at(mailcraft_model::Mailbox::default(), 0, 0);
+    s.mailbox.accounts.push(Account { id: 1, kind: AccountKind::Exchange, ..Default::default() });
+    s.mailbox.calendars.push(Calendar { id: 2, origin: Origin { account: 1, ..Default::default() }, ..Default::default() });
+    s.mailbox.calendars.push(Calendar {
+        id: 3,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account: 9_999, id: "pf-team".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(Calendar { id: 4, ..Default::default() });
+    let event = s
+        .mailbox
+        .add_event(Event { calendar: 3, origin: Origin { account: 9_999, id: "ev-team".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+
+    assert_eq!(super::own_alone(&s.mailbox), Some(4));
+    assert_eq!(super::own_home(&mut s.mailbox), Some(4));
+    assert!(!super::is_own_calendar(&s.mailbox, s.mailbox.calendar(3).unwrap()));
+    assert!(!super::only_here(&s.mailbox).iter().any(|(id, _)| *id == 3));
+    assert!(!super::stays_here(&s.mailbox, event));
+    s.mailbox.event_changes.push(EventChange {
+        kind: EventChangeKind::Delete,
+        event,
+        account: 9_999,
+        remote: "ev-team".into(),
+        ..Default::default()
+    });
+    assert!(!super::events_here(&s.mailbox).contains_key(&(9_999, "ev-team")));
+}
+
+#[test]
+fn an_orphaned_mirror_does_not_answer_for_a_live_accounts_delete() {
+    use mailcraft_model::{Calendar, Rights};
+
+    let (mut s, account, _, _, _) = served();
+    let missing = 9_999;
+    let shared = 9_001;
+    s.mailbox.calendars.push(Calendar {
+        id: shared,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account: missing, id: "pf-team".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event = s
+        .mailbox
+        .add_event(Event {
+            calendar: shared,
+            title: "Live appointment".into(),
+            origin: Origin { account, id: "ev-live".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    let before = s.mailbox.event(event).unwrap().clone();
+    s.mailbox.event_changes.push(EventChange {
+        kind: EventChangeKind::Delete,
+        event,
+        account,
+        remote: "ev-live".into(),
+        base: Some(Box::new(before)),
+        ..Default::default()
+    });
+
+    let upload = event_upload(&s, account).unwrap();
+    assert!(
+        upload.ops.iter().any(|op| op.kind == EventChangeKind::Delete && op.remote == "ev-live"),
+        "the orphaned mirror must not hide the live delete: {:?}",
+        upload.ops
+    );
+    let dropped = super::settle_changes(&mut s);
+    assert!(
+        s.mailbox.event_changes.iter().any(|change| change.event == event && change.account == account && change.kind == EventChangeKind::Delete),
+        "the live delete must stay queued: {:?}",
+        s.mailbox.event_changes
+    );
+    assert!(
+        !dropped.iter().any(|drop| drop.account == account && drop.kind == EventChangeKind::Delete),
+        "the live delete was not given up: {dropped:?}"
+    );
+}
+
+#[test]
+fn an_orphaned_mirror_is_not_swept_by_an_ordinary_download() {
+    let (mut s, account, _, _, _) = served();
+    s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+    let mirror = 9_001;
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: mirror,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: mailcraft_model::Rights::Read,
+        origin: Origin { account: 9_999, id: "pf-team".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event = s
+        .mailbox
+        .add_event(Event { calendar: mirror, origin: Origin { account, id: "orphan-ev".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    let download = EventsDownload { gone: vec!["orphan-ev".into()], ..october(account, Vec::new()) };
+
+    merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
+    assert!(s.mailbox.event(event).is_some(), "an ordinary download must not sweep a mirror's event");
+}
+
+#[test]
+fn an_orphaned_mirror_sharing_a_number_refuses_an_ordinary_download() {
+    let (mut s, account, _, _, server) = served();
+    s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: server,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: mailcraft_model::Rights::Read,
+        origin: Origin { account: 9_999, id: "pf-team".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let download = october(account, Vec::new());
+
+    let said = match merge_events(&mut s.mailbox, &download, &|_| 0) {
+        Err(error) => error.to_string(),
+        Ok(_) => panic!("an orphaned mirror sharing the number must refuse the download"),
+    };
+    assert!(said.contains("shares its number"), "{said}");
+}
+
+#[test]
+fn removing_a_shared_calendar_id_with_an_orphaned_mirror_is_refused() {
+    use mailcraft_model::{Calendar, Rights};
+
+    for mirror_first in [true, false] {
+        let mut s = Session::at(mailcraft_model::Mailbox::default(), 0, 0);
+        let shared = 9_001;
+        let mirror = Calendar {
+            id: shared,
+            name: "Team".into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            rights: Rights::Read,
+            origin: Origin { account: 9_999, id: "pf-team".into(), ..Default::default() },
+            ..Default::default()
+        };
+        let ordinary = Calendar { id: shared, name: "Local".into(), rights: Rights::Edit, ..Default::default() };
+        let rows = if mirror_first { vec![mirror, ordinary] } else { vec![ordinary, mirror] };
+        s.mailbox.calendars.splice(0..0, rows);
+        s.mailbox.calendars.push(Calendar { id: 9_002, name: "Other".into(), ..Default::default() });
+        let event = s.mailbox.add_event(Event { calendar: shared, title: "Local appointment".into(), ..Default::default() }).unwrap();
+
+        let said = s.run("calendar.removeCalendar", &json!({"id": shared})).unwrap_err().to_string();
+        assert!(said.contains("public folder"), "mirror_first={mirror_first}: {said}");
+        assert_eq!(s.mailbox.calendars.iter().filter(|c| c.id == shared).count(), 2);
+        assert!(s.mailbox.event(event).is_some(), "the ordinary appointment must survive");
+    }
+}
+
+#[test]
+fn moving_from_a_shared_calendar_id_uses_the_ordinary_row_in_either_order() {
+    use mailcraft_model::{Calendar, Rights};
+
+    for mirror_first in [true, false] {
+        let (mut s, account, _, _, server) = served();
+        s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+        let shared = 9_001;
+        let mirror = Calendar {
+            id: shared,
+            name: "Team".into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            rights: Rights::Read,
+            origin: Origin { account: 9_999, id: "pf-team".into(), ..Default::default() },
+            ..Default::default()
+        };
+        let ordinary = Calendar { id: shared, name: "Local".into(), rights: Rights::Edit, ..Default::default() };
+        let rows = if mirror_first { vec![mirror, ordinary] } else { vec![ordinary, mirror] };
+        s.mailbox.calendars.splice(0..0, rows);
+        let ordinary_event = s.mailbox.add_event(Event { calendar: shared, title: "Local appointment".into(), ..Default::default() }).unwrap();
+        let mirror_event = s
+            .mailbox
+            .add_event(Event {
+                calendar: shared,
+                title: "Mirror appointment".into(),
+                origin: Origin { account: 9_999, id: "mirror-ev".into(), ..Default::default() },
+                ..Default::default()
+            })
+            .unwrap();
+
+        let moved = s.run("calendar.moveToAccount", &json!({"calendar": shared, "send": false})).unwrap();
+        assert_eq!(moved["moved"].as_u64(), Some(1), "mirror_first={mirror_first}: {moved}");
+        assert_eq!(s.mailbox.event(ordinary_event).unwrap().calendar, server);
+        assert_eq!(s.mailbox.event(mirror_event).unwrap().calendar, shared);
+        assert!(
+            moved["kept"].as_array().is_some_and(|kept| kept.iter().all(|entry| entry["id"].as_u64() != Some(mirror_event))),
+            "the mirror event must not be offered for moving: {moved}"
+        );
+    }
+}
+
+#[test]
+fn shared_calendar_id_uses_one_event_identity_for_only_here() {
+    use mailcraft_model::{Calendar, Rights};
+
+    for mirror_first in [true, false] {
+        let (mut s, _, _, _, _) = served();
+        let shared = 9_001;
+        let mirror = Calendar {
+            id: shared,
+            name: "Team".into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            rights: Rights::Read,
+            origin: Origin { account: 9_999, id: "pf-team".into(), ..Default::default() },
+            ..Default::default()
+        };
+        let ordinary = Calendar { id: shared, name: "Local".into(), rights: Rights::Edit, ..Default::default() };
+        let rows = if mirror_first { vec![mirror, ordinary] } else { vec![ordinary, mirror] };
+        s.mailbox.calendars.splice(0..0, rows);
+        let local = s.mailbox.add_event(Event { calendar: shared, title: "Local appointment".into(), ..Default::default() }).unwrap();
+        let mirrored = s
+            .mailbox
+            .add_event(Event {
+                calendar: shared,
+                title: "Mirror appointment".into(),
+                origin: Origin { account: 9_999, id: "mirror-ev".into(), ..Default::default() },
+                ..Default::default()
+            })
+            .unwrap();
+
+        let here: Vec<(Id, usize)> = super::only_here(&s.mailbox).into_iter().filter(|(id, _)| *id == shared).collect();
+        assert_eq!(here, vec![(shared, 1)], "mirror_first={mirror_first}: {here:?}");
+        assert!(super::stays_here(&s.mailbox, local), "mirror_first={mirror_first}");
+        assert!(!super::stays_here(&s.mailbox, mirrored), "mirror_first={mirror_first}");
+    }
+}
+
+#[test]
+fn an_unnamed_local_event_is_not_hidden_by_duplicate_local_rows() {
+    use mailcraft_model::{Calendar, Rights};
+
+    let (mut s, _, _, _, server) = served();
+    let shared = 9_001;
+    let mirror = Calendar {
+        id: shared,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account: 9_999, id: "pf-team".into(), ..Default::default() },
+        ..Default::default()
+    };
+    let first = Calendar { id: shared, name: "One".into(), rights: Rights::Edit, ..Default::default() };
+    let second = Calendar { id: shared, name: "Two".into(), rights: Rights::Edit, ..Default::default() };
+    s.mailbox.calendars.splice(0..0, [mirror, first, second]);
+    let event = s.mailbox.add_event(Event { calendar: shared, title: "Unsent appointment".into(), ..Default::default() }).unwrap();
+
+    assert!(super::stays_here(&s.mailbox, event));
+    let moved = s.run("calendar.moveToAccount", &json!({"calendar": shared, "send": false})).unwrap();
+    assert_eq!(moved["moved"].as_u64(), Some(1), "{moved}");
+    assert_eq!(s.mailbox.event(event).map(|e| e.calendar), Some(server));
+}
+
+/// The same for one that names an account, under two calendars of the mailbox's own.
+#[test]
+fn an_unnamed_event_of_an_account_is_not_hidden_by_duplicate_local_rows() {
+    use mailcraft_model::{Calendar, Rights};
+
+    let (mut s, account, _, _, server) = served();
+    let shared = 9_001;
+    let first = Calendar { id: shared, name: "One".into(), rights: Rights::Edit, ..Default::default() };
+    let second = Calendar { id: shared, name: "Two".into(), rights: Rights::Edit, ..Default::default() };
+    s.mailbox.calendars.splice(0..0, [first, second]);
+    let origin = Origin { account, ..Default::default() };
+    let event = s.mailbox.add_event(Event { calendar: shared, title: "Unsent appointment".into(), origin, ..Default::default() }).unwrap();
+
+    assert!(super::stays_here(&s.mailbox, event));
+    let moved = s.run("calendar.moveToAccount", &json!({"calendar": shared, "send": false})).unwrap();
+    assert_eq!(moved["moved"].as_u64(), Some(1), "{moved}");
+    assert_eq!(s.mailbox.event(event).map(|e| e.calendar), Some(server));
+}
+
+#[test]
+fn removing_a_shared_calendar_id_with_a_subscription_or_server_row_is_refused() {
+    use mailcraft_model::{Account, AccountKind, Calendar};
+
+    for (protected, mirror_first) in [("subscription", true), ("subscription", false), ("server", true), ("server", false)] {
+        let mut s = Session::at(mailcraft_model::Mailbox::default(), 0, 0);
+        let shared = 9_001;
+        let account = 7;
+        s.mailbox.accounts.push(Account { id: account, kind: AccountKind::Exchange, ..Default::default() });
+        let local = Calendar { id: shared, name: "Local".into(), ..Default::default() };
+        let other = if protected == "subscription" {
+            Calendar { id: shared, name: "Web".into(), subscription: Some(Default::default()), ..Default::default() }
+        } else {
+            Calendar {
+                id: shared,
+                name: "Server".into(),
+                origin: Origin { account, id: "cal-server".into(), ..Default::default() },
+                ..Default::default()
+            }
+        };
+        let rows = if mirror_first { vec![other, local] } else { vec![local, other] };
+        s.mailbox.calendars.splice(0..0, rows);
+        s.mailbox.calendars.push(Calendar { id: 9_002, name: "Other".into(), ..Default::default() });
+        let event = s.mailbox.add_event(Event { calendar: shared, title: "Keep me".into(), ..Default::default() }).unwrap();
+
+        assert!(s.run("calendar.removeCalendar", &json!({"id": shared})).is_err(), "{protected}, mirror_first={mirror_first}");
+        assert_eq!(s.mailbox.calendars.iter().filter(|c| c.id == shared).count(), 2);
+        assert!(s.mailbox.event(event).is_some(), "{protected}, mirror_first={mirror_first}");
+    }
+}
+
+#[test]
+fn moving_a_shared_calendar_id_with_a_subscription_is_refused() {
+    use mailcraft_model::{Calendar, Rights};
+
+    for subscription_first in [true, false] {
+        let (mut s, _, _, _, _) = served();
+        let shared = 9_001;
+        let local = Calendar { id: shared, name: "Local".into(), rights: Rights::Edit, ..Default::default() };
+        let subscribed = Calendar { id: shared, name: "Web".into(), subscription: Some(Default::default()), ..Default::default() };
+        let rows = if subscription_first { vec![subscribed, local] } else { vec![local, subscribed] };
+        s.mailbox.calendars.splice(0..0, rows);
+        let ordinary = s.mailbox.add_event(Event { calendar: shared, title: "Local appointment".into(), ..Default::default() }).unwrap();
+        let web = s.mailbox.add_event(Event { calendar: shared, title: "Web appointment".into(), ..Default::default() }).unwrap();
+
+        assert!(super::only_here(&s.mailbox).iter().all(|(id, _)| *id != shared));
+        assert!(!super::stays_here(&s.mailbox, ordinary) && !super::stays_here(&s.mailbox, web));
+        assert!(s.run("calendar.moveToAccount", &json!({"calendar": shared, "send": false})).is_err());
+        for event in [ordinary, web] {
+            assert_eq!(s.mailbox.event(event).map(|e| e.calendar), Some(shared));
+            assert!(s.mailbox.event_changes.iter().all(|change| change.event != event));
+        }
+    }
+}
+
+#[test]
+fn moving_from_a_shared_calendar_id_keeps_an_empty_mirror_row() {
+    use mailcraft_model::{Calendar, Rights};
+
+    let (mut s, _, _, _, _) = served();
+    let shared = 9_001;
+    let mirror = Calendar {
+        id: shared,
+        name: "Calendar".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account: 9_999, id: "pf-team".into(), ..Default::default() },
+        ..Default::default()
+    };
+    let ordinary = Calendar { id: shared, name: "Calendar".into(), rights: Rights::Edit, ..Default::default() };
+    s.mailbox.calendars.splice(0..0, [mirror, ordinary]);
+    let local = s.mailbox.add_event(Event { calendar: shared, title: "Local appointment".into(), ..Default::default() }).unwrap();
+    let mirrored = s
+        .mailbox
+        .add_event(Event {
+            calendar: shared,
+            title: "Mirror appointment".into(),
+            origin: Origin { account: 9_999, id: "mirror-ev".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+
+    let moved = s.run("calendar.moveToAccount", &json!({"calendar": shared, "send": false})).unwrap();
+    assert_eq!(moved["moved"].as_u64(), Some(1), "{moved}");
+    assert_eq!(moved["removed"].as_u64(), Some(1), "{moved}");
+    assert_eq!(s.mailbox.event(local).map(|e| e.calendar), moved["calendar"].as_u64());
+    assert_eq!(s.mailbox.event(mirrored).map(|e| e.calendar), Some(shared));
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == shared && c.group == mailcraft_model::PUBLIC_GROUP), "the mirror must stay");
+    assert!(!s.mailbox.calendars.iter().any(|c| c.id == shared && c.origin.is_local()), "the empty local row goes");
+}
+
+#[test]
+fn moving_from_a_shared_calendar_id_keeps_a_row_for_an_unknown_event() {
+    use mailcraft_model::{Calendar, Rights};
+
+    let (mut s, _, _, _, _) = served();
+    let shared = 9_001;
+    let mirror = Calendar {
+        id: shared,
+        name: "Calendar".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account: 9_999, id: "pf-team".into(), ..Default::default() },
+        ..Default::default()
+    };
+    let ordinary = Calendar { id: shared, name: "Calendar".into(), rights: Rights::Edit, ..Default::default() };
+    s.mailbox.calendars.splice(0..0, [mirror, ordinary]);
+    let local = s.mailbox.add_event(Event { calendar: shared, title: "Local appointment".into(), ..Default::default() }).unwrap();
+    let unknown = s
+        .mailbox
+        .add_event(Event {
+            calendar: shared,
+            title: "Unknown appointment".into(),
+            origin: Origin { account: 77, id: "unknown-ev".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+
+    let moved = s.run("calendar.moveToAccount", &json!({"calendar": shared, "send": false})).unwrap();
+    assert_eq!(moved["moved"].as_u64(), Some(1), "{moved}");
+    assert_eq!(s.mailbox.event(local).map(|e| e.calendar), moved["calendar"].as_u64());
+    assert_eq!(s.mailbox.event(unknown).map(|e| e.calendar), Some(shared));
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == shared && c.origin.is_local()), "an unassigned event keeps the local row");
+}
+
+#[test]
+fn a_shared_mirror_number_is_not_a_current_or_own_calendar_home() {
+    use mailcraft_model::{Calendar, Rights};
+
+    for mirror_first in [true, false] {
+        let mut s = Session::at(mailcraft_model::Mailbox::default(), 0, 0);
+        let shared = 9_001;
+        let mirror = Calendar {
+            id: shared,
+            name: "Team".into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            rights: Rights::Read,
+            origin: Origin { account: 9_999, id: "pf-team".into(), ..Default::default() },
+            ..Default::default()
+        };
+        let ordinary = Calendar { id: shared, name: "Local".into(), rights: Rights::Edit, ..Default::default() };
+        let rows = if mirror_first { vec![mirror, ordinary] } else { vec![ordinary, mirror] };
+        s.mailbox.calendars.splice(0..0, rows);
+        s.mailbox.calendars.push(Calendar { id: 9_002, name: "Other".into(), ..Default::default() });
+
+        s.view.in_calendar = shared;
+        assert_eq!(current_calendar(&s), 9_002, "mirror_first={mirror_first}: the shared number is not current");
+        s.view.in_calendar = 0;
+        assert_eq!(current_calendar(&s), 9_002, "mirror_first={mirror_first}: the shared number is not the fallback");
+        let made = run(&mut s, "calendar.new", json!({"title": "Local appointment"}))["id"].as_u64().unwrap();
+        assert_ne!(s.mailbox.event(made).map(|e| e.calendar), Some(shared), "mirror_first={mirror_first}");
+        assert_eq!(crate::cmd::calendar::own_calendar_or_new(&mut s).unwrap(), 9_002, "mirror_first={mirror_first}");
+    }
+}
+
+#[test]
+fn moving_from_a_shared_calendar_id_keeps_a_row_for_an_unnamed_event() {
+    use mailcraft_model::{Calendar, Rights};
+
+    for protected in ["mirror", "server"] {
+        for protected_first in [true, false] {
+            let (mut s, account, _, _, _) = served();
+            let shared = 9_001;
+            let owner = if protected == "mirror" { 9_999 } else { account };
+            let protected_row = if protected == "mirror" {
+                Calendar {
+                    id: shared,
+                    name: "Calendar".into(),
+                    group: mailcraft_model::PUBLIC_GROUP.into(),
+                    rights: Rights::Read,
+                    origin: Origin { account: owner, id: "pf-team".into(), ..Default::default() },
+                    ..Default::default()
+                }
+            } else {
+                Calendar {
+                    id: shared,
+                    name: "Calendar".into(),
+                    rights: Rights::Edit,
+                    origin: Origin { account: owner, id: "cal-protected".into(), ..Default::default() },
+                    ..Default::default()
+                }
+            };
+            let ordinary = Calendar { id: shared, name: "Calendar".into(), rights: Rights::Edit, ..Default::default() };
+            let rows = if protected_first { vec![protected_row, ordinary] } else { vec![ordinary, protected_row] };
+            s.mailbox.calendars.splice(0..0, rows);
+            let local = s.mailbox.add_event(Event { calendar: shared, title: "Local appointment".into(), ..Default::default() }).unwrap();
+            let unnamed = s
+                .mailbox
+                .add_event(Event {
+                    calendar: shared,
+                    title: "Unsent appointment".into(),
+                    origin: Origin { account: owner, ..Default::default() },
+                    ..Default::default()
+                })
+                .unwrap();
+
+            let moved = s.run("calendar.moveToAccount", &json!({"calendar": shared, "send": false})).unwrap();
+            assert_eq!(moved["moved"].as_u64(), Some(1), "{protected}, protected_first={protected_first}: {moved}");
+            assert_eq!(moved["removed"].as_u64(), Some(0), "{protected}, protected_first={protected_first}: {moved}");
+            assert_eq!(s.mailbox.event(local).map(|e| e.calendar), moved["calendar"].as_u64());
+            assert_eq!(s.mailbox.event(unnamed).map(|e| e.calendar), Some(shared));
+            assert!(
+                s.mailbox.calendars.iter().any(|c| c.id == shared && c.origin.is_local()),
+                "{protected}, protected_first={protected_first}: an unnamed event keeps the local row"
+            );
+        }
+    }
+}
+
+#[test]
+fn duplicate_own_calendar_rows_are_not_a_home() {
+    use mailcraft_model::Calendar;
+
+    for reverse in [false, true] {
+        let mut s = Session::at(mailcraft_model::Mailbox::default(), 0, 0);
+        let shared = 9_001;
+        let local = Calendar { id: shared, name: "One".into(), ..Default::default() };
+        let orphan = Calendar { id: shared, name: "Two".into(), origin: Origin { account: 77, ..Default::default() }, ..Default::default() };
+        let rows = if reverse { vec![orphan, local] } else { vec![local, orphan] };
+        s.mailbox.calendars.splice(0..0, rows);
+        s.mailbox.calendars.push(Calendar { id: 9_002, name: "Other".into(), ..Default::default() });
+
+        s.view.in_calendar = shared;
+        assert_eq!(current_calendar(&s), 9_002, "reverse={reverse}: duplicate own rows are ambiguous");
+        assert_eq!(super::own_alone(&s.mailbox), Some(9_002), "reverse={reverse}");
+        assert_eq!(crate::cmd::calendar::own_calendar_or_new(&mut s).unwrap(), 9_002, "reverse={reverse}");
+    }
+}
+
+#[test]
+fn an_ambiguous_server_number_is_not_a_new_events_default() {
+    use mailcraft_model::{Account, AccountKind, Calendar, Rights};
+
+    for server_first in [true, false] {
+        let mut s = Session::at(mailcraft_model::Mailbox::default(), 0, 0);
+        s.mailbox.accounts.push(Account { id: 1, kind: AccountKind::Exchange, ..Default::default() });
+        let shared = 9_001;
+        let server = Calendar {
+            id: shared,
+            name: "Server".into(),
+            rights: Rights::Edit,
+            origin: Origin { account: 1, ..Default::default() },
+            ..Default::default()
+        };
+        let web = Calendar {
+            id: shared,
+            name: "Web".into(),
+            origin: Origin { account: 1, id: "web".into(), ..Default::default() },
+            subscription: Some(Default::default()),
+            ..Default::default()
+        };
+        let rows = if server_first { vec![server, web] } else { vec![web, server] };
+        s.mailbox.calendars.splice(0..0, rows);
+
+        assert_eq!(current_calendar(&s), 0, "server_first={server_first}: no unique home");
+        let selected = run(&mut s, "calendar.setCurrent", json!({"id": shared}));
+        assert_eq!(selected["id"].as_u64(), Some(0), "server_first={server_first}: ambiguous selection is cleared");
+        assert_eq!(s.view.in_calendar, 0);
+        let made = run(&mut s, "calendar.new", json!({"title": "Local appointment"}))["id"].as_u64().unwrap();
+        let event = s.mailbox.event(made).unwrap();
+        assert_ne!(event.calendar, shared, "server_first={server_first}: not the server row");
+        assert!(
+            s.mailbox.calendar(event.calendar).is_some_and(|calendar| calendar.origin.is_local() && !calendar.is_subscribed()),
+            "server_first={server_first}: a local home was made"
+        );
+        assert!(s.mailbox.event_changes.iter().all(|change| change.event != made));
+    }
+}
+
+#[test]
+fn move_cleanup_clears_selection_when_its_row_goes() {
+    use mailcraft_model::{Calendar, Rights};
+
+    let (mut s, account, _, _, server) = served();
+    let shared = 9_001;
+    let local = Calendar { id: shared, name: "Calendar".into(), rights: Rights::Edit, ..Default::default() };
+    let other_server = Calendar {
+        id: shared,
+        name: "Server".into(),
+        rights: Rights::Edit,
+        origin: Origin { account, id: "cal-other".into(), ..Default::default() },
+        ..Default::default()
+    };
+    s.mailbox.calendars.splice(0..0, [local, other_server]);
+    let local_event = s.mailbox.add_event(Event { calendar: shared, title: "Local appointment".into(), ..Default::default() }).unwrap();
+    s.view.in_calendar = shared;
+
+    let moved = s.run("calendar.moveToAccount", &json!({"calendar": shared, "send": false})).unwrap();
+    assert_eq!(moved["moved"].as_u64(), Some(1), "{moved}");
+    assert_eq!(moved["removed"].as_u64(), Some(1), "{moved}");
+    assert_eq!(s.mailbox.event(local_event).map(|e| e.calendar), moved["calendar"].as_u64());
+    assert_eq!(s.view.in_calendar, 0, "a remaining row must not inherit the selection");
+    assert_ne!(current_calendar(&s), shared);
+    assert!(s.mailbox.calendar(server).is_some());
+}
+
+#[test]
+fn an_orphaned_mirror_does_not_duplicate_a_live_accounts_update() {
+    use mailcraft_model::{Calendar, Rights};
+
+    let (mut s, account, _, _, server) = served();
+    s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+    let mirror = 9_001;
+    s.mailbox.calendars.push(Calendar {
+        id: mirror,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account: 9_999, id: "pf-team".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event = s
+        .mailbox
+        .add_event(Event {
+            calendar: mirror,
+            title: "Before".into(),
+            origin: Origin { account, id: "update-ev".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    let calendar = s.mailbox.calendar(server).unwrap().origin.id.clone();
+    let download = EventsDownload {
+        calendar,
+        events: vec![remote("update-ev", "After", at(2026, 10, 12, 13, 0), 30)],
+        complete: false,
+        ..october(account, Vec::new())
+    };
+
+    merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
+    assert_eq!(s.mailbox.events.values().filter(|event| event.origin.id == "update-ev").count(), 1, "no second copy");
+    let updated = s.mailbox.event(event).unwrap();
+    assert_eq!(updated.title, "After");
+    assert_eq!(updated.calendar, server, "the existing event is updated in its own calendar");
 }

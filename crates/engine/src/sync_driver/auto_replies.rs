@@ -44,7 +44,7 @@ pub enum Trouble {
 }
 
 /// What the driver remembers of the automatic replies' jobs.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct AutoRepliesDriver {
     /// When each account's replies were last asked for, and how many reads in a row failed.
     checked: HashMap<Id, (f64, u32)>,
