@@ -517,7 +517,10 @@ pub struct Message {
     /// above the topmost `Authentication-Results`, and below it the first by the server that wrote
     /// it ([`crate::headers::split`], #2198). Only then is a server the owner named placed by
     /// them: in mail split before, its hop may be in the block, and a sender's further down would
-    /// stand for it. Set and carried as [`Message::hops_kept`].
+    /// stand for it. Mail this is false for, which includes all mail stored by a version before
+    /// this one, is written out as a message (an export, a copy put on a server) without its
+    /// verdicts, as mail not split with its hops kept is: the hop that would place them may be the
+    /// one its block lost. Set and carried as [`Message::hops_kept`].
     #[serde(skip_serializing_if = "is_false")]
     pub results_hop_kept: bool,
     /// The message's UID in the server mailbox of the folder it is in (IMAP); 0 for a message

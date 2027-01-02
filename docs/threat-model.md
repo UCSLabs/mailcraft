@@ -256,7 +256,10 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   mail stays unconfirmed, so the settings say to take out a name that confirms nothing. Only mail
   split by a version that keeps those hops, with nothing of its header left out, is placed by them
   (`Message::results_hop_kept`): mail stored before is not confirmed this way until it is fetched
-  again. Mail that reached the account before the named server was receiving its mail carries no
+  again. Such mail, which is all mail stored by a version before this one, whether or not a server
+  is named, is also written out as a message (an export, or a copy put on another server) without
+  its verdicts, as mail not split with its hops kept is, since the hop that would place them may be
+  the one its block lost. Mail that reached the account before the named server was receiving its mail carries no
   header of that server's, so it is left unconfirmed, never shown as failed. A DMARC verdict in any header under the id stops a signature counting, and a `dmarc=fail`
   in any header under a named id, or in any header of the account's own server's (its provider's or
   its domain's), takes the vouching away, and the pass is then not told to an agent either; it is no
