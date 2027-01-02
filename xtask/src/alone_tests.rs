@@ -40,6 +40,19 @@ fn nobody_else_holding_it_is_no_wait() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// A program started by another thread has the lock's file open too, until it is itself: letting go
+/// doesn't wait for that.
+#[test]
+fn let_go_of_it_is_free_whoever_else_has_the_file_open() {
+    let path = lock_named("inherited");
+    let held = hold(&path, true, |_| panic!("waited for nobody")).unwrap().unwrap();
+    let inherited = held.lock.try_clone().unwrap();
+    drop(held);
+    assert!(hold(&path, false, |_| panic!("waited, and was told not to")).unwrap().is_some());
+    drop(inherited);
+    let _ = std::fs::remove_file(&path);
+}
+
 #[test]
 fn a_second_holder_waits_for_the_first_to_let_go() {
     let path = lock_named("taken");

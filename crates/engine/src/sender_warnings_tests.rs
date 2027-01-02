@@ -370,6 +370,22 @@ fn a_message_with_more_looks_than_are_checked_says_so() {
     let (mut s, _) = imap(vec![m]);
     let found = kinds(&mut s, "bands");
     assert!(found.contains(&"linksUnchecked".to_string()), "{found:?}");
+    // So is one that only says it is from the owner's own address; not one their server vouches for.
+    let said = |results: Option<&str>| {
+        let mut m = s.mailbox.message(id_of(&s, "bands")).cloned().unwrap();
+        m.from.email = "avery@lumen.example".into();
+        m.headers = results.map(|r| ("Authentication-Results".into(), format!("mx.lumen.example; {r}"))).into_iter().collect();
+        m.headers
+            .push(("Received".into(), "from mail.sender.example (mail.sender.example [198.51.100.7]) by mx.lumen.example with ESMTPS id 1".into()));
+        m.hops_kept = true;
+        m
+    };
+    let (claims, vouched) = (said(Some("dkim=none; spf=none")), said(Some("dmarc=pass header.from=lumen.example")));
+    // (Worked out again as the server's word for it arrives, kept though it was.)
+    for (m, warned) in [(&claims, true), (&vouched, false), (&claims, true)] {
+        let found = s.sender_warnings(m, true);
+        assert_eq!(found.iter().any(|w| w.kind() == "linksUnchecked"), warned, "{found:?}");
+    }
 }
 
 /// R7, link warnings: a verdict the sender wrote, or one MailCraft left behind, takes no warning
@@ -389,4 +405,84 @@ fn a_forged_verdict_takes_no_link_warning_away() {
     let (mut s, _) = imap(vec![forged, own]);
     assert!(kinds(&mut s, "Invoice").contains(&"linkMismatch".to_string()));
     assert!(kinds(&mut s, "Paid").contains(&"linkMismatch".to_string()));
+}
+
+/// Mail the owner sent from here, come back through a server that says nothing of it, is theirs: this program
+/// had it taken by a server to be sent, under its Message-ID and with the very words. Anybody it went to knows
+/// that Message-ID, so another body under it is checked as any other. What lies in Sent Items says nothing:
+/// not what was moved, copied or imported there, by an agent or by hand, nor what an earlier version sent.
+#[test]
+fn mail_the_owner_sent_from_here_is_known_by_having_been_sent() {
+    let html = "<p>See <a href=\"https://click.example/r?u=1\">www.shop.example</a>,\n and <b>more</b>.</p>";
+    let own = |subject: &str, html: &str| Message {
+        message_id: "one@lumen.example".into(),
+        body: Body { text: "See".into(), html: Some(html.into()) },
+        ..mail("Avery Quinn", "avery@lumen.example", subject)
+    };
+    // (As it comes back: written as it goes out, and read.)
+    let back = mailcraft_mime_model::parse_fetched(&mailcraft_mime_model::write(&own("Back", html), &Default::default()));
+    let back = Message { body: back.body, ..own("Back", html) };
+    let other = own("Forged", "<p>See <a href=\"https://evil.example/\">www.shop.example</a>, and <b>more</b>.</p>");
+    let (mut s, account) = imap(vec![back, other, own("Filed", html)]);
+    let warned = |s: &mut Session, subject: &str| kinds(s, subject).contains(&"linkMismatch".to_string());
+    assert!(warned(&mut s, "Back"));
+
+    // Filed in Sent Items, by an agent: no proof, neither of the other nor of itself.
+    let sent = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
+    let filed = id_of(&s, "Filed");
+    s.agent = Some(crate::agent::Class::ALL.to_vec());
+    s.run("mail.copy", &json!({"ids": [filed], "folder": sent})).unwrap();
+    s.run("mail.move", &json!({"ids": [filed], "folder": sent})).unwrap();
+    s.agent = None;
+    assert!(warned(&mut s, "Back"), "a copy in Sent Items says nothing");
+
+    // Sent from here, and the server took it.
+    let outbox = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    s.mailbox.message_mut(filed).unwrap().folder = outbox;
+    let taken = SyncResult { account, sent: vec![filed], ..Default::default() };
+    s.run("sync.apply", &json!({"result": taken})).unwrap();
+    assert!(s.mailbox.message(filed).unwrap().went_from_here);
+    assert!(!warned(&mut s, "Back"));
+    assert!(warned(&mut s, "Forged"), "a Message-ID alone says nothing");
+
+    // Its server files it under another id: known by the one it was sent with.
+    for (sent_id, known) in [("", false), ("one@lumen.example", true)] {
+        let m = s.mailbox.message_mut(filed).unwrap();
+        (m.message_id, m.sent_id) = ("filed@server.example".into(), sent_id.into());
+        s.mailbox_changed();
+        assert_eq!(!warned(&mut s, "Back"), known, "{sent_id:?}");
+    }
+
+    // A mailbox file an agent opens can't say it either.
+    let mut file = serde_json::to_value(&s.mailbox).unwrap();
+    assert!(file.to_string().contains("wentFromHere"));
+    let data = mailcraft_charset::base64::STANDARD.encode(file.take().to_string());
+    s.agent = Some(crate::agent::Class::ALL.to_vec());
+    s.run("file.open", &json!({"name": "box.mailcraft", "data": data})).unwrap();
+    s.agent = None;
+    assert!(s.mailbox.messages.values().all(|m| !m.went_from_here));
+    assert!(warned(&mut s, "Back"));
+}
+
+/// A provider that writes its checks in several headers gives its verdict in one below the topmost: a
+/// change in that one alone is seen.
+#[test]
+fn a_change_in_a_lower_verdict_is_seen() {
+    let html = "<a href=\"https://evil.example/\">https://bank.example</a>";
+    let own = Message { body: Body { text: "Pay".into(), html: Some(html.into()) }, ..mail("Avery Quinn", "avery@lumen.example", "Two") };
+    let (mut s, _) = imap(vec![own]);
+    let said = |s: &Session, dkim: &str| {
+        let mut m = s.mailbox.message(id_of(s, "Two")).cloned().unwrap();
+        m.headers = vec![
+            ("Authentication-Results".into(), "mx.lumen.example; spf=none".into()),
+            ("Authentication-Results".into(), format!("mx.lumen.example; {dkim}")),
+            ("Received".into(), "from mail.sender.example (mail.sender.example [198.51.100.7]) by mx.lumen.example with ESMTPS id 1".into()),
+        ];
+        m.hops_kept = true;
+        m
+    };
+    let (vouched, not) = (said(&s, "dkim=pass header.d=lumen.example"), said(&s, "dkim=none header.d=lumen.example"));
+    for (m, warned) in [(&vouched, false), (&not, true), (&vouched, false)] {
+        assert_eq!(s.sender_warnings(m, true).iter().any(|w| w.kind() == "linkMismatch"), warned);
+    }
 }

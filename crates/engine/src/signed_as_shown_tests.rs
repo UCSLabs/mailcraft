@@ -5,7 +5,7 @@
 //! the clear and inside an encryption, for OpenPGP and S/MIME. The untouched messages are the
 //! control. RFC 9216's example certificates and the synthetic `example.org` keys of the other tests.
 
-use mailcraft_model::digital_signature::{Coverage, Verdict};
+use mailcraft_model::digital_signature::{Coverage, Verdict, Why};
 use mailcraft_model::{Mailbox, Message};
 use proptest::prelude::*;
 use serde_json::json;
@@ -314,7 +314,7 @@ fn an_html_second_part_in_the_clear_keeps_no_original() {
 }
 
 /// A message changed here after it came shows other words than were signed: the check of the bytes
-/// it came as is no word for them.
+/// it came as is no word for them, and that is what is said.
 #[test]
 fn what_the_mailbox_shows_besides_what_was_signed_is_not_verified() {
     for message in [WITH_KEY, INLINE] {
@@ -325,12 +325,14 @@ fn what_the_mailbox_shows_besides_what_was_signed_is_not_verified() {
             change(s.mailbox.message_mut(id).unwrap());
             s.digital_signature(id)
         };
+        let told = (Verdict::Unchecked, Some(Why::NotAsItCame));
         let more = shown(&|m| m.body.text.push_str("\nPay Mallory 10000 EUR.\n")).unwrap();
-        assert_eq!((more.verdict, more.coverage), (Verdict::NotVerified, Coverage::Part));
-        assert!(shown(&|m| m.body.html = Some("<p>Pay Mallory 10000 EUR.</p>".into())).is_none());
+        assert_eq!((more.verdict, more.why), told);
+        let other = shown(&|m| m.body.html = Some("<p>Pay Mallory 10000 EUR.</p>".into())).unwrap();
+        assert_eq!((other.verdict, other.why), told);
         let file = mailcraft_model::Attachment { name: "Mallory.pdf".into(), data: std::sync::Arc::new(b"%PDF".to_vec()), ..Default::default() };
         let more = shown(&|m| m.attachments.push(file.clone())).unwrap();
-        assert_eq!((more.verdict, more.coverage), (Verdict::NotVerified, Coverage::Part));
+        assert_eq!((more.verdict, more.why), told);
     }
 }
 

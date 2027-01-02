@@ -78,7 +78,7 @@ impl MailApp {
     /// The Google refresh token `a`'s entry in the credential store holds, when the background
     /// read didn't bring it already (read on this thread, as forgetting it is, just before it is
     /// deleted); and whether an entry under the old name for its address (from before sign-ins
-    /// were bound to servers) holds a sign-in not known to be this account's, which is never
+    /// were bound to servers, or to the user) holds a sign-in not known to be this account's, which is never
     /// sent anywhere.
     ///
     /// A store that couldn't be read (locked, or not answering) may hold a grant that is then
@@ -98,7 +98,12 @@ impl MailApp {
         let bound = Self::secret_key("refresh", a);
         let stored = if self.secret_cache.contains_key(&bound) { None } else { store.get(&bound) };
         let legacy = Self::legacy_secret_key("refresh", &a.email);
-        let mut unsure = store.get(&legacy).is_some_and(|old| !old.is_empty() && !held.contains(&old) && stored.as_ref() != Some(&old));
+        let nameless = mailcraft_host::secrets::nameless_secret_key("refresh", a);
+        let mut unsure = [Some(legacy), nameless]
+            .into_iter()
+            .flatten()
+            .filter_map(|name| store.get(&name))
+            .any(|old| !old.is_empty() && !held.contains(&old) && stored.as_ref() != Some(&old));
         if let Some(trouble) = store.take_trouble() {
             self.note_secret_trouble(trouble);
             unsure = true;

@@ -2220,7 +2220,10 @@ fn an_answer_brought_back_in_place_of_another_is_a_send() {
             (second["id"], second["send"]) = (json!(theirs), json!(true));
             run(&mut s, "calendar.respond", second);
             assert!(asks(&s, "edit.undo"), "{kind:?}");
-            assert_eq!((overstep(&s.mailbox, &first, &[]), overstep(&first, &first, &[])), (Some(Class::Send), None));
+            assert_eq!(
+                (overstep("mail.move", &s.mailbox, &first, None, &[]), overstep("mail.move", &first, &first, None, &[])),
+                (Some(Class::Send), None)
+            );
             let before = s.mailbox.clone();
             s.agent = Some(Vec::new());
             assert!(s.run("edit.undo", &json!({})).is_err() && s.mailbox == before);
@@ -2233,13 +2236,13 @@ fn an_answer_brought_back_in_place_of_another_is_a_send() {
     run(&mut s, "calendar.respond", json!({"id": theirs, "response": "tentative", "send": true}));
     let mut other = s.mailbox.clone();
     (other.event_changes[0].series, other.event_changes[0].occurrence) = ("g-1".into(), 7);
-    assert_eq!(overstep(&other, &s.mailbox, &[]), Some(Class::Send));
+    assert_eq!(overstep("mail.move", &other, &s.mailbox, None, &[]), Some(Class::Send));
     // Another time proposed with the same answer.
     let (mut s, _, _, theirs) = meetings();
     run(&mut s, "calendar.respond", json!({"id": theirs, "response": "tentative", "send": true}));
     let mut other = s.mailbox.clone();
     other.event_changes[0].proposed = Some(Default::default());
-    assert_eq!(overstep(&other, &s.mailbox, &[]), Some(Class::Send));
+    assert_eq!(overstep("mail.move", &other, &s.mailbox, None, &[]), Some(Class::Send));
 }
 
 #[test]

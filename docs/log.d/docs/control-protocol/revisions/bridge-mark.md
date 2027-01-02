@@ -1,0 +1,1 @@
+| 2027-01-01 | minor | `auth.challenge` carries a `mark` that shows the app the bridge holds the key; what is kept of a line before the key; an app on another computer is driven by a bridge that runs there, since a forwarded port (`ssh -L`) doesn't work with the proof |

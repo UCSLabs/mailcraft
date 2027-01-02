@@ -579,7 +579,7 @@ fn an_agents_undo_of_a_rename_that_reached_outlook_says_what_it_does_to_the_mail
     match check(&s, "edit.undo", &json!({}), &[]) {
         Verdict::Ask(_, text) => assert!(
             text.contains(
-                "gives the mail and events in Outlook of \u{201c}a@example.org\u{201d} that have the category \u{201c}Holiday 2026\u{201d} the name \u{201c}Holiday\u{201d}"
+                "gives the mail and events in Outlook of a@example.org that have the category \u{201c}Holiday 2026\u{201d} the name \u{201c}Holiday\u{201d}"
             ),
             "{text}"
         ),

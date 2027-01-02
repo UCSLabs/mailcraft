@@ -906,15 +906,15 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
 
     // A password is remembered once it has worked, not when it is typed.
     a.execute("ui.sync", json!({"account": plain, "password": "pw-one"})).unwrap();
-    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none"), None);
+    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none|user=avery@mail.example"), None);
     a.poll_sync();
-    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none").as_deref(), Some("pw-one"));
+    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none|user=avery@mail.example").as_deref(), Some("pw-one"));
     // A sign-in is remembered as its refresh token; the access token is not kept anywhere.
     a.execute("ui.sync", json!({"account": signed})).unwrap();
     crate::secret_read_tests::settle(&mut a);
     a.poll_sign_in();
     a.poll_sync();
-    assert_eq!(kept("refresh:quinn@mail.example|imap=imap.mail.example:0|smtp=none").as_deref(), Some("ref-kept"));
+    assert_eq!(kept("refresh:quinn@mail.example|imap=imap.mail.example:0|smtp=none|user=quinn@mail.example").as_deref(), Some("ref-kept"));
     assert!(!store.0.lock().unwrap().values().any(|v| v == "tok"));
     // Neither reaches the settings or the mailbox.
     let written = format!("{}{}", serde_json::to_string(&a.prefs()).unwrap(), serde_json::to_string(&a.session.mailbox).unwrap());
@@ -939,7 +939,7 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
     b.execute("ui.sync", json!({"account": plain})).unwrap();
     b.poll_sync();
     refuse.store(false, Ordering::Relaxed);
-    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none"), None);
+    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none|user=avery@mail.example"), None);
     assert_eq!(b.execute("ui.sync", json!({"account": plain})).unwrap()["pending"], "secrets");
     crate::secret_read_tests::settle(&mut b);
     assert_eq!(b.dialog.as_ref().map(|d| d.name()), Some("password"));
@@ -948,7 +948,7 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
     // Switched off: what was kept goes, and nothing new is kept.
     b.execute("ui.sync", json!({"account": plain, "password": "pw-two"})).unwrap();
     b.poll_sync();
-    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none").as_deref(), Some("pw-two"));
+    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none|user=avery@mail.example").as_deref(), Some("pw-two"));
     assert_eq!(b.execute("ui.rememberSignIn", json!({"value": false})).unwrap()["value"], false);
     assert!(store.0.lock().unwrap().is_empty());
     b.execute("ui.sync", json!({"account": plain})).unwrap();
@@ -959,9 +959,9 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
     b.execute("ui.rememberSignIn", json!({"value": true})).unwrap();
     b.execute("ui.sync", json!({"account": plain})).unwrap();
     b.poll_sync();
-    assert!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none").is_some());
+    assert!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none|user=avery@mail.example").is_some());
     b.execute("account.remove", json!({"id": plain})).unwrap();
-    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none"), None);
+    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none|user=avery@mail.example"), None);
 }
 
 /// (#103) An account that exists is signed in again, and on the provider's page the owner picks
@@ -1046,7 +1046,7 @@ fn a_sign_in_as_somebody_else_is_never_taken_for_an_account_that_exists() {
     a.poll_sign_in();
     assert_eq!(a.tokens.get(&id).map(|t| t.access.as_str()), Some("tok-other"));
     assert_eq!(
-        store.0.lock().unwrap().get("refresh:quinn@mail.example|imap=outlook.office365.com:0|smtp=none").map(String::as_str),
+        store.0.lock().unwrap().get("refresh:quinn@mail.example|imap=outlook.office365.com:0|smtp=none|user=quinn@mail.example").map(String::as_str),
         Some("ref-other")
     );
     assert_eq!(synced.lock().unwrap().as_slice(), ["tok-other"]);
@@ -2474,7 +2474,8 @@ fn a_jmap_account_is_left_out_of_send_receive_until_one_can_be_run() {
     assert_eq!(why, "ada@jmap.example is a JMAP account, and this version doesn't send and receive with one yet");
     assert!(handed.lock().unwrap().is_empty() && a.dialog.is_none());
     // A Send/Receive of every account is the IMAP account's alone.
-    a.execute("ui.sync", json!({"password": "not-a-real-password"})).unwrap();
+    a.adopt_password(imap, "not-a-real-password".into());
+    a.execute("ui.sync", json!({})).unwrap();
     assert_eq!(*handed.lock().unwrap(), ["ada@imap.example"]);
     let inbox = a.session.mailbox.folder_of_kind(jmap, mailcraft_model::FolderKind::Inbox).unwrap();
     let kept = mailcraft_model::Message { folder: inbox, subject: "Kept there".into(), ..Default::default() };
