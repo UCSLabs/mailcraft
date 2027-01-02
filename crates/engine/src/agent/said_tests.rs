@@ -335,6 +335,7 @@ const SHOWS_ITS_CALL: &[&str] = &[
     "calendar.list",
     "calendar.move",
     "calendar.moveToAccount",
+    "calendar.places",
     "calendar.private",
     "calendar.proposals",
     "calendar.refreshSubscribed",

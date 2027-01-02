@@ -428,6 +428,7 @@ const ROUTES: &[(&str, Route)] = &[
     ("calendar.new", Cannot(NEW)),
     ("calendar.newMeeting", Cannot(NEW)),
     ("calendar.openShared", Cannot(CALENDARS)),
+    ("calendar.places", Cannot("keeps the owner's list of meeting places, and no event")),
     ("calendar.private", Cannot(IN_PLACE)),
     ("calendar.proposals", Cannot(READS)),
     ("calendar.propose", Cannot(IN_PLACE)),
