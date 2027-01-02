@@ -22,7 +22,12 @@ use mailcraft_net::oauth::SmtpTokens;
 use serde_json::json;
 
 use super::smtp_sending::{GIVEN_TOKEN, route};
-use super::{Failure, GraphTokens, given_token, graph_request, held_line, open, run_graph};
+use super::{Failure, GraphTokens, given_token, graph_request, held_line, open_as, run_graph};
+
+/// The file at `path`, the owner's own (`--mine`).
+fn open(path: &str) -> Result<Session, String> {
+    open_as(path, true).map(|(s, _)| s)
+}
 
 const OWNER: &str = "ada@example.org";
 const SMTP_TOKEN: &str = "smtp-tok.en_1";

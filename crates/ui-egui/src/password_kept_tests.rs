@@ -1021,3 +1021,63 @@ fn r5_a_run_refused_by_the_server_from_before_does_not_cost_the_password_for_the
     send(&mut app, &pipe, r4_wrong(id));
     assert_eq!(app.passwords.get(&id).map(|p| p.as_str()), Some(TYPED));
 }
+
+/// Another user of the same mail server: what the one before signed in with, in memory and in the
+/// credential store under the name both have, is not theirs. Nor is it by an undo.
+#[test]
+fn another_user_of_the_same_server_gets_nothing_of_the_one_before() {
+    let store = Store::default();
+    let (mut a, id, _) = imap_run(&store);
+    a.adopt_password(id, TYPED.into());
+    let key = MailApp::secret_key("password", a.session.mailbox.account(id).unwrap());
+    a.remember("password", id, TYPED);
+    assert_eq!(store.get(&key).as_deref(), Some(TYPED));
+    a.execute("account.edit", json!({"id": id, "name": "Avery"})).unwrap();
+    assert!(a.passwords.contains_key(&id) && store.get(&key).is_some(), "a name changes nothing");
+    a.execute("account.edit", json!({"id": id, "username": "grace"})).unwrap();
+    let of_grace = MailApp::secret_key("password", a.session.mailbox.account(id).unwrap());
+    assert_ne!(of_grace, key, "the store has a name for each");
+    assert!(!a.passwords.contains_key(&id) && !a.secret_cache.contains_key(&key) && store.get(&key).is_none());
+    a.adopt_password(id, "of-grace".into());
+    a.remember("password", id, "of-grace");
+    a.execute("edit.undo", json!({})).unwrap();
+    assert_ne!(a.session.mailbox.account(id).unwrap().login(), "grace");
+    assert!(!a.passwords.contains_key(&id) && !a.secret_cache.contains_key(&key) && store.get(&key).is_none());
+}
+
+/// A password for the outgoing server that waits for the credential store with its Send/Receive
+/// goes to the server and the user it was typed for, or nowhere.
+#[test]
+fn a_password_that_waits_goes_only_to_the_server_it_was_typed_for() {
+    for changed in [false, true] {
+        let mut a = app(&Store::default());
+        let sent: Arc<Mutex<Vec<String>>> = Default::default();
+        let log = sent.clone();
+        a.services.sync = Some(Box::new(move |request: SyncRequest| {
+            log.lock().unwrap().push(format!("{request:?}"));
+            mpsc::channel().1
+        }));
+        let added = a.execute(
+            "account.add",
+            json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example", "port": 993},
+                "outgoing": {"host": "smtp.mail.example", "port": 465}, "outgoingOwnSignIn": true, "outgoingUsername": "sender"}),
+        );
+        let id = added.unwrap()["id"].as_u64().unwrap();
+        let held = a.execute("ui.sync", json!({"account": id, "smtpPassword": "of-the-outgoing"})).unwrap();
+        assert_eq!(held["pending"], "secrets", "it waits for the store");
+        if changed {
+            a.execute("account.edit", json!({"id": id, "outgoing": {"host": "smtp.other.example", "port": 465}})).unwrap();
+        }
+        for _ in 0..500 {
+            a.poll_secret_read();
+            if a.sync_after_secrets.is_empty() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(a.sync_after_secrets.is_empty(), "the store answered");
+        assert_eq!(a.outgoing_passwords.contains_key(&id), !changed);
+        let said = a.status_msg.as_ref().map(|(said, _)| said.clone()).unwrap_or_default();
+        assert_eq!(said.contains("nothing was sent"), changed, "{said}");
+    }
+}

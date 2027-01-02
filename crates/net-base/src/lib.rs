@@ -47,6 +47,10 @@ pub mod https;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod kept;
 #[cfg(not(target_arch = "wasm32"))]
+mod nat64;
+#[cfg(test)]
+mod nat64_tests;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod pictures;
 #[cfg(not(target_arch = "wasm32"))]
 mod pinned;

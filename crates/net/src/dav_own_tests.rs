@@ -88,6 +88,9 @@ fn a_principal_that_isnt_the_accounts_owner_gives_no_address() {
     }
 }
 
+/// The question for who is signed in, alone: the listing asks for it beside the rest.
+const WHO: &str = "<d:prop><d:current-user-principal/><d:resourcetype/></d:prop>";
+
 #[test]
 fn only_who_is_signed_in_is_asked_about_and_never_on_another_server() {
     let s = server(&["mailto:owner@example.org"], "");
@@ -101,7 +104,7 @@ fn only_who_is_signed_in_is_asked_about_and_never_on_another_server() {
             .into_bytes(),
         )
     };
-    let asks_who = |r: &HttpRequest| String::from_utf8_lossy(r.body()).contains("current-user-principal");
+    let asks_who = |r: &HttpRequest| String::from_utf8_lossy(r.body()).contains(WHO);
     let elsewhere = "<d:current-user-principal><d:href>https://other.example.net/p/</d:href></d:current-user-principal>";
     for who in [elsewhere, "<d:current-user-principal><d:unauthenticated/></d:current-user-principal>", ""] {
         let (out, asked) = read(&s, true, |r| asks_who(r).then(|| Ok(says(who))));
@@ -131,7 +134,7 @@ fn a_server_that_fails_at_it_has_no_answer_and_the_read_is_as_it_was() {
     // It answers, but not who is signed in.
     let unsaid = "<d:multistatus xmlns:d=\"DAV:\"><d:response><d:href>/dav/cal/owner/</d:href><d:propstat><d:prop><d:current-user-principal/></d:prop>\
                   <d:status>HTTP/1.1 503 Service Unavailable</d:status></d:propstat></d:response></d:multistatus>";
-    let asks_who = |r: &HttpRequest| String::from_utf8_lossy(r.body()).contains("current-user-principal");
+    let asks_who = |r: &HttpRequest| String::from_utf8_lossy(r.body()).contains(WHO);
     let (out, _) = read(&s, true, |r| asks_who(r).then(|| Ok(HttpResponse::new(207, unsaid.as_bytes().to_vec()))));
     assert!(out == plain, "{out:?}");
     // One that the calendars' server sent on to itself isn't about who was asked.

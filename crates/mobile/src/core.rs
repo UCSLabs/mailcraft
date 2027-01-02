@@ -505,18 +505,33 @@ impl Core {
     pub async fn delete_local_data(&self) -> Result<DataRemoved, CoreError> {
         let keep = self.keep.clone();
         let sync = self.sync.clone();
+        let events = self.events.clone();
         self.call(move |session| {
             // Both are tried, so that one failing doesn't leave the other undone.
+            let first = session.mailbox.last_id_handed_out().saturating_add(1);
             let signed_in = sync.forget_sign_ins(session);
             let removed = match &keep {
-                Some(keep) => keep.delete_all(),
+                Some(keep) => {
+                    // (Kept on disk before anything goes, for a start after this one was cut short.)
+                    keep.number_from(first);
+                    let gone = keep.delete_all();
+                    // (Again, should the disk have been too full for it before.)
+                    keep.number_from(first);
+                    gone
+                }
                 None => Ok(()),
             };
             // Whatever came of it, the session lets go of the mail: some or all of its files may
             // be gone, and a mailbox kept in memory would be written back by the next save. The
             // fresh one counts as saved, so nothing is written until the owner changes something;
             // the names of sign-ins still in the store are kept by `sync` for the retry.
-            session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""), None);
+            // It goes on counting from the old one's numbers: an answer the owner gave about a message,
+            // or a notification's button, never comes to be about another that got its number.
+            let fresh = mailcraft_model::Mailbox::with_local_account_from("", "", first);
+            session.replace_mailbox(fresh, None);
+            // A notification not yet read from the queue is about mail that is gone: the app, which
+            // takes the ones it shows away once this returns, must not show it after that.
+            events.retain(|e| !matches!(e, Event::Notification { .. }));
             // The accounts held back went with it (a new one may come to have the same number).
             sync.release_holds();
             if let Some(keep) = &keep {

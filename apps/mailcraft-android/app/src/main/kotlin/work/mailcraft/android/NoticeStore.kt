@@ -26,6 +26,8 @@ internal class Kept(val account: ULong, val state: String, internal val file: Fi
  * A group of an earlier run waits in a file of its own until the core has taken it back, so that
  * nothing written meanwhile can lose it. Bounded; a missing or damaged file is nothing, never a crash.
  */
+// The groups and the swipes of one folder, under one lock.
+@Suppress("TooManyFunctions")
 internal class NoticeStore(private val dir: File) {
     private val groups = File(dir, "groups")
     private val before = File(dir, "before")
@@ -149,6 +151,14 @@ internal class NoticeStore(private val dir: File) {
         val rest = pending().toMutableList()
         if (!rest.remove(sweep)) return
         if (rest.isEmpty()) sweeps.delete() else write(sweeps, fitSweeps(rest.map(::sweepLine)))
+    }
+
+    /** Forgets every group and swipe, of this run and of earlier ones; true when nothing of them is left. */
+    @Synchronized
+    fun clear(): Boolean {
+        recent.clear()
+        given.clear()
+        return emptyDirectory(dir)
     }
 
     private fun read(file: File, most: Int = MAX_STATE): String? =
