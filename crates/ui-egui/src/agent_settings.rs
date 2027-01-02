@@ -174,6 +174,7 @@ const INSPECT: &[(&str, Given)] = &[
             ("importance", Plain),
             ("online", Plain),
             ("joinUrl", Plain),
+            ("notTeams", Plain),
         ]),
     ),
     ("window", Plain),
