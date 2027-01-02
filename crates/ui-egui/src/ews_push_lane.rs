@@ -555,7 +555,7 @@ impl MailApp {
             if let Some(token) = browse.or(settled) {
                 mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token);
             }
-            self.session.driver.round.queue.push_front((account, quiet));
+            self.session.driver.round.put_back(account, quiet);
         }
         if current && !push_only {
             self.logged_problems.end_run(account, "mail");
@@ -718,7 +718,7 @@ impl MailApp {
         self.session.send_run_answered(account);
         // Called off to let what was done meanwhile go up first: it goes on after.
         if called_off {
-            self.session.driver.round.queue.push_front((account, quiet));
+            self.session.driver.round.put_back(account, quiet);
         }
         if refused {
             self.extra_refused(at);
