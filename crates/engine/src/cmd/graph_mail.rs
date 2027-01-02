@@ -553,13 +553,9 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
             taken.updated += 1;
         }
     }
-    // The drafts of sends that didn't go: gone, or the owner's since somebody changed them.
+    // The drafts of sends that didn't go: gone, or not to be deleted.
     for made in &result.made_drafts {
-        if made.gone {
-            s.mailbox.note_made_draft(account, made);
-        } else {
-            s.mailbox.let_go_of_made_draft(account, &made.id);
-        }
+        super::graph_send::made_draft(&mut s.mailbox, account, made, false, s.interface_language, &mut refused);
         s.dirty = true;
     }
     // What was sent (R3.4.2): gone from the Outbox, or held there with what happened.

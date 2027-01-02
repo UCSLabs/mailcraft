@@ -695,7 +695,7 @@ fn the_servers_copy_of_a_plain_draft_changed_twice_is_plain_too() {
 
 /// What a send says it made on the server (`SendDone::made`), the message itself being gone or held.
 fn made(mb: &mut Mailbox, account: Id, outcome: mailcraft_model::sync::SendOutcome, gone: bool) {
-    let made = mailcraft_model::sync::MadeDraft { id: "AAkM1".into(), change_key: "CK1".into(), gone };
+    let made = mailcraft_model::sync::MadeDraft { id: "AAkM1".into(), change_key: "CK1".into(), gone, ..Default::default() };
     let done = mailcraft_model::sync::SendDone { message: 999, outcome, made: Some(made), ..Default::default() };
     super::super::graph_send::send_done(mb, account, &done, mailcraft_i18n::Lang::English, &mut Vec::new());
 }
@@ -734,7 +734,7 @@ fn the_draft_a_send_made_is_no_draft_of_the_owners_while_the_server_files_it() {
 fn the_draft_of_a_send_that_didnt_go_is_kept_apart_until_somebody_changes_it() {
     let (mut mb, account) = mailbox();
     let drafts = mb.folder_of_kind(account, FolderKind::Drafts).unwrap();
-    made(&mut mb, account, mailcraft_model::sync::SendOutcome::Held { lost: true, why: String::new() }, false);
+    made(&mut mb, account, mailcraft_model::sync::SendOutcome::Held { lost: false, why: String::new() }, false);
     let mut mb = crate::io::read_mailbox(&crate::io::write_mailbox(&mb).unwrap()).unwrap();
     let asked = super::super::graph_send::made_drafts(&mb, account);
     assert_eq!(asked.iter().map(|m| (m.id.as_str(), m.change_key.as_str())).collect::<Vec<_>>(), [("AAkM1", "CK1")]);
@@ -746,4 +746,40 @@ fn the_draft_of_a_send_that_didnt_go_is_kept_apart_until_somebody_changes_it() {
     take_page(&mut mb, &mut index, account, &changed, &mut Down::default());
     assert_eq!(mb.messages_in(drafts).count(), 1);
     assert!(super::super::graph_send::made_drafts(&mb, account).is_empty(), "never asked to be taken away again");
+}
+
+/// The answer to the send lost, the draft may be on its way: kept apart, and no run takes it away by
+/// itself. Changed by somebody, or its change key not known, it is shown.
+#[test]
+fn the_draft_of_a_send_whose_answer_was_lost_is_left_to_its_owner() {
+    let lost = || mailcraft_model::sync::SendOutcome::Held { lost: true, why: String::new() };
+    for (key, shown) in [("CK1", false), ("CK2", true), ("", true)] {
+        let (mut mb, account) = mailbox();
+        let drafts = mb.folder_of_kind(account, FolderKind::Drafts).unwrap();
+        made(&mut mb, account, lost(), false);
+        if key.is_empty() {
+            let unknown = mailcraft_model::sync::MadeDraft { id: "AAkM1".into(), ..Default::default() };
+            mb.note_made_draft(account, &unknown, true);
+        }
+        assert!(super::super::graph_send::made_drafts(&mb, account).is_empty(), "{key}");
+        let mut listed = page("FD", "AAkM1", Some(true));
+        listed.messages[0].server.change_key = if key.is_empty() { "CK1".into() } else { key.into() };
+        take_page(&mut mb, &mut ServerIndex::default(), account, &listed, &mut Down::default());
+        assert_eq!(mb.messages_in(drafts).count(), usize::from(shown), "{key}");
+    }
+}
+
+/// A draft sent, or taken away, that stays listed is hidden only as it is first listed: changed
+/// after that, it is shown.
+#[test]
+fn a_sent_sends_draft_somebody_changes_is_shown() {
+    let (mut mb, account) = mailbox();
+    let drafts = mb.folder_of_kind(account, FolderKind::Drafts).unwrap();
+    made(&mut mb, account, mailcraft_model::sync::SendOutcome::Sent, true);
+    for (key, shown) in [("CK7", 0), ("CK7", 0), ("CK8", 1)] {
+        let mut listed = page("FD", "AAkM1", Some(true));
+        listed.messages[0].server.change_key = key.into();
+        take_page(&mut mb, &mut ServerIndex::default(), account, &listed, &mut Down::default());
+        assert_eq!(mb.messages_in(drafts).count(), shown, "{key}");
+    }
 }

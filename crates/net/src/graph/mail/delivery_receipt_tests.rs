@@ -387,7 +387,7 @@ fn a_marker_lookup_the_server_fails_is_tried_again() {
 fn removing_an_earlier_draft_that_fails_is_tried_again() {
     let server = StandIn::start().unwrap();
     leave_draft(&server, "Earlier copy", &super::send::receipt_marker("mine@example.org", 9));
-    server.state().fail_next.push(("DELETE".into(), 500, "InternalServerError".into()));
+    server.state().fail_next.push(("DELETE".into(), 503, "ServiceUnavailable".into()));
     let mut message = going(true);
     message.id = 9;
     let err = crate::graph::send_recording_at(&server.url(), TOKEN, &message, &Default::default(), &mut Vec::new()).unwrap_err();

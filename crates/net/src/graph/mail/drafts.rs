@@ -348,25 +348,6 @@ pub(super) fn ids_where(graph: &Graph<'_>, filter: &str) -> Result<(Vec<String>,
     Ok((found.into_iter().map(|f| f.id).collect(), whole))
 }
 
-/// Take away, beyond recovery, every draft in Drafts that `filter` finds but `keep` (the one it has
-/// now, or none), each checked to be a draft still just before. Whether the whole list was read.
-pub(super) fn purge_matching(graph: &Graph<'_>, filter: &str, keep: &str) -> Result<bool, NetError> {
-    let keep = id_of(keep).unwrap_or_default();
-    let (found, whole) = drafts_where(graph, filter)?;
-    for Found { id, folder, .. } in found {
-        if id == keep {
-            continue;
-        }
-        let Some(at) = piece(&id) else { continue };
-        if !still_a_draft(graph, &at, &folder)? {
-            log::info!("graph drafts: a message found with a draft's marker is no draft any more and is left alone");
-            continue;
-        }
-        let _gone = remove_for_good(graph, &at)?;
-    }
-    Ok(whole)
-}
-
 /// Take away every draft in Drafts that carries `marker`, each checked to be a draft in Drafts
 /// still just before: the clear copy a save made of a message that was sent Encrypted since (#30
 /// part 7, review of #1116). A plain delete, which moves it to Deleted Items, never beyond
@@ -449,14 +430,14 @@ fn remove_for_good(graph: &Graph<'_>, id: &str) -> Result<bool, NetError> {
         400 | 403 | 405 | 501 => log::info!("graph drafts: a permanent delete isn't offered (status {}); the plain delete is used", reply.status),
         _ => return Err(graph.refusal(Doing::Mail, &reply, "")),
     }
-    remove(graph, id, Kind::Same)
+    remove(graph, id)
 }
 
 /// Take a draft away with the plain `DELETE`, which keeps it recoverable. Whether it is gone: not
 /// when that was refused.
-fn remove(graph: &Graph<'_>, id: &str, kind: Kind) -> Result<bool, NetError> {
+fn remove(graph: &Graph<'_>, id: &str) -> Result<bool, NetError> {
     let url = graph.url(&format!("{}/{id}", messages(graph)));
-    let reply = graph.call(kind, &url, "DELETE", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
+    let reply = graph.call(Kind::Same, &url, "DELETE", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
     super::refusing(graph, &reply)?;
     match reply.status {
         200..=299 | 404 | 410 => Ok(true),
@@ -478,58 +459,71 @@ const STAMPED_WITHIN: i64 = 5;
 /// What became of taking away a draft a send made ([`take_made`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Taken {
-    /// It is no draft in Drafts any more: taken away, sent, or moved.
+    /// It is not in Drafts any more: taken away, or moved.
     Gone,
+    /// It is in Drafts and no draft any more: it was sent.
+    Sent,
     /// Somebody changed it since: it is the owner's, and stays.
     Theirs,
-    /// The server wouldn't let it be taken away.
+    /// The server wouldn't let it be looked at, or taken away.
     Not,
 }
 
 /// Take away `made`, a draft that a send made on the server, if it is as the send left it, looked at
-/// just before (there is a window of a few milliseconds after that which nothing here can close).
-/// One whose change key says so is taken away for good; one only its times speak for
-/// ([`STAMPED_WITHIN`]) by the plain delete, which the owner can get it back from. Whatever is left
-/// is known by the change key it has now.
+/// just before: its change key says so, or its times ([`STAMPED_WITHIN`]). By the delete the owner
+/// can get it back from, always, and asked once, at once: never again after a wait, in which
+/// somebody may change it. An error is what stops the run (busy, signed out, no answer): the next
+/// one looks again. Whatever is left is known by the change key it has now.
 pub(super) fn take_made(graph: &Graph<'_>, made: &mut MadeDraft) -> Result<Taken, NetError> {
     let Some(at) = piece(&made.id) else { return Ok(Taken::Gone) };
     let query = http::form(&[("$select", "isDraft,changeKey,createdDateTime,lastModifiedDateTime")]);
     let url = graph.url(&format!("{}/{at}?{query}", graph.mail_path("/mailFolders/drafts/messages")));
     let reply = graph.call(Kind::Read, &url, "GET", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
-    super::refusing(graph, &reply)?;
-    match reply.status {
-        200 => {}
-        404 | 410 => return Ok(Taken::Gone),
-        _ => return Err(graph.refusal(Doing::Mail, &reply, "")),
+    if let Some(taken) = no_answer(graph, &reply)? {
+        return Ok(taken);
     }
     let json = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
     match json.get("isDraft").and_then(Value::as_bool) {
         Some(true) => {}
-        Some(false) => return Ok(Taken::Gone),
-        None => return Err(super::super::nonsense("Microsoft Graph didn't say whether a message is a draft")),
+        Some(false) => return Ok(Taken::Sent),
+        None => return Ok(Taken::Not),
     }
     let key = change_key(&json);
-    let as_made = !key.is_empty() && key == made.change_key;
     let time = |name: &str| super::super::instant(text(&json, name));
     let soon = matches!((time("createdDateTime"), time("lastModifiedDateTime")), (Some(made), Some(changed)) if changed.saturating_sub(made) <= STAMPED_WITHIN);
-    if !as_made && !soon {
+    if !soon && (key.is_empty() || key != made.change_key) {
         log::info!("graph drafts: a draft made to send a message was changed since; it stays");
         return Ok(Taken::Theirs);
     }
     made.change_key = key;
-    let gone = if as_made { remove_for_good(graph, &at)? } else { remove(graph, &at, Kind::Once)? };
-    Ok(if gone { Taken::Gone } else { Taken::Not })
+    // (Outside the mailbox's gate, which may have it wait.)
+    let url = graph.url(&format!("{}/{at}", messages(graph)));
+    let reply = graph.ask_as(Kind::Once, &url, "DELETE", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
+    Ok(no_answer(graph, &reply)?.unwrap_or(Taken::Gone))
 }
 
-/// Take away what earlier sends made and left ([`GraphMailRequest::made_drafts`]): those settled go
-/// into `out`, any other is for the next run.
-///
-/// [`GraphMailRequest::made_drafts`]: mailcraft_model::sync::GraphMailRequest::made_drafts
+/// What an answer about a draft a send made says of it, when it isn't what was asked for.
+fn no_answer(graph: &Graph<'_>, reply: &Reply) -> Result<Option<Taken>, NetError> {
+    super::refusing(graph, reply)?;
+    match reply.status {
+        200..=299 => Ok(None),
+        404 | 410 => Ok(Some(Taken::Gone)),
+        401 | 408 | 429 | 503 | 504 => Err(graph.refusal(Doing::Mail, reply, "")),
+        _ => {
+            refused(graph, reply, "taking away a draft made to send a message");
+            Ok(Some(Taken::Not))
+        }
+    }
+}
+
+/// Take away what earlier sends made and left in Drafts ([`take_made`]), each of `made`: what became
+/// of it goes into `out`. One that isn't there is asked for again next run.
 pub(super) fn take_made_all(graph: &Graph<'_>, made: &[MadeDraft], out: &mut Vec<MadeDraft>) {
     for made in made.iter().take(MAX_MADE_DRAFTS) {
         match take_made(graph, &mut made.clone()) {
-            Ok(Taken::Not) => {}
-            Ok(taken) => out.push(MadeDraft { gone: taken == Taken::Gone, ..made.clone() }),
+            // (Its new change key has the listing show it.)
+            Ok(Taken::Theirs) => {}
+            Ok(taken) => out.push(MadeDraft { gone: taken != Taken::Not, stuck: taken == Taken::Not, ..made.clone() }),
             Err(e) => {
                 log::info!("graph drafts: a draft made to send a message couldn't be taken away ({e}); the next run tries again");
                 // (What stops this one stops the rest: the sends after it say so.)

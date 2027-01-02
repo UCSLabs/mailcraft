@@ -281,7 +281,8 @@ pub(in crate::graph) fn send_stamped(
     // Said whatever becomes of it from here on, so that a listing of Drafts never brings it in as a
     // draft of the owner's, and the next run takes away what this one couldn't.
     let id = made.id.clone();
-    let made = done.made.insert(made);
+    let stuck = done.made.as_ref().is_some_and(|made| made.stuck);
+    let made = done.made.insert(MadeDraft { stuck, ..made });
     let key = stamp_draft(graph, &id, &marker, stamp, &mut done.outcome);
     let Ok(Some(key)) = key else {
         // The stamp and the marker are written together. Without them it isn't sent.
@@ -300,7 +301,7 @@ pub(in crate::graph) fn send_stamped(
         }
         // Refused: it will not go, and its draft doesn't stay.
         SendOutcome::Held { lost: false, .. } => drop_made(graph, done),
-        // (The answer lost: it may be on its way. The next run takes away what is a draft still.)
+        // (The answer lost: it may be on its way, and only its owner's Send Again takes it away.)
         _ => {}
     }
     Ok(())
@@ -309,24 +310,39 @@ pub(in crate::graph) fn send_stamped(
 /// Take away what an earlier try of this send left in Drafts, before another draft is made, so that
 /// it is never left beside a copy that went (CodeRabbit on #3046): a draft never marked (the answer
 /// to making it was lost) by its Message-ID, a marked one by `marker` too, should the server have
-/// given it a Message-ID of its own. One that somebody changed since is the owner's, and stays
-/// where it is. `keep` is a draft the owner saved, which goes only once the send has: it is the same
-/// message, and is not a try's leftover. False when `done` says why no other may be made: one the
-/// server wouldn't let go, or Drafts not read to its end (the message waits).
+/// given it a Message-ID of its own. One that somebody changed since is the owner's, and stays; one
+/// the server won't delete stays too (`done.made` says so), and doesn't hold the message. `keep` is
+/// a draft the owner saved, which goes only once the send has: it is the same message, and is not a
+/// try's leftover. False when no other may be made: Drafts wasn't read to its end (the message
+/// waits), or an earlier try was sent after all, its answer lost (`done` says so).
 fn clear_leftovers(graph: &Graph<'_>, message_id: &str, marker: &str, keep: &str, done: &mut SendDone) -> Result<bool, NetError> {
+    let (mut sent, mut stuck) = (false, Vec::new());
     for filter in super::drafts::by_internet_id(message_id).into_iter().chain([super::drafts::marker_filter(marker)]) {
         let (found, whole) = super::drafts::ids_where(graph, &filter)?;
         for id in found.into_iter().filter(|id| id != keep) {
-            let mut left = MadeDraft { id, ..Default::default() };
-            if super::drafts::take_made(graph, &mut left)? == Taken::Not {
-                done.outcome = SendOutcome::Held { lost: false, why: "Microsoft wouldn't let the draft of an earlier try be taken away".to_string() };
-                return Ok(false);
+            if stuck.contains(&id) {
+                continue;
             }
+            match super::drafts::take_made(graph, &mut MadeDraft { id: id.clone(), ..Default::default() })? {
+                Taken::Sent => sent = true,
+                Taken::Not => stuck.push(id),
+                Taken::Gone | Taken::Theirs => {}
+            }
+        }
+        if !stuck.is_empty() {
+            done.made = Some(MadeDraft { stuck: true, ..Default::default() });
         }
         if !whole {
             log::info!("graph sending: Drafts wasn't read to its end for a draft left by an earlier try; the message waits");
             return Ok(false);
         }
+    }
+    // (Looked for after Drafts: one filed meanwhile is found here.)
+    if sent || super::place::look(graph, "sentitems", marker)?.is_some() {
+        log::info!("graph sending: an earlier try was sent after all; the message isn't sent again");
+        done.outcome = SendOutcome::Sent;
+        done.made = Some(MadeDraft { sent_before: true, ..Default::default() });
+        return Ok(false);
     }
     Ok(true)
 }
@@ -336,8 +352,9 @@ fn clear_leftovers(graph: &Graph<'_>, message_id: &str, marker: &str, keep: &str
 fn drop_made(graph: &Graph<'_>, done: &mut SendDone) {
     let Some(made) = &mut done.made else { return };
     match super::drafts::take_made(graph, made) {
-        Ok(Taken::Gone) => made.gone = true,
-        Ok(Taken::Theirs) => done.made = None,
+        Ok(Taken::Gone | Taken::Sent) => made.gone = true,
+        // (Its new change key has the listing show it.)
+        Ok(Taken::Theirs) => {}
         Ok(Taken::Not) => log::info!("graph sending: a draft made to send a message was left; it goes next run"),
         Err(e) => log::info!("graph sending: a draft made to send a message couldn't be taken away ({e}); it goes next run"),
     }
@@ -397,7 +414,7 @@ fn make_mime_draft(graph: &Graph<'_>, body: &str, done: &mut SendDone) -> Result
         200 | 201 => {
             let json = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
             match id_of(text(&json, "id")) {
-                Some(id) => Ok(Some(MadeDraft { id, change_key: super::drafts::change_key(&json), gone: false })),
+                Some(id) => Ok(Some(MadeDraft { id, change_key: super::drafts::change_key(&json), ..Default::default() })),
                 None => {
                     done.outcome = SendOutcome::Held { lost: false, why: "Microsoft didn't say what it made".to_string() };
                     Ok(None)
@@ -472,12 +489,15 @@ const DELETE_AFTER_SUBMIT: &str = "Boolean 0x0E01";
 /// as for any send.
 pub(in crate::graph) fn send_unfiled(graph: &Graph<'_>, body: &str, message_id: &str, receipt: bool, done: &mut SendDone) -> Result<(), NetError> {
     // An earlier try that was cut short may have left its draft behind (the answer to making it
-    // lost, or a send that was told to wait): found by the Message-ID the message carries, checked
-    // as every purge is, and taken away first.
-    if let Some(filter) = super::drafts::by_internet_id(message_id)
-        && let Err(e) = super::drafts::purge_matching(graph, &filter, "")
-    {
-        log::info!("graph sending: a draft left by an earlier try couldn't be looked for ({e})");
+    // lost, or a send that was told to wait): found by the Message-ID the message carries, and
+    // taken away first.
+    if let Some(filter) = super::drafts::by_internet_id(message_id) {
+        let taken = super::drafts::ids_where(graph, &filter).and_then(|(found, _)| {
+            found.into_iter().try_for_each(|id| super::drafts::take_made(graph, &mut MadeDraft { id, ..Default::default() }).map(|_| ()))
+        });
+        if let Err(e) = taken {
+            log::info!("graph sending: a draft left by an earlier try couldn't be looked for ({e})");
+        }
     }
     let made = graph.call(
         Kind::Once,
@@ -526,7 +546,7 @@ pub(in crate::graph) fn send_unfiled(graph: &Graph<'_>, body: &str, message_id: 
     let lost = matches!(done.outcome, SendOutcome::Held { lost: true, .. });
     if !lost && (result.is_err() || done.outcome != SendOutcome::Sent) {
         let url = graph.url(&graph.mail_path(&format!("/messages/{id}")));
-        let _ = graph.ask_as(Kind::Same, &url, "DELETE", &[], None, SEND_TIMEOUT, MAX_PAGE);
+        let _ = graph.ask_as(Kind::Once, &url, "DELETE", &[], None, SEND_TIMEOUT, MAX_PAGE);
     }
     result
 }

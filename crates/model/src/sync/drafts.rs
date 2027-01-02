@@ -172,6 +172,10 @@ pub struct ServerDraft {
     /// account's own. Only then is the account's own address named to it (benandez on #3046).
     #[serde(skip_serializing_if = "is_false")]
     pub aliased: bool,
+    /// The server refused what was saved here last, which waits for nothing now: should the
+    /// server's copy change meanwhile, both are kept.
+    #[serde(skip_serializing_if = "is_false")]
+    pub refused: bool,
 }
 
 impl ServerDraft {
@@ -476,6 +480,13 @@ pub struct MadeDraft {
     /// It is no draft in Drafts any more: sent, or taken away.
     #[serde(skip_serializing_if = "is_false")]
     pub gone: bool,
+    /// The server wouldn't have a draft an earlier try left taken away (this one, or, of a send, an
+    /// earlier one): said once, and not asked for again.
+    #[serde(skip_serializing_if = "is_false")]
+    pub stuck: bool,
+    /// None was made: an earlier try of the send, whose answer was lost, was sent after all.
+    #[serde(skip_serializing_if = "is_false")]
+    pub sent_before: bool,
 }
 
 /// Most drafts of sends that didn't go one Graph run takes away; more go with the next.

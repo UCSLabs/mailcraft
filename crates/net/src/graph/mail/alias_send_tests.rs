@@ -138,9 +138,9 @@ fn a_refused_sends_draft_that_couldnt_be_taken_away_goes_with_the_next_run() {
         server.state().fail_next.push(("POST /v1.0/me/messages/*/send".into(), 403, "ErrorSendAsDenied".into()));
         if lost {
             // Taken away, and nobody here knows.
-            server.state().lose_next.extend(vec!["POST /v1.0/me/messages/*/permanentDelete".to_string(); 4]);
+            server.state().lose_next.extend(["DELETE /v1.0/me/messages/*".to_string()]);
         } else {
-            server.state().fail_next.push(("POST /v1.0/me/messages/*/permanentDelete".into(), 500, "InternalServerError".into()));
+            server.state().fail_next.push(("DELETE".into(), 500, "InternalServerError".into()));
         }
         let all = run(&server, send(going(alias()), Some(alias())));
         assert!(matches!(all.sent.as_slice(), [d] if matches!(d.outcome, SendOutcome::Held { lost: false, .. })), "{:?}", all.sent);
@@ -167,7 +167,7 @@ fn a_draft_changed_since_it_was_made_is_never_taken_away() {
             let server = StandIn::start().unwrap();
             server.state().mailbox.own_message_ids = own_message_ids;
             server.state().fail_next.push(("POST /v1.0/me/messages/*/send".into(), 403, "ErrorSendAsDenied".into()));
-            server.state().fail_next.push(("POST /v1.0/me/messages/*/permanentDelete".into(), 500, "InternalServerError".into()));
+            server.state().fail_next.push(("DELETE".into(), 500, "InternalServerError".into()));
             let all = run(&server, send(going(alias()), Some(alias())));
             let made = all.sent[0].made.clone().unwrap();
             server.state().mailbox.update(&made.id, |m| {
@@ -178,7 +178,7 @@ fn a_draft_changed_since_it_was_made_is_never_taken_away() {
             let all = run(&server, GraphMailRequest { made_drafts, ..send(going(alias()), Some(alias())) });
             let of = format!("its own Message-ID: {own_message_ids}, known: {known}");
             assert!(matches!(all.sent.as_slice(), [d] if d.outcome == SendOutcome::Sent), "{of}: {:?} {:?}", all.sent, all.errors);
-            assert_eq!(all.made_drafts.iter().map(|m| m.gone).collect::<Vec<_>>(), if known { vec![false] } else { vec![] }, "{of}");
+            assert_eq!(all.made_drafts.iter().map(|m| m.gone).collect::<Vec<_>>(), Vec::<bool>::new(), "{of}");
             let state = server.state();
             assert_eq!(state.mailbox.messages.get(&made.id).map(|m| (m.draft, m.body.as_str())), Some((true, "Changed on the phone.")), "{of}");
             assert_eq!(state.sent.len(), 1, "{of}: sent once");
@@ -186,8 +186,8 @@ fn a_draft_changed_since_it_was_made_is_never_taken_away() {
     }
 }
 
-/// One left as it was made goes before the message is sent again, found by either way; without its
-/// change key known, it is kept recoverable.
+/// One left as it was made goes before the message is sent again, found by either way, by the delete
+/// its owner can get it back from.
 #[test]
 fn a_leftover_nobody_changed_goes_before_the_next_try() {
     for own_message_ids in [false, true] {
@@ -203,7 +203,7 @@ fn a_leftover_nobody_changed_goes_before_the_next_try() {
         assert!(matches!(all.sent.as_slice(), [d] if d.outcome == SendOutcome::Sent), "{:?} {:?}", all.sent, all.errors);
         assert_eq!(drafts_left(&server), 0);
         assert_eq!(server.state().sent.len(), 1);
-        assert!(server.state().mailbox.purged.is_empty(), "recoverable, as its change key wasn't known");
+        assert!(server.state().mailbox.purged.is_empty(), "recoverable");
     }
 }
 
@@ -325,4 +325,73 @@ fn a_refused_stamp_names_all_that_was_refused() {
     assert_eq!(refused(true, Some(&alias)), "a delivery receipt and the address a message is from could not be set");
     assert_eq!(refused(true, None), "a delivery receipt could not be set");
     assert_eq!(refused(false, Some(&alias)), "the address a message is from could not be set");
+}
+
+/// A server too busy to delete it is not asked again in the same run: somebody may change the draft
+/// in the wait. The next run looks first, and leaves that one alone.
+#[test]
+fn the_delete_is_asked_once_and_never_after_a_wait() {
+    for status in [429, 503, 504] {
+        let server = StandIn::start().unwrap();
+        server.state().fail_next.push(("POST /v1.0/me/messages/*/send".into(), 403, "ErrorSendAsDenied".into()));
+        server.state().fail_next.push(("DELETE".into(), status, "TooManyRequests".into()));
+        let all = run(&server, send(going(alias()), Some(alias())));
+        let made = all.sent[0].made.clone().unwrap();
+        assert!(!made.gone && !made.stuck, "{status}: {made:?}");
+        assert_eq!(drafts_left(&server), 1, "{status}: asked once");
+        let all = run(&server, GraphMailRequest { made_drafts: vec![made], ..Default::default() });
+        assert!(matches!(all.made_drafts.as_slice(), [m] if m.gone), "{status}: {:?}", all.made_drafts);
+        assert_eq!(drafts_left(&server), 0, "{status}");
+        assert!(server.state().mailbox.purged.is_empty(), "never for good");
+    }
+}
+
+/// The answer to a send was lost, and it went after all, filed or not yet: sent again by its owner,
+/// it isn't, and that is said. One the server still has as a draft, unchanged, goes again.
+#[test]
+fn a_send_whose_answer_was_lost_is_not_made_again_once_it_went() {
+    for own_message_ids in [false, true] {
+        let server = StandIn::start().unwrap();
+        server.state().mailbox.own_message_ids = own_message_ids;
+        server.state().lose_next.push("POST /v1.0/me/messages/*/send".into());
+        let all = run(&server, send(going(alias()), Some(alias())));
+        assert!(matches!(all.sent.as_slice(), [d] if matches!(d.outcome, SendOutcome::Held { lost: true, .. })), "{:?}", all.sent);
+        let all = run(&server, send(going(alias()), Some(alias())));
+        assert!(
+            matches!(all.sent.as_slice(), [d] if d.outcome == SendOutcome::Sent && d.made.as_ref().is_some_and(|m| m.sent_before)),
+            "{:?} {:?}",
+            all.sent,
+            all.errors
+        );
+        assert_eq!(server.state().sent.len(), 1, "sent once");
+    }
+}
+
+/// A leftover the server won't delete doesn't hold the message, and is said; nor does one such draft
+/// keep the others from being taken away.
+#[test]
+fn a_leftover_that_cant_be_deleted_holds_nothing_up() {
+    for status in [400, 403, 500] {
+        let server = StandIn::start().unwrap();
+        let mut left = Vec::new();
+        for _ in 0..2 {
+            server.state().fail_next.push(("POST /v1.0/me/messages/*/send".into(), 403, "ErrorSendAsDenied".into()));
+            server.state().fail_next.push(("DELETE".into(), 503, "x".into()));
+            let message = Message { message_id: format!("one-{}@example.org", left.len()), ..going(alias()) };
+            left.extend(run(&server, send(message, Some(alias()))).sent[0].made.clone());
+        }
+        assert_eq!(drafts_left(&server), 2);
+        server.state().fail_next.push(("DELETE".into(), status, "ErrorInvalidRequest".into()));
+        let all = run(&server, GraphMailRequest { made_drafts: left.clone(), ..Default::default() });
+        assert_eq!(all.made_drafts.iter().map(|m| (m.gone, m.stuck)).collect::<Vec<_>>(), [(false, true), (true, false)], "{status}");
+        server.state().fail_next.push(("DELETE".into(), status, "ErrorInvalidRequest".into()));
+        let message = Message { message_id: "one-0@example.org".into(), ..going(alias()) };
+        let all = run(&server, send(message, Some(alias())));
+        assert!(
+            matches!(all.sent.as_slice(), [d] if d.outcome == SendOutcome::Sent && d.made.as_ref().is_some_and(|m| m.gone && m.stuck)),
+            "{status}: {:?} {:?}",
+            all.sent,
+            all.errors
+        );
+    }
 }

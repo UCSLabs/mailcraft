@@ -315,7 +315,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
         }
         // The draft a send made, filed under its id (or moved there by somebody): a message as any
         // other from now on.
-        let was_made = answers && !drafts && mb.let_go_of_made_draft(account, &there.server.id);
+        let was_made = answers && (!drafts || there.draft == Some(false)) && mb.let_go_of_made_draft(account, &there.server.id);
         let mut found = index.find(mb, account, &there.server.id);
         // The copy of a refused send that the owner changed in another program since it was taken
         // for a held message: no longer that message's. It is let go, and comes down as the draft
@@ -327,12 +327,18 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
         // A further copy set aside, changed in another program since: a draft of the owner's now.
         if found.is_none()
             && let Some(key) = mb.refused_copy(account, &there.server.id)
-            && !key.is_empty()
             && !there.server.change_key.is_empty()
             && key != there.server.change_key
         {
-            mb.release_refused_copy(account, &there.server.id);
-            released = true;
+            if !key.is_empty() {
+                mb.let_go_of_made_draft(account, &there.server.id);
+                released = true;
+            } else if answers && mb.sent_draft_left(account, "", &there.server.id) {
+                // The draft of a send, sent or taken away, and still listed (#1160): known by this
+                // change key from now on.
+                mb.release_refused_copy(account, &there.server.id);
+                mb.set_aside_refused_copy(account, &there.server.id, &there.server.change_key);
+            }
         }
         match found {
             Some(m) => {
@@ -365,15 +371,14 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
             }
             // A further copy of a refused send, set aside while its message was held: not a draft of
             // the owner's, though the message has gone since.
-            None if mb.refused_copy(account, &there.server.id).is_some() => {}
+            // (Of a Microsoft account with no change key known, it can't be told from one the owner
+            // changed: shown.)
+            None if mb.refused_copy(account, &there.server.id).is_some_and(|key| !answers || !key.is_empty()) => {}
             // The draft of a message that went, which the run could not take away (`draft_left`):
             // not a draft of the owner's any more, and brought in here it would be one that sends
             // the message a second time.
             // (Not one released just above: changed in another program, it is the owner's.)
             None if in_drafts && !released && mb.sent_draft_left(account, &there.message_id, &there.server.id) => {}
-            // The draft a send made that was sent, or taken away, and that the listing still has
-            // (#1160). (By its id alone: another draft may have its Message-ID.)
-            None if answers && drafts && there.draft != Some(false) && mb.sent_draft_left(account, "", &there.server.id) => {}
             None => {
                 let mut message = new_message(folder, &page.folder, there);
                 message.server_attachments = message.server_attachments.filter(|_| answers);
@@ -616,7 +621,7 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     let last = m.server.clone().unwrap_or_default();
     // A draft the server has changed (its change key differs from what was last seen of it).
     let changed_there = m.draft && !last.change_key.is_empty() && !there.server.change_key.is_empty() && last.change_key != there.server.change_key;
-    if changed_there && m.server_draft.as_ref().is_some_and(|d| d.pending) {
+    if changed_there && m.server_draft.as_ref().is_some_and(|d| d.pending || d.refused) {
         // Changed here too: both are kept (S26). The server's is a draft of its own, unless the
         // server says it is one no longer: sent meanwhile and filed in Sent Items (#611), it is
         // the sent message, and only what was changed here stays a draft.

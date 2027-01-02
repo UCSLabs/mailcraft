@@ -176,6 +176,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "'{subject}'을(를) 암호화할 수 없어 보내지 않았습니다: {why}. 보낼 편지함에 보관됩니다."
 
 #. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "'{subject}' had been sent already, so it wasn't sent again. Look in Sent Items."
+msgstr "'{subject}'은(는) 이미 보낸 메시지이므로 다시 보내지 않았습니다. 보낸 편지함을 확인하세요."
+
+#. what a command says
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
@@ -5383,6 +5389,12 @@ msgstr "'{subject}'의 사본이 서버에 있는지 확인할 수 없으며 다
 #, fuzzy
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr "서버가 '{subject}'의 사본을 보낸 편지함에 보관했는지 확인할 수 없습니다. 보관했다면 거기에 표시됩니다. 다시 시도하지 않습니다."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Couldn't delete a draft that MailCraft made to send a message. You can delete it in Outlook."
+msgstr "MailCraft가 메시지를 보내기 위해 만든 초안을 삭제할 수 없습니다. Outlook에서 삭제할 수 있습니다."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs

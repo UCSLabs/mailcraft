@@ -173,6 +173,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "“{subject}”无法加密，因此未发送：{why}。它保留在发件箱中。"
 
 #. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "'{subject}' had been sent already, so it wasn't sent again. Look in Sent Items."
+msgstr "“{subject}”此前已发送，因此没有再次发送。请查看“已发送邮件”。"
+
+#. what a command says
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
@@ -5380,6 +5386,12 @@ msgstr "无法确认服务器上有“{subject}”的副本，且不会再次尝
 #, fuzzy
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr "无法确认服务器是否在“已发送邮件”中保留了“{subject}”的副本；如果保留了，它会显示在那里。不会再次尝试。"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Couldn't delete a draft that MailCraft made to send a message. You can delete it in Outlook."
+msgstr "无法删除 MailCraft 为发送邮件而创建的草稿。您可以在 Outlook 中将其删除。"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs

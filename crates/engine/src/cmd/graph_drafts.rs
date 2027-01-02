@@ -471,7 +471,7 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
             sd.synced = None;
         } else {
             // Not taken: it waits until it is saved again, and that is said once.
-            sd.pending = false;
+            (sd.pending, sd.refused) = (false, true);
             if done.sender_refused {
                 // (One being sent is told of by its send, `graph_send::send_done_at`.)
                 if m.draft {
@@ -587,7 +587,8 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
         Some(_) if done.fields => from_differs("", &m.from.email, &own),
         _ => sd.aliased,
     };
-    let sd = ServerDraft { synced, aliased, pending: sd.pending && !(complete && sd.saves == change.saves), ..sd };
+    let taken = complete && sd.saves == change.saves;
+    let sd = ServerDraft { synced, aliased, pending: sd.pending && !taken, refused: sd.refused && !taken, ..sd };
     m.server_draft = Some(sd);
     true
 }
@@ -604,7 +605,7 @@ pub fn keep_twice(mb: &mut Mailbox, here: Id, there: Option<Message>) -> Option<
     m.server = None;
     if let Some(sd) = m.server_draft.as_mut() {
         sd.synced = None;
-        sd.pending = true;
+        (sd.pending, sd.refused) = (true, false);
         sd.saves = sd.saves.saturating_add(1);
         sd.marker = marker(&tag, here, fingerprint(key.as_bytes()) ^ u64::from(sd.saves));
     }

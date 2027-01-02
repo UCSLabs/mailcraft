@@ -173,6 +173,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "«{subject}» non è stato crittografato, quindi non è stato inviato: {why}. Viene trattenuto in Posta in uscita."
 
 #. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "'{subject}' had been sent already, so it wasn't sent again. Look in Sent Items."
+msgstr "«{subject}» era già stato inviato, quindi non è stato inviato di nuovo. Guardare in Posta inviata."
+
+#. what a command says
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
@@ -5380,6 +5386,12 @@ msgstr "Impossibile confermare che il server abbia una copia di «{subject}», e
 #, fuzzy
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr "Impossibile confermare che il server abbia conservato una copia di «{subject}» in Posta inviata; in tal caso, comparirà lì. Non verrà ritentato."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Couldn't delete a draft that MailCraft made to send a message. You can delete it in Outlook."
+msgstr "Impossibile eliminare una bozza creata da MailCraft per inviare un messaggio. È possibile eliminarla in Outlook."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs

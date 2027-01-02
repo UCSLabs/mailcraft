@@ -178,7 +178,7 @@ fn placed(folder: String, id: String) -> MessageOutcome {
 }
 
 /// The message in the folder `to` that carries `marker`, when there is one.
-fn look(graph: &Graph<'_>, to: &str, marker: &str) -> Result<Option<String>, NetError> {
+pub(super) fn look(graph: &Graph<'_>, to: &str, marker: &str) -> Result<Option<String>, NetError> {
     let filter = format!("singleValueExtendedProperties/any(ep: ep/id eq '{MARKER}' and ep/value eq '{marker}')");
     let query = http::form(&[("$filter", &filter), ("$select", "id"), ("$top", "1")]);
     let url = graph.url(&format!("{}?{query}", graph.mail_path(&format!("/mailFolders/{}/messages", http::encode(to)))));

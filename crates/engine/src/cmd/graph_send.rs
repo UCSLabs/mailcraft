@@ -321,8 +321,18 @@ pub fn note_from(s: &mut Session, sends: &[SendUp]) {
 /// The drafts sends of `account` made on its server that are still to be taken away there
 /// ([`Mailbox::note_made_draft`]).
 pub fn made_drafts(mb: &Mailbox, account: Id) -> Vec<MadeDraft> {
-    let of_account = mb.refused_copies.iter().filter(|(a, ..)| *a == account);
-    of_account.take(MAX_MADE_DRAFTS).map(|(_, id, key)| MadeDraft { id: id.clone(), change_key: key.clone(), gone: false }).collect()
+    let of_account = mb.refused_copies.iter().filter(|(a, id, _)| *a == account && !mb.sent_draft_left(account, "", id));
+    of_account.take(MAX_MADE_DRAFTS).map(|(_, id, key)| MadeDraft { id: id.clone(), change_key: key.clone(), ..Default::default() }).collect()
+}
+
+/// Take in what is known of a draft a send made ([`Mailbox::note_made_draft`]), and say when one
+/// couldn't be deleted.
+pub(super) fn made_draft(mb: &mut Mailbox, account: Id, made: &MadeDraft, may_go: bool, lang: mailcraft_i18n::Lang, said: &mut Vec<String>) {
+    mb.note_made_draft(account, made, may_go);
+    let line = lang.t("Couldn't delete a draft that MailCraft made to send a message. You can delete it in Outlook.");
+    if made.stuck && !said.iter().any(|s| s == line) {
+        said.push(line.to_string());
+    }
 }
 
 /// The Message-ID a server said it gave a message it took ([`SendDone::filed_as`]), when it is
@@ -377,7 +387,7 @@ pub fn send_done_at(
 ) -> bool {
     // (Whatever became of the message, and wherever it is by now.)
     if let Some(made) = &done.made {
-        mb.note_made_draft(account, made);
+        made_draft(mb, account, made, matches!(done.outcome, SendOutcome::Held { lost: true, .. }), lang, said);
     }
     if done.outcome == SendOutcome::Sent && taken_as_sent(mb, account, done.message) {
         return false;
@@ -438,6 +448,10 @@ pub fn send_done_at(
         // Gone: the server files it in Sent Items, and that copy comes down. What it answers or
         // forwards is marked so now (#154).
         SendOutcome::Sent => {
+            if done.made.as_ref().is_some_and(|made| made.sent_before) {
+                let line = lang.t("'{subject}' had been sent already, so it wasn't sent again. Look in Sent Items.");
+                notices.push(mailcraft_i18n::fmt(line, &[("subject", &subject)]));
+            }
             if asked_delivery {
                 notices.push(mailcraft_i18n::fmt(
                     lang.t("Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"),

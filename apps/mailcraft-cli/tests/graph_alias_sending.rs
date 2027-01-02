@@ -112,7 +112,7 @@ impl Rig {
             Ending::Refused { stuck } => {
                 self.server.state().fail_next.push((send.into(), 403, "ErrorSendAsDenied".into()));
                 if stuck {
-                    self.server.state().fail_next.push(("POST /v1.0/me/messages/*/permanentDelete".into(), 500, "x".into()));
+                    self.server.state().fail_next.push(("DELETE".into(), 503, "x".into()));
                 }
             }
             Ending::Lost => self.server.state().lose_next.push(send.into()),
@@ -175,6 +175,7 @@ fn every_way_to_send_and_every_ending_sends_once_and_leaves_nothing_behind() {
                 }
                 let from = if matches!(route, Route::Stamped | Route::Saved) { ALIAS } else { address };
                 rig.shown_from(from, &of);
+                // (After a lost answer no run takes one away by itself: none is left as it went.)
                 if route != Route::Saved && !unknown {
                     assert!(rig.drafts_there().is_empty(), "{of}");
                 }
@@ -190,8 +191,13 @@ fn every_way_to_send_and_every_ending_sends_once_and_leaves_nothing_behind() {
                 );
                 rig.s.run("mail.sendAgain", &json!({"id": held.id})).unwrap();
                 rig.run();
+                let said = rig.s.sync_status.clone();
                 rig.run();
-                assert_eq!(rig.sent_count(), went + 1, "{of}, sent again");
+                // (Where the server can say that the first try went, it isn't sent twice.)
+                let known = went == 1 && matches!(route, Route::Stamped | Route::Receipt);
+                assert_eq!(rig.sent_count(), if known { 1 } else { went + 1 }, "{of}, sent again");
+                assert_eq!(rig.held(FolderKind::Sent).len(), rig.sent_count(), "{of}, sent again");
+                assert!(!known || said.contains("had been sent already"), "{of}: {said}");
                 assert!(rig.held(FolderKind::Outbox).is_empty(), "{of}, sent again");
                 assert!(rig.drafts_there().is_empty() && rig.held(FolderKind::Drafts).is_empty(), "{of}, sent again");
                 rig.shown_from(from, &of);
@@ -285,5 +291,63 @@ fn a_message_refused_for_its_address_says_so_and_can_be_given_another() {
         assert_eq!(rig.sent_count(), 1, "{route:?}");
         rig.shown_from(address, &format!("{route:?}"));
         assert!(rig.drafts_there().is_empty() && rig.held(FolderKind::Drafts).is_empty() && rig.held(FolderKind::Outbox).is_empty(), "{route:?}");
+    }
+}
+
+/// A saved draft opened, changed and given an alias Microsoft refuses, then taken back from the
+/// Outbox, and touched on the phone: what was written here is never lost to what the phone changed.
+/// Both are kept, and once it has an address Microsoft takes, it goes up.
+#[test]
+fn what_was_written_before_a_refused_address_survives_a_change_elsewhere() {
+    for phone in ["before the next run", "after it", "never"] {
+        for plain_save in [false, true] {
+            let of = format!("phone: {phone}, only saved: {plain_save}");
+            let mut rig = Rig::sender("ada.back@example.org");
+            let new = json!({"account": rig.account, "to": "kit@example.net", "subject": "Quote", "body": "First words."});
+            rig.s.run("mail.new", &new).unwrap();
+            rig.s.run("compose.saveDraft", &json!({})).unwrap();
+            rig.s.run("compose.close", &json!({})).unwrap();
+            rig.run();
+            let id = rig.held(FolderKind::Drafts)[0].id;
+            rig.s.run("mail.editDraft", &json!({"id": id})).unwrap();
+            rig.s.run("compose.set", &json!({"from": ALIAS, "body": "First words, and more."})).unwrap();
+            let denied = || ("PATCH".to_string(), 403, "ErrorSendAsDenied".to_string());
+            rig.server.state().fail_next.push(denied());
+            if plain_save {
+                rig.s.run("compose.saveDraft", &json!({})).unwrap();
+                rig.s.run("compose.close", &json!({})).unwrap();
+                rig.run();
+            } else {
+                rig.s.run("compose.send", &json!({})).unwrap();
+                rig.run();
+                let held = rig.held(FolderKind::Outbox)[0].id;
+                rig.s.run("mail.cancelSend", &json!({"id": held})).unwrap();
+            }
+            let touch = |rig: &Rig| {
+                let there = rig.server.state().mailbox.messages.values().next().map(|m| m.id.clone()).unwrap();
+                rig.server.state().mailbox.update(&there, |m| m.subject = "Quote, from the phone".into());
+            };
+            if phone == "before the next run" {
+                touch(&rig);
+            }
+            rig.server.state().fail_next.push(denied());
+            rig.run();
+            if phone == "after it" {
+                touch(&rig);
+            }
+            rig.run();
+            rig.server.state().fail_next.clear();
+            rig.run();
+            let drafts = rig.held(FolderKind::Drafts);
+            assert!(drafts.iter().any(|m| m.text().contains("and more")), "{of}: {drafts:?}");
+            assert_eq!(drafts.len(), if phone == "never" { 1 } else { 2 }, "{of}");
+            // Given an address that is taken, it goes up.
+            let mine = drafts.iter().find(|m| m.text().contains("and more")).unwrap().id;
+            rig.s.run("mail.editDraft", &json!({"id": mine})).unwrap();
+            rig.s.run("compose.set", &json!({"from": ""})).unwrap();
+            rig.s.run("compose.saveDraft", &json!({})).unwrap();
+            rig.run();
+            assert!(rig.drafts_there().iter().any(|body| body.contains("and more")), "{of}: {:?}", rig.drafts_there());
+        }
     }
 }
