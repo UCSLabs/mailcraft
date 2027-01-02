@@ -11,7 +11,7 @@ use crate::Session;
 
 pub(super) const COLLECTION: &str = "https://dav.example.org/cal/ada/work/";
 
-fn session() -> (Session, Id) {
+pub(super) fn session() -> (Session, Id) {
     let mut s = Session::empty();
     s.switch_dav(Some("1"));
     s.clock.offset = Some(0);
@@ -63,7 +63,7 @@ pub(super) fn read(changes: Vec<DavChange>, listed: bool, complete: bool, token:
 }
 
 /// The settings a read of the account is made under now.
-fn server_of(s: &Session, id: Id) -> String {
+pub(super) fn server_of(s: &Session, id: Id) -> String {
     let a = s.mailbox.account(id).unwrap();
     a.dav.as_ref().unwrap().identity(&a.email)
 }
@@ -260,8 +260,9 @@ fn a_series_that_repeats_in_a_way_that_cannot_be_kept_is_said_to() {
     assert_eq!(said["messages"], json!(["Call: shown on the first day only. How it repeats can't be kept."]));
 }
 
-/// A changed title that waits for a series an earlier version read as being on other days goes up all
-/// the same: the server changed nothing. When the server has another title by then, it is as on any
+/// A changed title that waits for a series an earlier version read as being on other days, without the ETag
+/// it was made on (that version's documents don't say theirs), goes up all the same: the server changed
+/// nothing. When the server has another title by then, it is as on any
 /// other event: the change is given up, and said.
 #[test]
 fn a_change_that_waits_outlasts_another_reading_of_the_same_rule() {
@@ -285,7 +286,8 @@ fn a_change_that_waits_outlasts_another_reading_of_the_same_rule() {
             base: Some(Box::new(before)),
             ..Default::default()
         });
-        s.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().reader = 0;
+        let dav = s.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap();
+        (dav.reader, dav.documents_by_etag) = (0, false);
         apply(&mut s, id, None, vec![read(vec![], false, true, "t3")]);
         let etag = if theirs == "Miete" { "\"8\"" } else { "\"9\"" };
         let said = apply(&mut s, id, None, vec![read(vec![change("a.ics", etag, &rent(theirs))], true, true, "t4")]);
@@ -359,7 +361,9 @@ fn events_read_by_an_earlier_version_are_read_again_once() {
 
     apply(&mut s, id, None, vec![read(vec![], false, true, "t3")]);
     let ask = s.run("sync.davRequest", &json!({"account": id})).unwrap()["ask"]["collections"][0].clone();
-    assert!(ask["syncToken"].as_str().unwrap_or("").is_empty() && ask["known"].as_array().is_none_or(Vec::is_empty), "read whole: {ask}");
+    // (But not the one with a change that waits, yet: dav_reader_tests.)
+    let known = json!([{"href": format!("{COLLECTION}a.ics"), "etag": "\"7\""}]);
+    assert!(ask["syncToken"].as_str().unwrap_or("").is_empty() && ask["known"] == known, "read whole: {ask}");
     let whole = || vec![change("a.ics", "\"7\"", &doc), change("rent.ics", "\"1\"", &rent)];
     let said = apply(&mut s, id, None, vec![read(whole(), true, true, "t4")]);
     assert_eq!(s.mailbox.event(series), Some(&right));
@@ -1654,14 +1658,14 @@ fn an_unsent_appointment_stays_the_owners_when_the_server_is_put_away() {
 
 /// A folder of its own for a session's mailbox file, so that the documents its calendar servers
 /// send are kept (#209 D6): taken away when the test is done with it.
-struct Kept(std::path::PathBuf);
+pub(super) struct Kept(std::path::PathBuf);
 impl Drop for Kept {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
-fn kept(s: &mut Session) -> Kept {
+pub(super) fn kept(s: &mut Session) -> Kept {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("mc-dav-kept-{}-{n}", std::process::id()));

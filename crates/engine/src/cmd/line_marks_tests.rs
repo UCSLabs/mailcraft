@@ -290,13 +290,13 @@ fn an_event_without_its_document_is_asked_for_again_and_a_contact_without_its_ca
 }
 
 /// A change made before the update goes up after it, also when the server's own version changed
-/// meanwhile, where the events aren't read anew. Where they are (an older reader, whose next run
-/// takes every ETag off: [`mailcraft_ical::READER`]) and for a change that waits for its ETag, the
-/// server's version it was made on gives it one.
+/// meanwhile. An older reader, whose next run takes the other ETags off ([`mailcraft_ical::READER`]),
+/// leaves the one it was made on; a change that waits for its ETag gets that of the server's version
+/// it was made on.
 #[test]
 fn a_change_that_waits_is_never_given_up_for_marks() {
     for (name, reader) in [("tagged", mailcraft_ical::READER), ("bare", mailcraft_ical::READER), ("older", 1)] {
-        let etag = if name == "tagged" { "\"1\"" } else { "" };
+        let etag = if name == "bare" { "" } else { "\"1\"" };
         let mut d = desk(name);
         let e = d.event();
         d.s.run("calendar.edit", &json!({"id": e, "title": "Plan B"})).unwrap();
