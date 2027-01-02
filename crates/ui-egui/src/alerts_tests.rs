@@ -320,6 +320,23 @@ fn a_click_brings_the_message_up_and_nothing_else_opens_anything() {
     assert_eq!(app.session.sel.focus(), Some(message));
 }
 
+/// An alert still on the desktop when another mailbox is opened names a message of the one before.
+#[test]
+fn a_click_on_an_alert_of_the_mailbox_before_opens_nothing_of_this_one() {
+    let (mut app, recorder, account, inbox) = window();
+    let ctx = egui::Context::default();
+    run(&mut app, &ctx, false, account, inbox, &[(2, "Rowan Pike", "Lunch?")]);
+    let alert = recorder.shown.lock().unwrap()[0].clone();
+    let Opens::Message { message, .. } = alert.opens else { panic!("{alert:?}") };
+    let same = app.session.mailbox.clone();
+    app.session.replace_mailbox(same, None);
+    app.drop_secrets_if_replaced();
+    recorder.clicks.lock().unwrap().push(click(alert.key));
+    frame(&mut app, &ctx, false);
+    assert!(app.session.mailbox.message(message).is_some(), "it has a message of that number");
+    assert_ne!(app.session.sel.focus(), Some(message));
+}
+
 fn click(key: u64) -> Click {
     Click { key, token: None }
 }
@@ -678,6 +695,11 @@ fn a_rule_alert_comes_once_from_the_download_of_the_message_the_owner_opened() {
     let id = app.session.mailbox.messages.values().find(|m| m.server.as_ref().is_some_and(|s| s.id == "N1")).unwrap().id;
     app.session.sel.messages = vec![id];
     app.drive_fetch();
+    // (A frame that took long leaves the background's batch to a later one.)
+    let give_up = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !jobs.lock().unwrap().iter().any(|(job, _)| job.request.background) && std::time::Instant::now() < give_up {
+        app.drive_fetch();
+    }
     let mime = "From: Zoe Park <zoe@example.org>\r\nTo: ada@example.org\r\nSubject: May\r\nContent-Type: text/plain\r\n\r\nThe invoice for May.\r\n";
     let answer = |job: &crate::graph_fetch::GraphFetchJob| mailcraft_model::sync::GraphFetchResult {
         account: job.request.account,

@@ -214,6 +214,9 @@ pub struct Facts {
     /// recipient with (`crate::send_warnings`).
     pub(crate) recipients: HashSet<String>,
     pub(crate) locals: HashMap<String, Vec<Local>>,
+    /// The same of the addresses that may be a correspondent's ([`FactsBuilder::doubted`]): others
+    /// are compared with them, and none of them is anybody's known one.
+    pub(crate) doubted: HashMap<String, Vec<Local>>,
 }
 
 impl Facts {
@@ -251,6 +254,7 @@ impl Facts {
 pub struct FactsBuilder {
     facts: Facts,
     known_domains: HashSet<String>,
+    doubted_domains: HashSet<String>,
 }
 
 impl FactsBuilder {
@@ -315,6 +319,25 @@ impl FactsBuilder {
         self.known_domains.insert(domain);
     }
 
+    /// An address that may be a correspondent's, and may be one an agent gave somebody's contact
+    /// ([`crate::Contact::doubted_addresses`]): others are compared with its name and its domain,
+    /// and it is known only when it is for another reason. Given after every [`Self::known`] one.
+    pub fn doubted(&mut self, address: &str, name: &str) {
+        let address = address.trim().to_lowercase();
+        let Some(domain) = sender_domain(&address) else { return };
+        let known = self.facts.addresses.contains(&address) || self.facts.own.contains(&address);
+        if let Some(key) = name_key(name) {
+            let (theirs, _) = self.facts.people.entry(key).or_default();
+            if known {
+                theirs.insert(address.clone());
+            }
+        }
+        if let Some((local, _)) = address.rsplit_once('@') {
+            self.facts.doubted.entry(domain.clone()).or_default().push(Local::new(local, &domain));
+        }
+        self.doubted_domains.insert(domain);
+    }
+
     /// `address` (in lower case), at `domain` ([`sender_domain`]), among those a recipient is
     /// compared with.
     fn address(&mut self, address: &str, domain: &str) {
@@ -325,9 +348,15 @@ impl FactsBuilder {
     }
 
     pub fn build(mut self) -> Facts {
-        for domain in std::mem::take(&mut self.known_domains) {
+        let mut compared: HashSet<String> = HashSet::new();
+        // (The known ones first, which a doubted one never takes the place of.)
+        let known = std::mem::take(&mut self.known_domains).into_iter().map(|domain| (domain, true));
+        for (domain, known) in known.chain(std::mem::take(&mut self.doubted_domains).into_iter().map(|domain| (domain, false))) {
             let domain = registrable(&domain).to_string();
-            if self.facts.domains.insert(domain.clone()) {
+            if known {
+                self.facts.domains.insert(domain.clone());
+            }
+            if compared.insert(domain.clone()) {
                 self.facts.by_skeleton.entry(skeleton(&domain)).or_insert_with(|| domain.clone());
                 let chars: Vec<char> = domain.chars().collect();
                 self.facts.by_len.entry(chars.len()).or_default().push((chars, domain));
@@ -443,7 +472,9 @@ fn lookalike(facts: &Facts, domain: &str) -> Option<String> {
         .by_len
         .range(len.saturating_sub(1)..=len.saturating_add(1))
         .flat_map(|(_, domains)| domains)
-        .find(|(theirs, like)| like.split('.').next().is_some_and(|n| n.chars().count() >= MIN_LOOKALIKE_NAME) && within_one_edit(&chars, theirs))
+        .find(|(theirs, like)| {
+            like != mine && like.split('.').next().is_some_and(|n| n.chars().count() >= MIN_LOOKALIKE_NAME) && within_one_edit(&chars, theirs)
+        })
         .map(|(_, like)| like.clone())
 }
 
@@ -927,9 +958,10 @@ pub fn link_mismatches<'a>(links: impl IntoIterator<Item = (&'a str, &'a str)>) 
 /// The sender warnings of `m`, which came to `to`, in a folder of `kind`, measured against
 /// `facts`; with `links` (each link's text and where it goes) when the body was looked at. In
 /// order: warnings, cautions, then the External tag. Nothing for mail in Sent Items, Drafts or
-/// the Outbox. Mail from the owner's own addresses (a shared mailbox's too) is only checked for a
-/// failed check: anybody can write the owner's address on a message, and only the server can say
-/// it was not the owner who sent it.
+/// the Outbox. Mail from the owner's own addresses (a shared mailbox's too) is checked for a failed
+/// check, and, unless the server vouches that it came from there ([`auth_results::vouched`]), for its
+/// links: anybody can write the owner's address on a message, and only the server can say whether it
+/// was the owner who sent it.
 pub fn check<'a>(
     m: &Message,
     to: impl Into<Receiver<'a>>,
@@ -946,6 +978,7 @@ pub fn check<'a>(
         out.push(Warning::FailedCheck(failed));
     }
     if facts.is_own(&m.from.email) {
+        out.extend(links.filter(|_| !auth_results::vouched(to, m)).into_iter().flat_map(link_mismatches));
         return out;
     }
     out.extend(name_hides(facts, m));

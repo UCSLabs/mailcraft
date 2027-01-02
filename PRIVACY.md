@@ -43,6 +43,9 @@ send ([Problem reports](#problem-reports)).
   settings, so that Remove MailCraft's data, and turning remembering off, can remove every one,
   also those of mailboxes you opened earlier, and list any that could not be removed. When the
   names themselves can't be read (their key is gone), removing the data says so.
+- **How each mailbox was last saved here** is noted in the settings folder (`saved-mailboxes`), so that
+  MailCraft can tell a mailbox file something else has written to. These notes are hashes alone: no
+  name, no address, nothing of your mail and not the file's path. They go with Remove MailCraft's data.
 - **What your settings say about people**: the senders whose pictures you always download, the
   mailbox files you opened lately, your recent searches, the words you added to the dictionary,
   the names of the entries above. In the desktop app this part of the settings file is encrypted,
@@ -75,7 +78,12 @@ send ([Problem reports](#problem-reports)).
   unencrypted on this computer, as you wrote it, and the composer says so. A clear copy an earlier save put on a
   server is deleted there as a discarded draft is, so the server may keep it among its deleted items for a while
   (the composer says it is being deleted). When it can't be deleted there, the composer says
-  so, and the clear copy stays in the server's Drafts until you delete it there. The copy of an encrypted message kept in Sent Items here is the encrypted message, never the text. Each
+  so, and the clear copy stays in the server's Drafts until you delete it there. If an AI agent
+  you haven't allowed to delete changed a draft, or saves one you haven't changed, MailCraft leaves the server's
+  unencrypted copy in place and says so in its window, unless you turn on Encrypt yourself before the draft is saved
+  Encrypted. A copy already left stays until you delete it there. A copy that only MailCraft's automatic saves made
+  of a new message is deleted all the same.
+  The copy of an encrypted message kept in Sent Items here is the encrypted message, never the text. Each
   Bcc recipient gets a message of their own, so no recipient learns who else was blind-copied (your sending server is given every recipient's address, Bcc included, to deliver it, as for any message; no copy that goes out has a Bcc line, and the To and Cc lines are in the clear as ever). No key look-up
   goes out to any server for this.
 - **Pictures you asked to download**, and senders' pictures when sender images are on, are kept
@@ -161,7 +169,7 @@ An attachment on a phone is opened only when you ask. A program, a script, an in
 
 A message written on a phone is kept as a draft in the mailbox in the phone's memory (saved a few seconds after your last edit) and goes nowhere until you press Send; then it is queued in the mailbox on the phone, and the screen says so, and it goes to your provider with the next check (a Microsoft account sends it through Microsoft Graph). The mailbox, drafts and queued messages included, is kept in the app's own folder on the phone. Suggestions for a recipient come from your own contacts and sent mail on the phone; nothing is asked of a server for them. A `mailto:` link only fills the composer in: its recipients, subject and body, and nothing else it names. On Android, other apps can also share text, links and files into a new message; the files are read only through what the sharing app granted (never this app's own files), up to 20 files, 25 MB each and 50 MB together, their kind is taken from their bytes, and nothing is sent anywhere by sharing: the message waits in the composer until you send it.
 
-Read receipts go one way only. A message you write with Request a Read Receipt asks its recipients' programs to tell your own address when they read it. A request for a receipt in mail you receive is ignored: MailCraft never answers one, and nobody learns from MailCraft when you read their message. A reaction does tell the sender, when you click it: React sends them a short mail with one emoji, to their own address (shown beside the emoji), and never for mail with a sender warning.
+Read receipts go one way only. A message you write with Request a Read Receipt asks its recipients' programs to tell your own address when they read it. A request for a receipt in mail you receive is ignored: MailCraft never answers one, and nobody learns from MailCraft when you read their message. In an Exchange server account, whose server can answer such a request by itself when a message is marked read or deleted, MailCraft tells the server not to each time it does either. Only an Exchange server older than Exchange 2013 SP1 may not understand that (Exchange 2010 never does): MailCraft still marks the message read or deletes it there, and the server may answer the sender when its organisation lets it. What an Exchange server does about such requests in a mail folder you delete isn't known, and MailCraft can't tell it not to answer them. A reaction does tell the sender, when you click it: React sends them a short mail with one emoji, to their own address (shown beside the emoji), and never for mail with a sender warning.
 
 ## Permissions asked of a Microsoft account
 
@@ -362,7 +370,17 @@ not in a release yet are marked "when the app is released".
 - **Your mailbox** is kept in the app's own folder on the phone, which Android does not copy to a
   cloud backup or to another phone (backup and device transfer are switched off for the app); the
   mailbox is fetched again from your provider when you set up a new phone. Uninstalling the app
-  removes everything it kept.
+  removes everything it kept. Settings › Remove local data removes the mailbox and every sign-in,
+  and with them what the app kept beside them that names anyone: its notifications, reminders, the
+  senders and domains you allow pictures from, downloaded pictures, copies of attachments you
+  opened, and the app's windows with their place in the recent apps. A removal that is cut short
+  is finished the next time the app starts, unless you chose to keep what was left. Your choices of how the app looks and behaves stay,
+  and so do a number from which new items are counted and how often the data was removed. What is
+  not the app's to remove stays as well: Android's own notification history, text you copied, and
+  files you saved elsewhere.
+- **A calendar file another app opens with MailCraft** is read on the phone and nothing of it is
+  added until you say yes to a question that names the file and says how many events and tasks it
+  holds, and how many of your events it replaces.
 - **Connections.** Every connection that carries your mail, a sign-in or anything of yours is
   encrypted (TLS). A picture you allowed whose address in the message is plain `http` is asked
   for over `https`, and stays a placeholder when its server has none. The Android app's network

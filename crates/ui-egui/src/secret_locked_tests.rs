@@ -356,7 +356,7 @@ fn a_read_overtaken_by_a_forget_brings_nothing_back() {
     a.secret_read = Some((a.session.openings(), receive));
     turn(&mut a, false);
     let answers = [NOTED[1], NOTED[2]].map(|k| (k.to_string(), Some(SECRET.to_string()))).to_vec();
-    send.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None }).unwrap();
+    send.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None, ..Default::default() }).unwrap();
     a.poll_secret_read();
     assert_eq!(a.ui.remembered_keys, [NOTED[2]], "gone stays gone, and what stayed is noted");
     assert!(a.secret_cache.is_empty());
@@ -376,7 +376,7 @@ fn a_read_under_way_notes_an_entry_the_shut_store_kept() {
     a.secret_read = Some((a.session.openings(), receive));
     turn(&mut a, false);
     let answers = vec![(key.clone(), Some(SECRET.to_string()))];
-    send.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None }).unwrap();
+    send.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None, ..Default::default() }).unwrap();
     a.poll_secret_read();
     assert_eq!(a.ui.remembered_keys, [key]);
     assert!(a.secret_cache.is_empty(), "remembering is off");
@@ -682,7 +682,7 @@ fn a_key_that_cant_be_deleted_can_be_given_up() {
                 },
                 a,
             );
-        w.run_steps(4);
+        w.run_steps(45);
         // (A double click on Remove isn't a yes to the question that takes its place.)
         let place = w.get_by_label("Remove").rect();
         for x in [place.left() + 2.0, place.center().x, place.right() - 2.0] {
@@ -698,7 +698,7 @@ fn a_key_that_cant_be_deleted_can_be_given_up() {
             assert_eq!(w.state().ui.imported_keys.len(), 1, "given up by a double click");
             assert!(w.state().dialog.is_none(), "the second click was on Cancel");
             w.state_mut().execute("ui.removePrivateKey", json!({"fingerprint": FINGERPRINT})).unwrap();
-            w.run_steps(4);
+            w.run_steps(45);
         }
         w.get_by_label("Remove").click();
         w.run_steps(4);
@@ -808,7 +808,7 @@ fn another_mailboxs_read_isnt_held_to_the_marks_of_the_one_before() {
     let (send, receive) = std::sync::mpsc::channel();
     a.secret_read = Some((a.session.openings(), receive));
     let answers = vec![(NOTED[2].to_string(), Some(SECRET.to_string()))];
-    send.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None }).unwrap();
+    send.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None, ..Default::default() }).unwrap();
     a.poll_secret_read();
     assert!(a.secret_cache.contains_key(NOTED[2]) && noted(&a, NOTED[2]));
 }
@@ -828,7 +828,7 @@ fn a_read_under_way_brings_no_given_up_name_back() {
     // A later removal that can't delete them either doesn't take that back.
     a.forget_entries(vec![NOTED[2].to_string(), key.clone()]);
     let answers = [NOTED[2], &key].map(|k| (k.to_string(), Some(SECRET.to_string()))).to_vec();
-    send.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None }).unwrap();
+    send.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None, ..Default::default() }).unwrap();
     a.poll_secret_read();
     assert!(a.ui.remembered_keys.is_empty() && a.secret_cache.is_empty(), "{:?}", a.ui.remembered_keys);
 }

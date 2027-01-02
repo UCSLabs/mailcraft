@@ -41,6 +41,8 @@ const NOT_THE_MAILBOX: &[(&str, &str)] = &[
     ("crates/engine/src/sender_warnings.rs", "known"),
     // Who waits for a pull to refresh, and for which accounts.
     ("crates/mobile/src/sync.rs", "w"),
+    // A summary of calendars: the accounts they are of.
+    ("crates/engine/src/cmd/calendar/share.rs", "summary"),
 ];
 
 const MARK: &str = "#[cfg(test)]";

@@ -18,6 +18,8 @@
 //!   change a message unasked: its categories or flag, a draft's subject, an undo that puts an
 //!   attachment back), which they may then take, or the rules were (a category they name renamed,
 //!   one switched on or off);
+//! - a time in the question is the moment it was: with the calendar's time zone or this computer's
+//!   changed since, nothing runs ([`Clocks`]);
 //! - anything else is described again: when what the command would read from the window, or the
 //!   question's text, differs, or what it names is gone, nothing runs.
 //!
@@ -32,6 +34,7 @@ use mailcraft_model::{Id, Message, Rule};
 use mailcraft_time::Date;
 use serde_json::Value;
 
+use super::clock::Clocks;
 use crate::cmd::calendar::Part;
 use crate::{Compose, Selection, Session, ViewState, p};
 
@@ -104,13 +107,22 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.unsubscribeMany"
         | "ui.retryPictures"
         | "ui.alwaysDownloadPictures"
-        | "mail.categorize" => Messages,
+        | "mail.categorize"
+        // (What they make or take out of the calendar is the message's.)
+        | "tasks.fromMessage"
+        | "calendar.removeCancelled" => Messages,
+        // (Filing that puts the mail where other people read it within one account, and a category
+        // put on a shared mailbox's mail.)
+        "mail.archive" | "mail.junk" | "mail.notJunk" | "mail.snooze" | "mail.unsnooze" | "mail.returnDue" => Messages,
+        "mail.replyAndDelete" | "mail.cancelSend" | "compose.undoSend" | "mail.clearCategories" => Messages,
+        "folder.new" | "folder.rename" | "folder.move" => Folder,
         "folder.empty" | "folder.delete" | "rules.run" => FolderContent,
         // (The clean-up of #1401 reaches every folder when it names none: its question counts
         // what goes, and is described again on the yes.)
         "file.import" | "calendar.deleteAnsweredRequests" | "mail.removeImportedDuplicates" => Folder,
-        "people.delete" | "people.merge" | "people.moveToFolder" | "people.categorize" => Contact,
-        "tasks.delete" | "tasks.edit" | "tasks.recurrence" | "tasks.complete" | "tasks.categorize" | "tasks.new" | "tasks.fromMessage" => Task,
+        // (A new contact or a change put in a contacts folder other people read, or that a server keeps.)
+        "people.delete" | "people.merge" | "people.moveToFolder" | "people.categorize" | "people.new" | "people.edit" => Contact,
+        "tasks.delete" | "tasks.edit" | "tasks.recurrence" | "tasks.complete" | "tasks.categorize" | "tasks.new" => Task,
         // A calendar command that writes to people is asked about whatever it is (`classify`).
         "calendar.forward" | "calendar.propose" | "calendar.delete" | "people.meeting" | "ui.joinMeeting" => Event,
         _ if id.starts_with("calendar.") && !CALENDARS.contains(&id) => Event,
@@ -156,7 +168,8 @@ pub fn object(id: &str) -> Option<Object> {
         | "junk.list" => Account,
         "rules.add" | "rules.remove" | "rules.enable" | "rules.list" | "rules.move" | "rules.keepOnServer" | "rules.edit" => Rule,
         _ if id.starts_with("signature.") => Signature,
-        "compose.send" | "compose.sendLater" | "compose.discard" | "compose.close" | "compose.sign" => Compose,
+        // (Save Draft too, for a shared mailbox's Drafts.)
+        "compose.send" | "compose.sendLater" | "compose.discard" | "compose.close" | "compose.sign" | "compose.saveDraft" => Compose,
         "ui.closeWindow" | "ui.eventWindow" | "ui.dialog" | "ui.closeDialog" => Window,
         "file.new" | "file.open" | "file.save" | "file.saveAs" => Mailbox,
         "edit.undo" | "edit.redo" => Undo,
@@ -179,6 +192,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.updateInstall"
         | "ui.dismissUpdateNotice"
         | "ui.dismissSettingsNotice"
+        | "ui.dismissKeptUnsavedNotice"
         | "ui.dismissSoftwareNotice"
         | "ui.reportProblem"
         // The zone the calendar is shown in, which a rule reads the days mail came by (#566).
@@ -220,6 +234,10 @@ const CALENDARS: &[&str] = &[
 /// takes only those still there on the yes (#503): their question isn't described again.
 pub const COUNTED: &[&str] = &["mail.delete", "mail.deletePermanently", "mail.move"];
 
+/// The commands that put mail into a folder the call names: the yes is for that folder on the
+/// server it was on, and the question says the account's address alone.
+const PLACES: &[&str] = &["mail.move", "mail.copy"];
+
 /// What a question showed the owner, kept with it until the owner answers.
 #[derive(Clone, Debug)]
 pub struct Shown {
@@ -234,10 +252,16 @@ pub struct Shown {
     /// alone.
     composing: u64,
     keys: RandomState,
+    /// The messages a Move puts into a server's Sent Items, each with whom it is addressed to, as
+    /// the question said ([`super::kept::into_sent`]).
+    into_sent: Vec<(Id, Vec<String>)>,
     /// A folder emptied or deleted, and the messages and folders that go with it.
     held: Option<Held>,
-    /// Everybody a calendar command writes to, in full (the question names the first few).
+    /// Everybody a calendar command writes to, in full, as the question names them.
     people: Vec<String>,
+    /// The messages a Move puts in an Outbox, each with whom it goes to, as the question said it
+    /// ([`super::put_in_outbox`]).
+    outgoing: Vec<(Id, String)>,
     /// Where the account a calendar and contacts server command acts on had its server when the
     /// question was asked (homes, user name, pin), as a digest keyed for this question alone: the
     /// text of the question names none of it, and a yes must not reach another server than the
@@ -251,11 +275,20 @@ pub struct Shown {
     /// The calendar items (or the one event a legacy one-event command names) and the destination
     /// state, independent of unrelated UI selection.
     pinned: Option<Pinned>,
+    /// The folder and server the question about a Move or a Copy ([`PLACES`]) offered. Source messages may fall
+    /// out of its counted set before the yes, but this destination must stay the same.
+    move_destination: Option<u64>,
+    /// The messages the command names or takes from the selection ([`Object::Messages`]), as they
+    /// were shown ([`AsShown::rewritten`]).
+    messages: AsShown,
     /// For a send: how the message would be Encrypted (form, keys, recipients) or not, and the key it
     /// would be signed with, as a digest keyed for this question alone. A key removed or replaced
     /// since the question changes it without changing the message, and the yes is then for another
     /// send (CodeRabbit on #1116, #2424).
     encryption: u64,
+    /// The time zones the question was asked by: a time in it is another moment by others, whether
+    /// its words change with them or not.
+    clocks: Clocks,
 }
 
 #[derive(Clone, Debug)]
@@ -324,6 +357,32 @@ impl AsShown {
             _ => true,
         })
     }
+
+    /// Whether one of them that `now` has too was written anew: what it says, whom it goes to or
+    /// its files. Not what a server says of it (read, its stamps, a body that came down). (One the
+    /// call no longer takes, or that is gone, is nothing the yes reaches.)
+    fn rewritten(&self, now: &AsShown) -> bool {
+        let said = |m: &Message| (m.subject.clone(), m.from.clone(), m.to.clone(), m.cc.clone(), m.bcc.clone(), m.reply_to.clone(), m.draft);
+        let inside = |m: &Message| (m.body.clone(), m.kept.clone(), m.attachments.clone());
+        self.0
+            .iter()
+            .filter_map(|(id, then)| Some((then, now.0.get(id)?)))
+            .any(|(then, now)| !Arc::ptr_eq(then, now) && (said(then) != said(now) || ((then.draft || now.draft) && inside(then) != inside(now))))
+    }
+}
+
+/// The messages a question is about, when it is about messages.
+fn messages(s: &Session, object: Object, params: &Value) -> AsShown {
+    if object != Object::Messages {
+        return AsShown::default();
+    }
+    let mut ids = crate::cmd::targets_now(s, params).unwrap_or_default();
+    // (One that a command names by `message`, and the one in the reading pane.)
+    ids.extend(p::id(params, "message"));
+    if ["id", "ids", "message"].iter().all(|key| params.get(*key).is_none()) {
+        ids.extend(s.reading());
+    }
+    AsShown(ids.iter().filter_map(|id| s.mailbox.messages.get(id).map(|m| (*id, Arc::clone(m)))).collect())
 }
 
 /// What of a folder's content the owner's yes reaches, when something came into it since the
@@ -371,6 +430,7 @@ impl Shown {
         if shape.is_some() && pinned.is_none() {
             return None;
         }
+        let move_destination = if PLACES.contains(&id) { Some(move_destination(&keys, s, params)?) } else { None };
         let encryption = encryption(&keys, s, id, params);
         let answer = answer(&keys, s, id, params);
         Some(Shown {
@@ -380,14 +440,19 @@ impl Shown {
             view: s.view.clone(),
             accounts: s.mailbox.accounts.iter().map(|a| a.id).collect(),
             composing: digest(&keys, s.all_composing()),
+            into_sent: super::kept::into_sent(s, id, params),
             keys,
             held,
             people: people(s, id, object, params),
+            outgoing: super::put_in_outbox(s, id, params),
             dav,
             answer,
             answer_only: false,
             pinned,
+            move_destination,
+            messages: messages(s, object, params),
             encryption,
+            clocks: Clocks::now(s, params),
         })
     }
 
@@ -415,6 +480,16 @@ impl Shown {
         if self.answer_only {
             return Ok(Reach::All);
         }
+        // (Held for every command but these, whether its question gives a time or not. A Delete or
+        // a Move of mail and a folder's Empty or Delete have none; Run Rules Now holds the zone it
+        // reads, below; an appointment open in a window stays at its moment, read by the new clock
+        // there. The owner's own questions about the calendar are checked here too.)
+        let timeless = COUNTED.contains(&id) || matches!(self.object, Object::FolderContent | Object::Window);
+        if !timeless && !self.clocks.hold(s, params) {
+            return Err(format!(
+                "the time zone the calendar is shown in, or this computer's, has changed since the owner was asked about `{id}`, so a time in it may be another moment: nothing was done. Ask the owner again"
+            ));
+        }
         if let Some(pinned) = &self.pinned {
             // The same reader that pinned it, batch or legacy, so that an untouched question is
             // answered and one whose event, destination or routing changed is not.
@@ -436,13 +511,31 @@ impl Shown {
         if window && !COUNTED.contains(&id) && (self.object != Object::FolderContent || s.view.folder != self.view.folder) {
             return changed();
         }
+        // (A Move isn't described again, below: what it puts into a server's Sent Items is held to
+        // the addresses shown: an agent may write to a draft meanwhile.)
+        if super::kept::into_sent(s, id, params).iter().any(|now| !self.into_sent.contains(now)) {
+            return changed();
+        }
         if people(s, id, self.object, params) != self.people || dav_identity(&self.keys, s, id, params) != self.dav {
+            return changed();
+        }
+        // (A Move isn't described again, below: what it puts in an Outbox is held to what was said
+        // of it here, each of the messages still there: an agent may write to a draft meanwhile.)
+        if super::put_in_outbox(s, id, params).iter().any(|now| !self.outgoing.contains(now)) {
             return changed();
         }
         if encryption(&self.keys, s, id, params) != self.encryption {
             return Err(format!(
                 "how the message `{id}` would send is Digitally signed or Encrypted has changed since the owner was asked (the signing key, or a recipient's key, was added, removed or replaced): nothing was done. Ask the owner again"
             ));
+        }
+        if PLACES.contains(&id) && self.move_destination != move_destination(&self.keys, s, params) {
+            return changed();
+        }
+        // (A draft written to meanwhile, by its window or by an agent, is another message than the
+        // one whose subject the owner read.)
+        if self.messages.rewritten(&messages(s, self.object, params)) {
+            return changed();
         }
         if self.object == Object::FolderContent {
             let (Some(shown), Some(now)) = (&self.held, held(s, id, params)) else { return changed() };
@@ -536,7 +629,7 @@ fn as_ruled(r: &Rule) -> Rule {
     Rule { server: None, refused: String::new(), unanswered: false, ..r.clone() }
 }
 
-/// Everybody a calendar command would write to, in full: the question names only the first few.
+/// Everybody a calendar command would write to, in full, as the question names them.
 /// Read through the one recipient reader ([`super::reaches`]) so the yes is held to the people
 /// the command would actually reach — a cancellation's invitees or a decline's organizers.
 fn people(s: &Session, id: &str, object: Object, params: &Value) -> Vec<String> {
@@ -869,6 +962,44 @@ fn written<T: serde::Serialize>(out: &mut Digest, value: &T) -> Option<()> {
     serde_json::to_writer(out, value).ok()
 }
 
+/// A counted Move keeps its source messages by their original folders, separately. Hold the
+/// destination by the folder's identity and where its account will place mail, without the
+/// account's sync cursors or other settings that may change while the question waits.
+fn move_destination(keys: &RandomState, s: &Session, params: &Value) -> Option<u64> {
+    let folder = p::id(params, "folder").and_then(|id| s.mailbox.folder(id))?;
+    let account = s.mailbox.account(folder.account)?;
+    let mut out = Digest(keys.build_hasher());
+    written(
+        &mut out,
+        &(folder.id, folder.account, folder.parent, &folder.name, &folder.kind, &folder.remote, folder.server.as_ref().map(|server| &server.id)),
+    )?;
+    // (Whose it is: the question says when others read it.)
+    written(&mut out, &super::others_read(&s.mailbox, folder.id))?;
+    mail_route(&mut out, account)?;
+    // Shared mailboxes and online archives use their owner's sign-in and server. Their own
+    // account settings alone cannot hold a question to that connection.
+    match s.mailbox.owner_of(account.id).or_else(|| s.mailbox.archive_owner(account.id)) {
+        Some(owner) => {
+            out.0.write_u8(1);
+            mail_route(&mut out, owner)?;
+        }
+        None => out.0.write_u8(0),
+    }
+    Some(out.0.finish())
+}
+
+fn mail_route(out: &mut Digest, account: &mailcraft_model::Account) -> Option<()> {
+    written(
+        out,
+        &(account.id, &account.email, &account.kind, &account.username, &account.incoming, account.shared_of, account.archive_of, &account.goa),
+    )?;
+    written(out, &account.oauth.as_ref().map(|oauth| (&oauth.provider, &oauth.client_id, &oauth.tenant, &oauth.directory)))?;
+    written(out, &account.jmap.as_ref().map(|server| (&server.session, server.bearer)))?;
+    written(out, &account.ews.as_ref().map(|server| (&server.url, &server.username, &server.trusted)))?;
+    written(out, &account.zimbra.as_ref().map(|server| (&server.url, &server.username, &server.trusted)))?;
+    Some(())
+}
+
 /// The identity of the calendar and contacts server of the account `account.davSet` or
 /// `account.davOff` acts on, as one number keyed by `keys`: its homes, user name, pinned
 /// certificate and password flag. Zero for any other command.
@@ -943,8 +1074,8 @@ fn encryption(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u64 
     match crate::cmd::encrypting::will_encrypt(s, c) {
         Will::Clear => out.write_u8(1),
         Will::ClearBecause { addresses } => (2u8, addresses).hash(&mut out),
-        Will::Encrypted { to, unverified, blind } => {
-            (3u8, to.format as u8, &to.own_address, unverified, blind).hash(&mut out);
+        Will::Encrypted { to, unverified, unconfirmed, blind } => {
+            (3u8, to.format as u8, &to.own_address, unverified, unconfirmed, blind).hash(&mut out);
             for r in &to.recipients {
                 (&r.address, &r.fingerprint, r.own).hash(&mut out);
             }
@@ -957,6 +1088,7 @@ fn encryption(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u64 
             }
         }
         Will::Refused(why) => (6u8, why).hash(&mut out),
+        Will::LookingUp => out.write_u8(10),
     }
     // And the key it would be Digitally signed with, whole: the question shows its last digits
     // only, and a yes is for that key alone (#2424).

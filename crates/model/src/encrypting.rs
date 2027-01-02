@@ -84,7 +84,7 @@ pub struct Encryption {
 
 impl Encryption {
     /// As it may be kept: at most [`MAX_ENCRYPT_TO`] keys, each with an address and a key that fits
-    /// the key store's size. `None` when there is nothing to encrypt to or too much (one read
+    /// the key store's size (none, for a message to the owner alone whose own key the host finds). `None` when there is nothing to encrypt to or too much (one read
     /// from a file).
     pub fn checked(&self) -> Option<Encryption> {
         let fits = |r: &EncryptTo| {
@@ -94,7 +94,8 @@ impl Encryption {
                 && !r.key.is_empty()
                 && r.key.len() <= crate::public_keys::MAX_KEY_BYTES
         };
-        (!self.recipients.is_empty() && self.recipients.len() <= MAX_ENCRYPT_TO && self.recipients.iter().all(fits)).then(|| self.clone())
+        ((!self.recipients.is_empty() || !self.own_address.is_empty()) && self.recipients.len() <= MAX_ENCRYPT_TO && self.recipients.iter().all(fits))
+            .then(|| self.clone())
     }
 
     /// Whether the host has to find the owner's own key.

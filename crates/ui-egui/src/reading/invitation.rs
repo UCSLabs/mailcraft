@@ -242,6 +242,9 @@ struct Store {
 struct Kept {
     message: Id,
     rev: u64,
+    /// How often a calendar was read ([`mailcraft_engine::Session::calendar_reads`]): one that brought
+    /// nothing can still say that an invitation is answered from here.
+    reads: u64,
     minute: i64,
     /// It took long to work out: it is kept until the mailbox changes, not asked again by the
     /// minute (a message built to be slow must not keep the window busy).
@@ -280,10 +283,12 @@ pub(super) fn info(app: &mut MailApp, ctx: &egui::Context, m: &Message) -> Optio
         return None;
     }
     let (rev, minute, frame) = (app.session.rev(), app.session.now().div_euclid(60), super::images::frame(ctx));
+    let reads = app.session.calendar_reads();
     let store = Store::of(ctx);
     {
         let mut store = store.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(kept) = store.infos.iter_mut().find(|kept| kept.message == m.id && kept.rev == rev && (kept.slow || kept.minute == minute)) {
+        let stands = |kept: &&mut Kept| kept.message == m.id && (kept.rev, kept.reads) == (rev, reads) && (kept.slow || kept.minute == minute);
+        if let Some(kept) = store.infos.iter_mut().find(stands) {
             kept.used = frame;
             return kept.info.clone();
         }
@@ -299,7 +304,7 @@ pub(super) fn info(app: &mut MailApp, ctx: &egui::Context, m: &Message) -> Optio
     {
         store.infos.swap_remove(oldest);
     }
-    store.infos.push(Kept { message: m.id, rev, minute, slow, info: info.clone(), used: frame });
+    store.infos.push(Kept { message: m.id, rev, reads, minute, slow, info: info.clone(), used: frame });
     info
 }
 
@@ -365,7 +370,10 @@ fn look_for(app: &mut MailApp, ctx: &egui::Context, message: Id, info: &Info, as
         }
     }
     // (A calendar job of its own, which only asks: [`MailApp::calendar_job_around`].)
-    if let Err(why) = app.calendar_job_around(info.account, when.start.date) {
+    let exchange = app.session.mailbox.account(info.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
+    let asked =
+        if exchange { app.ews_calendar_around(info.account, when.start.date) } else { app.calendar_job_around(info.account, when.start.date) };
+    if let Err(why) = asked {
         // Busy with something else: in a moment, then.
         ctx.request_repaint_after(std::time::Duration::from_secs(2));
         return Err(why);
@@ -392,7 +400,7 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
     }
     let message = match p.get("message") {
         None | Some(Value::Null) => app.session.reading(),
-        Some(id) => id.as_u64(),
+        Some(id) => mailcraft_engine::p::whole(id),
     };
     let Some(message) = message else { return Some(Err(tl!("Select a message first").to_string())) };
     let info = match engine_says(app, message) {
@@ -447,7 +455,7 @@ pub(crate) fn question(app: &mut MailApp, id: &str, params: &Value) -> Option<Op
     if said("send") {
         return Some(None);
     }
-    let Some(info) = message.as_u64().and_then(|message| engine_says(app, message).ok()) else { return Some(None) };
+    let Some(info) = mailcraft_engine::p::whole(message).and_then(|message| engine_says(app, message).ok()) else { return Some(None) };
     // What can't be answered is refused by the command, in words; what can't be sent isn't asked about.
     if !info.answerable || !info.can_send {
         return Some(None);
@@ -482,6 +490,7 @@ pub(crate) fn question(app: &mut MailApp, id: &str, params: &Value) -> Option<Op
         calendar: None,
         cut: None,
         listing: None,
+        message: None,
     }))
 }
 
@@ -968,7 +977,7 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place
                     ui.spacing_mut().item_spacing = vec2(6.0, 2.0);
                     let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
                     icons::paint(ui.painter(), r.shrink(1.0), "sync", t.text_dim, t.accent);
-                    let looking = app.calendar_syncing();
+                    let looking = app.calendar_syncing() || app.ews_calendar_reading();
                     let words = if looking {
                         tl!("Looking for this meeting on your calendar…")
                     } else if declined {

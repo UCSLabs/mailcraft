@@ -399,6 +399,9 @@ pub struct DavCalendar {
     /// The owner may not change what is in it (`current-user-privilege-set`); a server that says
     /// nothing is taken as read-only.
     pub read_only: bool,
+    /// Whose it is ([`crate::DavCollectionState::theirs`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theirs: Option<bool>,
     /// What it holds (`VEVENT`), when it said; of an address book, the vCard versions it takes
     /// (`3.0`, `4.0`).
     pub components: Vec<String>,
