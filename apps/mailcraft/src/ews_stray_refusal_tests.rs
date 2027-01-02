@@ -482,13 +482,19 @@ fn three_accounts_with_one_sign_in_share_the_one_more_try() {
         }
         server.misbehaves.lock().unwrap().changed = true;
         let together = Barrier::new(3);
-        // Each goes on, round after round, until the owner is asked for the password.
+        // Each goes on, round after round, until the owner is asked for the password. (By the clock: a
+        // round while another tries sends nothing, and any number of them may be over before the
+        // server has answered that one.)
+        let until = Instant::now() + Duration::from_secs(60);
         std::thread::scope(|threads| {
             for account in 1..=3 {
                 let (server, together) = (&server, &together);
                 threads.spawn(move || {
                     together.wait();
-                    assert!((0..200).any(|_| whole_run(server, account).auth_refused));
+                    while !whole_run(server, account).auth_refused {
+                        assert!(Instant::now() < until, "account {account} is never asked for the password");
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
                 });
             }
         });
