@@ -1360,6 +1360,12 @@ msgid "Account Settings"
 msgstr "账户设置"
 
 #. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Account Settings…"
+msgstr "帐户设置…"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Account name"
@@ -2081,6 +2087,12 @@ msgstr "允许读取他人的日历"
 #, fuzzy
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "允许从共享邮箱发送邮件"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Allow older encryption"
+msgstr "允许较旧的加密"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -4338,6 +4350,12 @@ msgstr "联系人的更改会发送到服务器。日历在此处只能读取。
 #, fuzzy
 msgid "Changes to the calendar \"{name}\" aren't sent to its server, so it can only be read: File › Info › Calendars and Contacts turns sending on for this account."
 msgstr "对日历“{name}”的更改不会发送到其服务器，因此只能读取：文件 › 信息 › 日历和联系人可为此帐户开启发送。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Changes when you choose Save."
+msgstr "选择“保存”后更改。"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs
@@ -7288,7 +7306,7 @@ msgid "Encrypting the mailbox…"
 msgstr "正在加密邮箱…"
 
 #. command label, interface
-#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/mailbox_encryption.rs
+#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Encryption"
 msgstr "加密"
@@ -12979,6 +12997,12 @@ msgid "More for this rule"
 msgstr "此规则的更多操作"
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "More information"
+msgstr "更多信息"
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs
 #, fuzzy
 msgid "More results on the server"
@@ -15391,6 +15415,12 @@ msgstr "仅在确认这些服务器可信时继续。"
 msgid "Only for the rows on screen. With Data Saver on, only pictures already kept on this phone are shown."
 msgstr "仅针对屏幕上的行。开启流量节省程序时，只显示已保存在此手机上的图片。"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Only for this account: its mail and sign-in are encrypted either way, and the server's certificate is always checked."
+msgstr "仅适用于此帐户：无论如何，其邮件和登录都会加密，并且始终检查服务器的证书。"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -15881,6 +15911,12 @@ msgstr "打开页面"
 #, fuzzy
 msgid "Open the page again"
 msgstr "再次打开页面"
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Open this account's settings, where older encryption is allowed or stopped for it alone."
+msgstr "打开此帐户的设置，可在其中仅为此帐户允许或停止较旧的加密。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -16481,6 +16517,12 @@ msgstr "要邀请的人"
 #, fuzzy
 msgid "Permissions"
 msgstr "权限"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Permit the use of older encryption for this account"
+msgstr "允许对此帐户使用较旧的加密"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/signatures.rs
@@ -21558,6 +21600,12 @@ msgid "Stop trusting this certificate for this account. If the server shows it a
 msgstr "不再信任此账户的这张证书。如果服务器再次出示该证书，而本机不信任它，系统会询问您。"
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Stop using older encryption"
+msgstr "停止使用较旧的加密"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Stop using these servers"
@@ -24438,6 +24486,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "服务器已响应，但响应与 Exchange 服务器不符。请在服务器设置中检查地址。"
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "The server at {host} seems to offer only an older kind of encryption, weaker than the one MailCraft uses by default. MailCraft only uses it if you agree."
+msgstr "服务器 {host} 似乎仅提供较旧的加密方式，比 MailCraft 默认使用的加密弱。只有在你同意时，MailCraft 才会使用它。"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
@@ -24613,6 +24667,18 @@ msgstr[0] "{account} 的服务器将新时间通知 {n} 位受邀者。"
 msgid "The server of {account} tells the {n} person invited, so that they know it is cancelled."
 msgid_plural "The server of {account} tells the {n} people invited, so that they know it is cancelled."
 msgstr[0] "{account} 的服务器通知 {n} 位受邀者，让他们知道已取消。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "The server offers only encryption that uses CBC cipher suites without forward secrecy. MailCraft's own encryption (rustls) leaves these out. If you agree, MailCraft connects to this account's server through your system's own encryption (Schannel on Windows), limited to TLS 1.2, and checks the server's certificate exactly as it does for any other connection. The choice belongs to this account alone: no other account uses it, and it is withdrawn if the account's server address moves to another host. You can turn it off in the account's settings."
+msgstr "该服务器仅提供使用 CBC 密码套件且没有前向保密的加密。MailCraft 自带的加密（rustls）不包含这些套件。如果你同意，MailCraft 会通过系统自带的加密（Windows 上为 Schannel）连接到此帐户的服务器，仅限 TLS 1.2，并像其他任何连接一样检查服务器的证书。此选择仅属于此帐户：其他帐户不会使用它；如果帐户的服务器地址改为其他主机，此选择将被撤销。你可以在帐户的设置中将其关闭。"
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "The server offers only older encryption, which this account doesn't use."
+msgstr "服务器仅提供较旧的加密，而此帐户不使用它。"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25562,6 +25628,12 @@ msgstr "此帐户不在其服务商的页面上登录。"
 msgid "This account doesn't sign in with Microsoft"
 msgstr "此账户不使用 Microsoft 登录"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "This account doesn't use older encryption. If its server offers nothing newer, MailCraft can't connect to it."
+msgstr "此帐户不使用较旧的加密。如果其服务器不提供更新的加密，MailCraft 将无法连接。"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -25633,6 +25705,12 @@ msgstr "此账户无权通过 Microsoft Graph 使用待办事项"
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "此账户只能查看共享邮箱的日历“{name}”：邮箱所有者尚未授予编辑权限，或权限信息尚未读取。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
+msgstr "此帐户可以使用较旧的加密，因为其服务器没有提供更新的加密。它比当前服务器提供的加密弱。"
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -27744,6 +27822,12 @@ msgstr "使用我自己的身份提供程序"
 msgid "Use my own working hours"
 msgstr "使用我自己的工作时间"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Use older encryption for this account?"
+msgstr "对此帐户使用较旧的加密?"
+
 #. name
 #: crates/ui-egui/src/motion.rs crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -29225,6 +29309,12 @@ msgid "Your organisation's rules don't allow this for your account. This is your
 msgstr "您所在组织的规则不允许您的账户执行此操作。这是您组织的策略，不是 MailCraft 的故障。"
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Your organisation's server offers only older encryption, and you didn't agree to use it. Connect again to be asked again, or type the server's address in Server settings."
+msgstr "你组织的服务器仅提供较旧的加密，而你未同意使用它。请重新连接以便再次询问，或在服务器设置中输入服务器地址。"
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
 msgstr "您的组织可能已阻止 MailCraft：请联系 Google Workspace 管理员允许其访问。您的邮箱没有更改。"
@@ -29258,6 +29348,12 @@ msgstr "您自己的密钥只能由您在窗口中移除"
 #, fuzzy
 msgid "Your own name."
 msgstr "您自己的姓名。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. If this is your organisation's server, this is how MailCraft can connect to it."
+msgstr "你的登录和邮件仍然加密，并且仍会检查服务器的证书。如果这是你组织的服务器，MailCraft 可以通过这种方式连接到它。"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -30944,7 +31040,7 @@ msgid "its forwarded mark"
 msgstr "其已转发标记"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "其名称无法用于证书验证"
@@ -32595,7 +32691,7 @@ msgid "the command was refused"
 msgstr "命令被拒绝"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "无法建立连接"
@@ -33711,7 +33807,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "服务器一次发送了 {n} 字节，超过 MailCraft 允许的大小"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "服务器响应超时"
@@ -35096,6 +35192,12 @@ msgstr "{host} 是 Mozilla 的 ISP 数据库为 {domain} 列出的服务器。"
 #, fuzzy
 msgid "{host} is what {domain} publishes for mail programs (its autoconfig document)."
 msgstr "{host} 是 {domain} 向邮件程序发布的服务器（其 autoconfig 文档）。"
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+#, fuzzy
+msgid "{host} offers only older encryption (CBC suites) that MailCraft doesn't use unless you agree to it"
+msgstr "{host} 仅提供较旧的加密（CBC 套件），未经你同意 MailCraft 不会使用"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -37302,7 +37404,6 @@ msgstr "−行"
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
 #~ msgstr "不勾选时，此处只能读取。目前还不能在 MailCraft 中更改与他人的会议：请在您的提供商自己的日历中更改。"
 
-#, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
 #~ msgid_plural "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."
 #~ msgstr[0] "仍在等待发送到以前的日历服务器的 {n} 个日程的更改已丢失：{titles}。"
@@ -37406,7 +37507,6 @@ msgstr "−行"
 #~ msgid "{name} stays at the top of its account's folders"
 #~ msgstr "{name} 保持在账户文件夹的顶部"
 
-#, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
 #~ msgstr "这里曾保存一个加密邮箱，其加密内容仍在旁边。但它的文件不见了，或者原位置上是另一个未加密的文件。可能是云盘尚未将其同步到此处，也可能是有人替换了它。"
 

@@ -94,7 +94,7 @@ fn a_password_refused_the_first_time_is_sent_once() {
 
 /// A transport of its own for `server` that shares `known`, and a request for it.
 fn transport(server: &Server, known: &Arc<SignIns>) -> (Transport, HttpRequest) {
-    let mut transport = Transport::new("").with_ntlm(ntlm_key(USER, "", PASSWORD));
+    let mut transport = Transport::new("", false).with_ntlm(ntlm_key(USER, "", PASSWORD));
     transport.known = known.clone();
     let request = HttpRequest::soap(&server.url, &Secret::basic(USER, PASSWORD).unwrap(), "<x/>".into()).unwrap();
     (transport, request)

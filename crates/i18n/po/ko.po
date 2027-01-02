@@ -1363,6 +1363,12 @@ msgid "Account Settings"
 msgstr "계정 설정"
 
 #. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Account Settings…"
+msgstr "계정 설정…"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Account name"
@@ -2084,6 +2090,12 @@ msgstr "다른 사람의 캘린더 읽기 허용"
 #, fuzzy
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "공유 사서함에서 보내기 허용"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Allow older encryption"
+msgstr "이전 암호화 허용"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -4341,6 +4353,12 @@ msgstr "연락처 변경 내용은 서버로 전송됩니다. 캘린더는 여�
 #, fuzzy
 msgid "Changes to the calendar \"{name}\" aren't sent to its server, so it can only be read: File › Info › Calendars and Contacts turns sending on for this account."
 msgstr "캘린더 \"{name}\"의 변경 내용은 서버로 전송되지 않으므로 읽기만 할 수 있습니다. 파일 › 정보 › 캘린더 및 연락처에서 이 계정의 전송을 켤 수 있습니다."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Changes when you choose Save."
+msgstr "저장을 선택하면 변경됩니다."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs
@@ -7290,7 +7308,7 @@ msgid "Encrypting the mailbox…"
 msgstr "사서함을 암호화하는 중…"
 
 #. command label, interface
-#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/mailbox_encryption.rs
+#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Encryption"
 msgstr "암호화"
@@ -12984,6 +13002,11 @@ msgid "More for this rule"
 msgstr "이 규칙의 추가 옵션"
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "More information"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs
 #, fuzzy
 msgid "More results on the server"
@@ -15398,6 +15421,12 @@ msgstr "이러한 서버를 알고 있는 경우에만 확인하세요."
 msgid "Only for the rows on screen. With Data Saver on, only pictures already kept on this phone are shown."
 msgstr "화면의 행에만 해당됩니다. 데이터 절약 모드를 켜면 이 휴대폰에 이미 보관된 사진만 표시됩니다."
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Only for this account: its mail and sign-in are encrypted either way, and the server's certificate is always checked."
+msgstr "이 계정에만 적용됩니다. 메일과 로그인은 어느 쪽이든 암호화되며 서버 인증서는 항상 확인됩니다."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -15888,6 +15917,12 @@ msgstr "페이지 열기"
 #, fuzzy
 msgid "Open the page again"
 msgstr "페이지를 다시 열어보세요"
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Open this account's settings, where older encryption is allowed or stopped for it alone."
+msgstr "이 계정에만 이전 암호화를 허용하거나 중지하는 계정 설정을 엽니다."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -16488,6 +16523,11 @@ msgstr "초대할 사람"
 #, fuzzy
 msgid "Permissions"
 msgstr "권한"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Permit the use of older encryption for this account"
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/signatures.rs
@@ -21569,6 +21609,12 @@ msgid "Stop trusting this certificate for this account. If the server shows it a
 msgstr "이 계정에 대해 이 인증서 신뢰를 중지합니다. 서버가 이를 다시 표시하고 이 컴퓨터가 이를 신뢰하지 않으면 묻는 메시지가 표시됩니다."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Stop using older encryption"
+msgstr "이전 암호화 사용 중지"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Stop using these servers"
@@ -24449,6 +24495,11 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "서버가 응답했지만 Exchange 서버와는 다릅니다. 서버 설정에서 해당 주소를 확인하세요."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "The server at {host} seems to offer only an older kind of encryption, weaker than the one MailCraft uses by default. MailCraft only uses it if you agree."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
@@ -24624,6 +24675,17 @@ msgstr[0] "{account} 서버는 {n} 초대받은 사람에게 새로운 시간을
 msgid "The server of {account} tells the {n} person invited, so that they know it is cancelled."
 msgid_plural "The server of {account} tells the {n} people invited, so that they know it is cancelled."
 msgstr[0] "{account} 서버는 초대된 {n} 사람에게 초대가 취소되었음을 알립니다."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "The server offers only encryption that uses CBC cipher suites without forward secrecy. MailCraft's own encryption (rustls) leaves these out. If you agree, MailCraft connects to this account's server through your system's own encryption (Schannel on Windows), limited to TLS 1.2, and checks the server's certificate exactly as it does for any other connection. The choice belongs to this account alone: no other account uses it, and it is withdrawn if the account's server address moves to another host. You can turn it off in the account's settings."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "The server offers only older encryption, which this account doesn't use."
+msgstr "서버가 이전 암호화만 제공하며, 이 계정은 이를 사용하지 않습니다."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25573,6 +25635,12 @@ msgstr "이 계정은 공급자의 페이지에서 로그인하지 않습니다.
 msgid "This account doesn't sign in with Microsoft"
 msgstr "이 계정은 Microsoft로 로그인하지 않습니다."
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "This account doesn't use older encryption. If its server offers nothing newer, MailCraft can't connect to it."
+msgstr "이 계정은 이전 암호화를 사용하지 않습니다. 서버가 더 새로운 것을 제공하지 않으면 MailCraft가 연결할 수 없습니다."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -25644,6 +25712,12 @@ msgstr "이 계정은 Microsoft Graph를 통해 할 일을 사용할 수 없습�
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "이 계정은 공유 사서함의 캘린더 \"{name}\"만 읽을 수 있습니다. 사서함 소유자가 편집 권한을 부여하지 않았습니다(또는 아직 읽지 않았습니다)."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
+msgstr "서버가 더 새로운 것을 제공하지 않아 이 계정은 이전 암호화를 사용할 수 있습니다. 현재 서버가 제공하는 것보다 약합니다."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -27755,6 +27829,11 @@ msgstr "자체 ID 공급자 사용"
 msgid "Use my own working hours"
 msgstr "내 근무 시간을 활용하세요."
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Use older encryption for this account?"
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/motion.rs crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -29236,6 +29315,11 @@ msgid "Your organisation's rules don't allow this for your account. This is your
 msgstr "귀하의 조직 규칙에서는 귀하의 계정에 대해 이를 허용하지 않습니다. 이는 조직의 정책이지 MailCraft의 잘못이 아닙니다."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Your organisation's server offers only older encryption, and you didn't agree to use it. Connect again to be asked again, or type the server's address in Server settings."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
@@ -29270,6 +29354,11 @@ msgstr "당신의 열쇠는 당신에 의해서만 창에서 제거됩니다"
 #, fuzzy
 msgid "Your own name."
 msgstr "당신의 이름."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. If this is your organisation's server, this is how MailCraft can connect to it."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -30956,7 +31045,7 @@ msgid "its forwarded mark"
 msgstr "전달함 표시"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "해당 이름은 인증서를 확인할 수 있는 이름이 아닙니다."
@@ -32607,7 +32696,7 @@ msgid "the command was refused"
 msgstr "명령이 거부되었습니다"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "연결을 설정할 수 없습니다"
@@ -33723,7 +33812,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "서버는 {n} 바이트를 한 조각으로 보냈고, MailCraft보다 더 많은 바이트를 허용합니다."
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "서버가 너무 오래 걸렸어요"
@@ -35108,6 +35197,12 @@ msgstr "{host}은(는) {domain}에 대한 Mozilla의 ISP 데이터베이스 목�
 #, fuzzy
 msgid "{host} is what {domain} publishes for mail programs (its autoconfig document)."
 msgstr "{host}은(는) {domain}이(가) 메일 프로그램용으로 게시하는 것입니다(자동 구성 문서)."
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+#, fuzzy
+msgid "{host} offers only older encryption (CBC suites) that MailCraft doesn't use unless you agree to it"
+msgstr "{host}은(는) MailCraft가 동의 없이 사용하지 않는 이전 암호화(CBC 암호 모음)만 제공합니다"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -37305,4 +37400,20 @@ msgstr "−라인"
 #, fuzzy
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
 #~ msgstr "선택하지 않으면 여기서 읽기만 할 수 있습니다. 다른 사람과의 모임은 아직 MailCraft에서 변경할 수 없습니다. 공급자 자체 캘린더에서 변경하세요."
+
+#, fuzzy
+#~ msgid "The server at {host} seems to offer only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+#~ msgstr "{host} 서버는 이전 암호화(CBC 암호 모음)만 제공하는 것 같습니다. MailCraft는 동의 없이 이를 사용하지 않습니다. 현재 서버가 제공하는 것보다 약합니다."
+
+#, fuzzy
+#~ msgid "Use older encryption for this account"
+#~ msgstr "이 계정에 이전 암호화 사용"
+
+#, fuzzy
+#~ msgid "Use older encryption for this server?"
+#~ msgstr "이 서버에 이전 암호화를 사용할까요?"
+
+#, fuzzy
+#~ msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. Agree only if your administrator can't turn the newer encryption on."
+#~ msgstr "로그인과 메일은 계속 암호화되며 서버 인증서도 계속 확인됩니다. 관리자가 더 새로운 암호화를 켤 수 없는 경우에만 동의하세요."
 

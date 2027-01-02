@@ -42,6 +42,15 @@
 //! - Failure is one of a few reasons the owner can act on ([`Failure`]); each one offers
 //!   Server settings, where the address can be typed.
 //!
+//! A host that offers only older encryption ([`TransportError::OlderEncryption`]: nothing was sent)
+//! is left for last: every other place is tried first, and only when none of them answered is the
+//! owner asked ([`ConsentReason::OlderEncryption`], #1881), about each such host by its own name. A
+//! yes makes the same request again marked [`HttpRequest::older_encryption`], and so every later
+//! one to that host alone, whatever it redirects to; it is no yes to the sign-in, nor to any other
+//! server's older encryption, the Exchange server found through it included
+//! ([`Autodiscover::older_encryption_agreed`]). A no sends the host nothing more and is not asked
+//! again.
+//!
 //! A user name and password that are refused (401) end the search at once: asking other hosts
 //! with the same wrong password is how an account gets locked.
 //!
@@ -157,6 +166,9 @@ pub enum ConsentReason {
     /// the sign-in, or is outside the domain and would be asked anything at all: the domain's DNS
     /// points there, but an alias may be a web host's rather than the organisation's mail.
     Alias,
+    /// The host offers only older encryption (#1881): may this mailbox use it? Nothing has been
+    /// sent there yet, and a yes is no yes to the sign-in, which is asked about on its own.
+    OlderEncryption,
 }
 
 /// A question for the owner: may the sign-in go to `host`? The host asks, naming it, and
@@ -323,6 +335,8 @@ pub enum Failure {
     SignInRefused,
     /// More redirects in a row than [`MAX_REDIRECTS`].
     TooManyRedirects,
+    /// The server offers only older encryption, and the owner did not agree to it (#1881).
+    OlderEncryption,
 }
 
 impl Failure {
@@ -338,7 +352,7 @@ impl Failure {
             Self::SignInNotSupported => 6,
             Self::SignInNtlmOnly => 6,
             Self::NoExchangeAddress => 7,
-            Self::Declined => 8,
+            Self::Declined | Self::OlderEncryption => 8,
             Self::SignInRefused => 9,
             Self::TooManyRedirects => 10,
         }
@@ -360,6 +374,7 @@ impl fmt::Display for Failure {
             Self::Declined => "You did not agree to send your sign-in to the server the setup led to. Type the server's address in Server settings.",
             Self::SignInRefused => "The server did not accept the user name and password. Check them, or type the user name in Server settings (DOMAIN\\user or user@example.org).",
             Self::TooManyRedirects => "The setup was sent from one server to another too many times. Type the server's address in Server settings.",
+            Self::OlderEncryption => "The domain's server offers only older encryption, and you did not agree to use it. Start again to be asked again, or type the server's address in Server settings.",
         })
     }
 }
@@ -454,6 +469,13 @@ pub struct Autodiscover {
     /// The hosts `autodiscover.<domain>` is an alias of, that the SRV record doesn't name: asked
     /// about as that, never let in by it.
     alias_hosts: Vec<String>,
+    /// The hosts that offer only older encryption, which the owner agreed to for this mailbox,
+    /// and those the owner said no to (#1881). An agreement here is no agreement to the sign-in.
+    older_hosts: Vec<String>,
+    older_declined: Vec<String>,
+    /// The hosts that offer only older encryption and what was asked of each, for the owner to be
+    /// asked about once every other place was tried.
+    older_waiting: VecDeque<(String, String)>,
     queue: VecDeque<Target>,
     waiting: Waiting,
     chain: u8,
@@ -485,6 +507,9 @@ impl Autodiscover {
             hosts: Vec::new(),
             srv_hosts: Vec::new(),
             alias_hosts: Vec::new(),
+            older_hosts: Vec::new(),
+            older_declined: Vec::new(),
+            older_waiting: VecDeque::new(),
             queue,
             waiting,
             chain: 0,
@@ -575,6 +600,9 @@ impl Autodiscover {
             if self.requests >= MAX_REQUESTS {
                 return self.finish(Outcome::Failed(self.reason.unwrap_or(Failure::TooManyRedirects)));
             }
+            if self.queue.is_empty() && self.ask_about_older() {
+                return;
+            }
             let Some(target) = self.queue.pop_front() else {
                 return self.finish(Outcome::Failed(self.reason.unwrap_or(Failure::NoAutodiscover)));
             };
@@ -624,7 +652,64 @@ impl Autodiscover {
         if authenticated {
             fields.push(("Authorization", self.authorization.expose()));
         }
-        HttpRequest::new(Method::Post, url, &fields, body.into_bytes()).ok().map(|request| request.with_response_limit(MAX_ANSWER))
+        // (Older encryption goes only with the requests to a host the owner agreed to it for.)
+        let older = host_of(url).is_some_and(|host| self.older_hosts.contains(&host));
+        HttpRequest::new(Method::Post, url, &fields, body.into_bytes())
+            .ok()
+            .map(|request| request.with_response_limit(MAX_ANSWER))
+            .map(|request| if older { request.with_older_encryption() } else { request })
+    }
+
+    /// Whether the owner agreed, during this search, to the older encryption of the server at
+    /// `url` (#1881): the question named that very host. A yes to another host is none to it.
+    pub fn older_encryption_agreed(&self, url: &str) -> bool {
+        host_of(url).is_some_and(|host| self.older_hosts.contains(&host))
+    }
+
+    /// The host of `request` offers only older encryption, and nothing was sent: the owner is
+    /// asked about it once every other place was tried ([`Self::ask_about_older`]), unless the
+    /// owner already said no to it.
+    fn older_only(&mut self, request: &HttpRequest) {
+        match host_of(request.url()) {
+            // (Agreed, and still refused: the system's TLS couldn't either.)
+            Some(host) if request.older_encryption() || self.older_declined.contains(&host) => self.fail_step(Failure::OlderEncryption),
+            Some(host) => {
+                let place = (host, request.url().to_owned());
+                // (As many at most as there are requests.)
+                if !self.older_waiting.contains(&place) {
+                    self.older_waiting.push_back(place);
+                }
+                self.chain = 0;
+                self.waiting = Waiting::Idle;
+            }
+            None => self.fail_step(Failure::Unreadable),
+        }
+    }
+
+    /// No other place is left to try: the owner is asked about the next host that offers only
+    /// older encryption, one the sign-in may go to (the domain's Autodiscover host) before any
+    /// other (its web site), and a yes makes the request again. Whether there was one to ask
+    /// about; another place on a host already agreed to is asked again without a question.
+    fn ask_about_older(&mut self) -> bool {
+        self.older_waiting.retain(|(host, _)| !self.older_declined.contains(host));
+        let next = self.older_waiting.iter().position(|(host, _)| self.sign_in_allowed(host)).unwrap_or(0);
+        let Some((host, url)) = self.older_waiting.remove(next) else { return false };
+        if self.older_hosts.contains(&host) {
+            self.queue.push_back(Target::Url(url));
+            return false;
+        }
+        self.waiting = Waiting::Consent(Consent { host, reason: ConsentReason::OlderEncryption }, Pending::Request(url));
+        true
+    }
+
+    /// More redirects in a row than are followed: the end of the search, unless the owner is still
+    /// to be asked about a host that offers only older encryption.
+    fn too_many_redirects(&mut self) {
+        if self.older_waiting.is_empty() {
+            self.finish(Outcome::Failed(Failure::TooManyRedirects));
+        } else {
+            self.fail_step(Failure::TooManyRedirects);
+        }
     }
 
     /// The host has performed the [`Step::Request`]: this is what came of it. (A call at any
@@ -638,6 +723,7 @@ impl Autodiscover {
         };
         match result {
             Err(TransportError::Tls) => self.fail_step(Failure::SecureConnection),
+            Err(TransportError::OlderEncryption) => self.older_only(&request),
             Err(TransportError::RedirectRefused) => self.fail_step(Failure::NoAutodiscover),
             Err(_) => self.fail_step(Failure::Unreachable),
             Ok(response) if response.status() == 401 => self.challenged(&request, &response),
@@ -721,7 +807,7 @@ impl Autodiscover {
     /// One redirect to `url`, which is an `https://` address.
     fn follow(&mut self, url: &str) {
         if self.chain >= MAX_REDIRECTS {
-            return self.finish(Outcome::Failed(Failure::TooManyRedirects));
+            return self.too_many_redirects();
         }
         self.chain = self.chain.saturating_add(1);
         if url.len() > MAX_URL || !url.get(..8).is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://")) || check_endpoint(url).is_err() {
@@ -734,13 +820,15 @@ impl Autodiscover {
     /// `redirectAddr`: start again with another address, which may be in another mail domain.
     fn restart(&mut self, email: &str) {
         if self.chain >= MAX_REDIRECTS {
-            return self.finish(Outcome::Failed(Failure::TooManyRedirects));
+            return self.too_many_redirects();
         }
         let Some((email, domain)) = split_address(email) else {
             return self.fail_step(Failure::Unreadable);
         };
         self.chain = self.chain.saturating_add(1);
+        // (The places left were for the address before, those that offer only older encryption too.)
         self.queue = candidates(&domain);
+        self.older_waiting.clear();
         self.email = email;
         self.domain = domain.clone();
         self.waiting = if is_microsoft_domain(&domain) {
@@ -842,6 +930,8 @@ impl Autodiscover {
         match consent.reason {
             ConsentReason::OtherDomain => self.domains.push(consent.host),
             ConsentReason::Redirect | ConsentReason::MailServer | ConsentReason::SignIn | ConsentReason::Alias => self.hosts.push(consent.host),
+            // (The encryption only: the sign-in is still its own question.)
+            ConsentReason::OlderEncryption => self.older_hosts.push(consent.host),
         }
         match pending {
             Pending::Request(url) => self.queue.push_front(Target::Url(url)),
@@ -857,6 +947,13 @@ impl Autodiscover {
             // The places left to ask were all in the domain that was declined.
             if consent.reason == ConsentReason::OtherDomain {
                 self.queue.clear();
+            }
+            // Nothing more goes to a host whose older encryption the owner said no to, and it is
+            // not asked about again; the search goes on elsewhere.
+            if consent.reason == ConsentReason::OlderEncryption {
+                self.older_declined.push(consent.host.clone());
+                self.waiting = Waiting::Idle;
+                return self.fail_step(Failure::OlderEncryption);
             }
             self.waiting = Waiting::Idle;
             self.fail_step(Failure::Declined);

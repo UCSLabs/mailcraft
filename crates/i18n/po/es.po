@@ -1362,6 +1362,12 @@ msgid "Account Settings"
 msgstr "Configuración de la cuenta"
 
 #. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Account Settings…"
+msgstr "Configuración de la cuenta…"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Account name"
@@ -2086,6 +2092,12 @@ msgstr "Permitir leer los calendarios de otras personas"
 #, fuzzy
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "Permitir enviar desde buzones compartidos"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Allow older encryption"
+msgstr "Permitir el cifrado antiguo"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -4344,6 +4356,12 @@ msgstr "Los cambios de los contactos se envían al servidor. Los calendarios sol
 #, fuzzy
 msgid "Changes to the calendar \"{name}\" aren't sent to its server, so it can only be read: File › Info › Calendars and Contacts turns sending on for this account."
 msgstr "Los cambios del calendario \"{name}\" no se envían a su servidor, así que solo se puede leer: Archivo › Información › Calendarios y contactos activa el envío para esta cuenta."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Changes when you choose Save."
+msgstr "Cambiará cuando elija Guardar."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs
@@ -7294,7 +7312,7 @@ msgid "Encrypting the mailbox…"
 msgstr "Cifrando el buzón…"
 
 #. command label, interface
-#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/mailbox_encryption.rs
+#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Encryption"
 msgstr "Cifrado"
@@ -12993,6 +13011,12 @@ msgid "More for this rule"
 msgstr "Más opciones de esta regla"
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "More information"
+msgstr "Más información"
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs
 #, fuzzy
 msgid "More results on the server"
@@ -15408,6 +15432,12 @@ msgstr "Confirme solo si conoce estos servidores."
 msgid "Only for the rows on screen. With Data Saver on, only pictures already kept on this phone are shown."
 msgstr "Solo para las filas en pantalla. Con el ahorro de datos activado, solo se muestran las imágenes ya guardadas en este teléfono."
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Only for this account: its mail and sign-in are encrypted either way, and the server's certificate is always checked."
+msgstr "Solo para esta cuenta: su correo y su inicio de sesión van cifrados en cualquier caso, y el certificado del servidor siempre se comprueba."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -15899,6 +15929,12 @@ msgstr "Abrir la página"
 #, fuzzy
 msgid "Open the page again"
 msgstr "Volver a abrir la página"
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Open this account's settings, where older encryption is allowed or stopped for it alone."
+msgstr "Abre la configuración de esta cuenta, donde el cifrado antiguo se permite o se deja de usar solo para ella."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -16499,6 +16535,12 @@ msgstr "Personas a invitar"
 #, fuzzy
 msgid "Permissions"
 msgstr "Permisos"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Permit the use of older encryption for this account"
+msgstr "Permitir el uso de cifrado antiguo para esta cuenta"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/signatures.rs
@@ -21579,6 +21621,12 @@ msgid "Stop trusting this certificate for this account. If the server shows it a
 msgstr "Dejar de confiar en este certificado para esta cuenta. Si el servidor lo vuelve a mostrar y este equipo no confía en él, se le preguntará."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Stop using older encryption"
+msgstr "Dejar de usar el cifrado antiguo"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Stop using these servers"
@@ -24463,6 +24511,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "El servidor respondió, pero no como lo hace un servidor Exchange. Compruebe su dirección en la configuración del servidor."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "The server at {host} seems to offer only an older kind of encryption, weaker than the one MailCraft uses by default. MailCraft only uses it if you agree."
+msgstr "El servidor {host} parece ofrecer solo un tipo de cifrado antiguo, más débil que el que MailCraft usa de forma predeterminada. MailCraft solo lo usa si usted acepta."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
@@ -24641,6 +24695,18 @@ msgid "The server of {account} tells the {n} person invited, so that they know i
 msgid_plural "The server of {account} tells the {n} people invited, so that they know it is cancelled."
 msgstr[0] "El servidor de {account} avisa a la {n} persona invitada, para que sepa que se ha cancelado."
 msgstr[1] "El servidor de {account} avisa a las {n} personas invitadas, para que sepan que se ha cancelado."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "The server offers only encryption that uses CBC cipher suites without forward secrecy. MailCraft's own encryption (rustls) leaves these out. If you agree, MailCraft connects to this account's server through your system's own encryption (Schannel on Windows), limited to TLS 1.2, and checks the server's certificate exactly as it does for any other connection. The choice belongs to this account alone: no other account uses it, and it is withdrawn if the account's server address moves to another host. You can turn it off in the account's settings."
+msgstr "El servidor ofrece solo cifrado con conjuntos CBC sin secreto hacia adelante. El cifrado propio de MailCraft (rustls) no los incluye. Si acepta, MailCraft se conecta al servidor de esta cuenta mediante el cifrado de su sistema (Schannel en Windows), limitado a TLS 1.2, y comprueba el certificado del servidor exactamente igual que en cualquier otra conexión. La elección es solo de esta cuenta: ninguna otra la usa, y se retira si la dirección del servidor de la cuenta pasa a otro host. Puede desactivarla en la configuración de la cuenta."
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "The server offers only older encryption, which this account doesn't use."
+msgstr "El servidor solo ofrece cifrado antiguo, que esta cuenta no usa."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25596,6 +25662,12 @@ msgstr "Esta cuenta no inicia sesión en una página de su proveedor."
 msgid "This account doesn't sign in with Microsoft"
 msgstr "Esta cuenta no inicia sesión con Microsoft"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "This account doesn't use older encryption. If its server offers nothing newer, MailCraft can't connect to it."
+msgstr "Esta cuenta no usa cifrado antiguo. Si su servidor no ofrece nada más nuevo, MailCraft no puede conectarse a él."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -25667,6 +25739,12 @@ msgstr "Esta cuenta no puede usar sus tareas pendientes a través de Microsoft G
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "Esta cuenta solo puede leer el calendario \"{name}\" del buzón compartido: el propietario del buzón no le ha dado permisos de edición (o aún no se han leído)."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
+msgstr "Esta cuenta puede usar cifrado antiguo, porque su servidor no ofrecía nada más nuevo. Es más débil que el de los servidores actuales."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -27790,6 +27868,12 @@ msgstr "Usar mi propio proveedor de identidad"
 msgid "Use my own working hours"
 msgstr "Usar mi propio horario laboral"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Use older encryption for this account?"
+msgstr "¿Usar cifrado antiguo para esta cuenta?"
+
 #. name
 #: crates/ui-egui/src/motion.rs crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -29268,6 +29352,12 @@ msgid "Your organisation's rules don't allow this for your account. This is your
 msgstr "Las reglas de su organización no permiten esto para su cuenta. Es una política de su organización, no un fallo de MailCraft."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Your organisation's server offers only older encryption, and you didn't agree to use it. Connect again to be asked again, or type the server's address in Server settings."
+msgstr "El servidor de su organización ofrece solo cifrado antiguo y usted no aceptó usarlo. Conéctese de nuevo para que se le vuelva a preguntar, o escriba la dirección del servidor en la configuración del servidor."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
 msgstr "Es posible que su organización haya bloqueado MailCraft: pida al administrador de Google Workspace que lo permita. Su buzón no se modificó."
@@ -29301,6 +29391,12 @@ msgstr "Su propia clave solo la quita usted, en la ventana"
 #, fuzzy
 msgid "Your own name."
 msgstr "Su propio nombre."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. If this is your organisation's server, this is how MailCraft can connect to it."
+msgstr "Su inicio de sesión y su correo siguen cifrados, y el certificado del servidor se sigue comprobando. Si este es el servidor de su organización, así es como MailCraft puede conectarse a él."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -30990,7 +31086,7 @@ msgid "its forwarded mark"
 msgstr "su señal de reenviado"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "su nombre no es uno con el que se pueda comprobar un certificado"
@@ -32643,7 +32739,7 @@ msgid "the command was refused"
 msgstr "se rechazó el comando"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "no se pudo establecer la conexión"
@@ -33758,7 +33854,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "el servidor envió {n} bytes de una vez, más de lo que acepta MailCraft"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "el servidor tardó demasiado"
@@ -35146,6 +35242,12 @@ msgstr "{host} es el que la base de datos de ISP de Mozilla indica para {domain}
 #, fuzzy
 msgid "{host} is what {domain} publishes for mail programs (its autoconfig document)."
 msgstr "{host} es el que {domain} publica para los programas de correo (su documento de autoconfiguración)."
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+#, fuzzy
+msgid "{host} offers only older encryption (CBC suites) that MailCraft doesn't use unless you agree to it"
+msgstr "{host} solo ofrece cifrado antiguo (conjuntos CBC) que MailCraft no usa sin su consentimiento"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -37523,7 +37625,6 @@ msgstr "−Líneas"
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
 #~ msgstr "Sin una marca, aquí solo se pueden leer. Las reuniones con otras personas aún no se pueden cambiar en MailCraft: cámbielas en el calendario de su proveedor."
 
-#, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
 #~ msgid_plural "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."
 #~ msgstr[0] "Se ha perdido un cambio que aún esperaba enviarse al servidor de calendario anterior: {titles}."
@@ -37628,7 +37729,6 @@ msgstr "−Líneas"
 #~ msgid "{name} stays at the top of its account's folders"
 #~ msgstr "{name} se queda arriba en las carpetas de la cuenta"
 
-#, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
 #~ msgstr "Aquí se guardaba un buzón cifrado y su contenido cifrado sigue junto a él. Pero su archivo no está, o en su lugar hay otro que no está cifrado. Puede que una unidad en la nube aún no lo haya traído, o que alguien lo haya reemplazado."
 

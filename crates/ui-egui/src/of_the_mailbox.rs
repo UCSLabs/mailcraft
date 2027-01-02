@@ -313,6 +313,7 @@ impl MailApp {
             shared_refused,
             jmap_refused,
             ews_refused,
+            ews_older_offered,
             ews_unreadable,
             ews_signed_in,
             ews_certificate,
@@ -606,6 +607,7 @@ impl MailApp {
         shared_refused.retain(|id, _| !gone(id, Forgotten));
         jmap_refused.retain(|id| !gone(id, Forgotten));
         ews_refused.retain(|id| !gone(id, Forgotten));
+        ews_older_offered.retain(|id| !gone(id, Forgotten));
         ews_unreadable.retain(|id, _| !gone(id, Forgotten));
         ews_signed_in.retain(|id, _| !gone(id, Forgotten));
         ews_certificate.retain(|id, _| !gone(id, Forgotten));

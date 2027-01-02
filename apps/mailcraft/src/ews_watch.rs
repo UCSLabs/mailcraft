@@ -175,7 +175,11 @@ pub(crate) fn watch_timed(request: &SyncRequest, stop: &AtomicBool, timing: Timi
         note(IdleNote::Ended(IdleEnd::Refused));
         return;
     };
-    let transport = Transport::new(&server.trusted).of_account(request.account.id).with_ntlm(ntlm_key(&server.username, email, &request.password));
+    let transport = Transport::new(&server.trusted, server.older_encryption).of_account(request.account.id).with_ntlm(ntlm_key(
+        &server.username,
+        email,
+        &request.password,
+    ));
     let mut wire = Live { client, transport, poll: timing.poll, silence: timing.silence };
     let mut refused = false;
     watch_with(&mut wire, stop, timing, &mut |said| {

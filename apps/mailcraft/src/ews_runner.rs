@@ -65,7 +65,7 @@ use mailcraft_model::sync::{
     DirectoryKind, DirectoryPerson, EwsDirectoryRequest, EwsDirectoryResult, EwsFetchRequest, EwsMailRequest, EwsMailResult, EwsResolveRequest,
     EwsResolveResult, EwsResolved, GraphFetchResult, MAX_RESOLVE_PEOPLE, MAX_RESOLVE_TEXTS, SyncPhase, Timings,
 };
-use mailcraft_net::https::Connection;
+use mailcraft_net::https::{Connection, OlderEncryption};
 use mailcraft_net::{CertificateProblem, NetError};
 use mailcraft_ui_egui::auto_replies::{AutoRepliesResult, EwsAutoRepliesJob};
 use mailcraft_ui_egui::check_names::EwsResolveJob;
@@ -160,6 +160,9 @@ fn refused_all_the_same(answer: Result<mailcraft_net::https::Response, NetError>
 pub(crate) struct Transport {
     /// The fingerprint of the certificate the account trusts besides the system's; empty for none.
     trusted: String,
+    /// What the account's owner said of the older encryption its server may offer alone: it goes
+    /// with this account's requests, and nobody else's.
+    older_encryption: OlderEncryption,
     /// Why the server's certificate was not accepted, when that is what stopped an exchange.
     stopped_at: Mutex<Option<CertificateProblem>>,
     /// Why the secure connection could not be had, in the transport's words, when that is what
@@ -173,6 +176,9 @@ pub(crate) struct Transport {
     auth_problem: Mutex<Option<AuthProblem>>,
     /// How many EWS requests the run has made, for its timings ([`Transport::requests_asked`]).
     asked: AtomicU32,
+    /// The server offers only older encryption that the owner hasn't agreed to yet: what stopped
+    /// the exchange, kept apart from a plain TLS error as a certificate's question is.
+    older_offered: AtomicBool,
     /// What calls the run off, looked at while a whole message comes ([`Transport::with_stop`]).
     stop: Option<Arc<AtomicBool>>,
     /// Where the run gets its place to download a message whole ([`Transport::with_places`]), and
@@ -206,15 +212,19 @@ fn host_of(url: &str) -> &str {
 }
 
 impl Transport {
-    pub(crate) fn new(trusted: &str) -> Self {
+    /// For an account that trusts the certificate `trusted` besides the system's (empty: none),
+    /// and whose owner has (`older_encryption`) or hasn't agreed to its server's older encryption.
+    pub(crate) fn new(trusted: &str, older_encryption: bool) -> Self {
         Self {
             trusted: trusted.trim().to_owned(),
+            older_encryption: OlderEncryption::of(older_encryption),
             stopped_at: Mutex::new(None),
             tls_stopped: Mutex::new(None),
             ntlm: None,
             sign_in: Mutex::new(SignIn::default()),
             auth_problem: Mutex::new(None),
             asked: AtomicU32::new(0),
+            older_offered: AtomicBool::new(false),
             stop: None,
             places: None,
             place: Mutex::new(None),
@@ -226,6 +236,11 @@ impl Transport {
             #[cfg(test)]
             stops_at_head: false,
         }
+    }
+
+    /// The server offers only older encryption that the owner hasn't agreed to: setup asks.
+    pub(crate) fn older_encryption(&self) -> bool {
+        self.older_offered.load(Ordering::Relaxed)
     }
 
     /// What stands for the certificate shown on a connection to `url`: its `hash`, nothing for a
@@ -406,6 +421,7 @@ impl Transport {
             body: request.body(),
             max_response: request.max_response_bytes(),
             trusted: &self.trusted,
+            older_encryption: self.older_encryption,
         };
         let answer = if request.carries_whole_message() {
             let mut said = 0;
@@ -531,7 +547,8 @@ impl Transport {
         if self.stopped() {
             return Err(TransportError::Aborted);
         }
-        let mut connection = Connection::open(request.url(), &self.trusted).map_err(|error| self.judged_for(error, request))?;
+        let mut connection =
+            Connection::open(request.url(), &self.trusted, self.older_encryption).map_err(|error| self.judged_for(error, request))?;
         let certificate = self.certificate_of(&connection, request.url());
         if !trial.same_server(certificate.as_deref()) {
             trial.refused();
@@ -554,6 +571,7 @@ impl Transport {
                 body: request.body(),
                 max_response: request.max_response_bytes(),
                 trusted: &self.trusted,
+                older_encryption: self.older_encryption,
             };
             let answer = self.on_connection(&mut connection, &ask, request, &mut |status| {
                 head_came(status == 200, &mut state.taken, &mut state.trial, certificate.as_deref());
@@ -576,7 +594,8 @@ impl Transport {
                 // only once the way to sign in is known.
                 // (On a connection that is kept, for the NTLM sign-in that may follow: a handshake with
                 // some servers takes seconds.)
-                let mut probe = Connection::open(request.url(), &self.trusted).map_err(|error| self.judged_for(error, request))?;
+                let mut probe =
+                    Connection::open(request.url(), &self.trusted, self.older_encryption).map_err(|error| self.judged_for(error, request))?;
                 let fields = Self::fields(request, None);
                 let ask = mailcraft_net::https::Request {
                     method: request.method().as_str(),
@@ -585,6 +604,7 @@ impl Transport {
                     body: &[],
                     max_response: request.max_response_bytes(),
                     trusted: &self.trusted,
+                    older_encryption: self.older_encryption,
                 };
                 let answer = probe.send(&ask).map_err(|error| self.judged_for(error, request))?;
                 if answer.status != 401 {
@@ -631,7 +651,7 @@ impl Transport {
             let reused = held.is_some();
             let mut connection = match held.take() {
                 Some(connection) => connection,
-                None => Connection::open(request.url(), &self.trusted).map_err(|e| self.judged_for(e, request))?,
+                None => Connection::open(request.url(), &self.trusted, self.older_encryption).map_err(|e| self.judged_for(e, request))?,
             };
             // (Called off while it connected, which some servers take seconds over: no sign-in.)
             if self.stopped() {
@@ -653,6 +673,7 @@ impl Transport {
                     body: &[],
                     max_response: request.max_response_bytes().min(64 * 1024),
                     trusted: &self.trusted,
+                    older_encryption: self.older_encryption,
                 };
                 connection.send(&ask).map(|answer| ntlm::Leg { status: answer.status, challenges: answer.challenges })
             });
@@ -710,7 +731,7 @@ impl Transport {
         }
         let basic = self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).scheme != Some(Scheme::Ntlm);
         let Some(trial) = self.one_more(&asked, certificate.as_deref(), basic)? else { return Ok(answer) };
-        let connection = Connection::open(request.url(), &self.trusted).map_err(|error| self.judged_for(error, request))?;
+        let connection = Connection::open(request.url(), &self.trusted, self.older_encryption).map_err(|error| self.judged_for(error, request))?;
         if !trial.same_server(self.certificate_of(&connection, request.url()).as_deref()) {
             trial.refused();
             return Ok(answer);
@@ -746,7 +767,7 @@ impl Transport {
         let (mut connection, third) = match scheme {
             Some(Scheme::Basic) => match held {
                 Some(connection) => (connection, None),
-                None => (Connection::open(request.url(), &self.trusted).map_err(|e| self.judged_for(e, request))?, None),
+                None => (Connection::open(request.url(), &self.trusted, self.older_encryption).map_err(|e| self.judged_for(e, request))?, None),
             },
             Some(Scheme::Ntlm) => {
                 let Some(credentials) = &self.ntlm else { return Err(TransportError::Other) };
@@ -767,6 +788,7 @@ impl Transport {
             body: request.body(),
             max_response: request.max_response_bytes(),
             trusted: &self.trusted,
+            older_encryption: self.older_encryption,
         };
         // (Not with its first bytes: they may be long in coming, or never come.)
         let mut head = |status: u16| {
@@ -827,6 +849,7 @@ impl Transport {
                 body: request.body(),
                 max_response: request.max_response_bytes(),
                 trusted: &self.trusted,
+                older_encryption: self.older_encryption,
             };
             let answer = self.on_connection(connection, &ask, request, &mut |status| {
                 head_came(third.is_some() && status == 200, &mut state.taken, &mut state.trial, state.certificate.as_deref());
@@ -870,7 +893,10 @@ impl Transport {
         }
         // (Not reached the server, or not past the handshake: nothing of the request went out.)
         let after_write = !request.is_repeatable()
-            && !matches!(error, NetError::Connect { .. } | NetError::Certificate(_) | NetError::Tls { .. } | NetError::Config(_));
+            && !matches!(
+                error,
+                NetError::Connect { .. } | NetError::Certificate(_) | NetError::Tls { .. } | NetError::OlderEncryption { .. } | NetError::Config(_)
+            );
         let judged = self.judged(error);
         if after_write { TransportError::Lost } else { judged }
     }
@@ -882,6 +908,10 @@ impl Transport {
         match error {
             NetError::Certificate(problem) => {
                 *self.stopped_at.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(*problem);
+                TransportError::Tls
+            }
+            NetError::OlderEncryption { .. } => {
+                self.older_offered.store(true, Ordering::Relaxed);
                 TransportError::Tls
             }
             // (The reason is kept: it may be a server with no suite in common, which is worth
@@ -1143,11 +1173,18 @@ pub(crate) fn run_mail_following(
         Ok(client) => client,
         Err(why) => return emit(mailcraft_ews::failed_run(request, why)),
     };
-    let transport = Transport::new(&request.trusted).of_account(request.account).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted, request.older_encryption).of_account(request.account).with_ntlm(ntlm_key(
+        &request.username,
+        &request.email,
+        password,
+    ));
     let mut pause = |ms: u32| wait(cancel, ms);
     let mut lap = Lap::start(transport.requests_asked());
     crate::block_on::block_on(mailcraft_ews::sync_mail_following(&client, &transport, request, cancel, &mut pause, on_screen, &mut |piece| {
         let mut piece = settled(piece, transport.problem().as_ref(), transport.tls_problem().as_deref(), transport.auth_problem());
+        // A server that offers only older encryption, which the owner hasn't agreed to: the window
+        // offers the choice in the account's settings, now that it is known to be needed (#1881).
+        piece.older_offered = transport.older_encryption();
         piece.timings = lap.take(phase_of(request.inbox_pass, &piece, lap.phase), transport.requests_asked());
         // How it signed in: File › Info says so.
         if let Some(scheme) = transport.scheme_name() {
@@ -1184,7 +1221,7 @@ pub(crate) fn run_fetch_with(request: &EwsFetchRequest, password: &str, cancel: 
             return GraphFetchResult { account: request.account, email: request.email.clone(), errors: vec![why.to_owned()], ..Default::default() };
         }
     };
-    let transport = Transport::new(&request.trusted)
+    let transport = Transport::new(&request.trusted, request.older_encryption)
         .of_account(request.account)
         .with_ntlm(ntlm_key(&request.username, &request.email, password))
         .with_stop(cancel)
@@ -1262,7 +1299,11 @@ pub(crate) fn run_auto_replies_with(request: &EwsAutoRepliesRequest, password: &
             return out;
         }
     };
-    let transport = Transport::new(&request.trusted).of_account(request.account).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted, request.older_encryption).of_account(request.account).with_ntlm(ntlm_key(
+        &request.username,
+        &request.email,
+        password,
+    ));
     let run = crate::block_on::block_on(mailcraft_ews::automatic_replies(
         &client,
         &transport,
@@ -1327,7 +1368,11 @@ pub(crate) fn run_resolve_with(request: &EwsResolveRequest, password: &str, canc
             return out;
         }
     };
-    let transport = Transport::new(&request.trusted).of_account(request.account).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted, request.older_encryption).of_account(request.account).with_ntlm(ntlm_key(
+        &request.username,
+        &request.email,
+        password,
+    ));
     for text in request.texts.iter().take(MAX_RESOLVE_TEXTS) {
         let Some(lookup) = ResolveNames::new(text) else { continue };
         let mut tries = 0u8;
@@ -1388,7 +1433,11 @@ fn run_address_list(request: &EwsResolveRequest, password: &str, cancel: &Arc<At
             return out;
         }
     };
-    let transport = Transport::new(&request.trusted).of_account(request.account).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted, request.older_encryption).of_account(request.account).with_ntlm(ntlm_key(
+        &request.username,
+        &request.email,
+        password,
+    ));
     // Whether the account's own entry may still be looked up by its address, for its
     // organisation: when the address book was read without one (now, or the generation held,
     // which the server publishes still), or the server's own answer says it can't be had. Not
@@ -1551,7 +1600,11 @@ pub(crate) fn run_calendar_with(request: &EwsDirectoryRequest, password: &str, c
             };
         }
     };
-    let transport = Transport::new(&request.trusted).of_account(request.account).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted, request.older_encryption).of_account(request.account).with_ntlm(ntlm_key(
+        &request.username,
+        &request.email,
+        password,
+    ));
     let mut pause = |ms: u32| wait(cancel, ms);
     let result = crate::block_on::block_on(mailcraft_ews::sync_directory(&client, &transport, request, cancel, &mut pause));
     let mut result = settled_directory(result, transport.problem().as_ref(), transport.tls_problem().as_deref(), transport.auth_problem());

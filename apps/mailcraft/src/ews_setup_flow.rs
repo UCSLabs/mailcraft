@@ -15,7 +15,7 @@ use mailcraft_ews::standin::block_on;
 use mailcraft_ews::standin_autodiscover::{AutodiscoverStandIn, Route, settings};
 use mailcraft_ews::{HttpExchange, HttpRequest, HttpResponse, Secret, TransportError};
 use mailcraft_net::{CertificateFault, CertificateInfo, CertificateProblem};
-use mailcraft_ui_egui::ews_setup::{EwsConsentReason, EwsSetupEnd, EwsSetupEvent, EwsSetupFailure, EwsSetupJob};
+use mailcraft_ui_egui::ews_setup::{EwsConsentReason, EwsOlderEncryption, EwsSetupEnd, EwsSetupEvent, EwsSetupFailure, EwsSetupJob};
 
 use crate::ews_setup::{Probed, Who, World, setup_with};
 use crate::ews_up_flow::{Mode, PASSWORD, USER, serve};
@@ -30,12 +30,14 @@ struct Fake {
     autodiscover: AutodiscoverStandIn,
     exchangers: Vec<String>,
     srv: Option<Vec<(String, u16)>>,
-    scripted: Mutex<Option<Probed>>,
+    scripted: Mutex<std::collections::VecDeque<Probed>>,
     /// Where the account is really tested.
     loopback: Option<String>,
     /// What the test of the account was asked: the address, whether a password was in the job, and
     /// the fingerprint trusted.
     probes: Mutex<Vec<(String, bool, String)>>,
+    /// What each of those was told of the owner's answer about older encryption, in order.
+    older: Mutex<Vec<bool>>,
     lookups: Mutex<Vec<String>>,
 }
 
@@ -45,15 +47,18 @@ impl Fake {
             autodiscover,
             exchangers: Vec::new(),
             srv: None,
-            scripted: Mutex::new(None),
+            scripted: Mutex::new(Default::default()),
             loopback: None,
             probes: Mutex::new(Vec::new()),
+            older: Mutex::new(Vec::new()),
             lookups: Mutex::new(Vec::new()),
         }
     }
 
+    /// The next test of the account, or look, comes out as `probed`: each scripted answer is given
+    /// once, in the order given.
     fn scripted(self, probed: Probed) -> Fake {
-        *self.scripted.lock().unwrap() = Some(probed);
+        self.scripted.lock().unwrap().push_back(probed);
         self
     }
 }
@@ -72,20 +77,22 @@ impl World for Fake {
         (self.srv.clone(), Vec::new())
     }
 
-    fn probe(&self, url: &str, who: &Who, trusted: &str) -> Probed {
+    fn probe(&self, url: &str, who: &Who, trusted: &str, older_encryption: bool) -> Probed {
         self.probes.lock().unwrap().push((url.to_owned(), !who.password.is_empty(), trusted.to_owned()));
-        if let Some(probed) = self.scripted.lock().unwrap().take() {
+        self.older.lock().unwrap().push(older_encryption);
+        if let Some(probed) = self.scripted.lock().unwrap().pop_front() {
             return probed;
         }
         match &self.loopback {
-            Some(loopback) => crate::ews_setup::Real.probe(loopback, who, trusted),
+            Some(loopback) => crate::ews_setup::Real.probe(loopback, who, trusted, older_encryption),
             None => Probed::Failed(EwsSetupFailure::Unreachable),
         }
     }
 
-    fn look(&self, url: &str, trusted: &str) -> Probed {
+    fn look(&self, url: &str, trusted: &str, older_encryption: bool) -> Probed {
         self.probes.lock().unwrap().push((url.to_owned(), false, trusted.to_owned()));
-        self.scripted.lock().unwrap().take().unwrap_or(Probed::Failed(EwsSetupFailure::Unreachable))
+        self.older.lock().unwrap().push(older_encryption);
+        self.scripted.lock().unwrap().pop_front().unwrap_or(Probed::Failed(EwsSetupFailure::Unreachable))
     }
 }
 
@@ -107,6 +114,7 @@ fn make_job(email: &str, username: &str, password: &str, url: &str) -> (EwsSetup
         password: password.into(),
         url: url.into(),
         trusted: String::new(),
+        older_encryption: false,
         certificate_only: false,
         cloud_archive: false,
         cancel: Arc::new(AtomicBool::new(false)),
@@ -157,7 +165,7 @@ fn the_server_is_found_from_the_address_and_the_account_is_tried_at_it() {
     let (job, _) = standin_job("");
     let told = run(&world, &job);
     // The external address is tried first (Outlook Anywhere's, which any network reaches).
-    assert_eq!(ended(&told), EwsSetupEnd::Works { url: EWS.into(), signed_in_with: "basic".into(), cloud_archive: false });
+    assert_eq!(ended(&told), EwsSetupEnd::Works { url: EWS.into(), signed_in_with: "basic".into(), cloud_archive: false, older_encryption: false });
     assert_eq!(told.len(), 1, "no question was asked");
     assert_eq!(world.lookups.lock().unwrap().as_slice(), ["example.org"], "only the domain goes to the DNS");
     // The sign-in went to the owner's own domain only.
@@ -184,18 +192,18 @@ fn the_account_is_tried_through_the_hosts_own_transport_with_ntlm_basic_or_neith
     let ntlm = server(Mode::Ntlm);
     let world = Fake::new(AutodiscoverStandIn::new());
     let (job, _) = make_job(ME, USER, PASSWORD, &ntlm.url);
-    let probed = crate::ews_setup::Real.probe(&ntlm.url, &Who { email: ME.into(), username: USER.into(), password: PASSWORD.into() }, "");
+    let probed = crate::ews_setup::Real.probe(&ntlm.url, &Who { email: ME.into(), username: USER.into(), password: PASSWORD.into() }, "", false);
     assert_eq!(probed, Probed::Works("ntlm"));
     assert!(ntlm.schemes.lock().unwrap().iter().all(|s| s.is_empty() || s == "ntlm"));
     // A wrong password is a refusal, not a mystery.
-    let probed = crate::ews_setup::Real.probe(&ntlm.url, &Who { email: ME.into(), username: USER.into(), password: "wrong".into() }, "");
+    let probed = crate::ews_setup::Real.probe(&ntlm.url, &Who { email: ME.into(), username: USER.into(), password: "wrong".into() }, "", false);
     assert_eq!(probed, Probed::Failed(EwsSetupFailure::SignInRefused));
     let basic = server(Mode::Basic);
-    let probed = crate::ews_setup::Real.probe(&basic.url, &Who { email: ME.into(), username: "standin".into(), password: "wrong".into() }, "");
+    let probed = crate::ews_setup::Real.probe(&basic.url, &Who { email: ME.into(), username: "standin".into(), password: "wrong".into() }, "", false);
     assert_eq!(probed, Probed::Failed(EwsSetupFailure::SignInRefused));
     // Kerberos alone is said to be unsupported, in words, and is no wrong password.
     let kerberos = server(Mode::Kerberos);
-    let probed = crate::ews_setup::Real.probe(&kerberos.url, &Who { email: ME.into(), username: USER.into(), password: PASSWORD.into() }, "");
+    let probed = crate::ews_setup::Real.probe(&kerberos.url, &Who { email: ME.into(), username: USER.into(), password: PASSWORD.into() }, "", false);
     assert_eq!(probed, Probed::Failed(EwsSetupFailure::SignInNotSupported));
     drop((world, job));
 }
@@ -380,12 +388,160 @@ fn the_fingerprint_the_owner_agreed_to_goes_with_the_next_test_and_the_certifica
 }
 
 #[test]
+fn a_server_that_offers_only_older_encryption_ends_the_test_with_the_question_and_works_once_agreed() {
+    let asked = |url: &str, cloud_archive: bool| EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: url.to_owned(), cloud_archive });
+    // Not agreed: the test ends with the question for this server's address, and nothing else.
+    let world = Fake::new(AutodiscoverStandIn::new()).scripted(Probed::OlderEncryption);
+    let (job, _) = standin_job(EWS);
+    assert_eq!(ended(&run(&world, &job)), asked(EWS, false));
+    assert_eq!(world.older.lock().unwrap().as_slice(), [false]);
+    // A look at the certificate alone finds it too.
+    let world = Fake::new(AutodiscoverStandIn::new()).scripted(Probed::OlderEncryption);
+    let (mut job, _) = make_job(ME, "", "", EWS);
+    job.certificate_only = true;
+    assert_eq!(ended(&run(&world, &job)), asked(EWS, false));
+    // Agreed: the next test tries MailCraft's own encryption first, and the owner's yes goes with
+    // its own requests only where the server offers nothing newer; the account keeps it.
+    let world = Fake::new(AutodiscoverStandIn::new()).scripted(Probed::OlderEncryption).scripted(Probed::Works("basic"));
+    let (mut job, _) = standin_job(EWS);
+    job.older_encryption = true;
+    assert!(matches!(ended(&run(&world, &job)), EwsSetupEnd::Works { older_encryption: true, .. }));
+    assert_eq!(world.older.lock().unwrap().as_slice(), [false, true]);
+    // Not agreed, and not needed: nothing of it goes with the requests.
+    let world = Fake::new(AutodiscoverStandIn::new()).scripted(Probed::Works("basic"));
+    let (job, _) = standin_job(EWS);
+    assert!(matches!(ended(&run(&world, &job)), EwsSetupEnd::Works { older_encryption: false, .. }));
+    assert_eq!(world.older.lock().unwrap().as_slice(), [false]);
+    // And a look at a saved account's certificate, whose owner had agreed: no question again.
+    let world = Fake::new(AutodiscoverStandIn::new()).scripted(Probed::Works("basic"));
+    let (mut job, _) = make_job(ME, "", "", EWS);
+    (job.certificate_only, job.older_encryption) = (true, true);
+    assert_eq!(ended(&run(&world, &job)), EwsSetupEnd::CertificateFine);
+    assert_eq!(world.older.lock().unwrap().as_slice(), [true]);
+}
+
+/// Runs a job to its end on a thread of its own, answering each question in turn from `yes`
+/// (then no); what it told, in order, and the hosts that had been sent a sign-in when the first
+/// question came.
+fn answering(world: &Fake, job: EwsSetupJob, answers: Sender<bool>, yes: &[bool]) -> (Vec<EwsSetupEvent>, Vec<String>) {
+    let (events, seen): (Sender<EwsSetupEvent>, Receiver<EwsSetupEvent>) = channel();
+    std::thread::scope(|scope| {
+        scope.spawn(move || setup_with(world, &job, &mut |event| events.send(event).unwrap()));
+        let (mut told, mut at_first, mut at) = (Vec::new(), None, 0);
+        while let Ok(event) = seen.recv_timeout(Duration::from_secs(10)) {
+            let done = matches!(event, EwsSetupEvent::Finished(_));
+            if matches!(event, EwsSetupEvent::Consent { .. }) {
+                at_first.get_or_insert_with(|| world.autodiscover.hosts_sent_credentials());
+                answers.send(yes.get(at).copied().unwrap_or(false)).unwrap();
+                at += 1;
+            }
+            told.push(event);
+            if done {
+                break;
+            }
+        }
+        (told, at_first.unwrap_or_default())
+    })
+}
+
+/// The owner is asked about a host of the search that offers only older encryption before anything
+/// is sent to it (#1881), and the yes is for that host and no other (#3109): the Exchange server
+/// found through it is asked about by its own name before a password goes there with older
+/// encryption. One question is enough when both are the same server.
+#[test]
+fn a_yes_to_a_search_hosts_older_encryption_is_no_yes_to_the_exchange_server_found_through_it() {
+    let asked = || EwsSetupEvent::Consent { host: "autodiscover.example.org".into(), reason: EwsConsentReason::OlderEncryption };
+    let standin = AutodiscoverStandIn::new().route("autodiscover.example.org", Route::OlderOnly(Box::new(document())));
+    let world = Fake::new(standin).scripted(Probed::OlderEncryption);
+    let (job, answers) = standin_job("");
+    let (told, sent_before) = answering(&world, job, answers, &[true]);
+    assert_eq!(told[0], asked());
+    assert!(sent_before.is_empty(), "nothing went with a sign-in before the yes: {sent_before:?}");
+    assert_eq!(ended(&told), EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: EWS.into(), cloud_archive: false }));
+    assert!(world.older.lock().unwrap().iter().all(|older| !older), "the Exchange server was sent the sign-in with older encryption");
+    assert_eq!(world.autodiscover.hosts_sent_credentials(), ["autodiscover.example.org"]);
+    // The Exchange server is that same host: the yes is for it, and the account keeps it.
+    let same = "https://autodiscover.example.org/EWS/Exchange.asmx";
+    let standin = AutodiscoverStandIn::new()
+        .route("autodiscover.example.org", Route::OlderOnly(Box::new(Route::Document(settings(same, same, "exch01.corp.example.org")))));
+    let world = Fake::new(standin).scripted(Probed::OlderEncryption).scripted(Probed::Works("basic"));
+    let (job, answers) = standin_job("");
+    let (told, _) = answering(&world, job, answers, &[true]);
+    assert_eq!((told.len(), &told[0]), (2, &asked()), "one question: {told:?}");
+    assert!(matches!(ended(&told), EwsSetupEnd::Works { older_encryption: true, .. }), "{told:?}");
+    assert_eq!(world.older.lock().unwrap().as_slice(), [false, true], "newer encryption first, then the owner's yes");
+    // The Exchange server offers newer encryption: nothing more is asked, and the account keeps no yes.
+    let standin = AutodiscoverStandIn::new().route("autodiscover.example.org", Route::OlderOnly(Box::new(document())));
+    let world = Fake::new(standin).scripted(Probed::Works("basic"));
+    let (job, answers) = standin_job("");
+    let (told, _) = answering(&world, job, answers, &[true]);
+    assert!(matches!(ended(&told), EwsSetupEnd::Works { older_encryption: false, .. }), "{told:?}");
+    assert_eq!(world.older.lock().unwrap().as_slice(), [false]);
+}
+
+/// Every address the search found is tried with newer encryption before the owner is asked about
+/// one that offers only older encryption (#3109); a password turned down is still tried nowhere else.
+#[test]
+fn an_address_that_works_with_newer_encryption_is_used_before_older_encryption_is_asked_about() {
+    let search = |second: Probed| {
+        let standin = AutodiscoverStandIn::new().route("autodiscover.example.org", document());
+        let world = Fake::new(standin).scripted(Probed::OlderEncryption).scripted(second);
+        let (job, _) = standin_job("");
+        let end = ended(&run(&world, &job));
+        assert_eq!(world.probes.lock().unwrap().iter().map(|p| p.0.clone()).collect::<Vec<_>>(), [EWS, INTERNAL]);
+        assert!(world.older.lock().unwrap().iter().all(|older| !older));
+        end
+    };
+    let works = search(Probed::Works("ntlm"));
+    assert!(matches!(works, EwsSetupEnd::Works { ref url, older_encryption: false, .. } if url == INTERNAL), "{works:?}");
+    assert_eq!(search(Probed::Failed(EwsSetupFailure::SignInRefused)), EwsSetupEnd::Failed(EwsSetupFailure::SignInRefused));
+    // Neither says more than the first, which is asked about.
+    let question = EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: EWS.into(), cloud_archive: false });
+    for second in [Probed::OlderEncryption, Probed::Failed(EwsSetupFailure::Unreachable), Probed::Failed(EwsSetupFailure::NotExchange)] {
+        assert_eq!(search(second), question);
+    }
+}
+
+/// A no sends that host nothing: the next is asked about, and with none left the end says why.
+/// The domain's web site isn't asked about when its Autodiscover host answers (#3109).
+#[test]
+fn a_no_to_a_search_host_s_older_encryption_sends_it_nothing() {
+    let older = |host: &str| EwsSetupEvent::Consent { host: host.into(), reason: EwsConsentReason::OlderEncryption };
+    let web_site = || Route::OlderOnly(Box::new(document()));
+    let standin = AutodiscoverStandIn::new().route("example.org", web_site()).route("autodiscover.example.org", document());
+    let world = Fake::new(standin).scripted(Probed::Works("basic"));
+    let (job, answers) = standin_job("");
+    let (told, _) = answering(&world, job, answers, &[false]);
+    assert_eq!(told.len(), 1, "nothing is asked: {told:?}");
+    assert!(matches!(ended(&told), EwsSetupEnd::Works { .. }), "{told:?}");
+    assert_eq!(world.autodiscover.hosts_sent_credentials(), ["autodiscover.example.org"]);
+    // Every host said no to: the end says why.
+    let standin = AutodiscoverStandIn::new().route("example.org", web_site()).route("autodiscover.example.org", web_site());
+    let world = Fake::new(standin);
+    let (job, answers) = standin_job("");
+    let (told, _) = answering(&world, job, answers, &[false, false]);
+    assert_eq!(told[..2], [older("autodiscover.example.org"), older("example.org")]);
+    assert_eq!(ended(&told), EwsSetupEnd::Failed(EwsSetupFailure::OlderEncryption));
+    assert!(world.probes.lock().unwrap().is_empty() && world.autodiscover.hosts_sent_credentials().is_empty());
+}
+
+/// The online archive a search found kept in Exchange Online (#1818) holds through the question
+/// of older encryption, as it does through the certificate's (#1881 review).
+#[test]
+fn the_cloud_archive_a_search_found_holds_through_the_older_encryption_question() {
+    let world = Fake::new(AutodiscoverStandIn::new()).scripted(Probed::OlderEncryption);
+    let (mut job, _) = standin_job(EWS);
+    job.cloud_archive = true;
+    assert_eq!(ended(&run(&world, &job)), EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: EWS.to_owned(), cloud_archive: true }));
+}
+
+#[test]
 fn a_look_at_a_loopback_server_finds_nothing_to_ask() {
     let loopback = server(Mode::Basic);
-    assert_eq!(crate::ews_setup::Real.look(&loopback.url, ""), Probed::Works("basic"));
-    assert!(matches!(crate::ews_setup::Real.look("not an address", ""), Probed::Failed(EwsSetupFailure::BadSettings)));
+    assert_eq!(crate::ews_setup::Real.look(&loopback.url, "", false), Probed::Works("basic"));
+    assert!(matches!(crate::ews_setup::Real.look("not an address", "", false), Probed::Failed(EwsSetupFailure::BadSettings)));
     // A server that isn't there: no one answers.
-    assert!(matches!(crate::ews_setup::Real.look("http://127.0.0.1:1/EWS/Exchange.asmx", ""), Probed::Failed(_)));
+    assert!(matches!(crate::ews_setup::Real.look("http://127.0.0.1:1/EWS/Exchange.asmx", "", false), Probed::Failed(_)));
 }
 
 #[test]
@@ -463,7 +619,10 @@ fn the_cloud_archive_a_search_found_holds_through_the_certificate_question() {
     let world = Fake::new(AutodiscoverStandIn::new()).scripted(Probed::Works("basic"));
     let (mut job, _) = standin_job(EWS);
     (job.trusted, job.cloud_archive) = ("ab".repeat(32), true);
-    assert_eq!(ended(&run(&world, &job)), EwsSetupEnd::Works { url: EWS.into(), signed_in_with: "basic".into(), cloud_archive: true });
+    assert_eq!(
+        ended(&run(&world, &job)),
+        EwsSetupEnd::Works { url: EWS.into(), signed_in_with: "basic".into(), cloud_archive: true, older_encryption: false }
+    );
     // (A scripted answer is given once: a fresh world for the typed address.)
     let world = Fake::new(AutodiscoverStandIn::new()).scripted(Probed::Works("basic"));
     let (job, _) = standin_job(EWS);
