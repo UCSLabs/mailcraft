@@ -1,1 +1,0 @@
-- Add to calendar brings in events and tasks and nothing else, whatever the attached file is called, and what you can do with an attachment is decided by its whole name, however long.

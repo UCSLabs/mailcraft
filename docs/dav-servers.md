@@ -1,6 +1,6 @@
 # Calendar and contacts servers (CalDAV, CardDAV)
 
-> **Last reviewed:** 2026-12-28 · **Last updated:** 2026-12-28 · **Change:** minor
+> **Last reviewed:** 2026-12-28 · **Last updated:** 2026-12-29 · **Change:** minor
 
 What MailCraft does with calendars and contacts on a CalDAV or CardDAV server
 ([#209](https://github.com/UCSLabs/mailcraft/issues/209)), which servers it has met, and how to help
@@ -173,4 +173,5 @@ whether a new appointment is listed under the address it was sent to.
 
 | Date | Change |
 |---|---|
+| 2026-12-29 | #209: answering a meeting: what goes up, what the tick does to it, and a part of the trial for it |
 | 2026-12-28 | #209: first version |
