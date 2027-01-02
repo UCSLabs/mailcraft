@@ -85,7 +85,7 @@ fn an_imported_file_of_counting_series_is_cheap_to_look_at() {
     }
     text.push_str("END:VCALENDAR\r\n");
     let started = Instant::now();
-    crate::io::import(&mut s, "bomb.ics", text.as_bytes(), None).unwrap();
+    crate::cmd::import::import(&mut s, "bomb.ics", text.as_bytes(), None).unwrap();
     assert!(started.elapsed() < Duration::from_secs(20), "import {:?}", started.elapsed());
     let started = Instant::now();
     let local = s.local_now();

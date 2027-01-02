@@ -7789,7 +7789,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "ამ კონტაქტებიდან ორზე ნაკლებია დარჩენილი, ამიტომ შესარწყმელი არაფერია."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/import.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/print.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "ფაილი"
@@ -9676,7 +9676,7 @@ msgid "Illustrations"
 msgstr "ილუსტრაციები"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/engine/src/cmd/import.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Import"
 msgstr "იმპორტი"
@@ -9712,7 +9712,7 @@ msgid "Import Your Certificate or Key"
 msgstr "თქვენი სერტიფიკატის ან გასაღების იმპორტი"
 
 #. command label, interface
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
+#: crates/engine/src/cmd/import.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Import a .pst File"
 msgstr ".pst ფაილის იმპორტი"
@@ -9724,7 +9724,7 @@ msgid "Import a Certificate"
 msgstr "სერტიფიკატის იმპორტი"
 
 #. command label, interface
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
+#: crates/engine/src/cmd/import.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Import a Folder of Mailboxes"
 msgstr "საფოსტო ყუთების საქაღალდის იმპორტი"
@@ -15646,7 +15646,7 @@ msgstr ""
 "გახსნა"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/import.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Open & Export"
 msgstr "გახსნა და ექსპორტი"
@@ -16926,7 +16926,7 @@ msgid "Primary, Social, Promotions, Updates and Forums, as Gmail sorts your Inbo
 msgstr "„მთავარი“, „სოციალური“, „აქციები“, „განახლებები“ და „ფორუმები“, როგორც Gmail ახარისხებს თქვენს „შემოსულებს“. თქვენი ფოსტა „შემოსულებში“ რჩება."
 
 #. command label, interface, ribbon, ribbon location
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/print.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Print"
 msgstr "ბეჭდვა"
@@ -18678,7 +18678,7 @@ msgid "Save All Files in This Message…"
 msgstr "ამ წერილის ყველა ფაილის შენახვა…"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/file.rs crates/engine/src/cmd/print.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Save As"
 msgstr "შენახვა როგორც"
@@ -18768,7 +18768,7 @@ msgid "Save Without Sending"
 msgstr "შენახვა გაგზავნის გარეშე"
 
 #. command label, interface
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs
+#: crates/engine/src/cmd/print.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Save as PDF"
 msgstr "PDF-ად შენახვა"
@@ -31663,7 +31663,7 @@ msgid "nothing is selected in the message"
 msgstr "წერილში არაფერია მონიშნული"
 
 #. what a command says
-#: crates/engine/src/cmd/file.rs crates/engine/src/import_pst.rs crates/engine/src/import_tree.rs
+#: crates/engine/src/cmd/import.rs crates/engine/src/import_pst.rs crates/engine/src/import_tree.rs
 #, fuzzy
 msgid "nothing is waiting to be imported"
 msgstr "შემოსატანად არაფერი ელოდება"
@@ -33080,7 +33080,7 @@ msgid "the mail server's name can't be sent with a sign-in"
 msgstr "საფოსტო სერვერის სახელის გაგზავნა შესვლასთან ერთად შეუძლებელია"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "the mailbox changed while the file was read, so nothing was imported: import it again"
 msgstr "ფაილის კითხვისას საფოსტო ყუთი შეიცვალა, ამიტომ არაფერი იმპორტირებულა: ხელახლა იმპორტირეთ"
@@ -33128,7 +33128,7 @@ msgid "the mailbox isn't kept in a file, so content outside memory can't be read
 msgstr "საფოსტო ყუთი ფაილში არ ინახება, ამიტომ მეხსიერების გარეთ არსებული შიგთავსის წაკითხვა შეუძლებელია"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "the mailbox was moved to another file while the file was read, so nothing was imported: import it again"
 msgstr "ფაილის კითხვისას საფოსტო ყუთი სხვა ფაილში გადავიდა, ამიტომ არაფერი იმპორტირებულა: ხელახლა იმპორტირეთ"
@@ -34358,7 +34358,7 @@ msgid "this mailbox has no numbers left for new items until it is opened again"
 msgstr "ამ საფოსტო ყუთს ახალი ელემენტებისთვის ნომრები აღარ აქვს, სანამ ხელახლა არ გაიხსნება"
 
 #. what a command says
-#: crates/engine/src/io.rs crates/model/src/mailbox.rs
+#: crates/engine/src/cmd/import.rs crates/model/src/mailbox.rs
 #, fuzzy
 msgid "this mailbox has no room left for another Encrypted message"
 msgstr "ამ საფოსტო ყუთში აღარ არის ადგილი კიდევ ერთი დაშიფრული წერილისთვის"
@@ -35414,19 +35414,19 @@ msgid "{name} has no Zimbra server address that can be used"
 msgstr "{name}-ს არ აქვს გამოყენებადი Zimbra-ის სერვერის მისამართი"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "{name} has no contacts"
 msgstr "{name}: კონტაქტები არ არის"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "{name} has no events or tasks"
 msgstr "{name}: ღონისძიებები ან დავალებები არ არის"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "{name} has no messages"
 msgstr "{name}: წერილები არ არის"
@@ -35696,13 +35696,13 @@ msgid "{name}, pending development"
 msgstr "{name}, დამუშავების მოლოდინში"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs crates/engine/src/io.rs
 #, fuzzy
 msgid "{name}: not a message file"
 msgstr "{name}: წერილის ფაილი არ არის"
 
 #. what a command says
-#: crates/engine/src/io.rs
+#: crates/engine/src/cmd/import.rs
 #, fuzzy
 msgid "{name}: not a message, calendar or contact file MailCraft reads"
 msgstr "{name}: არ არის წერილის, კალენდრის ან კონტაქტის ფაილი, რომელსაც MailCraft კითხულობს"

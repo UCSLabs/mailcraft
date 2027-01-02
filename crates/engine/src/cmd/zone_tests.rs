@@ -383,7 +383,7 @@ ORGANIZER;CN=Bo Marsh:mailto:bo@example.org\r\nATTENDEE;PARTSTAT=NEEDS-ACTION;CN
     let file = request("DTSTART;TZID=Asia/Kolkata:20261020T193000\r\nDTEND;TZID=Asia/Kolkata:20261020T203000\r\n")
         .replace("review-1", "review-4")
         .replace("METHOD:REQUEST\r\n", "");
-    let read = crate::io::import(&mut s, "meeting.ics", file.as_bytes(), None).unwrap();
+    let read = crate::cmd::import::import(&mut s, "meeting.ics", file.as_bytes(), None).unwrap();
     let id = read["events"].as_u64().map(|_| s.sel.event.unwrap()).unwrap();
     assert_eq!((s.mailbox.event(id).unwrap().start, read["notes"].clone()), (clock(2026, 10, 20, 9, 0), json!([])));
     let written = run(&mut s, "file.exportCalendar", json!({"id": id}));

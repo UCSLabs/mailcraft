@@ -395,7 +395,7 @@ pub fn printed(s: &Session, id: &str, params: &serde_json::Value) -> Option<Vec<
     if !matches!(id, "file.print" | "file.saveAsPdf") {
         return None;
     }
-    let request = crate::cmd::file::print_request(s, params).ok()?;
+    let request = crate::cmd::print::print_request(s, params).ok()?;
     if request.what != What::Messages {
         return None;
     }

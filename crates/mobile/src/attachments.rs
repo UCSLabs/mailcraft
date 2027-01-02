@@ -260,7 +260,7 @@ impl Core {
     pub async fn calendar_file(&self, name: String, bytes: Vec<u8>) -> Result<CalendarFile, CoreError> {
         refuse_unless_calendar(&bytes)?;
         self.call_holding(bytes.len(), move |s| {
-            let holds = mailcraft_engine::io::count_calendar(s, &bytes);
+            let holds = mailcraft_engine::cmd::import::count_calendar(s, &bytes);
             Ok(CalendarFile {
                 name: opening::file_name_or(tail(&name, LOOKED_AT), CALENDAR_NAME),
                 events: count_of(holds.events),
