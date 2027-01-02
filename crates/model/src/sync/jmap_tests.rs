@@ -85,6 +85,7 @@ fn result() -> JmapMailResult {
             draft_left: String::new(),
             blind_sent: Vec::new(),
             filed_as: String::new(),
+            made: None,
         }],
         listing: Some(FolderListing {
             folders: vec![GraphFolder { id: "M1".into(), name: ME.into(), kind: FolderKind::Inbox, total: 4, unread: 1, ..Default::default() }],

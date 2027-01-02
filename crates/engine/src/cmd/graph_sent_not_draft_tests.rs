@@ -325,6 +325,7 @@ fn a_draft_sent_here_is_never_a_draft_again_while_the_server_files_it() {
         draft_left: String::new(),
         blind_sent: Vec::new(),
         filed_as: String::new(),
+        made: None,
     };
     super::super::graph_send::send_done(&mut mb, account, &done, mailcraft_i18n::Lang::English, &mut Vec::new());
     let in_sent = |mb: &Mailbox| mb.messages_in(sent).map(|m| (m.id, m.draft)).collect::<Vec<_>>();
@@ -391,6 +392,7 @@ fn a_draft_sent_here_and_listed_in_sent_items_is_not_taken_back_to_drafts_by_a_l
         draft_left: String::new(),
         blind_sent: Vec::new(),
         filed_as: String::new(),
+        made: None,
     };
     super::super::graph_send::send_done(&mut mb, account, &done, mailcraft_i18n::Lang::English, &mut Vec::new());
     assert!(mb.message(id).unwrap().sent_here);
@@ -639,6 +641,7 @@ fn sent_as_draft(id: Id) -> mailcraft_model::sync::SendDone {
         draft_left: String::new(),
         blind_sent: Vec::new(),
         filed_as: String::new(),
+        made: None,
     }
 }
 
@@ -663,6 +666,7 @@ fn a_draft_sent_as_its_own_bytes_is_never_kept_here_as_the_sent_copy() {
         draft_left: String::new(),
         blind_sent: Vec::new(),
         filed_as: String::new(),
+        made: None,
     };
     super::super::graph_send::send_done(&mut mb, account, &done, mailcraft_i18n::Lang::English, &mut Vec::new());
     assert_eq!(mb.messages_in(sent).count(), 0);
@@ -687,4 +691,59 @@ fn the_servers_copy_of_a_plain_draft_changed_twice_is_plain_too() {
         assert_eq!(only_in(&mb, account, "FS").draft_plain, plain && draft);
         assert_eq!(mb.message(here).unwrap().draft_plain, plain);
     }
+}
+
+/// What a send says it made on the server (`SendDone::made`), the message itself being gone or held.
+fn made(mb: &mut Mailbox, account: Id, outcome: mailcraft_model::sync::SendOutcome, gone: bool) {
+    let made = mailcraft_model::sync::MadeDraft { id: "AAkM1".into(), change_key: "CK1".into(), gone };
+    let done = mailcraft_model::sync::SendDone { message: 999, outcome, made: Some(made), ..Default::default() };
+    super::super::graph_send::send_done(mb, account, &done, mailcraft_i18n::Lang::English, &mut Vec::new());
+}
+
+/// The draft a send made for a message from an alias, or one that asks for a receipt, and that went:
+/// the same run's listing of Drafts may still have it (#1160). It is never brought in as an unsent
+/// [Draft], and is the message sent once Sent Items lists it, whichever folder is listed first.
+#[test]
+fn the_draft_a_send_made_is_no_draft_of_the_owners_while_the_server_files_it() {
+    for sent_first in [false, true] {
+        let (mut mb, account) = mailbox();
+        let (drafts, sent) = (mb.folder_of_kind(account, FolderKind::Drafts).unwrap(), mb.folder_of_kind(account, FolderKind::Sent).unwrap());
+        made(&mut mb, account, mailcraft_model::sync::SendOutcome::Sent, true);
+        let mut index = ServerIndex::default();
+        for folder in if sent_first { ["FS", "FD"] } else { ["FD", "FS"] } {
+            let mut listed = page(folder, "AAkM1", Some(true));
+            listed.messages[0].server.change_key = format!("CK-{folder}");
+            take_page(&mut mb, &mut index, account, &listed, &mut Down::default());
+            assert_eq!(mb.messages_in(drafts).count(), 0, "{folder}, Sent Items first: {sent_first}");
+        }
+        let gone = MessagePage { folder: "FD".into(), removed: vec!["AAkM1".into()], ..Default::default() };
+        take_page(&mut mb, &mut index, account, &gone, &mut Down::default());
+        sweep(&mut mb, account, None, &mut Down::default());
+        assert_eq!(mb.messages_in(sent).map(|m| m.draft).collect::<Vec<_>>(), [false], "Sent Items first: {sent_first}");
+        assert!(mb.sent_drafts_left.is_empty() && mb.refused_copies.is_empty());
+        // Moved into Drafts by somebody later, it is a message there as any other.
+        take_page(&mut mb, &mut index, account, &page("FD", "AAkM1", Some(false)), &mut Down::default());
+        assert_eq!(mb.messages_in(drafts).count(), 1);
+    }
+}
+
+/// The draft of a send that didn't go and that is still there: kept apart while it is as it was made,
+/// asked to be taken away by the next run, and the owner's draft once its change key is another.
+/// Kept across a reopen and an undo.
+#[test]
+fn the_draft_of_a_send_that_didnt_go_is_kept_apart_until_somebody_changes_it() {
+    let (mut mb, account) = mailbox();
+    let drafts = mb.folder_of_kind(account, FolderKind::Drafts).unwrap();
+    made(&mut mb, account, mailcraft_model::sync::SendOutcome::Held { lost: true, why: String::new() }, false);
+    let mut mb = crate::io::read_mailbox(&crate::io::write_mailbox(&mb).unwrap()).unwrap();
+    let asked = super::super::graph_send::made_drafts(&mb, account);
+    assert_eq!(asked.iter().map(|m| (m.id.as_str(), m.change_key.as_str())).collect::<Vec<_>>(), [("AAkM1", "CK1")]);
+    let mut index = ServerIndex::default();
+    take_page(&mut mb, &mut index, account, &page("FD", "AAkM1", Some(true)), &mut Down::default());
+    assert_eq!(mb.messages_in(drafts).count(), 0);
+    let mut changed = page("FD", "AAkM1", Some(true));
+    changed.messages[0].server.change_key = "CK2".into();
+    take_page(&mut mb, &mut index, account, &changed, &mut Down::default());
+    assert_eq!(mb.messages_in(drafts).count(), 1);
+    assert!(super::super::graph_send::made_drafts(&mb, account).is_empty(), "never asked to be taken away again");
 }

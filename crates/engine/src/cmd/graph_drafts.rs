@@ -472,6 +472,17 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
         } else {
             // Not taken: it waits until it is saved again, and that is said once.
             sd.pending = false;
+            if done.sender_refused {
+                // (One being sent is told of by its send, `graph_send::send_done_at`.)
+                if m.draft {
+                    let address = change.from.as_ref().map_or(own.as_str(), |from| from.email.as_str());
+                    let line = lang.t(
+                        "Couldn't save the draft '{subject}' on the server: Microsoft doesn't allow this account to send as {address}. Choose another address in From, or ask your organisation's administrator to allow this one.",
+                    );
+                    said.push(mailcraft_i18n::fmt(line, &[("subject", &subject), ("address", address)]));
+                }
+                return true;
+            }
             let why = if status == 403 { lang.t("this account may not save it") } else { lang.t("it can't take it") };
             let line = lang.t("Couldn't save the draft '{subject}' on the server: the server says {why}.");
             said.push(mailcraft_i18n::fmt(line, &[("subject", &subject), ("why", why)]));

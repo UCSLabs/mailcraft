@@ -376,6 +376,10 @@ pub struct DraftDone {
     /// The server no longer has the draft (404), or won't take it (403, 400): the status.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refused: Option<u16>,
+    /// It was refused for the address it is from: Microsoft doesn't let the account send as that
+    /// address (Graph's `ErrorSendAsDenied`).
+    #[serde(skip_serializing_if = "is_false")]
+    pub sender_refused: bool,
     /// The server's copy was changed elsewhere since it was last seen: nothing was written, and
     /// both are to be kept (S26).
     #[serde(skip_serializing_if = "is_false")]
@@ -435,6 +439,11 @@ pub enum SendOutcome {
 /// address where the owner reads it; nothing is ever sent from another address instead.
 pub const SEND_AS_DENIED: &str = "you don't have permission to send as this shared mailbox";
 
+/// The `why` of a message held because Microsoft doesn't let the account send as the address it is
+/// from (`ErrorSendAsDenied` for an alias or a send-as address, #2576). The engine says which
+/// address, and what to do, where the owner reads it.
+pub const SENDER_DENIED: &str = "Microsoft says this account may not send as that address";
+
 /// Why a personal Microsoft account's mail didn't go when Microsoft has turned off sending by SMTP
 /// for that mailbox (#2603, `535 5.7.139 … SmtpClientAuthentication is disabled`): nothing the owner
 /// or MailCraft can change. The engine says what to do instead where the message is read.
@@ -453,6 +462,24 @@ pub fn marker_of(id: &str) -> Option<&str> {
 }
 
 const MARKER_ID: &str = "marker:";
+
+/// A draft a send made on a Microsoft account's server to send a message as, because `sendMail`
+/// can't say all of it (a delivery receipt, an alias's `from`). It is this program's own, never a
+/// draft of the owner's, until somebody changes it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MadeDraft {
+    pub id: String,
+    /// The server's change key of it as it was made: with another one, somebody changed it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub change_key: String,
+    /// It is no draft in Drafts any more: sent, or taken away.
+    #[serde(skip_serializing_if = "is_false")]
+    pub gone: bool,
+}
+
+/// Most drafts of sends that didn't go one Graph run takes away; more go with the next.
+pub const MAX_MADE_DRAFTS: usize = 50;
 
 /// A message sent and what became of it, with what became of its draft on the way.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -478,4 +505,9 @@ pub struct SendDone {
     /// word: held to size where it is taken in.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub filed_as: String,
+    /// The draft the send made on the server for the message, when it made one and that isn't the
+    /// owner's by now: a listing of Drafts may still have it, and one not `gone` is taken away by
+    /// the next run ([`super::GraphMailRequest::made_drafts`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub made: Option<MadeDraft>,
 }

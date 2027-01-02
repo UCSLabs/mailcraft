@@ -124,6 +124,7 @@ fn mail_microsoft_wont_take_over_smtp_is_held_saying_what_to_do_instead() {
         draft_left: String::new(),
         blind_sent: Vec::new(),
         filed_as: String::new(),
+        made: None,
     }];
     super::graph_mail::apply_graph_mail(&mut s, result).unwrap();
     let held = s.mailbox.message(id).unwrap().held.clone();

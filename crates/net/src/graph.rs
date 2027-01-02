@@ -991,6 +991,7 @@ fn send_recording_at(base: &str, token: &str, message: &Message, options: &SendO
                 draft_left: String::new(),
                 blind_sent: Vec::new(),
                 filed_as: String::new(),
+                made: None,
             };
             mail::send_unfiled(&graph, body, message_id, message.delivery_receipt, &mut done)?;
             match done.outcome {

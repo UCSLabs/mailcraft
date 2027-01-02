@@ -20,7 +20,7 @@
 //! ([`GraphMailRequest::send_by_smtp`](mailcraft_model::sync::GraphMailRequest::send_by_smtp)), and
 //! each message goes as its own MIME, the draft the server has of it taken away once it has gone.
 
-use mailcraft_model::sync::{MAX_SENDS, SEND_AS_DENIED, SMTP_SENDING_OFF, SendDone, SendOutcome, SendUp};
+use mailcraft_model::sync::{MAX_MADE_DRAFTS, MAX_SENDS, MadeDraft, SEND_AS_DENIED, SENDER_DENIED, SMTP_SENDING_OFF, SendDone, SendOutcome, SendUp};
 use mailcraft_model::{FolderKind, Id, Mailbox, Queued};
 use serde_json::{Value, json};
 
@@ -101,6 +101,14 @@ pub fn sends(s: &Session, account: Id) -> Vec<SendUp> {
             Some(decided)
         })
         .map(super::compose::without_draft_marks)
+        // Who it says it is from is who a saved draft would be sent from: never an alias taken off
+        // the account's list since, nor an address only written in it, whichever way it goes.
+        .map(|mut m| {
+            if let Some(owner) = owner.filter(|a| a.kind == mailcraft_model::AccountKind::Microsoft) {
+                m.from = super::graph_drafts::sendable_from(&m, owner);
+            }
+            m
+        })
         .map(|m| match m.server_draft.as_ref().and(owner.and_then(|owner| super::graph_drafts::draft_up_whole(&m, owner))) {
             // Sent over SMTP as its own bytes (#2603): the draft it was saved as (a reply or a
             // forward made on the server) is taken away once the message has gone, as a signed
@@ -294,6 +302,29 @@ pub fn note_sends(s: &mut Session, sends: &[SendUp]) {
     }
 }
 
+/// Have each message of `sends` say who the server is asked to send it from, before it is handed
+/// over: where its alias was taken off the account's list since, that is the account's own address,
+/// in the Outbox and in Sent Items too (#3075).
+pub fn note_from(s: &mut Session, sends: &[SendUp]) {
+    for send in sends {
+        let asked = send.draft.as_ref().and_then(|d| d.from.as_ref()).or(send.mime.as_ref().map(|m| &m.from));
+        if let Some(asked) = asked
+            && s.mailbox.message(send.message).is_some_and(|m| !m.sending && m.from != *asked)
+            && let Ok(m) = s.mailbox.message_mut(send.message)
+        {
+            m.from = asked.clone();
+            s.dirty = true;
+        }
+    }
+}
+
+/// The drafts sends of `account` made on its server that are still to be taken away there
+/// ([`Mailbox::note_made_draft`]).
+pub fn made_drafts(mb: &Mailbox, account: Id) -> Vec<MadeDraft> {
+    let of_account = mb.refused_copies.iter().filter(|(a, ..)| *a == account);
+    of_account.take(MAX_MADE_DRAFTS).map(|(_, id, key)| MadeDraft { id: id.clone(), change_key: key.clone(), gone: false }).collect()
+}
+
 /// The Message-ID a server said it gave a message it took ([`SendDone::filed_as`]), when it is
 /// plainly one: at most 998 bytes of visible ASCII, `local@domain`, no angle brackets. A host's
 /// word, so held to that here too.
@@ -344,6 +375,10 @@ pub fn send_done_at(
     notices: &mut Vec<String>,
     now: Option<i64>,
 ) -> bool {
+    // (Whatever became of the message, and wherever it is by now.)
+    if let Some(made) = &done.made {
+        mb.note_made_draft(account, made);
+    }
     if done.outcome == SendOutcome::Sent && taken_as_sent(mb, account, done.message) {
         return false;
     }
@@ -519,6 +554,22 @@ pub fn send_done_at(
                         "It wasn't sent: you don't have permission to send as {address}. Nothing was sent from another address. Your organisation's administrator gives Send As or Send on Behalf permission; then send it again."
                     ),
                     false,
+                );
+            }
+            true
+        }
+        // Microsoft won't let the account send as the address it is from (#2576): said with the
+        // address and what can be done. Nothing of it went, so it can be opened and given another.
+        SendOutcome::Held { lost: false, why } if why == SENDER_DENIED && m.blind_sent.is_empty() && done.blind_sent.is_empty() => {
+            let address: String = m.from.email.chars().filter(|c| !c.is_control()).take(mailcraft_model::MAX_ADDRESS).collect();
+            let why = lang.t("Microsoft doesn't allow this account to send as {address}");
+            said.push(couldnt(&mailcraft_i18n::fmt(why, &[("address", &address)])));
+            if let Ok(m) = mb.message_mut(done.message) {
+                m.set_held(
+                    format!(
+                        "It wasn't sent: Microsoft doesn't allow this account to send as {address}. Open it and choose another address in From, or ask your organisation's administrator to allow this one, then send it again."
+                    ),
+                    true,
                 );
             }
             true
@@ -844,6 +895,7 @@ fn hold_sends(s: &mut Session, v: &Value) -> CmdResult {
             draft_left: String::new(),
             blind_sent: Vec::new(),
             filed_as: String::new(),
+            made: None,
         };
         send_done(&mut s.mailbox, account, &done, s.interface_language, &mut said);
     }

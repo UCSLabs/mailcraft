@@ -198,6 +198,7 @@ fn a_leftover_held_after_its_draft_went_up_goes_with_send_again() {
                 draft_left: String::new(),
                 blind_sent: Vec::new(),
                 filed_as: String::new(),
+                made: None,
             };
             let mut said = Vec::new();
             assert!(graph_send::send_done(&mut s.mailbox, account, &done, lang, &mut said), "{kind:?} {outcome:?}");

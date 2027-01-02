@@ -149,6 +149,29 @@ fn a_draft_that_cannot_be_removed_stays_to_be_sent() {
     assert!(server.state().sent.is_empty());
 }
 
+/// #3076: also of a shared mailbox, at its own address.
+#[test]
+fn a_refused_send_that_asks_for_a_receipt_leaves_no_draft() {
+    for shared in [false, true] {
+        let server = StandIn::start().unwrap();
+        let (email, at) = if shared { ("team@example.org", "users/team@example.org") } else { ("owner@example.org", "me") };
+        if shared {
+            server.state().add_other(email, true);
+        }
+        server.state().fail_next.push((format!("POST /v1.0/{at}/messages/*/send"), 403, "ErrorSendAsDenied".into()));
+        let sends = vec![SendUp { message: 9, mime: Some(Box::new(going(true))), ..Default::default() }];
+        let request = GraphMailRequest { account: 3, email: email.into(), shared, sends, ..Default::default() };
+        let pieces = whole_run(&server.url(), TOKEN, &request, Arc::new(Gate::new()), QUICK, &AtomicBool::new(false));
+        let sent: Vec<_> = pieces.into_iter().flat_map(|p| p.sent).collect();
+        assert!(matches!(sent.as_slice(), [d] if matches!(d.outcome, SendOutcome::Held { lost: false, .. })), "{shared}: {sent:?}");
+        assert!(sent[0].made.as_ref().is_some_and(|m| m.gone), "{shared}: {sent:?}");
+        let state = server.state();
+        assert!(state.sent.is_empty());
+        let left = if shared { state.others[0].mailbox.messages.len() } else { state.mailbox.messages.len() };
+        assert_eq!(left, 0, "{shared}");
+    }
+}
+
 fn drafts_left(server: &StandIn) -> usize {
     let drafts = server.state().well_known("drafts");
     server.state().mailbox.messages.values().filter(|m| m.folder == drafts).count()

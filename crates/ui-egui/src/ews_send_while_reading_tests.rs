@@ -226,6 +226,7 @@ fn a_reply_sent_after_the_run_sent_the_outbox_calls_the_read_off_and_goes_first(
         draft_left: String::new(),
         blind_sent: Vec::new(),
         filed_as: String::new(),
+        made: None,
     }];
     jobs.lock().unwrap()[0].tx.send(EwsMailResult { sent, ..piece(account) }).unwrap();
     app.poll_sync();

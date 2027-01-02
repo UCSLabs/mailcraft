@@ -8,7 +8,7 @@
 use std::sync::atomic::AtomicBool;
 
 use mailcraft_engine::Session;
-use mailcraft_engine::cmd::graph_mail::{apply_graph_fetch, apply_graph_mail, graph_fetch_request, graph_mail_request};
+use mailcraft_engine::cmd::graph_mail::{apply_graph_fetch, apply_graph_mail, graph_fetch_request, graph_mail_request_noted};
 use mailcraft_model::{FolderKind, Id, Mailbox};
 use mailcraft_net::graph::standin::{Message, StandIn, TOKEN};
 use serde_json::{Value, json};
@@ -43,7 +43,7 @@ impl Rig {
     /// One whole run (changes up, the folders, mail down), each piece taken in as it comes: what
     /// taking in each piece answered.
     pub fn run(&mut self) -> Vec<Value> {
-        let request = graph_mail_request(&self.s, self.account).unwrap();
+        let request = graph_mail_request_noted(&mut self.s, self.account).unwrap();
         let _routed = self.server.route();
         let s = &mut self.s;
         let mut answers = Vec::new();

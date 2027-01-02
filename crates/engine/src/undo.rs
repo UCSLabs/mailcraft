@@ -741,6 +741,9 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     let mut left = now.sent_drafts_left.clone();
     left.retain(|(account, ..)| out.account(*account).is_some());
     out.sent_drafts_left = left;
+    let mut copies = now.refused_copies.clone();
+    copies.retain(|(account, ..)| out.account(*account).is_some());
+    out.refused_copies = copies;
     // (Whether an account has to be signed in again, #1556, is its server's word too: the steps
     // are told it as it comes, [`crate::Session::sign_in_word_in_steps`].)
     returned(&mut out, now);

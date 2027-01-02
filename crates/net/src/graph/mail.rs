@@ -521,6 +521,8 @@ fn folders_in(
             return out;
         }
     }
+    // Then what earlier sends left in Drafts, before anything is sent again.
+    drafts::take_made_all(graph, &request.made_drafts, &mut out.made_drafts);
     // Then what waits in the Outbox (R3.4.2): never asked twice by itself. A personal account's
     // goes over SMTP, never through Graph (#2603); without a way to, it waits.
     if request.send_by_smtp {

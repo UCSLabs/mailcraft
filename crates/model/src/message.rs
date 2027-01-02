@@ -673,7 +673,7 @@ pub struct Message {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub held: String,
     /// For a held message of an Outbox (#1686): the hold happened before anything of it was handed
-    /// to a server, so nothing went. Open Draft and Cancel Send may take it back to be corrected
+    /// to a server, or Microsoft refused the address it is from (#2576), so nothing went. Open Draft and Cancel Send may take it back to be corrected
     /// and sent once ([`Message::held`] and the Outbox copy go with it). Set only when
     /// [`Message::blind_sent`] is empty, and always moved with `held` ([`Message::set_held`],
     /// [`Message::clear_held`]). False for a 5xx refusal, a lost answer (it may have gone), a
@@ -955,8 +955,8 @@ impl Message {
 
     /// Hold this message in the Outbox with `reason` (#2347, #1686). `unsent` records that nothing
     /// of it went, so Open Draft and Cancel Send can take it back ([`Message::held_unsent`]); pass
-    /// it true only for a hold found before anything was handed over and only when no Bcc copy has
-    /// gone. The reason and the fact are always set together, so the fact never goes stale.
+    /// it true only for a hold found before anything was handed over, or for a refused From address
+    /// (#2576), and only when no Bcc copy has gone. The reason and the fact are always set together, so the fact never goes stale.
     pub fn set_held(&mut self, reason: String, unsent: bool) {
         self.held = reason;
         self.held_unsent = unsent;

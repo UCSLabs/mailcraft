@@ -249,7 +249,7 @@ fn kind_of(outcome: &SendOutcome) -> &'static str {
 }
 
 fn done(message: mailcraft_model::Id, outcome: SendOutcome) -> SendDone {
-    SendDone { message, outcome, draft: None, draft_left: String::new(), blind_sent: Vec::new(), filed_as: String::new() }
+    SendDone { message, outcome, draft: None, draft_left: String::new(), blind_sent: Vec::new(), filed_as: String::new(), made: None }
 }
 
 /// Why `message` can't go as it is, when it can't: only part of it here, or to be Digitally signed

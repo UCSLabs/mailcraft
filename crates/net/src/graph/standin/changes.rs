@@ -396,6 +396,7 @@ impl State {
                 self.fault(&id)?;
                 let now = self.clock;
                 self.mailbox.update(&id, |m| {
+                    m.modified = Some(now);
                     change.written.apply(m);
                     if let Some(read) = change.read {
                         m.read = read;

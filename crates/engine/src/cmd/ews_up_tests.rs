@@ -260,6 +260,7 @@ fn a_draft_saved_goes_up_is_taken_in_and_a_send_is_held_when_its_answer_was_lost
         draft_left: String::new(),
         blind_sent: Vec::new(),
         filed_as: String::new(),
+        made: None,
     };
     let said = took(&mut s, account, mailcraft_model::sync::EwsMailResult { sent: vec![sent], partial: true, ..piece(account) });
     let held = &s.mailbox.message(lost).unwrap().held;
@@ -277,6 +278,7 @@ fn a_draft_saved_goes_up_is_taken_in_and_a_send_is_held_when_its_answer_was_lost
         draft_left: String::new(),
         blind_sent: Vec::new(),
         filed_as: String::new(),
+        made: None,
     };
     let said = took(&mut s, account, mailcraft_model::sync::EwsMailResult { sent: vec![sent], ..piece(account) });
     let sent_items = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
@@ -342,6 +344,7 @@ fn a_saved_draft_goes_as_its_mime_and_a_draft_left_after_the_send_is_deleted_by_
         draft_left: "D1".into(),
         blind_sent: Vec::new(),
         filed_as: String::new(),
+        made: None,
     };
     took(&mut s, account, mailcraft_model::sync::EwsMailResult { sent: vec![sent], partial: true, ..piece(account) });
     let sent_items = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
@@ -470,6 +473,7 @@ fn draft_left_after_send_stays_gone(left: &str, refused: bool) {
         draft_left: left.into(),
         blind_sent: Vec::new(),
         filed_as: String::new(),
+        made: None,
     };
     let mut said = None;
     let mut sent = Some(sent);

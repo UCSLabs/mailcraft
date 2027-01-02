@@ -542,3 +542,49 @@ fn a_draft_from_an_address_that_isnt_the_owners_goes_up_from_the_owners_own() {
     // Sent: the account's own.
     assert_eq!(whole(&draft(1, stranger, Some(from_alias))).as_deref(), Some(OWN));
 }
+
+/// A draft written in another program from an alias and fetched by a version that didn't keep who it
+/// is from: changed here to the account's own address, that is named, when it is saved and when it is
+/// sent straight away.
+#[test]
+fn a_draft_an_earlier_version_fetched_from_an_alias_names_the_own_address_once_changed() {
+    for saved in [true, false] {
+        let (mut s, a) = session();
+        let drafts = s.mailbox.folder_of_kind(a, FolderKind::Drafts).unwrap();
+        let mut m = Message { folder: drafts, ..draft(a, ALIAS, None) };
+        let synced = Some(DraftState { from: String::new(), ..DraftState::of(&m) });
+        m.server = Some(ServerMessage { id: "AAkD7".into(), ..Default::default() });
+        m.server_draft = Some(ServerDraft { synced, ..Default::default() });
+        let id = s.mailbox.add_message(m).unwrap();
+        s.run("mail.editDraft", &json!({"id": id})).unwrap();
+        s.run("compose.set", &json!({"from": ""})).unwrap();
+        if saved {
+            let id = save(&mut s);
+            assert_eq!(named(&s, a, id), [Some(OWN.to_string()), Some(OWN.to_string())]);
+        } else {
+            s.run("compose.send", &json!({})).unwrap();
+            let sends = crate::cmd::graph_send::sends(&s, a);
+            let from = sends[0].draft.as_ref().and_then(|d| d.from.as_ref()).map(|f| f.email.as_str());
+            assert_eq!(from, Some(OWN));
+        }
+    }
+}
+
+/// Microsoft won't let a draft be saved from its address: said as that, with what to do; and no more
+/// when the draft is on its way out, as the send says it.
+#[test]
+fn a_draft_refused_for_its_address_says_which() {
+    for sending in [false, true] {
+        let (mut s, a) = session();
+        let kind = if sending { FolderKind::Outbox } else { FolderKind::Drafts };
+        let folder = s.mailbox.folder_of_kind(a, kind).unwrap();
+        let id = s.mailbox.add_message(Message { folder, draft: !sending, ..draft(a, ALIAS, None) }).unwrap();
+        let change = super::graph_drafts::draft_up(s.mailbox.message(id).unwrap(), s.mailbox.account(a).unwrap()).unwrap();
+        let done = mailcraft_model::sync::DraftDone { change, refused: Some(403), sender_refused: true, ..Default::default() };
+        let mut said = Vec::new();
+        assert!(super::graph_drafts::draft_done(&mut s.mailbox, a, &done, Default::default(), &mut said));
+        assert_eq!(said.len(), usize::from(!sending), "{said:?}");
+        assert!(said.iter().all(|line| line.contains(ALIAS) && line.contains("another address in From")), "{said:?}");
+        assert!(!s.mailbox.message(id).unwrap().server_draft.as_ref().unwrap().pending, "said once, not at every run");
+    }
+}

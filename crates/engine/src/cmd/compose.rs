@@ -3150,7 +3150,11 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
         (m.server, m.server_draft) = (d.server.clone(), d.server_draft.clone());
         if let Some(sd) = m.server_draft.as_mut() {
             (sd.pending, sd.saves) = (true, sd.saves.saturating_add(1));
-            super::graph_drafts::note_alias(sd, s.mailbox.account(d.account), &m.from.email);
+            // (The address it had before too: what the server has may be from that one, unsaid in
+            // what an earlier version kept of it.)
+            for from in [&d.from.email, &m.from.email] {
+                super::graph_drafts::note_alias(sd, s.mailbox.account(d.account), from);
+            }
             let listed = s.mailbox.clear_markers.iter().any(|c| c.account == d.account && c.marker == sd.marker);
             if !sd.marker.is_empty() && (listed || d.local_only) {
                 retired = Some(std::mem::take(&mut sd.marker));
@@ -3396,7 +3400,11 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         }
         sd.pending = true;
         sd.saves = sd.saves.saturating_add(1);
-        super::graph_drafts::note_alias(&mut sd, s.mailbox.account(m.account), &m.from.email);
+        // (The address it had before too, as in `send_now`.)
+        let before = old.as_ref().filter(|o| o.account == m.account).map(|o| &o.from.email);
+        for from in before.into_iter().chain([&m.from.email]) {
+            super::graph_drafts::note_alias(&mut sd, s.mailbox.account(m.account), from);
+        }
         // Saved again: a clear copy is looked for afresh once it goes Encrypted again.
         sd.clear_looked = false;
         m.server_draft = Some(sd);

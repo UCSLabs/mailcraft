@@ -626,6 +626,7 @@ fn a_reminder_follows_a_sent_message_whose_copy_the_server_files_itself() {
             draft_left: String::new(),
             blind_sent: Vec::new(),
             filed_as: String::new(),
+            made: None,
         };
         super::graph_send::send_done_at(
             &mut w.s.mailbox,

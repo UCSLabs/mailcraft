@@ -464,7 +464,7 @@ impl State {
         };
         let html = field("Content-Type").is_some_and(|t| t.to_ascii_lowercase().starts_with("text/html"));
         let (subject, to, cc, bcc) = (field("Subject").unwrap_or_default(), list("To"), list("Cc"), list("Bcc"));
-        let (in_reply_to, internet_id) = (field("In-Reply-To").unwrap_or_default(), field("Message-ID"));
+        let (in_reply_to, internet_id) = (field("In-Reply-To").unwrap_or_default(), field("Message-ID").filter(|_| !self.mailbox.own_message_ids));
         let body = body.trim_end().to_string();
         Ok(self.draft_of(|m| {
             m.subject = subject;

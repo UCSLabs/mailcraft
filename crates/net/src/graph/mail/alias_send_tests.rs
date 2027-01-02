@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use mailcraft_model::digital_signature::SignatureFormat;
 use mailcraft_model::signing::SigningKey;
-use mailcraft_model::sync::{DraftUp, GraphMailRequest, GraphMailResult, SendOutcome, SendUp};
+use mailcraft_model::sync::{DraftUp, GraphMailRequest, GraphMailResult, MadeDraft, SENDER_DENIED, SendOutcome, SendUp};
 use mailcraft_model::{Address, Body, Message};
 
 use super::whole_run;
@@ -125,6 +125,114 @@ fn an_alias_microsoft_wont_send_as_is_held_with_why() {
         all.errors
     );
     assert!(server.state().sent.is_empty());
+    assert_eq!(drafts_left(&server), 0, "the draft made for it is taken away in the same run");
+    assert!(all.sent[0].made.as_ref().is_some_and(|made| made.gone), "{:?}", all.sent);
+}
+
+/// A refused send's draft that couldn't be taken away is said, and the next run does it, before
+/// anything is sent: also when the message then goes another way, and its draft is of no send.
+#[test]
+fn a_refused_sends_draft_that_couldnt_be_taken_away_goes_with_the_next_run() {
+    for lost in [false, true] {
+        let server = StandIn::start().unwrap();
+        server.state().fail_next.push(("POST /v1.0/me/messages/*/send".into(), 403, "ErrorSendAsDenied".into()));
+        if lost {
+            // Taken away, and nobody here knows.
+            server.state().lose_next.extend(vec!["POST /v1.0/me/messages/*/permanentDelete".to_string(); 4]);
+        } else {
+            server.state().fail_next.push(("POST /v1.0/me/messages/*/permanentDelete".into(), 500, "InternalServerError".into()));
+        }
+        let all = run(&server, send(going(alias()), Some(alias())));
+        assert!(matches!(all.sent.as_slice(), [d] if matches!(d.outcome, SendOutcome::Held { lost: false, .. })), "{:?}", all.sent);
+        let made = all.sent[0].made.clone().unwrap_or_else(|| panic!("said: {:?}", all.sent));
+        if !lost {
+            assert!(!made.gone);
+            assert_eq!(drafts_left(&server), 1);
+        }
+        let request = GraphMailRequest { made_drafts: vec![made.clone()], ..send(going(Address::new("Owner", OWN)), None) };
+        let all = run(&server, request);
+        assert_eq!(all.made_drafts, [MadeDraft { gone: true, ..made }], "{:?}", all.errors);
+        assert_eq!(drafts_left(&server), 0);
+        assert_eq!(server.state().sent.iter().map(|s| (s.how.as_str(), s.from.as_str())).collect::<Vec<_>>(), [("sendMail", OWN)]);
+    }
+}
+
+/// Somebody changed the draft since (in Outlook, on a phone): it is never taken away, whatever finds
+/// it: the next run by its id, or a send again by its Message-ID or, should Microsoft give it one of
+/// its own, by the marker. The message itself goes once.
+#[test]
+fn a_draft_changed_since_it_was_made_is_never_taken_away() {
+    for own_message_ids in [false, true] {
+        for known in [false, true] {
+            let server = StandIn::start().unwrap();
+            server.state().mailbox.own_message_ids = own_message_ids;
+            server.state().fail_next.push(("POST /v1.0/me/messages/*/send".into(), 403, "ErrorSendAsDenied".into()));
+            server.state().fail_next.push(("POST /v1.0/me/messages/*/permanentDelete".into(), 500, "InternalServerError".into()));
+            let all = run(&server, send(going(alias()), Some(alias())));
+            let made = all.sent[0].made.clone().unwrap();
+            server.state().mailbox.update(&made.id, |m| {
+                m.body = "Changed on the phone.".into();
+                m.modified = Some(m.received + 600);
+            });
+            let made_drafts = if known { vec![made.clone()] } else { Vec::new() };
+            let all = run(&server, GraphMailRequest { made_drafts, ..send(going(alias()), Some(alias())) });
+            let of = format!("its own Message-ID: {own_message_ids}, known: {known}");
+            assert!(matches!(all.sent.as_slice(), [d] if d.outcome == SendOutcome::Sent), "{of}: {:?} {:?}", all.sent, all.errors);
+            assert_eq!(all.made_drafts.iter().map(|m| m.gone).collect::<Vec<_>>(), if known { vec![false] } else { vec![] }, "{of}");
+            let state = server.state();
+            assert_eq!(state.mailbox.messages.get(&made.id).map(|m| (m.draft, m.body.as_str())), Some((true, "Changed on the phone.")), "{of}");
+            assert_eq!(state.sent.len(), 1, "{of}: sent once");
+        }
+    }
+}
+
+/// One left as it was made goes before the message is sent again, found by either way; without its
+/// change key known, it is kept recoverable.
+#[test]
+fn a_leftover_nobody_changed_goes_before_the_next_try() {
+    for own_message_ids in [false, true] {
+        let server = StandIn::start().unwrap();
+        server.state().mailbox.own_message_ids = own_message_ids;
+        // (The answer to the send lost before it went: refused here, as the stand-in has it.)
+        server.state().fail_next.push(("POST /v1.0/me/messages/*/send".into(), 500, "InternalServerError".into()));
+        let all = run(&server, send(going(alias()), Some(alias())));
+        assert!(matches!(all.sent.as_slice(), [d] if matches!(d.outcome, SendOutcome::Held { lost: true, .. })), "{:?}", all.sent);
+        assert!(all.sent[0].made.as_ref().is_some_and(|m| !m.gone), "it may be on its way: not taken away now, but said");
+        assert_eq!(drafts_left(&server), 1);
+        let all = run(&server, send(going(alias()), Some(alias())));
+        assert!(matches!(all.sent.as_slice(), [d] if d.outcome == SendOutcome::Sent), "{:?} {:?}", all.sent, all.errors);
+        assert_eq!(drafts_left(&server), 0);
+        assert_eq!(server.state().sent.len(), 1);
+        assert!(server.state().mailbox.purged.is_empty(), "recoverable, as its change key wasn't known");
+    }
+}
+
+/// A send the server was too busy for waits; the draft made for it is said all the same.
+#[test]
+fn the_draft_of_a_send_that_waits_is_said() {
+    let server = StandIn::start().unwrap();
+    server.state().fail_next.push(("POST /v1.0/me/messages/*/send".into(), 401, "InvalidAuthenticationToken".into()));
+    let all = run(&server, send(going(alias()), Some(alias())));
+    assert!(matches!(all.sent.as_slice(), [d] if d.outcome == SendOutcome::Waits && d.made.is_some()), "{:?} {:?}", all.sent, all.errors);
+}
+
+/// The address of a saved draft refused, when its From is changed: said as that, not as a refusal
+/// of the account.
+#[test]
+fn a_saved_drafts_address_refused_is_said_as_the_address() {
+    let up = || DraftUp { message: 9, id: String::new(), marker: "mailcraft-draft-9-1".into(), saves: 1, from: Some(alias()), ..Default::default() };
+    let server = StandIn::start().unwrap();
+    server.state().fail_next.push(("POST /v1.0/me/messages".into(), 403, "ErrorSendAsDenied".into()));
+    let all = run(&server, GraphMailRequest { drafts: vec![up()], ..Default::default() });
+    assert!(matches!(all.drafts.as_slice(), [d] if d.sender_refused && d.refused == Some(403)), "{:?}", all.drafts);
+    let made = run(&server, GraphMailRequest { drafts: vec![up()], ..Default::default() }).drafts[0].id.clone();
+    for code in ["ErrorSendAsDenied", "ErrorAccessDenied"] {
+        server.state().fail_next.push(("PATCH".into(), 403, code.into()));
+        let sends = vec![SendUp { message: 9, draft: Some(DraftUp { id: made.clone(), ..up() }), ..Default::default() }];
+        let all = run(&server, GraphMailRequest { sends, ..Default::default() });
+        let why = if code == "ErrorSendAsDenied" { SENDER_DENIED } else { super::MAY_NOT_SEND };
+        assert!(matches!(all.sent.as_slice(), [d] if d.outcome == SendOutcome::Held { lost: false, why: why.into() }), "{:?}", all.sent);
+    }
 }
 
 #[test]
