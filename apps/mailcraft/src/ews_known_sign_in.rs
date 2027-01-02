@@ -201,6 +201,19 @@ impl SignIns {
     /// The server, showing `certificate` (none: unknown), refused the sign-in of `asked`, sent with
     /// Basic or not. `at` is the time.
     pub(crate) fn refused(self: &Arc<Self>, asked: &Asked, certificate: Option<&[u8]>, basic: bool, at: Instant) -> Refusal {
+        self.refused_within(asked, certificate, basic, at, || true)
+    }
+
+    /// [`SignIns::refused`], where a try with Basic also needs room in a budget kept elsewhere:
+    /// `room` is asked only when the try would be made, and books it there.
+    pub(crate) fn refused_within(
+        self: &Arc<Self>,
+        asked: &Asked,
+        certificate: Option<&[u8]>,
+        basic: bool,
+        at: Instant,
+        room: impl FnOnce() -> bool,
+    ) -> Refusal {
         let mut kept = self.kept();
         let now = kept.now.saturating_add(1);
         let Some(known) = kept.known.get_mut(&asked.sign_in) else { return Refusal::Counts };
@@ -219,7 +232,7 @@ impl SignIns {
         let Some(shown) = shown else { return Refusal::Counts };
         let same = certificate == Some(shown.as_slice());
         known.basic.retain(|tried| at.saturating_duration_since(*tried) < BASIC_WINDOW);
-        if !known.good || !same || (basic && known.basic.len() >= MOST_BASIC_TRIES) {
+        if !known.good || !same || (basic && (known.basic.len() >= MOST_BASIC_TRIES || !room())) {
             known.good = false;
             (known.refused, known.turned_down) = (now, now);
             kept.now = now;
@@ -234,6 +247,22 @@ impl SignIns {
         let began = known.began;
         drop(kept);
         Refusal::TryOnce(Trial { known: self.clone(), asked: asked.clone(), certificate: shown, began, became: Became::Nothing })
+    }
+
+    /// Books a try with Basic of the sign-in of `asked` that is kept apart from this one's state (a
+    /// public folder listing's), in the same [`BASIC_WINDOW`]: whether there was room for it.
+    pub(crate) fn book_basic(&self, asked: &Asked, at: Instant) -> bool {
+        let mut kept = self.kept();
+        if !kept.known.contains_key(&asked.sign_in) && kept.known.len() >= MOST_KNOWN {
+            return false;
+        }
+        let known = kept.known.entry(asked.sign_in).or_default();
+        known.basic.retain(|tried| at.saturating_duration_since(*tried) < BASIC_WINDOW);
+        let room = known.basic.len() < MOST_BASIC_TRIES;
+        if room {
+            known.basic.push(at);
+        }
+        room
     }
 
     /// `asked`, of `account`, waits to hear how the last try of its sign-in ends: when that began.
