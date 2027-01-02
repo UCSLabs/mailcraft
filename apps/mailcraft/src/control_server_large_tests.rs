@@ -9,6 +9,8 @@ use mailcraft_engine::Session;
 use mailcraft_mcp::Remote;
 use mailcraft_mcp::files::{FilesDir, MAX_READ};
 use mailcraft_mcp::tools::{Policy, exec};
+use std::net::TcpStream;
+use std::time::Instant;
 
 use super::*;
 
@@ -75,6 +77,28 @@ fn authorised(port: u16) -> (BufReader<TcpStream>, TcpStream) {
     c
 }
 
+/// A connection that has sent a challenge with the mark that `key` makes.
+fn challenged(port: u16, key: &str) -> (BufReader<TcpStream>, TcpStream) {
+    let s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    let nonce = "00112233445566778899aabbccddeeff";
+    let mark = mailcraft_control_key::proof::proof(key, nonce, s.peer_addr().unwrap(), s.local_addr().unwrap());
+    let mut c = (BufReader::new(s.try_clone().unwrap()), s);
+    writeln!(c.1, "{}", json!({"method": "auth.challenge", "params": {"nonce": nonce, "mark": mark}})).unwrap();
+    c
+}
+
+/// A mark that the key didn't make is no challenge to answer: nothing is proved to who sent it.
+#[test]
+fn a_challenge_with_a_wrong_mark_is_refused_and_closed() {
+    let (port, rx) = boot();
+    let mut c = challenged(port, "another key");
+    let answer = recv(&mut c.0);
+    assert_eq!((&answer["ok"], &answer["error"], &answer["result"]), (&json!(false), &json!("unauthorized"), &Value::Null));
+    assert!(closed(&mut c.0));
+    assert!(rx.try_recv().is_err());
+}
+
 fn recv(r: &mut BufReader<TcpStream>) -> Value {
     let mut line = String::new();
     let _ = r.read_line(&mut line);
@@ -123,6 +147,13 @@ fn a_large_line_needs_the_key_before_it() {
     let e = recv(&mut c.0)["error"].to_string();
     assert!(e.contains("at most 1 MiB until a request with the key") && e.contains("96 MiB after"), "{e}");
     assert!(closed(&mut c.0));
+    // Nor is the mark of the key in the challenge, which keeps the connection its place.
+    let mut c = challenged(port, KEY);
+    assert_eq!(recv(&mut c.0)["ok"], true);
+    writeln!(c.1, "{big}").unwrap();
+    let e = recv(&mut c.0)["error"].to_string();
+    assert!(e.contains("at most 1 MiB until a request with the key"), "{e}");
+    assert!(closed(&mut c.0));
     // The key is still checked on every line, however long.
     let mut c = authorised(port);
     writeln!(c.1, "{}", big.replace(KEY, "nope")).unwrap();
@@ -138,13 +169,7 @@ fn large_requests_are_bounded_each_and_together() {
     let total = Arc::new(AtomicUsize::new(0));
     let (tx, rx) = channel();
     let counted = total.clone();
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let (tx, total) = (tx.clone(), counted.clone());
-            let waits = Waits { first: FIRST_REQUEST, answer: ANSWER_WAIT };
-            std::thread::spawn(move || serve(stream, tx, egui::Context::default(), KEY, waits, false, &total));
-        }
-    });
+    listen(listener, FIRST_REQUEST, move |conn| serve(&conn, &tx, &egui::Context::default(), KEY, ANSWER_WAIT, false, &counted)).unwrap();
     let part = "x".repeat(90 << 20);
     let mut two = [authorised(port), authorised(port)];
     for c in &mut two {
@@ -182,7 +207,9 @@ fn large_requests_are_bounded_each_and_together() {
 fn a_large_line_that_stalls_is_dropped() {
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-    let mut reader = BufReader::new(Timed { s: listener.accept().unwrap().0, deadline: None });
+    let conn = crate::loopback::Conn::new(listener.accept().unwrap().0, FIRST_REQUEST);
+    conn.set_deadline(None);
+    let mut reader = BufReader::new(&conn);
     let sender = std::thread::spawn(move || {
         client.write_all("x".repeat(3 << 20).as_bytes()).unwrap();
         client

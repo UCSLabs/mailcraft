@@ -622,7 +622,7 @@ fn no_job_starts_while_the_credential_store_is_still_being_read() {
     assert!(jobs.lock().unwrap().is_empty(), "it waits for the answer");
     let key = MailApp::secret_key("password", a.session.mailbox.account(id).unwrap());
     let answers = vec![(key, Some("mail".to_string()))];
-    send.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None }).unwrap();
+    send.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None, ..Default::default() }).unwrap();
     a.poll_secret_read();
     a.dav_tick();
     let jobs = jobs.lock().unwrap();

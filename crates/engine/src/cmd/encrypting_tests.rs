@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::Session;
 use crate::agent::{self, Access};
 use crate::cmd::account::sync_request;
-use crate::cmd::encrypting::{Will, addresses_of, plan, will_encrypt};
+use crate::cmd::encrypting::{NotSealed, OwnKey, Will, addresses_of, plan, will_encrypt};
 
 /// After the keys were made, before they expire (2030).
 const NOW: i64 = 1_900_000_000;
@@ -41,6 +41,11 @@ fn import(s: &mut Session, data: &[u8]) {
     s.run("keys.import", &json!({"data": b64(data)})).unwrap();
 }
 
+/// The owner's own key, said to be for their address: with none given it would wait for their word.
+fn import_own(s: &mut Session, data: &[u8]) {
+    s.run("keys.import", &json!({"data": b64(data), "address": "ada@mail.example"})).unwrap();
+}
+
 fn write(s: &mut Session, a: Id, to: &str) {
     s.run("mail.new", &json!({"to": to, "subject": "Rota", "account": a})).unwrap();
 }
@@ -57,7 +62,7 @@ fn outbox_message(s: &Session, a: Id, id: Id) -> Message {
 fn a_message_sent_with_encrypt_on_carries_every_recipients_key_and_the_owners() {
     let (mut s, a) = imap();
     import(&mut s, SMIME_MAYA);
-    import(&mut s, SMIME_OWNER);
+    import_own(&mut s, SMIME_OWNER);
     write(&mut s, a, "maya@lumen.example");
     let on = s.run("compose.encrypt", &json!({})).unwrap();
     assert_eq!(on["encrypt"], json!(true), "toggled on from the account's default, off");
@@ -222,7 +227,7 @@ fn the_form_follows_the_key_it_is_signed_with_and_the_keys_the_recipients_have()
 #[test]
 fn a_message_to_the_owner_alone_uses_the_form_their_key_is_in() {
     let (mut s, a) = imap();
-    import(&mut s, PGP_OWNER.as_bytes());
+    import_own(&mut s, PGP_OWNER.as_bytes());
     write(&mut s, a, "ada@mail.example");
     s.run("compose.encrypt", &json!({"value": true})).unwrap();
     let will = will_encrypt(&s, s.compose.as_ref().unwrap());
@@ -235,7 +240,7 @@ fn a_message_to_the_owner_alone_uses_the_form_their_key_is_in() {
 fn openpgp_keys_are_encrypted_to_with_the_owners_own() {
     let (mut s, a) = imap();
     import(&mut s, PGP_MAYA.as_bytes());
-    import(&mut s, PGP_OWNER.as_bytes());
+    import_own(&mut s, PGP_OWNER.as_bytes());
     write(&mut s, a, "maya@lumen.example");
     s.run("compose.encrypt", &json!({"value": true})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
@@ -589,6 +594,7 @@ fn a_key_that_only_arrived_with_mail_is_never_the_owners_own() {
     // A forged message for the owner's own address brought a key; it is never encrypted to as the
     // owner's, and the host is told to find the real one.
     let (mut s, a) = imap();
+    s.sealer = Some(std::sync::Arc::new(TestSealer));
     import(&mut s, SMIME_MAYA);
     collected(&mut s, "ada@mail.example", SMIME_KIT, &"AB".repeat(32), NOW);
     write(&mut s, a, "maya@lumen.example");
@@ -604,7 +610,7 @@ fn a_key_that_only_arrived_with_mail_is_never_the_owners_own() {
     let Will::Encrypted { to, .. } = will_encrypt(&s, s.compose.as_ref().unwrap()) else { panic!("encrypted") };
     assert!(to.own_wanted());
     // One the owner imported for it is theirs.
-    import(&mut s, SMIME_OWNER);
+    import_own(&mut s, SMIME_OWNER);
     let Will::Encrypted { to, .. } = will_encrypt(&s, s.compose.as_ref().unwrap()) else { panic!("encrypted") };
     assert!(!to.own_wanted());
     assert!(to.recipients.iter().any(|r| r.own && r.key.as_slice() == SMIME_OWNER));
@@ -624,10 +630,10 @@ fn several_keys_that_came_with_mail_stop_the_send_until_the_owner_says_which() {
     assert_eq!(conflicts[0].candidates.len(), 2);
     // Send is refused and says so; an agent has nothing to answer it with.
     let e = s.run("compose.send", &json!({})).unwrap_err().to_string();
-    assert!(e.contains("maya@lumen.example") && e.contains("several different keys"), "{e}");
+    assert!(e.contains("maya@lumen.example") && e.contains("is known to be theirs"), "{e}");
     assert!(s.compose.is_some());
     // The answer is the owner's, in the window: that key is theirs from then on.
-    s.set_key_chosen("maya@lumen.example", SignatureFormat::Smime, &"11".repeat(32)).unwrap();
+    s.run("keys.confirm", &json!({"address": "maya@lumen.example", "format": "smime", "fingerprint": "11".repeat(32)})).unwrap();
     let Will::Encrypted { to, unverified, .. } = will_encrypt(&s, s.compose.as_ref().unwrap()) else { panic!("encrypted") };
     assert_eq!(to.recipients[0].key.as_slice(), SMIME_MAYA);
     assert!(unverified.is_empty(), "chosen keys are the owner's");
@@ -635,8 +641,9 @@ fn several_keys_that_came_with_mail_stop_the_send_until_the_owner_says_which() {
     collected(&mut s, "maya@lumen.example", SMIME_OWNER, &"33".repeat(32), NOW + 1);
     let Will::Encrypted { to, .. } = will_encrypt(&s, s.compose.as_ref().unwrap()) else { panic!("encrypted") };
     assert_eq!(to.recipients[0].key.as_slice(), SMIME_MAYA);
-    // And no command chooses.
-    assert!(s.run("keys.choose", &json!({"address": "maya@lumen.example", "fingerprint": "33"})).is_err());
+    // And no agent says it.
+    let v = json!({"address": "maya@lumen.example", "format": "smime", "fingerprint": "33".repeat(32)});
+    assert_eq!(crate::agent::classify(&s, "keys.confirm", &v), crate::agent::Access::Never);
 }
 
 #[test]
@@ -667,7 +674,7 @@ fn an_account_that_encrypts_when_it_can_says_why_a_message_goes_unencrypted() {
 fn what_a_waiting_message_is_encrypted_to_is_worked_out_again_from_the_keys_kept_now() {
     let (mut s, a) = imap();
     import(&mut s, SMIME_MAYA);
-    import(&mut s, SMIME_OWNER);
+    import_own(&mut s, SMIME_OWNER);
     write(&mut s, a, "maya@lumen.example");
     s.run("compose.encrypt", &json!({"value": true})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
@@ -691,7 +698,7 @@ fn bcc_recipients_are_encrypted_for_apart_and_are_not_in_the_others_keys() {
     let (mut s, a) = imap();
     import(&mut s, SMIME_MAYA);
     import(&mut s, SMIME_KIT);
-    import(&mut s, SMIME_OWNER);
+    import_own(&mut s, SMIME_OWNER);
     s.run("mail.new", &json!({"to": "maya@lumen.example", "bcc": "kit@lumen.example", "subject": "Rota", "account": a})).unwrap();
     s.run("compose.encrypt", &json!({"value": true})).unwrap();
     let Will::Encrypted { to, blind, .. } = will_encrypt(&s, s.compose.as_ref().unwrap()) else { panic!("encrypted") };
@@ -714,7 +721,10 @@ fn too_many_bcc_recipients_are_refused() {
     let (s, a) = imap();
     let account = s.mailbox.account(a).unwrap();
     let many: Vec<String> = (0..60).map(|i| format!("p{i}@lumen.example")).collect();
-    assert!(matches!(crate::cmd::encrypting::plan_with(&s.mailbox, account, &many, &many, None, Some(true), NOW), Will::Refused(_)));
+    assert!(matches!(
+        crate::cmd::encrypting::plan_with(&s.mailbox, account, &many, &many, None, Some(true), NOW, None, &|_, _| OwnKey::NotFound),
+        Will::Refused(_)
+    ));
 }
 
 /// What the desktop program does for a draft: Encrypts it to the owner's own key (here the
@@ -722,7 +732,7 @@ fn too_many_bcc_recipients_are_refused() {
 struct TestSealer;
 
 impl crate::cmd::encrypting::Sealer for TestSealer {
-    fn seal(&self, format: SignatureFormat, _: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, String> {
+    fn seal(&self, format: SignatureFormat, _: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, NotSealed> {
         if format != SignatureFormat::Smime {
             return Err("no key of yours for that".into());
         }
@@ -732,7 +742,10 @@ impl crate::cmd::encrypting::Sealer for TestSealer {
             true
         })
         .map_err(|e| e.to_string())?;
-        mailcraft_mime::smime_enveloped(&der).map_err(|e| e.to_string())
+        mailcraft_mime::smime_enveloped(&der).map_err(|e| e.to_string().into())
+    }
+    fn finds_own_key(&self, format: SignatureFormat, _: &str, _: i64) -> OwnKey {
+        if format == SignatureFormat::Smime { OwnKey::Found } else { OwnKey::NotFound }
     }
 }
 
@@ -775,8 +788,11 @@ fn a_draft_that_cant_be_kept_encrypted_stays_here_as_written_and_says_so() {
     // And one whose key can't be found: the same.
     struct NoKey;
     impl crate::cmd::encrypting::Sealer for NoKey {
-        fn seal(&self, _: SignatureFormat, _: &str, _: &[u8], _: i64) -> Result<Vec<u8>, String> {
+        fn seal(&self, _: SignatureFormat, _: &str, _: &[u8], _: i64) -> Result<Vec<u8>, NotSealed> {
             Err("none of your own keys could be found".into())
+        }
+        fn finds_own_key(&self, _: SignatureFormat, _: &str, _: i64) -> OwnKey {
+            OwnKey::NotFound
         }
     }
     s.sealer = Some(std::sync::Arc::new(NoKey));
@@ -823,7 +839,7 @@ fn a_clear_copy_of_a_draft_on_a_server_goes_from_it_when_encrypt_is_turned_on() 
 fn a_sent_encrypted_message_keeps_the_encrypted_message_and_never_the_clear_text() {
     let (mut s, a) = imap();
     import(&mut s, SMIME_MAYA);
-    import(&mut s, SMIME_OWNER);
+    import_own(&mut s, SMIME_OWNER);
     s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Rota", "body": "The vault code is 4417.", "account": a})).unwrap();
     s.run("compose.encrypt", &json!({"value": true})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
@@ -873,7 +889,7 @@ fn a_header_too_large_to_read_past_is_not_put_over_a_sent_body() {
 fn a_sent_encrypted_message_whose_encrypted_bytes_are_lost_is_never_kept_in_the_clear() {
     let (mut s, a) = imap();
     import(&mut s, SMIME_MAYA);
-    import(&mut s, SMIME_OWNER);
+    import_own(&mut s, SMIME_OWNER);
     s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Rota", "body": "The vault code is 4417.", "account": a})).unwrap();
     s.run("compose.encrypt", &json!({"value": true})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
@@ -901,7 +917,7 @@ fn a_sent_encrypted_message_whose_encrypted_bytes_are_lost_is_never_kept_in_the_
 fn a_message_encrypted_by_the_accounts_setting_is_never_kept_in_the_clear() {
     let (mut s, a) = imap();
     import(&mut s, SMIME_MAYA);
-    import(&mut s, SMIME_OWNER);
+    import_own(&mut s, SMIME_OWNER);
     // (Queued before the setting was turned on: nothing of it is on the message.)
     let mut sent = Vec::new();
     for to in ["maya@lumen.example", "nokey@lumen.example"] {
@@ -927,7 +943,7 @@ fn a_message_encrypted_by_the_accounts_setting_is_never_kept_in_the_clear() {
 fn a_message_the_run_encrypts_stays_so_whatever_the_setting_is_when_it_is_filed() {
     let (mut s, a) = imap();
     import(&mut s, SMIME_MAYA);
-    import(&mut s, SMIME_OWNER);
+    import_own(&mut s, SMIME_OWNER);
     s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Rota", "body": "The vault code is 4417.", "account": a})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
     s.mailbox.account_mut(a).unwrap().encryption.when_possible = true;
@@ -962,7 +978,7 @@ fn an_encrypted_draft_with_no_key_of_the_owners_is_never_uploaded() {
 fn a_run_that_stopped_after_some_bcc_copies_is_remembered_and_the_message_stays_queued() {
     let (mut s, a) = imap();
     import(&mut s, SMIME_MAYA);
-    import(&mut s, SMIME_OWNER);
+    import_own(&mut s, SMIME_OWNER);
     s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Rota", "body": "Hi.", "account": a})).unwrap();
     s.run("compose.encrypt", &json!({"value": true})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
@@ -1161,7 +1177,7 @@ fn a_clear_draft_made_while_it_was_sent_encrypted_is_deleted_there_and_said() {
     s.clock.now = Some(NOW);
     let a = s.run("account.add", &json!({"email": "ada@mail.example", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
     import(&mut s, SMIME_MAYA);
-    import(&mut s, SMIME_OWNER);
+    import_own(&mut s, SMIME_OWNER);
     write(&mut s, a, "maya@lumen.example");
     let draft = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
     let (ups, _) = crate::cmd::graph_drafts::draft_changes(&s, a, 10);
@@ -1188,7 +1204,7 @@ fn a_clear_draft_made_while_it_was_sent_encrypted_is_deleted_there_and_said() {
 fn a_message_moved_to_another_account_by_compose_set_stays_encrypted() {
     let (mut s, a) = imap();
     import(&mut s, SMIME_MAYA);
-    import(&mut s, SMIME_OWNER);
+    import_own(&mut s, SMIME_OWNER);
     s.mailbox.account_mut(a).unwrap().encryption.when_possible = true;
     write(&mut s, a, "maya@lumen.example");
     let b = s.run("account.add", &json!({"email": "ada@other.example", "incoming": {"host": "imap.other.example"}})).unwrap()["id"].as_u64().unwrap();
@@ -1204,7 +1220,7 @@ fn a_message_moved_to_another_account_by_compose_set_stays_encrypted() {
 fn a_message_whose_account_is_removed_stays_encrypted() {
     let (mut s, a) = imap();
     import(&mut s, SMIME_MAYA);
-    import(&mut s, SMIME_OWNER);
+    import_own(&mut s, SMIME_OWNER);
     let b = s.run("account.add", &json!({"email": "ada@other.example", "incoming": {"host": "imap.other.example"}})).unwrap()["id"].as_u64().unwrap();
     s.mailbox.account_mut(a).unwrap().encryption.when_possible = true;
     write(&mut s, a, "maya@lumen.example");
@@ -1250,7 +1266,7 @@ fn a_message_past_the_limit_moved_to_another_account_stays_encrypted() {
 fn an_approval_says_when_a_message_goes_unencrypted_from_another_account() {
     let (mut s, a) = imap();
     import(&mut s, SMIME_MAYA);
-    import(&mut s, SMIME_OWNER);
+    import_own(&mut s, SMIME_OWNER);
     s.mailbox.account_mut(a).unwrap().encryption.when_possible = true;
     write(&mut s, a, "maya@lumen.example");
     assert!(crate::agent::describe(&s, "compose.send", &json!({})).contains("(Encrypted)"));
@@ -1315,12 +1331,12 @@ fn the_bcc_clean_up_never_runs_with_part_of_the_outbox() {
 fn a_message_held_for_its_encryption_is_not_made_to_be_signed() {
     let (mut s, a) = imap();
     import(&mut s, SMIME_MAYA);
-    import(&mut s, SMIME_OWNER);
+    import_own(&mut s, SMIME_OWNER);
     write(&mut s, a, "maya@lumen.example");
     s.run("compose.encrypt", &json!({"value": true})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
     let unsigned = vec![mailcraft_model::signing::Unsigned { message: id, why: "no own key".into(), encrypting: true }];
-    assert!(crate::cmd::signing::hold_unsigned(&mut s.mailbox, a, &unsigned, Default::default(), &mut Vec::new()));
+    assert!(crate::cmd::signing::hold_unsigned(&mut s.mailbox, a, &unsigned, NOW, Default::default(), &mut Vec::new()));
     let m = s.mailbox.message(id).unwrap();
     assert!(!m.held.is_empty());
     assert!(m.sign_with.is_none());
@@ -1424,7 +1440,7 @@ fn a_delayed_encrypted_send_still_goes_after_the_look_for_its_clear_copy() {
     s.clock.now = Some(NOW);
     let a = s.run("account.add", &json!({"email": "ada@mail.example", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
     import(&mut s, SMIME_MAYA);
-    import(&mut s, SMIME_OWNER);
+    import_own(&mut s, SMIME_OWNER);
     write(&mut s, a, "maya@lumen.example");
     let draft = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
     s.mailbox.message_mut(draft).unwrap().server = Some(mailcraft_model::sync::ServerMessage {
@@ -1656,7 +1672,7 @@ fn markers_carry_the_mailboxs_own_tag() {
 fn the_owner_among_the_recipients_is_counted_once_against_the_limit() {
     let (mut s, a) = imap();
     import(&mut s, SMIME_MAYA);
-    import(&mut s, SMIME_OWNER);
+    import_own(&mut s, SMIME_OWNER);
     let maya = s.mailbox.public_keys.of("maya@lumen.example").first().cloned().unwrap();
     let mut to: Vec<String> = (1..mailcraft_model::encrypting::MAX_ENCRYPT_TO).map(|n| format!("r{n}@lumen.example")).collect();
     for r in &to {
@@ -1729,7 +1745,7 @@ fn holding_a_message_kept_encrypted_is_a_change_to_the_mailbox() {
 fn a_message_sent_clear_keeps_its_text_when_the_setting_is_turned_on_afterwards() {
     let (mut s, a) = imap();
     import(&mut s, SMIME_MAYA);
-    import(&mut s, SMIME_OWNER);
+    import_own(&mut s, SMIME_OWNER);
     s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Rota", "body": "The vault code is 4417.", "account": a})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
     s.run("sync.request", &json!({"account": a})).unwrap();
@@ -1839,7 +1855,7 @@ fn a_saved_draft_is_kept_as_the_sent_copy_only_when_it_went_clear() {
         let mut s = Session::empty();
         s.clock.now = Some(NOW);
         let a = s.run("account.add", &json!({"email": "ada@mail.example", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
-        import(&mut s, SMIME_OWNER);
+        import_own(&mut s, SMIME_OWNER);
         if keyed {
             import(&mut s, SMIME_MAYA);
         }
@@ -1915,7 +1931,7 @@ fn a_draft_whose_marker_is_looked_for_is_never_sent_as_its_server_copy() {
 fn a_message_to_be_signed_with_no_key_is_planned_as_the_window_planned_it() {
     let (mut s, a) = imap();
     import(&mut s, PGP_MAYA.as_bytes());
-    import(&mut s, PGP_OWNER.as_bytes());
+    import_own(&mut s, PGP_OWNER.as_bytes());
     s.mailbox.account_mut(a).unwrap().signing.always = true;
     write(&mut s, a, "maya@lumen.example");
     s.run("compose.encrypt", &json!({"value": true})).unwrap();
@@ -1946,7 +1962,7 @@ fn a_message_due_after_the_runs_start_waits_until_it_is_recorded_as_encrypted() 
         let a = s.run("account.add", &add).unwrap()["id"].as_u64().unwrap();
         s.run("account.setEncryption", &json!({"account": a, "whenPossible": true})).unwrap();
         import(&mut s, SMIME_MAYA);
-        import(&mut s, SMIME_OWNER);
+        import_own(&mut s, SMIME_OWNER);
         let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
         let to = vec![mailcraft_model::Address::new("", "maya@lumen.example")];
         let m = Message { folder: outbox, account: a, to, subject: "Rota".into(), date: NOW, send_at: Some(NOW + 1), ..Default::default() };
@@ -2008,4 +2024,122 @@ fn a_marker_without_this_mailboxs_tag_is_not_looked_for() {
     }
     let looked = crate::cmd::graph_drafts::clear_copies(&s.mailbox, a, NOW);
     assert_eq!(looked, [crate::cmd::graph_drafts::marker(&tag, 8, 2)]);
+}
+
+/// A draft with Encrypt on, saved as written (nothing here could keep it Encrypted), and moved into
+/// the Outbox of any kind of account: refused where that sends what is put there; and one that is there
+/// all the same is held here, or handed to a run that every sending path
+/// refuses, whole and never as the draft its server has. None goes in the clear.
+#[test]
+fn a_draft_to_be_encrypted_moved_into_an_outbox_is_never_handed_over_as_one_that_may_go() {
+    use mailcraft_model::AccountKind;
+    for kind in [AccountKind::Microsoft, AccountKind::Exchange, AccountKind::Imap, AccountKind::Jmap] {
+        for on_server in [false, true] {
+            let mut s = Session::empty();
+            s.clock.now = Some(NOW);
+            let a = s.run("account.add", &json!({"email": "ada@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+            s.run("mail.new", &json!({"to": "kit@lumen.example", "subject": "Plan", "account": a})).unwrap();
+            if on_server {
+                // Saved before Encrypt was turned on: the server has a clear draft of it.
+                s.run("compose.saveDraft", &json!({})).unwrap();
+            }
+            s.run("compose.encrypt", &json!({"value": true})).unwrap();
+            let id = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
+            s.run("compose.close", &json!({})).unwrap();
+            s.mailbox.account_mut(a).unwrap().kind = kind;
+            let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
+            let holds = matches!(kind, AccountKind::Imap | AccountKind::Jmap);
+            let moved = s.run("mail.move", &json!({"ids": [id], "folder": outbox}));
+            assert_eq!(moved.is_ok(), holds, "{kind:?}: into an Outbox that sends what is put there, no draft goes");
+            if !holds {
+                // (One that is there all the same: an earlier version moved it.)
+                assert_ne!(s.mailbox.message(id).unwrap().folder, outbox);
+                s.mailbox.move_messages(&[id], outbox).unwrap();
+            }
+            let m = s.mailbox.message(id).unwrap();
+            assert!(m.draft && m.encrypt == Some(true) && !m.sealed_draft, "{kind:?}");
+            let sends = crate::cmd::graph_send::sends(&s, a);
+            assert_eq!(sends.len(), usize::from(!holds), "{kind:?}");
+            for send in &sends {
+                let mime = send.mime.as_deref().expect("as its own bytes, never as the server's draft");
+                assert!(mailcraft_mime_model::encryption_missing(mime), "{kind:?}: what every path that sends refuses");
+            }
+            if kind == AccountKind::Imap {
+                assert!(crate::cmd::account::sync_request(&s, a).unwrap().outbox.is_empty());
+            }
+            // A run begins: it is held, with what to do, and handed over no more.
+            s.send_hold_unanswered(a);
+            assert_eq!(s.mailbox.message(id).unwrap().held, mailcraft_model::DRAFT_MOVED_INTO_OUTBOX, "{kind:?}");
+            assert!(crate::cmd::graph_send::sends(&s, a).is_empty(), "{kind:?}");
+        }
+    }
+}
+
+/// A message to be Encrypted that isn't yet, a draft or one waiting to go: no move and no copy puts it on a
+/// server, into any folder of any other account, and one queued for it all the same (by an older
+/// build) never goes up. One that is Encrypted goes as its Encrypted bytes, and one that was never to
+/// be goes as ever.
+#[test]
+fn what_is_to_be_encrypted_never_goes_up_by_a_move_or_a_copy() {
+    use crate::cmd::encrypting::Sealer as _;
+    use mailcraft_model::Queued;
+    for kind in ["imap", "microsoft"] {
+        for (draft, encrypt, sealed) in [(true, true, false), (false, true, false), (false, true, true), (false, false, false)] {
+            let what = format!("{kind} draft {draft} encrypt {encrypt} sealed {sealed}");
+            let (mut s, a) = imap();
+            let params = match kind {
+                "imap" => json!({"email": "ada@work.example", "incoming": {"host": "imap.work.example"}}),
+                _ => json!({"email": "ada@work.example", "kind": "microsoft"}),
+            };
+            let b = s.run("account.add", &params).unwrap()["id"].as_u64().unwrap();
+            let from = s.mailbox.folder_of_kind(a, if draft { FolderKind::Drafts } else { FolderKind::Outbox }).unwrap();
+            let to = s.mailbox.folder_of_kind(b, FolderKind::Inbox).unwrap();
+            s.mailbox.folder_mut(to).unwrap().server = Some(mailcraft_model::ServerFolder { id: "F".into(), ..Default::default() });
+            let original = sealed.then(|| {
+                mailcraft_model::Original::new(
+                    TestSealer.seal(SignatureFormat::Smime, "ada@mail.example", b"Content-Type: text/plain\r\n\r\nHi", NOW).unwrap(),
+                )
+                .unwrap()
+            });
+            let message = || Message {
+                account: a,
+                folder: from,
+                subject: "Rota".into(),
+                draft,
+                encrypt: encrypt.then_some(true),
+                original: original.clone(),
+                body: mailcraft_model::Body { text: "for you alone".into(), html: None },
+                ..Default::default()
+            };
+            let goes = !encrypt || sealed;
+            let up = |s: &Session| {
+                let imap = crate::cmd::account::sync_request(s, b).map(|r| r.places.len()).unwrap_or(0);
+                imap + crate::cmd::graph_place::place_changes(s, b, 10).0.len()
+            };
+            for command in ["mail.move", "mail.copy"] {
+                let id = s.mailbox.add_message(message()).unwrap();
+                let done = s.run(command, &json!({"ids": [id], "folder": to}));
+                let queued = s.mailbox.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { .. }));
+                assert_eq!(queued, goes, "{what} {command}: {done:?}");
+                assert_eq!(up(&s) > 0, goes, "{what} {command}");
+                s.mailbox.queued.clear();
+            }
+            // Queued already.
+            let mut m = message();
+            (m.account, m.folder, m.draft) = (b, to, false);
+            let id = s.mailbox.add_message(m).unwrap();
+            s.mailbox.queued.push(Queued::PlaceMessage {
+                account: b,
+                message: id,
+                marker: "mailcraft-place-1".into(),
+                copy: false,
+                from: None,
+                tries: 0,
+                stored: false,
+            });
+            assert_eq!(up(&s) > 0, goes, "{what}: queued already");
+            let said = crate::cmd::graph_place::unreadable_waiting(&s, b);
+            assert_eq!(said.iter().any(|t| t.contains("to be Encrypted")), !goes, "{what}: {said:?}");
+        }
+    }
 }

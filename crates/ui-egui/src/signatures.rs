@@ -111,24 +111,17 @@ fn source(params: &serde_json::Value) -> Option<(String, Vec<u8>)> {
     Some((name(path), std::fs::read(path).ok()?))
 }
 
+/// Most memory a picture may take decoded to be made smaller.
+const MAX_ALLOC: u64 = 256 * 1024 * 1024;
+
 /// `bytes` as a picture within [`MAX_PICTURE_BYTES`] and [`MAX_WIDTH`] px: PNG, or JPEG when it has
 /// no transparency and PNG is still too big, at half the width again until it fits (a few tries).
 /// And the width and the extension to name it by. `None` when it is no PNG, JPEG, GIF or WebP,
 /// can't be read (limits on what it may decode to) or won't fit.
 fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, u32, &'static str)> {
-    use image::{ImageDecoder as _, ImageEncoder as _};
-    let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
+    use image::ImageEncoder as _;
     // Only the kinds a message shows, by what the bytes are: never another decoder the build has.
-    if !crate::reading::images::KINDS.contains(&reader.format()?) {
-        return None;
-    }
-    let mut decoder = reader.into_decoder().ok()?;
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(16_384);
-    limits.max_image_height = Some(16_384);
-    limits.max_alloc = Some(256 * 1024 * 1024);
-    decoder.set_limits(limits).ok()?;
-    let img = image::DynamicImage::from_decoder(decoder).ok()?;
+    let img = mailcraft_print::decode::decode(bytes, crate::reading::images::KINDS, 16_384, MAX_ALLOC)?;
     let opaque = !img.color().has_alpha();
     let mut width = img.width().min(u32::from(MAX_WIDTH));
     for _ in 0..5 {
@@ -136,7 +129,8 @@ fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, u32, &'static str)> {
             return None;
         }
         let height = u32::try_from(u64::from(img.height()) * u64::from(width) / u64::from(img.width().max(1))).ok()?.max(1);
-        let small = img.resize_exact(width, height, image::imageops::FilterType::Triangle);
+        // `thumbnail_exact` allocates only what it makes; `resize_exact` takes a float copy.
+        let small = img.thumbnail_exact(width, height);
         let mut png = Vec::new();
         let rgba = small.to_rgba8();
         image::codecs::png::PngEncoder::new(&mut png).write_image(rgba.as_raw(), width, height, image::ExtendedColorType::Rgba8).ok()?;
@@ -824,3 +818,7 @@ fn paper(app: &MailApp, ui: &mut egui::Ui, t: &Tokens) -> egui::Frame {
     let page = if page.fill == egui::Color32::TRANSPARENT { page.fill(t.surface) } else { page };
     page.stroke(egui::Stroke::new(1.0, border)).inner_margin(10.0)
 }
+
+#[cfg(test)]
+#[path = "signatures_shrink_tests.rs"]
+mod signatures_shrink_tests;

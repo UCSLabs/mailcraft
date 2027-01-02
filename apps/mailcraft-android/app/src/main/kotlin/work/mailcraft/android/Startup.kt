@@ -38,7 +38,7 @@ internal class Startup<T : Any>(private val scope: CoroutineScope, private val i
      * Begins the opening, the first time only. [open] gives null when it could not open; [ready]
      * wires what was opened (false: it could not be, and the opening counts as failed).
      */
-    fun begin(open: () -> T?, ready: (T) -> Boolean) {
+    fun begin(open: suspend () -> T?, ready: (T) -> Boolean) {
         if (!begun.compareAndSet(false, true)) return
         scope.launch {
             val opened = withContext(io) { open() }

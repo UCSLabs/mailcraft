@@ -283,12 +283,27 @@ pub struct Contact {
     /// never set by a command's params. Not written to a vCard.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub imported_from: String,
-    /// An agent made the contact or gave it an address, and the owner has not edited it since
-    /// (#891): its addresses are not trusted for pictures, as the owner's own contacts are. Set by
+    /// An agent made the contact, or changed its name or its addresses, and the owner has not
+    /// edited it since (#891): its addresses are not trusted for pictures, as the owner's own contacts are. Set by
     /// the engine after an agent's command and carried into a merge if any input has it. Only
     /// the owner's `people.edit` clears it. A command's params cannot set it and vCards omit it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub by_agent: bool,
+    /// For a contact marked [`Contact::by_agent`]: the addresses it had of the owner's before an
+    /// agent first changed it (in lower case), each with the contact's name then; none for one an
+    /// agent made. They, and not the contact as it is now, are what it gives the known
+    /// correspondents of the sender and send warnings until the owner edits it, so an address an
+    /// agent added never quiets a warning, and a name or an address it took away still raises one.
+    /// Set by the engine with the mark, and cleared with it. `None` for a marked one where nothing
+    /// was noted of it (the mark alone is in a file of 0.19 or before): see
+    /// [`Contact::doubted_addresses`].
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub owner_addresses: Option<Vec<(String, String)>>,
+    /// For a marked contact of which nothing was noted when it was first changed after that: what it
+    /// had then, as [`Contact::owner_addresses`] is written. Who gave it which isn't known, so it
+    /// raises warnings and quiets none.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub doubted: Vec<(String, String)>,
     /// Set for a contact that an account's server keeps: it is a copy of the server's, and what
     /// the server calls it is how the next download finds it again.
     #[serde(skip_serializing_if = "Origin::is_local")]
@@ -339,6 +354,52 @@ impl Contact {
     /// Most keys kept for one contact.
     pub const MAX_KEYS: usize = 32;
 
+    /// What the contact tells the sender and send warnings of the owner's correspondents: each
+    /// address (trimmed, in lower case) with the contact's name. For one an agent made or gave an
+    /// address ([`Contact::by_agent`]), only what the owner had given it before
+    /// ([`Contact::owner_addresses`]).
+    pub fn known_addresses(&self) -> Vec<(String, String)> {
+        if self.by_agent { self.owner_addresses.clone().unwrap_or_default() } else { self.addresses_with_name() }
+    }
+
+    fn addresses_with_name(&self) -> Vec<(String, String)> {
+        let name = self.name();
+        self.emails.iter().map(|e| (e.value.trim().to_lowercase(), name.clone())).collect()
+    }
+
+    /// What a contact an agent made or changed may have of the owner's, when that wasn't noted:
+    /// each address with the name beside it. The warnings compare others with them (a name that
+    /// passes for this one, a domain that looks like its), and take none of them for known.
+    pub fn doubted_addresses(&self) -> Vec<(String, String)> {
+        if self.by_agent && self.owner_addresses.is_none() && self.doubted.is_empty() { self.addresses_with_name() } else { self.doubted.clone() }
+    }
+
+    /// Mark the contact as an agent's, made or changed from `old` (`None`: it wasn't there, and
+    /// nothing of it is the owner's). What the owner had given it stays noted, and what isn't
+    /// known to be theirs stays in doubt; what is doubted of a contact that came with the mark is
+    /// kept as that alone.
+    pub fn mark_by_agent(&mut self, old: Option<&Contact>) {
+        let (owners, doubted) = match old {
+            Some(old) => (old.known_addresses(), old.doubted_addresses()),
+            None if self.by_agent => (Vec::new(), [self.known_addresses(), self.doubted_addresses()].concat()),
+            None => (Vec::new(), Vec::new()),
+        };
+        (self.by_agent, self.owner_addresses, self.doubted) = (true, Some(owners), doubted);
+    }
+
+    /// [`Contact::mark_by_agent`] of one that came unmarked with a mailbox an agent opened: it may
+    /// well be the owner's, and nobody noted whose. What it tells is in doubt.
+    pub fn mark_opened(&mut self, old: Option<&Contact>) {
+        let doubt = if self.by_agent { Vec::new() } else { self.addresses_with_name() };
+        self.mark_by_agent(old);
+        self.doubted.extend(doubt.into_iter().filter(|(address, _)| !address.is_empty()));
+    }
+
+    /// The owner made the contact their own: nothing of it is an agent's any more.
+    pub fn confirm(&mut self) {
+        (self.by_agent, self.owner_addresses, self.doubted) = (false, None, Vec::new());
+    }
+
     /// The name to show: the display name, else first and last, the company, or the first address.
     pub fn name(&self) -> String {
         if !self.display_name.trim().is_empty() {
@@ -385,6 +446,20 @@ impl Contact {
     /// The contact as a recipient, when it has an address.
     pub fn address(&self) -> Option<Address> {
         self.primary_email().map(|e| Address::new(self.name(), e))
+    }
+
+    /// The address the contact's name stands for by the owner's word: [`Contact::address`], or of a
+    /// contact an agent made or changed ([`Contact::by_agent`]) the first the owner had given it,
+    /// under the name it had then. `None` when only an agent gave it one.
+    pub fn owners_address(&self) -> Option<Address> {
+        if !self.by_agent {
+            return self.address();
+        }
+        self.owner_addresses
+            .iter()
+            .flatten()
+            .find(|(email, _)| !email.trim().is_empty())
+            .map(|(email, name)| Address::new(name.as_str(), email.as_str()))
     }
 
     pub fn has_email(&self, email: &str) -> bool {

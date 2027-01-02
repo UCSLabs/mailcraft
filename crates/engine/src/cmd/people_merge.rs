@@ -515,6 +515,9 @@ pub fn merged(mailbox: &Mailbox, keep: Id, others: &[Id], picks: &BTreeMap<Strin
     out.addresses.iter_mut().for_each(|a| *a = a.text());
     // Merging contacts does not confirm any address an agent added (#891).
     out.by_agent = contacts.iter().any(|c| c.by_agent);
+    // And tells the warnings no more of the owner's correspondents than the contacts did.
+    out.owner_addresses = out.by_agent.then(|| contacts.iter().flat_map(|c| c.known_addresses()).collect());
+    out.doubted = contacts.iter().flat_map(|c| c.doubted_addresses()).collect();
     // (Where each came from in an imported file all stay known, so that importing the file again
     // doesn't bring back one that was merged away.)
     let mut keys: Vec<&str> = Vec::new();
@@ -602,7 +605,7 @@ fn id_list(v: &Value, key: &str) -> Result<Vec<Id>, CmdError> {
     if list.len() > MAX_MERGE {
         return Err(failed!("At most {max} contacts can be merged at once.", max = MAX_MERGE));
     }
-    list.iter().map(|x| x.as_u64().filter(|i| *i != 0).ok_or_else(|| bad(format!("`{key}` must hold contact ids")))).collect()
+    list.iter().map(|x| p::whole(x).filter(|i| *i != 0).ok_or_else(|| bad(format!("`{key}` must hold contact ids")))).collect()
 }
 
 /// `fields` of `people.merge`.
@@ -613,7 +616,7 @@ fn picks(v: &Value) -> Result<BTreeMap<String, Pick>, CmdError> {
     for (k, x) in fields.iter().take(64) {
         let pick = match x {
             Value::String(s) if s == "all" => Pick::All,
-            _ => Pick::From(x.as_u64().filter(|i| *i != 0).ok_or_else(|| bad("each of `fields` is a contact id or \"all\""))?),
+            _ => Pick::From(p::whole(x).filter(|i| *i != 0).ok_or_else(|| bad("each of `fields` is a contact id or \"all\""))?),
         };
         out.insert(k.clone(), pick);
     }

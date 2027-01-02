@@ -3583,6 +3583,23 @@ fn an_encrypted_message_whose_bcc_recipient_has_no_message_of_their_own_is_held(
     assert!(smtp.world().delivered.is_empty(), "never sent as one message for everybody");
 }
 
+/// Encrypt on and nothing decided what it is encrypted to, a draft put in the Outbox included:
+/// held, never handed to the outgoing server, by a run or by a send of its own.
+#[test]
+fn a_message_or_a_draft_to_be_encrypted_with_no_key_is_held() {
+    for draft in [false, true] {
+        let smtp = Fake::smtp(smtp_world());
+        let account = account(None, Some(&smtp));
+        let mut request = request(account.clone(), local_folders());
+        let clear = Message { encrypt_with: None, original: None, blind_copies: Vec::new(), bcc: Vec::new(), draft, ..encrypted_for_bcc() };
+        request.outbox = vec![clear.clone()];
+        let result = sync(&request);
+        assert!(result.sent.is_empty() && matches!(result.unsigned.as_slice(), [u] if u.encrypting), "{draft}: {:?}", result.unsigned);
+        assert!(crate::send::Envelope::of(&account, &clear).is_err(), "{draft}");
+        assert!(smtp.world().delivered.is_empty(), "{draft}");
+    }
+}
+
 #[test]
 fn a_message_that_stops_after_the_bcc_copies_is_not_sent_and_remembers_them() {
     let mut world = smtp_world();

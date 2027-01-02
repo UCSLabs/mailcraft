@@ -823,13 +823,13 @@ fn card(app: &mut MailApp, ui: &mut Ui, total: usize) {
     });
 }
 
-/// What the card says of a contact an agent made, or gave an address, which the owner hasn't
-/// edited since (#891): its addresses don't count as the owner's own for "Download pictures in mail
+/// What the card says of a contact an agent made, or whose name or addresses it changed, which the
+/// owner hasn't edited since (#891): its addresses don't count as the owner's own for "Download pictures in mail
 /// from people in my contacts", whoever they were before. Editing the contact, even with nothing
 /// changed, is the owner's word that it is theirs.
 fn agent_note(c: &Contact) -> Option<String> {
     c.by_agent.then(|| {
-        tl!("An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts.")
+        tl!("An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts.")
             .to_string()
     })
 }
