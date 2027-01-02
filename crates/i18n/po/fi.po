@@ -8562,6 +8562,12 @@ msgid "From contains"
 msgstr "Lähettäjä sisältää"
 
 #. interface
+#: crates/ui-egui/src/tasks_view.rs
+#, fuzzy
+msgid "From mail"
+msgstr "Sähköpostista"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "From outside your organisation."
@@ -9845,8 +9851,8 @@ msgstr "Prioriteetti on"
 msgid "Importance:"
 msgstr "Prioriteetti:"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Important"
 msgstr "Tärkeä"
@@ -14612,6 +14618,12 @@ msgstr "Normaali"
 #, fuzzy
 msgid "Normal Importance"
 msgstr "Normaali prioriteetti"
+
+#. interface
+#: crates/ui-egui/src/tasks_view.rs
+#, fuzzy
+msgid "Not Important"
+msgstr "Ei tärkeä"
 
 #. command label, interface
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
