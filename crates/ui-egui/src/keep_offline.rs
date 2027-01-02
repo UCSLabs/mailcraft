@@ -33,7 +33,7 @@ pub(crate) fn label(k: KeepOffline) -> &'static str {
 impl MailApp {
     /// `ui.keepOffline`: the slider was moved (and, when shorter, the owner said yes).
     pub(crate) fn keep_offline(&mut self, p: &Value) -> Result<Value, String> {
-        let account = p.get("account").and_then(Value::as_u64).ok_or_else(|| tl!("`account` is required").to_string())?;
+        let account = mailcraft_engine::p::u64(p, "account").ok_or_else(|| tl!("`account` is required").to_string())?;
         let keep = p
             .get("keepOffline")
             .and_then(Value::as_str)

@@ -6,7 +6,8 @@
 //! the window puts them through [`names_only`] on their way to the owner.
 //!
 //! What is meant to say where something is keeps saying it: the recent files, Open MailCraft's data
-//! folder, and the list of what a removal of the data left behind, which the owner is to remove.
+//! folder, and the lists of what a removal of the data, or of a mailbox's copies in the clear, left behind, which the
+//! owner is to remove.
 
 const EITHER: &[char] = &['\\', '/'];
 const SLASH: &[char] = &['/'];
