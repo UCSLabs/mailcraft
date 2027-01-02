@@ -23164,6 +23164,12 @@ msgstr "Certificatul nu a fost emis de o autoritate de certificare în care are 
 msgid "The certificates and keys couldn't be looked for."
 msgstr "Certificatele și cheile nu au putut fi căutate."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The change goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then the server runs the rule as it was."
+msgstr "Modificarea ajunge pe server de îndată ce MailCraft poate schimba regulile serverului (Fișier › Informații › Întrebați din nou); până atunci, serverul rulează regula așa cum era."
+
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
 #, fuzzy

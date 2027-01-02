@@ -10326,7 +10326,7 @@ msgstr "Bir sonraki Gönder/Al işleminde, öğe bir iCalendar dosyası olarak e
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it doesn't run: only the server forwards mail."
-msgstr "MailCraft sunucunun kurallarını değiştirebildiğinde sunucuya gider (Dosya › Bilgi › Tekrar sor); o zamana kadar çalışmaz: postayı yalnızca sunucu iletir."
+msgstr "MailCraft sunucunun kurallarını değiştirebildiğinde sunucuya gider (Dosya › Bilgi › Yeniden sor); o zamana kadar çalışmaz: postayı yalnızca sunucu iletir."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23133,6 +23133,12 @@ msgstr "Sertifika, bu bilgisayarın güvendiği bir sertifika yetkilisi tarafın
 #, fuzzy
 msgid "The certificates and keys couldn't be looked for."
 msgstr "Sertifikalar ve anahtarlar aranamadı."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The change goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then the server runs the rule as it was."
+msgstr "Değişiklik, MailCraft sunucunun kurallarını değiştirebildiğinde sunucuya gider (Dosya › Bilgi › Yeniden sor); o zamana kadar sunucu kuralı eski hâliyle çalıştırır."
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs

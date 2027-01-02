@@ -10322,7 +10322,7 @@ msgstr "הוא יישלח כדואר מתיבת הדואר היוצא בפעול
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it doesn't run: only the server forwards mail."
-msgstr "הוא יעלה לשרת כש־MailCraft יורשה לשנות את כללי השרת (קובץ › מידע › שאל שוב); עד אז הוא לא פועל: רק השרת מעביר דואר."
+msgstr "הוא יעלה לשרת כש־MailCraft יורשה לשנות את כללי השרת (קובץ › מידע › בקשה מחדש); עד אז הוא לא פועל: רק השרת מעביר דואר."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23129,6 +23129,12 @@ msgstr "תעודת האבטחה לא הונפקה על ידי רשות תעוד�
 #, fuzzy
 msgid "The certificates and keys couldn't be looked for."
 msgstr "לא ניתן היה לחפש את התעודות והמפתחות."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The change goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then the server runs the rule as it was."
+msgstr "השינוי יועבר לשרת ברגע של־MailCraft תהיה הרשאה לשנות את כללי השרת (קובץ › מידע › בקשה מחדש); עד אז השרת מפעיל את הכלל כפי שהיה."
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs

@@ -223,6 +223,66 @@ fn a_rule_that_forwarded_and_was_refused_goes_to_the_server_when_the_box_is_tick
     }
 }
 
+/// The people of a rule that forwards come back to the page and go again as they were, one whose
+/// quoted part holds what looks like `<address>` too; ten people said twice over are ten (#566).
+#[test]
+fn the_people_a_rule_forwards_to_go_again_as_they_were_each_once() {
+    let odd = "\"route<other@example.org>\"@example.net".to_string();
+    let people = vec![odd.clone(), "ann@example.org".to_string()];
+    let act = Act::of(&Action::ForwardTo(people.clone()));
+    assert_eq!(act.addresses(), people);
+    assert!(act.whole_addresses());
+    // Kept by the command as it is, and so by an edit that adds something else.
+    let mut s = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
+    let noor = s.run("account.add", &json!({"email": NOOR, "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let mut f = RulesForm::new(&s, &json!({}));
+    f.choose(&s.mailbox, noor);
+    f.name = "Route".into();
+    f.conds[0] = Cond { kind: When::Subject, text: "invoice".into(), ..Default::default() };
+    f.acts = vec![act];
+    assert_eq!(f.lacks(), None);
+    let id = s.run("rules.add", &f.command().1).unwrap()["id"].as_u64().unwrap();
+    let mut edit = RulesForm::new(&s, &json!({"edit": id}));
+    edit.acts.push(Act { kind: Do::MarkRead, ..edit.fresh_action() });
+    let (command, params) = edit.saved(Some(&(NOOR.to_string(), None)));
+    s.run(command, &params).unwrap();
+    let rule = s.mailbox.rules.iter().find(|r| r.id == id).unwrap();
+    assert_eq!(rule.actions, [Action::ForwardTo(people), Action::MarkRead]);
+    // Ten people, some said twice in other capitals: ten, as the command counts them.
+    let ten: Vec<String> = (0..10).map(|n| format!("p{n}@example.org")).collect();
+    f.acts = vec![Act { kind: Do::Redirect, people: format!("{}; P0@Example.org; p1@example.org", ten.join("; ")), ..f.fresh_action() }];
+    assert_eq!(f.acts[0].addresses(), ten);
+    assert_eq!(f.lacks(), None);
+}
+
+/// An edit of a rule its server has, waiting for the permission, says the server runs the rule
+/// as it was meanwhile, not that it doesn't run (#566).
+#[test]
+fn an_edit_that_waits_for_permission_says_the_server_runs_the_rule_as_it_was() {
+    let (mut h, account) = window(true);
+    let made = json!({"name": "Books", "account": account, "conditions": [{"type": "subjectContains", "value": "invoice"}],
+        "actions": [{"type": "forwardTo", "value": "books@example.org"}]});
+    let id = h.state_mut().execute("rules.add", made).unwrap()["id"].as_u64().unwrap();
+    let r = h.state_mut().session.mailbox.rules.iter_mut().find(|r| r.id == id).unwrap();
+    // As the server last gave it.
+    r.server = Some(mailcraft_model::ServerRule {
+        id: "r1".into(),
+        synced_name: r.name.clone(),
+        synced_conditions: r.conditions.clone(),
+        synced_actions: r.actions.clone(),
+        synced_enabled: true,
+        ..Default::default()
+    });
+    h.state_mut().session.driver.rules.perm.insert(account, Permission::Needed);
+    let mb = h.state().session.mailbox.clone();
+    form(&mut h).edit(&mb, id);
+    assert!(form(&mut h).is_editing());
+    h.run_steps(4);
+    let waits = "The change goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then the server runs the rule as it was.";
+    assert!(h.query_by_label(waits).is_some());
+    assert!(h.query_by_label_contains("until then it doesn't run").is_none());
+}
+
 /// The rule page forwarding a work account's invoices out of its organisation, and the menu of
 /// what an action does on an account whose rules stay on this computer, in light and dark, as PNG
 /// files to look at:

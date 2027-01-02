@@ -23094,6 +23094,12 @@ msgstr "証明書は、このコンピューターが信頼する認証機関に
 msgid "The certificates and keys couldn't be looked for."
 msgstr "証明書と鍵を検索できませんでした。"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The change goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then the server runs the rule as it was."
+msgstr "MailCraft がサーバーのルールを変更できるようになると、変更がサーバーに送られます ([ファイル] › [情報] › [アクセス許可を求める])。それまでは、サーバーは変更前のルールを実行します。"
+
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
 #, fuzzy

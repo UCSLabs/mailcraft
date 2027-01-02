@@ -109,3 +109,14 @@ fn a_written_list_reads_back_as_it_was() {
     assert_eq!(Address::parse("\"DOMAIN\\ada\" <ada@example.org>"), Some(Address::new("DOMAIN\\ada", "ada@example.org")));
     assert_eq!(Address::parse("\"ada@example.org"), Some(Address::new("", "ada@example.org")));
 }
+
+#[test]
+fn a_recipient_line_splits_outside_quotes_and_angle_brackets_into_the_parts_as_written() {
+    let line = "\"Smith; Ann\" <ann@example.org>, \"route<other@example.org>\"@example.net;<a,b@example.org> ; ";
+    assert_eq!(
+        Address::split_list(line),
+        ["\"Smith; Ann\" <ann@example.org>", " \"route<other@example.org>\"@example.net", "<a,b@example.org> ", " "]
+    );
+    assert_eq!(Address::split_list(""), [""]);
+    assert_eq!(Address::parse_list(line).len(), 3);
+}

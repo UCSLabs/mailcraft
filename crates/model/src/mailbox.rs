@@ -5032,7 +5032,8 @@ impl Mailbox {
                 continue;
             }
             // Only its server forwards, new mail as it arrives (Rule::forwards): Run Rules Now does
-            // none of what it does, but its stop holds, as it does on the server.
+            // none of what it does, but the stop of one read whole holds, as it does on the server.
+            // (Like every rule here, by its switch as the Rules window shows it.)
             if now && rule.forwards() {
                 if rule.stop {
                     break;

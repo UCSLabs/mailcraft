@@ -23205,6 +23205,12 @@ msgstr "Potrdila ni izdal overitelj, ki mu ta računalnik zaupa."
 msgid "The certificates and keys couldn't be looked for."
 msgstr "Potrdil in ključev ni bilo mogoče poiskati."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The change goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then the server runs the rule as it was."
+msgstr "Sprememba gre na strežnik, ko bo MailCraft smel spreminjati pravila strežnika (Datoteka › Informacije › Vprašaj znova); do takrat strežnik izvaja pravilo takšno, kot je bilo."
+
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
 #, fuzzy

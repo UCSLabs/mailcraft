@@ -23083,6 +23083,12 @@ msgstr "该证书不是由该计算机信任的证书颁发机构颁发的。"
 msgid "The certificates and keys couldn't be looked for."
 msgstr "无法查找证书和密钥。"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The change goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then the server runs the rule as it was."
+msgstr "获得更改服务器规则的权限后，此更改将发送到服务器（文件 › 信息 › 再次询问）；在此之前，服务器按原来的规则运行。"
+
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
 #, fuzzy

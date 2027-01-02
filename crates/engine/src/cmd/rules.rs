@@ -388,6 +388,10 @@ fn action(s: &Session, v: &Value) -> Result<Action, CmdError> {
 /// The people a rule forwards or redirects mail to: whole addresses, as a server takes them, each
 /// read whole (one cut short would be somebody else's).
 fn forward_people(v: &Value) -> Result<Vec<String>, CmdError> {
+    // (Said of the action, not of a condition, as `people` would.)
+    if v.get("value").is_none_or(|w| w.as_array().is_some_and(Vec::is_empty)) {
+        return Err(bad("an action that forwards or redirects mail needs a `value`: the people's addresses"));
+    }
     let list = people(v)?;
     if list.len() > MAX_FORWARD_TO {
         return Err(bad(format!("a rule forwards or redirects mail to at most {MAX_FORWARD_TO} people, by their whole addresses")));

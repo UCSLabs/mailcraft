@@ -62,8 +62,11 @@ pub struct RemoteRule {
 impl RemoteRule {
     /// Cut everything to the size the mailbox keeps. What can't be kept whole (words too long,
     /// too many parts, a condition with no words, a category with no name, a part the server
-    /// doesn't name) is named among the parts this version doesn't know: the rule is then only
-    /// switched, moved and deleted, never made again from what was kept of it.
+    /// doesn't name, an action no server's rule takes, forwarding to someone without a whole
+    /// address, to more people than a rule forwards to, or past the parts kept) is named among the
+    /// parts this version doesn't know: the rule is then only switched, moved and deleted, never
+    /// made again from what was kept of it. Forwarding not read whole is named first, so that a
+    /// rule with more such parts than are kept is still known to forward ([`forwarding_not_read`]).
     pub fn tidy(&mut self) {
         self.id = key(&self.id);
         self.move_to = key(&self.move_to);
@@ -147,7 +150,9 @@ impl RemoteRule {
         }
         self.actions = actions;
         let mut unknown: Vec<String> = cut.into_iter().map(String::from).collect();
-        for part in std::mem::take(&mut self.unknown) {
+        let (forwarding, rest): (Vec<String>, Vec<String>) =
+            std::mem::take(&mut self.unknown).into_iter().partition(|p| forwarding_not_read(p.trim()));
+        for part in forwarding.into_iter().chain(rest) {
             let part = line(&part, MAX_PART_NAME);
             let part = if part.is_empty() { CUT_UNNAMED.to_string() } else { part };
             if !unknown.contains(&part) && unknown.len() < MAX_UNKNOWN {

@@ -5789,10 +5789,34 @@ pub(crate) mod rules {
             }
         }
 
-        /// The addresses of the people it forwards to.
+        /// The addresses of the people it forwards to, each once, as `rules.add` keeps them
+        /// ([`forwarded_to`]).
         fn addresses(&self) -> Vec<String> {
-            Address::parse_list(&self.people).into_iter().map(|a| a.email.trim().to_string()).filter(|a| !a.is_empty()).collect()
+            let mut out: Vec<String> = Vec::new();
+            for a in Address::split_list(&self.people).into_iter().filter_map(forwarded_to) {
+                if !out.iter().any(|b| mailcraft_model::same_word(mailcraft_model::Words::Addresses, b, &a)) {
+                    out.push(a);
+                }
+            }
+            out
         }
+
+        /// Whether every person on its line is a whole address, and there is one at least.
+        fn whole_addresses(&self) -> bool {
+            let mut parts = Address::split_list(&self.people).into_iter().filter(|p| !p.trim().is_empty()).peekable();
+            parts.peek().is_some() && parts.all(|p| forwarded_to(p).is_some_and(|a| by_address(&a)))
+        }
+    }
+
+    /// The address of one person on a forwarding line: the part itself when it is a whole address
+    /// (quotes and all: `"a<b@example.org>"@example.net` is one, which `Name <address>` would read
+    /// as another, #566), else the address of `Name <address>`.
+    fn forwarded_to(part: &str) -> Option<String> {
+        let part = part.trim();
+        if by_address(part) {
+            return Some(part.to_string());
+        }
+        Address::parse(part).map(|a| a.email.trim().to_string()).filter(|a| !a.is_empty())
     }
 
     fn importance_label(i: Importance) -> &'static str {
@@ -7050,12 +7074,11 @@ pub(crate) mod rules {
                 return Some(tl!("A rule needs something to do: an action, or a desktop alert."));
             }
             // Whole addresses, at most ten people in all, as `rules.add` takes them.
+            // (Each action's people once, as the command keeps them.)
             let forwarding: Vec<&Act> = self.acts.iter().filter(|a| a.kind.forwards()).collect();
-            let whole = |a: &&Act| {
-                let list = Address::parse_list(&a.people);
-                !list.is_empty() && list.iter().all(|p| by_address(p.email.trim()))
-            };
-            if !forwarding.iter().all(whole) || forwarding.iter().map(|a| a.addresses().len()).sum::<usize>() > mailcraft_model::MAX_FORWARD_TO {
+            if !forwarding.iter().all(|a| a.whole_addresses())
+                || forwarding.iter().map(|a| a.addresses().len()).sum::<usize>() > mailcraft_model::MAX_FORWARD_TO
+            {
                 return Some(tl!("Forward to, Forward as an attachment to and Redirect to take people with whole addresses, at most 10 in all."));
             }
             let acts = self.acts.iter().all(|a| match a.kind {
@@ -7513,6 +7536,12 @@ pub(crate) mod rules {
                             tl!("A rule that forwards mail is kept on the server, which can't keep this one: {why}. Leave that part out to save the rule."),
                             &[("why", tl!(why.said()))],
                         ),
+                        true,
+                    ),
+                    // (One the server has: only the change waits, and the server runs it as it was.)
+                    None if forwards && held && s.mailbox.rules.iter().any(|r| r.id == self.editing && r.on_server()) => (
+                        tl!("The change goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then the server runs the rule as it was.")
+                            .to_string(),
                         true,
                     ),
                     None if forwards && held => (

@@ -10304,7 +10304,7 @@ msgstr "A következő Küldés/Értékelés az Outboxból küldött levélben je
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it doesn't run: only the server forwards mail."
-msgstr "A szerverre kerül, amint a MailCraft megváltoztathatja a szerver szabályait (File › Info › Kérj újra); addig nem fut: csak a kiszolgáló továbbít leveleket."
+msgstr "A szerverre kerül, amint a MailCraft megváltoztathatja a szerver szabályait (Fájl › Információ › Újbóli engedélykérés); addig nem fut: csak a kiszolgáló továbbít leveleket."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -23097,6 +23097,12 @@ msgstr "A tanúsítványt nem egy tanúsító hatóság adta ki, hanem ez a szá
 #, fuzzy
 msgid "The certificates and keys couldn't be looked for."
 msgstr "A tanúsítványokat és kulcsokat nem sikerült megkeresni."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The change goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then the server runs the rule as it was."
+msgstr "A módosítás a kiszolgálóra kerül, amint a MailCraft megváltoztathatja a kiszolgáló szabályait (Fájl › Információ › Újbóli engedélykérés); addig a kiszolgáló a szabályt a korábbi formájában futtatja."
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs

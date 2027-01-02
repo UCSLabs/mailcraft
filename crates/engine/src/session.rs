@@ -6431,11 +6431,13 @@ impl Session {
             .collect()
     }
 
-    /// Whether undoing (`redo`: redoing) changes the rules and leaves one switched on that forwards
-    /// mail (#566).
-    pub fn undo_rules_forward(&self, redo: bool) -> bool {
+    /// The names of the rules that forward mail from their server after undoing (`redo`: redoing)
+    /// the last step, when it changes that server's rules (#566,
+    /// [`crate::agent::undo_rules_forward`]).
+    pub fn undo_rules_forward(&self, redo: bool) -> Vec<String> {
         let step = if redo { self.redo.last() } else { self.history.last() };
-        step.is_some_and(|step| crate::agent::undo_rules_forward(&self.mailbox, &step.mailbox))
+        step.map(|step| crate::agent::undo_rules_forward(&self.mailbox, &step.mailbox).into_iter().map(|r| r.name.clone()).collect())
+            .unwrap_or_default()
     }
 
     /// The messages that undoing the last step (or redoing, `redo`) would take away, drafts among
@@ -6573,7 +6575,7 @@ impl Session {
             return Some(Class::Send);
         }
         // Rules with one switched on that forwards mail to other people (#566).
-        if crate::agent::undo_rules_forward(now, to) {
+        if !crate::agent::undo_rules_forward(now, to).is_empty() {
             return Some(Class::Send);
         }
         // Mail it puts into Sent Items on a server, and contacts it puts back there:
@@ -6829,9 +6831,10 @@ impl Session {
         self.undo_takes(redo).1
     }
 
-    /// Whether undoing the last step (or redoing, `redo`) writes to people or puts mail or a rule
-    /// on its way onto another account's server, which [`Session::undo_reverts`] asks as Send when
-    /// the accounts it puts back don't come first: a yes to those covers this too, as it does a
+    /// Whether undoing the last step (or redoing, `redo`) writes to people, puts mail or a rule on
+    /// its way onto another account's server, or leaves a rule forwarding mail from its server
+    /// ([`Session::undo_rules_forward`]), which [`Session::undo_reverts`] asks as Send when the
+    /// accounts it puts back don't come first: a yes to those covers this too, as it does a
     /// delete (#566).
     pub fn undo_sends(&self, redo: bool) -> bool {
         self.undo_sends_items(redo)
@@ -6839,6 +6842,7 @@ impl Session {
             || !self.undo_places(redo).is_empty()
             || !self.undo_rules_onto_server(redo).is_empty()
             || !self.undo_reaches_servers(redo).is_empty()
+            || !self.undo_rules_forward(redo).is_empty()
     }
 
     /// What undoing the last step (or redoing, `redo`) puts into the Sent Items or the contacts an

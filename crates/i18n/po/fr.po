@@ -22530,6 +22530,12 @@ msgstr "Le certificat n'a pas été émis par une autorité de certification à 
 msgid "The certificates and keys couldn't be looked for."
 msgstr "Les certificats et clés n'ont pas pu être recherchés."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The change goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then the server runs the rule as it was."
+msgstr "La modification passe sur le serveur dès que MailCraft peut modifier les règles du serveur (Fichier › Informations › Redemander) ; d'ici là, le serveur applique la règle telle qu'elle était."
+
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
 #, fuzzy

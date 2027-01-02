@@ -23131,6 +23131,12 @@ msgstr "სერტიფიკატი ისეთმა სერტიფ�
 msgid "The certificates and keys couldn't be looked for."
 msgstr "სერტიფიკატებისა და გასაღებების მოძებნა ვერ მოხერხდა."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The change goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then the server runs the rule as it was."
+msgstr "ცვლილება სერვერზე გადავა, როგორც კი MailCraft-ს სერვერის წესების შეცვლის უფლება ექნება (ფაილი › ინფორმაცია › ხელახლა მოთხოვნა); მანამდე სერვერი წესს ძველი სახით ასრულებს."
+
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
 #, fuzzy

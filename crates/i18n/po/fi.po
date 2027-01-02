@@ -23129,6 +23129,12 @@ msgstr "Varmennetta ei ole myöntänyt varmentaja, johon tämä tietokone luotta
 msgid "The certificates and keys couldn't be looked for."
 msgstr "Varmenteita ja avaimia ei voitu hakea."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The change goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then the server runs the rule as it was."
+msgstr "Muutos siirtyy palvelimelle, kun MailCraft saa muuttaa palvelimen sääntöjä (Tiedosto › Tiedot › Kysy uudelleen); siihen asti palvelin suorittaa säännön sellaisena kuin se oli."
+
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
 #, fuzzy

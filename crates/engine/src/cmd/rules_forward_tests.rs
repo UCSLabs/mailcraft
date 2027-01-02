@@ -213,6 +213,9 @@ fn forwarding_goes_up_whole_and_comes_back_as_the_same_rule() {
     merge_rules(&mut s.mailbox, &RulesDownload { account, email: EMAIL.into(), complete: true, rules: vec![there] }).unwrap();
     assert_eq!(s.mailbox.rules.len(), 1);
     assert!(rule(&s, id).forwards() && rule(&s, id).on_server());
+    // Nothing of it was changed here since: nothing goes up again.
+    assert!(rule(&s, id).changed_parts().is_empty(), "{:?}", rule(&s, id).changed_parts());
+    assert!(rule_upload(&s.mailbox, account).unwrap().ops.is_empty());
 }
 
 #[test]
@@ -231,7 +234,7 @@ fn an_agent_asks_as_for_sending_before_a_rule_forwards_mail() {
         json!({"name": "News", "account": account, "conditions": [{"type": "fromContains", "value": "news"}], "actions": [{"type": "markRead"}]});
     assert_eq!(classify(&s, "rules.add", &other), Access::Owner(Class::Send));
     let said = describe(&s, "rules.add", &other);
-    assert!(said.contains("\u{201c}To the bookkeeper\u{201d}, switched on, forwards mail"), "{said}");
+    assert!(said.contains("\u{201c}To the bookkeeper\u{201d} forwards mail"), "{said}");
     // One of this computer, or another account's, doesn't reach the server's rules.
     let mut here = other.clone();
     here["server"] = json!(false);
@@ -283,11 +286,7 @@ fn an_agents_edit_asks_as_for_sending_when_the_rule_forwards_after_it() {
     taken(&mut s, news, "r2");
     let off = json!({"id": news, "server": false});
     assert_eq!(classify(&s, "rules.edit", &off), Access::Owner(Class::Send));
-    assert!(
-        describe(&s, "rules.edit", &off).contains("\u{201c}Invoices\u{201d}, switched on, forwards mail"),
-        "{}",
-        describe(&s, "rules.edit", &off)
-    );
+    assert!(describe(&s, "rules.edit", &off).contains("\u{201c}Invoices\u{201d} forwards mail"), "{}", describe(&s, "rules.edit", &off));
 }
 
 #[test]
@@ -318,7 +317,7 @@ fn a_rule_that_forwards_with_parts_not_known_here_still_forwards_beside_a_change
         json!({"name": "News", "account": account, "conditions": [{"type": "fromContains", "value": "news"}], "actions": [{"type": "markRead"}]});
     assert_eq!(classify(&s, "rules.add", &other), Access::Owner(Class::Send));
     let said = describe(&s, "rules.add", &other);
-    assert!(said.contains("\u{201c}To the bookkeeper\u{201d}, switched on, forwards mail"), "{said}");
+    assert!(said.contains("\u{201c}To the bookkeeper\u{201d} forwards mail"), "{said}");
     // So does an undo that changes the rules beside it.
     run(&mut s, "rules.add", other);
     assert_eq!(s.undo_reverts(false), Some(Class::Send));
@@ -379,7 +378,7 @@ fn a_server_rule_whose_forwarding_couldnt_be_read_still_forwards_beside_a_change
             json!({"name": "News", "account": account, "conditions": [{"type": "fromContains", "value": "news"}], "actions": [{"type": "markRead"}]});
         assert_eq!(classify(&s, "rules.add", &other), Access::Owner(Class::Send), "{name}");
         let said = describe(&s, "rules.add", &other);
-        assert!(said.contains(&format!("\u{201c}{name}\u{201d}, switched on, forwards mail")), "{said}");
+        assert!(said.contains(&format!("\u{201c}{name}\u{201d} forwards mail")), "{said}");
         // Switched on again, it forwards again: by the command, and by a redo.
         run(&mut s, "rules.enable", json!({"id": id, "value": false}));
         assert_eq!(classify(&s, "rules.enable", &json!({"id": id, "value": true})), Access::Owner(Class::Send), "{name}");
@@ -406,4 +405,128 @@ fn a_rule_that_forwards_stops_no_waiting_rules_until_its_server_has_it() {
     assert!(s.mailbox.rule_parts(&m).words);
     taken(&mut s, id, "r1");
     assert!(!s.mailbox.rule_parts(&m).words);
+}
+
+/// A rule switched off here still forwards until its server is told (#566): a change beside it
+/// meanwhile, as removing a rule before it that stopped the rest, asks as for sending.
+#[test]
+fn a_rule_switched_off_here_forwards_until_its_server_has_that() {
+    let (mut s, account, _) = session();
+    let id = run(&mut s, "rules.add", bookkeeper(account))["id"].as_u64().unwrap();
+    taken(&mut s, id, "r1");
+    let boss = json!({"name": "Boss", "account": account, "conditions": [{"type": "fromContains", "value": "boss"}],
+                      "actions": [{"type": "markRead"}], "stop": true});
+    let boss = run(&mut s, "rules.add", boss)["id"].as_u64().unwrap();
+    taken(&mut s, boss, "r2");
+    run(&mut s, "rules.enable", json!({"id": id, "value": false}));
+    let remove = json!({"id": boss});
+    assert_eq!(classify(&s, "rules.remove", &remove), Access::Owner(Class::Send));
+    assert!(describe(&s, "rules.remove", &remove).contains("\u{201c}To the bookkeeper\u{201d} forwards mail"));
+    // Once its server has it off, it forwards nothing.
+    s.mailbox.rules.iter_mut().find(|r| r.id == id).unwrap().server.as_mut().unwrap().synced_enabled = false;
+    assert_ne!(classify(&s, "rules.remove", &remove), Access::Owner(Class::Send));
+}
+
+/// One the server refused, kept on this computer, forwards nothing (#566): a change beside it, or
+/// switching it on, isn't asked as a send, nor named as forwarding.
+#[test]
+fn a_rule_the_server_refused_forwards_nothing() {
+    let (mut s, account, _) = session();
+    let id = run(&mut s, "rules.add", bookkeeper(account))["id"].as_u64().unwrap();
+    let r = s.mailbox.rules.iter_mut().find(|r| r.id == id).unwrap();
+    (r.server, r.keep, r.refused) = (None, Keep::Here, "400".into());
+    let other =
+        json!({"name": "News", "account": account, "conditions": [{"type": "fromContains", "value": "news"}], "actions": [{"type": "markRead"}]});
+    assert_eq!(classify(&s, "rules.add", &other), Access::Owner(Class::Settings));
+    assert!(!describe(&s, "rules.add", &other).contains("To the bookkeeper"));
+    run(&mut s, "rules.enable", json!({"id": id, "value": false}));
+    assert_eq!(classify(&s, "rules.enable", &json!({"id": id, "value": true})), Access::Owner(Class::Settings));
+    // Kept on the server again, it forwards.
+    assert_eq!(classify(&s, "rules.keepOnServer", &json!({"id": id})), Access::Owner(Class::Settings));
+    run(&mut s, "rules.enable", json!({"id": id, "value": true}));
+    assert_eq!(classify(&s, "rules.keepOnServer", &json!({"id": id})), Access::Owner(Class::Send));
+}
+
+/// What a rule command refuses, or a move that moves nothing, changes no server's rules and asks
+/// nothing as a send beside a rule that forwards (#566).
+#[test]
+fn a_rule_command_that_changes_nothing_isnt_asked_as_a_send() {
+    let (mut s, account, _) = session();
+    let id = run(&mut s, "rules.add", bookkeeper(account))["id"].as_u64().unwrap();
+    taken(&mut s, id, "r1");
+    let last =
+        json!({"name": "News", "account": account, "conditions": [{"type": "fromContains", "value": "news"}], "actions": [{"type": "markRead"}]});
+    let last = run(&mut s, "rules.add", last)["id"].as_u64().unwrap();
+    taken(&mut s, last, "r2");
+    assert_ne!(classify(&s, "rules.move", &json!({"id": last, "direction": "down"})), Access::Owner(Class::Send));
+    assert_ne!(classify(&s, "rules.move", &json!({"id": last, "direction": "sideways"})), Access::Owner(Class::Send));
+    // The three that change something still ask.
+    assert_eq!(classify(&s, "rules.move", &json!({"id": last, "direction": "up"})), Access::Owner(Class::Send));
+    assert_eq!(classify(&s, "rules.enable", &json!({"id": last, "value": false})), Access::Owner(Class::Send));
+    assert_eq!(classify(&s, "rules.remove", &json!({"id": last})), Access::Owner(Class::Send));
+    // One the server doesn't let be changed is refused.
+    s.mailbox.rules.iter_mut().find(|r| r.id == last).unwrap().server.as_mut().unwrap().read_only = true;
+    assert!(s.run("rules.remove", &json!({"id": last})).is_err());
+    assert_ne!(classify(&s, "rules.remove", &json!({"id": last})), Access::Owner(Class::Send));
+    assert_ne!(classify(&s, "rules.enable", &json!({"id": last, "value": false})), Access::Owner(Class::Send));
+}
+
+/// An undo or redo asks as for sending only when it changes the server's rules of the account
+/// whose rule forwards, and the question names that rule (#566).
+#[test]
+fn an_undo_asks_as_for_sending_only_beside_the_rules_that_forward_and_names_them() {
+    let (mut s, account, local) = session();
+    let id = run(&mut s, "rules.add", bookkeeper(account))["id"].as_u64().unwrap();
+    taken(&mut s, id, "r1");
+    // Another account's rule, or one of this computer: no server's rules change.
+    run(&mut s, "rules.add", json!({"name": "Mine", "account": local, "conditions": [{"type": "toMe"}], "actions": [{"type": "markRead"}]}));
+    assert_eq!(s.undo_reverts(false), Some(Class::Settings));
+    run(
+        &mut s,
+        "rules.add",
+        json!({"name": "Here", "account": account, "conditions": [{"type": "toMe"}], "actions": [{"type": "markRead"}], "server": false}),
+    );
+    assert_eq!(s.undo_reverts(false), Some(Class::Settings));
+    // Its server's rules: asked, and named.
+    run(
+        &mut s,
+        "rules.add",
+        json!({"name": "News", "account": account, "conditions": [{"type": "fromContains", "value": "news"}], "actions": [{"type": "markRead"}]}),
+    );
+    assert_eq!(s.undo_reverts(false), Some(Class::Send));
+    let said = describe(&s, "edit.undo", &json!({}));
+    assert!(said.contains("leaves the rule \u{201c}To the bookkeeper\u{201d} forwarding mail"), "{said}");
+    // Switching it off, undone or redone, forwards less.
+    run(&mut s, "rules.enable", json!({"id": id, "value": false}));
+    assert!(s.undo());
+    assert_eq!(s.undo_reverts(true), Some(Class::Settings));
+}
+
+/// An undo that changes the accounts and brings back a rule that forwards needs Send besides the
+/// Accounts it is asked as (#566). (No command makes such a step now: Remove Account keeps no
+/// undo. One is made here.)
+#[test]
+fn an_undo_that_changes_the_accounts_and_brings_back_a_rule_that_forwards_needs_send_too() {
+    let (mut s, account, _) = session();
+    let id = run(&mut s, "rules.add", bookkeeper(account))["id"].as_u64().unwrap();
+    run(&mut s, "rules.remove", json!({"id": id}));
+    let step = s.history.last_mut().unwrap();
+    step.mailbox.accounts.iter_mut().find(|a| a.id == account).unwrap().name = "Before".into();
+    assert_eq!(s.undo_reverts(false), Some(Class::Accounts));
+    assert!(also(&s, "edit.undo", &json!({}), Class::Accounts).contains(&Class::Send));
+}
+
+/// A forwarding action with no people is refused as the action it is, not as a condition.
+#[test]
+fn a_forwarding_action_with_no_people_is_refused_as_an_action() {
+    let (mut s, account, _) = session();
+    for value in [None, Some(json!([]))] {
+        let mut action = json!({"type": "redirectTo"});
+        if let Some(v) = value.clone() {
+            action["value"] = v;
+        }
+        let params = json!({"name": "None", "account": account, "conditions": [{"type": "toMe"}], "actions": [action]});
+        let e = s.run("rules.add", &params).unwrap_err().to_string();
+        assert!(e.contains("an action that forwards or redirects mail needs a `value`"), "{value:?}: {e}");
+    }
 }

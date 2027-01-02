@@ -23166,6 +23166,12 @@ msgstr "Certifikát nevydala certifikační autorita, které tento počítač d�
 msgid "The certificates and keys couldn't be looked for."
 msgstr "Certifikáty a klíče se nepodařilo vyhledat."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The change goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then the server runs the rule as it was."
+msgstr "Změna se na server dostane, jakmile MailCraft bude smět měnit pravidla serveru (Soubor › Informace › Zeptat se znovu); do té doby server spouští pravidlo tak, jak bylo."
+
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
 #, fuzzy
