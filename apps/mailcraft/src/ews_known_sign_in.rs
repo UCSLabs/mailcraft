@@ -250,26 +250,28 @@ impl SignIns {
         Refusal::TryOnce(Trial { known: self.clone(), asked: asked.clone(), certificate: shown, began, became: Became::Nothing })
     }
 
-    /// Whether the sign-in of `asked` was refused since it was last taken, or is being tried once
-    /// more just now: nothing kept apart from this history may try it again then.
-    pub(crate) fn refused_since_taken(&self, asked: &Asked) -> bool {
-        self.kept().known.get(&asked.sign_in).is_some_and(|known| known.trying || known.refused.max(known.turned_down) > known.taken)
-    }
-
-    /// Books a try with Basic of the sign-in of `asked` that is kept apart from this one's state (a
-    /// public folder listing's), in the same [`BASIC_WINDOW`]: whether there was room for it.
-    pub(crate) fn book_basic(&self, asked: &Asked, at: Instant) -> bool {
+    /// Whether a try kept apart from this history (a public folder listing's) may send the sign-in
+    /// of `asked` once more, and books it here: not when that was refused since it was last taken or
+    /// is being tried just now, nor, with Basic, beyond the tries of a [`BASIC_WINDOW`]. It is this
+    /// history's one more try too, until the server next takes the password.
+    pub(crate) fn lend_try(&self, asked: &Asked, basic: bool, at: Instant) -> bool {
         let mut kept = self.kept();
         if !kept.known.contains_key(&asked.sign_in) && kept.known.len() >= MOST_KNOWN {
             return false;
         }
         let known = kept.known.entry(asked.sign_in).or_default();
-        known.basic.retain(|tried| at.saturating_duration_since(*tried) < BASIC_WINDOW);
-        let room = known.basic.len() < MOST_BASIC_TRIES;
-        if room {
+        if known.trying || known.refused.max(known.turned_down) > known.taken {
+            return false;
+        }
+        if basic {
+            known.basic.retain(|tried| at.saturating_duration_since(*tried) < BASIC_WINDOW);
+            if known.basic.len() >= MOST_BASIC_TRIES {
+                return false;
+            }
             known.basic.push(at);
         }
-        room
+        known.good = false;
+        true
     }
 
     /// `asked`, of `account`, waits to hear how the last try of its sign-in ends: when that began.

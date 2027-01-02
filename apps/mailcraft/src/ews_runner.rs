@@ -536,8 +536,8 @@ impl Transport {
         }
         let basic = state.scheme != Some(Scheme::Ntlm);
         // (The listing's refusals are its own, but its tries send the same password to the same
-        // directory: none once the account's history has it refused, and with Basic they are booked
-        // where the mail's are, CodeRabbit on #1270.)
+        // directory: none once the account's history has it refused, and each is the account's one
+        // more try too, CodeRabbit on #1270.)
         let shared = listing.then(|| self.known.asking(request.url(), request.field("authorization").unwrap_or_default()));
         let Some(trial) = self.one_more_with(known, waiting, &asked, state.certificate.as_deref(), basic, shared.as_ref())? else {
             return Ok(answer);
@@ -581,9 +581,7 @@ impl Transport {
             return Ok(None);
         }
         let now = Instant::now();
-        let refusal = known.refused_within(asked, certificate, basic, now, || {
-            shared.is_none_or(|shared| !self.known.refused_since_taken(shared) && (!basic || self.known.book_basic(shared, now)))
-        });
+        let refusal = known.refused_within(asked, certificate, basic, now, || shared.is_none_or(|shared| self.known.lend_try(shared, basic, now)));
         if !matches!(refusal, Refusal::Counts) {
             waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).begin(known, asked);
         }
