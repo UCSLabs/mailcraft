@@ -120,3 +120,23 @@ fn a_room_is_told_apart_in_tracking_and_gets_no_mail_of_its_own() {
     assert_eq!((&told["attendees"][0]["kind"], &told["attendees"][1]["kind"]), (&json!("person"), &json!("room")));
     assert_eq!(s.run("calendar.contactAttendees", &json!({"id": id})).unwrap()["to"], 1);
 }
+
+#[test]
+fn a_room_stays_booked_unless_it_or_the_last_person_is_taken_out() {
+    let mut s = session();
+    let id = local(&mut s, json!({"title": "Focus", "location": "Elm", "rooms": "elm@example.org"}));
+    let booked = |s: &Session| s.mailbox.event(id).unwrap().attendees.iter().filter(|a| !a.kind.is_person()).count();
+    // Nobody was invited, and nobody is taken out.
+    s.run("calendar.edit", &json!({"id": id, "optional": ""})).unwrap();
+    s.run("calendar.edit", &json!({"id": id, "attendees": "", "optional": ""})).unwrap();
+    assert_eq!(booked(&s), 1);
+    // What isn't text says nothing of which rooms.
+    for rooms in [json!(null), json!([]), json!(["elm@example.org"]), json!(1), json!(false)] {
+        assert!(s.run("calendar.edit", &json!({"id": id, "rooms": rooms})).is_err(), "{rooms}");
+        assert_eq!(booked(&s), 1, "{rooms}");
+    }
+    s.run("calendar.edit", &json!({"id": id, "attendees": "cy@example.org"})).unwrap();
+    assert_eq!(booked(&s), 1);
+    s.run("calendar.edit", &json!({"id": id, "attendees": ""})).unwrap();
+    assert_eq!(booked(&s), 0);
+}

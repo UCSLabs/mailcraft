@@ -615,6 +615,9 @@ fn apply(s: &Session, e: &mut Event, v: &Value) -> Result<(), CmdError> {
     }
     own_times.apply(s, e, v, (start.is_some(), end.is_some()))?;
     let (people, rooms) = (v.get("attendees").is_some() || v.get("optional").is_some(), v.get("rooms").is_some());
+    if rooms && p::str(v, "rooms").is_none() {
+        return Err(bad("`rooms` is text: addresses, or nothing to take every room out"));
+    }
     if people || rooms {
         let has = |booked: bool| e.attendees.iter().filter(|a| a.kind.is_person() != booked).cloned().collect::<Vec<_>>();
         let mut list = if people { parse_attendees(p::str(v, "attendees").unwrap_or(""), false)? } else { has(false) };
@@ -624,7 +627,8 @@ fn apply(s: &Session, e: &mut Event, v: &Value) -> Result<(), CmdError> {
         // What is booked stays so until `rooms` says otherwise, unless it is named among the
         // people: then it is one guest, and still a room.
         let mut booked = if rooms { places::parse_rooms(s, e, p::str(v, "rooms").unwrap_or(""))? } else { has(true) };
-        if people && !rooms && list.is_empty() {
+        // (Without the last person there is no meeting to book it for.)
+        if people && !rooms && list.is_empty() && e.attendees.iter().any(|a| a.kind.is_person()) {
             booked.clear();
         }
         list.retain(|a| !booked.iter().any(|b| b.address.same_mailbox(&a.address)));
