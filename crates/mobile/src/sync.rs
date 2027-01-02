@@ -898,7 +898,7 @@ impl SyncHost {
             }
         }
         let ctx = self.context(session, store.as_deref());
-        let renamed = session.mailbox.accounts.iter().filter(|a| needs_sign_in.contains(&a.id) && inner.sr.renamed(&ctx, a).is_some());
+        let renamed = session.mailbox.each_account().filter(|a| needs_sign_in.contains(&a.id) && inner.sr.renamed(&ctx, a).is_some());
         let renamed = renamed.map(|a| a.id).collect();
         // What each account's last run said, and beside it what one of its servers said to the
         // password and hasn't taken back: that outlives the process, and stands while mail waits for it.

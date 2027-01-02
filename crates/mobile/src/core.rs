@@ -517,7 +517,7 @@ impl Core {
             // (Not given back at Google, which would end the owner's sign-ins on other devices: told, whatever
             // comes of the removal, as a second try finds no account any more.)
             // (Noted now, and told and noted again when this is over: there may be room on the disk only then.)
-            let _told = session.mailbox.accounts.iter().any(crate::google::is_google).then(|| access.given());
+            let _told = session.mailbox.each_account().any(crate::google::is_google).then(|| access.given());
             // Both are tried, so that one failing doesn't leave the other undone.
             let first = session.mailbox.last_id_handed_out().saturating_add(1);
             let signed_in = sync.forget_sign_ins(session);

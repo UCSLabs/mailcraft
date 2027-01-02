@@ -272,7 +272,7 @@ impl Core {
         self.call(move |s| {
             let kept = if called_off.load(Ordering::Acquire) { Err(CoreError::Cancelled) } else { f(s) };
             let theirs = |a: &&mailcraft_model::Account| crate::google::is_google(a) && a.email.trim().eq_ignore_ascii_case(address.trim());
-            if s.mailbox.accounts.iter().filter(theirs).any(|a| sync.refresh_for(s, a.id).is_some()) {
+            if s.mailbox.each_account().filter(theirs).any(|a| sync.refresh_for(s, a.id).is_some()) {
                 given.settled();
             }
             kept

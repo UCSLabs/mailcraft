@@ -233,7 +233,7 @@ impl Core {
         // One job on the session's thread: the account and its sign-in, or neither.
         let added = self
             .call_for(place, given, address.clone(), move |s| {
-                let known = s.mailbox.accounts.iter().find(|a| is_google(a) && a.email.trim().eq_ignore_ascii_case(&for_call)).map(|a| a.id);
+                let known = s.mailbox.each_account().find(|a| is_google(a) && a.email.trim().eq_ignore_ascii_case(&for_call)).map(|a| a.id);
                 let limits_before = s.mailbox.device_limits;
                 let account = match known {
                     Some(id) => id,
@@ -281,7 +281,7 @@ impl Core {
                 s.run("account.remove", &json!({"id": account})).map_err(CoreError::from)?;
                 sync.cancel_fetches(Some(account));
                 sync.forget_account(s, account);
-                let others = s.mailbox.accounts.iter().filter(|a| is_google(a)).map(|a| a.email.trim().to_string()).collect();
+                let others = s.mailbox.each_account().filter(|a| is_google(a)).map(|a| a.email.trim().to_string()).collect();
                 Ok((grant, others, given))
             })
             .await?;
