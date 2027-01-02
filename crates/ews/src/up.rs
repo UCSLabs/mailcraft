@@ -912,6 +912,7 @@ impl<E: HttpExchange> Run<'_, E> {
             draft_left: String::new(),
             blind_sent: Vec::new(),
             filed_as: String::new(),
+            made: None,
         };
         let ended = self.send_into(send, &mut done).await;
         (done, ended)

@@ -173,6 +173,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "„{subject}” nu a putut fi criptat, deci nu a fost trimis: {why}. Este păstrat în Mesaje de trimis."
 
 #. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "'{subject}' had been sent already, so it wasn't sent again. Look in Sent Items."
+msgstr "„{subject}” fusese deja trimis, așa că nu a fost trimis din nou. Căutați în Elemente trimise."
+
+#. what a command says
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
@@ -5401,6 +5407,12 @@ msgstr "Nu s-a putut confirma că serverul are o copie a „{subject}”, și nu
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr "Nu s-a putut confirma că serverul a păstrat o copie a „{subject}” în Elemente trimise; dacă a păstrat-o, va apărea acolo. Nu se va mai încerca."
 
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Couldn't delete a draft that MailCraft made to send a message. You can delete it in Outlook."
+msgstr "O ciornă creată de MailCraft pentru a trimite un mesaj nu a putut fi ștearsă. O puteți șterge în Outlook."
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5562,6 +5574,12 @@ msgstr "Nu s-au putut citi dimensiunile mesajelor din „{name}”"
 #, fuzzy
 msgid "Couldn't reconnect to carry on with \"{name}\""
 msgstr "Nu s-a putut reconecta pentru a continua cu „{name}”"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_drafts.rs
+#, fuzzy
+msgid "Couldn't save the draft '{subject}' on the server: Microsoft doesn't allow this account to send as {address}. Choose another address in From, or ask your organisation's administrator to allow this one."
+msgstr "Ciorna „{subject}” nu a putut fi salvată pe server: Microsoft nu permite acestui cont să trimită ca {address}. Alegeți altă adresă în De la sau cereți administratorului organizației să o permită pe aceasta."
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
@@ -12426,6 +12444,18 @@ msgstr "E-mailul Microsoft 365 se adaugă drept cont Microsoft: vă conectați p
 msgid "Microsoft 365 or Outlook.com (built in)"
 msgstr "Microsoft 365 sau Outlook.com (încorporat)"
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Microsoft 365 sends as one of these only when this mailbox has permission to send as it."
+msgstr "Microsoft 365 trimite ca una dintre aceste adrese doar dacă această cutie poștală are permisiunea de a trimite ca ea."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Microsoft 365 sends from an alias only when your organisation allows sending from aliases; otherwise the message goes from the mailbox's main address."
+msgstr "Microsoft 365 trimite de la un alias doar dacă organizația dvs. permite trimiterea de la aliasuri; altfel, mesajul pleacă de la adresa principală a cutiei poștale."
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -12461,6 +12491,12 @@ msgstr "Microsoft nu a returnat o autorizare validă pentru e-mail pentru acest 
 #, fuzzy
 msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
 msgstr "Microsoft nu a permis MailCraft să trimită e-mailul acestui cont: așteaptă în «Mesaje de trimis»"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Microsoft doesn't allow this account to send as {address}"
+msgstr "Microsoft nu permite acestui cont să trimită ca {address}"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -12563,6 +12599,12 @@ msgstr "Autorizarea e-mailului Microsoft este temporar indisponibilă"
 #, fuzzy
 msgid "Microsoft mail authorization unavailable; check your sign-in"
 msgstr "Autorizarea e-mailului Microsoft nu este disponibilă; verificați autentificarea"
+
+#. interface
+#: crates/ui-egui/src/compose/from_list.rs
+#, fuzzy
+msgid "Microsoft may send this from the mailbox's main address instead, if your organisation doesn't allow sending from aliases."
+msgstr "Dacă organizația dvs. nu permite trimiterea de la aliasuri, Microsoft poate trimite acest mesaj de la adresa principală a cutiei poștale."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -29063,12 +29105,6 @@ msgstr "un cont JMAP trimite de pe adresele pe care le indică serverul său, ca
 msgid "a JMAP account's server and address can't be changed once its mail is here: remove it and add the other one"
 msgstr "serverul și adresa unui cont JMAP nu pot fi schimbate după ce i-au venit e-mailurile aici: eliminați-l și adăugați-l pe celălalt"
 
-#. what a command says
-#: crates/engine/src/cmd/senders.rs
-#, fuzzy
-msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
-msgstr "Un cont Microsoft sau Exchange trimite de la alte adrese doar cât permite serverul său, lucru pe care MailCraft nu îl solicită încă"
-
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -29270,6 +29306,12 @@ msgid "a message that isn't on the server has no flags there"
 msgstr "un mesaj care nu este pe server nu are marcaje acolo"
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a personal Microsoft account (Outlook.com) doesn't send from other addresses in MailCraft yet: that hasn't been tested"
+msgstr "un cont Microsoft personal (Outlook.com) nu trimite încă de la alte adrese în MailCraft: acest lucru nu a fost încă testat"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a personal Microsoft account (Outlook.com) has no shared mailboxes: they are Microsoft 365's"
@@ -29408,6 +29450,12 @@ msgid "a shared mailbox keeps as much mail offline as the account it is opened t
 msgstr "o cutie poștală partajată păstrează offline tot atâtea e-mailuri cât contul prin care este deschisă: numiți acel cont"
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a shared mailbox sends from its own address only"
+msgstr "o cutie poștală partajată trimite doar de la propria adresă"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a shared mailbox stays under the account it is opened through: move that account"
@@ -29520,6 +29568,12 @@ msgstr "adăugați cel puțin un destinatar"
 #, fuzzy
 msgid "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
 msgstr "un mesaj criptat este deschis în fereastră: textul său nu este afișat agenților, deci nu există captură de ecran până nu este închis"
+
+#. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "an Exchange server account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+msgstr "un cont de server Exchange trimite de la alte adrese doar cât permite serverul său, lucru pe care MailCraft nu îl solicită încă"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31152,8 +31206,8 @@ msgstr "aici doar un cont de server Exchange are arhivă online"
 #. what a command says
 #: crates/engine/src/cmd/senders.rs
 #, fuzzy
-msgid "only an IMAP account sends from other addresses"
-msgstr "doar un cont IMAP trimite de la alte adrese"
+msgid "only an IMAP or Microsoft account sends from other addresses"
+msgstr "doar un cont IMAP sau Microsoft trimite de la alte adrese"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs
@@ -36886,6 +36940,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+#~ msgstr "Un cont Microsoft sau Exchange trimite de la alte adrese doar cât permite serverul său, lucru pe care MailCraft nu îl solicită încă"
+
+#, fuzzy
+#~ msgid "only an IMAP account sends from other addresses"
+#~ msgstr "doar un cont IMAP trimite de la alte adrese"
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

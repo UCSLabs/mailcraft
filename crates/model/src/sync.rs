@@ -1781,6 +1781,11 @@ pub struct GraphMailRequest {
     /// save whose answer never came back, is taken away (review of #1116).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub clear_copies: Vec<String>,
+    /// The drafts earlier sends made on the server of messages that didn't go, or may not have, and
+    /// that weren't taken away then: taken away before anything is sent, but for one that somebody
+    /// changed, which is the owner's.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub made_drafts: Vec<MadeDraft>,
     /// What waits in the Outbox, sent after the drafts (R3.4.2).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sends: Vec<SendUp>,
@@ -2256,6 +2261,10 @@ pub struct GraphMailResult {
     /// end (or that was of no shape to look for).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cleared: Vec<ClearCopies>,
+    /// Those of [`GraphMailRequest::made_drafts`] that are settled: gone, or (not `gone`) changed by
+    /// somebody and so the owner's. Any other is asked for again next run.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub made_drafts: Vec<MadeDraft>,
 }
 
 /// What a look for the clear copies in Drafts of a message sent Encrypted came to
@@ -2367,6 +2376,7 @@ impl GraphMailResult {
         self.drafts.extend(piece.drafts);
         self.sent.extend(piece.sent);
         self.cleared.extend(piece.cleared);
+        self.made_drafts.extend(piece.made_drafts);
         if piece.listing.is_some() {
             self.listing = piece.listing;
         }

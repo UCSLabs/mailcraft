@@ -1870,6 +1870,7 @@ fn a_saved_draft_is_kept_as_the_sent_copy_only_when_it_went_clear() {
             draft_left: String::new(),
             blind_sent: Vec::new(),
             filed_as: String::new(),
+            made: None,
         };
         crate::cmd::graph_send::send_done(&mut s.mailbox, a, &done, Default::default(), &mut Vec::new());
         if keyed {

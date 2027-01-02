@@ -60,6 +60,12 @@ pub struct SyncedAttachment {
 #[serde(default, rename_all = "camelCase")]
 pub struct DraftState {
     pub subject: String,
+    /// The address it is from, as the draft has it (#2576): the account's own, or one of its
+    /// other sender addresses. Empty in what was kept before it was written down, which is taken
+    /// for the account's own ([`from_differs`]); [`FROM_UNKNOWN`] after a change of it whose
+    /// answer was lost.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub from: String,
     /// The [`fingerprint`] of the body as it goes up ([`DraftBody::of`]).
     pub body: u64,
     pub to: Vec<Address>,
@@ -86,6 +92,7 @@ impl DraftState {
     pub fn of(m: &Message) -> DraftState {
         DraftState {
             subject: m.subject.clone(),
+            from: m.from.email.clone(),
             body: DraftBody::of(m).hash,
             to: m.to.clone(),
             cc: m.cc.clone(),
@@ -101,6 +108,22 @@ impl DraftState {
                 .collect(),
         }
     }
+}
+
+/// What [`DraftState::from`] holds when a change of who a draft is from went up and its answer
+/// was lost (#2576): what the server has it from isn't known, so [`from_differs`] finds it
+/// different from any address, and the next save names it again. No address is written so.
+pub const FROM_UNKNOWN: &str = "?";
+
+/// Whether the From of a draft, `now`, says another thing than `was` (what the server last had)
+/// to an account whose own address is `own` (#2576): the account's own address, in any letter
+/// case, and nothing at all (a draft kept before the From was written down) are the same.
+pub fn from_differs(was: &str, now: &str, own: &str) -> bool {
+    let of = |address: &str| {
+        let address = address.trim();
+        if address.is_empty() || address.eq_ignore_ascii_case(own.trim()) { String::new() } else { address.to_ascii_lowercase() }
+    };
+    of(was) != of(now)
 }
 
 /// The [`fingerprint`] of an attachment: what it holds, and how the body shows it.
@@ -144,6 +167,15 @@ pub struct ServerDraft {
     /// until it is saved again (#3255). The rest of it is as it was made here.
     #[serde(skip_serializing_if = "is_false")]
     pub earlier: bool,
+    /// The server's copy may be from an alias (#2576): it was saved or queued here from one of the
+    /// account's other sender addresses, and the server hasn't said since that it has it from the
+    /// account's own. Only then is the account's own address named to it (benandez on #3046).
+    #[serde(skip_serializing_if = "is_false")]
+    pub aliased: bool,
+    /// The server refused what was saved here last, which waits for nothing now: should the
+    /// server's copy change meanwhile, both are kept.
+    #[serde(skip_serializing_if = "is_false")]
+    pub refused: bool,
 }
 
 impl ServerDraft {
@@ -250,6 +282,12 @@ pub struct DraftUp {
     pub saves: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subject: Option<String>,
+    /// Who it is from (Graph's `from`): one of the account's other sender addresses, an alias of
+    /// the mailbox (#2576), or the account's own address. That is named only while the server's
+    /// copy may be from an alias ([`ServerDraft::aliased`]): a message that never had one says
+    /// nothing of it, saved or sent (nor does a shared mailbox's, which sends from no alias).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<Address>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<DraftBody>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -287,6 +325,7 @@ impl DraftUp {
     /// Whether it changes anything of the message itself (rather than its attachments).
     pub fn has_fields(&self) -> bool {
         self.subject.is_some()
+            || self.from.is_some()
             || self.body.is_some()
             || self.to.is_some()
             || self.cc.is_some()
@@ -341,6 +380,10 @@ pub struct DraftDone {
     /// The server no longer has the draft (404), or won't take it (403, 400): the status.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refused: Option<u16>,
+    /// It was refused for the address it is from: Microsoft doesn't let the account send as that
+    /// address (Graph's `ErrorSendAsDenied`).
+    #[serde(skip_serializing_if = "is_false")]
+    pub sender_refused: bool,
     /// The server's copy was changed elsewhere since it was last seen: nothing was written, and
     /// both are to be kept (S26).
     #[serde(skip_serializing_if = "is_false")]
@@ -372,6 +415,12 @@ pub struct SendUp {
     /// before the message goes, to take it away after. Empty otherwise.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub discard_marker: String,
+    /// The alias of the mailbox a message sent as MIME is from (#2576): one of the account's
+    /// other sender addresses. The send makes the MIME a draft, sets its `from` and sends that,
+    /// as Graph documents, rather than leave the address to the MIME's `From`. `None` for a
+    /// message from the account's own address.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<Address>,
 }
 
 /// What became of a message sent.
@@ -394,6 +443,11 @@ pub enum SendOutcome {
 /// address where the owner reads it; nothing is ever sent from another address instead.
 pub const SEND_AS_DENIED: &str = "you don't have permission to send as this shared mailbox";
 
+/// The `why` of a message held because Microsoft doesn't let the account send as the address it is
+/// from (`ErrorSendAsDenied` for an alias or a send-as address, #2576). The engine says which
+/// address, and what to do, where the owner reads it.
+pub const SENDER_DENIED: &str = "Microsoft says this account may not send as that address";
+
 /// Why a personal Microsoft account's mail didn't go when Microsoft has turned off sending by SMTP
 /// for that mailbox (#2603, `535 5.7.139 … SmtpClientAuthentication is disabled`): nothing the owner
 /// or MailCraft can change. The engine says what to do instead where the message is read.
@@ -412,6 +466,31 @@ pub fn marker_of(id: &str) -> Option<&str> {
 }
 
 const MARKER_ID: &str = "marker:";
+
+/// A draft a send made on a Microsoft account's server to send a message as, because `sendMail`
+/// can't say all of it (a delivery receipt, an alias's `from`). It is this program's own, never a
+/// draft of the owner's, until somebody changes it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MadeDraft {
+    pub id: String,
+    /// The server's change key of it as it was made: with another one, somebody changed it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub change_key: String,
+    /// It is no draft in Drafts any more: sent, or taken away.
+    #[serde(skip_serializing_if = "is_false")]
+    pub gone: bool,
+    /// The server wouldn't have a draft an earlier try left taken away (this one, or, of a send, an
+    /// earlier one): said once, and not asked for again.
+    #[serde(skip_serializing_if = "is_false")]
+    pub stuck: bool,
+    /// None was made: an earlier try of the send, whose answer was lost, was sent after all.
+    #[serde(skip_serializing_if = "is_false")]
+    pub sent_before: bool,
+}
+
+/// Most drafts of sends that didn't go one Graph run takes away; more go with the next.
+pub const MAX_MADE_DRAFTS: usize = 50;
 
 /// A message sent and what became of it, with what became of its draft on the way.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -437,4 +516,9 @@ pub struct SendDone {
     /// word: held to size where it is taken in.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub filed_as: String,
+    /// The draft the send made on the server for the message, when it made one and that isn't the
+    /// owner's by now: a listing of Drafts may still have it, and one not `gone` is taken away by
+    /// the next run ([`super::GraphMailRequest::made_drafts`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub made: Option<MadeDraft>,
 }

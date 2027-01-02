@@ -2042,12 +2042,15 @@ pub struct Mailbox {
     /// message has gone, they are not drafts of the owner's. Each is the account, the server id and
     /// the change key last seen of it: one changed since (in another program) is a draft of the
     /// owner's again. Bounded ([`Mailbox::set_aside_refused_copy`]).
+    /// Of a Microsoft account: the drafts its sends made ([`Mailbox::note_made_draft`]).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
     pub refused_copies: Vec<(Id, String, String)>,
     /// The drafts an Exchange server kept of messages that went, which the run could not take away
     /// (#2634), by account, Internet Message-ID and server id (or `marker:` id): listed in Drafts,
     /// they are not drafts of the owner's, even after their delete was refused. The last
     /// [`MAX_REFUSED_COPIES`] ([`Mailbox::note_sent_draft_left`]).
+    /// Of a Microsoft account, with no Message-ID: those of [`Mailbox::refused_copies`] that no run
+    /// takes away ([`Mailbox::note_made_draft`]).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub sent_drafts_left: Vec<(Id, String, String)>,
     /// The renames of each Microsoft account's list of categories that its server hasn't the new
@@ -4532,6 +4535,31 @@ impl Mailbox {
     /// The change key last seen of the set-aside copy `server_id` of `account`, if it is one.
     pub fn refused_copy(&self, account: Id, server_id: &str) -> Option<&str> {
         self.refused_copies.iter().find(|(a, id, _)| *a == account && id == server_id).map(|(.., key)| key.as_str())
+    }
+
+    /// What is known now of the draft a send of `account`, a Microsoft account, made on the server
+    /// (#1160, #3076): no draft of the owner's. It is set aside while its change key is the same,
+    /// that of one `gone` from Drafts being the one a listing that still has it says first. One not
+    /// gone is asked to be taken away, unless the server wouldn't have it or it `may_go` still.
+    // lean: an id the server never lists again stays until the account goes, 1,000 at most.
+    pub fn note_made_draft(&mut self, account: Id, made: &crate::sync::MadeDraft, may_go: bool) {
+        if made.id.is_empty() {
+            return;
+        }
+        self.release_refused_copy(account, &made.id);
+        self.set_aside_refused_copy(account, &made.id, if made.gone { "" } else { &made.change_key });
+        if made.gone || made.stuck || may_go {
+            self.note_sent_draft_left(account, "", &made.id);
+        }
+    }
+
+    /// Stop keeping the server's item `id` of `account` apart as the draft a send made
+    /// ([`Mailbox::note_made_draft`]): it has left Drafts. Whether it was one.
+    pub fn let_go_of_made_draft(&mut self, account: Id, id: &str) -> bool {
+        let before = self.refused_copies.len() + self.sent_drafts_left.len();
+        self.release_refused_copy(account, id);
+        self.sent_drafts_left.retain(|(a, message_id, left)| !(*a == account && message_id.is_empty() && left == id));
+        before != self.refused_copies.len() + self.sent_drafts_left.len()
     }
 
     /// Stop setting the copy `server_id` of `account` aside (it is gone, or a draft of the owner's).

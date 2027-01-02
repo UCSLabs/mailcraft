@@ -44,6 +44,7 @@ pub(super) const PROPERTIES: &[&str] = &[
     "id",
     "receivedDateTime",
     "createdDateTime",
+    "lastModifiedDateTime",
     "sentDateTime",
     "subject",
     "from",
@@ -122,6 +123,8 @@ pub struct Message {
     pub headers: Vec<(String, String)>,
     /// Its attachments.
     pub attachments: Vec<super::drafts::Attached>,
+    /// When it was last changed since it was made ([`Message::received`]), if it was.
+    pub modified: Option<Timestamp>,
     /// When it last changed, in the stand-in's count of changes.
     pub(super) changed: u64,
     /// When its read state alone last changed, with [`Mail::read_alone`] (0: never).
@@ -138,6 +141,7 @@ impl Message {
             "id": shown(&self.id, immutable),
             "receivedDateTime": format!("{}Z", stamp(self.received).trim_end_matches(".0000000")),
             "createdDateTime": format!("{}Z", stamp(self.received).trim_end_matches(".0000000")),
+            "lastModifiedDateTime": format!("{}Z", stamp(self.modified.unwrap_or(self.received)).trim_end_matches(".0000000")),
             "sentDateTime": format!("{}Z", stamp(self.received.saturating_sub(30)).trim_end_matches(".0000000")),
             "subject": self.subject,
             "from": address(&self.from),
@@ -336,6 +340,9 @@ pub struct Mail {
     pub(super) uploads: HashMap<String, super::drafts::Upload>,
     /// The ids of messages taken away with `permanentDelete` (not kept recoverable).
     pub purged: Vec<String>,
+    /// A message made from MIME gets a Message-ID of the server's, not the one in the MIME (what
+    /// Exchange does with it isn't documented).
+    pub own_message_ids: bool,
     /// `permanentDelete` is refused (`403`), as a mailbox that doesn't offer it does.
     pub no_permanent_delete: bool,
 }

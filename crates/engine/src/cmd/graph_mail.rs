@@ -87,6 +87,7 @@ pub fn graph_mail_request(s: &Session, account: Id) -> Result<GraphMailRequest, 
         // (Looked for once an hour, with the full sweep, and at the first run after the mailbox is opened.)
         bcc_keep: full_sweep_due(s, account).then(|| outbox_message_ids(s, account)).flatten(),
         clear_copies: super::graph_drafts::clear_copies(&s.mailbox, account, s.now()),
+        made_drafts: super::graph_send::made_drafts(&s.mailbox, account),
         sends,
         send_by_smtp: super::graph_send::sends_by_smtp(a),
         // Mail moved or copied here from another mailbox of the same owner's (#70).
@@ -105,9 +106,10 @@ pub fn graph_mail_request(s: &Session, account: Id) -> Result<GraphMailRequest, 
 /// [`graph_mail_request`] for a run that is to be handed to a host. What a personal Microsoft
 /// account sends over SMTP is kept in Sent Items once it has gone, as it went (#2952): whether
 /// each message goes neither Signed nor Encrypted is recorded now, as for an Exchange server
-/// account ([`super::graph_send::note_sends`]).
+/// account ([`super::graph_send::note_sends`]). And each message waiting to go says who it goes from.
 pub fn graph_mail_request_noted(s: &mut Session, account: Id) -> Result<GraphMailRequest, CmdError> {
     let request = graph_mail_request(s, account)?;
+    super::graph_send::note_from(s, &request.sends);
     if request.send_by_smtp {
         super::graph_send::note_sends(s, &request.sends);
     }
@@ -550,6 +552,11 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
         if super::graph_drafts::clear_copies_done(&mut s.mailbox, account, looked, now, s.interface_language, &mut refused) {
             taken.updated += 1;
         }
+    }
+    // The drafts of sends that didn't go: gone, or not to be deleted.
+    for made in &result.made_drafts {
+        super::graph_send::made_draft(&mut s.mailbox, account, made, false, s.interface_language, &mut refused);
+        s.dirty = true;
     }
     // What was sent (R3.4.2): gone from the Outbox, or held there with what happened.
     let mut sent = 0;

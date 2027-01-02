@@ -216,6 +216,11 @@ pub fn cancel_send(s: &mut Session, id: Id) -> Result<(), CmdError> {
     // A draft again: should it go Encrypted again, a clear copy is looked for afresh.
     if let Some(sd) = m.server_draft.as_mut() {
         sd.clear_looked = false;
+        // What the server refused of it is here alone: it goes up as a draft saved again does.
+        if sd.refused && !m.local_only {
+            sd.pending = true;
+            sd.saves = sd.saves.saturating_add(1);
+        }
     }
     if s.undo_send == Some(id) {
         s.undo_send = None;

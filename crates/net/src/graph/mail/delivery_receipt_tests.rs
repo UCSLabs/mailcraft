@@ -73,7 +73,7 @@ fn a_refused_receipt_draft_keeps_its_mime_out_of_the_error() {
         }
     });
     let graph = crate::graph::Graph::at(&server.url(""), TOKEN).unwrap();
-    let error = super::send_with_receipt(&graph, 9, &message, &body, "", &mut Default::default()).unwrap_err();
+    let error = super::send_stamped(&graph, 9, &message, &body, "", super::Stamp { receipt: true, from: None }, &mut Default::default()).unwrap_err();
     let request = server.request(server.asked() - 1);
     assert!(request.starts_with("POST /v1.0/me/messages "), "{request}");
     assert_eq!(request.split_once("\r\n\r\n").unwrap().1, body);
@@ -147,6 +147,29 @@ fn a_draft_that_cannot_be_removed_stays_to_be_sent() {
     assert!(all.sent.is_empty(), "no send was asked, so it is not held as possibly sent: {:?}", all.sent);
     assert!(all.errors.iter().any(|e| e.contains("Couldn't send")), "{:?}", all.errors);
     assert!(server.state().sent.is_empty());
+}
+
+/// #3076: also of a shared mailbox, at its own address.
+#[test]
+fn a_refused_send_that_asks_for_a_receipt_leaves_no_draft() {
+    for shared in [false, true] {
+        let server = StandIn::start().unwrap();
+        let (email, at) = if shared { ("team@example.org", "users/team@example.org") } else { ("owner@example.org", "me") };
+        if shared {
+            server.state().add_other(email, true);
+        }
+        server.state().fail_next.push((format!("POST /v1.0/{at}/messages/*/send"), 403, "ErrorSendAsDenied".into()));
+        let sends = vec![SendUp { message: 9, mime: Some(Box::new(going(true))), ..Default::default() }];
+        let request = GraphMailRequest { account: 3, email: email.into(), shared, sends, ..Default::default() };
+        let pieces = whole_run(&server.url(), TOKEN, &request, Arc::new(Gate::new()), QUICK, &AtomicBool::new(false));
+        let sent: Vec<_> = pieces.into_iter().flat_map(|p| p.sent).collect();
+        assert!(matches!(sent.as_slice(), [d] if matches!(d.outcome, SendOutcome::Held { lost: false, .. })), "{shared}: {sent:?}");
+        assert!(sent[0].made.as_ref().is_some_and(|m| m.gone), "{shared}: {sent:?}");
+        let state = server.state();
+        assert!(state.sent.is_empty());
+        let left = if shared { state.others[0].mailbox.messages.len() } else { state.mailbox.messages.len() };
+        assert_eq!(left, 0, "{shared}");
+    }
 }
 
 fn drafts_left(server: &StandIn) -> usize {
@@ -290,6 +313,30 @@ fn a_receipt_the_server_times_out_on_waits_to_be_tried_again() {
     assert!(server.state().sent.is_empty());
 }
 
+/// A draft an earlier try left may be past what could be read of Drafts: no other is made, and the
+/// message waits for the next run. It wasn't refused, and the send never says that it was.
+#[test]
+fn a_receipt_waits_while_drafts_cant_be_read_to_its_end() {
+    let server = StandIn::start().unwrap();
+    let mut message = going(true);
+    message.id = 9;
+    // The leftover, listed with an id no request can name: the look for it isn't finished.
+    server.state().lose_next.push("POST /v1.0/me/messages".into());
+    crate::graph::send_recording_at(&server.url(), TOKEN, &message, &Default::default(), &mut Vec::new()).unwrap_err();
+    {
+        let mut state = server.state();
+        let id = state.mailbox.messages.keys().next().cloned().expect("made, and the answer never came back");
+        let mut m = state.mailbox.messages.remove(&id).unwrap();
+        m.id = "no\\good".into();
+        state.mailbox.messages.insert(m.id.clone(), m);
+    }
+    let err = crate::graph::send_recording_at(&server.url(), TOKEN, &message, &Default::default(), &mut Vec::new()).unwrap_err();
+    assert!(matches!(err, crate::NetError::Busy { .. }), "it waits for the next run: {err:?}");
+    assert!(!crate::graph::send_unsure(&err), "nothing was sent: {err:?}");
+    assert!(server.state().sent.is_empty());
+    assert_eq!(drafts_left(&server), 1, "no second draft beside the leftover");
+}
+
 #[test]
 fn a_receipt_the_server_does_not_set_is_not_taken_for_sent() {
     let server = StandIn::start().unwrap();
@@ -316,24 +363,31 @@ fn the_outbox_send_asks_for_a_delivery_receipt_on_the_copy_it_files() {
 
 #[test]
 fn a_marker_lookup_the_server_fails_is_tried_again() {
-    let server = StandIn::start().unwrap();
-    // The first GET is the look for an unmarked leftover, which is logged and passed. The
-    // second is the marker lookup, before any send.
-    server.state().fail_next.push(("GET".into(), 500, "InternalServerError".into()));
-    server.state().fail_next.push(("GET".into(), 500, "InternalServerError".into()));
-    let mut message = going(true);
-    message.id = 9;
-    let err = crate::graph::send_recording_at(&server.url(), TOKEN, &message, &Default::default(), &mut Vec::new()).unwrap_err();
-    assert!(matches!(err, crate::NetError::Busy { .. }), "a lookup that fails waits for the next run: {err:?}");
-    assert!(!crate::graph::send_unsure(&err), "{err:?}");
-    assert!(server.state().sent.is_empty());
+    // The first GET is the look for an unmarked leftover, the second the marker lookup, both
+    // before anything is made or sent. Either failing waits for the next run. (The first used to
+    // be logged and passed, and another draft made beside the leftover: CodeRabbit on #3046.)
+    for leftover_look_fine in [false, true] {
+        let server = StandIn::start().unwrap();
+        if leftover_look_fine {
+            server.state().fail_next.push(("GET".into(), 200, r#"{"value": []}"#.into()));
+        }
+        server.state().fail_next.push(("GET".into(), 500, "InternalServerError".into()));
+        let mut message = going(true);
+        message.id = 9;
+        let err = crate::graph::send_recording_at(&server.url(), TOKEN, &message, &Default::default(), &mut Vec::new()).unwrap_err();
+        assert!(matches!(err, crate::NetError::Busy { .. }), "a lookup that fails waits for the next run ({leftover_look_fine}): {err:?}");
+        assert!(!crate::graph::send_unsure(&err), "{err:?}");
+        assert!(server.state().sent.is_empty());
+        assert_eq!(drafts_left(&server), 0, "nothing made ({leftover_look_fine})");
+        assert!(server.state().fail_next.is_empty(), "every planned answer was used ({leftover_look_fine})");
+    }
 }
 
 #[test]
 fn removing_an_earlier_draft_that_fails_is_tried_again() {
     let server = StandIn::start().unwrap();
     leave_draft(&server, "Earlier copy", &super::send::receipt_marker("mine@example.org", 9));
-    server.state().fail_next.push(("DELETE".into(), 500, "InternalServerError".into()));
+    server.state().fail_next.push(("DELETE".into(), 503, "ServiceUnavailable".into()));
     let mut message = going(true);
     message.id = 9;
     let err = crate::graph::send_recording_at(&server.url(), TOKEN, &message, &Default::default(), &mut Vec::new()).unwrap_err();

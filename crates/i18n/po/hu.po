@@ -176,6 +176,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "A(z) „{subject}” üzenetet nem sikerült titkosítani, ezért nem lett elküldve: {why}. Az üzenet a Postázandó üzenetek mappában marad."
 
 #. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "'{subject}' had been sent already, so it wasn't sent again. Look in Sent Items."
+msgstr "A(z) „{subject}” üzenet már el lett küldve, ezért nem lett újra elküldve. Nézze meg az Elküldött elemek mappában."
+
+#. what a command says
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
@@ -5391,6 +5397,12 @@ msgstr "Nem sikerült megerősíteni, hogy a kiszolgálón van-e másolat a(z) �
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr "Nem sikerült megerősíteni, hogy a kiszolgáló megőrizte-e a(z) „{subject}” másolatát az Elküldött elemek mappában; ha igen, ott meg fog jelenni. Nem próbálkozunk újra."
 
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Couldn't delete a draft that MailCraft made to send a message. You can delete it in Outlook."
+msgstr "Nem sikerült törölni egy piszkozatot, amelyet a MailCraft egy üzenet küldéséhez hozott létre. Az Outlookban törölheti."
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5552,6 +5564,12 @@ msgstr "Nem sikerült beolvasni az üzenetek méretét ebben a mappában: „{na
 #, fuzzy
 msgid "Couldn't reconnect to carry on with \"{name}\""
 msgstr "Nem sikerült újracsatlakozni, hogy folytassa a(z) „{name}” mappával"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_drafts.rs
+#, fuzzy
+msgid "Couldn't save the draft '{subject}' on the server: Microsoft doesn't allow this account to send as {address}. Choose another address in From, or ask your organisation's administrator to allow this one."
+msgstr "A(z) „{subject}” piszkozat nem menthető a kiszolgálóra: a Microsoft nem engedi, hogy ez a fiók {address} néven küldjön. Válasszon másik címet a Feladó mezőben, vagy kérje meg szervezete rendszergazdáját, hogy engedélyezze ezt."
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
@@ -12386,6 +12404,18 @@ msgstr "A Microsoft 365 mail Microsoft-fiókként kerül hozzáadásra: beiratko
 msgid "Microsoft 365 or Outlook.com (built in)"
 msgstr "Microsoft 365 vagy Outlook.com (beépített)"
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Microsoft 365 sends as one of these only when this mailbox has permission to send as it."
+msgstr "A Microsoft 365 csak akkor küld ezek egyikeként, ha ennek a postafióknak van engedélye a nevében küldeni."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Microsoft 365 sends from an alias only when your organisation allows sending from aliases; otherwise the message goes from the mailbox's main address."
+msgstr "A Microsoft 365 csak akkor küld álnévről, ha a szervezete engedélyezi az álnevekről való küldést; egyébként az üzenet a postafiók fő címéről megy el."
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -12421,6 +12451,12 @@ msgstr "A Microsoft nem adott vissza érvényes levelezési jogosultságot ehhez
 #, fuzzy
 msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
 msgstr "A Microsoft nem engedte, hogy a MailCraft elküldje a fiók leveleit: a Postázandó üzenetek mappában várnak"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Microsoft doesn't allow this account to send as {address}"
+msgstr "a Microsoft nem engedi, hogy ez a fiók {address} néven küldjön"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -12523,6 +12559,12 @@ msgstr "A Microsoft levelezési engedélyezése átmenetileg nem érhető el"
 #, fuzzy
 msgid "Microsoft mail authorization unavailable; check your sign-in"
 msgstr "A Microsoft levelezési engedélyezése nem érhető el; ellenőrizze a bejelentkezését"
+
+#. interface
+#: crates/ui-egui/src/compose/from_list.rs
+#, fuzzy
+msgid "Microsoft may send this from the mailbox's main address instead, if your organisation doesn't allow sending from aliases."
+msgstr "Ha a szervezete nem engedélyezi az álnevekről való küldést, a Microsoft ezt az üzenetet a postafiók fő címéről küldheti el."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -28963,12 +29005,6 @@ msgstr "egy JMAP-fiók a kiszolgálója által megadott címekről küld, amelye
 msgid "a JMAP account's server and address can't be changed once its mail is here: remove it and add the other one"
 msgstr "a JMAP-fiók szervere és címe nem módosítható, ha a posta itt van: távolítsa el és adja hozzá a másikat"
 
-#. what a command says
-#: crates/engine/src/cmd/senders.rs
-#, fuzzy
-msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
-msgstr "A Microsoft- vagy Exchange-fiók csak annyi más címről küldhet, amennyit a szervere megenged, amit a MailCraft még nem kérdez le"
-
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -29170,6 +29206,12 @@ msgid "a message that isn't on the server has no flags there"
 msgstr "Egy üzenet, ami nincs a szerveren, nincs rajta zászló."
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a personal Microsoft account (Outlook.com) doesn't send from other addresses in MailCraft yet: that hasn't been tested"
+msgstr "a személyes Microsoft-fiók (Outlook.com) a MailCraftban még nem küld más címekről: ezt még nem tesztelték"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a personal Microsoft account (Outlook.com) has no shared mailboxes: they are Microsoft 365's"
@@ -29308,6 +29350,12 @@ msgid "a shared mailbox keeps as much mail offline as the account it is opened t
 msgstr "a megosztott postafiók a megnyitásához használt fiók beállítása szerint tárol leveleket kapcsolat nélküli használatra. Adja meg azt a fiókot."
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a shared mailbox sends from its own address only"
+msgstr "a megosztott postafiók csak a saját címéről küld"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a shared mailbox stays under the account it is opened through: move that account"
@@ -29420,6 +29468,12 @@ msgstr "legalább egy címzett hozzáadása"
 #, fuzzy
 msgid "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
 msgstr "egy titkosított levél van megnyitva az ablakban: a szövege nem jelenik meg az ügynököknek, ezért nincs képernyőkép, amíg be nem zárják"
+
+#. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "an Exchange server account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+msgstr "az Exchange-szerverfiók csak annyi más címről küldhet, amennyit a szervere megenged, amit a MailCraft még nem kérdez le"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31047,8 +31101,8 @@ msgstr "itt csak Exchange-kiszolgálófióknak van online archívuma"
 #. what a command says
 #: crates/engine/src/cmd/senders.rs
 #, fuzzy
-msgid "only an IMAP account sends from other addresses"
-msgstr "csak az IMAP-fiók küldhet más címekről"
+msgid "only an IMAP or Microsoft account sends from other addresses"
+msgstr "csak az IMAP- vagy Microsoft-fiók küldhet más címekről"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs
@@ -36614,6 +36668,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+#~ msgstr "A Microsoft- vagy Exchange-fiók csak annyi más címről küldhet, amennyit a szervere megenged, amit a MailCraft még nem kérdez le"
+
+#, fuzzy
+#~ msgid "only an IMAP account sends from other addresses"
+#~ msgstr "csak az IMAP-fiók küldhet más címekről"
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

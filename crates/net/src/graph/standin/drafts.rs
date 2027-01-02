@@ -93,6 +93,8 @@ pub(super) struct Written {
     pub reply_to: Option<Vec<String>>,
     pub read_receipt: Option<bool>,
     pub delivery_receipt: Option<bool>,
+    /// Who it is from (`from`), which a draft may say (#2576: one of the mailbox's aliases).
+    pub from: Option<String>,
 }
 
 impl Written {
@@ -105,6 +107,7 @@ impl Written {
             || self.reply_to.is_some()
             || self.read_receipt.is_some()
             || self.delivery_receipt.is_some()
+            || self.from.is_some()
     }
 
     /// Take `name` when it is one of a draft's own parts: whether it was.
@@ -124,6 +127,10 @@ impl Written {
             }
             "isDeliveryReceiptRequested" => {
                 self.delivery_receipt = Some(value.as_bool().ok_or_else(|| bad("'isDeliveryReceiptRequested' is true or false."))?);
+            }
+            "from" => {
+                let address = value.pointer("/emailAddress/address").and_then(Value::as_str).filter(|a| a.contains('@'));
+                self.from = Some(address.ok_or_else(|| bad("'from' is a recipient."))?.to_string());
             }
             _ => return Ok(false),
         }
@@ -155,6 +162,9 @@ impl Written {
         }
         if let Some(delivery_receipt) = self.delivery_receipt {
             m.delivery_receipt = delivery_receipt;
+        }
+        if let Some(from) = self.from {
+            m.from = from;
         }
     }
 }
@@ -454,7 +464,7 @@ impl State {
         };
         let html = field("Content-Type").is_some_and(|t| t.to_ascii_lowercase().starts_with("text/html"));
         let (subject, to, cc, bcc) = (field("Subject").unwrap_or_default(), list("To"), list("Cc"), list("Bcc"));
-        let (in_reply_to, internet_id) = (field("In-Reply-To").unwrap_or_default(), field("Message-ID"));
+        let (in_reply_to, internet_id) = (field("In-Reply-To").unwrap_or_default(), field("Message-ID").filter(|_| !self.mailbox.own_message_ids));
         let body = body.trim_end().to_string();
         Ok(self.draft_of(|m| {
             m.subject = subject;

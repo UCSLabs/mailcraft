@@ -85,6 +85,7 @@ fn a_change_and_a_message_go_with_a_run_that_is_due_by_itself_and_the_answers_ar
         draft_left: String::new(),
         blind_sent: Vec::new(),
         filed_as: String::new(),
+        made: None,
     }];
     tx.send(last(&job, JmapMailResult { partial: true, changes, sent, ..Default::default() })).unwrap();
     app.poll_sync();
@@ -221,6 +222,7 @@ fn a_message_whose_answer_never_came_is_held_at_the_next_run_and_not_sent_again(
         draft_left: String::new(),
         blind_sent: Vec::new(),
         filed_as: String::new(),
+        made: None,
     }];
     tx.send(last(&job, JmapMailResult { sent, ..Default::default() })).unwrap();
     app.poll_sync();
@@ -251,6 +253,7 @@ fn a_run_that_sent_as_many_as_a_run_sends_is_followed_at_once_by_one_for_the_res
         draft_left: String::new(),
         blind_sent: Vec::new(),
         filed_as: String::new(),
+        made: None,
     };
     let sent: Vec<SendDone> = job.request.sends.iter().map(|up| sent(up.message)).collect();
     tx.send(last(&job, JmapMailResult { whole: true, sent, ..Default::default() })).unwrap();
@@ -289,6 +292,7 @@ fn a_delivery_receipt_notice_does_not_hold_back_what_is_still_queued() {
         draft_left: String::new(),
         blind_sent: Vec::new(),
         filed_as: String::new(),
+        made: None,
     };
     let sent: Vec<SendDone> = job.request.sends.iter().map(|up| sent(up.message)).collect();
     tx.send(last(&job, JmapMailResult { whole: true, sent, ..Default::default() })).unwrap();

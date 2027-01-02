@@ -741,6 +741,9 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     let mut left = now.sent_drafts_left.clone();
     left.retain(|(account, ..)| out.account(*account).is_some());
     out.sent_drafts_left = left;
+    let mut copies = now.refused_copies.clone();
+    copies.retain(|(account, ..)| out.account(*account).is_some());
+    out.refused_copies = copies;
     // (Whether an account has to be signed in again, #1556, is its server's word too: the steps
     // are told it as it comes, [`crate::Session::sign_in_word_in_steps`].)
     returned(&mut out, now);
@@ -2268,6 +2271,8 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
     if let Some(sd) = m.server_draft.as_mut().filter(|_| differs) {
         sd.pending = true;
         sd.saves = sd.saves.saturating_add(1);
+        // (Back from an alias, the server may have it from the alias again, #2576.)
+        sd.aliased |= t.server_draft.as_ref().is_some_and(|then| then.aliased);
     }
     Some(Arc::new(m))
 }

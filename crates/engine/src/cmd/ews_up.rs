@@ -71,6 +71,7 @@ pub(crate) fn bounded_up(result: &mut EwsMailResult) {
             draft_left: String::new(),
             blind_sent: std::mem::take(&mut done.blind_sent),
             filed_as: String::new(),
+            made: None,
         };
     }
 }

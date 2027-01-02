@@ -226,9 +226,11 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
     // send (Send As denied, say) may have kept what it was given in Drafts, under an id this
     // mailbox has never seen. That copy, listed, is the same message, taken by its Message-ID: not
     // a second one beside the message held in the Outbox. (One copy for each send it refused.)
-    // (Of an Exchange server account alone: a Microsoft account's server keeps no such copy.)
-    let in_drafts =
-        mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Drafts) && mb.account(account).is_some_and(|a| a.kind == AccountKind::Exchange);
+    // (Of an Exchange server account alone. A Microsoft account's server keeps one too, the draft a
+    // send made there; but the send says its id, by which it is kept apart without being the held
+    // message's draft: `Mailbox::note_made_draft`.)
+    let drafts = mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Drafts);
+    let in_drafts = drafts && mb.account(account).is_some_and(|a| a.kind == AccountKind::Exchange);
     let refused_waiting: Vec<(String, Id)> = match mb.folder_of_kind(account, FolderKind::Outbox) {
         Some(outbox) if in_drafts => mb
             .messages_in(outbox)
@@ -259,7 +261,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
         }
     }
     for id in &page.removed {
-        mb.release_refused_copy(account, id);
+        mb.let_go_of_made_draft(account, id);
         let Some(m) = index.find(mb, account, id) else {
             // Being moved out of the account, and gone from where it was: a refused move has
             // nothing to go back to there, unless it turns up in another folder (#451).
@@ -311,6 +313,9 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
         if there.server.id.is_empty() {
             continue;
         }
+        // The draft a send made, filed under its id (or moved there by somebody): a message as any
+        // other from now on.
+        let was_made = answers && (!drafts || there.draft == Some(false)) && mb.let_go_of_made_draft(account, &there.server.id);
         let mut found = index.find(mb, account, &there.server.id);
         // The copy of a refused send that the owner changed in another program since it was taken
         // for a held message: no longer that message's. It is let go, and comes down as the draft
@@ -322,12 +327,18 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
         // A further copy set aside, changed in another program since: a draft of the owner's now.
         if found.is_none()
             && let Some(key) = mb.refused_copy(account, &there.server.id)
-            && !key.is_empty()
             && !there.server.change_key.is_empty()
             && key != there.server.change_key
         {
-            mb.release_refused_copy(account, &there.server.id);
-            released = true;
+            if !key.is_empty() {
+                mb.let_go_of_made_draft(account, &there.server.id);
+                released = true;
+            } else if answers && mb.sent_draft_left(account, "", &there.server.id) {
+                // The draft of a send, sent or taken away, and still listed (#1160): known by this
+                // change key from now on.
+                mb.release_refused_copy(account, &there.server.id);
+                mb.set_aside_refused_copy(account, &there.server.id, &there.server.change_key);
+            }
         }
         match found {
             Some(m) => {
@@ -360,7 +371,9 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
             }
             // A further copy of a refused send, set aside while its message was held: not a draft of
             // the owner's, though the message has gone since.
-            None if mb.refused_copy(account, &there.server.id).is_some() => {}
+            // (Of a Microsoft account with no change key known, it can't be told from one the owner
+            // changed: shown.)
+            None if mb.refused_copy(account, &there.server.id).is_some_and(|key| !answers || !key.is_empty()) => {}
             // The draft of a message that went, which the run could not take away (`draft_left`):
             // not a draft of the owner's any more, and brought in here it would be one that sends
             // the message a second time.
@@ -378,6 +391,8 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                 // only when the server says so (`update`), and is a draft again when moved back.
                 if sent_items {
                     message.draft = false;
+                    // (Drafts may be listed after this, with it there still: `update`.)
+                    message.sent_here = was_made;
                     // The copy of a message kept here as sent: the server's id is put on it, and it
                     // stays the one message it was (its conversation, its place in the list).
                     if let Some(at) = sent_waiting.iter().position(|(id, _)| *id == message.message_id) {
@@ -606,7 +621,7 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     let last = m.server.clone().unwrap_or_default();
     // A draft the server has changed (its change key differs from what was last seen of it).
     let changed_there = m.draft && !last.change_key.is_empty() && !there.server.change_key.is_empty() && last.change_key != there.server.change_key;
-    if changed_there && m.server_draft.as_ref().is_some_and(|d| d.pending) {
+    if changed_there && m.server_draft.as_ref().is_some_and(|d| d.pending || d.refused) {
         // Changed here too: both are kept (S26). The server's is a draft of its own, unless the
         // server says it is one no longer: sent meanwhile and filed in Sent Items (#611), it is
         // the sent message, and only what was changed here stays a draft.
@@ -1042,18 +1057,30 @@ pub fn take_fetched_as(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, i
     let words_alone = mb.message(here).is_some_and(check_again::wants_words);
     // Whole, not only the bytes it came as: a draft as the server has it now, what a change made
     // here is worked out from.
-    if take_mime(mb, here, account, mime, true)?
-        && let Ok(m) = mb.message_mut(here)
-        && m.draft
-    {
+    if take_mime(mb, here, account, mime, true)? {
+        // (From an alias there: known also once the alias is off the account's list, #2576.)
+        let from = mb.message(here).map(|m| m.from.email.trim().to_string()).unwrap_or_default();
+        let (alias, own) = mb
+            .account(account)
+            .map_or((false, false), |a| (a.sender_address(&from).is_some(), !from.is_empty() && from.eq_ignore_ascii_case(a.email.trim())));
+        let Some(m) = mb.message_mut(here).ok().filter(|m| m.draft) else { return Some(here) };
         let state = mailcraft_model::sync::DraftState::of(m);
         let sd = m.server_draft.get_or_insert_with(Default::default);
+        sd.aliased |= alias;
         if words_alone {
             // (The words are the server's, the rest its owner's.)
             if let Some(synced) = sd.synced.as_mut() {
                 synced.body = state.body;
             }
         } else if !sd.pending {
+            // All of it as the server has it, and nothing of the owner's waits to go up: from the
+            // account's own address there, it is from no alias any more, as when a save's answer
+            // says so ([`super::graph_drafts::draft_done`]). From any other address it stays what
+            // it was: an alias taken off the account's list since is an alias still, and isn't
+            // told from the mailbox's main address in an account that signs in by another name.
+            if own {
+                sd.aliased = false;
+            }
             sd.synced = Some(state);
         }
     }

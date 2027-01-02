@@ -13,8 +13,8 @@
 //!   whose answer was lost is looked for again before anything else is done; not found, it waits
 //!   for the next run. A make is never asked twice in a run.
 //! - **Changed in place** (`PATCH /me/messages/{id}`) in the fields that differ from what the
-//!   server last had: subject, body, To, Cc, Bcc, Reply-To, importance, and whether it asks for a
-//!   read or a delivery receipt.
+//!   server last had: subject, who it is from (`from`, #2576), body, To, Cc, Bcc, Reply-To,
+//!   importance, and whether it asks for a read or a delivery receipt.
 //! - **Its attachments** brought in step with those here: the server's are listed, those it
 //!   should keep are matched by what was put there before (or, for those that came from
 //!   elsewhere, a copy of a forwarded message's, by name, type **and content**: a name alone
@@ -36,7 +36,7 @@
 //! the server answers is hostile JSON.
 
 use mailcraft_charset::base64::STANDARD;
-use mailcraft_model::sync::{AttachmentUp, ClearCopies, DraftDone, DraftKind, DraftUp, MAX_DRAFTS, SyncedAttachment};
+use mailcraft_model::sync::{AttachmentUp, ClearCopies, DraftDone, DraftKind, DraftUp, MAX_DRAFTS, MAX_MADE_DRAFTS, MadeDraft, SyncedAttachment};
 use mailcraft_model::{Address, Importance};
 use serde_json::{Map, Value, json};
 
@@ -81,7 +81,8 @@ enum Made {
     Id(String, String, bool),
     /// No answer: it may have been made.
     Lost,
-    Refused(u16),
+    /// The status, and whether it was for the address the draft is from.
+    Refused(u16, bool),
 }
 
 /// Bring the drafts of a run up to date on the server, putting what became of each into `out`.
@@ -143,8 +144,8 @@ pub(super) fn one(graph: &Graph<'_>, d: &DraftUp, done: &mut DraftDone) -> Resul
                     // Not there: asked again next run, looked for first.
                     None => return Ok(()),
                 },
-                Made::Refused(status) => {
-                    done.refused = Some(status);
+                Made::Refused(status, sender) => {
+                    (done.refused, done.sender_refused) = (Some(status), sender);
                     return Ok(());
                 }
             },
@@ -196,7 +197,7 @@ pub(super) fn one(graph: &Graph<'_>, d: &DraftUp, done: &mut DraftDone) -> Resul
             200..=299 => done.fields = true,
             404 | 410 | 400 | 403 => {
                 refused(graph, &reply, "a change of a draft");
-                done.refused = Some(reply.status);
+                (done.refused, done.sender_refused) = (Some(reply.status), sender_refused(&reply));
                 return Ok(());
             }
             _ => return Err(graph.refusal(Doing::Mail, &reply, &body)),
@@ -241,7 +242,7 @@ const ORPHAN_AFTER_SECONDS: i64 = 15 * 60;
 pub(super) const BCC_COPY_MARKER: &str = "mailcraft-bcc-copy";
 
 /// The filter for the messages with `marker`.
-fn marker_filter(marker: &str) -> String {
+pub(super) fn marker_filter(marker: &str) -> String {
     format!("singleValueExtendedProperties/any(ep: ep/id eq '{MARKER}' and ep/value eq '{marker}')")
 }
 
@@ -341,23 +342,10 @@ pub(super) fn still_a_draft(graph: &Graph<'_>, at: &str, folder: &str) -> Result
     }
 }
 
-/// Take away, beyond recovery, every draft in Drafts that `filter` finds but `keep` (the one it has
-/// now, or none), each checked to be a draft still just before. Whether the whole list was read.
-pub(super) fn purge_matching(graph: &Graph<'_>, filter: &str, keep: &str) -> Result<bool, NetError> {
-    let keep = id_of(keep).unwrap_or_default();
+/// The ids of the drafts in Drafts that `filter` finds, and whether the whole list was read.
+pub(super) fn ids_where(graph: &Graph<'_>, filter: &str) -> Result<(Vec<String>, bool), NetError> {
     let (found, whole) = drafts_where(graph, filter)?;
-    for Found { id, folder, .. } in found {
-        if id == keep {
-            continue;
-        }
-        let Some(at) = piece(&id) else { continue };
-        if !still_a_draft(graph, &at, &folder)? {
-            log::info!("graph drafts: a message found with a draft's marker is no draft any more and is left alone");
-            continue;
-        }
-        remove_for_good(graph, &at)?;
-    }
-    Ok(whole)
+    Ok((found.into_iter().map(|f| f.id).collect(), whole))
 }
 
 /// Take away every draft in Drafts that carries `marker`, each checked to be a draft in Drafts
@@ -421,7 +409,7 @@ pub(super) fn purge_orphan_copies(graph: &Graph<'_>, keep: &[String]) -> Result<
         if !still_a_draft(graph, &at, &folder)? {
             continue;
         }
-        remove_for_good(graph, &at)?;
+        let _gone = remove_for_good(graph, &at)?;
     }
     Ok(())
 }
@@ -431,30 +419,128 @@ pub(super) fn purge_orphan_copies(graph: &Graph<'_>, keep: &[String]) -> Result<
 /// that doesn't offer it (400, 403, 405, 501) gets the plain `DELETE`, which keeps the copy
 /// recoverable for the retention period; that is logged, without the id. Any other answer (the
 /// server busy, throttled) is an error for the run, which tries again with the next: a copy that may
-/// hold the text in the clear is never soft-deleted for that.
-fn remove_for_good(graph: &Graph<'_>, id: &str) -> Result<(), NetError> {
+/// hold the text in the clear is never soft-deleted for that. Whether it is gone: not when the
+/// plain delete was refused as well.
+fn remove_for_good(graph: &Graph<'_>, id: &str) -> Result<bool, NetError> {
     let url = graph.url(&format!("{}/{id}/permanentDelete", messages(graph)));
     let reply = graph.call(Kind::Same, &url, "POST", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
     super::refusing(graph, &reply)?;
     match reply.status {
-        200..=299 | 404 | 410 => return Ok(()),
+        200..=299 | 404 | 410 => return Ok(true),
         400 | 403 | 405 | 501 => log::info!("graph drafts: a permanent delete isn't offered (status {}); the plain delete is used", reply.status),
         _ => return Err(graph.refusal(Doing::Mail, &reply, "")),
     }
+    remove(graph, id)
+}
+
+/// Take a draft away with the plain `DELETE`, which keeps it recoverable. Whether it is gone: not
+/// when that was refused.
+fn remove(graph: &Graph<'_>, id: &str) -> Result<bool, NetError> {
     let url = graph.url(&format!("{}/{id}", messages(graph)));
     let reply = graph.call(Kind::Same, &url, "DELETE", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
+    super::refusing(graph, &reply)?;
     match reply.status {
-        200..=299 | 404 | 410 => Ok(()),
+        200..=299 | 404 | 410 => Ok(true),
         400 | 403 => {
             refused(graph, &reply, "taking away an earlier copy of a draft");
-            Ok(())
+            Ok(false)
         }
         _ => Err(graph.refusal(Doing::Mail, &reply, "")),
     }
 }
 
-fn change_key(json: &Value) -> String {
+/// How long after it was made a draft of a send's own making may have been changed last and still
+/// be as the send left it, when its change key isn't known or Microsoft gave it a new one itself: a
+/// send writes its stamp right after it makes the draft, and nobody opens, changes and saves one
+/// that soon.
+// lean: a stamp that took longer leaves a draft for the owner to see; a print of its content if that happens.
+const STAMPED_WITHIN: i64 = 5;
+
+/// What became of taking away a draft a send made ([`take_made`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Taken {
+    /// It is not in Drafts any more: taken away, or moved.
+    Gone,
+    /// It is in Drafts and no draft any more: it was sent.
+    Sent,
+    /// Somebody changed it since: it is the owner's, and stays.
+    Theirs,
+    /// The server wouldn't let it be looked at, or taken away.
+    Not,
+}
+
+/// Take away `made`, a draft that a send made on the server, if it is as the send left it, looked at
+/// just before: its change key says so, or its times ([`STAMPED_WITHIN`]). By the delete the owner
+/// can get it back from, always, and asked once, at once: never again after a wait, in which
+/// somebody may change it. An error is what stops the run (busy, signed out, no answer): the next
+/// one looks again. Whatever is left is known by the change key it has now.
+pub(super) fn take_made(graph: &Graph<'_>, made: &mut MadeDraft) -> Result<Taken, NetError> {
+    let Some(at) = piece(&made.id) else { return Ok(Taken::Gone) };
+    let query = http::form(&[("$select", "isDraft,changeKey,createdDateTime,lastModifiedDateTime")]);
+    let url = graph.url(&format!("{}/{at}?{query}", graph.mail_path("/mailFolders/drafts/messages")));
+    let reply = graph.call(Kind::Read, &url, "GET", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
+    if let Some(taken) = no_answer(graph, &reply)? {
+        return Ok(taken);
+    }
+    let json = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
+    match json.get("isDraft").and_then(Value::as_bool) {
+        Some(true) => {}
+        Some(false) => return Ok(Taken::Sent),
+        None => return Ok(Taken::Not),
+    }
+    let key = change_key(&json);
+    let time = |name: &str| super::super::instant(text(&json, name));
+    let soon = matches!((time("createdDateTime"), time("lastModifiedDateTime")), (Some(made), Some(changed)) if changed.saturating_sub(made) <= STAMPED_WITHIN);
+    if !soon && (key.is_empty() || key != made.change_key) {
+        log::info!("graph drafts: a draft made to send a message was changed since; it stays");
+        return Ok(Taken::Theirs);
+    }
+    made.change_key = key;
+    // (Outside the mailbox's gate, which may have it wait.)
+    let url = graph.url(&format!("{}/{at}", messages(graph)));
+    let reply = graph.ask_as(Kind::Once, &url, "DELETE", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
+    Ok(no_answer(graph, &reply)?.unwrap_or(Taken::Gone))
+}
+
+/// What an answer about a draft a send made says of it, when it isn't what was asked for.
+fn no_answer(graph: &Graph<'_>, reply: &Reply) -> Result<Option<Taken>, NetError> {
+    super::refusing(graph, reply)?;
+    match reply.status {
+        200..=299 => Ok(None),
+        404 | 410 => Ok(Some(Taken::Gone)),
+        401 | 408 | 429 | 503 | 504 => Err(graph.refusal(Doing::Mail, reply, "")),
+        _ => {
+            refused(graph, reply, "taking away a draft made to send a message");
+            Ok(Some(Taken::Not))
+        }
+    }
+}
+
+/// Take away what earlier sends made and left in Drafts ([`take_made`]), each of `made`: what became
+/// of it goes into `out`. One that isn't there is asked for again next run.
+pub(super) fn take_made_all(graph: &Graph<'_>, made: &[MadeDraft], out: &mut Vec<MadeDraft>) {
+    for made in made.iter().take(MAX_MADE_DRAFTS) {
+        match take_made(graph, &mut made.clone()) {
+            // (Its new change key has the listing show it.)
+            Ok(Taken::Theirs) => {}
+            Ok(taken) => out.push(MadeDraft { gone: taken != Taken::Not, stuck: taken == Taken::Not, ..made.clone() }),
+            Err(e) => {
+                log::info!("graph drafts: a draft made to send a message couldn't be taken away ({e}); the next run tries again");
+                // (What stops this one stops the rest: the sends after it say so.)
+                return;
+            }
+        }
+    }
+}
+
+pub(super) fn change_key(json: &Value) -> String {
     Some(text(json, "changeKey")).filter(|key| key.len() <= 512 && key.bytes().all(|b| b.is_ascii_graphic())).map(str::to_string).unwrap_or_default()
+}
+
+/// Whether a draft was refused for the address it is from (`ErrorSendAsDenied`).
+fn sender_refused(reply: &Reply) -> bool {
+    let json = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
+    json.pointer("/error/code").and_then(Value::as_str) == Some("ErrorSendAsDenied")
 }
 
 fn refused(graph: &Graph<'_>, reply: &Reply, what: &str) {
@@ -513,14 +599,14 @@ fn make(graph: &Graph<'_>, d: &DraftUp) -> Result<Made, NetError> {
             false,
         )? {
             // The message it answers is gone: made as a message of its own.
-            Made::Refused(404 | 410) => log::info!("graph drafts: the message a draft answers is gone; it is made by itself"),
+            Made::Refused(404 | 410, _) => log::info!("graph drafts: the message a draft answers is gone; it is made by itself"),
             other => return Ok(other),
         }
     }
     let thread = thread_properties(d);
     match by_itself(graph, d, &thread)? {
         // Refused with what it answers: not made, so made again without, rather than not at all.
-        Made::Refused(400) if !thread.is_empty() => {
+        Made::Refused(400, _) if !thread.is_empty() => {
             log::info!("graph drafts: a draft made with what it answers was refused; it is made without");
             by_itself(graph, d, &[])
         }
@@ -560,21 +646,20 @@ fn made(graph: &Graph<'_>, asked: Result<Reply, NetError>, sent: &str, with_fiel
         }
         400 | 403 | 404 | 410 => {
             refused(graph, &reply, "making a draft");
-            Ok(Made::Refused(reply.status))
+            Ok(Made::Refused(reply.status, sender_refused(&reply)))
         }
         _ => Err(graph.refusal(Doing::Mail, &reply, sent)),
     }
 }
 
 fn recipients(list: &[Address]) -> Value {
+    Value::Array(list.iter().filter(|a| !a.email.trim().is_empty()).take(MAX_RECIPIENTS).map(recipient).collect())
+}
+
+/// One address as Graph writes a recipient or a sender, without control characters.
+pub(super) fn recipient(a: &Address) -> Value {
     let clean = |text: &str| text.chars().filter(|c| !c.is_control()).take(320).collect::<String>();
-    Value::Array(
-        list.iter()
-            .filter(|a| !a.email.trim().is_empty())
-            .take(MAX_RECIPIENTS)
-            .map(|a| json!({"emailAddress": {"address": clean(a.email.trim()), "name": clean(a.name.trim())}}))
-            .collect(),
-    )
+    json!({"emailAddress": {"address": clean(a.email.trim()), "name": clean(a.name.trim())}})
 }
 
 /// What a draft made by itself answers, as the two extended properties that become its
@@ -622,6 +707,11 @@ fn fields(d: &DraftUp) -> Map<String, Value> {
     let mut out = Map::new();
     if let Some(subject) = &d.subject {
         out.insert("subject".into(), json!(subject.chars().filter(|c| !c.is_control()).collect::<String>()));
+    }
+    // Which of the account's addresses it is from (#2576): one of the mailbox's aliases, or its own
+    // address again. Microsoft sends from an alias only when the organisation lets it.
+    if let Some(from) = d.from.as_ref().filter(|a| !a.email.trim().is_empty()) {
+        out.insert("from".into(), recipient(from));
     }
     if let Some(body) = &d.body {
         out.insert("body".into(), json!({"contentType": if body.html { "html" } else { "text" }, "content": body.content}));

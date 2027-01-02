@@ -301,6 +301,7 @@ fn what_a_host_says_became_of_changes_is_held_to_sizes_and_to_ids() {
         draft_left: "P1".into(),
         blind_sent: Vec::new(),
         filed_as: String::new(),
+        made: None,
     }];
     apply_jmap_mail(&mut s, JmapMailResult { sent, ..piece(account) }).unwrap();
     assert!(s.mailbox.queued.iter().all(|q| !matches!(q, Queued::DeleteMessage { .. })));

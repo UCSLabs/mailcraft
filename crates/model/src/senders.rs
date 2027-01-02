@@ -11,11 +11,14 @@
 //!   a spoofer too, may send mail from it, and a reply to mail sent to it is from the account's
 //!   own address.
 //!
-//! An account kept in step by IMAP and sending through SMTP has them as the owner types them
-//! ([`Account::takes_sender_addresses`]), and a JMAP account as its server lists them, its
-//! identities (RFC 8621 §6, [`Account::sender_addresses_from_server`], #2377), each an alias. A Microsoft account
-//! sends as another address only with a permission its server gives, which this does not ask
-//! for. Another account's list is kept in its file as it is and never used.
+//! An account kept in step by IMAP and sending through SMTP has them as the owner types them, and
+//! so does a Microsoft account (#2576): the aliases of its mailbox, which Microsoft 365 sends from
+//! when the organisation allows sending from aliases (otherwise it sends from the mailbox's main
+//! address), and an address the mailbox may send as, such as a distribution list (#1313)
+//! ([`Account::takes_sender_addresses`]). A JMAP account has them as its server lists them, its
+//! identities (RFC 8621 §6, [`Account::sender_addresses_from_server`], #2377), each an alias. Not a
+//! shared mailbox, an Exchange server account nor a personal Microsoft account (Outlook.com,
+//! #2174): another account's list is kept in its file as it is and never used.
 
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -125,8 +128,10 @@ pub fn clean_sender_addresses(main: &str, list: &[SenderAddress]) -> Result<Vec<
 }
 
 impl Account {
-    /// Keep the sender addresses an IMAP or JMAP account read from its file to what can be kept: the
-    /// entries that are addresses, once each, names and signature names on one line, at most
+    /// Keep the sender addresses read from the file of an account that sends from them (one that
+    /// takes them, [`Account::takes_sender_addresses`], or whose server lists them,
+    /// [`Account::sender_addresses_from_server`]) to what can be kept: the entries that are
+    /// addresses, once each, names and signature names on one line, at most
     /// [`MAX_SENDER_ADDRESSES`] (a file is anybody's to write). Another account's list is cut to that
     /// many and otherwise kept as it is, never used.
     pub fn clamp_sender_addresses(&mut self) {
@@ -148,10 +153,25 @@ impl Account {
         self.sender_addresses = kept;
     }
 
-    /// Whether the account sends from other addresses of its own: one kept in step by IMAP that
-    /// sends through SMTP.
+    /// Whether the account sends from other addresses: one kept in step by IMAP that sends
+    /// through SMTP, or a Microsoft account's own mailbox (its aliases and the addresses it may
+    /// send as, #2576, #1313). Never a
+    /// shared mailbox, and not yet a personal Microsoft account (Outlook.com), which sends by
+    /// SMTP: whether its server keeps or rewrites an alias hasn't been tried (#2174 lifts this
+    /// after a test with a real account).
     pub fn takes_sender_addresses(&self) -> bool {
-        self.kind == AccountKind::Imap && !self.is_shared()
+        match self.kind {
+            AccountKind::Imap => !self.is_shared(),
+            AccountKind::Microsoft => !self.is_shared() && !self.is_personal_microsoft(),
+            _ => false,
+        }
+    }
+
+    /// Whether it is a personal Microsoft account (Outlook.com, Hotmail, Live) rather than a work
+    /// or school one, as its sign-in says.
+    pub fn is_personal_microsoft(&self) -> bool {
+        self.kind == AccountKind::Microsoft
+            && self.oauth.as_ref().is_some_and(|o| o.provider == crate::OAuthProvider::Microsoft && o.is_personal(&self.email))
     }
 
     /// Whether the account's other sender addresses are the server's: a JMAP account sends as the

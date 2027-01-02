@@ -173,6 +173,12 @@ msgid "'{subject}' couldn't be Encrypted, so it wasn't sent: {why}. It is held i
 msgstr "Sporočila „{subject}“ ni bilo mogoče šifrirati, zato ni bilo poslano: {why}. Zadržano je v mapi Odpošlji."
 
 #. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "'{subject}' had been sent already, so it wasn't sent again. Look in Sent Items."
+msgstr "Sporočilo „{subject}“ je bilo že poslano, zato ni bilo poslano znova. Poglejte v Poslano."
+
+#. what a command says
 #: crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "'{subject}' is in the Snoozed folder without a time to come back: different messages have its Message-ID, so MailCraft can't tell which one you snoozed. Move it back yourself; you can then snooze it again."
@@ -5410,6 +5416,12 @@ msgstr "Ni bilo mogoče potrditi, da ima strežnik kopijo »{subject}«, in ne b
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr "Ni bilo mogoče potrditi, da je strežnik shranil kopijo „{subject}“ v mapo Poslano; če jo je, bo prikazana tam. Ne bo poskušeno znova."
 
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Couldn't delete a draft that MailCraft made to send a message. You can delete it in Outlook."
+msgstr "Osnutka, ki ga je MailCraft ustvaril za pošiljanje sporočila, ni bilo mogoče izbrisati. Izbrišete ga lahko v Outlooku."
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5571,6 +5583,12 @@ msgstr "Velikosti sporočil v \"{name}\" ni bilo mogoče prebrati"
 #, fuzzy
 msgid "Couldn't reconnect to carry on with \"{name}\""
 msgstr "Znova se ni bilo mogoče povezati, da bi se nadaljevalo z „{name}“"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_drafts.rs
+#, fuzzy
+msgid "Couldn't save the draft '{subject}' on the server: Microsoft doesn't allow this account to send as {address}. Choose another address in From, or ask your organisation's administrator to allow this one."
+msgstr "Osnutka „{subject}“ ni bilo mogoče shraniti na strežniku: Microsoft temu računu ne dovoli pošiljanja kot {address}. Izberite drug naslov v polju Od ali prosite skrbnika svoje organizacije, naj dovoli tega."
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
@@ -12455,6 +12473,18 @@ msgstr "Pošta Microsoft 365 se doda kot Microsoftov račun: prijavite se na Mic
 msgid "Microsoft 365 or Outlook.com (built in)"
 msgstr "Microsoft 365 ali Outlook.com (vgrajeno)"
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Microsoft 365 sends as one of these only when this mailbox has permission to send as it."
+msgstr "Microsoft 365 pošilja kot eden od teh naslovov samo, če ima ta nabiralnik dovoljenje za pošiljanje kot ta naslov."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Microsoft 365 sends from an alias only when your organisation allows sending from aliases; otherwise the message goes from the mailbox's main address."
+msgstr "Microsoft 365 pošilja z vzdevka samo, če vaša organizacija dovoli pošiljanje z vzdevkov; sicer sporočilo odide z glavnega naslova nabiralnika."
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -12490,6 +12520,12 @@ msgstr "Microsoft za ta račun ni vrnil veljavnega pooblastila za pošto"
 #, fuzzy
 msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
 msgstr "Microsoft ni dovolil, da MailCraft pošlje pošto tega računa: čaka v mapi Odpošlji"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Microsoft doesn't allow this account to send as {address}"
+msgstr "Microsoft temu računu ne dovoli pošiljanja kot {address}"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -12592,6 +12628,12 @@ msgstr "Pooblastilo za Microsoftovo pošto začasno ni na voljo"
 #, fuzzy
 msgid "Microsoft mail authorization unavailable; check your sign-in"
 msgstr "Pooblastilo za Microsoftovo pošto ni na voljo; preverite svojo prijavo"
+
+#. interface
+#: crates/ui-egui/src/compose/from_list.rs
+#, fuzzy
+msgid "Microsoft may send this from the mailbox's main address instead, if your organisation doesn't allow sending from aliases."
+msgstr "Če vaša organizacija ne dovoli pošiljanja z vzdevkov, lahko Microsoft to sporočilo pošlje z glavnega naslova nabiralnika."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -29134,12 +29176,6 @@ msgstr "račun JMAP pošilja z naslovov, ki jih navaja njegov strežnik in pride
 msgid "a JMAP account's server and address can't be changed once its mail is here: remove it and add the other one"
 msgstr "strežnika in naslova računa JMAP ni mogoče spremeniti, ko je njegova pošta že tukaj: odstranite ga in dodajte drugega"
 
-#. what a command says
-#: crates/engine/src/cmd/senders.rs
-#, fuzzy
-msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
-msgstr "račun Microsoft ali Exchange pošilja z drugih naslovov samo tako, kot dovoli njegov strežnik, česar MailCraft še ne zahteva"
-
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -29341,6 +29377,12 @@ msgid "a message that isn't on the server has no flags there"
 msgstr "sporočilo, ki ga ni na strežniku, tam nima zastavic"
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a personal Microsoft account (Outlook.com) doesn't send from other addresses in MailCraft yet: that hasn't been tested"
+msgstr "osebni račun Microsoft (Outlook.com) v MailCraftu še ne pošilja z drugih naslovov: to še ni bilo preizkušeno"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a personal Microsoft account (Outlook.com) has no shared mailboxes: they are Microsoft 365's"
@@ -29479,6 +29521,12 @@ msgid "a shared mailbox keeps as much mail offline as the account it is opened t
 msgstr "skupni poštni predal hrani brez povezave toliko pošte kot račun, prek katerega je odprt: navedite ta račun"
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a shared mailbox sends from its own address only"
+msgstr "skupni poštni predal pošilja samo s svojega naslova"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a shared mailbox stays under the account it is opened through: move that account"
@@ -29591,6 +29639,12 @@ msgstr "dodajte vsaj enega prejemnika"
 #, fuzzy
 msgid "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
 msgstr "v oknu je odprto šifrirano sporočilo: njegovo besedilo se agentom ne prikaže, zato posnetka zaslona ni, dokler se ne zapre"
+
+#. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "an Exchange server account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+msgstr "račun strežnika Exchange pošilja z drugih naslovov samo tako, kot dovoli njegov strežnik, česar MailCraft še ne zahteva"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31230,8 +31284,8 @@ msgstr "tukaj ima spletni arhiv samo račun strežnika Exchange"
 #. what a command says
 #: crates/engine/src/cmd/senders.rs
 #, fuzzy
-msgid "only an IMAP account sends from other addresses"
-msgstr "z drugih naslovov pošilja samo račun IMAP"
+msgid "only an IMAP or Microsoft account sends from other addresses"
+msgstr "z drugih naslovov pošilja samo račun IMAP ali Microsoft"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs
@@ -37133,6 +37187,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+#~ msgstr "račun Microsoft ali Exchange pošilja z drugih naslovov samo tako, kot dovoli njegov strežnik, česar MailCraft še ne zahteva"
+
+#, fuzzy
+#~ msgid "only an IMAP account sends from other addresses"
+#~ msgstr "z drugih naslovov pošilja samo račun IMAP"
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
