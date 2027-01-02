@@ -8,15 +8,24 @@
 //! `ErrorInvalidServerVersion` (#1349), before it does anything with it; the request is then made
 //! once more, asking for [`Version::FALLBACK`], and the client asks for that from then on. That is
 //! one step down and no more: a server that refuses that version too gets its answer as it was.
+//!
+//! **Read receipts.** A request that could have a sender's read receipt answered (every
+//! `DeleteItem`, and every `UpdateItem` that sets `IsRead`) tells the server not to
+//! ([`crate::soap::envelope`]), and is asked in Exchange 2013 SP1's version, where Microsoft
+//! documents that. An Exchange 2013 server from before SP1 doesn't know that version. It is asked
+//! once more in the version it was asked in before, still telling it (Microsoft's documents don't agree on
+//! whether it understands), and without telling it only when it refuses that as no part of its schema:
+//! each such request by itself, so that none goes untold because another had to. That it doesn't know
+//! SP1's version is remembered; the version asked for otherwise stays as it was.
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use crate::error::{Error, ResponseCode};
 use crate::folder::{DistinguishedFolder, FolderInfo, GetFolder};
 use crate::http::{HttpExchange, HttpRequest, Secret, check_endpoint};
 use crate::reply::Reply;
 use crate::routing::Route;
-use crate::soap::{Element, Version, envelope};
+use crate::soap::{Element, Suppression, Version, envelope_as};
 
 /// Speaks to one Exchange Web Services endpoint.
 pub struct Client {
@@ -24,11 +33,19 @@ pub struct Client {
     authorization: Secret,
     /// The version asked for ([`Version::index`]): lowered once when the server doesn't know it.
     version: AtomicU8,
+    /// The server is an Exchange 2013 that has said it doesn't know SP1's version: it is told not
+    /// to answer read receipts in the version asked for.
+    before_sp1: AtomicBool,
 }
 
 impl Clone for Client {
     fn clone(&self) -> Self {
-        Self { endpoint: self.endpoint.clone(), authorization: self.authorization.clone(), version: AtomicU8::new(self.version().index()) }
+        Self {
+            endpoint: self.endpoint.clone(),
+            authorization: self.authorization.clone(),
+            version: AtomicU8::new(self.version().index()),
+            before_sp1: AtomicBool::new(self.before_sp1.load(Ordering::Relaxed)),
+        }
     }
 }
 
@@ -44,7 +61,12 @@ impl Client {
     /// `http` only to this machine), sending `authorization` as the `Authorization` field.
     pub fn new(endpoint: &str, authorization: Secret) -> Result<Self, Error> {
         check_endpoint(endpoint)?;
-        Ok(Self { endpoint: endpoint.to_owned(), authorization, version: AtomicU8::new(Version::default().index()) })
+        Ok(Self {
+            endpoint: endpoint.to_owned(),
+            authorization,
+            version: AtomicU8::new(Version::default().index()),
+            before_sp1: AtomicBool::new(false),
+        })
     }
 
     /// Asks for the schema of `version`.
@@ -60,13 +82,18 @@ impl Client {
         Version::from_index(self.version.load(Ordering::Relaxed))
     }
 
-    /// The request for `operation`, ready to send.
-    pub fn request(&self, operation: &Element) -> Result<HttpRequest, Error> {
-        self.request_in(self.version(), operation)
+    /// How the server is told not to answer read receipts, first.
+    fn suppression(&self) -> Suppression {
+        if self.before_sp1.load(Ordering::Relaxed) { Suppression::AsAsked } else { Suppression::Raised }
     }
 
-    fn request_in(&self, version: Version, operation: &Element) -> Result<HttpRequest, Error> {
-        Ok(HttpRequest::soap(&self.endpoint, &self.authorization, envelope(version, operation))?)
+    /// The request for `operation`, ready to send.
+    pub fn request(&self, operation: &Element) -> Result<HttpRequest, Error> {
+        self.request_in(self.version(), self.suppression(), operation)
+    }
+
+    fn request_in(&self, version: Version, suppression: Suppression, operation: &Element) -> Result<HttpRequest, Error> {
+        Ok(HttpRequest::soap(&self.endpoint, &self.authorization, envelope_as(version, operation, suppression))?)
     }
 
     /// Sends `operation` and judges the answer to the point of its response messages.
@@ -141,7 +168,7 @@ impl Client {
     /// Sends `operation` in the version asked for now, and once more in [`Version::FALLBACK`] when
     /// the server says it doesn't know that version. (Making it again is safe even for a request
     /// that is never sent twice: a server judges the version in the header before it reads the
-    /// operation, so nothing of it was done.)
+    /// operation, and the operation against its schema before it does it, so nothing of it was done.)
     /// `route` adds the fields that point the request at a public folder; `again` and `heard` are
     /// set as [`Client::call_routed`] tells; `whole`: the answer carries a message whole, and may
     /// weigh so much.
@@ -156,8 +183,9 @@ impl Client {
         whole: Option<usize>,
     ) -> Result<Reply, Error> {
         let asked = self.version();
-        let request = |version| {
-            let request = self.request_in(version, operation)?;
+        let suppression = self.suppression();
+        let request = |version, suppression| {
+            let request = self.request_in(version, suppression, operation)?;
             let request = if let Some(room) = whole { request.with_larger_response_limit(room) } else { request };
             let request = if once { request.once() } else { request };
             // (The optional word carries to the older-version resend too: the same request
@@ -173,17 +201,35 @@ impl Client {
         let batch = matches!(operation.name(), "m:MoveItem" | "m:CopyItem" | "m:DeleteItem");
         // (The first request's answer that the version is unknown is the service's too: it stays
         // heard whatever the request in the older version brings, CodeRabbit on #1270.)
-        match self.send(exchange, request(asked)?, batch, heard).await {
-            Err(Error::Server(ResponseCode::InvalidServerVersion)) if asked > Version::FALLBACK => {
-                // (Another request of the same client may have lowered it already: either way it is the fallback.)
-                if self.version.compare_exchange(asked.index(), Version::FALLBACK.index(), Ordering::Relaxed, Ordering::Relaxed).is_ok() {
-                    log::info!("ews: the server doesn't know {}; asking for {} from now on", asked.as_str(), Version::FALLBACK.as_str());
-                }
-                *again = true;
-                self.send(exchange, request(Version::FALLBACK)?, batch, heard).await
+        let mut answer = self.send(exchange, request(asked, suppression)?, batch, heard).await;
+        if asked.raised_for_receipts() && operation.may_answer_receipts() {
+            // (Refused in the version it was raised to for the read receipts: that says nothing of
+            // the version asked for otherwise, which is asked before anything is lowered.)
+            let raised = suppression == Suppression::Raised && refused_with(&answer, &ResponseCode::InvalidServerVersion);
+            if raised {
+                answer = self.send(exchange, request(asked, Suppression::AsAsked)?, batch, heard).await;
             }
-            other => other,
+            if (raised || suppression == Suppression::AsAsked) && refused_with(&answer, &ResponseCode::SchemaValidation) {
+                answer = self.send(exchange, request(asked, Suppression::Unsaid)?, batch, heard).await;
+                if answer.is_ok() {
+                    log::warn!("ews: this server, older than Exchange 2013 SP1, can't be told not to answer read receipts");
+                }
+            }
+            // (Kept only from a request the server took: any other failure says nothing of it.)
+            if raised && answer.is_ok() {
+                self.before_sp1.store(true, Ordering::Relaxed);
+                log::info!("ews: the server doesn't know {}", Version::Exchange2013Sp1.as_str());
+            }
         }
+        if refused_with(&answer, &ResponseCode::InvalidServerVersion) && asked > Version::FALLBACK {
+            // (Another request of the same client may have lowered it already: either way it is the fallback.)
+            if self.version.compare_exchange(asked.index(), Version::FALLBACK.index(), Ordering::Relaxed, Ordering::Relaxed).is_ok() {
+                log::info!("ews: the server doesn't know {}; asking for {} from now on", asked.as_str(), Version::FALLBACK.as_str());
+            }
+            *again = true;
+            answer = self.send(exchange, request(Version::FALLBACK, suppression)?, batch, heard).await;
+        }
+        answer
     }
 
     /// One request sent and its answer judged. `heard` is set when the answer is the service's own —
@@ -232,4 +278,9 @@ impl Client {
         let get = GetFolder::new(&[DistinguishedFolder::Inbox]);
         self.get_folders(exchange, &get).await?.into_iter().next().ok_or(Error::Unexpected)?
     }
+}
+
+/// Whether the server refused the whole request with `code`.
+fn refused_with(answer: &Result<Reply, Error>, code: &ResponseCode) -> bool {
+    matches!(answer, Err(Error::Server(refusal)) if refusal == code)
 }

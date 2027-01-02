@@ -174,6 +174,6 @@ impl MailApp {
         if self.dav_forget_pending(&key) || self.secret_cache.get(&key).is_some_and(|kept| kept == password) {
             return;
         }
-        self.keep_in_store(key, password, None);
+        self.keep_in_store(key, password, None, None);
     }
 }

@@ -1,0 +1,1 @@
+| 2026-12-23 | minor | `send` covers an agent's move or copy into Sent Items of an account on a server, and its making or changing a contact an account's server keeps (also by an undo or redo); contacts and mail on this computer stay `safe` |

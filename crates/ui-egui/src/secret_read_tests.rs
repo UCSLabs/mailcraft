@@ -16,7 +16,7 @@ use serde_json::json;
 use super::*;
 use crate::{SecretStore, Services, StoreTrouble};
 
-const PASSWORD_KEY: &str = "password:avery@mail.example|imap=imap.mail.example:993|smtp=smtp.mail.example:465";
+const PASSWORD_KEY: &str = "password:avery@mail.example|imap=imap.mail.example:993|smtp=smtp.mail.example:465|user=avery@mail.example";
 
 /// A credential store that can be locked (`get` waits for the owner, as a keychain's prompt does)
 /// or refuse, and that notes who asked.
@@ -63,6 +63,10 @@ impl SecretStore for Locked {
             return None;
         }
         (key == PASSWORD_KEY).then(|| self.kept.lock().unwrap().clone()).flatten()
+    }
+    fn read(&self, key: &str) -> Result<Option<String>, mailcraft_host::SecretError> {
+        let got = self.get(key);
+        if self.refuses.load(Ordering::SeqCst) { Err(mailcraft_host::SecretError::Refused) } else { Ok(got) }
     }
     fn set(&self, _: &str, _: &str) -> Result<(), mailcraft_host::SecretError> {
         Ok(())
@@ -153,7 +157,7 @@ fn a_store_waiting_for_its_unlock_never_stops_the_window() {
     assert!(a.can_sync_quietly(imap));
     let (by_window, all) = store.asks();
     assert_eq!(by_window, 0);
-    assert_eq!(all, 4, "one background read: a password and a refresh token for each of the two accounts");
+    assert_eq!(all, 5, "one background read: a password and a refresh token for each of the two accounts, and the old name of the one not found");
 }
 
 #[test]
@@ -221,8 +225,8 @@ fn the_first_round_waits_for_the_store_and_then_fetches() {
 
 /// A mail account whose outgoing server has a sign-in of its own, or takes the incoming one's, and whose
 /// passwords the store keeps, with a Send/Receive held for the store that came with "made up" for the
-/// outgoing server, and names the account or none. The waits its servers' noes had begun, too.
-fn held_with_an_outgoing_password(own: bool, named: bool) -> (MailApp, Id, Vec<mailcraft_model::SignInWait>) {
+/// outgoing server, and names the account. The waits its servers' noes had begun, too.
+fn held_with_an_outgoing_password(own: bool) -> (MailApp, Id, Vec<mailcraft_model::SignInWait>) {
     let (store, _answer) = Locked::new();
     let (mut a, imap, _, _) = window(&store);
     let now = a.session.now();
@@ -235,10 +239,7 @@ fn held_with_an_outgoing_password(own: bool, named: bool) -> (MailApp, Id, Vec<m
         kept.0.lock().unwrap().insert(MailApp::secret_key(kind, account), password.into());
     }
     a.services.secrets = Some(Arc::new(kept));
-    let mut asked_for = json!({"smtpPassword": "made up"});
-    if named {
-        asked_for["account"] = json!(imap);
-    }
+    let asked_for = json!({"account": imap, "smtpPassword": "made up"});
     assert_eq!(a.start_sync(&asked_for).unwrap()["pending"], "secrets");
     (a, imap, waits)
 }
@@ -250,7 +251,7 @@ fn held_with_an_outgoing_password(own: bool, named: bool) -> (MailApp, Id, Vec<m
 #[test]
 fn a_wrong_outgoing_password_typed_before_the_store_answers_gives_the_kept_one_back() {
     for own in [true, false] {
-        let (mut a, imap, waits) = held_with_an_outgoing_password(own, true);
+        let (mut a, imap, waits) = held_with_an_outgoing_password(own);
         settle(&mut a);
         assert_eq!(a.outgoing_passwords.get(&imap).map(|p| p.as_str()), own.then_some("made up"), "its own sign-in: {own}");
         a.execute("ui.rememberSignIn", json!({"value": false})).unwrap();
@@ -266,13 +267,11 @@ fn a_wrong_outgoing_password_typed_before_the_store_answers_gives_the_kept_one_b
 /// tried: the account goes on with the one the store keeps (CodeRabbit on #1270).
 #[test]
 fn a_stopped_send_receive_takes_its_outgoing_password_with_it() {
-    for named in [true, false] {
-        let (mut a, imap, _) = held_with_an_outgoing_password(true, named);
-        a.execute("ui.cancelSync", json!({})).unwrap();
-        settle(&mut a);
-        assert!(!a.outgoing_passwords.contains_key(&imap), "the password of a run that was called off, named: {named}");
-        assert_eq!(a.remembered("smtp", imap).as_deref(), Some("earlier"));
-    }
+    let (mut a, imap, _) = held_with_an_outgoing_password(true);
+    a.execute("ui.cancelSync", json!({})).unwrap();
+    settle(&mut a);
+    assert!(!a.outgoing_passwords.contains_key(&imap), "the password of a run that was called off");
+    assert_eq!(a.remembered("smtp", imap).as_deref(), Some("earlier"));
 }
 
 /// Work Offline closed while the store read is out: a replay that finds the gate closed can't send
@@ -284,7 +283,7 @@ fn a_stopped_send_receive_takes_its_outgoing_password_with_it() {
 /// boundary the replay itself keeps, whichever way the gate got closed.
 #[test]
 fn work_offline_at_the_stores_answer_leaves_the_typed_password_in_the_request() {
-    let (mut a, imap, _) = held_with_an_outgoing_password(true, true);
+    let (mut a, imap, _) = held_with_an_outgoing_password(true);
     a.session.prefs.offline = true;
     settle(&mut a);
     assert!(a.outgoing_passwords.is_empty(), "a refused replay installs nothing: {:?}", a.outgoing_passwords.keys().collect::<Vec<_>>());
@@ -292,38 +291,35 @@ fn work_offline_at_the_stores_answer_leaves_the_typed_password_in_the_request() 
 }
 
 /// Nor is it shown to another outgoing server, which the account has by the time the store answers, or
-/// put over one typed since. A run that names no account came with the password of the one it starts
-/// with: once that one is gone, it is not the next one's.
+/// put over one typed since, and once its account is gone it is not another's.
 #[test]
 fn a_held_outgoing_password_is_only_for_the_server_it_was_typed_for() {
-    for named in [true, false] {
-        for change in ["another server", "a newer one", "a newer run", "no account"] {
-            let (mut a, imap, _) = held_with_an_outgoing_password(true, named);
-            // (The other mail account is the next in line.)
-            let microsoft = a.account_at("me@example.org").map(|account| account.id).unwrap();
-            a.execute("account.remove", json!({"id": microsoft})).unwrap();
-            let next = json!({"email": "blake@mail.example", "incoming": {"host": "imap.mail.example", "port": 993}, "outgoing": {"host": "smtp.other.example", "port": 465}, "outgoingOwnSignIn": true});
-            let next = a.execute("account.add", next).unwrap()["id"].as_u64().unwrap();
-            assert!(a.session.mailbox.account(next).unwrap().outgoing_own_sign_in);
-            match change {
-                "another server" => {
-                    let other = json!({"id": imap, "outgoing": {"host": "other.mail.example", "port": 465}, "outgoingOwnSignIn": true});
-                    a.execute("account.edit", other).unwrap();
-                    assert!(a.session.mailbox.account(imap).unwrap().outgoing_own_sign_in);
-                }
-                "a newer one" => a.type_password(imap, true, "newer".into()),
-                "a newer run" => {
-                    let newer = a.start_sync(&json!({"account": imap, "smtpPassword": "newer"}));
-                    assert_eq!(newer.unwrap()["pending"], "secrets");
-                }
-                _ => {
-                    a.execute("account.remove", json!({"id": imap})).unwrap();
-                }
+    for change in ["another server", "a newer one", "a newer run", "no account"] {
+        let (mut a, imap, _) = held_with_an_outgoing_password(true);
+        // (The other mail account is the next in line.)
+        let microsoft = a.account_at("me@example.org").map(|account| account.id).unwrap();
+        a.execute("account.remove", json!({"id": microsoft})).unwrap();
+        let next = json!({"email": "blake@mail.example", "incoming": {"host": "imap.mail.example", "port": 993}, "outgoing": {"host": "smtp.other.example", "port": 465}, "outgoingOwnSignIn": true});
+        let next = a.execute("account.add", next).unwrap()["id"].as_u64().unwrap();
+        assert!(a.session.mailbox.account(next).unwrap().outgoing_own_sign_in);
+        match change {
+            "another server" => {
+                let other = json!({"id": imap, "outgoing": {"host": "other.mail.example", "port": 465}, "outgoingOwnSignIn": true});
+                a.execute("account.edit", other).unwrap();
+                assert!(a.session.mailbox.account(imap).unwrap().outgoing_own_sign_in);
             }
-            settle(&mut a);
-            let now = a.outgoing_passwords.get(&imap).map(|p| p.as_str());
-            assert_eq!(now, change.starts_with("a newer").then_some("newer"), "named: {named}, {change}");
-            assert!(!a.outgoing_passwords.contains_key(&next), "another account's, named: {named}, {change}");
+            "a newer one" => a.type_password(imap, true, "newer".into()),
+            "a newer run" => {
+                let newer = a.start_sync(&json!({"account": imap, "smtpPassword": "newer"}));
+                assert_eq!(newer.unwrap()["pending"], "secrets");
+            }
+            _ => {
+                a.execute("account.remove", json!({"id": imap})).unwrap();
+            }
         }
+        settle(&mut a);
+        let now = a.outgoing_passwords.get(&imap).map(|p| p.as_str());
+        assert_eq!(now, change.starts_with("a newer").then_some("newer"), "{change}");
+        assert!(!a.outgoing_passwords.contains_key(&next), "another account's: {change}");
     }
 }

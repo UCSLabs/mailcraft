@@ -349,7 +349,7 @@ fn a_same_file_reload_through_the_window_keeps_the_browse_in_line() {
 #[test]
 fn a_same_file_reload_keeps_a_deferred_sync_password_browse_in_line() {
     let (mut a, account) = app_with_asked_browse(4);
-    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, false);
+    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(&a, account, false, Some(4), false, false);
     a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
     let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
     a.session.replace_mailbox(mailbox, path);
@@ -366,7 +366,7 @@ fn a_same_file_reload_keeps_a_deferred_sync_password_browse_in_line() {
 fn a_same_file_reload_fails_a_deferred_browse_after_a_refused_sign_in() {
     let (mut a, account) = app_with_asked_browse(4);
     a.ews_refused.insert(account);
-    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, true);
+    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(&a, account, false, Some(4), false, true);
     a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
     let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
     a.session.replace_mailbox(mailbox, path);
@@ -383,7 +383,7 @@ fn a_same_file_reload_fails_a_deferred_browse_after_a_refused_sign_in() {
 fn a_reload_after_a_stop_drops_a_deferred_browse_too() {
     for beside in [false, true] {
         let (mut a, account) = app_with_asked_browse(4);
-        let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, false);
+        let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(&a, account, false, Some(4), false, false);
         a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
         let (_tx, rx) = std::sync::mpsc::channel();
         if beside {
@@ -410,7 +410,7 @@ fn a_deferred_refusal_does_not_requeue_an_active_browse() {
     for beside in [false, true] {
         let (mut a, account) = app_with_asked_browse(4);
         a.ews_refused.insert(account);
-        let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, true);
+        let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(&a, account, false, Some(4), false, true);
         a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
         let (_tx, rx) = std::sync::mpsc::channel();
         if beside {
@@ -434,7 +434,7 @@ fn a_deferred_refusal_does_not_requeue_an_active_browse() {
 fn a_newer_deferred_browse_survives_an_older_refusal() {
     let (mut a, account) = app_with_asked_browse(9);
     a.ews_refused.insert_browse(account, 4);
-    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(9), false, false);
+    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(&a, account, false, Some(9), false, false);
     a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
     let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
     a.session.replace_mailbox(mailbox, path);
@@ -450,7 +450,7 @@ fn a_newer_deferred_browse_survives_an_older_refusal() {
 fn a_token_refusal_fails_a_manual_retry_dialog() {
     let (mut a, account) = app_with_asked_browse(4);
     a.ews_refused.insert_browse(account, 4);
-    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, false);
+    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(&a, account, false, Some(4), false, false);
     a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
     let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
     a.session.replace_mailbox(mailbox, path);
@@ -464,7 +464,7 @@ fn a_token_refusal_fails_a_manual_retry_dialog() {
 #[test]
 fn a_reload_keeps_a_quiet_deferred_browse_quiet() {
     let (mut a, account) = app_with_asked_browse(4);
-    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), true, false);
+    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(&a, account, false, Some(4), true, false);
     a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
     let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
     a.session.replace_mailbox(mailbox, path);
@@ -479,7 +479,7 @@ fn a_reload_keeps_a_quiet_deferred_browse_quiet() {
 fn a_reload_drops_a_visible_password_dialog() {
     for same_file in [false, true] {
         let (mut a, account) = app_with_asked_browse(4);
-        let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, false);
+        let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(&a, account, false, Some(4), false, false);
         a.dialog = Some(dialog);
         let (mailbox, path) = if same_file {
             (a.session.mailbox.clone(), a.session.path.clone())
@@ -568,7 +568,7 @@ fn an_old_active_run_cannot_touch_a_reused_listing_after_a_reload() {
 fn a_different_file_reload_does_not_fail_a_reused_deferred_browse() {
     let (mut a, account) = app_with_asked_browse(4);
     a.ews_refused.insert(account);
-    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, true);
+    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(&a, account, false, Some(4), false, true);
     a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
     let other = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0).mailbox;
     a.session.replace_mailbox(other, None);
@@ -585,7 +585,7 @@ fn a_different_file_reload_does_not_fail_a_reused_deferred_browse() {
 fn a_same_path_with_changed_account_does_not_fail_a_reused_deferred_browse() {
     let (mut a, account) = app_with_asked_browse(4);
     a.ews_refused.insert(account);
-    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, true);
+    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(&a, account, false, Some(4), false, true);
     a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
     let mut other = a.session.mailbox.clone();
     other.accounts[0].email = "other@example.org".into();
@@ -604,7 +604,7 @@ fn a_same_path_with_changed_account_does_not_fail_a_reused_deferred_browse() {
 fn a_reload_with_one_changed_account_keeps_an_unchanged_deferred_browse() {
     let (mut a, both, _started) = two_that_need_the_store();
     let account = both[0];
-    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(account, false, Some(4), false, false);
+    let dialog = crate::dialogs::Dialog::password_for_sync_with_browse(&a, account, false, Some(4), false, false);
     a.dialog_next = Some(crate::dialogs::Next { dialog, owner: None, asked: false });
     let mut other = a.session.mailbox.clone();
     other.accounts[1].email = "changed@example.org".into();
@@ -965,7 +965,7 @@ fn stop_without_a_run_keeps_run_had_for_a_graph_run_without_pieces() {
     let (mut a, both, _started) = two_that_need_the_store();
     let account = both[0];
     a.graph_rx = Some((account, false, false, a.session.openings(), std::sync::mpsc::channel().1));
-    a.sync_after_secrets.push(serde_json::json!({}));
+    a.sync_after_secrets.push((serde_json::json!({}), None));
     a.session.driver.round.run_had.insert(account, std::iter::once("message@example.org".to_string()).collect());
     assert!(!a.stoppable_run() && a.stoppable(), "only waiting work is stoppable");
     a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
@@ -1070,7 +1070,7 @@ fn a_reload_keeps_the_owners_asking_beside_a_quiet_run() {
     let (_tx, rx) = std::sync::mpsc::channel();
     a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
     a.sync_run = Some((account, None, false, true));
-    a.sync_after_secrets.push(serde_json::json!({}));
+    a.sync_after_secrets.push((serde_json::json!({}), None));
     let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
     a.session.replace_mailbox(mailbox, path);
     a.drop_secrets_if_replaced();

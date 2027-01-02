@@ -31,8 +31,9 @@ const AT_EXIT: Duration = if cfg!(test) { Duration::from_secs(1) } else { Durati
 
 /// What is done with one entry.
 enum What {
-    /// Write this secret.
-    Keep(Secret),
+    /// Write this secret, and once it is there remove the entry an earlier version kept under the
+    /// older name, if one is given.
+    Keep(Secret, Option<String>),
     /// Remove the entry, whatever is in it.
     Remove,
     /// Remove the entry if this is what it holds, and answer: an error where it can't be told that
@@ -78,6 +79,8 @@ struct State {
     /// A thread is at work.
     running: bool,
     ended: Vec<(u64, String, Ended)>,
+    /// Older names something newer is kept instead of now, each with whether the store let go of it.
+    superseded: Vec<(String, bool)>,
 }
 
 /// What is still to be done. Asked under one lock: the thread goes on between two.
@@ -88,7 +91,7 @@ impl State {
         let mut unwritten: HashMap<String, Secret> = busy.filter_map(|busy| Some((busy.key.clone(), busy.secret.clone()?))).collect();
         for job in &self.waiting {
             match &job.what {
-                What::Keep(secret) => {
+                What::Keep(secret, _) => {
                     unwritten.insert(job.key.clone(), secret.clone());
                 }
                 What::RemoveIf(secret, _) if unwritten.get(&job.key) != Some(secret) => {}
@@ -105,7 +108,7 @@ impl State {
         let busy = self.busy.iter().filter_map(|busy| Some((busy.key.clone(), busy.turned_down.clone()?)));
         let waiting = self.waiting.iter().filter_map(|job| match &job.what {
             What::RemoveIf(secret, _) => Some((job.key.clone(), secret.clone())),
-            What::Keep(_) | What::Remove => None,
+            What::Keep(..) | What::Remove => None,
         });
         busy.chain(waiting).collect()
     }
@@ -122,7 +125,7 @@ impl State {
                     pending.remove(job.key.as_str());
                     unremoved.insert(job.key.clone());
                 }
-                What::Keep(secret) => {
+                What::Keep(secret, _) => {
                     pending.insert(&job.key, secret);
                     unremoved.remove(&job.key);
                 }
@@ -178,11 +181,15 @@ impl Shared {
         let mut refused = false;
         while let Some(Job { number, key, what, store }) = self.next() {
             match what {
-                What::Keep(secret) => {
+                What::Keep(secret, old) => {
                     refused = refused && store.state() == StoreState::Shut;
                     let ended = if refused { Ended::Refused } else { keep(&*store, &key, &secret) };
                     refused |= ended != Ended::Kept;
                     if self.through(number, &key, ended) {
+                        if let Some(old) = old.filter(|_| ended == Ended::Kept) {
+                            let gone = store.remove(&old).is_ok();
+                            self.state().superseded.push((old, gone));
+                        }
                         continue;
                     }
                     // (What was removed for good may have looked for it before the store had any of it:
@@ -227,7 +234,7 @@ impl Shared {
             state.running = false;
             return None;
         };
-        let secret = if let What::Keep(secret) = &job.what { Some(secret.clone()) } else { None };
+        let secret = if let What::Keep(secret, _) = &job.what { Some(secret.clone()) } else { None };
         let turned_down = if let What::RemoveIf(secret, _) = &job.what { Some(secret.clone()) } else { None };
         state.busy = Some(Busy { key: job.key.clone(), number: job.number, secret, goes: matches!(job.what, What::Remove), turned_down });
         Some(job)
@@ -311,7 +318,7 @@ impl SecretWrites {
         let mut state = self.shared.state();
         // (A write of the same entry still waiting would only be written over, or removed.)
         if !matches!(what, What::RemoveIf(..)) {
-            state.waiting.retain(|job| job.key != key || !matches!(job.what, What::Keep(_)));
+            state.waiting.retain(|job| job.key != key || !matches!(job.what, What::Keep(..)));
         }
         state.waiting.push_back(Job { number, key, what, store });
         drop(state);
@@ -360,7 +367,7 @@ impl SecretWrites {
         let gone = |key: &String| keys.is_none_or(|keys| keys.contains(key));
         let mut state = self.shared.state();
         let (back, waiting): (VecDeque<_>, _) =
-            std::mem::take(&mut state.waiting).into_iter().partition(|job| gone(&job.key) && matches!(job.what, What::Keep(_)));
+            std::mem::take(&mut state.waiting).into_iter().partition(|job| gone(&job.key) && matches!(job.what, What::Keep(..)));
         state.waiting = waiting;
         let busy = state.busy.as_mut().filter(|busy| gone(&busy.key)).map(|busy| {
             busy.goes = true;
@@ -390,8 +397,9 @@ pub(crate) mod tests;
 impl MailApp {
     /// Have the credential store keep `secret` under `key`, and have it at hand for the session now.
     /// `refresh_of`: the account whose refresh token it is. The caller has seen to it that the owner
-    /// lets sign-ins be remembered.
-    pub(crate) fn keep_in_store(&mut self, key: String, secret: &str, refresh_of: Option<Id>) {
+    /// lets sign-ins be remembered. `old`: the name an earlier version kept it under, which ends once
+    /// this is written.
+    pub(crate) fn keep_in_store(&mut self, key: String, secret: &str, old: Option<String>, refresh_of: Option<Id>) {
         let Some(store) = self.services.secrets.clone() else { return };
         self.secret_cache.insert(key.clone(), secret.into());
         // (A read of the store under way may bring the one from before.)
@@ -401,7 +409,8 @@ impl MailApp {
         let noted = self.ui.remembered_keys.len();
         self.index_secret_key(key.clone());
         let named = self.ui.remembered_keys.len() > noted || self.secret_writes.latest.get(&key).is_some_and(|latest| latest.named);
-        let number = self.secret_writes.ask(store, key.clone(), What::Keep(secret.into()));
+        let old = old.filter(|name| !self.ui.old_names_ended.contains(&crate::unconfirmed::digest(name.as_bytes())));
+        let number = self.secret_writes.ask(store, key.clone(), What::Keep(secret.into(), old));
         self.secret_writes.latest.insert(key, Latest { number, named, here: true, refresh_of });
     }
 
@@ -483,6 +492,13 @@ impl MailApp {
         if self.data_removed {
             return;
         }
+        let superseded = std::mem::take(&mut self.secret_writes.shared.state().superseded);
+        for (old, gone) in superseded {
+            self.end_old_names([old.clone()]);
+            if gone {
+                self.ui.remembered_keys.retain(|key| *key != old);
+            }
+        }
         let ended = std::mem::take(&mut self.secret_writes.shared.state().ended);
         for (number, key, ended) in ended {
             if ended == Ended::Stayed {
@@ -552,8 +568,8 @@ impl MailApp {
                 break;
             }
         }
-        let noted = self.ui.remembered_keys.clone();
+        let noted = (self.ui.remembered_keys.clone(), self.ui.old_names_ended.clone());
         self.poll_secret_writes();
-        self.ui.remembered_keys != noted
+        (&self.ui.remembered_keys, &self.ui.old_names_ended) != (&noted.0, &noted.1)
     }
 }

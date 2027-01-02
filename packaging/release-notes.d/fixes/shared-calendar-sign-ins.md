@@ -1,0 +1,1 @@
+- Opening another mailbox, removing an account or changing how it signs in now also forgets the sign-ins of its shared mailboxes, their calendars' among them.

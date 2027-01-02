@@ -129,7 +129,7 @@ impl MailApp {
         if !self.ui.remember_sign_in || self.data_removed || self.unconfirmed {
             return;
         }
-        self.keep_in_store(name, address, None);
+        self.keep_in_store(name, address, None, None);
     }
 
     /// Forget the address of a calendar that goes: memory, the store's entry, and its name in the

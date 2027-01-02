@@ -1,0 +1,1 @@
+| 2026-12-24 | patch | a time in an agent's question is the one its command takes, with the clock named when it isn't this computer's own (the calendar shown in another zone, or a zone the call names); a yes holds only by the time zones the question was asked by |

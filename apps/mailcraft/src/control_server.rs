@@ -8,17 +8,19 @@
 //! removes the file when the window closes.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use mailcraft_engine::agent::Unanswered;
 use mailcraft_ui_egui::ControlRequest;
 use mailcraft_ui_egui::control::{Ticket, unanswered};
 use serde_json::{Value, json};
+
+use crate::loopback::{Conn, Opening, listen};
 
 /// How long the window's answer to a request is waited for, before the connection is told that none
 /// came ([`unanswered`]) and its next request is read.
@@ -40,6 +42,9 @@ const LARGE_LINE: Duration = Duration::from_secs(300);
 
 /// A connection that sends no authorised request in this time is closed.
 const FIRST_REQUEST: Duration = Duration::from_secs(30);
+
+/// Why a connection with the key has no place (the MCP bridge goes by these words).
+const TOO_MANY: &str = "too many connections";
 
 /// The key file of a running control server; [`KeyFile::remove`] it when the window closes.
 pub struct KeyFile(PathBuf);
@@ -138,41 +143,11 @@ pub(crate) struct Waits {
 
 pub(crate) fn serve_waiting(listener: TcpListener, ctx: egui::Context, key: String, waits: Waits, agents_only: bool) -> Receiver<ControlRequest> {
     let (tx, rx) = channel::<ControlRequest>();
-    let key: Arc<str> = key.into();
     let total = Arc::new(AtomicUsize::new(0));
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let (tx, ctx, key, total) = (tx.clone(), ctx.clone(), key.clone(), total.clone());
-            std::thread::spawn(move || serve(stream, tx, ctx, &key, waits, agents_only, &total));
-        }
-    });
+    if let Err(e) = listen(listener, waits.first, move |conn| serve(&conn, &tx, &ctx, &key, waits.answer, agents_only, &total)) {
+        log::error!("control server off: no thread to listen on ({e})");
+    }
     rx
-}
-
-/// The read side of a connection with an optional overall deadline: each read waits only for
-/// the time left, so blank lines, bad JSON or a slow drip of bytes cannot extend it.
-struct Timed {
-    s: TcpStream,
-    deadline: Option<Instant>,
-}
-
-impl Read for Timed {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        if let Some(d) = self.deadline {
-            let left = d.checked_duration_since(Instant::now()).filter(|l| !l.is_zero()).ok_or(std::io::ErrorKind::TimedOut)?;
-            self.s.set_read_timeout(Some(left))?;
-        }
-        self.s.read(buf)
-    }
-}
-
-impl Timed {
-    fn set_deadline(&mut self, d: Option<Instant>) {
-        self.deadline = d;
-        if d.is_none() {
-            let _ = self.s.set_read_timeout(None);
-        }
-    }
 }
 
 /// What one request over [`MAX_LINE`] counts for in the total of all connections ([`MAX_HELD`]),
@@ -215,7 +190,7 @@ enum BadLine {
 /// in the middle of is never run: the client couldn't finish writing it, and may send it again on
 /// a new connection (`mailcraft-mcp`'s bridge does). Over [`MAX_LINE`] it is read on only when the
 /// connection is `authorised`, 1 MiB at a time, each counted in `held`, and within `large`.
-fn read_line(r: &mut BufReader<Timed>, authorised: bool, held: &mut Held, large: Duration) -> Option<Result<String, BadLine>> {
+fn read_line(r: &mut BufReader<&Conn>, authorised: bool, held: &mut Held, large: Duration) -> Option<Result<String, BadLine>> {
     let mut buf = Vec::new();
     let n = r.by_ref().take(MAX_LINE as u64 + 1).read_until(b'\n', &mut buf).ok()?;
     if n == 0 {
@@ -233,7 +208,7 @@ fn read_line(r: &mut BufReader<Timed>, authorised: bool, held: &mut Held, large:
         if !held.take(buf.len()) {
             return crowded();
         }
-        r.get_mut().set_deadline(Some(Instant::now() + large));
+        r.get_ref().set_deadline(Some(large));
         while buf.last() != Some(&b'\n') {
             let n = r.by_ref().take(MAX_LINE as u64).read_until(b'\n', &mut buf).ok()?;
             if n == 0 {
@@ -246,7 +221,7 @@ fn read_line(r: &mut BufReader<Timed>, authorised: bool, held: &mut Held, large:
                 return crowded();
             }
         }
-        r.get_mut().set_deadline(None);
+        r.get_ref().set_deadline(None);
     }
     if buf.last() != Some(&b'\n') {
         return None;
@@ -286,16 +261,19 @@ fn answer(rrx: Receiver<Value>, ticket: &Ticket, held: Held, keeper: Option<Send
 
 /// Read and drop the rest of an oversize line, so closing the socket does not reset the
 /// connection before the client has read the error. At most [`MAX_LARGE_LINE`], within 2 s.
-fn discard_rest_of_line(r: &mut BufReader<Timed>) {
-    r.get_mut().set_deadline(Some(Instant::now() + Duration::from_secs(2)));
+fn discard_rest_of_line(r: &mut BufReader<&Conn>) {
+    r.get_ref().set_deadline(Some(Duration::from_secs(2)));
     let _ = r.by_ref().take(MAX_LARGE_LINE as u64).skip_until(b'\n');
 }
 
-fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key: &str, waits: Waits, agents_only: bool, total: &Arc<AtomicUsize>) {
-    let Ok(read) = stream.try_clone() else { return };
-    let mut out = stream;
-    // One overall deadline from accept to the first authorised request; after it, none.
-    let mut reader = BufReader::new(Timed { s: read, deadline: Some(Instant::now() + waits.first) });
+/// One connection: it has one deadline from when it was taken to its first authorised request, and
+/// none after that (but for a large line, [`read_line`]). `wait`: how long the window's answer is
+/// waited for; `total`: what the large lines of all connections hold.
+fn serve(conn: &Conn, tx: &Sender<ControlRequest>, ctx: &egui::Context, key: &str, wait: Duration, agents_only: bool, total: &Arc<AtomicUsize>) {
+    // Both ends of this connection, as the bridge sees them the other way round: the proof names
+    // them, so it is no proof on any other connection (one a relay opened to pass a challenge on).
+    let ends = conn.ends();
+    let mut reader = BufReader::new(conn);
     let mut authorised = false;
     // The key an `auth` request gave this connection.
     let mut conn_key: Option<String> = None;
@@ -304,12 +282,12 @@ fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key:
         let line = match read_line(&mut reader, authorised, &mut held, LARGE_LINE) {
             Some(Ok(l)) => l,
             Some(Err(BadLine::NotUtf8)) => {
-                let _ = writeln!(out, "{}", json!({"ok": false, "error": "not UTF-8"}));
+                let _ = conn.say(&json!({"ok": false, "error": "not UTF-8"}));
                 break;
             }
             Some(Err(BadLine::TooLong(e))) => {
                 drop(held);
-                let _ = writeln!(out, "{}", json!({"ok": false, "error": e}));
+                let _ = conn.say(&json!({"ok": false, "error": e}));
                 discard_rest_of_line(&mut reader);
                 break;
             }
@@ -318,38 +296,52 @@ fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key:
         if line.trim().is_empty() {
             continue;
         }
-        let mut msg = match serde_json::from_str::<Value>(line.trim()) {
-            Ok(m) => m,
+        // Only what shows the key, until it has been.
+        let opening = match Opening::read(line.trim()) {
+            Ok(o) => o,
             // Close on a line that isn't JSON: an HTTP request (say, a web page's `fetch` to this
             // port) starts with a request line that never parses, so it can't carry a command in
             // its body, even before the key is checked.
             Err(e) => {
-                let _ = writeln!(out, "{}", json!({"ok": false, "error": format!("bad JSON: {e}; closing the connection")}));
+                let _ = conn.say(&json!({"ok": false, "error": format!("bad JSON: {e}; closing the connection")}));
                 break;
             }
         };
-        // A file in it is kept once, in the params.
-        drop(line);
-        let id = msg.get("id").cloned().unwrap_or(Value::Null);
-        let method = msg.get("method").and_then(Value::as_str).unwrap_or("").to_string();
-        let params = msg.get_mut("params").map_or_else(|| json!({}), Value::take);
+        let method = opening.method();
         // The top-level `key`; `auth` may carry it in its params. For other methods `params.key`
         // is an ordinary parameter (`ui.key {"key": "Enter"}`).
-        let given =
-            msg.get("key").and_then(Value::as_str).or_else(|| if method == "auth" { params.get("key").and_then(Value::as_str) } else { None });
-        let mut reply = |mut v: Value| -> bool {
+        let given = opening.key().or_else(|| opening.params().filter(|_| method == "auth").and_then(Opening::key));
+        let reply_to = |id: &Value, mut v: Value| -> bool {
             if let Some(o) = v.as_object_mut() {
                 o.insert("id".into(), id.clone());
             }
-            writeln!(out, "{v}").is_ok()
+            conn.say(&v).is_ok()
         };
+        let reply = |v: Value| reply_to(&opening.id, v);
         // The bridge asks the app to prove it holds the key before it sends the key (or anything
-        // else): HMAC over the bridge's nonce. It needs no key itself and does not authorise the
-        // connection; the deadline for a first authorised request still runs.
+        // else): HMAC over the bridge's nonce and this connection's two ends. It needs no key
+        // itself and does not authorise the connection; the deadline for a first authorised
+        // request still runs. With the bridge's own mark, the same with the ends the other way
+        // round, it has shown that it holds the key, and keeps its place from this line on.
         if method == "auth.challenge" {
-            let nonce = params.get("nonce").and_then(Value::as_str).filter(|n| mailcraft_control_key::proof::valid_nonce(n));
-            let ok = nonce.map(|n| reply(json!({"ok": true, "result": {"proof": mailcraft_control_key::proof::proof(key, n)}})));
-            match ok {
+            let nonce = opening.params().and_then(Opening::nonce);
+            let Some((bridge, app)) = ends else {
+                let _ = reply(json!({"ok": false, "error": "the connection's addresses are unknown, so nothing can be proved on it"}));
+                break;
+            };
+            if let (Some(n), Some(mark)) = (nonce, opening.params().and_then(Opening::mark)) {
+                let refused = if !mailcraft_control_key::proof::proof_ok(key, n, app, bridge, mark) {
+                    Some("unauthorized")
+                } else {
+                    (!conn.keyed()).then_some(TOO_MANY)
+                };
+                if let Some(why) = refused {
+                    let _ = reply(json!({"ok": false, "error": why}));
+                    break;
+                }
+            }
+            let proof = |n: &str| json!({"ok": true, "result": {"proof": mailcraft_control_key::proof::proof(key, n, bridge, app), "version": 2}});
+            match nonce.map(|n| reply(proof(n))) {
                 Some(true) => continue,
                 Some(false) => break,
                 None => {
@@ -365,8 +357,13 @@ fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key:
             break;
         }
         if !authorised {
+            // From here on its place is its own, for as long as it stays.
+            if !conn.keyed() {
+                let _ = reply(json!({"ok": false, "error": TOO_MANY}));
+                break;
+            }
             authorised = true;
-            reader.get_mut().set_deadline(None);
+            conn.set_deadline(None);
         }
         if method == "auth" {
             conn_key = Some(k.to_string());
@@ -375,6 +372,18 @@ fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key:
             }
             continue;
         }
+        let mut msg = match serde_json::from_str::<Value>(line.trim()) {
+            Ok(m) => m,
+            Err(e) => {
+                let _ = reply(json!({"ok": false, "error": format!("bad JSON: {e}; closing the connection")}));
+                break;
+            }
+        };
+        // A file in it is kept once, in the params.
+        drop(line);
+        let id = msg.get("id").cloned().unwrap_or(Value::Null);
+        let reply = |v: Value| reply_to(&id, v);
+        let params = msg.get_mut("params").map_or_else(|| json!({}), Value::take);
         let keeper = match (held.bytes > 0).then(keeper).transpose() {
             Ok(keeper) => keeper,
             Err(e) => {
@@ -385,7 +394,7 @@ fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key:
                 continue;
             }
         };
-        let (req, rrx) = ControlRequest::new(method, params);
+        let (req, rrx) = ControlRequest::new(msg.get("method").and_then(Value::as_str).unwrap_or("").to_string(), params);
         // Marked by the MCP bridge (`agent`): the window's gate for agents decides, and asks the
         // owner about what needs them. A request without it is the owner's own script, unless
         // the window was started with `--control-agents-only`: then every request is an agent's
@@ -402,7 +411,7 @@ fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key:
             break;
         }
         ctx.request_repaint();
-        if !reply(answer(rrx, &ticket, held, keeper, waits.answer)) {
+        if !reply(answer(rrx, &ticket, held, keeper, wait)) {
             break;
         }
     }
@@ -417,6 +426,7 @@ mod tests {
     use super::*;
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpStream;
+    use std::time::Instant;
 
     const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 

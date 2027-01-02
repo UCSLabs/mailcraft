@@ -84,6 +84,10 @@ pub(crate) fn settle_pane(app: &mut MailApp) {
 /// draft alone (a click on its row). Every one is saved before any is closed: a draft that can't
 /// be saved leaves them all open, the selection as it was, and the error says why. A selection
 /// that would be refused (a message that isn't there) lets go of nothing.
+///
+/// One with changes that isn't saved behind the owner's back (an agent's for a shared mailbox,
+/// [`mailcraft_engine::Session::kept_from_drafts`]) stays open, unsaved, in a window of its own
+/// behind this one: it neither goes where others read it nor holds the message list.
 pub(crate) fn leave_for_selection(app: &mut MailApp, id: &str, params: &Value) -> Result<(), String> {
     let moving = crate::keys::MOVES_IN_LIST.contains(&id) || id == "mail.selectAll";
     // (A move that can't be made, or that goes nowhere, moves nothing.)
@@ -98,8 +102,16 @@ pub(crate) fn leave_for_selection(app: &mut MailApp, id: &str, params: &Value) -
     let s = &app.session;
     let unsaved: Vec<u64> =
         s.all_composing().filter(|c| app.windows.of_compose(c.id).is_none() && mailcraft_engine::cmd::compose::to_save(s, c)).map(|c| c.id).collect();
+    let (kept, unsaved): (Vec<u64>, Vec<u64>) = unsaved.into_iter().partition(|c| app.session.kept_from_drafts(*c));
+    for c in kept {
+        put_in_window(app, c, true)?;
+    }
     for c in unsaved {
-        app.session.save_in_background(c).map_err(|e| e.to_string())?;
+        let saved = app.session.save_in_background(c).map_err(|e| e.to_string())?;
+        // (The message is closed next, and its line with it.)
+        if saved.get("clearCopyLeft").and_then(Value::as_bool) == Some(true) {
+            app.status(crate::encryption::copy_left_note());
+        }
     }
     for _ in 0..mailcraft_engine::composing::MAX_COMPOSING {
         settle_pane(app);
@@ -156,7 +168,7 @@ fn keeps(app: &mut MailApp, id: &str, params: &Value, c: u64) -> bool {
         return false;
     }
     let Some(d) = app.session.composing_by_id(c).and_then(|c| c.draft).filter(|d| selects_only(params, *d)) else { return false };
-    let copy = params.get("copy").and_then(Value::as_u64).unwrap_or(0);
+    let copy = mailcraft_engine::p::u64(params, "copy").unwrap_or(0);
     !app.session.rows().iter().any(|r| r.id == d && u64::from(r.copy) == copy && r.conversation())
 }
 
@@ -328,10 +340,11 @@ pub(crate) fn close_message(app: &mut MailApp, compose: u64, discard: bool) -> b
 /// `ui.closeWindow` of windows that show a message being written: each closes with its message,
 /// which the call says how: `save` (to Drafts) or `discard` (as it was last saved). Neither, or
 /// both, is an error, and nothing is closed (no command asks the owner anything).
-pub(crate) fn close_by_command(app: &mut MailApp, closing: &[u64], p: &Value) -> Result<(), String> {
+/// `true` when a save it made left a clear copy of a draft on its server.
+pub(crate) fn close_by_command(app: &mut MailApp, closing: &[u64], p: &Value) -> Result<bool, String> {
     let composes: Vec<u64> = app.windows.open.iter().filter(|w| closing.contains(&w.id)).filter_map(|w| w.what.compose()).collect();
     if composes.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
     let said = |key: &str| match p.get(key).filter(|v| !v.is_null()) {
         None => Ok(false),
@@ -344,6 +357,8 @@ pub(crate) fn close_by_command(app: &mut MailApp, closing: &[u64], p: &Value) ->
                 .to_string(),
         );
     }
+    let left = |answer: &Value| answer.get("clearCopyLeft").and_then(Value::as_bool) == Some(true);
+    let mut copy_left = false;
     for compose in composes {
         let mut params = json!({"compose": compose});
         if discard {
@@ -351,11 +366,11 @@ pub(crate) fn close_by_command(app: &mut MailApp, closing: &[u64], p: &Value) ->
         } else if app.session.composing_by_id(compose).is_some_and(|c| c.draft.is_none() || mailcraft_engine::cmd::compose::to_save(&app.session, c))
         {
             // (Asked for by name: closing alone saves only what it doesn't let go of, #3298.)
-            app.execute("compose.saveDraft", params.clone())?;
+            copy_left |= left(&app.execute("compose.saveDraft", params.clone())?);
         }
-        app.execute("compose.close", params)?;
+        copy_left |= left(&app.execute("compose.close", params)?);
     }
-    Ok(())
+    Ok(copy_left)
 }
 
 /// What an agent's `ui.closeWindow` with `discard` would throw away of what the owner wrote

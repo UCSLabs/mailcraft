@@ -1,0 +1,1 @@
+| 2027-01-01 | patch | DASA-1.2.3 and DASA-1.3.2 name the exhaustive list of what goes with a mailbox or an account, the name a secret is kept under, now with the user's in it, and their tests; no status changed |

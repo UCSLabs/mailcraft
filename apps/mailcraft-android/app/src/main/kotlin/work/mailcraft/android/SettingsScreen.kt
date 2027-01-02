@@ -101,7 +101,7 @@ private fun SettingsBody(
         SettingsPage.NotificationButtons -> NoticeButtonsPage(texts, data.noticeButtons, actions.onNoticeButtons)
         SettingsPage.Appearance -> AppearancePage(texts, data.readingPrefs, actions.onReadingPrefs)
         SettingsPage.Reading -> ReadingPage(texts, data.readingPrefs, actions.onReadingPrefs)
-        SettingsPage.RemoveData -> RemoveDataPage(texts, data.settingsUi.removal, actions.settings)
+        SettingsPage.RemoveData -> RemoveDataPage(texts, data.settingsUi, actions.settings)
         SettingsPage.About -> AboutScreenPage(texts, data.version, actions.settings, licences, onLicences)
         SettingsPage.MailOffline -> MailOfflinePage(texts, data.settingsUi, data.accounts, actions.settings)
         SettingsPage.Notifications -> NotificationsPage(texts, data.settingsUi.switches, actions.settings)
