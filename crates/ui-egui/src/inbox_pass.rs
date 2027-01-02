@@ -39,7 +39,7 @@ use mailcraft_engine::sync_driver::Start;
 use mailcraft_model::{AccountKind, Id};
 use serde_json::{Value, json};
 
-use crate::{GraphRequest, GraphResult, MailApp, Tokens};
+use crate::{GraphRequest, GraphResult, MailApp};
 
 /// How often the Inbox is checked by itself, between rounds (seconds).
 pub(crate) const INBOX_CHECK_SECONDS: i64 = 60;
@@ -205,8 +205,7 @@ impl MailApp {
             return None;
         }
         let oauth = owner.oauth.clone()?;
-        let kept = self.tokens.get(&owner.id).or(self.graph_tokens.get(&owner.id)).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
-        let refresh = kept.or_else(|| self.remembered("refresh", owner.id)).unwrap_or_default();
+        let refresh = self.refresh_for_graph(owner.id).unwrap_or_default();
         if refresh.is_empty() {
             return None;
         }
@@ -301,14 +300,8 @@ impl MailApp {
         if let Some(tokens) = result.tokens.clone()
             && !self.signed_in_as_other(owner, &tokens)
         {
-            if !tokens.refresh.is_empty() {
-                self.remember("refresh", owner, &tokens.refresh);
-                if let Some(kept) = self.tokens.get_mut(&owner) {
-                    kept.refresh = tokens.refresh.clone();
-                }
-            }
-            let now = mailcraft_time::now();
-            self.graph_tokens.insert(account, Tokens { expires_at: tokens.expires_at.clamp(now, now.saturating_add(86_400)), ..tokens });
+            self.keep_newest_refresh(owner, &tokens);
+            self.graph_tokens.insert(account, mailcraft_engine::sync_driver::kept_for_session(tokens, mailcraft_time::now()));
         }
     }
 

@@ -219,8 +219,7 @@ impl MailApp {
         let signer = if shared { self.session.mailbox.owner_of(account).cloned() } else { Some(owner.clone()) };
         let Some(signer) = signer else { return false };
         let Some(oauth) = signer.oauth.clone() else { return false };
-        let kept = self.tokens.get(&signer.id).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
-        let refresh = kept.or_else(|| self.remembered("refresh", signer.id)).unwrap_or_default();
+        let refresh = self.refresh_for(signer.id).unwrap_or_default();
         let held = if shared { self.shared_calendar_access(account) } else { self.graph_access(account, false) };
         if refresh.is_empty() && held.is_empty() {
             return false;
@@ -371,20 +370,14 @@ impl MailApp {
             return;
         }
         self.note_directory(account, &tokens.tenant);
-        if !tokens.refresh.is_empty() {
-            self.remember("refresh", account, &tokens.refresh);
-            if let Some(mail) = self.tokens.get_mut(&account) {
-                mail.refresh = tokens.refresh.clone();
-            }
-        }
+        self.keep_newest_refresh(account, &tokens);
         if tokens.access.is_empty()
             && let Some(held) = self.graph_tokens.get_mut(&account)
         {
             held.refresh = tokens.refresh;
             return;
         }
-        let now = mailcraft_time::now();
-        self.graph_tokens.insert(account, Tokens { expires_at: tokens.expires_at.clamp(now, now.saturating_add(86_400)), ..tokens });
+        self.graph_tokens.insert(account, mailcraft_engine::sync_driver::kept_for_session(tokens, mailcraft_time::now()));
     }
 
     /// Tell the owner of the waiting changes that were given up without being sent: in the
@@ -454,8 +447,7 @@ impl MailApp {
         }
         let account = owner.id;
         let access = self.graph_tokens.get(&account).filter(|t| t.fresh(mailcraft_time::now())).map(|t| t.access.clone()).unwrap_or_default();
-        let kept = self.tokens.get(&account).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
-        let refresh = kept.or_else(|| self.remembered("refresh", owner.id)).unwrap_or_default();
+        let refresh = self.refresh_for(account).unwrap_or_default();
         if access.is_empty() && refresh.is_empty() {
             return Err(tl!("This account's calendar can't be asked yet: Send/Receive signs it in first.").to_string());
         }
