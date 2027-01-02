@@ -36,7 +36,9 @@ internal class PictureCache(
     /** The caps; the desktop's unless a test says otherwise. */
     private val maxPictures: Int = MAX_PICTURES,
     private val maxTotal: Long = MAX_TOTAL,
+    private val gate: CacheGate = cacheGate,
 ) {
+    private val madeAt = gate.removals
     private class Entry(val size: Long, val stored: Long)
 
     private val entries = HashMap<String, Entry>()
@@ -61,13 +63,8 @@ internal class PictureCache(
         if (!acceptable(url, bytes, icons)) return false
         scan()
         val name = nameOf(url)
-        val written = runCatching {
-            dir.mkdirs()
-            val temporary = File(dir, "$name$TEMPORARY")
-            temporary.writeBytes(bytes)
-            val target = File(dir, name)
-            temporary.renameTo(target).also { if (!it) temporary.delete() }
-        }.getOrDefault(false)
+        // (Not once the owner removed what is kept here: this may be a picture of before.)
+        val written = gate.write(madeAt) { write(name, bytes) } ?: false
         if (!written) return false
         entries.remove(name)?.let { total -= it.size }
         entries[name] = Entry(bytes.size.toLong(), clock())
@@ -75,6 +72,14 @@ internal class PictureCache(
         trim()
         return entries.containsKey(name)
     }
+
+    private fun write(name: String, bytes: ByteArray): Boolean = runCatching {
+        dir.mkdirs()
+        val temporary = File(dir, "$name$TEMPORARY")
+        temporary.writeBytes(bytes)
+        val target = File(dir, name)
+        temporary.renameTo(target).also { if (!it) temporary.delete() }
+    }.getOrDefault(false)
 
     private fun acceptable(url: String, bytes: ByteArray, icons: Boolean): Boolean =
         bytes.isNotEmpty() && bytes.size <= MAX_PICTURE && url.length <= MAX_ADDRESS && check.accepts(bytes, icons)

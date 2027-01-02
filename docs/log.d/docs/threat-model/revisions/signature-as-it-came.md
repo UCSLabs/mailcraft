@@ -1,0 +1,1 @@
+| 2026-12-31 | patch | What a Digital signature's result is given over: all that is kept of the message is what the bytes it came as say, with no signed file missing, or the result is `notAsItCame` (`partRemoved` when a file was removed here) |

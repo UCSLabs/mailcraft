@@ -110,7 +110,7 @@ pub fn draws_nothing(c: char) -> bool {
 
 /// Whether `c` is a blank filler, which is no space to Unicode but which a font draws as a gap:
 /// the Hangul fillers and the blank braille pattern.
-fn blank(c: char) -> bool {
+pub fn blank(c: char) -> bool {
     matches!(c, '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}' | '\u{2800}')
 }
 

@@ -457,3 +457,44 @@ fn what_changed_on_the_server_after_a_whole_run_comes_down_with_the_next() {
     run(&mut s, account, &mut |_, _, _| {});
     assert!(!here(&s, &ids[0]).read, "marked unread on the phone");
 }
+
+/// What a mailbox file says of messages and a Microsoft account's server changes nothing there, in
+/// run after run: a message said to be the sent one whose copy is yet to be listed, lying in Deleted
+/// Items and flagged, would otherwise take the owner's sent mail with it.
+#[test]
+fn what_a_file_says_of_a_server_changes_nothing_there() {
+    for came_with_a_file in [false, true] {
+        let server = StandIn::start().unwrap();
+        let _route = server.route();
+        let (mut s, account) = session();
+        run(&mut s, account, &mut |_, _, _| {});
+        let sent_there = server.state().well_known("sentitems");
+        let id = server.state().mailbox.add(&sent_there, "To Kit", NOW - 60);
+        server.state().mailbox.update(&id, |m| m.internet_id = "<sent@mail.example>".into());
+        let folder = s.mailbox.folder_of_kind(account, FolderKind::Deleted).unwrap();
+        let claim = mailcraft_model::Message {
+            folder,
+            account,
+            subject: "To Kit".into(),
+            message_id: "sent@mail.example".into(),
+            flag: FlagStatus::Flagged,
+            sent_clear: true,
+            ..Default::default()
+        };
+        s.mailbox.add_message(claim).unwrap();
+        if came_with_a_file {
+            mailcraft_engine::cmd::from_file::hold(&mut s.mailbox, Default::default());
+            run(&mut s, account, &mut |_, _, _| {});
+            // (The owner's yes, when there is anything to say it to.)
+            if let Ok(shown) = s.run("sync.sendHeldChanges", &json!({"show": true})) {
+                s.run("sync.sendHeldChanges", &json!({"seen": shown["seen"]})).unwrap();
+            }
+        }
+        for _ in 0..3 {
+            run(&mut s, account, &mut |_, _, _| {});
+        }
+        let state = server.state();
+        let m = state.mailbox.messages.get(&id).unwrap();
+        assert_eq!(m.folder == sent_there && m.flag != "flagged", came_with_a_file, "{m:?}");
+    }
+}

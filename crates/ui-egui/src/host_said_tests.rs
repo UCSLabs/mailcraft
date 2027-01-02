@@ -110,9 +110,10 @@ fn imap_run() -> (MailApp, u64, Pipe) {
     (a, id, pipe)
 }
 
-/// The run's answer, handed to the window as its last piece.
+/// The run's answer, handed to the window as its last piece. (It names no address and no server:
+/// those of the run that made it aren't the account's here.)
 fn finish(a: &mut MailApp, id: u64, pipe: &Pipe, result: SyncResult) {
-    let last = SyncResult { account: id, email: String::new(), partial: false, ..result };
+    let last = SyncResult { account: id, email: String::new(), server: String::new(), partial: false, ..result };
     pipe.lock().unwrap().as_ref().unwrap().send(last).unwrap();
     a.poll_sync();
 }

@@ -349,6 +349,13 @@ fn site(value: &str) -> String {
     if value.contains('\\') { escape(value) } else { single(value) }
 }
 
+/// Of each address of `now`, which of those there `were` it is when a card is changed from the one
+/// to the other ([`edit_card`]); `None` for a new one.
+pub fn kept_addresses(were: &[PostalAddress], now: &[PostalAddress]) -> Vec<Option<usize>> {
+    let items = |of: &[PostalAddress]| of.iter().cloned().map(Item::Address).collect::<Vec<_>>();
+    matched(&items(were).iter().collect::<Vec<_>>(), &items(now))
+}
+
 /// Of each entry wanted, which of the entries there `were` it was: the same one, else the same but
 /// for its label; else one that stood between the same two others, in the same order, the one most
 /// like it, when it looks like it or has its label. Where more of those went than came, the place

@@ -140,21 +140,50 @@ impl MailApp {
             if failures > 0 && now - at < patience {
                 continue;
             }
-            // Nothing is asked for: without a password at hand, a Send/Receive asks for it first.
-            let Some(secret) = self.ews_secret(account) else { continue };
-            let Ok(request) = ews_directory_request(&self.session, account, Some(window.0), Some(window.1), Part::Calendar, true) else {
-                continue;
-            };
-            let Some(run) = self.services.ews_calendar.as_ref() else { return false };
-            let cancel = Arc::new(AtomicBool::new(false));
-            let stretch = (request.from, request.to);
-            let secret: mailcraft_model::secret::Secret = secret.into();
-            let signer = self.signer(self.ews_credential_account(account));
-            let rx = run(EwsCalendarJob { request, secret: secret.clone(), cancel: cancel.clone() });
-            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, cancel, rx, secret, signer });
-            return true;
+            if self.ews_calendar_start(account, window) {
+                return true;
+            }
         }
         false
+    }
+
+    /// Start a read of `window` of `account`'s calendar. `false` when it can't be: nothing is asked
+    /// for, so without a password at hand a Send/Receive asks for it first.
+    fn ews_calendar_start(&mut self, account: Id, window: (Timestamp, Timestamp)) -> bool {
+        let Some(secret) = self.ews_secret(account) else { return false };
+        let Ok(request) = ews_directory_request(&self.session, account, Some(window.0), Some(window.1), Part::Calendar, true) else {
+            return false;
+        };
+        let Some(run) = self.services.ews_calendar.as_ref() else { return false };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let stretch = (request.from, request.to);
+        let secret: mailcraft_model::secret::Secret = secret.into();
+        let signer = self.signer(self.ews_credential_account(account));
+        let rx = run(EwsCalendarJob { request, secret: secret.clone(), cancel: cancel.clone() });
+        self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, cancel, rx, secret, signer });
+        true
+    }
+
+    /// Ask the server of the Exchange server account `account` for the days round `day` now, for a
+    /// meeting that should be on the calendar and isn't here (an invitation that is to be
+    /// answered): what [`MailApp::calendar_job_around`] is to a Microsoft account. It only reads,
+    /// and waits for what is under way. Why not, when it can't be asked now.
+    pub(crate) fn ews_calendar_around(&mut self, account: Id, day: mailcraft_time::Date) -> Result<(), String> {
+        if self.services.ews_calendar.is_none() {
+            return Err(tl!("This build can't reach the account's calendar.").to_string());
+        }
+        let running =
+            matches!(self.sync_rx, Some(MailRun::Ews { .. })) || self.session.driver.round.is_queued(account) || self.ews_extra_for(account);
+        if running || self.ews_calendar.job.is_some() {
+            return Err(tl!("The calendar is being updated already.").to_string());
+        }
+        let may = !self.offline() && !self.unconfirmed && self.ews_calendar_accounts().any(|id| id == account);
+        let window = self.session.days_as_instants(day.add_days(-1), day.add_days(2));
+        if may && self.ews_calendar_start(account, window) {
+            Ok(())
+        } else {
+            Err(tl!("This account's calendar can't be asked yet: Send/Receive signs it in first.").to_string())
+        }
     }
 
     /// Whether `window` of `account`'s calendar was read in the last few minutes.
