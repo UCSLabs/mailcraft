@@ -186,7 +186,7 @@ fn to_send(account: &Account, action: &ReminderAction, now: Timestamp) -> bool {
 /// How many reminder actions of `account` wait, how many may go now, and when the next of those
 /// held back after a failure may (Unix seconds).
 pub(crate) fn waiting(s: &Session, account: Id) -> (usize, usize, Option<Timestamp>) {
-    let Some(owner) = s.mailbox.account(account).filter(|a| a.reminders_in_graph()) else { return (0, 0, None) };
+    let Some(owner) = s.mailbox.account(account).filter(|a| a.reminders_in_graph() && !s.mailbox.from_file.mail) else { return (0, 0, None) };
     let now = s.now();
     let (mut total, mut due, mut next) = (0usize, 0usize, None::<Timestamp>);
     for action in s.mailbox.reminder_actions.iter().filter(|action| to_send(owner, action, now)) {
@@ -202,7 +202,7 @@ pub(crate) fn waiting(s: &Session, account: Id) -> (usize, usize, Option<Timesta
 
 /// The reminder actions of `account` that go up now, oldest first, [`MAX_REMINDER_OPS`] at most.
 pub(crate) fn upload(s: &Session, account: Id) -> Vec<ReminderAction> {
-    let Some(owner) = s.mailbox.account(account).filter(|a| a.reminders_in_graph()) else { return Vec::new() };
+    let Some(owner) = s.mailbox.account(account).filter(|a| a.reminders_in_graph() && !s.mailbox.from_file.mail) else { return Vec::new() };
     let now = s.now();
     s.mailbox.reminder_actions.iter().filter(|action| to_send(owner, action, now) && action.retry_at <= now).take(MAX_REMINDER_OPS).cloned().collect()
 }

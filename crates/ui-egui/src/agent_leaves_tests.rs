@@ -32,6 +32,8 @@ fn agent(a: &mut MailApp, command: &str, params: Value) -> (Option<Value>, Recei
 
 /// `command` sent by an agent the owner allowed `allow` in advance (`--allow`).
 fn allowed(a: &mut MailApp, command: &str, params: Value, allow: Vec<Class>) -> (Option<Value>, Receiver<Value>) {
+    // (That a no isn't asked about again at once: `agent_held_tests.rs`.)
+    a.said_no.clear();
     let (req, rx) = ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
     let out = crate::control::handle(a, &egui::Context::default(), &req.from_agent(allow));
     (if let Outcome::Done(v) = out { Some(v) } else { None }, rx)
@@ -196,6 +198,85 @@ fn an_agent_asks_before_it_closes_a_form_the_owner_changed() {
     }
 }
 
+fn secret_dialog_keeps_the_keyboard(method: &str, params: Value) {
+    let mut w = testing::window("view.mail");
+    w.state_mut().execute("ui.dialog", json!({"name": "password", "account": 1})).unwrap();
+    w.run_steps(3);
+    testing::text(&mut w, "exam");
+    let (result, _) = agent(w.state_mut(), method, params);
+    if matches!(method, "ui.closeDialog" | "ui.dialog" | "file.new") {
+        assert_eq!(result.unwrap()["ok"], false, "{method} must be refused");
+    }
+    let _ = agent(w.state_mut(), "ui.focusSearch", json!({}));
+    w.run_steps(3);
+    testing::text(&mut w, "ple");
+    match &w.state().dialog {
+        Some(Dialog::Password { password, .. }) => assert_eq!(password.as_str(), "example", "{method}"),
+        other => panic!("{method}: {:?}", other.as_ref().map(Dialog::name)),
+    }
+    assert_eq!(w.state().session.view.search, "", "{method}");
+}
+
+#[test]
+fn agent_cannot_close_a_secret_entry_dialog() {
+    secret_dialog_keeps_the_keyboard("ui.closeDialog", json!({}));
+}
+
+#[test]
+fn agent_cannot_replace_a_secret_entry_dialog() {
+    secret_dialog_keeps_the_keyboard("ui.dialog", json!({"name": "event"}));
+}
+
+#[test]
+fn agent_cannot_switch_mailboxes_during_secret_entry() {
+    secret_dialog_keeps_the_keyboard("file.new", json!({}));
+}
+
+#[test]
+fn other_agent_commands_leave_a_secret_entry_dialog_in_place() {
+    for (method, params) in [("mail.new", json!({})), ("ui.focusSearch", json!({})), ("sync.run", json!({}))] {
+        secret_dialog_keeps_the_keyboard(method, params);
+    }
+}
+
+/// Each dialog with a field for a secret, and the one in File: nothing that would take the
+/// keyboard from it runs for an agent, whatever it was allowed.
+#[test]
+fn every_place_for_a_secret_keeps_the_keyboard() {
+    let mut w = testing::window("view.mail");
+    let changes = [
+        ("ui.closeDialog", json!({})),
+        ("ui.dialog", json!({"name": "event"})),
+        ("ui.focusSearch", json!({})),
+        ("ui.backstage", json!({"value": false})),
+        ("ui.openWindow", json!({"event": 1})),
+        ("view.newWindow", json!({"module": "people"})),
+        ("mail.new", json!({})),
+        ("file.new", json!({})),
+    ];
+    let all_refused = |w: &mut testing::Window, place: &str| {
+        for (command, params) in &changes {
+            let (request, _answer) = crate::ControlRequest::new(*command, params.clone());
+            let request = request.from_agent(mailcraft_engine::agent::Class::ALL.to_vec());
+            match crate::control::handle(w.state_mut(), &egui::Context::default(), &request) {
+                crate::control::Outcome::Done(said) => assert_eq!(said["ok"], false, "{place}: {command}"),
+                _ => panic!("{place}: {command} is refused at once"),
+            }
+        }
+    };
+    for name in ["password", "account", "subscribe"] {
+        w.state_mut().execute("ui.dialog", json!({"name": name, "account": 1})).unwrap();
+        assert!(w.state().dialog.as_ref().is_some_and(Dialog::asks_for_a_secret), "{name}");
+        all_refused(&mut w, name);
+        assert!(w.state().dialog.as_ref().is_some_and(Dialog::asks_for_a_secret), "{name}");
+        w.state_mut().set_dialog(None);
+    }
+    w.state_mut().ui.backstage = true;
+    w.state_mut().subscribed.again = Some((1, String::new(), String::new()));
+    all_refused(&mut w, "a calendar's address in File");
+    assert!(w.state().ui.backstage);
+}
+
 #[test]
 fn a_form_with_nothing_changed_since_it_opened_is_closed_without_a_question() {
     // As the owner left it.
@@ -203,9 +284,10 @@ fn a_form_with_nothing_changed_since_it_opened_is_closed_without_a_question() {
     let (now, _) = agent(w.state_mut(), "ui.closeDialog", json!({}));
     assert_eq!(now.unwrap()["ok"], true);
     assert!(w.state().dialog.is_none());
-    // Filled in by the agent as it opened it.
+    // Filled in as it opened (by the owner: an agent opens no form).
     let (now, _) = agent(w.state_mut(), "ui.dialog", json!({"name": "task", "title": "The agent's"}));
-    assert_eq!(now.unwrap()["ok"], true);
+    assert_eq!(now.unwrap()["ok"], false);
+    w.state_mut().execute("ui.dialog", json!({"name": "task", "title": "Filled in"})).unwrap();
     assert!(form_open(&w));
     let (now, _) = agent(w.state_mut(), "ui.closeDialog", json!({}));
     assert_eq!(now.unwrap()["ok"], true);
@@ -265,7 +347,9 @@ fn an_agent_asks_before_it_closes_an_appointments_window_the_owner_changed() {
     testing::text(&mut w, " (moved)");
     assert_eq!(w.state().windows.unsaved(), 1);
     let everything = Class::ALL.to_vec();
-    for params in [json!({}), json!({"all": true}), json!({"window": window}), json!({"event": event})] {
+    // (`3.0` names the window that `3` does.)
+    let decimals = [json!({"window": window as f64}), json!({"event": event as f64})];
+    for params in [json!({}), json!({"all": true}), json!({"window": window}), json!({"event": event})].into_iter().chain(decimals) {
         let (now, rx) = allowed(w.state_mut(), "ui.closeWindow", params.clone(), everything.clone());
         assert!(now.is_none(), "{params}: asked even so");
         let (class, what) = question(w.state()).unwrap();
@@ -303,11 +387,12 @@ fn a_form_the_owner_is_changing_stays_whatever_dialog_an_agent_would_open() {
     let (now, _) = agent(w.state_mut(), "view.calendar", json!({}));
     assert_eq!(now.unwrap()["ok"], true);
     assert!(matches!(&w.state().dialog, Some(Dialog::Form(f)) if f.unsaved().is_some_and(|u| u["title"] == "Ada")));
-    // With nothing changed in the form, the dialog opens in its place, as before.
+    // With nothing changed in the form, the dialog opens in its place, as before. (For an agent allowed what
+    // its button does: the sign-in help is the account's own dialog.)
     w.state_mut().execute("ui.closeDialog", json!({})).unwrap();
     w.state_mut().execute("ui.dialog", json!({"name": "contact"})).unwrap();
     w.run_steps(3);
-    let (now, _) = agent(w.state_mut(), "ui.approvalHelp", json!({"account": account}));
+    let (now, _) = allowed(w.state_mut(), "ui.approvalHelp", json!({"account": account}), Class::ALL.to_vec());
     assert_eq!(now.unwrap()["ok"], true);
     assert_eq!(w.state().dialog.as_ref().map(|d| d.name()), Some("account"));
 }
@@ -354,28 +439,17 @@ fn closing_several_changed_windows_says_how_many() {
 }
 
 #[test]
-fn another_mailbox_in_view_asks_before_it_closes_a_changed_appointments_window() {
+fn another_mailbox_in_view_waits_for_a_changed_appointments_window() {
     let mut w = testing::window("view.calendar");
     let event = w.state().session.mailbox.events.values().find(|e| !e.title.is_empty() && e.recurrence.is_none()).unwrap().id;
     w.state_mut().run("ui.openWindow", json!({"event": event})).unwrap();
     w.run_steps(4);
     testing::text(&mut w, " (moved)");
-    let everything = Class::ALL.to_vec();
-    let (now, rx) = allowed(w.state_mut(), "file.new", json!({}), everything);
-    assert!(now.is_none(), "asked even so");
-    let (class, what) = question(w.state()).unwrap();
-    assert_eq!(class, Class::Mailbox);
-    assert!(what.contains("(moved)\u{201d} is closed without saving the changes made in it"), "{what}");
-    answer(w.state_mut(), false);
-    assert_eq!(rx.try_recv().unwrap()["ok"], false);
+    let why = refused(allowed(w.state_mut(), "file.new", json!({}), Class::ALL.to_vec()).0);
+    assert!(why.contains("typed in an appointment's window"), "{why}");
+    assert!(w.state().asking.is_empty(), "no question whose yes would do nothing");
     w.run_steps(3);
-    assert_eq!(w.state().windows.unsaved(), 1, "no leaves it open");
-    // Yes: another mailbox, and the window goes with the old one.
-    let (_, rx) = allowed(w.state_mut(), "file.new", json!({}), Class::ALL.to_vec());
-    answer(w.state_mut(), true);
-    assert_eq!(rx.try_recv().unwrap()["ok"], true);
-    w.run_steps(3);
-    assert_eq!(w.state().windows.len(), 0);
+    assert_eq!(w.state().windows.unsaved(), 1, "it stays open");
 }
 
 /// The appointment `event` open in a window of its own, with " (moved)" typed into its title.
@@ -681,13 +755,15 @@ fn a_recurrence_being_filled_in_counts_as_changes_not_saved() {
     assert_eq!(w.state().windows.unsaved(), 0, "nothing changed in the form itself");
     let why = refused(agent(w.state_mut(), "ui.eventWindow", json!({"window": window, "do": "close"})).0);
     assert!(why.contains("overwrite what the owner typed"), "{why}");
-    for (id, params) in [("ui.closeWindow", json!({"window": window})), ("calendar.delete", json!({"id": event})), ("file.new", json!({}))] {
+    for (id, params) in [("ui.closeWindow", json!({"window": window})), ("calendar.delete", json!({"id": event}))] {
         let (now, rx) = allowed(w.state_mut(), id, params, Class::ALL.to_vec());
         assert!(now.is_none(), "{id}: asked even so");
         answer(w.state_mut(), false);
         assert_eq!(rx.try_recv().unwrap()["ok"], false);
         w.run_steps(3);
     }
+    let why = refused(allowed(w.state_mut(), "file.new", json!({}), Class::ALL.to_vec()).0);
+    assert!(why.contains("typed in an appointment's window"), "{why}");
     assert_eq!(w.state_mut().run("ui.eventWindow", json!({"window": window})).unwrap()["recurrence"], true, "still open");
 }
 
