@@ -2261,7 +2261,7 @@ fn clicks(app: &mut MailApp, ui: &Ui, resp: &egui::Response, row: &Row, m: &Mess
         return;
     }
     let (read, flagged, pinned) = (m.read, m.flag == FlagStatus::Flagged, m.pinned);
-    let sent = app.session.mailbox.folder(m.folder).is_some_and(|f| f.kind == mailcraft_model::FolderKind::Sent);
+    let sent = app.session.mailbox.folder(m.folder).is_some_and(|f| app.session.mailbox.files_sent_mail(f));
     let items = |ui: &mut Ui| {
         ui.set_min_width(200.0);
         use crate::widgets::mi;

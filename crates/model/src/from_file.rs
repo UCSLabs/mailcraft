@@ -513,6 +513,7 @@ fn harmless(f: &Folder) {
         awaiting_listing: _,
         unlisted: _,
         unlisted_runs: _,
+        shared_place: _,
         theirs: _,
         place: _,
         favorite_place: _,

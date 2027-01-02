@@ -2385,6 +2385,14 @@ msgid_plural "And {n} more links like it."
 msgstr[0] "Y {n} enlace más como este."
 msgstr[1] "Y {n} enlaces más como este."
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "And {n} more rule."
+msgid_plural "And {n} more rules."
+msgstr[0] "Y {n} regla más."
+msgstr[1] "Y {n} reglas más."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -5518,10 +5526,22 @@ msgid "Couldn't find out whether a new version is out: {why}."
 msgstr "No se pudo averiguar si hay una nueva versión: {why}."
 
 #. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
+msgstr "No se pudo guardar una copia de «{subject}» en «{folder}», así que va a sus propios Elementos enviados: {error}"
+
+#. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr "No se pudo guardar una copia de «{subject}» en el servidor: {error}"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
+msgstr "No se pudo guardar una copia de «{subject}» en los Elementos enviados de {address}, así que va a sus propios Elementos enviados."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11790,6 +11810,12 @@ msgstr "MailCraft no puede ejecutar una regla con partes que no sabe mostrar"
 #, fuzzy
 msgid "MailCraft can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
 msgstr "MailCraft aún no puede iniciar sesión en este servidor de esta manera (requiere Kerberos). Pregunte a su administrador si puede aceptar un nombre de usuario y contraseña mediante una conexión cifrada."
+
+#. what a command says
+#: crates/model/src/shared_folders.rs
+#, fuzzy
+msgid "MailCraft can't tell whose shared mailbox this mail is in, so it stays where it is"
+msgstr "MailCraft no puede saber de quién es el buzón compartido en el que está este correo, así que se queda donde está"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -18504,7 +18530,7 @@ msgstr ""
 "reglas ahora"
 
 #. command label, interface
-#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Run Rules Now"
 msgstr "Ejecutar reglas ahora"
@@ -24263,7 +24289,7 @@ msgid "The rule \"{name}\" will be deleted."
 msgstr "Se eliminará la regla «{name}»."
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "The rule \"{rule}\" couldn't move {n} message: {why}"
 msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}"
@@ -34452,6 +34478,12 @@ msgstr "esta serie tiene demasiados días cancelados"
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "esta serie tiene demasiados días cambiados"
+
+#. what a command says
+#: crates/model/src/shared_folders.rs
+#, fuzzy
+msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
+msgstr "este buzón compartido no tiene una carpeta Elementos eliminados que usted pueda abrir, así que su correo se queda donde está"
 
 #. what a command says
 #: crates/model/src/signature.rs

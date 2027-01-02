@@ -388,6 +388,9 @@ pub struct ImapWorld {
     pub hang_up_at_uid: Option<u32>,
     /// Answer NO to every command, once signed in, whose line has one of these in it.
     pub refuse: Vec<String>,
+    /// Mailboxes (by raw name) the account may only read (RFC 4314): they open as any other, and an
+    /// APPEND to one is answered `NO [NOPERM]`, as a Stalwart server does.
+    pub no_right: Vec<String>,
     /// The code [`ImapWorld::refuse`] says NO with; `SERVERBUG` when empty.
     pub refuse_code: String,
     /// What a mailbox says it keeps with a message (`PERMANENTFLAGS`); nothing said when `None`.
@@ -403,8 +406,8 @@ pub struct ImapWorld {
     pub commands_left: Option<usize>,
     /// Hang up instead of answering a command whose line has this in it.
     pub hang_up_on: Option<String>,
-    /// Once, keep a message put in a mailbox by an APPEND whose line has this in it, and hang up
-    /// instead of saying so.
+    /// Once, do what a command whose line has this in it asks (an APPEND: keep the message), and
+    /// hang up instead of saying so.
     pub hang_up_after: Option<String>,
     /// Header fields (by name, any case) taken out of every message put in a mailbox by an
     /// APPEND, as a server that rewrites what it keeps would.
@@ -1215,6 +1218,8 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                 let size: usize = args.rsplit_once('{').and_then(|(_, n)| n.trim_end_matches('}').parse().ok()).unwrap_or(0);
                 if !world.mailboxes.iter().any(|m| m.raw == name) {
                     reply.extend(format!("{tag} NO [TRYCREATE] no such mailbox\r\n").bytes());
+                } else if world.no_right.contains(&name) {
+                    reply.extend(format!("{tag} NO [NOPERM] You do not have the required permissions.\r\n").bytes());
                 } else {
                     let uidplus = world.uidplus;
                     // The message is read without holding the state.
@@ -1480,6 +1485,10 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                 reply.extend(format!("{tag} {end}\r\n").bytes());
             }
             _ => reply.extend(format!("{tag} BAD what\r\n").bytes()),
+        }
+        if world.hang_up_after.as_ref().is_some_and(|text| line.contains(text.as_str())) {
+            world.hang_up_after = None;
+            return;
         }
         drop(world);
         let written = match drip {

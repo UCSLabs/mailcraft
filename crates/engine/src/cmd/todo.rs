@@ -152,7 +152,7 @@ fn in_left_out_folder(s: &Session, folder: Id) -> bool {
     let mut at = Some(folder);
     for _ in 0..=MAX_FOLDER_DEPTH {
         let Some(f) = at.and_then(|id| s.mailbox.folder(id)) else { return false };
-        if matches!(f.kind, FolderKind::Deleted | FolderKind::Junk) {
+        if f.is_bin() || f.kind == FolderKind::Junk {
             return true;
         }
         at = f.parent;

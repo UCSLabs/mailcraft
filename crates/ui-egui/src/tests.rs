@@ -2266,6 +2266,49 @@ fn mail_put_into_a_microsoft_account_says_its_headers_stay_behind() {
     assert!(mail.ends_with("move it into the account to put it on Microsoft's server"), "{mail}");
 }
 
+/// Run Rules Now over mail a rule couldn't delete: the status bar says why (#1660).
+#[test]
+fn rules_run_now_say_in_the_status_bar_what_they_couldnt_move() {
+    let said = |v: Value| crate::feedback("rules.run", &v).unwrap();
+    assert_eq!(said(json!({"matched": 2})), "2 messages changed");
+    assert_eq!(said(json!({"matched": 0, "refused": ["Why not.", "Nor this."]})), "0 messages changed. Why not. Nor this.");
+    // No more than three are said, and how many more there are.
+    for (count, more) in [(3, ""), (4, " And 1 more rule."), (6, " And 3 more rules.")] {
+        assert_eq!(said(json!({"matched": 0, "refused": vec!["No."; count]})), format!("0 messages changed. No. No. No.{more}"));
+    }
+    assert_eq!(crate::feedback("mail.markAllRead", &json!({"changed": 1})).as_deref(), Some("1 message changed"));
+}
+
+/// When Run Rules Now was refused by more rules than the status bar says, each is in Send/Receive
+/// Progress with its reason, until the next run (#1660 review).
+#[test]
+fn every_rule_run_now_couldnt_run_is_in_send_receive_progress() {
+    let mut a = app();
+    let refused = |n: usize| json!({"matched": 0, "refused": (1..=n).map(|i| format!("Rule {i}: no.")).collect::<Vec<_>>()});
+    a.keep_refused_rules(&refused(3));
+    assert!(!a.has_sync_problems(), "the status bar says them all");
+    a.keep_refused_rules(&refused(5));
+    let lines = a.sync_problem_lines();
+    assert!(lines[0].starts_with("Run Rules Now"), "{lines:?}");
+    assert_eq!(lines[1..].iter().map(|l| l.trim()).collect::<Vec<_>>(), ["Rule 1: no.", "Rule 2: no.", "Rule 3: no.", "Rule 4: no.", "Rule 5: no."]);
+    let rows = crate::sync_panel::rows(&a);
+    assert!(rows.iter().any(|r| r.name == "Run Rules Now" && r.problems.len() == 5));
+    // As many as there can be rules, the first and the last with their reasons.
+    a.keep_refused_rules(&refused(mailcraft_model::MAX_RULES));
+    let lines = a.sync_problem_lines();
+    assert_eq!(lines.len(), mailcraft_model::MAX_RULES + 1);
+    assert_eq!((lines[1].trim(), lines.last().unwrap().trim()), ("Rule 1: no.", "Rule 500: no."));
+    // The next run says anew.
+    a.run("rules.run", json!({})).unwrap();
+    assert!(!a.has_sync_problems());
+    // (An account's problems are bounded as before.)
+    let account = a.session.mailbox.accounts[0].id;
+    a.keep_sync_problems(account, &(1..=70).map(|i| format!("Line {i}")).collect::<Vec<_>>());
+    a.keep_sync_problems(account, &["The last".to_string()]);
+    let kept = a.account_problem_lines(account);
+    assert_eq!((kept.len(), kept.last().unwrap().as_str()), (60, "The last"));
+}
+
 /// A search says so over the list: how many it found and where; ✕ or Esc ends it (#115).
 #[test]
 fn a_search_is_said_over_the_list_and_ended_by_its_cross_or_esc() {

@@ -117,9 +117,18 @@ pub(crate) type Arrived = HashMap<String, Vec<(u32, u32)>>;
 ///
 /// A mailbox's changes are made together: a run that is called off stops between two mailboxes,
 /// never between a copy and the removal of its original.
-pub(crate) fn push<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, mailboxes: &[Mailbox], made: AlreadyMade) -> Option<Arrived> {
+pub(crate) fn push<'r>(
+    run: &mut Run<'r>,
+    imap: &mut Imap<Stream<'r>>,
+    mailboxes: &[Mailbox],
+    made: AlreadyMade,
+    astray: &crate::sync::Astray<'_>,
+) -> Option<Arrived> {
     let request = run.request;
-    let ops: Vec<&RemoteOp> = request.ops.iter().take(MAX_OPS).collect();
+    // A deletion in a shared mailbox that this run's list says is none isn't made: the mailbox here
+    // heard so with the list, and the next run puts the mail where it goes now (#1660).
+    let stands = |op: &&RemoteOp| !matches!(op, RemoteOp::Move { from, to_folder, .. } if astray.deletions.contains(&(from.as_str(), *to_folder)));
+    let ops: Vec<&RemoteOp> = request.ops.iter().filter(stands).take(MAX_OPS).collect();
     let mut push = Push {
         // What the list's piece said already (#2036): neither worked out nor said again.
         destinations: made.destinations.into_iter().map(|(folder, there)| (folder, Some(there))).collect(),
@@ -179,7 +188,8 @@ pub(crate) fn push<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, mailboxes
         }
     }
     if !request.places.is_empty() && !run.cancelled() {
-        let mut waiting = by_destination(request).into_iter();
+        // (Nor does the copy of a sent message go into somebody else's Sent Items.)
+        let mut waiting = by_destination(request).into_iter().filter(|place| !astray.copies.contains(&place.message.id));
         let mut alive = push.places(imap, &mut waiting, &mut run.out);
         // A message that broke the connection keeps neither the places after it nor the account's
         // new mail away: they go on over a fresh one, a few times in a run at most (#2657 review,
@@ -1109,7 +1119,14 @@ impl<'a> Push<'a> {
             let ImapPlace { message, to, to_folder, create, marker, tries } = place;
             // The copy of a sent message: wherever the work on it ends early, that counts as one
             // of its few tries ([`Push::ended`], #2657 review).
-            let sent_copy = marked(marker) && marker.starts_with(mailcraft_model::sync::SENT_COPY_MARKER);
+            let sent_copy = marked(marker) && mailcraft_model::sync::is_sent_copy(marker);
+            // One that goes into a shared mailbox's Sent Items (#1660). When the server no longer
+            // lists that, the mailbox here heard so with the list, and has the copy wait for the
+            // owner's own.
+            let shared = sent_copy && mailcraft_model::sync::is_shared_sent_copy(marker);
+            if shared && self.listed(to).is_none() {
+                continue;
+            }
             let destination = match self.destination_of(imap, to, *to_folder, create, result) {
                 Ok(Some(destination)) => destination,
                 // Said already: it waits.
@@ -1198,7 +1215,12 @@ impl<'a> Push<'a> {
             }
             // A Digitally signed one's copy goes up only as the signed bytes it went as: never
             // without its signature, nor with a file taken off it since (#2657).
-            let signed = marker.is_some_and(|m| m.starts_with(mailcraft_model::sync::SENT_SIGNED_COPY_MARKER));
+            let signed = marker.is_some_and(mailcraft_model::sync::is_signed_sent_copy);
+            // (Of a shared mailbox's, what is wrong is said when the owner's own is tried.)
+            if shared && signed && mailcraft_mime_model::signed_kind(message).is_none() {
+                result.unplaced.push(message.id);
+                continue;
+            }
             if signed && mailcraft_mime_model::signed_kind(message).is_none() {
                 result.problem(not_again(said!(
                     "Couldn't keep a copy of \"{subject}\" on the server: {error}",
@@ -1271,6 +1293,12 @@ impl<'a> Push<'a> {
                     // The copy of a sent message the server can't take just now waits for the next
                     // run, a few runs at most (#2657).
                     let passing = sent_copy && for_now(&e);
+                    // The shared mailbox won't take it: it goes into the owner's own (#1660).
+                    if shared && for_good(&e) {
+                        result.problem(to_own_sent_items(message, &destination.remote, &e.into()));
+                        result.unplaced.push(message.id);
+                        continue;
+                    }
                     let e = NetError::from(e);
                     let line = because(
                         said!(
@@ -2060,6 +2088,22 @@ fn not_again(line: Text) -> Text {
 /// (RFC 5530: `UNAVAILABLE`, `INUSE`, `OVERQUOTA`, `LIMIT`): tried again later, it may be taken.
 fn for_now(e: &ProtoError) -> bool {
     refused_with(e, &["UNAVAILABLE", "INUSE", "OVERQUOTA", "LIMIT"])
+}
+
+/// Whether the server refused something outright, and would again.
+pub(crate) fn for_good(e: &ProtoError) -> bool {
+    matches!(e, ProtoError::Rejected(_)) && !for_now(e)
+}
+
+/// What the owner is told, once, when the Sent Items of the shared mailbox `message` was sent as
+/// (`folder`, its path) wouldn't take the copy (`error`), which goes into the owner's own (#1660).
+pub(crate) fn to_own_sent_items(message: &mailcraft_model::Message, folder: &str, error: &NetError) -> Text {
+    said!(
+        "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}",
+        subject = subject_said(message),
+        folder = shown(folder),
+        error = Arg::said(error.said())
+    )
 }
 
 /// Whether the server refused something with one of these response codes.

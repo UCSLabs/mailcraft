@@ -39,7 +39,7 @@ fn delta(remote: &str, kind: FolderKind, validity: u32, new: Vec<Message>) -> Fo
 }
 
 fn listed(remote: &str, kind: FolderKind, parent: &str, name: &str, theirs: bool, holds_only: bool) -> ListedFolder {
-    ListedFolder { remote: remote.into(), kind, parent: parent.into(), name: name.into(), holds_only, theirs }
+    ListedFolder { remote: remote.into(), kind, parent: parent.into(), name: name.into(), holds_only, theirs, place: None }
 }
 
 /// An IMAP account read once: a private message in INBOX, the account's own Archive, another

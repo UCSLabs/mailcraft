@@ -2386,6 +2386,14 @@ msgid_plural "And {n} more links like it."
 msgstr[0] "და კიდევ {n} მსგავსი ბმული."
 msgstr[1] "და კიდევ {n} მსგავსი ბმული."
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "And {n} more rule."
+msgid_plural "And {n} more rules."
+msgstr[0] "და კიდევ {n} წესი."
+msgstr[1] "და კიდევ {n} წესი."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -5523,10 +5531,22 @@ msgid "Couldn't find out whether a new version is out: {why}."
 msgstr "ვერ გავარკვიეთ, გამოვიდა თუ არა ახალი ვერსია: {why}."
 
 #. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
+msgstr "წერილის „{subject}“ ასლი საქაღალდეში „{folder}“ ვერ შეინახა, ამიტომ ის თქვენს საკუთარ გაგზავნილებში მოხვდება: {error}"
+
+#. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr "წერილის „{subject}“ ასლი სერვერზე ვერ შეინახა: {error}"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
+msgstr "წერილის „{subject}“ ასლი {address}-ის გაგზავნილებში ვერ შეინახა, ამიტომ ის თქვენს საკუთარ გაგზავნილებში მოხვდება."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11804,6 +11824,12 @@ msgstr "MailCraft ვერ გაუშვებს წესს, რომლ�
 #, fuzzy
 msgid "MailCraft can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
 msgstr "MailCraft ამ სერვერზე ამ გზით შესვლას ჯერ ვერ ახერხებს (ის Kerberos-ს ითხოვს). ჰკითხეთ ადმინისტრატორს, შეუძლია თუ არა მომხმარებლის სახელისა და პაროლის მიღება დაშიფრული კავშირით."
+
+#. what a command says
+#: crates/model/src/shared_folders.rs
+#, fuzzy
+msgid "MailCraft can't tell whose shared mailbox this mail is in, so it stays where it is"
+msgstr "MailCraft-ს არ შეუძლია დაადგინოს, ვის საერთო საფოსტო ყუთშია ეს ფოსტა, ამიტომ ის ადგილზე რჩება"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -18522,7 +18548,7 @@ msgstr ""
 "ახლავე გაშვება"
 
 #. command label, interface
-#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Run Rules Now"
 msgstr "წესების ახლავე გაშვება"
@@ -24290,7 +24316,7 @@ msgid "The rule \"{name}\" will be deleted."
 msgstr "წესი „{name}“ წაიშლება."
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "The rule \"{rule}\" couldn't move {n} message: {why}"
 msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}"
@@ -34488,6 +34514,12 @@ msgstr "ამ სერიას ზედმეტად ბევრი გ�
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "ამ სერიას ზედმეტად ბევრი შეცვლილი დღე აქვს"
+
+#. what a command says
+#: crates/model/src/shared_folders.rs
+#, fuzzy
+msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
+msgstr "ამ საერთო საფოსტო ყუთს არ აქვს წაშლილების საქაღალდე, რომლის გახსნაც შეგიძლიათ, ამიტომ მისი ფოსტა ადგილზე რჩება"
 
 #. what a command says
 #: crates/model/src/signature.rs

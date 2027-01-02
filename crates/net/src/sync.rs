@@ -21,8 +21,8 @@ use mailcraft_mime_model::WriteOptions;
 use mailcraft_model::device_limits::DeviceRoom;
 use mailcraft_model::gmail::tidy_labels;
 use mailcraft_model::sync::{
-    FolderDelta, FolderState, GmailLabels, GmailSorted, MAX_GMAIL_MOVES, MAX_TRIES, MessageKeywords, Placed, RemoteFlags, RemoteOp, SENT_COPY_MARKER,
-    SENT_SIGNED_COPY_MARKER, SignInNo, SignedFiling, SyncPhase, SyncRequest, SyncResult, SyncStage, SyncStep,
+    FolderDelta, FolderState, GmailLabels, GmailSorted, MAX_GMAIL_MOVES, MAX_TRIES, MessageKeywords, Placed, RemoteFlags, RemoteOp, SharedDeletion,
+    SharedSent, SignInNo, SignedFiling, SyncPhase, SyncRequest, SyncResult, SyncStage, SyncStep, is_shared_sent_copy,
 };
 use mailcraft_model::{Account, Body, FlagStatus, FolderKind, GmailCategory, Id, Message, OAuthProvider, SaslChoice, Security, Server, keywords};
 use mailcraft_proto::ProtoError;
@@ -585,7 +585,9 @@ fn send_outbox(run: &mut Run, host: Host) -> Vec<Message> {
                 // copy waits with them, and never goes up written afresh without it (#2657).
                 // (Signed and Encrypted, it went as its sealed bytes, kept by the mailbox.)
                 let signed = (message.sign_with.is_some() && message.encrypt_with.is_none()) || mailcraft_mime_model::signed_kind(&message).is_some();
-                let marker = puts_copy.then(|| sent_copy_marker(signed)).flatten();
+                // (Sent as a shared mailbox's address, it goes into that one's Sent Items, #1660.)
+                let shared = request.shared_sent.iter().find(|to| to.message == message.id && !to.to.is_empty()).map(|to| to.to_folder);
+                let marker = puts_copy.then(|| sent_copy_marker(shared, signed)).flatten();
                 if let Some(marker) = marker {
                     run.out.filing.push((message.id, marker.clone()));
                     if let Some(original) = message.original.clone().filter(|o| signed && !o.data.is_empty()) {
@@ -769,20 +771,38 @@ fn may_file_sent(imap: &mut Imap<Stream<'_>>) -> bool {
 /// (`placed`): one that didn't get there is put there by a later run, which looks for it first
 /// (#2657). One without a marker that didn't get there is said (`unfiled`). A server without a
 /// mailbox for sent mail gets none: the copy here is the one there is. Returns whether the
-/// connection is still good.
+/// connection is still good. The copies of `astray` go nowhere now ([`Astray`]).
 fn file_sent(
     imap: &mut Imap<Stream<'_>>,
     plan: &[(&Mailbox, FolderKind)],
-    sent: &[Message],
+    (sent, shared_sent): (&[Message], &[SharedSent]),
     sent_items: Option<Id>,
+    astray: &HashSet<Id>,
     result: &mut SyncResult,
 ) -> bool {
-    let Some((mailbox, _)) = plan.iter().find(|(_, kind)| *kind == FolderKind::Sent) else {
-        result.unfiled.extend(sent.iter().map(|m| m.id));
-        return true;
-    };
+    let own = plan.iter().find(|(_, kind)| *kind == FolderKind::Sent).map(|(mailbox, _)| *mailbox);
     for (at, message) in sent.iter().enumerate() {
-        // The sender's own copy says who got a blind copy.
+        // Sent as a shared mailbox's address: into its Sent Items. When the server no longer lists
+        // it, or it is somebody else's now, the mailbox here heard so with the list, and has the
+        // copy wait for where it goes instead.
+        if astray.contains(&message.id) {
+            continue;
+        }
+        let shared = shared_sent.iter().find(|to| to.message == message.id && is_shared_sent_copy(&message.placed));
+        let (mailbox, to_folder) = match shared {
+            Some(to) => match plan.iter().find(|(mailbox, _)| kinds::remote_name(mailbox) == to.to) {
+                Some((mailbox, _)) => (*mailbox, to.to_folder),
+                None => continue,
+            },
+            None => match own {
+                Some(mailbox) => (mailbox, sent_items.unwrap_or_default()),
+                None => {
+                    result.unfiled.push(message.id);
+                    continue;
+                }
+            },
+        };
+        // The copy says who got a blind copy, as whoever opens Sent Items is to see all that was sent.
         let options = WriteOptions { include_bcc: true, offset_minutes: mailcraft_time::local_offset_minutes(message.date) };
         let written = mailcraft_mime_model::write_placed(message, &options, &message.placed);
         match imap.append_at(&mailbox.raw, &["\\Seen"], None, &written) {
@@ -790,11 +810,15 @@ fn file_sent(
                 if !message.placed.is_empty() {
                     let (uid_validity, uid) = appended.map_or((0, 0), |a| (a.uid_validity, a.uid));
                     let flags = RemoteFlags { read: true, uid, ..Default::default() };
-                    let to_folder = sent_items.unwrap_or_default();
                     // Whether it went up as the bytes it went as (a signed or encrypted one, #30).
                     let original = mailcraft_mime_model::writes_original(message);
                     result.placed.push(Placed { message: message.id, to_folder, uid, uid_validity, flags, original });
                 }
+            }
+            // The shared mailbox won't take it (no right to, say): it goes into the owner's own.
+            Err(e) if shared.is_some() && crate::push::for_good(&e) => {
+                result.problem(crate::push::to_own_sent_items(message, &kinds::remote_name(mailbox), &e.into()));
+                result.unplaced.push(message.id);
             }
             Err(e) => {
                 let e = NetError::from(e);
@@ -822,18 +846,16 @@ fn file_sent(
     true
 }
 
-/// A marker for the copy of a sent message this run keeps on the server ([`SENT_COPY_MARKER`]):
+/// A marker for the copy of a sent message this run keeps on the server
+/// ([`mailcraft_model::sync::sent_copy_marker`]; `shared`: the shared mailbox's Sent Items here):
 /// 128 bits nobody else knows, so that no mail sent there can carry it first. None when this
 /// computer can't make random numbers: the copy then goes without one, as before #2657.
-fn sent_copy_marker(signed: bool) -> Option<String> {
+fn sent_copy_marker(shared: Option<Id>, signed: bool) -> Option<String> {
     use ring::rand::SecureRandom;
     let mut bytes = [0u8; 16];
     ring::rand::SystemRandom::new().fill(&mut bytes).ok()?;
-    let start = if signed { SENT_SIGNED_COPY_MARKER } else { SENT_COPY_MARKER };
-    Some(bytes.iter().fold(start.to_string(), |mut out, b| {
-        out.push_str(&format!("{b:02x}"));
-        out
-    }))
+    let rest: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    Some(mailcraft_model::sync::sent_copy_marker(shared, signed, &rest))
 }
 
 /// Connect to the account's incoming server, encrypt as it asks, and sign in: with `secret` as
@@ -1116,6 +1138,56 @@ fn namespaces_said(namespaces: &mailcraft_proto::imap::Namespaces) -> Option<mai
     })
 }
 
+/// What the request has go into a folder of a shared mailbox that this run's list says isn't what
+/// it was when the request was made (#1660): it isn't done. The mailbox here hears so with the
+/// list, and the next run puts it where it goes now.
+#[derive(Default)]
+pub(crate) struct Astray<'r> {
+    /// Deletions, each by the path it leaves and the folder it goes into: the two are in one
+    /// owner's mailbox no longer, or the folder isn't its Deleted Items, or isn't there.
+    pub(crate) deletions: HashSet<(&'r str, Id)>,
+    /// Sent messages, by id, whose copy would go into a folder that is no longer in the mailbox
+    /// of the address they are from. (One that is there still and for something else takes the copy
+    /// that waited for it: an earlier run may have put it there.)
+    pub(crate) copies: HashSet<Id>,
+}
+
+/// What of `request`, and of the copies of `sent`, is [`Astray`] by the list in `out`. What the
+/// list doesn't say stays as it was known, as it does here.
+fn astray<'r>(request: &'r SyncRequest, sent: &[Message], out: &SyncResult) -> Astray<'r> {
+    let mut copies: Vec<(&Message, &str)> =
+        request.places.iter().filter(|place| is_shared_sent_copy(&place.marker)).map(|place| (&place.message, place.to.as_str())).collect();
+    copies.extend(sent.iter().filter(|m| is_shared_sent_copy(&m.placed)).filter_map(|m| {
+        let to = request.shared_sent.iter().find(|to| to.message == m.id)?;
+        Some((m, to.to.as_str()))
+    }));
+    let deletions = &request.shared_deletions;
+    if deletions.is_empty() && copies.is_empty() {
+        return Astray::default();
+    }
+    let listed: HashMap<&str, &mailcraft_model::sync::ListedFolder> = out.listed.iter().map(|f| (f.remote.as_str(), f)).collect();
+    // Whose mailbox the folder is in now, and what it is for there.
+    let now = |remote: &str, was: &str| -> (String, FolderKind) {
+        match listed.get(remote).map(|f| (f.theirs, &f.place)) {
+            Some((false, _)) => (String::new(), FolderKind::Custom),
+            Some((true, Some(p))) if out.owners_said || !p.owner.trim().is_empty() => (p.owner.trim().to_ascii_lowercase(), p.job),
+            _ => (was.trim().to_ascii_lowercase(), FolderKind::Deleted),
+        }
+    };
+    let gone = |remote: &str| out.listed_all && listed.get(remote).is_none_or(|f| f.holds_only);
+    let stands = |d: &'r SharedDeletion| {
+        let Some(bin) = request.folders.iter().find(|f| f.id == d.to_folder).map(|f| f.remote.as_str()) else { return true };
+        let (owner, job) = now(bin, &d.owner);
+        !gone(bin) && job == FolderKind::Deleted && owner == now(&d.from, &d.owner).0
+    };
+    // (By the address the message is from, as the mailbox here has it: that is whose Sent Items they are.)
+    let somebody_elses = |(m, to): &(&Message, &str)| now(to, &m.from.email).0 != m.from.email.trim().to_ascii_lowercase();
+    Astray {
+        deletions: deletions.iter().filter(|d| !stands(d)).map(|d| (d.from.as_str(), d.to_folder)).collect(),
+        copies: copies.into_iter().filter(somebody_elses).map(|(m, _)| m.id).collect(),
+    }
+}
+
 /// The folders of mail a run will read, each with its leaf name and the path of its parent
 /// when the server gives a hierarchy delimiter. The parent may be missing from the list.
 ///
@@ -1196,7 +1268,7 @@ fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others, gmail: bool) -> Vec<
             };
         }
         let name = part_shown(leaf, name);
-        out.push(mailcraft_model::sync::ListedFolder { remote, kind: *kind, parent, name: name.to_string(), holds_only: false, theirs });
+        out.push(mailcraft_model::sync::ListedFolder { remote, kind: *kind, parent, name: name.to_string(), holds_only: false, theirs, place: None });
     }
     out
 }
@@ -1253,6 +1325,7 @@ fn hold(
             name: part_shown(leaf, path).to_string(),
             holds_only: true,
             theirs: true,
+            place: None,
         });
     }
     true
@@ -1332,12 +1405,15 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     let (others, personal) = match imap.namespaces() {
         Ok(namespaces) => {
             run.out.namespaces = namespaces_said(&namespaces);
+            let mut named = namespaces.personal.iter().chain(&namespaces.other_users).chain(&namespaces.shared);
+            run.out.owners_said = !namespaces.incomplete && named.next().is_some();
             (Others::of(&namespaces), namespaces.personal.into_iter().next())
         }
-        // As a server without NAMESPACE: every folder listed is taken for the account's own.
+        // As a server without NAMESPACE: every folder listed is taken for the account's own, but
+        // whose one is isn't known.
         Err(ProtoError::Rejected(_)) => {
             log::debug!("NAMESPACE refused: without the server's namespaces, every folder listed is taken as the account's own, as before");
-            (Others::default(), None)
+            (Others::unsaid(), None)
         }
         Err(e) => {
             let alive = run.failed(said!("Couldn't ask the server which folders are other people's"), &e.into());
@@ -1399,8 +1475,15 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     for f in &mut run.out.listed {
         f.theirs |= !namespaces.is_some_and(|ns| ns.own(&f.remote));
     }
+    // In whose mailbox each of those is, and what for (#1660).
+    let places = others.places(&plan);
+    for f in run.out.listed.iter_mut().filter(|f| f.theirs) {
+        f.place = places.get(f.remote.as_str()).cloned().or_else(|| others.place_of(&f.remote));
+    }
     // (Not when the list itself was cut at its caps, #2208: what it left out may be there.)
-    run.out.listed_all = !run.out.listed.is_empty() && plan.len() <= MAX_FOLDERS && dropped == 0;
+    let listed_all = !run.out.listed.is_empty() && plan.len() <= MAX_FOLDERS && dropped == 0;
+    run.out.listed_all = listed_all;
+    let astray = astray(request, sent, &run.out);
     run.out.created.extend(made.created.iter().cloned());
     if !run.out.listed.is_empty() {
         let found = if run.out.listed.len() == 1 { 1 } else { plan.len().min(MAX_FOLDERS) };
@@ -1423,14 +1506,14 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         } else {
             sent
         };
-        if !file_sent(&mut imap, &plan, now, sent_items, &mut run.out) {
+        if !file_sent(&mut imap, &plan, (now, &request.shared_sent), sent_items, &astray.copies, &mut run.out) {
             return None;
         }
     }
     if run.cancelled() {
         return Some(imap);
     }
-    let arrived = push(run, &mut imap, &mailboxes, made)?;
+    let arrived = push(run, &mut imap, &mailboxes, made, &astray)?;
     // Moves between Gmail's categories made here (#911), through Gmail's API: before anything is
     // read, so that what the Inbox's reading says of them agrees.
     gmail_moves(run, host);

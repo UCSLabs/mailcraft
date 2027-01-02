@@ -2390,6 +2390,15 @@ msgstr[0] "A ještě {n} podobný odkaz."
 msgstr[1] "A ještě {n} podobné odkazy."
 msgstr[2] "A ještě {n} podobných odkazů."
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "And {n} more rule."
+msgid_plural "And {n} more rules."
+msgstr[0] "A ještě {n} pravidlo."
+msgstr[1] "A ještě {n} pravidla."
+msgstr[2] "A ještě {n} pravidel."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -5528,10 +5537,22 @@ msgid "Couldn't find out whether a new version is out: {why}."
 msgstr "Nepodařilo se zjistit, zda vyšla nová verze: {why}."
 
 #. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
+msgstr "Kopii „{subject}“ se nepodařilo uchovat ve složce „{folder}“, takže se uloží do vaší vlastní Odeslané pošty: {error}"
+
+#. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr "Kopii „{subject}“ se nepodařilo uchovat na serveru: {error}"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
+msgstr "Kopii ‚{subject}‘ se nepodařilo uchovat v Odeslané poště schránky {address}, takže se uloží do vaší vlastní Odeslané pošty."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11826,6 +11847,12 @@ msgstr "MailCraft nemůže spustit pravidlo s částmi, které neumí zobrazit"
 #, fuzzy
 msgid "MailCraft can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
 msgstr "MailCraft se k tomuto serveru zatím takto přihlásit neumí (vyžaduje Kerberos). Zeptejte se správce, zda server přijme uživatelské jméno a heslo přes šifrované připojení."
+
+#. what a command says
+#: crates/model/src/shared_folders.rs
+#, fuzzy
+msgid "MailCraft can't tell whose shared mailbox this mail is in, so it stays where it is"
+msgstr "MailCraft nedokáže určit, ve čí sdílené poštovní schránce tato pošta je, takže zůstane na svém místě"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -18549,7 +18576,7 @@ msgstr ""
 "teď"
 
 #. command label, interface
-#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Run Rules Now"
 msgstr "Spustit pravidla teď"
@@ -24328,7 +24355,7 @@ msgid "The rule \"{name}\" will be deleted."
 msgstr "Pravidlo „{name}“ bude odstraněno."
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "The rule \"{rule}\" couldn't move {n} message: {why}"
 msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}"
@@ -34560,6 +34587,12 @@ msgstr "tato řada má příliš mnoho zrušených dnů"
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "tato řada má příliš mnoho změněných dnů"
+
+#. what a command says
+#: crates/model/src/shared_folders.rs
+#, fuzzy
+msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
+msgstr "tato sdílená poštovní schránka nemá složku Odstraněná pošta, kterou byste mohli otevřít, takže její pošta zůstává na svém místě"
 
 #. what a command says
 #: crates/model/src/signature.rs

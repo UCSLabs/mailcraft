@@ -1044,6 +1044,7 @@ const WRITTEN_PARAMS: &[&str] = &[
     "messages",
     "reasons",
     "problems",
+    "refused",
     "notices",
     "error",
     "failure",

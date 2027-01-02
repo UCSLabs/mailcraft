@@ -2387,6 +2387,14 @@ msgid_plural "And {n} more links like it."
 msgstr[0] "És még {n} hasonló hivatkozás."
 msgstr[1] "És még {n} hasonló hivatkozás."
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "And {n} more rule."
+msgid_plural "And {n} more rules."
+msgstr[0] "És még {n} szabály."
+msgstr[1] "És még {n} szabály."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -5518,10 +5526,22 @@ msgid "Couldn't find out whether a new version is out: {why}."
 msgstr "Nem tudtam kideríteni, hogy kijött-e egy új verzió: {why}."
 
 #. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
+msgstr "Nem sikerült megőrizni a(z) „{subject}” másolatát a(z) „{folder}” mappában, ezért az Ön saját Elküldött elemek mappájába kerül: {error}"
+
+#. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr "Nem sikerült másolatot menteni a kiszolgálón erről az üzenetről: „{subject}”. Hiba: {error}"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
+msgstr "Nem sikerült megőrizni a(z) „{subject}” másolatát a(z) {address} Elküldött elemek mappájában, ezért az Ön saját Elküldött elemek mappájába kerül."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11785,6 +11805,12 @@ msgstr "A MailCraft nem tud olyan szabályt futtatni, amelynek egyes részeit ne
 #, fuzzy
 msgid "MailCraft can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
 msgstr "A MailCraft még nem tud bejelentkezni erre a szerverre (a Kerberos-t akarja). Kérdezze meg a rendszergazdát, hogy képes-e felhasználónevet és jelszót felvenni egy titkosított kapcsolaton keresztül."
+
+#. what a command says
+#: crates/model/src/shared_folders.rs
+#, fuzzy
+msgid "MailCraft can't tell whose shared mailbox this mail is in, so it stays where it is"
+msgstr "A MailCraft nem tudja megállapítani, kinek a megosztott postafiókjában van ez a levél, ezért a helyén marad"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -18493,7 +18519,7 @@ msgstr ""
 "futtatása"
 
 #. command label, interface
-#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Run Rules Now"
 msgstr "Szabályok futtatása most"
@@ -24257,7 +24283,7 @@ msgid "The rule \"{name}\" will be deleted."
 msgstr "A(z) \"{name}\" szabály törlődik."
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "The rule \"{rule}\" couldn't move {n} message: {why}"
 msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}"
@@ -34448,6 +34474,12 @@ msgstr "Ez a sorozat túl sok törölt nap"
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "Ez a sorozat túl sok változás nap"
+
+#. what a command says
+#: crates/model/src/shared_folders.rs
+#, fuzzy
+msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
+msgstr "ennek a megosztott postafióknak nincs olyan Törölt elemek mappája, amelyet Ön megnyithat, ezért a levelei a helyükön maradnak"
 
 #. what a command says
 #: crates/model/src/signature.rs
