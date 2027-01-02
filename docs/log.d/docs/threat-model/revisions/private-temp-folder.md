@@ -1,0 +1,1 @@
+| 2027-01-01 | patch | what goes in the shared temporary folder (a screenshot taken without a `path`, an attachment being previewed, messages and attachments dragged out) is in a new folder only the owner opens; `cargo xtask temp-folder` refuses any other use of that folder |

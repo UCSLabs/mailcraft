@@ -59,6 +59,8 @@ fn going(w: &Window, account: Id) -> Vec<String> {
 }
 
 fn click(w: &mut Harness<'static, MailApp>, label: &str) {
+    // (Time to read the question, which came up by itself.)
+    w.run_steps(45);
     w.get_by_label(label).click();
     w.run_steps(4);
 }

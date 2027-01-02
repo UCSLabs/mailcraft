@@ -102,6 +102,16 @@ fn ews_endpoint(url: &str) -> String {
     }
 }
 
+impl crate::Mailbox {
+    /// Whether the owner takes mail at `address`: an account's own address or alias
+    /// ([`crate::Mailbox::is_owners`]), or one its server says its mailbox takes mail at. Whose key
+    /// an address has is the owner's to say for every one of them.
+    pub fn takes_mail_at(&self, address: &str) -> bool {
+        let address = address.trim();
+        !address.is_empty() && self.accounts.iter().any(|a| a.takes_mail_at().any(|at| at.trim().eq_ignore_ascii_case(address)))
+    }
+}
+
 impl Account {
     /// The addresses the owner takes mail at through it: its own and its aliases
     /// ([`Account::own_addresses`]; never a send-as address, #1313), and those its server says its

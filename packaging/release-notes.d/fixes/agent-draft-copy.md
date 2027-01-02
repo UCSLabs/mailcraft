@@ -1,0 +1,1 @@
+- When an AI agent you haven't allowed to delete changes a draft, or saves one you haven't changed, saving it Encrypted no longer deletes the unencrypted copy on the mail server: MailCraft leaves it in Drafts there and says so. Turn on Encrypt yourself before the draft is saved Encrypted, and the copy is deleted as before.

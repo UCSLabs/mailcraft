@@ -407,6 +407,7 @@ pub fn ews_resolve_request_for(s: &Session, account: Id, texts: &[String]) -> Re
         address_list: false,
         address_list_held: None,
         own_not_held: false,
+        quiet: false,
     })
 }
 
@@ -684,7 +685,8 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     // Not Digitally signed or Encrypted as it was to be: held, its requirement kept, and told among
     // the run's problems, as for IMAP and Graph (#2424).
     let mut unsigned = Vec::new();
-    if super::signing::hold_unsigned(&mut s.mailbox, account, &result.unsigned, s.interface_language, &mut unsigned) {
+    let now = s.now();
+    if super::signing::hold_unsigned(&mut s.mailbox, account, &result.unsigned, now, s.interface_language, &mut unsigned) {
         taken.updated += 1;
     }
     // (Said at the run's end too, as what was refused is: a later piece may end it.)
