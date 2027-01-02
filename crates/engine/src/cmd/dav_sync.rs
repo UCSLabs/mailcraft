@@ -868,20 +868,34 @@ fn changed_while_out(s: &mut Session, account: Id, id: Id, origin: Origin, offse
 /// the old one). It is what an earlier try of the change sent, whose answer was lost: the server
 /// took that, and what was changed here since goes up over it. Neither, and the change had no ETag
 /// to go with: it is given up and the owner told, and `true` says the server's version is taken
-/// in. One that has an ETag keeps it, and its server says whether it changed (412). How it repeats is
-/// no change of the server's when the document is read again and only that differs: a newer reader
-/// makes other days of the same rule ([`mailcraft_ical::READER`]).
+/// in. One that has an ETag keeps it, and its server says whether it changed (412). How it repeats, and
+/// when it is where that wasn't changed here, is no change of the server's when the document is read
+/// again and only that differs: a newer reader makes other days of the same rule, or other times of
+/// the same zone ([`mailcraft_ical::READER`]).
 /// `own_days`: the occurrences the server has as events of their own, by the instants they had.
 fn settle_update(s: &mut Session, account: Id, id: Id, theirs: &Event, own_days: &[i64], offset_at: &dyn Fn(i64) -> i32, took: &mut Took) -> bool {
     let waiting = |c: &EventChange| c.account == account && c.kind == EventChangeKind::Update && c.event == id;
     let Some(at) = s.mailbox.event_changes.iter().position(waiting) else { return false };
     super::line_marks::put_waiting(&mut s.mailbox, id, at, theirs);
     let has = |e: &Event| is_still(e, theirs, offset_at);
-    let anew = |e: &Event| Event {
-        recurrence: theirs.recurrence.clone(),
-        exceptions: theirs.exceptions.clone(),
-        first_only: theirs.first_only,
-        ..e.clone()
+    let times = |e: &Event| (e.start, e.end, e.all_day, e.start_repeated, e.end_repeated, e.start_zone.clone(), e.end_zone.clone());
+    let base = s.mailbox.event_changes.get(at).and_then(|c| c.base.as_deref());
+    let moved_here = s.mailbox.event(id).map(times) != base.map(times);
+    let anew = |e: &Event| {
+        let when = if moved_here { e } else { theirs };
+        Event {
+            recurrence: theirs.recurrence.clone(),
+            exceptions: theirs.exceptions.clone(),
+            first_only: theirs.first_only,
+            start: when.start,
+            end: when.end,
+            all_day: when.all_day,
+            start_repeated: when.start_repeated,
+            end_repeated: when.end_repeated,
+            start_zone: when.start_zone.clone(),
+            end_zone: when.end_zone.clone(),
+            ..e.clone()
+        }
     };
     // (Not what an earlier try of the change made of it, nor when how it repeats was changed here:
     // the server's could be another's change, and isn't written over unsaid.)
@@ -896,7 +910,9 @@ fn settle_update(s: &mut Session, account: Id, id: Id, theirs: &Event, own_days:
     {
         *base = anew(base);
         if let Ok(e) = s.mailbox.event_mut(id) {
-            *e = anew(e);
+            let now = anew(e);
+            took.updated += usize::from(*e != now);
+            *e = now;
         }
     }
     let same_here = s.mailbox.event(id).is_some_and(has);
@@ -2424,6 +2440,7 @@ fn take_read(
             };
             tidy(&mut event);
             let size = text_size(&event);
+            let updated = took.updated;
             match here.get(&key).copied() {
                 Some(id) if pending.contains(&id) && !settle_update(s, account, id, &event, &own_days, offset_at, took) => {
                     read_again(s, account, change, took);
@@ -2446,7 +2463,8 @@ fn take_read(
                         }
                         *slot = event;
                         room.text = room.text.saturating_sub(old).saturating_add(size);
-                        took.updated += 1;
+                        // (Once, also when its waiting change took other times just now.)
+                        took.updated = updated + 1;
                     }
                 }
                 None if room.total < MAX_ACCOUNT_RESOURCES && room.text.saturating_add(size) <= MAX_ACCOUNT_TEXT => {
