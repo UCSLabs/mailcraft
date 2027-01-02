@@ -202,7 +202,10 @@ fn builders() -> BTreeMap<&'static str, Vec<Element>> {
                 .collect(),
         ),
         ("crates/ews/src/directory.rs sender_change: m:UpdateItem", vec![directory::sender_change("item-1", "key-1", &sender).unwrap()]),
-        ("crates/ews/src/directory.rs update_contact: m:UpdateItem", vec![directory::update_contact(&fields, &contact, "item-1", "key-1").unwrap()]),
+        (
+            "crates/ews/src/directory.rs update_contact: m:UpdateItem",
+            vec![directory::update_contact(&fields, &contact, &[], "item-1", "key-1").unwrap()],
+        ),
         ("crates/ews/src/directory.rs update_event: m:UpdateItem", vec![directory::update_event(&event, "item-1", "key-1", false, "").unwrap()]),
     ])
 }

@@ -69,6 +69,12 @@ Exchange Server. Notes or people that MailCraft keeps only in part (notes longer
 somebody with no address it can write back) are never written back; that was tried only against
 made-up answers.
 
+A contact's postal addresses are asked for by the name of them all and part by part: Grommunio
+answers the name with nothing, and gives each part it is asked for (tried against a Grommunio
+server). A server that refuses the parts is asked by the name alone. Before the addresses are
+changed there, the server is asked which it has: only those are deleted, and while it has one not
+known here the change waits for the next read, which brings it.
+
 ### Address books (own books, #1270)
 
 An Exchange server account's own address books are read from the server's contacts folders. A

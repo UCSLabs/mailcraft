@@ -2337,6 +2337,7 @@ fn contact_of(entry: &Value) -> Option<RemoteContact> {
             .chain(numbers("homePhones", "home"))
             .collect(),
         addresses: vec![postal(entry, "businessAddress", "work"), postal(entry, "homeAddress", "home"), postal(entry, "otherAddress", "other")],
+        addresses_unsaid: false,
         websites: vec![text(entry, "businessHomePage").to_string()],
         // The day as it is written: a birthday is a day, whatever time of it the server adds.
         birthday: Some(text(entry, "birthday")).filter(|day| day.len() <= MAX_DATE).and_then(mailcraft_time::parse_iso).map(|(day, _)| day.date),

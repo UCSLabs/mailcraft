@@ -23,7 +23,8 @@ use std::collections::HashSet;
 use std::sync::atomic::AtomicBool;
 
 use mailcraft_model::contact_sync::{
-    ContactChangeKind, ContactField, ContactOp, ContactOutcome, ContactResult, ContactsUploaded, FolderOwner, MAIN_FOLDER_NAME, RemoteContactFolder,
+    ADDRESSES_UNSAID, ContactChangeKind, ContactField, ContactOp, ContactOutcome, ContactResult, ContactsUploaded, FolderOwner, MAIN_FOLDER_NAME,
+    RemoteContactFolder,
 };
 use mailcraft_model::remote::{
     CalendarsDownload, ContactsDownload, EventChangeKind, EventOp, EventOutcome, EventResult, EventsDownload, EventsUploaded, RemoteCalendar,
@@ -321,6 +322,7 @@ pub async fn sync_directory<E: HttpExchange>(
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        address_parts: Default::default(),
         rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         page: crate::run::PAGE,
@@ -788,7 +790,10 @@ impl<E: HttpExchange> Run<'_, E> {
             let kept = request.contact_states.iter().find(|kept| kept.folder == book.id && !kept.state.is_empty());
             let since = kept.map(|kept| kept.state.as_str());
             let synced = self.where_at(folder.id.as_str(), &book.id, since, &request.contact_places, &mut out.contact_places).await?;
-            if let (Some(kept), Some((_, false))) = (kept, &synced) {
+            // (But not while a change made here waits for an address the last read left out:
+            // nothing else would bring it, CodeRabbit on #3473.)
+            let unseen = self.address_parts.unseen_in.contains(&book.id);
+            if let (Some(kept), Some((_, false)), false) = (kept, &synced, unseen) {
                 // (With the position it was asked from: taken in only while the folder is still
                 // there, #3027 review.)
                 out.contacts_unchanged_since.push(kept.clone());
@@ -1278,6 +1283,126 @@ impl<E: HttpExchange> Run<'_, E> {
         (if confirm { self.confirm_at_a_time } else { self.one_at_a_time }) > 0
     }
 
+    /// The contacts `ids` names, in one request, and whether the answer carried one nobody asked
+    /// for. Those the server refuses to give the parts of the postal addresses of would not be read
+    /// at all: they are asked for again without them. So is one asked for alone that couldn't be
+    /// read for any other reason: the server may refuse the parts in a way of its own (benandez on
+    /// #3473). It may also have failed just then, and what comes without the parts can lack
+    /// addresses the server has: such a contact is asked for once more with them (CodeRabbit on
+    /// #3473). When that answer can't be used either, what the first gave is kept.
+    async fn ask_contacts(&mut self, ids: &[(String, String)]) -> Result<AskedContacts, Asked> {
+        use directory::GotContact::{Failed, Item, PartsRefused};
+
+        let get = directory::GetContactItems::new(ids);
+        let alone = get.ids().len() == 1;
+        let mut got = AskedContacts { parts: true, ..Default::default() };
+        // (Why the whole answer was no good, for one asked for alone.)
+        let mut why = None;
+        if self.address_parts.refused < PARTS_REFUSED {
+            match self.ask(&get.element(), &|reply| get.answer(reply).map(|rows| (rows, get.carries_extra(reply)))).await {
+                Ok((rows, extra)) => (got.rows, got.extra) = (rows, extra),
+                Err(asked) if refuses_parts(&asked) => self.address_parts.refused = PARTS_REFUSED,
+                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                Err(asked) if alone => {
+                    got.rows.push(Failed);
+                    why = Some(asked);
+                }
+                Err(asked) => return Err(asked),
+            }
+        }
+        if self.address_parts.refused >= PARTS_REFUSED {
+            let get = get.without_address_parts();
+            let (mut rows, extra) = self.ask(&get.element(), &|reply| get.answer(reply).map(|rows| (rows, get.carries_extra(reply)))).await?;
+            addresses_unsaid(&mut rows, self.address_parts.unsaid);
+            return Ok(AskedContacts { rows, extra, ..Default::default() });
+        }
+        self.address_parts.given |= got.rows.iter().any(|row| matches!(row, Item(_)));
+        let refused = |row: &directory::GotContact| *row == PartsRefused || alone && !got.extra && *row == Failed;
+        let again: Vec<_> = get.ids().iter().zip(&got.rows).filter(|(_, row)| refused(row)).map(|(id, _)| (id.clone(), String::new())).collect();
+        if !again.is_empty() {
+            // (Of several none was given: it is the server's way, for the rest of the run.)
+            if !alone && !self.address_parts.given {
+                self.address_parts.refused = PARTS_REFUSED;
+            }
+            log::info!("ews contacts: {} not read with the parts of a postal address; asked for again without them", again.len());
+            let without = directory::GetContactItems::new(&again).without_address_parts();
+            match self.ask(&without.element(), &|reply| without.answer(reply).map(|rows| (rows, without.carries_extra(reply)))).await {
+                Ok((rows, extra)) => {
+                    let came = alone && rows.iter().any(|row| matches!(row, Item(_)));
+                    got.unsaid = came && !got.rows.contains(&PartsRefused);
+                    if got.unsaid {
+                        match self.ask(&get.element(), &|reply| get.answer(reply).map(|rows| (rows, get.carries_extra(reply)))).await {
+                            Ok((rows, more)) if rows.iter().any(|row| matches!(row, Item(_))) => {
+                                self.address_parts.given = true;
+                                return Ok(AskedContacts { rows, extra: got.extra || extra || more, parts: true, ..Default::default() });
+                            }
+                            Ok((rows, more)) => (got.extra, got.unsaid) = (got.extra || more, !rows.contains(&PartsRefused)),
+                            Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                            Err(asked) => got.unsaid = !refuses_parts(&asked),
+                        }
+                    }
+                    if came && !self.address_parts.given {
+                        self.address_parts.refused = self.address_parts.refused.saturating_add(1);
+                        self.address_parts.unsaid |= got.unsaid;
+                    }
+                    let mut rows = rows.into_iter();
+                    for row in got.rows.iter_mut().filter(|row| **row == PartsRefused || alone) {
+                        *row = rows.next().unwrap_or(Failed);
+                    }
+                    addresses_unsaid(&mut got.rows, got.unsaid);
+                    (got.extra, got.parts, why) = (got.extra || extra, false, None);
+                }
+                Err(Asked::Stop(stop)) if alone => return Err(Asked::Stop(stop)),
+                Err(Asked::Stop(stop)) => got.stop = Some(stop),
+                Err(_) => log::info!("ews contacts: nor could they be read without them"),
+            }
+        }
+        if let Some(asked) = why {
+            return Err(asked);
+        }
+        // (One still refused is one that couldn't be read.)
+        for row in got.rows.iter_mut().filter(|row| **row == PartsRefused) {
+            *row = Failed;
+        }
+        Ok(got)
+    }
+
+    /// The postal addresses the server has now of the contact `op` changes those of. The change is
+    /// put off when one of them isn't known here, for it would be written over unseen (#3464): the
+    /// read that follows brings it, and the owner's list then has it too. So is one of a contact
+    /// that came only without the parts, and the server didn't say why: it may have failed just
+    /// then, and have an address it leaves out. A server that refuses them in a way of its own does
+    /// so again when the change is tried again, and gets it after [`UNSAID_TRIES`] (CodeRabbit on
+    /// #3473).
+    async fn addresses_there(&mut self, op: &ContactOp) -> Result<Vec<mailcraft_model::PostalAddress>, Asked> {
+        // (What other contacts came without says nothing of this one, unless the server said why.)
+        if std::mem::take(&mut self.address_parts.unsaid) {
+            self.address_parts.refused = 0;
+        }
+        let mut got = self.ask_contacts(&[(op.remote.clone(), String::new())]).await?;
+        if got.unsaid && op.addresses_unsaid < UNSAID_TRIES {
+            log::info!("ews contacts: the parts of a contact's postal addresses couldn't be read; the change of them waits");
+            return Err(Asked::Code(ResponseCode::Other(ADDRESSES_UNSAID.to_owned())));
+        }
+        let mut theirs = match got.rows.pop() {
+            Some(directory::GotContact::Item(contact)) => contact.addresses,
+            Some(directory::GotContact::Gone) => return Err(Asked::Code(ResponseCode::ItemNotFound)),
+            Some(directory::GotContact::Failed | directory::GotContact::PartsRefused) | None => return Err(Asked::Bad),
+        };
+        let known = op.known_addresses.as_deref().unwrap_or_default();
+        if !mailcraft_model::contact_sync::ews_addresses_that_came(&op.values.addresses, known, &theirs).is_empty() {
+            log::info!("ews contacts: the server has a postal address not known here; the change waits until it is read");
+            self.address_parts.unseen_in.insert(op.folder.clone());
+            return Err(Asked::Code(ResponseCode::Other(UNSEEN_ADDRESS.to_owned())));
+        }
+        if !got.parts {
+            // (Asked by the name of them all alone, a server may leave out what it has: what it was
+            // last known to have is taken to be there still, CodeRabbit on #3473.)
+            theirs = mailcraft_model::contact_sync::ews_addresses_with_known(theirs, known);
+        }
+        Ok(theirs)
+    }
+
     /// The contacts `ids` names, read whole, [`directory::GET_BATCH`] to a request and at most
     /// [`MAX_CONTACT_BATCHES`] requests; and whether every one was. One the server says it no
     /// longer has is simply not in the list, which is whole without it. One whose answer can't be
@@ -1392,8 +1517,8 @@ impl<E: HttpExchange> Run<'_, E> {
             if confirm {
                 self.confirm_at_a_time = self.confirm_at_a_time.saturating_sub(get.ids().len() as u32);
             }
-            match self.ask(&get.element(), &|reply| get.answer(reply).map(|items| (items, get.carries_extra(reply)))).await {
-                Ok((items, extra)) => {
+            match self.ask_contacts(batch).await {
+                Ok(AskedContacts { rows: items, extra, stop, .. }) => {
                     if extra {
                         // (The answer carried a contact nobody asked for: the retries below can
                         // settle every asked id on their own, and the stranger's word — maybe
@@ -1454,7 +1579,7 @@ impl<E: HttpExchange> Run<'_, E> {
                             // server's own word, no hole, while a refusal is. A single-id batch
                             // answered its one contact already: a refusal stands (#1270 review
                             // round 21).)
-                            directory::GotContact::Failed => {
+                            directory::GotContact::Failed | directory::GotContact::PartsRefused => {
                                 if get.ids().len() > 1 {
                                     unread.push(id.clone());
                                 } else {
@@ -1469,6 +1594,12 @@ impl<E: HttpExchange> Run<'_, E> {
                                 }
                             }
                         }
+                    }
+                    // (Those the answer gave go with the stop, as below.)
+                    if let Some(stop) = stop {
+                        *walked = (*walked).max(walked_prefix(&answered_at));
+                        partial.append(&mut out);
+                        return Err(Asked::Stop(stop));
                     }
                     if !unread.is_empty() {
                         log::info!("ews contacts: a batch settled nothing per row; its failed rows read one at a time");
@@ -1510,9 +1641,10 @@ impl<E: HttpExchange> Run<'_, E> {
                             };
                             *budget = left;
                             tried = true;
-                            let one = directory::GetContactItems::new(&[(id.clone(), String::new())]);
-                            match self.ask(&one.element(), &|reply| one.answer(reply)).await {
-                                Ok(rows) => {
+                            match self.ask_contacts(&[(id.clone(), String::new())]).await {
+                                Ok(AskedContacts { rows, extra, .. }) => {
+                                    // (One nobody asked for came with it: as above.)
+                                    whole &= !extra;
                                     any |= rows.iter().any(|item| !matches!(item, directory::GotContact::Failed));
                                     for item in rows {
                                         match item {
@@ -1535,7 +1667,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                                 missing.push(id.clone());
                                                 said_gone.push(id.clone());
                                             }
-                                            directory::GotContact::Failed => {
+                                            directory::GotContact::Failed | directory::GotContact::PartsRefused => {
                                                 hole = true;
                                                 whole = false;
                                             }
@@ -1606,9 +1738,10 @@ impl<E: HttpExchange> Run<'_, E> {
                             break;
                         };
                         *budget = left;
-                        let one = directory::GetContactItems::new(&[(id.clone(), String::new())]);
-                        match self.ask(&one.element(), &|reply| one.answer(reply)).await {
-                            Ok(items) => {
+                        match self.ask_contacts(&[(id.clone(), String::new())]).await {
+                            Ok(AskedContacts { rows: items, extra, .. }) => {
+                                // (One nobody asked for came with it: as in a batch.)
+                                whole &= !extra;
                                 any |= items.iter().any(|item| !matches!(item, directory::GotContact::Failed));
                                 for item in items {
                                     match item {
@@ -1634,7 +1767,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                             missing.push(id.clone());
                                             said_gone.push(id.clone());
                                         }
-                                        directory::GotContact::Failed => {
+                                        directory::GotContact::Failed | directory::GotContact::PartsRefused => {
                                             hole = true;
                                             whole = false;
                                         }
@@ -2287,7 +2420,12 @@ impl<E: HttpExchange> Run<'_, E> {
                         return Err(Asked::Code(ResponseCode::Other(why.to_owned())));
                     }
                 }
-                let element = directory::update_contact(&op.fields, &op.values, &op.remote, &op.values.change_key)
+                let theirs = if op.fields.contains(&ContactField::Addresses) { self.addresses_there(op).await? } else { Vec::new() };
+                // (None there and none here any more: there is nothing to say.)
+                if op.fields.iter().eq([&ContactField::Addresses]) && theirs.is_empty() && op.values.addresses.is_empty() {
+                    return Ok((op.remote.clone(), String::new()));
+                }
+                let element = directory::update_contact(&op.fields, &op.values, &theirs, &op.remote, &op.values.change_key)
                     .ok_or(Asked::Code(ResponseCode::ChangeKeyRequired))?;
                 self.ask_once(&element, &|reply| directory::saved(reply, "UpdateItem")).await
             }
@@ -2366,6 +2504,48 @@ const NOT_KNOWN_CONTACT: &str = "the server's copy of this contact is not known 
 /// timed one to the minute and a half, a whole-day one within half a day (it is named by its day).
 const NEAR: i64 = 90;
 const NEAR_DAY: i64 = 12 * 3_600 - 1;
+
+/// How many contacts have to come only without the parts of their postal addresses, and none with
+/// them, for the rest of the run to do without them ([`Run::ask_contacts`]).
+const PARTS_REFUSED: u8 = 2;
+
+/// How often a change of a contact's postal addresses is tried before the server is taken to refuse
+/// their parts, though it never said so ([`Run::addresses_there`]).
+const UNSAID_TRIES: u32 = 3;
+
+/// Whether the server refused a whole request for a property it was asked for.
+fn refuses_parts(asked: &Asked) -> bool {
+    use ResponseCode::{InvalidPropertyForOperation, InvalidPropertyRequest, SchemaValidation};
+    matches!(asked, Asked::Code(InvalidPropertyRequest | InvalidPropertyForOperation | SchemaValidation))
+}
+
+/// Notes on the contacts of `rows`, which came without the parts of their postal addresses, whether
+/// that was `unsaid`: the server didn't say that it refuses them, and may have left an address out.
+fn addresses_unsaid(rows: &mut [directory::GotContact], unsaid: bool) {
+    for row in rows {
+        if let directory::GotContact::Item(contact) = row {
+            contact.addresses_unsaid = unsaid;
+        }
+    }
+}
+
+/// What came of asking for contacts ([`Run::ask_contacts`]).
+#[derive(Default)]
+struct AskedContacts {
+    /// Each contact asked for, in order.
+    rows: Vec<directory::GotContact>,
+    /// An answer carried a contact nobody asked for.
+    extra: bool,
+    /// Every one that came was asked for with the parts of its postal addresses.
+    parts: bool,
+    /// The one asked for came only without them, and the server didn't say that it refuses them.
+    unsaid: bool,
+    /// The run was stopped before those the server refused the parts of were read without them.
+    stop: Option<Stop>,
+}
+
+/// Why a change of a contact's postal addresses waits ([`Run::addresses_there`]).
+const UNSEEN_ADDRESS: &str = "the server has a postal address of this contact that is not known here yet";
 
 /// The reasons this program gives itself for not making a change ([`refusal`], [`refusal_contact`]).
 const OWN_REASONS: [&str; 7] = [
@@ -2467,6 +2647,9 @@ fn refusal_contact(mut outcome: ContactOutcome, asked: Asked) -> ContactOutcome 
             | ResponseCode::MailboxUnavailable { .. }
             | ResponseCode::TimeoutExpired,
         ) => (ContactResult::Failed, "the server couldn't do it just now"),
+        // (Not a refusal: tried again once the read that follows brought it.)
+        Asked::Code(ResponseCode::Other(why)) if why == UNSEEN_ADDRESS => (ContactResult::Failed, ""),
+        Asked::Code(ResponseCode::Other(why)) if why == ADDRESSES_UNSAID => (ContactResult::Failed, ADDRESSES_UNSAID),
         // Changed on the server since it was read: the server's version is kept, and the owner
         // told (the read that follows brings it).
         Asked::Code(ResponseCode::ChangeKeyRequired) => (ContactResult::Refused, CHANGED_THERE),

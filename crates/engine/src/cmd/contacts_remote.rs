@@ -41,9 +41,9 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mailcraft_model::contact_sync::{
-    ContactChange, ContactChangeKind, ContactField, ContactFolder, ContactOp, ContactResult, ContactsUpload, ContactsUploaded, EWS_CONTACT_READER,
-    LONGEST_WAIT, MAX_CONTACT_CHANGES, MAX_CONTACT_OPS, RemoteContactFolder, addresses_merged, count_edits, delta, in_their_order, keep_unsent,
-    same_value, wait_after, waiting_of, with_addresses_that_came,
+    ADDRESSES_UNSAID, ContactChange, ContactChangeKind, ContactField, ContactFolder, ContactOp, ContactResult, ContactsUpload, ContactsUploaded,
+    EWS_CONTACT_READER, LONGEST_WAIT, MAX_CONTACT_CHANGES, MAX_CONTACT_OPS, RemoteContactFolder, addresses_merged, count_edits, delta,
+    in_their_order, keep_unsent, same_value, wait_after, waiting_of, with_addresses_that_came, with_ews_addresses_that_came,
 };
 use mailcraft_model::remote::{ContactsDownload, MAX_CONTACTS, RemoteContact, clean_key};
 use mailcraft_model::sync::JmapContactPlace;
@@ -742,6 +742,11 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
         match known.get(&remote.id).and_then(|id| mailbox.contact(*id)).cloned() {
             Some(old) => {
                 let waiting = mailbox.contact_changes.iter().find(|c| c.contact == old.id);
+                // (Left out, an address isn't gone from the server, nor one taken away here told it.)
+                if remote.addresses_unsaid {
+                    let had = waiting.and_then(|c| c.base.as_deref()).unwrap_or(&old);
+                    fresh.addresses = mailcraft_model::contact_sync::ews_addresses_with_known(std::mem::take(&mut fresh.addresses), &had.addresses);
+                }
                 // (What was sent of it and may have arrived is settled by this.)
                 let mut mine = waiting.map(|c| c.stands(&old, &fresh));
                 // (On a contacts server, a field changed there too since the owner saw it is never
@@ -783,7 +788,11 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                             // owner's stands.)
                             let sure = waiting.is_some_and(|c| c.unsure.is_none());
                             if fields.contains(&ContactField::Addresses) {
-                                let merged = if sure { addresses_merged } else { with_addresses_that_came };
+                                let merged = match (ews, sure) {
+                                    (true, _) => with_ews_addresses_that_came,
+                                    (_, true) => addresses_merged,
+                                    _ => with_addresses_that_came,
+                                };
                                 new.addresses = merged(&old.addresses, &base.addresses, &fresh.addresses);
                             }
                             // (Where they aren't the owner's, they are the server's, in its order.)
@@ -1095,6 +1104,7 @@ pub fn contact_upload(s: &Session, account: Id) -> Result<ContactsUpload, CmdErr
             known_addresses: known(ContactField::Addresses).map(|base| base.addresses.clone()),
             known_emails: known(ContactField::Emails).map(|base| base.emails.clone()).unwrap_or_default(),
             known_phones: known(ContactField::Phones).map(|base| base.phones.clone()).unwrap_or_default(),
+            addresses_unsaid: if change.error == ADDRESSES_UNSAID { change.attempts } else { 0 },
             list_edits: contact.filter(|_| change.kind == ContactChangeKind::Change).map(|c| c.list_edits),
         });
     }
@@ -1238,7 +1248,10 @@ pub fn apply_contact_outcomes(s: &mut Session, uploaded: &ContactsUploaded) -> R
             }
         }
         let hold = |change: &mut ContactChange| {
-            change.attempts = change.attempts.saturating_add(1);
+            // How often a server failed to say the addresses is counted from the first time it did:
+            // one that couldn't be reached before said nothing of them (CodeRabbit on #3473).
+            let first_unsaid = outcome.error == ADDRESSES_UNSAID && change.error != ADDRESSES_UNSAID;
+            change.attempts = if first_unsaid { 1 } else { change.attempts.saturating_add(1) };
             change.next_try = now.saturating_add(wait_after(change.attempts, outcome.retry_after));
             change.error.clone_from(&outcome.error);
         };

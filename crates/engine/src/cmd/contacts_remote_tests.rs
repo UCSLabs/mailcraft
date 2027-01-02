@@ -189,6 +189,29 @@ fn failures_back_off_and_a_new_sign_in_tries_again_at_once() {
     assert_eq!(upload(&mut s, account).ops.len(), 1);
 }
 
+/// #3464: how often a change was tried goes along only while it waits as the server failed to say
+/// which postal addresses the contact has. A server that couldn't be reached said nothing of that,
+/// and neither does what came of the change before the owner made another.
+#[test]
+fn only_a_server_that_fails_to_say_the_addresses_counts_toward_sending_a_change_of_them() {
+    let (mut s, account) = session();
+    let who = called(&s, "Bo");
+    let tried = |s: &mut Session, error: &str| {
+        super::retry_contact_changes(s, account);
+        let op = upload(s, account).ops.remove(0);
+        let outcome = ContactOutcome { op: op.clone(), result: ContactResult::Failed, error: error.into(), ..Default::default() };
+        let uploaded = ContactsUploaded { account, email: EMAIL.into(), outcomes: vec![outcome], ..Default::default() };
+        run(s, "sync.applyContactChanges", json!({"result": uploaded}));
+        op.addresses_unsaid
+    };
+    run(&mut s, "people.edit", json!({"id": who, "addresses": [{"label": "work", "street": "1 Navy Yard"}]}));
+    let (away, unsaid) = ("the server couldn't be reached", super::ADDRESSES_UNSAID);
+    let after = [away, away, away, unsaid, unsaid, away, unsaid, unsaid, unsaid, away].map(|error| tried(&mut s, error));
+    assert_eq!(after, [0, 0, 0, 0, 1, 2, 0, 1, 2, 3]);
+    run(&mut s, "people.edit", json!({"id": who, "last": "Marsh"}));
+    assert_eq!(tried(&mut s, unsaid), 0);
+}
+
 #[test]
 fn a_download_while_a_change_waits_merges_field_by_field() {
     let (mut s, account) = session();
@@ -1447,6 +1470,114 @@ fn an_address_given_the_key_of_a_removed_one_is_no_change() {
     let theirs = [keyed("a1", "work", "2 Dock Road", "")];
     for mine in [vec![x.clone(), w.clone()], vec![x.clone()], vec![x.clone(), edited]] {
         assert_eq!(mailcraft_model::contact_sync::with_addresses_that_came(&mine, &[x.clone(), w.clone()], &theirs), mine);
+    }
+}
+
+/// #3464: postal addresses that a read brings while the owner's own change of them waits (another
+/// device's, or Grommunio's, never read before) are here beside the owner's, and go up with them:
+/// before, that change deleted them. Those that were there first keep their keys.
+#[test]
+fn addresses_that_come_while_a_change_waits_stay_on_an_exchange_server() {
+    use mailcraft_model::contact_sync::ews_places;
+    let at = |(label, street): &(&str, &str)| PostalAddress { label: (*label).into(), street: (*street).into(), ..Default::default() };
+    let (navy, mill, inn) = (("business", "1 Navy Yard"), ("home", "2 Mill Lane"), ("other", "4 Inn"));
+    type List<'a> = &'a [(&'a str, &'a str)];
+    // What was read before, the owner's list, what the next read brings; the contact after it, and
+    // each street the server is then given with its key.
+    let cases: [(List, List, List, List, List); 8] = [
+        // Never read before.
+        (&[], &[("other", "3 New")], &[navy, mill], &[navy, mill, ("other", "3 New")], &[("Business", navy.1), ("Home", mill.1), ("Other", "3 New")]),
+        (&[], &[("work", "3 New")], &[navy, mill], &[navy, mill, ("work", "3 New")], &[("Business", navy.1), ("Home", mill.1), ("Other", "3 New")]),
+        // No key is left for the owner's: it stays here.
+        (
+            &[],
+            &[("other", "3 New")],
+            &[navy, mill, inn],
+            &[navy, mill, inn, ("other", "3 New")],
+            &[("Business", navy.1), ("Home", mill.1), ("Other", inn.1)],
+        ),
+        // Another device added one while one was changed here, or taken away.
+        (&[navy], &[("business", "9 Navy")], &[navy, mill], &[("business", "9 Navy"), mill], &[("Business", "9 Navy"), ("Home", mill.1)]),
+        (&[navy, mill], &[mill], &[navy, mill, inn], &[mill, inn], &[("Home", mill.1), ("Other", inn.1)]),
+        // It added the same again under another key.
+        (
+            &[mill],
+            &[("home", "9 Mill")],
+            &[mill, ("other", mill.1)],
+            &[("home", "9 Mill"), ("other", mill.1)],
+            &[("Home", "9 Mill"), ("Other", mill.1)],
+        ),
+        // Another device changed one that is here as it was.
+        (
+            &[navy],
+            &[navy, ("other", "3 New")],
+            &[("business", "8 Navy")],
+            &[("business", "8 Navy"), ("other", "3 New")],
+            &[("Business", "8 Navy"), ("Other", "3 New")],
+        ),
+        // The owner's own, sent before with its answer lost.
+        (&[], &[("other", "3 New")], &[("other", "3 New")], &[("other", "3 New")], &[]),
+    ];
+    for (before, mine, came, want, keys) in cases {
+        let (mut s, account) = ews_session();
+        let read = |s: &mut Session, key: &str, list: List| {
+            let bo = RemoteContact { change_key: key.into(), addresses: list.iter().map(at).collect(), ..person("c-bo", "Bo") };
+            run(s, "sync.applyContacts", json!({"download": download(account, vec![bo, person("c-cy", "Cy")])}));
+        };
+        read(&mut s, "ck-2", before);
+        let bo = called(&s, "Bo");
+        run(&mut s, "people.edit", json!({"id": bo, "addresses": mine.iter().map(at).collect::<Vec<_>>()}));
+        let op = upload(&mut s, account).ops.remove(0);
+        answer(&mut s, account, &op, ContactResult::Failed, "");
+        assert!(upload(&mut s, account).ops.is_empty(), "it waits");
+        read(&mut s, "ck-3", came);
+        assert_eq!(s.mailbox.contact(bo).unwrap().addresses, want.iter().map(at).collect::<Vec<_>>(), "{mine:?} {came:?}");
+        // (The server has another now: due at once. No keys: it has the owner's already.)
+        let op = upload(&mut s, account).ops.pop();
+        assert_eq!(op.is_some(), !keys.is_empty(), "{mine:?} {came:?}");
+        if let Some(op) = op {
+            assert_eq!((op.values.change_key.as_str(), op.known_addresses), ("ck-3", Some(came.iter().map(at).collect())), "{mine:?} {came:?}");
+            let mut sent: Vec<_> = ews_places(&[], &[], &op.values.addresses, &[]).addresses;
+            sent.sort_by_key(|(_, key)| *key);
+            assert_eq!(sent.iter().map(|(i, key)| (*key, op.values.addresses[*i].street.as_str())).collect::<Vec<_>>(), keys, "{mine:?} {came:?}");
+        }
+        // Read once more, nothing changes.
+        read(&mut s, "ck-3", came);
+        assert_eq!(s.mailbox.contact(bo).unwrap().addresses, want.iter().map(at).collect::<Vec<_>>(), "{mine:?} {came:?}");
+    }
+}
+
+/// #3464: a contact is read while its server fails to say which postal addresses it has, and the
+/// answer leaves one out. It isn't gone from the server: it stays here, and one taken away here,
+/// which waits for the same reason, is still to go, with the times it was tried (CodeRabbit on
+/// #3473).
+#[test]
+fn an_address_the_server_fails_to_say_is_not_gone_from_it() {
+    let at = |(label, street): (&str, &str)| PostalAddress { label: label.into(), street: street.into(), ..Default::default() };
+    let (navy, mill) = (at(("business", "1 Navy Yard")), at(("home", "2 Mill Lane")));
+    for (said, unsaid) in [(vec![], true), (vec![navy.clone()], true), (vec![navy.clone()], false)] {
+        let (mut s, account) = ews_session();
+        let read = |s: &mut Session, addresses: &[PostalAddress], addresses_unsaid: bool| {
+            let bo = RemoteContact { change_key: "ck-2".into(), addresses: addresses.to_vec(), addresses_unsaid, ..person("c-bo", "Bo") };
+            run(s, "sync.applyContacts", json!({"download": download(account, vec![bo, person("c-cy", "Cy")])}));
+        };
+        read(&mut s, &[navy.clone(), mill.clone()], false);
+        let bo = called(&s, "Bo");
+        // Nothing waits: what was left out stays, and what a server that could say it no longer has goes.
+        read(&mut s, &said, unsaid);
+        assert_eq!(s.mailbox.contact(bo).unwrap().addresses, if unsaid { vec![navy.clone(), mill.clone()] } else { said.clone() });
+        read(&mut s, &[navy.clone(), mill.clone()], false);
+        run(&mut s, "people.edit", json!({"id": bo, "addresses": [navy.clone()]}));
+        let op = upload(&mut s, account).ops.remove(0);
+        let outcome = ContactOutcome { op, result: ContactResult::Failed, error: super::ADDRESSES_UNSAID.into(), ..Default::default() };
+        let uploaded = ContactsUploaded { account, email: EMAIL.into(), outcomes: vec![outcome], ..Default::default() };
+        run(&mut s, "sync.applyContactChanges", json!({"result": uploaded}));
+        read(&mut s, &said, unsaid);
+        assert_eq!(s.mailbox.contact(bo).unwrap().addresses, std::slice::from_ref(&navy), "{said:?} {unsaid}");
+        super::retry_contact_changes(&mut s, account);
+        let op = upload(&mut s, account).ops.pop();
+        let waits = op.map(|op| (op.values.addresses, op.known_addresses, op.addresses_unsaid));
+        assert_eq!(waits, unsaid.then(|| (vec![navy.clone()], Some(vec![navy.clone(), mill.clone()]), 1)), "{said:?} {unsaid}");
     }
 }
 

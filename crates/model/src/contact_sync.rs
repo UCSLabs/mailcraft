@@ -36,7 +36,7 @@ pub const MAX_DELTA: usize = 4_096;
 /// ([`ContactFolder::read_as`]): one more whenever a contact read again could come out otherwise
 /// (another field asked for or read, a fault in reading or merging one put right), so that each
 /// folder is read again by the version that has it, though nothing in the folder changed.
-pub const EWS_CONTACT_READER: u32 = 1;
+pub const EWS_CONTACT_READER: u32 = 2;
 /// How long a contacts folder of an Exchange server counts as read while its server says nothing
 /// in it changed (seconds): a day, as its calendars do. Whatever a position misses is put right
 /// by then, for one whole read a day.
@@ -504,6 +504,10 @@ pub struct ContactOp {
     pub known_emails: Vec<Labeled>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub known_phones: Vec<Labeled>,
+    /// For a change that waited for [`ADDRESSES_UNSAID`] when it was last tried: how many times in a
+    /// row the server failed to say them. 0 for any other.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub addresses_unsaid: u32,
     /// For a change: [`Contact::list_edits`] as this was handed out. Never sent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub list_edits: Option<[u32; 3]>,
@@ -540,6 +544,10 @@ impl ContactOp {
         out
     }
 }
+
+/// Why a change of a contact's postal addresses waits when its server gives the contact, but fails
+/// to say which it has: one not known here would be written over (#3464).
+pub const ADDRESSES_UNSAID: &str = "the server couldn't say which postal addresses the contact has";
 
 /// Whether two e-mail addresses or phone numbers are the same one, whatever their labels.
 pub fn same_value(a: &Labeled, b: &Labeled) -> bool {
@@ -708,6 +716,174 @@ pub fn with_addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress],
             None => out.push(came.clone()),
         }
     }
+    out
+}
+
+/// What an address says, in the words an Exchange server is sent: white space goes as one space,
+/// and the label is its key there.
+fn ews_words(a: &PostalAddress) -> [String; 5] {
+    [&a.street, &a.city, &a.region, &a.postal_code, &a.country].map(|part| part.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// How many of `list` say what `a` says.
+fn ews_times(list: &[PostalAddress], a: &PostalAddress) -> usize {
+    list.iter().filter(|b| ews_words(b) == ews_words(a)).count()
+}
+
+/// The addresses of `list` that an Exchange server has a key for, each with its key.
+fn ews_keyed(list: &[PostalAddress]) -> Vec<(&'static str, &PostalAddress)> {
+    ews_places(&[], &[], list, &[]).addresses.into_iter().filter_map(|(at, key)| Some((key, list.get(at)?))).collect()
+}
+
+/// Which of `theirs`, the addresses an Exchange server has of a contact, are neither among `known`,
+/// those it was last known to have, nor in `mine`, the owner's list that waits to go up: another
+/// device put them there, or they were never read (#3464). The list says nothing about them. Each
+/// is given with its key there. The server may have the same address under two keys: one more of it
+/// than the lists have came as well. The one the owner's goes by here isn't it, nor the one known.
+pub fn ews_addresses_that_came<'a>(
+    mine: &[PostalAddress],
+    known: &[PostalAddress],
+    theirs: &'a [PostalAddress],
+) -> Vec<(&'static str, &'a PostalAddress)> {
+    let was = ews_keyed(known);
+    let mut there = ews_keyed(theirs);
+    there.sort_by_key(|(key, a)| {
+        let here = mine.iter().any(|m| ews_words(m) == ews_words(a) && ews_goes_by(m, key));
+        (!here, !was.iter().any(|(k, b)| k == key && ews_words(a) == ews_words(b)))
+    });
+    let mut seen: Vec<PostalAddress> = Vec::new();
+    let mut came = Vec::new();
+    for (key, a) in there {
+        if ews_times(&seen, a) >= ews_times(mine, a).max(ews_times(known, a)) {
+            came.push((key, a));
+        }
+        seen.push(a.clone());
+    }
+    came
+}
+
+/// Whether the label of `m` goes by `key` on an Exchange server, were it the only address there.
+fn ews_goes_by(m: &PostalAddress, key: &str) -> bool {
+    ews_keyed(std::slice::from_ref(m)).iter().any(|(k, _)| *k == key)
+}
+
+/// `theirs`, and of `known` those under a key that `theirs` has nothing under: what an Exchange
+/// server is taken to have of a contact when its answer may have left some out.
+pub fn ews_addresses_with_known(theirs: Vec<PostalAddress>, known: &[PostalAddress]) -> Vec<PostalAddress> {
+    let there: Vec<&str> = ews_keyed(&theirs).into_iter().map(|(key, _)| key).collect();
+    let left_out = ews_keyed(known).into_iter().filter(|(key, _)| !there.contains(key));
+    let left_out: Vec<_> = left_out.map(|(key, a)| PostalAddress { label: ews_address_label(key).into(), ..a.clone() }).collect();
+    [theirs, left_out].concat()
+}
+
+/// Which entry of `list` is each of `keyed`, addresses an Exchange server has or had: one that says
+/// the same, best the one whose label goes by that key, and else, in the order given, the first
+/// that is left. An entry is never two of them, so the same address under two keys is two entries.
+fn ews_entries(list: &[PostalAddress], keyed: &[(&'static str, &PostalAddress)]) -> Vec<(&'static str, usize)> {
+    let mut found: Vec<(&'static str, usize)> = Vec::new();
+    for any_label in [false, true] {
+        for (key, a) in keyed {
+            if found.iter().any(|(k, _)| k == key) {
+                continue;
+            }
+            let is = |(at, m): (usize, &PostalAddress)| {
+                !found.iter().any(|(_, f)| *f == at) && ews_words(m) == ews_words(a) && (any_label || ews_goes_by(m, key))
+            };
+            if let Some(at) = list.iter().enumerate().position(is) {
+                found.push((*key, at));
+            }
+        }
+    }
+    found
+}
+
+/// [`with_addresses_that_came`] for an Exchange server, whose addresses have no names of their own
+/// to be told by, only one of three keys each ([`ews_places`]). One changed there and as it was here,
+/// its label too, takes the place of what it was. When others came, or one changed there would lose
+/// its key, the list is put in an order in which they and those the server has keep their keys, and
+/// one the owner changed keeps the one it was sent under, or would be: one of the owner's that is
+/// left without stays here, not the other way round.
+pub fn with_ews_addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress], theirs: &[PostalAddress]) -> Vec<PostalAddress> {
+    let mut has = ews_keyed(theirs);
+    // (Those the server still has as they were first: of two that say the same, an entry here
+    // that goes by neither key is the one that stayed.)
+    let (mut was, changed): (Vec<_>, Vec<_>) =
+        ews_keyed(known).into_iter().partition(|(key, a)| has.iter().any(|(k, b)| k == key && ews_words(a) == ews_words(b)));
+    was.extend(&changed);
+    let here = ews_entries(mine, &was);
+    let (mut list, mut came) = (mine.to_vec(), Vec::new());
+    // What was under a key that has another now, and isn't there any more: one that only went to
+    // another key stays.
+    let mut went: Vec<PostalAddress> = Vec::new();
+    for (key, new) in ews_addresses_that_came(mine, known, theirs) {
+        let old = changed.iter().find(|(k, a)| *k == key && ews_times(theirs, a) + ews_times(&went, a) < ews_times(known, a));
+        let at = old.and_then(|_| here.iter().find(|(k, _)| *k == key)).map(|(_, at)| *at);
+        // (One the owner gave another label is no longer that one: both stay.)
+        let as_it_was = |entry: &&mut PostalAddress| old.is_some_and(|(_, old)| ews_goes_by(entry, key) || entry.label == old.label);
+        match (old, at.and_then(|at| list.get_mut(at)).filter(as_it_was)) {
+            (Some((_, old)), Some(entry)) => {
+                went.push((*old).clone());
+                *entry = PostalAddress { label: entry.label.clone(), ..new.clone() };
+            }
+            _ => came.push((key, new.clone())),
+        }
+    }
+    // (What came is none of those here.)
+    has.retain(|(key, _)| !came.iter().any(|(k, _)| k == key));
+    let there = ews_entries(&list, &has);
+    // (One changed there keeps its key too, before one that is new here: CodeRabbit on #3473.)
+    let places = ews_places(&[], &[], &list, &[]).addresses;
+    if came.is_empty() && (went.is_empty() || there.iter().all(|(key, at)| places.contains(&(*at, *key)))) {
+        return list;
+    }
+    // In this order each has the key it is to have ([`ews_places`]): FIRST, one to a key, by its
+    // label; then the THIRD the server has or is to have, whose label goes by another key; then
+    // those the owner gave another label, which can't stay where they were; then the rest.
+    const FIRST: u8 = 0;
+    const THIRD: u8 = 1;
+    const MOVED: u8 = 2;
+    const REST: u8 = 3;
+    let mut list: Vec<(u8, PostalAddress)> = list.into_iter().map(|a| (REST, a)).collect();
+    let mut held: Vec<&str> = came.iter().map(|(key, _)| *key).collect();
+    for (key, at) in there {
+        if let Some((rank, entry)) = list.get_mut(at) {
+            // (One that another device put under another key goes there, unless the owner has given
+            // it a label of theirs since.)
+            let as_it_was = || known.iter().any(|a| a.label == entry.label && ews_words(a) == ews_words(entry));
+            if key != "Other" && !ews_goes_by(entry, key) && as_it_was() {
+                entry.label = ews_address_label(key).into();
+            }
+            *rank = if ews_goes_by(entry, key) {
+                FIRST
+            } else if key == "Other" {
+                THIRD
+            } else {
+                MOVED
+            };
+            if *rank != MOVED {
+                held.push(key);
+            }
+        }
+    }
+    // Business or Home, when nothing else holds it, is the first one's whose label goes by it. One
+    // the server has may be the third there too, before one that is new here; else the third is
+    // the first of the rest, as ever.
+    for of in [MOVED, REST] {
+        for (rank, entry) in list.iter_mut().filter(|(rank, _)| *rank == of) {
+            let key = ews_keyed(std::slice::from_ref(entry)).first().map(|(key, _)| *key);
+            if let Some(key) = key.filter(|key| *key != "Other" && !held.contains(key)) {
+                held.push(key);
+                *rank = FIRST;
+            } else if of == MOVED && !held.contains(&"Other") {
+                held.push("Other");
+                *rank = THIRD;
+            }
+        }
+    }
+    let first = list.iter().filter(|(rank, _)| *rank == FIRST).count();
+    list.sort_by_key(|(rank, _)| *rank);
+    let mut out: Vec<PostalAddress> = list.into_iter().map(|(_, a)| a).collect();
+    out.splice(first..first, came.into_iter().map(|(_, a)| a));
     out
 }
 

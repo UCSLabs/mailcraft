@@ -915,6 +915,7 @@ fn directory_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, se
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        address_parts: Default::default(),
         rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         page: crate::run::PAGE,
@@ -3442,15 +3443,20 @@ fn an_address_change_names_the_country_by_the_schemas_uri() {
         country: "USA".into(),
         ..Default::default()
     };
+    // The server had an address under each key: the owner took two of them away.
+    let had = |label: &str| PostalAddress { label: label.into(), street: "2 Mill Lane".into(), ..Default::default() };
     let op = ContactOp {
         kind: ContactChangeKind::Change,
         contact: 8,
         remote: "c-1".into(),
+        known_addresses: Some(["business", "home", "other"].map(had).into()),
         fields: [ContactField::Addresses].into_iter().collect(),
         values: RemoteContact { change_key: "k-1".into(), display_name: "Grace Hopper".into(), addresses: vec![address], ..Default::default() },
         ..Default::default()
     };
-    let server = Script::new(&[ok("UpdateItem", r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k-2"/></t:Contact>"#)]);
+    let there = ["Business", "Home", "Other"].map(|key| format!(r#"<t:Entry Key="{key}"><t:Street>2 Mill Lane</t:Street></t:Entry>"#)).concat();
+    let there = format!(r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k-1"/><t:PhysicalAddresses>{there}</t:PhysicalAddresses></t:Contact>"#);
+    let server = Script::new(&[ok("GetItem", &there), ok("UpdateItem", r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k-2"/></t:Contact>"#)]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
@@ -3494,6 +3500,398 @@ fn an_address_change_names_the_country_by_the_schemas_uri() {
     }
     // Nothing else is named: no other key, and no field of another kind.
     assert_eq!(sent.matches(r#" FieldURI=""#).count(), SCHEMA.len() * 3, "{sent}");
+}
+
+/// #3464: before a contact's postal addresses are changed, the server is asked which it has now.
+/// One of them that isn't known here would be written over or left out unseen: nothing is sent, and
+/// the change waits for the read that follows. (Grommunio's were hidden here until then.)
+#[test]
+fn an_address_change_waits_while_the_server_has_one_not_known_here() {
+    use mailcraft_model::PostalAddress;
+    use mailcraft_model::contact_sync::{ContactChangeKind, ContactField, ContactOp, ContactResult, ContactsUpload};
+
+    use super::rules_tests::{Script, ok};
+
+    let at = |label: &str, street: &str| PostalAddress { label: label.into(), street: street.into(), ..Default::default() };
+    let (navy, mill, new) = ("1  Navy Yard", "2 Mill Lane", "3 New Street");
+    // What the owner's list has, what the server was known to have, what it has; whether it is sent.
+    type Case<'a> = (&'a [(&'a str, &'a str)], &'a [&'a str], &'a [(&'a str, &'a str)], bool);
+    let cases: [Case; 6] = [
+        (&[("work", new)], &[], &[("Business", navy), ("Home", mill)], false),
+        (&[("other", new)], &[], &[("Business", navy)], false),
+        (&[("work", navy), ("other", new)], &[navy], &[("Business", "9 Navy Yard")], false), // changed there
+        (&[("work", navy), ("other", new)], &["1 Navy Yard"], &[("Business", "1 Navy Yard")], true),
+        (&[("other", new)], &[navy, mill], &[("Business", navy), ("Home", mill)], true), // both taken away here
+        (&[("other", new)], &[], &[("Other", new)], true),                               // sent before, the answer lost
+    ];
+    for (mine, known, there, sent) in cases {
+        let op = ContactOp {
+            kind: ContactChangeKind::Change,
+            contact: 8,
+            remote: "c-1".into(),
+            known_addresses: Some(known.iter().map(|street| at("business", street)).collect()),
+            fields: [ContactField::Addresses].into(),
+            values: RemoteContact { change_key: "k-1".into(), addresses: mine.iter().map(|(l, s)| at(l, s)).collect(), ..Default::default() },
+            ..Default::default()
+        };
+        let entries: String = there.iter().map(|(key, s)| format!(r#"<t:Entry Key="{key}"><t:Street>{s}</t:Street></t:Entry>"#)).collect();
+        let has = format!(r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k-1"/><t:PhysicalAddresses>{entries}</t:PhysicalAddresses></t:Contact>"#);
+        let server = Script::new(&[ok("GetItem", &has), ok("UpdateItem", r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k-2"/></t:Contact>"#)]);
+        let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+        let request = mailcraft_model::sync::EwsDirectoryRequest {
+            account: 1,
+            email: "ada@example.org".into(),
+            contact_changes: Some(ContactsUpload { account: 1, email: "ada@example.org".into(), ops: vec![op] }),
+            ..Default::default()
+        };
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+        let outcome = &result.contacts_uploaded.expect("the change was looked at").outcomes[0];
+        let expected = if sent { ContactResult::Done } else { ContactResult::Failed };
+        assert_eq!((outcome.result, outcome.error.as_str()), (expected, ""), "{mine:?} {there:?}");
+        assert_eq!(server.asked().iter().any(|body| body.contains("<m:UpdateItem")), sent, "{mine:?} {there:?}");
+    }
+}
+
+/// #3464: a server that refuses to be asked for the parts of a postal address, contact by contact
+/// or the whole request, still gives its contacts: they are asked for again without them, all of
+/// them at most once a run. Another contact that went meanwhile, or that it gives, changes nothing,
+/// and one it won't give at all leaves the list not whole, no more: the others are still read, one
+/// at a time where it takes that. One that refuses in a way of its own is asked one contact at a
+/// time, each once more with the parts, and once two came only without them it is asked for none any
+/// more. One that only failed just then gives every address (CodeRabbit on #3473).
+#[test]
+fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
+    const LISTED: usize = 40;
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Refuses {
+        /// The whole request, as one its schema doesn't have.
+        Request,
+        Each,
+        /// Each, and the first contact is gone.
+        EachLeft,
+        /// The second contact alone.
+        One,
+        /// The second and the third, which can't be read in one answer without them either.
+        Two,
+        /// The second, which can't be read at all.
+        OneForGood,
+        /// The same, and no answer of several can be used from the second request on.
+        OneForGoodThenAlone,
+        /// Each, with an error that says nothing of a property.
+        InItsOwnWay,
+        /// The first request, and the first for each contact by itself: the server fails just then.
+        JustThen,
+        /// Each, in its own way, and asked once more it answers with a contact nobody asked for.
+        WithAnother,
+        /// The same, and the answer of several can't be used at all.
+        NothingThenAnother,
+        /// The whole request, with an answer that can't be used.
+        WithNothing,
+    }
+    struct Server {
+        stand_in: crate::standin::StandIn,
+        refuses: Refuses,
+        /// How many contacts each request with the parts asked for, and each without them.
+        asked: Mutex<(Vec<usize>, Vec<usize>)>,
+    }
+    impl crate::http::HttpExchange for Server {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body());
+            let reply = |status: u16, text: String| Ok(crate::http::HttpResponse::new(status, text.into_bytes()));
+            let one = |operation: &str, inner: &str| {
+                format!(
+                    r#"<m:{operation}ResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode>{inner}</m:{operation}ResponseMessage>"#
+                )
+            };
+            if body.contains("<m:GetItem") {
+                let asked: Vec<usize> = (1..=LISTED).filter(|n| body.contains(&format!(r#"Id="c-{n}""#))).collect();
+                let parts = body.contains("<t:IndexedFieldURI");
+                let (first, once_more) = {
+                    let mut counts = self.asked.lock().unwrap();
+                    if parts { &mut counts.0 } else { &mut counts.1 }.push(asked.len());
+                    let (with, without) = (counts.0.len(), counts.1.len() * 2);
+                    (with == 1 || asked.len() == 1 && with == without + 2, asked.len() == 1 && with == without + 1)
+                };
+                let for_good = matches!(self.refuses, Refuses::OneForGood | Refuses::OneForGoodThenAlone);
+                let another = matches!(self.refuses, Refuses::WithAnother | Refuses::NothingThenAnother);
+                let nothing = self.refuses == Refuses::WithNothing || self.refuses == Refuses::NothingThenAnother && asked.len() > 1;
+                let later = self.refuses == Refuses::OneForGoodThenAlone && !asked.contains(&1) && asked.len() > 1;
+                if !parts && (for_good || self.refuses == Refuses::Two && asked.len() > 1) || later || parts && nothing {
+                    return reply(200, crate::standin::response("GetFolder", ""));
+                }
+                if parts && self.refuses == Refuses::Request {
+                    return reply(
+                        500,
+                        crate::standin::envelope(
+                            r#"<s:Fault><faultcode xmlns:a="http://schemas.microsoft.com/exchange/services/2006/types">a:ErrorSchemaValidation</faultcode><faultstring xml:lang="en-US">no</faultstring><detail><e:ResponseCode xmlns:e="http://schemas.microsoft.com/exchange/services/2006/errors">ErrorSchemaValidation</e:ResponseCode></detail></s:Fault>"#,
+                        ),
+                    );
+                }
+                let answer = |n: usize| {
+                    if n == 1 && self.refuses == Refuses::EachLeft {
+                        return crate::standin::error_message("GetItem", "ErrorItemNotFound");
+                    }
+                    let refused = match self.refuses {
+                        Refuses::One | Refuses::OneForGood | Refuses::OneForGoodThenAlone => n == 2,
+                        Refuses::Two => n == 2 || n == 3,
+                        Refuses::JustThen => first,
+                        _ => true,
+                    };
+                    if parts && once_more && another {
+                        return one("GetItem", r#"<m:Items><t:Contact><t:ItemId Id="c-99" ChangeKey="k-99"/></t:Contact></m:Items>"#);
+                    }
+                    if parts && refused {
+                        let own_way = another || matches!(self.refuses, Refuses::InItsOwnWay | Refuses::JustThen);
+                        let code = if own_way { "ErrorCorruptData" } else { "ErrorInvalidPropertyRequest" };
+                        return crate::standin::error_message("GetItem", code);
+                    }
+                    let id = format!(r#"<t:ItemId Id="c-{n}" ChangeKey="k-{n}"/>"#);
+                    let home = r#"<t:PhysicalAddresses><t:Entry Key="Home"><t:Street>2 Mill Lane</t:Street></t:Entry></t:PhysicalAddresses>"#;
+                    let home = if parts { home } else { "" };
+                    one("GetItem", &format!("<m:Items><t:Contact>{id}<t:DisplayName>P {n}</t:DisplayName>{home}</t:Contact></m:Items>"))
+                };
+                return reply(200, crate::standin::response("GetItem", &asked.into_iter().map(answer).collect::<String>()));
+            }
+            if body.contains("<m:FindItem") && !body.contains("<m:CalendarView") {
+                let ids: String = (1..=LISTED).map(|n| format!(r#"<t:Contact><t:ItemId Id="c-{n}" ChangeKey="k-{n}"/></t:Contact>"#)).collect();
+                let page = format!(r#"<m:RootFolder IncludesLastItemInRange="true"><t:Items>{ids}</t:Items></m:RootFolder>"#);
+                return reply(200, crate::standin::response("FindItem", &one("FindItem", &page)));
+            }
+            self.stand_in.exchange(request).await
+        }
+    }
+    const BATCH: usize = directory::GET_BATCH;
+    let rest = LISTED - BATCH;
+    let alone = |first: &[usize], n: usize| first.iter().copied().chain(std::iter::repeat_n(1, n)).collect::<Vec<_>>();
+    let own_way = || (vec![BATCH, 1, 1, 1, 1], alone(&[], BATCH).into_iter().chain([rest]).collect::<Vec<_>>());
+    for (refuses, read, with, without) in [
+        (Refuses::Request, LISTED, vec![BATCH], vec![BATCH, rest]),
+        (Refuses::Each, LISTED, vec![BATCH], vec![BATCH, rest]),
+        (Refuses::EachLeft, LISTED - 1, vec![BATCH], vec![BATCH - 1, 1, rest]),
+        (Refuses::One, LISTED, vec![BATCH, rest], vec![1]),
+        // The others that were given with them aren't asked for again.
+        (Refuses::Two, LISTED, vec![BATCH, 1, 1, rest], vec![2, 1, 1]),
+        (Refuses::OneForGood, LISTED - 1, vec![BATCH, 1, rest], vec![1, 1]),
+        (Refuses::OneForGoodThenAlone, LISTED - 1, alone(&[BATCH, 1, rest], rest), vec![1, 1]),
+        (Refuses::InItsOwnWay, LISTED, own_way().0, own_way().1),
+        // (The other one may be a contact the listing left out: nothing goes for not being listed.)
+        (Refuses::WithAnother, LISTED, own_way().0, own_way().1),
+        (Refuses::NothingThenAnother, LISTED, own_way().0, own_way().1),
+        (Refuses::WithNothing, LISTED, own_way().0, own_way().1),
+        (Refuses::JustThen, LISTED, alone(&[BATCH], 2 * BATCH).into_iter().chain([rest]).collect(), alone(&[], BATCH)),
+    ] {
+        let server = Server { stand_in: crate::standin::StandIn::new(), refuses, asked: Mutex::default() };
+        let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+        let request = mailcraft_model::sync::EwsDirectoryRequest {
+            account: 1,
+            email: "ada@example.org".into(),
+            contacts: true,
+            read_at: 1,
+            ..Default::default()
+        };
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+        let mut names: Vec<_> = result.contacts.iter().flat_map(|list| &list.contacts).map(|c| (c.id.clone(), c.display_name.clone())).collect();
+        names.sort();
+        names.dedup();
+        assert!(names.iter().all(|(id, name)| id.replace("c-", "P ") == *name), "{refuses:?}: {names:?}");
+        let another = matches!(refuses, Refuses::WithAnother | Refuses::NothingThenAnother);
+        let whole = !another && !matches!(refuses, Refuses::OneForGood | Refuses::OneForGoodThenAlone);
+        assert_eq!((names.len(), result.contacts[0].complete), (read, whole), "{refuses:?}");
+        assert_eq!(*server.asked.lock().unwrap(), (with, without), "{refuses:?}");
+        let addresses = result.contacts.iter().flat_map(|list| &list.contacts).filter(|c| !c.addresses.is_empty()).count();
+        assert!(refuses != Refuses::JustThen || addresses == LISTED, "{addresses}");
+        // Only where the server didn't say why: it may have left an address out.
+        let own_way = matches!(refuses, Refuses::InItsOwnWay | Refuses::WithAnother | Refuses::NothingThenAnother | Refuses::WithNothing);
+        let unsaid = result.contacts.iter().flat_map(|list| &list.contacts).filter(|c| c.addresses_unsaid).count();
+        assert_eq!(unsaid, if own_way { LISTED } else { 0 }, "{refuses:?}");
+    }
+}
+
+/// #3464: the run is stopped while the contacts the server refused the parts of are asked for
+/// without them. Those it gave with them are kept, as an incomplete read (CodeRabbit on #3473).
+#[test]
+fn contacts_that_came_are_kept_when_the_run_stops_before_the_others_are_asked_for_again() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    struct Server<'a> {
+        stand_in: crate::standin::StandIn,
+        cancel: &'a AtomicBool,
+    }
+    impl crate::http::HttpExchange for Server<'_> {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body());
+            let contact = |n: usize| format!(r#"<t:Contact><t:ItemId Id="c-{n}" ChangeKey="k-{n}"/></t:Contact>"#);
+            let reply = if body.contains("<m:GetItem") {
+                self.cancel.store(true, Ordering::Relaxed);
+                let given = format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{}</m:Items></m:GetItemResponseMessage>"#,
+                    contact(1)
+                );
+                crate::standin::response("GetItem", &(given + &crate::standin::error_message("GetItem", "ErrorInvalidPropertyRequest")))
+            } else if body.contains("<m:FindItem") && !body.contains("<m:CalendarView") {
+                let page = format!(r#"<m:RootFolder IncludesLastItemInRange="true"><t:Items>{}{}</t:Items></m:RootFolder>"#, contact(1), contact(2));
+                crate::standin::response(
+                    "FindItem",
+                    &format!(
+                        r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode>{page}</m:FindItemResponseMessage>"#
+                    ),
+                )
+            } else {
+                return self.stand_in.exchange(request).await;
+            };
+            Ok(crate::http::HttpResponse::new(200, reply.into_bytes()))
+        }
+    }
+    let cancel = AtomicBool::new(false);
+    let server = Server { stand_in: crate::standin::StandIn::new(), cancel: &cancel };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let request =
+        mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, read_at: 1, ..Default::default() };
+    let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    let read: Vec<_> = result.contacts.iter().flat_map(|list| list.contacts.iter().map(|c| (c.id.as_str(), list.complete))).collect();
+    assert_eq!(read, [("c-1", false)]);
+}
+
+/// #3464: a server that refuses the parts of a postal address, and leaves the address out when it
+/// is asked for by the name of them all alone, hasn't said that it has none: one the owner takes
+/// away is deleted under the key it was last known under (CodeRabbit on #3473). A server that
+/// gives the parts and has none is told nothing.
+#[test]
+fn an_address_taken_away_is_deleted_where_the_server_cant_say_what_it_has() {
+    use mailcraft_model::PostalAddress;
+    use mailcraft_model::contact_sync::{ContactChangeKind, ContactField, ContactOp, ContactResult, ContactsUpload};
+
+    use super::rules_tests::{Script, ok};
+
+    let address = |label: &str, street: &str| PostalAddress { label: label.into(), street: street.into(), ..Default::default() };
+    let (navy, mill) = (address("work", "1 Navy Yard"), address("home", "2 Mill Lane"));
+    let contact = |has: &str| {
+        let has = format!(r#"<t:PhysicalAddresses>{has}</t:PhysicalAddresses>"#);
+        ok("GetItem", &format!(r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k-1"/>{has}</t:Contact>"#))
+    };
+    let refused = || crate::standin::response("GetItem", &crate::standin::error_message("GetItem", "ErrorInvalidPropertyRequest"));
+    let at_home = r#"<t:Entry Key="Home"><t:Street>2 Mill Lane</t:Street></t:Entry>"#;
+    // What the server answers, what the owner has left, and the keys that are deleted.
+    let cases = [
+        (vec![refused(), contact("")], vec![], vec!["Business", "Home"]),
+        (vec![refused(), contact(at_home)], vec![], vec!["Business", "Home"]),
+        (vec![refused(), contact("")], vec![mill.clone()], vec!["Business"]),
+        (vec![contact(at_home)], vec![], vec!["Home"]),
+        (vec![contact("")], vec![], vec![]),
+    ];
+    for (n, (answers, left, deleted)) in cases.into_iter().enumerate() {
+        // (Of one that stays, the four parts it hasn't.)
+        let stays = if left.is_empty() { "" } else { "Home" };
+        let op = ContactOp {
+            kind: ContactChangeKind::Change,
+            contact: 8,
+            remote: "c-1".into(),
+            known_addresses: Some(vec![navy.clone(), mill.clone()]),
+            fields: [ContactField::Addresses].into(),
+            values: RemoteContact { change_key: "k-1".into(), addresses: left, ..Default::default() },
+            ..Default::default()
+        };
+        let saved = ok("UpdateItem", r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k-2"/></t:Contact>"#);
+        let server = Script::new(&[answers, vec![saved]].concat());
+        let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+        let request = mailcraft_model::sync::EwsDirectoryRequest {
+            account: 1,
+            email: "ada@example.org".into(),
+            contact_changes: Some(ContactsUpload { account: 1, email: "ada@example.org".into(), ops: vec![op] }),
+            ..Default::default()
+        };
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+        let outcome = &result.contacts_uploaded.expect("the change was looked at").outcomes[0];
+        assert_eq!((outcome.result, outcome.error.as_str()), (ContactResult::Done, ""), "{n}");
+        let asked = server.asked();
+        let sent = asked.iter().find(|body| body.contains("<m:UpdateItem"));
+        assert_eq!(sent.is_some(), !deleted.is_empty(), "{n}");
+        for key in ["Business", "Home", "Other"] {
+            let gone = sent.map_or(0, |sent| uris_under(sent, "DeleteItemField", key).len());
+            assert_eq!(gone, if deleted.contains(&key) { 5 } else { 4 * usize::from(key == stays) }, "{n} {key}: {sent:?}");
+        }
+    }
+}
+
+/// #3464: a server that fails when it is asked for the parts of a postal address, and gives the
+/// contact without them, may leave out an address it has. A change of the addresses isn't written
+/// over that: it waits, and is tried again. A server that refuses the parts in a way of its own is
+/// told in the end, and one that says so at once. What it failed for with other contacts doesn't
+/// count: each change asks for its own (CodeRabbit on #3473).
+#[test]
+fn an_address_change_waits_while_the_server_fails_to_say_which_it_has() {
+    use mailcraft_model::PostalAddress;
+    use mailcraft_model::contact_sync::ContactResult::{Done, Failed};
+    use mailcraft_model::contact_sync::{ContactChangeKind, ContactField, ContactOp, ContactsUpload};
+
+    use super::rules_tests::{Script, ok};
+
+    let row = |code: &str| crate::standin::response("GetItem", &crate::standin::error_message("GetItem", code));
+    let (fails, refuses) = (row("ErrorCorruptData"), row("ErrorInvalidPropertyRequest"));
+    let contact = |has: &str| {
+        let has = format!(r#"<t:PhysicalAddresses>{has}</t:PhysicalAddresses>"#);
+        ok("GetItem", &format!(r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k-1"/>{has}</t:Contact>"#))
+    };
+    let (none, unseen) = (contact(""), contact(r#"<t:Entry Key="Business"><t:Street>2 Mill Lane</t:Street></t:Entry>"#));
+    let saved = ok("UpdateItem", r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k-2"/></t:Contact>"#);
+    let without = [&fails, &none, &fails];
+    let told = [&fails, &none, &fails, &saved];
+    let faults = crate::standin::envelope(
+        r#"<s:Fault><faultcode xmlns:a="http://schemas.microsoft.com/exchange/services/2006/types">a:ErrorInvalidPropertyRequest</faultcode><faultstring xml:lang="en-US">no</faultstring><detail><e:ResponseCode xmlns:e="http://schemas.microsoft.com/exchange/services/2006/errors">ErrorInvalidPropertyRequest</e:ResponseCode></detail></s:Fault>"#,
+    );
+    // What the server answers, how often each change was tried before, and what comes of each.
+    let cases = [
+        (without.to_vec(), 0, vec![Failed]),
+        (without.to_vec(), UNSAID_TRIES - 1, vec![Failed]),
+        (told.to_vec(), UNSAID_TRIES, vec![Done]),
+        (vec![&fails, &none, &unseen], 0, vec![Failed]),
+        (vec![&fails, &none, &refuses, &saved], 0, vec![Done]),
+        (vec![&fails, &none, &faults, &saved], 0, vec![Done]),
+        (vec![&refuses, &none, &saved], 0, vec![Done]),
+        // The third change's contact has an address that isn't known here.
+        (without.iter().chain(&without).copied().chain([&unseen]).collect(), 0, vec![Failed; 3]),
+        (told.iter().chain(&told).copied().chain([&unseen]).collect(), UNSAID_TRIES, vec![Done, Done, Failed]),
+    ];
+    for (n, (answers, addresses_unsaid, wanted)) in cases.into_iter().enumerate() {
+        let op = ContactOp {
+            kind: ContactChangeKind::Change,
+            contact: 8,
+            remote: "c-1".into(),
+            known_addresses: Some(Vec::new()),
+            fields: [ContactField::Addresses].into(),
+            values: RemoteContact {
+                change_key: "k-1".into(),
+                addresses: vec![PostalAddress { label: "work".into(), street: "1 Navy Yard".into(), ..Default::default() }],
+                ..Default::default()
+            },
+            addresses_unsaid,
+            ..Default::default()
+        };
+        let answers: Vec<String> = answers.into_iter().cloned().collect();
+        let server = Script::new(&answers);
+        let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+        let request = mailcraft_model::sync::EwsDirectoryRequest {
+            account: 1,
+            email: "ada@example.org".into(),
+            contact_changes: Some(ContactsUpload { account: 1, email: "ada@example.org".into(), ops: vec![op; wanted.len()] }),
+            ..Default::default()
+        };
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+        let outcomes = result.contacts_uploaded.expect("the changes were looked at").outcomes;
+        assert_eq!(outcomes.iter().map(|o| o.result).collect::<Vec<_>>(), wanted, "{n}");
+        // (The owner, and the next run, are told why it waits.)
+        let unsaid = n < 2 || n == 7;
+        assert_eq!(outcomes[0].error == mailcraft_model::contact_sync::ADDRESSES_UNSAID, unsaid, "{n}: {outcomes:?}");
+        let asked = server.asked();
+        let sent = asked.iter().filter(|body| body.contains("<m:UpdateItem")).count();
+        assert_eq!(sent, wanted.iter().filter(|result| **result == Done).count(), "{n}");
+        // Each change's own contact is asked for with the parts, whatever came of the others.
+        assert!(wanted.len() == 1 || asked.last().unwrap().contains("<t:IndexedFieldURI"), "{n}");
+    }
 }
 
 /// The field URIs `sent` names under the dictionary key `key` in its `op` elements

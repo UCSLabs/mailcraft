@@ -182,6 +182,22 @@ pub(crate) const ONE_AT_A_TIME: u32 = 200;
 /// its contacts a "not found" means (#1270 review round 28).
 pub(crate) const CONFIRM_ONE_AT_A_TIME: u32 = 200;
 
+/// What a run learnt of the parts of contacts' postal addresses, which are asked for by themselves
+/// (#3464).
+#[derive(Default)]
+pub(crate) struct AddressParts {
+    /// The server gave a contact that was asked for with them.
+    pub(crate) given: bool,
+    /// How many contacts came only without them, while none was given with them. From two on, or
+    /// once the server said that it can't be asked for them, nothing is asked for them any more.
+    pub(crate) refused: u8,
+    /// Of one of those counted the server didn't say why: it may have failed just then.
+    pub(crate) unsaid: bool,
+    /// The address books with a contact whose change waits for an address not known here: they are
+    /// read though nothing changed in them.
+    pub(crate) unseen_in: HashSet<String>,
+}
+
 pub(crate) struct Run<'a, E: HttpExchange> {
     pub(crate) client: &'a Client,
     pub(crate) exchange: &'a E,
@@ -211,6 +227,8 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     /// How many more items a batch `GetItem` failed for may be asked for one at a time this
     /// run (none once a batch's every item failed so too).
     pub(crate) one_at_a_time: u32,
+    /// What the run learnt of the parts of contacts' postal addresses (#3464).
+    pub(crate) address_parts: AddressParts,
     /// The same allowance held apart for the rows of a calendar's batch that failed alone: one
     /// appointment the server always refuses can't leave the address books, read after the
     /// calendars, without theirs (CodeRabbit on #3093).
@@ -257,6 +275,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             needs_change_key: false,
             recipients_unsaid: false,
             one_at_a_time: crate::run::ONE_AT_A_TIME,
+            address_parts: Default::default(),
             rows_at_a_time: crate::run::ONE_AT_A_TIME,
             confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
             store: Store::Primary,
