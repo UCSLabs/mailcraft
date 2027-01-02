@@ -950,7 +950,11 @@ fn removed_since(then: &Mailbox, c: &Calendar, now: &Mailbox) -> bool {
     }
     let shown = c.group == mailcraft_model::PUBLIC_GROUP
         && then.account(c.origin.account).is_some_and(|a| a.opened_public.iter().any(|o| o.id == c.origin.id));
-    !shown && c.origin.is_remote() && !now.calendars.iter().any(|n| n.origin.account == c.origin.account && n.origin.id == c.origin.id)
+    // (A public mirror and an ordinary calendar can name one folder: only a row of its own kind
+    // says this one still stands.)
+    let mirror = is_mirror_row(then, c);
+    let stands = |n: &Calendar| n.origin.account == c.origin.account && n.origin.id == c.origin.id && is_mirror_row(now, n) == mirror;
+    !shown && c.origin.is_remote() && !now.calendars.iter().any(stands)
 }
 
 /// A calendar removed since whose place a returning public calendar may take: never one the

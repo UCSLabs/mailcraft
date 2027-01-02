@@ -1791,6 +1791,7 @@ struct ServerSaid {
     run_had: std::collections::HashMap<Id, std::collections::HashSet<String>>,
     graph_said: std::collections::HashMap<Id, Vec<String>>,
     jmap_read: std::collections::HashMap<Id, std::collections::HashMap<String, bool>>,
+    jmap_cut: std::collections::HashSet<Id>,
     jmap_calendars_read: std::collections::HashMap<Id, Timestamp>,
     auto_replies: std::collections::HashMap<Id, crate::cmd::auto_replies::Known>,
 }
@@ -5988,6 +5989,7 @@ impl Session {
                 run_had: std::mem::take(&mut self.run_had),
                 graph_said: std::mem::take(&mut self.graph_said),
                 jmap_read: std::mem::take(&mut self.jmap_read),
+                jmap_cut: std::mem::take(&mut self.jmap_cut),
                 jmap_calendars_read: std::mem::take(&mut self.jmap_calendars_read),
                 auto_replies: std::mem::take(&mut self.auto_replies),
             }));
@@ -7777,6 +7779,7 @@ impl Session {
                     self.run_had = said.run_had;
                     self.graph_said = said.graph_said;
                     self.jmap_read = said.jmap_read;
+                    self.jmap_cut = said.jmap_cut;
                     self.jmap_calendars_read = said.jmap_calendars_read;
                     self.auto_replies = said.auto_replies;
                 }

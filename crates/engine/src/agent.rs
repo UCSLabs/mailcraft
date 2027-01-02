@@ -3598,8 +3598,13 @@ fn batch_text(s: &Session, id: &str, params: &Value, label: &str) -> String {
     let placement = if id == "calendar.paste" {
         let mut destinations = Vec::new();
         for item in &items {
-            let destination = p::id_strict(params, "calendar").ok().flatten().or_else(|| s.mailbox.event(item.id).map(|event| event.calendar));
-            if let Some(calendar) = destination.and_then(|id| s.mailbox.calendar(id)) {
+            // (The row the paste writes, as `pastes_onto_server` reads it: a number can stand for
+            // a public mirror and for another account's calendar.)
+            let row = s.mailbox.event(item.id).and_then(|event| {
+                let destination = p::id_strict(params, "calendar").ok().flatten().unwrap_or(event.calendar);
+                written_row(s, event, destination, cut && destination == event.calendar)
+            });
+            if let Some(calendar) = row {
                 let said = calendar_text(s, calendar);
                 if !destinations.contains(&said) {
                     destinations.push(said);
