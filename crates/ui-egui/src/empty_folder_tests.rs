@@ -152,15 +152,30 @@ fn what_goes_for_good_says_so_and_names_the_server_only_when_it_is_told() {
         (AccountKind::Local, false, false),
         (AccountKind::Imap, true, false),
         (AccountKind::Microsoft, true, true),
-        // (Not said of an Exchange server, as before.)
-        (AccountKind::Exchange, false, false),
+        (AccountKind::Exchange, true, true),
     ] {
         let mut w = window();
         let app = w.state_mut();
         let (_, bin) = account(app, kind);
         let junk = app.session.mailbox.folder_of_kind(app.session.mailbox.folder(bin).unwrap().account, FolderKind::Junk).unwrap();
-        mail(app, junk, 1);
-        mail(app, bin, 1);
+        // Mail the server doesn't have, one brought in from a file, is this computer's alone where the
+        // deletions are queued.
+        if folders_told {
+            let here = mail(app, junk, 1);
+            let text = confirmation(app, "mail.deletePermanently", &json!({"ids": here})).unwrap().text;
+            assert!(!text.contains("mail server"), "{kind:?}: {text}");
+            let text = asked(app, "folder.empty", junk).unwrap();
+            assert!(!text.contains("mail server"), "{kind:?}: {text}");
+            app.execute("mail.deletePermanently", json!({"ids": here})).unwrap();
+        }
+        let one = mail(app, junk, 1);
+        let two = mail(app, bin, 1);
+        for id in one.iter().chain(&two) {
+            app.session.mailbox.message_mut(*id).unwrap().server =
+                Some(mailcraft_model::sync::ServerMessage { id: format!("S{id}"), ..Default::default() });
+        }
+        let text = confirmation(app, "mail.deletePermanently", &json!({"ids": one})).unwrap().text;
+        assert_eq!(text.contains("It is removed from the mail server too"), told, "{kind:?}: {text}");
         for f in [junk, bin] {
             let text = asked(app, "folder.empty", f).unwrap();
             assert!(text.contains("will be permanently deleted: 1 message."), "{kind:?}: {text}");
@@ -174,6 +189,53 @@ fn what_goes_for_good_says_so_and_names_the_server_only_when_it_is_told() {
         let text = asked(app, "folder.empty", bin).unwrap();
         assert!(text.contains("permanently deleted: 4 messages, 1 folder."), "{kind:?}: {text}");
         assert_eq!(text.contains(server), folders_told, "{kind:?}: {text}");
+    }
+}
+
+/// #3538: what a server deletes though no message here is one it has: a folder of its own, and
+/// mail that is still on its way from another account.
+#[test]
+fn a_folder_the_server_has_and_mail_coming_from_another_account_are_deleted_there_too() {
+    let server = "They are removed from the mail server too.";
+    for kind in [AccountKind::Microsoft, AccountKind::Exchange] {
+        let mut w = window();
+        let app = w.state_mut();
+        let (_, bin) = account(app, kind);
+        let clients = folder(app, bin, "Clients");
+        assert!(!asked(app, "folder.empty", bin).unwrap().contains(server), "{kind:?}");
+        app.session.mailbox.folder_mut(clients).unwrap().server = Some(mailcraft_model::ServerFolder { id: "F1".into(), ..Default::default() });
+        assert!(asked(app, "folder.empty", bin).unwrap().contains(server), "{kind:?}");
+        let junk = app.session.mailbox.folder_of_kind(app.session.mailbox.folder(bin).unwrap().account, FolderKind::Junk).unwrap();
+        let coming = mail(app, junk, 1);
+        app.session.mailbox.message_mut(coming[0]).unwrap().moving_out =
+            Some(mailcraft_model::sync::MovingOut { account: 1, id: "A1".into(), ..Default::default() });
+        assert!(asked(app, "folder.empty", junk).unwrap().contains(server), "{kind:?}");
+        let text = confirmation(app, "mail.deletePermanently", &json!({"ids": coming})).unwrap().text;
+        assert!(text.contains("It is removed from the mail server too"), "{kind:?}: {text}");
+    }
+}
+
+/// So is the server's copy still to be listed of a message kept here as sent; one the server let go
+/// of already isn't.
+#[test]
+fn a_sent_copy_still_to_come_is_deleted_there_too_and_one_already_gone_is_not() {
+    for kind in [AccountKind::Microsoft, AccountKind::Exchange] {
+        for (gone, told) in [(false, true), (true, false)] {
+            let mut w = window();
+            let app = w.state_mut();
+            let (_, bin) = account(app, kind);
+            let ids = mail(app, bin, 1);
+            let m = app.session.mailbox.message_mut(ids[0]).unwrap();
+            if gone {
+                m.server = Some(mailcraft_model::sync::ServerMessage { id: "S1".into(), gone: true, ..Default::default() });
+            } else {
+                (m.sent_clear, m.message_id) = (true, "sent-1@example.org".into());
+            }
+            let text = asked(app, "folder.empty", bin).unwrap();
+            assert_eq!(text.contains("removed from the mail server too"), told, "{kind:?}: {text}");
+            let text = confirmation(app, "mail.deletePermanently", &json!({"ids": ids})).unwrap().text;
+            assert_eq!(text.contains("removed from the mail server too"), told, "{kind:?}: {text}");
+        }
     }
 }
 
