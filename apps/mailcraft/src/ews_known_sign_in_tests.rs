@@ -275,3 +275,27 @@ fn a_refusal_while_the_try_is_lent_waits_for_how_it_ends() {
         assert_eq!(account.turned_down_since(&download, 0), !taken, "taken: {taken}");
     }
 }
+
+/// A request sent before a lent try was refused, and answered after it, gives no try back
+/// (CodeRabbit on #1270).
+#[test]
+fn an_older_success_gives_no_try_back_after_a_refused_loan() {
+    let account = Arc::<SignIns>::default();
+    account.taken(&account.asking(URL, ADA), CERTIFICATE);
+    let shared = account.asking(URL, ADA);
+    let older = account.asking(URL, ADA);
+    let listing = Arc::<SignIns>::default();
+    let asked = listing.asking(URL, ADA);
+    listing.taken(&asked, CERTIFICATE);
+    let lent = || account.lend_try(&shared, false, Instant::now());
+    let Refusal::TryOnce(mut trial) = listing.refused_within(&asked, Some(CERTIFICATE), false, Instant::now(), lent) else {
+        panic!("the listing has its try")
+    };
+    trial.lent_by(account.clone(), shared.clone());
+    trial.refused();
+    account.taken(&older, CERTIFICATE);
+    assert!(!account.lend_try(&account.asking(URL, ADA), false, Instant::now()), "the older answer gave it back");
+    assert!(!account.turned_down_since(&older, 0), "the listing's refusal stays its own");
+    account.taken(&account.asking(URL, ADA), CERTIFICATE);
+    assert!(account.lend_try(&account.asking(URL, ADA), false, Instant::now()), "a request sent since was taken");
+}

@@ -295,8 +295,10 @@ impl SignIns {
         known.trying = false;
         let refused_meanwhile = known.refused > known.began;
         if became == Became::Refused {
+            // (An answer to a request sent before this refusal says nothing of the password since.)
+            known.refused = now;
             if refused_meanwhile {
-                (known.refused, known.turned_down) = (now, now);
+                known.turned_down = now;
             }
             return;
         }
