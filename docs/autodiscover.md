@@ -1,6 +1,6 @@
 # Finding an Exchange server: Autodiscover
 
-> **Last reviewed:** 2026-11-12 · **Last updated:** 2026-11-12 · **Change:** major
+> **Last reviewed:** 2026-11-12 · **Last updated:** 2026-12-23 · **Change:** minor
 
 When the owner sets up an Exchange server account (#252) without typing the server's address,
 MailCraft looks for it from the e-mail address with Autodiscover. Two public specifications from
@@ -151,4 +151,5 @@ check.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-23 | minor | #3231: a domain that names its IMAP server itself is IMAP, without the question; the page with those servers offers the Exchange server |
 | 2026-11-12 | major | First version: MS-OXDISCO's steps as MailCraft takes them, and the specification of the alias step (#1103) |

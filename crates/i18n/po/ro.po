@@ -11310,6 +11310,12 @@ msgid "List Contacts"
 msgstr "Listare contacte"
 
 #. command label
+#: crates/engine/src/cmd/people.rs
+#, fuzzy
+msgid "List Contacts Folders"
+msgstr "Listare dosare de contacte"
+
+#. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "List Dictionary"
@@ -30384,22 +30390,10 @@ msgid "copy it to {folder} - {who}"
 msgstr "copiază în {folder} - {who}"
 
 #. why a mail server couldn't be used
-#: crates/net-base/src/error.rs
-#, fuzzy
-msgid "couldn't make a secure connection to {host}: {reason}"
-msgstr "nu s-a putut stabili o conexiune securizată cu {host}: {reason}"
-
-#. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
 #, fuzzy
 msgid "couldn't open a port on this computer for the sign-in to come back to"
 msgstr "nu s-a putut deschide un port pe acest computer la care să revină conectarea"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/error.rs
-#, fuzzy
-msgid "couldn't reach {host}: {reason}"
-msgstr "{host} nu a putut fi contactat: {reason}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -31047,12 +31041,6 @@ msgstr "scrie altor persoane sau accesează webul"
 msgid "its account"
 msgstr "contul său"
 
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "its address is on this computer or a private network"
-msgstr "adresa sa este pe acest computer sau într-o rețea privată"
-
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -31088,12 +31076,6 @@ msgstr "dosarul lui nu a putut fi creat"
 #, fuzzy
 msgid "its forwarded mark"
 msgstr "marcajul de redirecționare"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "its name isn't one a certificate can be checked against"
-msgstr "numele lui nu este unul cu care se poate verifica un certificat"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -31403,12 +31385,6 @@ msgstr "nu există cont cu ID-ul {account}"
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "nu există cont cu ID-ul {id}"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "no address was found for the name"
-msgstr "nu s-a găsit nicio adresă pentru nume"
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -32558,12 +32534,6 @@ msgstr "serverul contului nu a putut să o descarce"
 msgid "the account's server doesn't download pictures, and this build can't"
 msgstr "serverul contului nu descarcă imagini, iar această versiune nu poate"
 
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the account's server has no usable name"
-msgstr "serverul contului nu are un nume utilizabil"
-
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs
 #, fuzzy
@@ -32743,12 +32713,6 @@ msgstr "secretul clientului poate conține doar litere, cifre și semne de punct
 #, fuzzy
 msgid "the command was refused"
 msgstr "comanda a fost refuzată"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the connection couldn't be set up"
-msgstr "conexiunea nu a putut fi stabilită"
 
 #. what a command says
 #: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
@@ -33325,23 +33289,11 @@ msgstr "mesajul a fost deja editat"
 msgid "the messages to forward are larger than {mb} MB together"
 msgstr "mesajele de redirecționat depășesc împreună {mb} MB"
 
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the name couldn't be looked up"
-msgstr "numele nu a putut fi căutat"
-
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
 msgstr "numele unor conectări și chei private păstrate acolo nu au putut fi citite, deci este posibil ca acestea să fie încă acolo: căutați intrări cu numele MailCraft, dar păstrați-le pe cele cu „mailbox-key” în nume, dacă această listă nu spune că nu au putut fi eliminate: o cutie poștală poate avea încă nevoie de ele"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the network couldn't get there"
-msgstr "rețeaua nu a putut ajunge acolo"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
@@ -33530,12 +33482,6 @@ msgid "the server accepted a password that was not sent"
 msgstr "serverul a acceptat o parolă care nu a fost trimisă"
 
 #. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
-msgstr "serverul și MailCraft nu au găsit nicio criptare comună; adesea serverul oferă doar criptare mai veche (suite CBC) pe care MailCraft nu o folosește, iar administratorul lui poate activa suitele AES-GCM"
-
-#. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/imap/status.rs
 #, fuzzy
 msgid "the server answered a command that wasn't sent"
@@ -33626,7 +33572,7 @@ msgid "the server changed its password authentication methods; try again later"
 msgstr "serverul a schimbat metodele de autentificare prin parolă; încercați din nou mai târziu"
 
 #. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs crates/proto/src/line.rs
+#: crates/proto/src/line.rs
 #, fuzzy
 msgid "the server closed the connection"
 msgstr "serverul a închis conexiunea"
@@ -33642,12 +33588,6 @@ msgstr "serverul a continuat o autentificare cu parolă anulată"
 #, fuzzy
 msgid "the server couldn't be reached"
 msgstr "serverul nu a putut fi contactat"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the server didn't answer"
-msgstr "serverul nu a răspuns"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs
@@ -33764,24 +33704,6 @@ msgid "the server offers no way to sign in with an access token (neither OAUTHBE
 msgstr "serverul nu oferă nicio modalitate de conectare cu un token de acces (nici OAUTHBEARER, nici XOAUTH2)"
 
 #. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
-msgstr "serverul oferă doar criptare mai veche (suite CBC) pe care MailCraft nu o folosește; administratorul lui poate activa suitele AES-GCM"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the server refused the connection"
-msgstr "serverul a refuzat conexiunea"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/error.rs
-#, fuzzy
-msgid "the server refused the {protocol} command {command}: {reason}"
-msgstr "serverul a refuzat comanda {protocol} {command}: {reason}"
-
-#. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
 msgid "the server reported more messages than the mailbox holds"
@@ -33858,12 +33780,6 @@ msgstr "serverul a trimis {claimed} octeți dintr-o bucată, mai mult decât cei
 #, fuzzy
 msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "serverul a trimis {n} octeți dintr-o bucată, mai mult decât acceptă MailCraft"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the server took too long"
-msgstr "serverul a durat prea mult"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs crates/proto/src/line.rs
@@ -35233,12 +35149,6 @@ msgstr "{host} (necriptat)"
 #, fuzzy
 msgid "{host} is in your address's own domain, but it isn't the Autodiscover server your domain names. It may be a web site rather than your organisation's mail server."
 msgstr "{host} este în domeniul adresei dvs., dar nu este serverul Autodiscover pe care îl numește domeniul. Poate fi un site web, nu serverul de e-mail al organizației."
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
-msgstr "{host} este setat să nu folosească criptare, ceea ce ar arăta parola oricui din rețea; alegeți TLS sau STARTTLS"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -37460,18 +37370,6 @@ msgstr "{read} din {total} MB"
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} Se folosește în schimb semnătura obișnuită a contului."
 
-#. why a mail server couldn't be used
-#: crates/net-base/src/port_hint.rs
-#, fuzzy
-msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
-msgstr "{reason}. Portul {port} folosește STARTTLS, nu TLS: alegeți STARTTLS"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/port_hint.rs
-#, fuzzy
-msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
-msgstr "{reason}. Portul {port} folosește TLS, nu STARTTLS: alegeți TLS"
-
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -37756,6 +37654,78 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "couldn't make a secure connection to {host}: {reason}"
+#~ msgstr "nu s-a putut stabili o conexiune securizată cu {host}: {reason}"
+
+#, fuzzy
+#~ msgid "couldn't reach {host}: {reason}"
+#~ msgstr "{host} nu a putut fi contactat: {reason}"
+
+#, fuzzy
+#~ msgid "its address is on this computer or a private network"
+#~ msgstr "adresa sa este pe acest computer sau într-o rețea privată"
+
+#, fuzzy
+#~ msgid "its name isn't one a certificate can be checked against"
+#~ msgstr "numele lui nu este unul cu care se poate verifica un certificat"
+
+#, fuzzy
+#~ msgid "no address was found for the name"
+#~ msgstr "nu s-a găsit nicio adresă pentru nume"
+
+#, fuzzy
+#~ msgid "the account's server has no usable name"
+#~ msgstr "serverul contului nu are un nume utilizabil"
+
+#, fuzzy
+#~ msgid "the connection couldn't be set up"
+#~ msgstr "conexiunea nu a putut fi stabilită"
+
+#, fuzzy
+#~ msgid "the name couldn't be looked up"
+#~ msgstr "numele nu a putut fi căutat"
+
+#, fuzzy
+#~ msgid "the network couldn't get there"
+#~ msgstr "rețeaua nu a putut ajunge acolo"
+
+#, fuzzy
+#~ msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
+#~ msgstr "serverul și MailCraft nu au găsit nicio criptare comună; adesea serverul oferă doar criptare mai veche (suite CBC) pe care MailCraft nu o folosește, iar administratorul lui poate activa suitele AES-GCM"
+
+#, fuzzy
+#~ msgid "the server didn't answer"
+#~ msgstr "serverul nu a răspuns"
+
+#, fuzzy
+#~ msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
+#~ msgstr "serverul oferă doar criptare mai veche (suite CBC) pe care MailCraft nu o folosește; administratorul lui poate activa suitele AES-GCM"
+
+#, fuzzy
+#~ msgid "the server refused the connection"
+#~ msgstr "serverul a refuzat conexiunea"
+
+#, fuzzy
+#~ msgid "the server refused the {protocol} command {command}: {reason}"
+#~ msgstr "serverul a refuzat comanda {protocol} {command}: {reason}"
+
+#, fuzzy
+#~ msgid "the server took too long"
+#~ msgstr "serverul a durat prea mult"
+
+#, fuzzy
+#~ msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
+#~ msgstr "{host} este setat să nu folosească criptare, ceea ce ar arăta parola oricui din rețea; alegeți TLS sau STARTTLS"
+
+#, fuzzy
+#~ msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+#~ msgstr "{reason}. Portul {port} folosește STARTTLS, nu TLS: alegeți STARTTLS"
+
+#, fuzzy
+#~ msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+#~ msgstr "{reason}. Portul {port} folosește TLS, nu STARTTLS: alegeți TLS"
 
 #, fuzzy
 #~ msgid "{n} more question is waiting."

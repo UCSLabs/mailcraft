@@ -11266,6 +11266,12 @@ msgid "List Contacts"
 msgstr "連絡先の一覧表示"
 
 #. command label
+#: crates/engine/src/cmd/people.rs
+#, fuzzy
+msgid "List Contacts Folders"
+msgstr "連絡先フォルダーの一覧表示"
+
+#. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "List Dictionary"
@@ -30244,22 +30250,10 @@ msgid "copy it to {folder} - {who}"
 msgstr "{folder} - {who}にコピーする"
 
 #. why a mail server couldn't be used
-#: crates/net-base/src/error.rs
-#, fuzzy
-msgid "couldn't make a secure connection to {host}: {reason}"
-msgstr "{host}へのセキュリティで保護された接続を確立できませんでした: {reason}"
-
-#. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
 #, fuzzy
 msgid "couldn't open a port on this computer for the sign-in to come back to"
 msgstr "サインインの戻り先となるポートをこのコンピューターで開けませんでした"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/error.rs
-#, fuzzy
-msgid "couldn't reach {host}: {reason}"
-msgstr "{host}に接続できませんでした: {reason}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -30906,12 +30900,6 @@ msgstr "他の人にメッセージを送る、または Web に接続します"
 msgid "its account"
 msgstr "そのアカウント"
 
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "its address is on this computer or a private network"
-msgstr "そのアドレスはこのコンピューター上またはプライベート ネットワーク上にあります"
-
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -30947,12 +30935,6 @@ msgstr "フォルダーを作成できませんでした"
 #, fuzzy
 msgid "its forwarded mark"
 msgstr "転送済みの印"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "its name isn't one a certificate can be checked against"
-msgstr "その名前は、証明書で照合できる名前ではありません"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -31260,12 +31242,6 @@ msgstr "ID {account}のアカウントはありません"
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "ID {id}のアカウントはありません"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "no address was found for the name"
-msgstr "その名前に対応するアドレスが見つかりませんでした"
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -32413,12 +32389,6 @@ msgstr "アカウントのサーバーが画像をダウンロードできませ
 msgid "the account's server doesn't download pictures, and this build can't"
 msgstr "アカウントのサーバーは画像をダウンロードせず、このビルドでもダウンロードできません"
 
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the account's server has no usable name"
-msgstr "アカウントのサーバーに使える名前がありません"
-
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs
 #, fuzzy
@@ -32598,12 +32568,6 @@ msgstr "クライアント シークレットには、英字、数字、記号�
 #, fuzzy
 msgid "the command was refused"
 msgstr "コマンドが拒否されました"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the connection couldn't be set up"
-msgstr "接続を確立できませんでした"
 
 #. what a command says
 #: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
@@ -33181,23 +33145,11 @@ msgstr "メッセージはすでに編集されています"
 msgid "the messages to forward are larger than {mb} MB together"
 msgstr "転送するメッセージの合計が{mb} MB を超えています"
 
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the name couldn't be looked up"
-msgstr "名前を検索できませんでした"
-
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
 msgstr "そこに保管されている一部のサインイン情報と秘密鍵の名前を読み取れなかったため、まだ残っている可能性があります。MailCraft という名前の項目を探してください。ただし、名前に「mailbox-key」を含むものは、削除できなかったとこの一覧に示されていない限り残してください。メールボックスがまだ必要としている可能性があります"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the network couldn't get there"
-msgstr "ネットワークが接続先に届きませんでした"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
@@ -33386,12 +33338,6 @@ msgid "the server accepted a password that was not sent"
 msgstr "サーバーが、送信されていないパスワードを受け付けました"
 
 #. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
-msgstr "サーバーと MailCraft に共通の暗号化方式がありませんでした。サーバーが MailCraft の使わない古い暗号化 (CBC スイート) しか提供していないことがよくあります。サーバーの管理者が AES-GCM スイートを有効にできます"
-
-#. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/imap/status.rs
 #, fuzzy
 msgid "the server answered a command that wasn't sent"
@@ -33482,7 +33428,7 @@ msgid "the server changed its password authentication methods; try again later"
 msgstr "サーバーがパスワード認証方式を変更しました。後でもう一度お試しください"
 
 #. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs crates/proto/src/line.rs
+#: crates/proto/src/line.rs
 #, fuzzy
 msgid "the server closed the connection"
 msgstr "サーバーが接続を閉じました"
@@ -33498,12 +33444,6 @@ msgstr "サーバーが、キャンセルされたパスワード認証を続行
 #, fuzzy
 msgid "the server couldn't be reached"
 msgstr "サーバーに接続できませんでした"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the server didn't answer"
-msgstr "サーバーが応答しませんでした"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs
@@ -33620,24 +33560,6 @@ msgid "the server offers no way to sign in with an access token (neither OAUTHBE
 msgstr "サーバーにはアクセス トークンでサインインする方法がありません (OAUTHBEARER も XOAUTH2 もありません)"
 
 #. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
-msgstr "サーバーが MailCraft の使わない古い暗号化 (CBC スイート) しか提供していません。サーバーの管理者が AES-GCM スイートを有効にできます"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the server refused the connection"
-msgstr "サーバーが接続を拒否しました"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/error.rs
-#, fuzzy
-msgid "the server refused the {protocol} command {command}: {reason}"
-msgstr "サーバーが {protocol} コマンド {command} を拒否しました: {reason}"
-
-#. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
 msgid "the server reported more messages than the mailbox holds"
@@ -33714,12 +33636,6 @@ msgstr "サーバーが{claimed} バイトを 1 つのまとまりで送って�
 #, fuzzy
 msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "サーバーが{n} バイトを 1 つのまとまりで送ってきました。MailCraft が受け付ける量を超えています"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "the server took too long"
-msgstr "サーバーの処理に時間がかかりすぎました"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs crates/proto/src/line.rs
@@ -35083,12 +34999,6 @@ msgstr "{host} (暗号化なし)"
 #, fuzzy
 msgid "{host} is in your address's own domain, but it isn't the Autodiscover server your domain names. It may be a web site rather than your organisation's mail server."
 msgstr "{host}はアドレスと同じドメインにありますが、ドメインが示す自動検出 (Autodiscover) サーバーではありません。組織のメール サーバーではなく、Web サイトである可能性があります。"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/transport.rs
-#, fuzzy
-msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
-msgstr "{host}は暗号化なしに設定されており、ネットワーク上の誰にでもパスワードが見えてしまいます。TLS または STARTTLS を選択してください"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -36970,18 +36880,6 @@ msgstr "{read} / {total} MB"
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} 代わりにアカウントの通常の署名を使います。"
 
-#. why a mail server couldn't be used
-#: crates/net-base/src/port_hint.rs
-#, fuzzy
-msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
-msgstr "{reason}。ポート {port} は TLS ではなく STARTTLS を使います。STARTTLS を選んでください"
-
-#. why a mail server couldn't be used
-#: crates/net-base/src/port_hint.rs
-#, fuzzy
-msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
-msgstr "{reason}。ポート {port} は STARTTLS ではなく TLS を使います。TLS を選んでください"
-
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -37260,6 +37158,78 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "couldn't make a secure connection to {host}: {reason}"
+#~ msgstr "{host}へのセキュリティで保護された接続を確立できませんでした: {reason}"
+
+#, fuzzy
+#~ msgid "couldn't reach {host}: {reason}"
+#~ msgstr "{host}に接続できませんでした: {reason}"
+
+#, fuzzy
+#~ msgid "its address is on this computer or a private network"
+#~ msgstr "そのアドレスはこのコンピューター上またはプライベート ネットワーク上にあります"
+
+#, fuzzy
+#~ msgid "its name isn't one a certificate can be checked against"
+#~ msgstr "その名前は、証明書で照合できる名前ではありません"
+
+#, fuzzy
+#~ msgid "no address was found for the name"
+#~ msgstr "その名前に対応するアドレスが見つかりませんでした"
+
+#, fuzzy
+#~ msgid "the account's server has no usable name"
+#~ msgstr "アカウントのサーバーに使える名前がありません"
+
+#, fuzzy
+#~ msgid "the connection couldn't be set up"
+#~ msgstr "接続を確立できませんでした"
+
+#, fuzzy
+#~ msgid "the name couldn't be looked up"
+#~ msgstr "名前を検索できませんでした"
+
+#, fuzzy
+#~ msgid "the network couldn't get there"
+#~ msgstr "ネットワークが接続先に届きませんでした"
+
+#, fuzzy
+#~ msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
+#~ msgstr "サーバーと MailCraft に共通の暗号化方式がありませんでした。サーバーが MailCraft の使わない古い暗号化 (CBC スイート) しか提供していないことがよくあります。サーバーの管理者が AES-GCM スイートを有効にできます"
+
+#, fuzzy
+#~ msgid "the server didn't answer"
+#~ msgstr "サーバーが応答しませんでした"
+
+#, fuzzy
+#~ msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
+#~ msgstr "サーバーが MailCraft の使わない古い暗号化 (CBC スイート) しか提供していません。サーバーの管理者が AES-GCM スイートを有効にできます"
+
+#, fuzzy
+#~ msgid "the server refused the connection"
+#~ msgstr "サーバーが接続を拒否しました"
+
+#, fuzzy
+#~ msgid "the server refused the {protocol} command {command}: {reason}"
+#~ msgstr "サーバーが {protocol} コマンド {command} を拒否しました: {reason}"
+
+#, fuzzy
+#~ msgid "the server took too long"
+#~ msgstr "サーバーの処理に時間がかかりすぎました"
+
+#, fuzzy
+#~ msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
+#~ msgstr "{host}は暗号化なしに設定されており、ネットワーク上の誰にでもパスワードが見えてしまいます。TLS または STARTTLS を選択してください"
+
+#, fuzzy
+#~ msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+#~ msgstr "{reason}。ポート {port} は TLS ではなく STARTTLS を使います。STARTTLS を選んでください"
+
+#, fuzzy
+#~ msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+#~ msgstr "{reason}。ポート {port} は STARTTLS ではなく TLS を使います。TLS を選んでください"
 
 #, fuzzy
 #~ msgid "{n} more question is waiting."
