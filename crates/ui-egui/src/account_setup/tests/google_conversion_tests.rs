@@ -323,6 +323,8 @@ fn gmail_account_with_alternate_imap_username_must_be_fixed_before_conversion() 
     a.execute("account.edit", json!({"id":id,"username":"not-owner@example.org"})).unwrap();
     let account = a.session.mailbox.account(id).unwrap().clone();
     assert!(!google_conversion_ready(&account));
+    // (The new user's: the one before had another.)
+    a.remember("password", id, "saved-old-app-password");
     let before = serde_json::to_value(&account).unwrap();
     let key = MailApp::secret_key("password", &account);
     let requested = sign_ins(&mut a, None);

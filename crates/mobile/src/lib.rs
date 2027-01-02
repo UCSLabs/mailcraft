@@ -42,6 +42,7 @@ mod links;
 mod list;
 mod mail_accounts;
 mod message;
+mod not_sent;
 mod notices;
 mod people_tasks;
 mod pictures;
@@ -96,6 +97,8 @@ mod long_text_tests;
 #[cfg(test)]
 mod mail_accounts_tests;
 #[cfg(test)]
+mod not_sent_tests;
+#[cfg(test)]
 mod notices_tests;
 #[cfg(test)]
 mod people_tasks_tests;
@@ -131,7 +134,7 @@ mod tests;
 mod zone_tests;
 
 pub use accounts::{Permission, PermissionOutcome, PermissionState, SignInOutcome};
-pub use attachments::{AttachmentCheck, AttachmentFile, CalendarImported, OpenVerdict, attachment_check};
+pub use attachments::{AttachmentCheck, AttachmentFile, CalendarFile, CalendarImported, OpenVerdict, attachment_check};
 pub use compose::{
     ComposeFile, ComposeFormat, ComposeKind, ComposeParagraph, ComposePicture, ComposeSpan, ComposeStart, ComposeView, FromChoice, ListMark,
     RecipientLine, RecipientRecord, SentRecord, SuggestionRecord,
@@ -140,7 +143,9 @@ pub use core::Core;
 pub use error::{CoreError, HostError};
 pub use events::{Event, EventSink, StorageNotice};
 pub use fetch::{FetchFailure, OpenState, ServerSearchAnswer};
+pub use keep::remove_mailbox;
 pub use limits::{DeviceStorage, DownloadSettings, KeepWindow};
+pub use not_sent::NotSent;
 pub use platform::{
     NetworkKind, NoticeGroup, NotificationRecord, NotificationTopic, NotifiedMessage, Platform, RedirectKind, SecretStore, TroubleKind,
 };

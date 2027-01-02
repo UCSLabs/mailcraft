@@ -124,7 +124,8 @@ impl Core {
                 categories: text::first(&m.categories, MAX_CATEGORIES, |c| text::clip(c, MAX_NAME)),
                 attachments: text::first(m.attachments.iter().enumerate(), MAX_LISTED, |(i, a)| AttachmentRecord {
                     index: text::count_of(i),
-                    name: text::clip(&a.name, MAX_NAME),
+                    // (Judged here, on the whole name and the type: a name cut short ends in another kind.)
+                    check: crate::attachments::check_of(&a.name, &a.mime),
                     mime: text::clip(&a.mime, MAX_NAME),
                     size: u64::try_from(a.size()).unwrap_or(u64::MAX),
                     // The desktop's rule: a picture the HTML shows by `cid:` is the body's, however it was marked.

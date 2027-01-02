@@ -3595,6 +3595,7 @@ dependencies = [
  "ring",
  "rsa 0.10.0",
  "security-framework",
+ "serde",
  "serde_json",
  "sha2 0.11.1",
  "skrifa 0.50.0",
@@ -3643,6 +3644,7 @@ name = "mailcraft-cli"
 version = "0.20.0-rc.1"
 dependencies = [
  "mailcraft-charset",
+ "mailcraft-control-key",
  "mailcraft-dav",
  "mailcraft-engine",
  "mailcraft-jmap",
@@ -3683,6 +3685,7 @@ name = "mailcraft-engine"
 version = "0.20.0-rc.1"
 dependencies = [
  "flate2",
+ "gif",
  "image",
  "libc",
  "log",
@@ -3990,6 +3993,7 @@ dependencies = [
  "mailcraft-html",
  "mailcraft-link",
  "pdf-writer",
+ "proptest",
  "skrifa 0.50.0",
  "subsetter",
 ]
@@ -4078,6 +4082,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "epaint",
+ "gif",
  "image",
  "js-sys",
  "log",
@@ -4098,6 +4103,7 @@ dependencies = [
  "proptest",
  "resvg 0.45.1",
  "ring",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -8831,6 +8837,7 @@ dependencies = [
  "resvg 0.50.0",
  "ring",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
