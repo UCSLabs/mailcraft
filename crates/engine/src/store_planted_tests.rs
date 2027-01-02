@@ -10,14 +10,14 @@
 //! listed fails [`every_name_a_mailbox_gets_beside_it_is_listed`]. (The places that open a file to write
 //! to are listed in `tests/deleting_sites.rs`.)
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
+use std::time::SystemTime;
 
-use super::super::convert::{self, Agreed, ConvertProgress, STOP_AT};
-use super::super::seal::{self, MailboxId, MailboxKey};
-use super::headers::with_exchange_headers;
 use super::*;
 use crate::dav_raw;
+use crate::store::convert::{self, Agreed, ConvertProgress, STOP_AT};
+use crate::store::seal::{MailboxId, MailboxKey};
 use crate::test_support::without_second_names;
 
 /// When a name is there to be seen after a step of [`life`].
@@ -155,33 +155,6 @@ fn state_of(dir: &Path) -> BTreeMap<PathBuf, (u32, i64, i64, Vec<u8>)> {
     out
 }
 
-/// As when the program is started again: nothing is known of the mailbox at `path` but what is on
-/// disk.
-fn start_again(path: &Path) {
-    convert::restart(path);
-    *lock(&shared(path).state) = State::default();
-    lock(&shared(path).ahead).clear();
-    for end in [PLAIN, seal::FOLDER] {
-        pack::forget(&beside(&resolve(path), end));
-    }
-    clear_cache();
-}
-
-/// Whether nothing of the owner's went at `at`, under `home`, but something was added: a folder that has more in
-/// it, a new file or folder named as MailCraft names content, a pack that goes on after what it had, the time of a
-/// content file.
-fn only_added_to(home: &Path, at: &Path, was: Option<&(u32, i64, i64, Vec<u8>)>, now: Option<&(u32, i64, i64, Vec<u8>)>) -> bool {
-    let rel = at.strip_prefix(home).unwrap().to_string_lossy().into_owned();
-    let name = rel.rsplit('/').next().unwrap();
-    let pack = name.strip_prefix("headers-").is_some_and(|rest| rest.ends_with(".pack"));
-    let content = pack || Digest::parse(name).is_some() || (name.len() == 2 && is_hex(name));
-    match (was, now) {
-        (None, Some(_)) => content,
-        (Some(was), Some(now)) => was.0 == now.0 && (was.3 == now.3 || (pack && now.3.starts_with(&was.3))),
-        _ => false,
-    }
-}
-
 /// A content folder that is a link by its owner's choice: a file there that has the name of a piece of content and
 /// isn't it by its length is that content after a save, and whatever has another name stays.
 #[test]
@@ -311,7 +284,7 @@ fn life(path: &Path, mut each: impl FnMut(&str)) -> Vec<String> {
     let _ = step!("stash", stash(path, &Digest::of(&bytes), &bytes));
     fewer(path, &mut mb, 1);
     each("fewer");
-    lock(&shared(path).ahead).clear();
+    nothing_is_ahead(path);
     let _ = step!("sweep", sweep(path, Duration::ZERO));
 
     // Damaged at its end, and written by another program meanwhile.
@@ -678,7 +651,7 @@ fn what_a_save_let_go_of_is_not_removed_through_a_link() {
     plant(&blob_dir(&path), &blob_dir(&theirs));
     let was = state_of(&home);
     assert_eq!(forget_due(&path, 1).removed, 0);
-    assert!(!pack::remove(&Ground::of(&path, &resolve(&path), &blob_dir(&path)), &blob_dir(&path), 1), "nor a pack a rewrite gave up");
+    assert!(!remove_pack(&path, 1), "nor a pack a rewrite gave up");
     assert_eq!(state_of(&home), was);
 }
 

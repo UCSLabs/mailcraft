@@ -322,14 +322,13 @@ fn without_its_files(tag: &str, lost: Lost, rules: &[serde_json::Value], change:
     let mut s = session_without_bodies(&path);
     let m = s.mailbox.message(id).unwrap();
     assert!(!m.body_is_kept() && m.attachments.iter().all(|a| !a.is_loaded()));
-    let dir = blob_dir(&path);
     match lost {
-        Lost::Away => fs::remove_dir_all(&dir).unwrap(),
+        Lost::Away => fs::remove_dir_all(blob_dir(&path)).unwrap(),
         Lost::Gone => {
             for r in m.attachments.iter().filter_map(|a| a.kept) {
-                fs::remove_file(blob_path(&dir, &Digest(r.sha256)).unwrap().1).unwrap();
+                fs::remove_file(content_file(&path, &r)).unwrap();
             }
-            super::headers::packs(&path).iter().for_each(|pack| fs::remove_file(pack).unwrap());
+            packs(&path).iter().for_each(|pack| fs::remove_file(pack).unwrap());
         }
     }
     s.rule_period = Duration::ZERO;
@@ -480,7 +479,7 @@ fn an_empty_part_that_cant_be_read_is_asked_for_once() {
     let mut s = session_without_bodies(&path);
     s.rule_period = Duration::ZERO;
     let id = s.mailbox.messages.values().find(|m| m.subject == "picture").unwrap().id;
-    let empty = Ref::of(&[]).to_model();
+    let empty = ContentRef { sha256: Digest::of(&[]).0, len: 0 };
     Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).attachments[0].kept = Some(empty);
     s.content_source = Some(Arc::new(Busy(empty)));
     s.rules_tick();

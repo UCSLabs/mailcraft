@@ -7,7 +7,7 @@ use super::*;
 
 /// The mailbox at `path` opened as `launch` says, with a budget for every body.
 fn open_launched(path: &Path, launch: Launch) -> Opened {
-    *lock(&shared(path).state) = State::default();
+    forget_state(path);
     with_budget(1 << 30, || open_as(path, &OpenProgress::default(), launch).unwrap())
 }
 
@@ -49,7 +49,7 @@ fn content_files_looked_for_later_are_counted_as_the_opening_would_have() {
     assert!(m.body.text == UNAVAILABLE && m.kept.as_ref().is_some_and(|k| k.failed) && !s.needs_load_for_display(old_text));
     // Saved, the file names what it named, missing or not.
     save(&path, &s.mailbox).unwrap();
-    *lock(&shared(&path).state) = State::default();
+    forget_state(&path);
     assert_eq!(with_budget(1 << 30, || open(&path).unwrap()).unavailable, 3);
 }
 

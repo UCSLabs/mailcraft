@@ -53,7 +53,7 @@ fn with_gone(tmp: &Temp, kind: AccountKind, folder: FolderKind, gone: &[Vec<u8>]
     for bytes in gone {
         fs::remove_file(blob_file(&path, bytes)).unwrap();
     }
-    *lock(&shared(&path).state) = State::default();
+    forget_state(&path);
     let launch = if noticed { Launch::default() } else { Launch { checks_later: true, rows: Some(0) } };
     let mut s = Session::new(open_as(&path, &OpenProgress::default(), launch).unwrap().mailbox);
     s.path = Some(path);

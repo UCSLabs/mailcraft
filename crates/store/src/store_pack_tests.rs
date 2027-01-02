@@ -3,7 +3,7 @@
 //! Header blocks packed (#1376): written into a few pack files rather than a file each, read back
 //! checked, and the space of what nothing names given back by the whole rewrite.
 
-use super::headers::{block_bytes, exchange_headers, pack_bytes, packs, with_exchange_headers};
+use super::headers::{block_bytes, pack_bytes};
 use super::*;
 
 /// The mailbox at `path` read whole, each message's every header line as it is kept.
@@ -805,12 +805,12 @@ fn assert_handles_never_read_and_append(file: &Path) {
 /// how many files, and how much of the disk.
 ///
 /// ```text
-/// cargo test --release -p mailcraft-engine header_pack_bench -- --ignored --nocapture
+/// cargo test --release -p mailcraft-store header_pack_bench -- --ignored --nocapture
 /// ```
 #[test]
 #[ignore = "a benchmark: writes a mailbox of 20,000 messages"]
 fn header_pack_bench() {
-    let mut mb = super::headers::with_exchange_headers(20_000);
+    let mut mb = with_exchange_headers(20_000);
     for m in mb.messages.values_mut() {
         let m = Arc::make_mut(m);
         m.body.text = "A short note.".into();

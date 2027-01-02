@@ -225,10 +225,11 @@ pub const PLAIN_HERE: &str = "an encrypted mailbox was kept here, but the mailbo
 const COPY: &str = "copy ";
 
 /// The end of the name of the file that says a conversion began.
-pub(super) const CONVERTING: &str = ".converting";
+#[doc(hidden)]
+pub const CONVERTING: &str = ".converting";
 
 /// The end of the name of the [`Note`].
-pub(super) const NOTE: &str = ".encryption";
+pub const NOTE: &str = ".encryption";
 
 /// Encrypt the mailbox at `path` under `key`, which the host has already stored, and read back, by
 /// `id`; what its owner `agreed` to lose goes. An error leaves the mailbox as it was.
@@ -305,8 +306,8 @@ fn link_line(path: &Path, file: &Path) -> Option<PathBuf> {
 fn copies_beside(path: &Path) -> Vec<PathBuf> {
     let mut out = kept_aside(&resolve(path), &FAMILIES);
     for place in places(path) {
-        out.extend(crate::cmd::graph_switch::backups_of(&place));
-        out.extend(crate::import_pst::reports_beside(&place).ours);
+        out.extend(crate::beside::backups_of(&place));
+        out.extend(crate::beside::reports_beside(&place).ours);
     }
     out.sort();
     out.dedup();
@@ -337,7 +338,7 @@ fn parts_of(copy: &Path) -> Vec<PathBuf> {
 }
 
 /// The copies of the mailbox at `path` in the clear that are in the folder `dir` because it couldn't be saved in
-/// its place ([`crate::cmd::file::keep_unsaved`]), with what is beside them. They may be the newest there are:
+/// its place (the engine's `file::keep_unsaved`), with what is beside them. They may be the newest there are:
 /// they are told, and never removed.
 pub fn unsaved_in(dir: &Path, path: &Path) -> Vec<PathBuf> {
     let mut out = all_unsaved_in(dir, path);
@@ -399,7 +400,7 @@ pub fn leans_on_folder(path: &Path, copy: &Path) -> bool {
 /// they don't say whose they are, and there is another in the folder. They stay, and are told.
 pub fn unsure_reports(path: &Path) -> Vec<PathBuf> {
     let ours = copies_beside(path);
-    let mut out: Vec<PathBuf> = places(path).iter().flat_map(|place| crate::import_pst::reports_beside(place).unsure).collect();
+    let mut out: Vec<PathBuf> = places(path).iter().flat_map(|place| crate::beside::reports_beside(place).unsure).collect();
     out.retain(|p| !ours.contains(p));
     out.sort();
     out.dedup();
@@ -422,7 +423,7 @@ pub fn in_the_clear(path: &Path) -> Vec<PathBuf> {
     for place in places(path) {
         parts.push(beside(&place, PLAIN_DAV));
         // (A backup that was opened since has a folder of its own beside it, and may be gone itself.)
-        parts.extend(crate::cmd::graph_switch::parts_of_backups(&place, &[PLAIN, PLAIN_DAV, WORDS]));
+        parts.extend(crate::beside::parts_of_backups(&place, &[PLAIN, PLAIN_DAV, WORDS]));
     }
     parts.extend(moved_aside(&file, &[PLAIN, PLAIN_DAV]));
     out.extend(parts.into_iter().filter(|p| fs::symlink_metadata(p).is_ok()));
@@ -451,12 +452,12 @@ impl Form {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 thread_local! {
     /// For a test: the step at which the program "stops" (0: none), leaving everything as it is.
-    pub(super) static STOP_AT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    pub static STOP_AT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// For a test: the step that fails (0: none), what was written being taken back.
-    pub(super) static FAIL_AT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    pub static FAIL_AT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
@@ -466,10 +467,10 @@ thread_local! {
     pub(super) static UNREADABLE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 thread_local! {
     /// For a test: no file of a folder of content can be removed (somebody has them open).
-    pub(super) static UNREMOVABLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub static UNREMOVABLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// [`header_of`] the mailbox file from the renaming on.
@@ -516,12 +517,12 @@ fn removing() {
 }
 
 /// Why a test's conversion stopped.
-#[cfg(test)]
-pub(super) const STOPPED: &str = "stopped by the test";
+#[cfg(any(test, feature = "test-support"))]
+pub const STOPPED: &str = "stopped by the test";
 
 /// A step of the conversion is done: a test may stop here, as the power going would.
 fn passed(_step: u32) -> Result<(), String> {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if STOP_AT.get() == _step {
         return Err(STOPPED.into());
     }
@@ -533,9 +534,9 @@ fn passed(_step: u32) -> Result<(), String> {
 }
 
 fn stopped(_why: &str) -> bool {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     return _why == STOPPED;
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     false
 }
 
@@ -729,7 +730,7 @@ impl<'a> Watch<'a> {
 
     /// Remove `file`; whether it is gone.
     fn gone(&mut self, file: &Path) -> bool {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         if UNREMOVABLE.get() {
             return fs::symlink_metadata(file).is_err();
         }
@@ -738,7 +739,7 @@ impl<'a> Watch<'a> {
 
     /// Remove the plain file `file`; whether that was done here, and it wasn't gone already.
     fn removed_now(&mut self, file: &Path) -> bool {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         if UNREMOVABLE.get() {
             return false;
         }
@@ -748,7 +749,7 @@ impl<'a> Watch<'a> {
     /// Remove a content file of the content folder `dir`, or a pack: a plain file, and only while every step on the way
     /// to it is a folder of its own. Whether it went.
     fn remove_content(&mut self, dir: &Path, file: &Path) -> bool {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         if UNREMOVABLE.get() {
             return false;
         }
@@ -1021,7 +1022,7 @@ impl Note {
         let mut out = AtomicFile::create(&at).map_err(io_error)?;
         out.write_all(text.as_bytes()).map_err(io_error)?;
         if !ground.holds() {
-            return Err(crate::io::elsewhere_text().to_string());
+            return Err(crate::io::ELSEWHERE.to_string());
         }
         out.commit().map_err(io_error)
     }
@@ -1051,7 +1052,7 @@ pub fn sealed_remains(path: &Path) -> bool {
     places(path).iter().any(|place| {
         fs::symlink_metadata(beside(place, seal::FOLDER)).is_ok()
             || !moved_aside(place, &[seal::FOLDER, SEALED_DAV]).is_empty()
-            || !crate::cmd::graph_switch::parts_of_backups(place, &[seal::FOLDER]).is_empty()
+            || !crate::beside::parts_of_backups(place, &[seal::FOLDER]).is_empty()
     }) || sealed_copy_remains(path)
 }
 
@@ -1105,7 +1106,7 @@ pub fn accept_plain(path: &Path) {
 static ACCEPTED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
 
 /// Let go of what is known only for as long as the program runs, as when it is started again.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(super) fn restart(path: &Path) {
     lock(&ACCEPTED).remove(&resolve(path));
 }
@@ -1514,7 +1515,7 @@ fn write_other(
         check_pieces(to, &named, &blocks, progress)?;
         passed(5)
     });
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Err(why) = &checked
         && stopped(why)
     {
@@ -1569,7 +1570,7 @@ fn write_other(
         return Err("another program changed the mailbox file meanwhile; nothing was changed: open the mailbox again first".into());
     }
     let ready = passed(6);
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Err(why) = ready {
         whole.abandon();
         return Err(why.into());
@@ -2062,7 +2063,8 @@ fn other_form(file: &Path, sealed: bool) -> Form {
 /// here on the file changes), and `<file>.converting` goes once nothing else of it is there. **No
 /// content, document or copy is removed.** Not while another program holds the mailbox: that one may
 /// be converting it at this moment. And have it remembered that the mailbox is encrypted ([`remember`]).
-pub(super) fn look_beside(path: &Path) {
+#[doc(hidden)]
+pub fn look_beside(path: &Path) {
     if !is_due(path) {
         return;
     }
@@ -2164,25 +2166,25 @@ fn drop_void(file: &Path, marker: &Marker, ground: &Ground) {
 /// without the mailbox's lock, which not every program that opens a mailbox takes (`mailcraft-cli
 /// run`, for one it only reads), nor where there are no locks to be had: a window's start does it
 /// there.
-pub(crate) fn look_later(path: &Path) {
+pub fn look_later(path: &Path) {
     if is_due(path)
         && let Ok(Some(ours)) = crate::mailbox_lock::share(path)
     {
         let path = path.to_path_buf();
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         LOOKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         // (With no thread to be had, the next opening does it.)
         let _ = std::thread::Builder::new().name("mailbox look".into()).spawn(move || {
             look_beside(&path);
             drop(ours);
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             LOOKS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
         });
     }
 }
 
 /// For a test: how many of [`look_later`]'s threads are at work.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(super) static LOOKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// What `marker` left beside the mailbox `file` other than folders: files saves and the conversion were
@@ -2293,7 +2295,7 @@ pub fn set_aside(path: &Path) -> Result<Vec<PathBuf>, String> {
             .ok_or("no name is free to move it to")?;
         // (Another mailbox's folder isn't moved.)
         if !ground.holds() {
-            return Err(crate::io::elsewhere_text().to_string());
+            return Err(crate::io::ELSEWHERE.to_string());
         }
         pack::forget(dir);
         fs::rename(dir, &to).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -2301,7 +2303,7 @@ pub fn set_aside(path: &Path) -> Result<Vec<PathBuf>, String> {
     }
     if unfinished(path) {
         if !ground.holds() {
-            return Err(crate::io::elsewhere_text().to_string());
+            return Err(crate::io::ELSEWHERE.to_string());
         }
         // (A link left in its place goes too, itself.)
         fs::remove_file(beside(file, CONVERTING)).map_err(io_error)?;

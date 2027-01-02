@@ -5,54 +5,6 @@
 
 use super::*;
 
-/// Every header line of the mailbox at `path`, read back from the disk.
-#[cfg(unix)]
-fn lines(path: &Path) -> Vec<(Id, Vec<(String, String)>)> {
-    chosen_anew(path);
-    clear_cache();
-    let mut mb = open(path).unwrap().mailbox;
-    load_all(path, &mut mb).unwrap();
-    mb.messages.iter().map(|(id, m)| (*id, m.all_headers())).collect()
-}
-
-#[cfg(unix)]
-fn lines_in(mb: &Mailbox) -> Vec<(Id, Vec<(String, String)>)> {
-    mb.messages.iter().map(|(id, m)| (*id, m.all_headers())).collect()
-}
-
-/// A mailbox with header lines in packs, open in a folder of its own.
-fn with_lines(t: &Temp) -> (PathBuf, crate::Session, Mailbox) {
-    let dir = t.0.join("mail");
-    fs::create_dir(&dir).unwrap();
-    let (path, mb) = (dir.join("m.mailcraft"), with_exchange_headers(12));
-    save(&path, &mb).unwrap();
-    assert!(!pack::on_disk(&blob_dir(&path)).is_empty());
-    (path.clone(), session_at(&path), mb)
-}
-
-/// Kept elsewhere from a folder that was moved, with another in its place, it has all its header lines.
-#[cfg(unix)]
-#[test]
-fn header_lines_come_along_from_a_folder_found_away() {
-    for linked in [true, false] {
-        let t = Temp::new(&format!("followed-away-{linked}"));
-        let (path, mut s, mb) = with_lines(&t);
-        let (dir, theirs) = (t.0.join("mail"), t.0.join("theirs"));
-        fs::create_dir(&theirs).unwrap();
-        fs::rename(&dir, t.0.join("mail (old)")).unwrap();
-        if linked {
-            assert!(link(&theirs, &dir));
-        } else {
-            fs::rename(&theirs, &dir).unwrap();
-        }
-        assert!(is_elsewhere(&path));
-        let new = t.0.join("new.mailcraft");
-        let said = s.run("file.saveAs", &serde_json::json!({"path": new.to_string_lossy()})).unwrap();
-        assert_eq!(said["unavailable"], 0);
-        assert!(lines(&new) == lines_in(&mb), "linked: {linked}");
-    }
-}
-
 /// Moved, with a link left where it was, or opened through a link that leads to its new place by then, and saved and
 /// swept there, it has all its header lines too.
 #[cfg(unix)]
@@ -75,7 +27,7 @@ fn header_lines_stay_with_a_folder_that_moved() {
             file
         };
         if sealed || by_link {
-            s = session_at(&path);
+            s = open_at(&path);
         }
         fs::rename(&dir, &now).unwrap();
         if by_link {
@@ -140,7 +92,7 @@ fn a_piece_that_cant_be_read_is_missing_and_the_rest_is_copied() {
     let t = Temp::new("followed-unread");
     let path = t.file();
     save(&path, &secret_mailbox(5)).unwrap();
-    let s = session_at(&path);
+    let s = open_at(&path);
     let one = files(&blob_dir(&path)).into_iter().map(|(f, _)| f).find(|f| f.file_name().unwrap().len() == 64).unwrap();
     fs::set_permissions(&one, fs::Permissions::from_mode(0o000)).unwrap();
     if fs::read(&one).is_ok() {
@@ -181,7 +133,7 @@ fn header_lines_are_copied_with_one_flush() {
     let t = Temp::new("followed-flushes");
     let path = t.file();
     save(&path, &with_exchange_headers(60)).unwrap();
-    let (s, to) = (session_at(&path), t.0.join("copy.mailcraft"));
+    let (s, to) = (open_at(&path), t.0.join("copy.mailcraft"));
     assert!(blocks_on_disk(&s.mailbox).len() >= 60);
     let before = FLUSHED.get();
     copy_content(&path, &to, &s.mailbox).unwrap();
@@ -277,7 +229,7 @@ fn header_lines_lost_for_good_keep_no_pack() {
     // The next start: the file says of none of them where it is.
     chosen_anew(&path);
     *lock(&shared(&path).state) = State::default();
-    let opened = session_at(&path);
+    let opened = open_at(&path);
     sweep(&path, Duration::ZERO).unwrap();
     assert!(old.iter().all(|(_, file)| !file.exists()), "{old:?}");
     drop(opened);
@@ -308,7 +260,7 @@ fn nobody_waits_for_a_pipe_in_the_place_of_a_mailbox() {
     let t = Temp::new("followed-pipe");
     let path = t.file();
     save(&path, &secret_mailbox(2)).unwrap();
-    let mb = session_at(&path).mailbox;
+    let mb = open_at(&path).mailbox;
     fs::remove_file(&path).unwrap();
     assert!(std::process::Command::new("mkfifo").arg(&path).status().unwrap().success());
     let (tx, rx) = std::sync::mpsc::channel();

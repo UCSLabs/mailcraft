@@ -6,17 +6,6 @@
 
 use super::*;
 
-fn stopped_at(step: u32, run: impl FnOnce() -> Result<convert::Converted, Refused>) {
-    STOP_AT.set(step);
-    let done = run();
-    STOP_AT.set(0);
-    assert_eq!(done.unwrap_err().to_string(), STOPPED);
-}
-
-fn turn_on(sealed: &Sealed, path: &Path) -> Result<convert::Converted, Refused> {
-    convert::encrypt(path, sealed.id, &sealed.key, &shown(path), &ConvertProgress::default())
-}
-
 fn turn_off(path: &Path) -> Result<convert::Converted, Refused> {
     convert::decrypt(path, &Lost::default(), &ConvertProgress::default())
 }
@@ -186,32 +175,6 @@ fn a_marker_made_up_by_somebody_removes_nothing() {
     }
 }
 
-/// A file in the clear where an encrypted mailbox was is a question for its owner, and so is no file.
-#[test]
-fn a_file_in_the_clear_is_not_opened_in_an_encrypted_mailboxs_place() {
-    let t = Temp::new("tidy-plain-here");
-    let path = t.file();
-    let mb = secret_mailbox(4);
-    save(&path, &mb).unwrap();
-    let old = fs::read(&path).unwrap();
-    assert!(!convert::in_sealed_place(&path));
-    let sealed = Sealed::new();
-    sealed.encrypt(&path);
-    assert!(!convert::in_sealed_place(&path));
-    fs::remove_file(&path).unwrap();
-    assert!(convert::in_sealed_place(&path), "no first start either");
-    fs::write(&path, &old).unwrap();
-    sealed.restart(&path);
-    let before = snapshot(&t.0);
-    assert_eq!(open(&path).unwrap_err(), convert::PLAIN_HERE);
-    let mut s = Session::new(Mailbox::with_local_account("Nobody", "nobody@example.org"));
-    let why = s.run("file.open", &json!({"path": path.to_string_lossy()})).unwrap_err().to_string();
-    assert!(why.contains(convert::PLAIN_HERE), "{why}");
-    assert_eq!(snapshot(&t.0), before);
-    convert::accept_plain(&path);
-    assert!(open(&path).is_ok() && !convert::in_sealed_place(&path));
-}
-
 /// Turned off by its owner, it opens, whatever encrypted copies are kept beside it; and the id its key
 /// is kept under is remembered.
 #[test]
@@ -363,49 +326,6 @@ fn whatever_is_written_beside_a_mailbox_is_encrypted_removed_or_told() {
             assert_eq!(convert::in_the_clear(&path), [report], "{linked} {step}");
         }
     }
-}
-
-/// What couldn't be removed is told after a crash as it is after a conversion that ended.
-#[test]
-fn what_a_tidying_after_a_crash_could_not_remove_is_told() {
-    let t = Temp::new("tidy-told");
-    let path = t.file();
-    save(&path, &secret_mailbox(4)).unwrap();
-    let copy = t.0.join("mailbox.mailcraft.format1");
-    fs::copy(&path, &copy).unwrap();
-    let sealed = Sealed::new();
-    stopped_at(7, || turn_on(&sealed, &path));
-    UNREMOVABLE.set(true);
-    assert!(!convert::remove_left(&path).unwrap().is_empty());
-    UNREMOVABLE.set(false);
-    let told = convert::in_the_clear(&path);
-    assert!(told.contains(&copy) && told.contains(&beside(&path, PLAIN)), "{told:?}");
-    let mut s = Session::new(open(&path).unwrap().mailbox);
-    s.path = Some(path.clone());
-    let said = s.run("file.encryption", &json!({})).unwrap();
-    assert_eq!(said["inTheClear"].as_array().map(Vec::len), Some(told.len()), "{said}");
-    assert_eq!(convert::remove_left(&path).unwrap(), Vec::<PathBuf>::new());
-    assert!(convert::in_the_clear(&path).is_empty() && !convert::unfinished(&path));
-}
-
-/// An encrypted mailbox with a body gone gets no copy before a switch to Graph (#3336
-/// review), nor anything left of one.
-#[test]
-fn a_missing_body_is_a_reason_to_have_no_copy() {
-    let t = Temp::new("tidy-backup");
-    let path = t.file();
-    let mb = secret_mailbox(4);
-    save(&path, &mb).unwrap();
-    let sealed = Sealed::new();
-    sealed.encrypt(&path);
-    let html = Ref::of(mb.messages.values().next().unwrap().body.html.as_ref().unwrap().as_bytes());
-    fs::remove_file(blob_path(&blob_dir(&path), &html.hash).unwrap().1).unwrap();
-    clear_cache();
-    let opened = open_for_window(&path, &OpenProgress::default()).unwrap();
-    let copy = t.0.join("mailbox (backup 2026-10-16).mailcraft");
-    assert_eq!(opened.unavailable, 1);
-    assert!(save_copy(&path, &copy, &opened.mailbox).unwrap_err().contains("can't be read"));
-    assert!(!copy.exists() && !has_folder_beside(&copy));
 }
 
 /// Turned off with something that couldn't be removed; the encrypted file comes back, gets new mail,

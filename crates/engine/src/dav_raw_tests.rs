@@ -4,10 +4,12 @@
 //! account's folder in it and its `cards` folder are real folders, never a link (nor, on Windows, a
 //! junction) to somewhere else. A mailbox file comes from anyone, and so does what lies beside it.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use super::*;
+use mailcraft_model::Id;
+
+use crate::dav_raw::*;
 
 const ACCOUNT: Id = 2;
 const KEPT: &str = "https://dav.example.org/cal/ada/work/a.ics";
@@ -254,47 +256,6 @@ fn a_sweep_removes_only_names_of_its_own() {
     let mut expected: Vec<String> = theirs.iter().map(|s| s.to_string()).chain([kept, "cards".into()]).collect();
     expected.sort();
     assert_eq!(left, expected);
-}
-
-#[test]
-fn only_folders_of_its_own_lead_to_a_document() {
-    let scratch = Scratch::new("own-folders");
-    let root = scratch.0.join("m.dav");
-    let account = root.join("2");
-    std::fs::create_dir_all(&account).unwrap();
-    std::fs::write(account.join("doc"), "x").unwrap();
-    std::fs::write(scratch.0.join("doc"), "x").unwrap();
-    std::fs::write(root.join("doc"), "x").unwrap();
-    let in_own_folders = |root: &Path, file: &Path| matches!(crate::store::kind_within(root, file), Ok(Some(kind)) if kind.is_file());
-    assert!(in_own_folders(&root, &account.join("doc")));
-    assert!(!in_own_folders(&root, &scratch.0.join("doc")), "not below it");
-    assert!(!in_own_folders(&root, &root), "nothing below it");
-    assert!(!in_own_folders(&root, &account.join("..").join("doc")), "a step back up");
-    assert!(!in_own_folders(&root, &account.join("..")), "a step back up at the end");
-    assert!(!in_own_folders(&root, &root.join("3").join("doc")), "a folder that isn't there");
-    let elsewhere = scratch.0.join("elsewhere");
-    std::fs::create_dir_all(&elsewhere).unwrap();
-    std::fs::write(elsewhere.join("doc"), "x").unwrap();
-    link(&elsewhere, &root.join("4"));
-    assert!(!in_own_folders(&root, &root.join("4").join("doc")));
-    let linked = scratch.0.join("linked.dav");
-    link(&root, &linked);
-    assert!(!in_own_folders(&linked, &linked.join("2").join("doc")));
-}
-
-/// A folder made meanwhile by another is as good as one made here; a file or a link by that name
-/// is not.
-#[test]
-fn a_folder_is_made_or_found_but_never_taken_for_a_link() {
-    let scratch = Scratch::new("make");
-    let made = scratch.0.join("made");
-    let make_dir = |dir: &Path| make_within(dir, dir).is_ok();
-    assert!(make_dir(&made) && made.is_dir());
-    assert!(make_dir(&made), "already there, a real folder");
-    std::fs::write(scratch.0.join("file"), "x").unwrap();
-    assert!(!make_dir(&scratch.0.join("file")));
-    link(&made, &scratch.0.join("linked"));
-    assert!(!make_dir(&scratch.0.join("linked")));
 }
 
 /// A store over a folder that isn't the mailbox's own lists nothing of what is there, and keeps

@@ -106,55 +106,12 @@ fn a_state_from_before_the_removal_does_not_stand_for_it() {
     assert!(!holds(&path, GONE[0]));
 }
 
-/// Mail a server took out: a large file waits a while before it is written whole again, and a new
-/// run knows that there is some in it.
-#[test]
-fn mail_a_server_removed_goes_with_the_first_save_after_a_while_and_in_a_new_run() {
-    let tmp = Temp::new("removed-by-server");
-    let path = tmp.file();
-    let mut mb = mailbox(3);
-    let inbox = mb.inbox().unwrap();
-    let ids: Vec<Id> = (0..900)
-        .map(|i| {
-            let mut m = Message { folder: inbox, subject: format!("Bulk {i}."), ..Default::default() };
-            m.body.text = "x".repeat(INLINE_MAX - 24);
-            mb.add_message(m).unwrap()
-        })
-        .collect();
-    save(&path, &mb).unwrap();
-    assert!(!whole_again_after(fs::metadata(&path).unwrap().len()).is_zero());
-    let later = || lock(&shared(&path).state).whole_at = None;
-    mb.remove_messages(&ids[..1]).unwrap();
-    assert!(!save(&path, &mb).unwrap().compacted, "just written whole");
-    assert!(holds(&path, "Bulk 0."));
-    later();
-    mb.message_mut(ids[5]).unwrap().read ^= true;
-    assert!(save(&path, &mb).unwrap().compacted);
-    assert!(!holds(&path, "Bulk 0."));
-    // Left in the file when the program ends: the next run's first save takes it out.
-    mb.remove_messages(&ids[1..2]).unwrap();
-    assert!(!save(&path, &mb).unwrap().compacted);
-    later();
-    let mut mb = open(&path).unwrap().mailbox;
-    assert!(holds(&path, "Bulk 1."));
-    mb.message_mut(ids[5]).unwrap().read ^= true;
-    assert!(save(&path, &mb).unwrap().compacted);
-    assert!(!holds(&path, "Bulk 1."));
-}
-
-#[test]
-fn a_large_mailbox_waits_longer_than_a_small_one_and_an_hour_at_most() {
-    assert_eq!(whole_again_after(200 << 10), Duration::ZERO);
-    assert_eq!(whole_again_after(64 << 20), Duration::from_secs(256));
-    assert_eq!(whole_again_after(u64::MAX), Duration::from_secs(3600));
-}
-
 /// Sets what happens at each step of writing the file whole, on this thread, until it is dropped.
 struct Steps;
 
 impl Steps {
     fn of(at: impl FnMut(&str) -> Result<(), String> + 'static) -> Steps {
-        AT_STEP.set(Some(Box::new(at)));
+        at_steps(Some(Box::new(at)));
         Steps
     }
 
@@ -175,7 +132,7 @@ impl Steps {
 
 impl Drop for Steps {
     fn drop(&mut self) {
-        AT_STEP.set(None);
+        at_steps(None);
     }
 }
 
@@ -244,17 +201,13 @@ fn a_full_disk_is_not_filled_again_by_every_save_and_the_owner_hears_of_it() {
         s.run("mail.deletePermanently", &json!({"ids": [more]})).unwrap();
         save(&path, &s.mailbox).unwrap();
         assert_eq!(tries.get(), 1);
-        let (sh, first) = (shared(&path), lock(&shared(&path).state).not_whole.as_ref().unwrap().pause(0));
-        let later = || {
-            let mut st = lock(&sh.state);
-            let n = st.not_whole.as_mut().unwrap();
-            n.at = n.at.checked_sub(n.pause(0)).unwrap();
-        };
+        let first = pause_before_whole(&path).unwrap();
+        let later = || end_pause_before_whole(&path);
         later();
         flip(&mut s, stays);
         save(&path, &s.mailbox).unwrap();
         assert_eq!(tries.get(), 2);
-        assert_eq!(lock(&sh.state).not_whole.as_ref().unwrap().pause(0), first * 2);
+        assert_eq!(pause_before_whole(&path), Some(first * 2));
         // There is room again.
         drop(steps);
         later();
@@ -262,12 +215,6 @@ fn a_full_disk_is_not_filled_again_by_every_save_and_the_owner_hears_of_it() {
         assert!(save(&path, &s.mailbox).unwrap().compacted);
         assert!(!holds(&path, GONE[0]) && removed_mail_stays(&path).is_none());
     }
-}
-
-#[test]
-fn the_pause_grows_to_six_hours() {
-    let of = |tries, live| NotWhole { at: Instant::now(), tries, why: String::new() }.pause(live).as_secs();
-    assert_eq!([of(1, 0), of(2, 0), of(5, 0), of(40, 0), of(1, 1 << 30), of(u32::MAX, u64::MAX)], [60, 120, 960, 21_600, 3600, 21_600]);
 }
 
 #[test]
@@ -306,7 +253,7 @@ fn an_older_state_written_whole_for_its_own_reason_leaves_what_was_asked_since()
     let (earlier, seq) = (s.mailbox.clone(), next_seq());
     s.run("account.remove", &json!({"id": leaving})).unwrap();
     // The older state finds the file gone, and writes it whole.
-    lock(&shared(&path).state).disk = None;
+    forget_what_is_on_disk(&path);
     assert!(save_as_of(&path, &earlier, seq).unwrap().compacted);
     assert!(holds(&path, "lou@leaving.example"));
     assert!(save(&path, &s.mailbox).unwrap().compacted);
@@ -346,7 +293,7 @@ fn what_the_owner_removes_for_good_is_asked_to_go_at_once() {
     let tmp = Temp::new("removed-asked");
     let path = tmp.file();
     let (mut s, account, theirs, stays) = two_accounts(&path);
-    let asked = || shared(&path).whole_from.swap(0, Ordering::Relaxed) != 0;
+    let asked = || taken_asked_whole(&path);
     s.run("mail.delete", &json!({"ids": [theirs]})).unwrap();
     assert!(!asked(), "it is in Deleted Items");
     s.run("mail.deletePermanently", &json!({"ids": [theirs]})).unwrap();
@@ -381,7 +328,7 @@ fn mail_that_leaves_to_make_room_asks_for_nothing() {
     s.run("account.deviceLimits", &json!({"storage": mailcraft_model::device_limits::PHONE_STORAGE})).unwrap();
     assert_eq!(s.run("account.trimDevice", &json!({})).unwrap()["dropped"], 1);
     assert!(s.mailbox.message(old).is_none());
-    assert_eq!(shared(&path).whole_from.load(Ordering::Relaxed), 0);
+    assert!(!taken_asked_whole(&path));
 }
 
 /// No room, or no right, to write the file again: the removal itself is saved all the same.

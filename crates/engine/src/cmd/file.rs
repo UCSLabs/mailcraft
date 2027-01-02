@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 use super::{bad, deliver, fail, source};
 use crate::io::{Format, MAILBOX_EXT};
 use crate::opening::{export_name, export_name_or};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::store::Hold as _;
 use crate::sync_driver::as_received;
 use crate::{CmdResult, CommandSpec, Session, p};
 

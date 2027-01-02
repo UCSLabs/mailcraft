@@ -11,6 +11,7 @@ apps/mailcraft/src/attachment_render.rs 5  # the type of a `TempPlace` folder, a
 
 # Developers' tools, never in the program: made-up mail or a fuzzer's bytes, nobody's own.
 crates/engine/examples/mailbox_bench.rs 1  # the benchmark's made-up mailbox
+crates/store/src/store_helpers_tests.rs 2  # the made-up mailboxes of the store's and the engine's tests (feature `test-support`, which no build of the program turns on)
 fuzz/fuzz_targets/dav_apply.rs 1  # a fuzz target's mailbox
 fuzz/fuzz_targets/mailbox_file.rs 1  # a fuzz target's mailbox
 crates/ui-egui/examples/ui_shot.rs 1  # the screenshot example's made-up calendar server's documents

@@ -110,8 +110,6 @@ crates/engine/src/sender_warnings.rs 1
 
 crates/engine/src/session.rs 9
 
-crates/engine/src/store.rs 4
-
 crates/engine/src/sync_driver/ask.rs 1
 
 crates/engine/src/sync_driver/calendar.rs 1
@@ -147,6 +145,8 @@ crates/mobile/src/queries.rs 2
 crates/mobile/src/settings.rs 2
 
 crates/mobile/src/sync.rs 4
+
+crates/store/src/store.rs 4
 
 crates/ui-egui/src/address_book.rs 1
 

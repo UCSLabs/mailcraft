@@ -121,12 +121,12 @@ fn a_save_that_fails_leaves_the_one_before_known() {
     let first = fs::read(&path).unwrap();
     for n in 0..20 {
         block(&mut mb, &format!("{n}@example.org"));
-        own::note(&path, &trail(n), Some(&mb));
+        notes::note(&path, &notes::trail(n), Some(&mb));
     }
     assert_eq!(held(&opened(&path)), NOTHING, "nothing else was written");
     // (Found there, it is the one that is.)
     for n in 0..3 {
-        own::note(&path, &trail(n), Some(&mb));
+        notes::note(&path, &notes::trail(n), Some(&mb));
     }
     save(&path, &mb).unwrap();
     assert_eq!(held(&opened(&path)), NOTHING);
@@ -143,13 +143,13 @@ fn a_save_another_process_read_the_file_during_is_the_last_one() {
     let path = tmp.file();
     Computer::new(&tmp, "here").here();
     let mb = waiting();
-    own::note(&path, &trail(1), Some(&mb));
-    own::written(&path, &trail(1));
-    own::note(&path, &trail(2), Some(&mb));
-    assert_eq!(own::word(&path, &trail(1)), own::Word::Own, "not written yet");
-    own::written(&path, &trail(2));
-    assert_eq!(own::word(&path, &trail(2)), own::Word::Own);
-    assert!(matches!(own::word(&path, &trail(1)), own::Word::Earlier(_)));
+    notes::note(&path, &notes::trail(1), Some(&mb));
+    notes::written(&path, &notes::trail(1));
+    notes::note(&path, &notes::trail(2), Some(&mb));
+    assert_eq!(notes::word(&path, &notes::trail(1)), own::Word::Own, "not written yet");
+    notes::written(&path, &notes::trail(2));
+    assert_eq!(notes::word(&path, &notes::trail(2)), own::Word::Own);
+    assert!(matches!(notes::word(&path, &notes::trail(1)), own::Word::Earlier(_)));
 }
 
 /// What was left out of a file as it was opened is said also when it is held once more before the owner
@@ -168,12 +168,6 @@ fn what_was_left_out_is_still_said_after_another_opening() {
     assert_eq!(mb.from_file.left_out, 3);
     fs::copy(&path, &copy).unwrap();
     assert_eq!((why(&opened(&copy)), opened(&copy).from_file.left_out), (CameFrom::Earlier, 3));
-}
-
-fn trail(n: u32) -> index::Trail {
-    let mut trail = index::Trail::new();
-    trail.took(&[n as u8; 16]);
-    trail
 }
 
 /// Two mailboxes of one computer: each is known where it was saved, and one put in the other's place is
@@ -396,7 +390,7 @@ fn notes_are_bounded_and_the_first_start_is_once() {
     Computer::new(&tmp, "here").here();
     assert!(own::first_start());
     for n in 0..210 {
-        own::note(&tmp.0.join(format!("{n}.mailcraft")), &index::Trail::new(), None);
+        notes::note(&tmp.0.join(format!("{n}.mailcraft")), &notes::no_trail(), None);
     }
     let notes = fs::read_dir(tmp.0.join("here").join("saved-mailboxes")).unwrap().count();
     assert!(!own::first_start() && (200..=202).contains(&notes), "{notes}");

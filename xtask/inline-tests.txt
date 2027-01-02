@@ -20,7 +20,6 @@ crates/engine/src/cmd/graph_drafts.rs
 crates/engine/src/cmd/sync_progress.rs
 crates/engine/src/cmd/zones.rs
 crates/engine/src/opening.rs
-crates/engine/src/store_before.rs
 crates/html/src/entities.rs
 crates/html/src/lib.rs
 crates/html/src/preview.rs
@@ -85,6 +84,7 @@ crates/proto/src/imap/parse.rs
 crates/proto/src/imap/utf7.rs
 crates/proto/src/lib.rs
 crates/proto/src/line.rs
+crates/store/src/store_before.rs
 crates/time/src/lib.rs
 crates/time/src/text.rs
 crates/time/src/zone.rs

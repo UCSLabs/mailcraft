@@ -11,7 +11,7 @@
 //!    answer after one that left nothing waiting. Nothing is ever pushed by the switch itself.
 //! 2. **A backup** of the whole mailbox, as it is at that moment, is written beside the mailbox
 //!    file, with the date in its name, as one file that holds everything, what the mailbox keeps
-//!    only on disk included (`store::save_copy`; an encrypted mailbox's is encrypted too, its
+//!    only on disk included ([`save_copy`]; an encrypted mailbox's is encrypted too, its
 //!    content beside it). Nothing is changed unless that worked: one that would lack anything a
 //!    message keeps on disk isn't written, nor one file larger than MailCraft reads ([`too_large`]).
 //!    A copy the window had written while the mailbox changed is written again.
@@ -142,13 +142,42 @@ fn back_up(s: &mut Session, account: Id) -> Result<String, CmdError> {
     }
     let (target, copy) = prepare_backup(s, account)?;
     let from = s.path.clone().unwrap_or_default();
-    crate::store::save_copy_said(&from, &target, &copy).map_err(|e| CmdError::Said(copy_failed(e)))?;
+    save_copy(&from, &target, &copy).map_err(|e| CmdError::Said(copy_failed(e)))?;
     Ok(target.to_string_lossy().into_owned())
 }
 
 #[cfg(target_arch = "wasm32")]
 fn back_up(_: &mut Session, _: Id) -> Result<String, CmdError> {
     Err(fail("the browser can't keep a copy of the mailbox beside it: switch in the desktop app"))
+}
+
+/// Write `mailbox`, kept at `from`, as a copy of its own at `to` (`store::save_copy_with`), for a host to do off the window's thread. What it keeps outside
+/// memory is read from beside `from`.
+///
+/// A copy that would lack any of it (a text, an attachment, the hidden text or the header lines of a
+/// message) isn't written, and the message is named; one that waits to be downloaded again
+/// ([`Message::unfetched`]) is in it as it is. Nor is one written of a mailbox, or with a message,
+/// that is too large for it.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn save_copy(from: &std::path::Path, to: &std::path::Path, mailbox: &Mailbox) -> Result<u64, Text> {
+    use crate::store::NotCopied;
+    // (A session of its own reads it: the window's isn't on this thread.)
+    let mut s = Session::new(mailbox.clone());
+    s.path = Some(from.to_path_buf());
+    if let Some(files) = crate::store::read_for_copy(from).map_err(Text::verbatim)? {
+        s.content_source = Some(files);
+    }
+    let load = |id| {
+        let gaps = crate::session::CopyGaps::default();
+        let m = s.message_for_copy(id, &gaps).map_err(|e| Text::verbatim(e.to_string()))?;
+        if gaps.files.get() == 0 || mailbox.message(id).is_some_and(|m| m.unfetched) { Ok(m) } else { Err(unreadable(mailbox, &m)) }
+    };
+    crate::store::save_copy_with(from, to, mailbox, load).map_err(|e| match e {
+        NotCopied::TooLarge => too_large(),
+        NotCopied::MessageTooLarge(id) => message_too_large(id.and_then(|id| mailbox.message(id)).map_or("", |m| &m.subject)),
+        NotCopied::Message(why) => why,
+        NotCopied::Failed(why) => Text::verbatim(why),
+    })
 }
 
 /// Where the copy of the mailbox goes before `account` switches, and what goes in it, for a host
@@ -260,54 +289,6 @@ pub fn backup_path(path: &std::path::Path, date: &str) -> Option<std::path::Path
         .map(|name| dir.join(name))
         // (Its content folder too: a copy that is one file must not be read with another's.)
         .find(|p| crate::store::nothing_at(p))
-}
-
-/// The copies [`backup_path`] named beside the mailbox file at `path`; one a cloud drive put away, by
-/// its stand-in.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn backups_of(path: &std::path::Path) -> Vec<std::path::PathBuf> {
-    called_as_backups(path, |name| Some(crate::store::stood_in(name).unwrap_or(name)))
-}
-
-/// What is beside such copies, there or gone, whose name goes on from theirs with one of `ends` (the
-/// content folder of one that was opened).
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn parts_of_backups(path: &std::path::Path, ends: &[&str]) -> Vec<std::path::PathBuf> {
-    called_as_backups(path, |name| ends.iter().find_map(|end| name.strip_suffix(end)))
-}
-
-/// What was written of such copies and never finished (MailCraft was closed, or stopped, meanwhile):
-/// the temporary files that go by their names.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn unfinished_backups(path: &std::path::Path) -> Vec<std::path::PathBuf> {
-    called_as_backups(path, |name| {
-        let (backup, _) = name.strip_suffix(".tmp")?.rsplit_once('.')?;
-        crate::store::is_temp_of(name, backup).then_some(backup)
-    })
-}
-
-/// The entries beside the mailbox file at `path` whose names, by what `of` makes of them, are those
-/// of its backups.
-#[cfg(not(target_arch = "wasm32"))]
-fn called_as_backups(path: &std::path::Path, of: impl for<'a> Fn(&'a str) -> Option<&'a str>) -> Vec<std::path::PathBuf> {
-    let (Some(stem), Some(dir)) = (path.file_stem().and_then(|s| s.to_str()), path.parent()) else { return Vec::new() };
-    let listed = if dir.as_os_str().is_empty() { std::path::Path::new(".") } else { dir };
-    let start = format!("{stem} (backup ");
-    let end = format!(").{}", path.extension().and_then(|e| e.to_str()).unwrap_or(crate::io::MAILBOX_EXT));
-    // `2026-10-16`, or `2026-10-16, 2`.
-    let dated = |middle: &str| {
-        let (date, n) = middle.split_once(", ").unwrap_or((middle, "2"));
-        date.len() == 10 && date.bytes().all(|b| b.is_ascii_digit() || b == b'-') && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())
-    };
-    let ours = |name: &str| of(name).and_then(|name| name.strip_prefix(&start)?.strip_suffix(&end)).is_some_and(dated);
-    std::fs::read_dir(listed)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .take(100_000)
-        .filter(|e| e.file_name().to_str().is_some_and(ours))
-        .map(|e| dir.join(e.file_name()))
-        .collect()
 }
 
 /// What a switch did.

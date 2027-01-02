@@ -183,7 +183,7 @@ fn whether_a_copy_may_replace_a_file_is_asked_of_the_file_it_would_replace() {
     let tmp = Temp::new("export-link");
     let (path, good, free) = (tmp.file(), tmp.0.join("good.mailcraft"), tmp.0.join("free.mailcraft"));
     fs::write(&good, b"the last whole copy").unwrap();
-    if !super::tests::link(&good, &path) {
+    if !super::helpers::link(&good, &path) {
         return;
     }
     let mb = mailbox(3, 100);
@@ -191,7 +191,7 @@ fn whether_a_copy_may_replace_a_file_is_asked_of_the_file_it_would_replace() {
     let load = |id| {
         if id == last {
             fs::remove_file(&path).unwrap();
-            assert!(super::tests::link(&free, &path));
+            assert!(super::helpers::link(&free, &path));
         }
         Ok(mb.messages.get(&id).unwrap().clone())
     };

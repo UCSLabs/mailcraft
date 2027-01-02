@@ -99,7 +99,7 @@ pub mod seal;
 #[path = "store_stream.rs"]
 mod stream;
 
-pub(crate) use stream::{lighten, stash_messages};
+pub use stream::{lighten, stash_messages};
 
 use index::{Coll, Fp, Key, Tail};
 
@@ -244,20 +244,20 @@ pub(crate) fn half_brought(file: &Path) -> [PathBuf; 2] {
 }
 
 /// Where the word index of the mailbox file at `path` is kept: `<file>.words` beside the file it
-/// stands for ([`crate::words`]). An encrypted mailbox has none: its index is kept in memory alone
+/// stands for (the engine's `words`). An encrypted mailbox has none: its index is kept in memory alone
 /// ([`keeps_words`]).
 pub fn words_file(path: &Path) -> PathBuf {
     words_file_at(&resolve(path))
 }
 
 /// [`words_file`], of the mailbox file itself ([`place_of`]).
-pub(crate) fn words_file_at(file: &Path) -> PathBuf {
+pub fn words_file_at(file: &Path) -> PathBuf {
     beside(file, WORDS)
 }
 
 /// Whether a word index may be written for the mailbox whose [`words_file`] is `file`: not for an
 /// encrypted one, whose words it would give away.
-pub(crate) fn keeps_words(file: &Path) -> bool {
+pub fn keeps_words(file: &Path) -> bool {
     let Some(mailbox) = file.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(WORDS)).map(|n| file.with_file_name(n)) else {
         return true;
     };
@@ -288,11 +288,11 @@ fn vault_of(file: &Path) -> Result<Option<Arc<seal::Vault>>, String> {
 
 /// Where the mailbox at `path` is ([`place_of`]), and what its parts are sealed with now ([`vault_of`]): for
 /// whoever writes one of them beside it.
-pub(crate) fn kept_at(path: &Path) -> Result<(PathBuf, Option<Arc<seal::Vault>>), String> {
+pub fn kept_at(path: &Path) -> Result<(PathBuf, Option<Arc<seal::Vault>>), String> {
     match seen_at(path) {
         Ok(file) => vault_at(path, &file).map(|vault| (file, vault)),
         Err(Some(file)) => Ok((file, seal::of_file(path))),
-        Err(None) => Err(crate::io::elsewhere_text().to_string()),
+        Err(None) => Err(crate::io::ELSEWHERE.to_string()),
     }
 }
 
@@ -449,7 +449,7 @@ fn save_at(from: Option<&Path>, to: &Path, mailbox: &Mailbox, there: There) -> R
     let gone = there == There::Nothing;
     let (fresh, before) = (gone && !has_folder_beside(to), lock(places()).own(&key_of(to)).map(|(_, place)| place.clone()));
     let documents = [PLAIN_DAV, SEALED_DAV].into_iter().filter(|end| fresh && is_gone(&beside(to, end))).collect::<Vec<_>>();
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Some(hook) = BEFORE_PLACE.take() {
         hook();
     }
@@ -538,93 +538,78 @@ pub fn is_content_folder(folder: &Path) -> bool {
 }
 
 /// Whether a content folder of either form is beside `path`.
-pub(crate) fn has_folder_beside(path: &Path) -> bool {
+pub fn has_folder_beside(path: &Path) -> bool {
     [PLAIN, seal::FOLDER].iter().any(|end| fs::symlink_metadata(beside(path, end)).is_ok())
+}
+
+/// Why a copy of the mailbox isn't written ([`save_copy_with`]).
+#[derive(Debug)]
+pub enum NotCopied<E> {
+    /// It is more than one file holds.
+    TooLarge,
+    /// This message is larger than one that is read back.
+    MessageTooLarge(Option<Id>),
+    /// What reading a message answered.
+    Message(E),
+    /// What the system said, or this store.
+    Failed(String),
 }
 
 /// Write `mailbox`, kept at `from`, as a copy of its own at `to`, where nothing is or an earlier such
 /// copy, which it takes the place of: one self-contained file, or, of an encrypted mailbox, another
 /// encrypted with the same key (its content in a folder beside it), so that the copy gives nothing
-/// away. What `mailbox` keeps outside memory is read from beside `from` as it is written, and nothing
-/// is removed there meanwhile.
-///
-/// One that would lack any of it (a text, an attachment, the hidden text or the header lines of a
-/// message) is an error that names the message, and isn't written; a message that waits to be
-/// downloaded again ([`Message::unfetched`]) is in it as it is. More than one file holds is
-/// [`too_large`](crate::cmd::graph_switch::too_large), and isn't written either, nor is a message larger
-/// than one that is read back.
-pub fn save_copy(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<u64, String> {
-    save_copy_said(from, to, mailbox).map_err(|e| e.to_string())
-}
-
-/// [`save_copy`], with why it isn't written as a text to say in the interface's language.
-pub fn save_copy_said(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<u64, mailcraft_i18n::Text> {
-    let said = std::cell::Cell::new(None);
-    backed_up_whole(from, to, mailbox, &said).map_err(|e| said.take().unwrap_or_else(|| mailcraft_i18n::Text::verbatim(e)))
-}
-
-fn backed_up_whole(from: &Path, to: &Path, mailbox: &Mailbox, said: &std::cell::Cell<Option<mailcraft_i18n::Text>>) -> Result<u64, String> {
-    use crate::cmd::graph_switch::{message_too_large, too_large, unreadable};
+/// away. `load` brings each message whole, as it is written, or says why there is to be no copy;
+/// where it reads what isn't in memory from is [`read_for_copy`]'s to say. Nothing is removed beside
+/// `from` meanwhile.
+pub fn save_copy_with<E>(from: &Path, to: &Path, mailbox: &Mailbox, load: impl Fn(Id) -> Result<Arc<Message>, E>) -> Result<u64, NotCopied<E>> {
     let _reading = being_copied(from);
     // (Nobody chose the name: only a copy written there in this run is written over, and no link is followed.)
     let there = || format!("{}: something is there already", to.display());
     let earlier =
         shared(to).is_copy.load(Ordering::Relaxed) && fs::symlink_metadata(to).is_ok_and(|m| m.file_type().is_file()) && full_of_open(to).is_none();
     if !earlier && !nothing_at(to) {
-        return Err(there());
+        return Err(NotCopied::Failed(there()));
     }
-    let sealed = own_vault(from)?.is_some();
-    // (A session of its own reads it: the window's isn't on this thread.)
-    let mut s = crate::Session::new(mailbox.clone());
-    s.path = Some(from.to_path_buf());
-    if sealed {
-        s.content_source = Some(Arc::new(OnDisk));
-    }
-    let why = |text: mailcraft_i18n::Text| {
-        let english = text.to_string();
-        said.set(Some(text));
-        english
-    };
-    let being_written = std::cell::Cell::new(None);
-    let load = |id| {
-        being_written.set(Some(id));
-        let gaps = crate::session::CopyGaps::default();
-        let m = s.message_for_copy(id, &gaps).map_err(|e| e.to_string())?;
-        if gaps.files.get() == 0 || mailbox.message(id).is_some_and(|m| m.unfetched) {
-            return Ok(m);
-        }
-        Err(why(unreadable(mailbox, &m)))
-    };
-    if !sealed {
-        let over = format!("{}: {}", to.display(), export::over(MAX_MAILBOX_JSON));
+    if own_vault(from).map_err(NotCopied::Failed)?.is_none() {
+        let (refused, being_written) = (Cell::new(None), Cell::new(None));
+        let loaded = |id| {
+            being_written.set(Some(id));
+            load(id).map_err(|e| {
+                refused.set(Some(e));
+                String::new()
+            })
+        };
+        let over = format!("{}: {}", to.display(), export::over(export::most()));
         let message_over = format!("{}: {}", to.display(), export::message_over());
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         if let Some(hook) = BEFORE_PLACE.take() {
             hook();
         }
-        let written = save_single_with(to, mailbox, load, |target| if target == to { Ok(()) } else { Err(there()) });
+        let written = save_single_with(to, mailbox, loaded, |target| if target == to { Ok(()) } else { Err(there()) });
         take_place(to);
         shared(to).is_copy.fetch_or(written.is_ok(), Ordering::Relaxed);
-        return written.map_err(|e| {
-            if e == over {
-                why(too_large())
-            } else if e == message_over {
-                let m = being_written.get().and_then(|id| mailbox.message(id));
-                why(message_too_large(m.map_or("", |m| &m.subject)))
-            } else {
-                e
-            }
+        return written.map_err(|e| match refused.take() {
+            Some(why) => NotCopied::Message(why),
+            None if e == over => NotCopied::TooLarge,
+            None if e == message_over => NotCopied::MessageTooLarge(being_written.get()),
+            None => NotCopied::Failed(e),
         });
     }
     // (Its content is copied as files, and one that isn't there is passed over: all of it is read first.)
     for id in mailbox.messages.keys() {
-        load(*id)?;
+        load(*id).map_err(NotCopied::Message)?;
     }
     // (What waits to be downloaded again is missing there as it is here: named, and unavailable.)
-    let (saved, _) = save_at(from.into(), to, mailbox, if earlier { There::Itself } else { There::Nothing })?;
+    let (saved, _) = save_at(from.into(), to, mailbox, if earlier { There::Itself } else { There::Nothing }).map_err(NotCopied::Failed)?;
     take_place(to);
     shared(to).is_copy.store(true, Ordering::Relaxed);
     Ok(saved.bytes)
+}
+
+/// Where the messages of a copy of the mailbox at `from` are read from ([`save_copy_with`]): the files
+/// themselves, never memory, when those are what the copy is made of; `None` for anywhere.
+pub fn read_for_copy(from: &Path) -> Result<Option<Arc<dyn ContentSource>>, String> {
+    Ok(own_vault(from)?.is_some().then(|| Arc::new(OnDisk) as Arc<dyn ContentSource>))
 }
 
 /// [`Content`], but never from memory: what a copy made of the content files themselves will hold.
@@ -637,7 +622,7 @@ impl ContentSource for OnDisk {
 }
 
 /// The mailbox at a path is being copied, until this is dropped ([`being_copied`]).
-struct BeingCopied(Arc<Shared>);
+pub struct BeingCopied(Arc<Shared>);
 
 impl Drop for BeingCopied {
     fn drop(&mut self) {
@@ -648,7 +633,7 @@ impl Drop for BeingCopied {
 /// While the answer is held, nothing the mailbox at `path` keeps on disk is removed: a copy of it is
 /// read from there, as it was when that began, and the mailbox may be changed and saved meanwhile.
 /// What was due to go does with the first save after it.
-fn being_copied(path: &Path) -> BeingCopied {
+pub fn being_copied(path: &Path) -> BeingCopied {
     let shared = shared(path);
     shared.copying.fetch_add(1, Ordering::Relaxed);
     BeingCopied(shared)
@@ -664,7 +649,7 @@ fn form_gate() -> &'static std::sync::RwLock<()> {
 }
 
 /// Run `write` while the form of no mailbox changes ([`form_gate`]).
-pub(crate) fn while_form_stays<T>(write: impl FnOnce() -> T) -> T {
+pub fn while_form_stays<T>(write: impl FnOnce() -> T) -> T {
     let _held = form_gate().read().unwrap_or_else(std::sync::PoisonError::into_inner);
     write()
 }
@@ -677,18 +662,18 @@ fn stored_len(vault: Option<&seal::Vault>, len: u64) -> u64 {
 /// Reads content of one mailbox file from the content folder beside it, checked as [`fetch`]
 /// checks it, without keeping it in the cache: for reading through many bodies once (the word
 /// index), which would otherwise push out of the cache what is wanted again.
-pub(crate) struct Reader {
+pub struct Reader {
     path: PathBuf,
     dir: PathBuf,
     folders: Folders,
 }
 
 impl Reader {
-    pub(crate) fn new(path: &Path) -> Reader {
+    pub fn new(path: &Path) -> Reader {
         Reader { path: path.to_path_buf(), dir: blob_dir(&resolve(path)), folders: Folders::new() }
     }
 
-    pub(crate) fn read(&self, r: &ContentRef) -> Option<Vec<u8>> {
+    pub fn read(&self, r: &ContentRef) -> Option<Vec<u8>> {
         let r = Ref::from_model(r);
         get(&self.dir, &r, &self.folders).or_else(|| get_moved(&self.path, &self.dir, &r))
     }
@@ -712,7 +697,7 @@ fn get_moved(path: &Path, was: &Path, r: &Ref) -> Option<Vec<u8>> {
 /// where the file really is, as far as that is known ([`away_at`]): it is looked for at this moment.
 ///
 /// For reading, and for saying where it is. Whoever writes, renames or removes something there asks [`place_of`].
-pub(crate) fn resolve(path: &Path) -> PathBuf {
+pub fn resolve(path: &Path) -> PathBuf {
     let key = key_of(path);
     let Some((_, place)) = lock(places()).find(&key).filter(|(_, place)| place.open) else { return resolve_now(path) };
     seen_at(path).unwrap_or_else(|away| away.unwrap_or_else(|| place.led(&key).unwrap_or_else(|| path.to_path_buf())))
@@ -723,14 +708,14 @@ pub(crate) fn resolve(path: &Path) -> PathBuf {
 /// is: what is beside that name is another mailbox's.
 ///
 /// (The file itself is written only where [`standing`] says.)
-pub(crate) fn place_of(path: &Path) -> Result<PathBuf, String> {
-    seen_at(path).or_else(|away| away.ok_or_else(|| crate::io::elsewhere_text().to_string()))
+pub fn place_of(path: &Path) -> Result<PathBuf, String> {
+    seen_at(path).or_else(|away| away.ok_or_else(|| crate::io::ELSEWHERE.to_string()))
 }
 
 /// Where whoever works on the mailbox at `path` on a thread of its own finds it from now on, whatever its name
 /// is made to lead to (#3111): the file, as the disk spells it. While its name leads to another place already,
 /// that name, by which it is known here: what the name leads to is never taken for the mailbox.
-pub(crate) fn settled_at(path: &Path) -> PathBuf {
+pub fn settled_at(path: &Path) -> PathBuf {
     let Ok(file) = standing(path) else { return key_of(path) };
     let known = lock(places()).find(&key_of(path)).map(|(_, place)| place.full);
     known.unwrap_or_else(|| seal::full_now(&file))
@@ -859,7 +844,7 @@ fn found_again(
         return Ok(None);
     }
     *sought = None;
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     SOUGHT.set(SOUGHT.get() + 1);
     let (mut all_seen, mut n) = (true, 0usize);
     let entries = match fs::read_dir(above) {
@@ -970,7 +955,7 @@ fn real_file(file: &Path) -> Option<PathBuf> {
 }
 
 /// Whether `a` and `b` are one name of a mailbox file.
-pub(crate) fn is_one_name(a: &Path, b: &Path) -> bool {
+pub fn is_one_name(a: &Path, b: &Path) -> bool {
     key_of(a) == key_of(b)
 }
 
@@ -1146,12 +1131,12 @@ fn full_of_open(file: &Path) -> Option<PathBuf> {
 }
 
 /// The mailbox kept in no file until now was saved whole at `path`, and is open there from now on.
-pub(crate) fn is_kept_at(path: &Path) {
+pub fn is_kept_at(path: &Path) {
     set_open(path, true);
 }
 
 /// Nothing is known of what was at `path`, as when the program is started again.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) fn chosen_anew(path: &Path) {
     take_place(path);
 }
@@ -1163,7 +1148,7 @@ pub(crate) fn chosen_anew(path: &Path) {
 ///
 /// (Its folder, moved, with a link where it was, or called by its name in other letters, is its folder still.)
 pub(crate) fn standing(path: &Path) -> Result<PathBuf, String> {
-    seen_at(path).map_err(|_| crate::io::elsewhere_text().to_string())
+    seen_at(path).map_err(|_| crate::io::ELSEWHERE.to_string())
 }
 
 /// The one look at where the mailbox at `path` is: [`standing`]; or, when its path leads to another place, where
@@ -1211,7 +1196,7 @@ fn seen_at(path: &Path) -> Result<PathBuf, Option<PathBuf>> {
     }
     let moved = place.folder.is_some() && folder == place.folder;
     if was.file_name() == is.file_name() && (moved || is_spelled_so(&place, &is)) && place.names.len() < MAX_NAMES {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         if let Some(hook) = BEFORE_MOVED.take() {
             hook();
         }
@@ -1285,7 +1270,7 @@ const MAX_LINKS: usize = 32;
 
 /// The SHA-256 of a piece of content: its name on disk.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Digest([u8; 32]);
+pub struct Digest(pub [u8; 32]);
 
 impl Digest {
     pub fn of(bytes: &[u8]) -> Digest {
@@ -2030,7 +2015,7 @@ struct State {
     unchecked: Option<(PathBuf, Vec<(Ref, u32)>, Vec<Ref>)>,
     /// The bodies the budget holds that an opening for a window left on disk, newest first, for
     /// [`bodies_later`].
-    later: Option<Vec<crate::session::BodyLater>>,
+    later: Option<Vec<crate::io::BodyLater>>,
 }
 
 /// Messages the mailbox file no longer says as they are in memory, held by nothing but a weak
@@ -2118,7 +2103,7 @@ struct Shared {
     held: Mutex<Pins>,
     /// How many copies of the mailbox are being written from what is beside it ([`being_copied`]).
     copying: AtomicUsize,
-    /// What is there is a copy this program wrote before a switch ([`save_copy`]): the next one may take its place.
+    /// What is there is a copy this program wrote before a switch ([`save_copy_with`]): the next one may take its place.
     is_copy: AtomicBool,
     /// How far the save holding `state` has got: read without that lock, which a save holds
     /// from start to end.
@@ -2284,7 +2269,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 /// A new file for its owner only, created where nothing is (never through something already
 /// there by that name).
-pub(crate) fn create_private(path: &Path) -> std::io::Result<fs::File> {
+pub fn create_private(path: &Path) -> std::io::Result<fs::File> {
     let mut open = fs::OpenOptions::new();
     open.write(true).create_new(true);
     // Mail is private: nobody else on the machine reads it.
@@ -2327,7 +2312,7 @@ pub fn open_own(file: &Path, how: impl FnOnce(&mut fs::OpenOptions) -> &mut fs::
 /// [`open_own`], of a file MailCraft never gives a second name: one that has several is somebody else's as
 /// well. (Not for the mailbox file and its content, which copies of ours share. On Windows the standard
 /// library has no stable way to ask; there only who may change a file can give it another name.)
-pub(crate) fn open_single(file: &Path, how: impl FnOnce(&mut fs::OpenOptions) -> &mut fs::OpenOptions) -> std::io::Result<fs::File> {
+pub fn open_single(file: &Path, how: impl FnOnce(&mut fs::OpenOptions) -> &mut fs::OpenOptions) -> std::io::Result<fs::File> {
     let opened = open_own(file, how)?;
     if has_more_names(&opened.metadata()?) { Err(std::io::Error::other("the file has another name as well")) } else { Ok(opened) }
 }
@@ -2421,14 +2406,14 @@ fn sync_dir_of(path: &Path) {
 
 /// A file written to a temporary file beside it and renamed over it when it is whole
 /// ([`AtomicFile::commit`]); dropped before that, the temporary file goes and nothing changed.
-pub(crate) struct AtomicFile {
+pub struct AtomicFile {
     tmp: PathBuf,
     path: PathBuf,
     out: Option<std::io::BufWriter<fs::File>>,
 }
 
 impl AtomicFile {
-    pub(crate) fn create(path: &Path) -> std::io::Result<AtomicFile> {
+    pub fn create(path: &Path) -> std::io::Result<AtomicFile> {
         let mut tries = 0;
         loop {
             let tmp = temp_beside(path);
@@ -2453,13 +2438,13 @@ impl AtomicFile {
     }
 
     /// For a test: left where it is under its temporary name, as when the program stops there.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     fn abandon(self) {
         std::mem::forget(self);
     }
 
     /// Flushed to the disk, then renamed over the file it stands for.
-    pub(crate) fn commit(self) -> std::io::Result<()> {
+    pub fn commit(self) -> std::io::Result<()> {
         let path = self.path.clone();
         self.put_in_place()?;
         sync_dir_of(&path);
@@ -2497,7 +2482,7 @@ impl Drop for AtomicFile {
         // Not renamed over: what was written goes (whether or not it was renamed, it is no
         // longer under this name).
         drop(self.out.take());
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         if convert::UNREMOVABLE.get() {
             return;
         }
@@ -3043,8 +3028,8 @@ pub fn remove_unwritten(path: &Path) -> usize {
     removed
 }
 
-#[cfg(test)]
-pub(crate) fn end_session_for_test(path: &Path) {
+#[cfg(any(test, feature = "test-support"))]
+pub fn end_session_for_test(path: &Path) {
     lock(&shared(path).ahead).clear();
 }
 
@@ -3198,20 +3183,11 @@ pub struct Opened {
     /// attachments missing among them aren't in `unavailable` ([`open_for_window`]).
     pub unchecked: bool,
     /// Whether the file is as this installation last saved it ([`own`]). Otherwise what it has waiting
-    /// isn't to be done by itself, and whoever opens it holds it ([`Opened::hold`]).
+    /// isn't to be done by itself, and whoever opens it holds it (the engine's `store::Hold`).
     pub word: own::Word,
 }
 
 impl Opened {
-    /// Holds what the file opened at `path` has waiting, unless it is as this installation left it.
-    pub fn hold(&mut self, path: &Path) -> crate::cmd::from_file::Came {
-        if self.word == own::Word::Own {
-            return Default::default();
-        }
-        let known = own::known(path, &self.word, &self.mailbox);
-        crate::cmd::from_file::hold(&mut self.mailbox, known)
-    }
-
     /// What the owner is to be told about the opening, when something of the file couldn't be
     /// read: for the host to show (a status line, the CLI's output), not only to log.
     pub fn notice(&self) -> Option<String> {
@@ -3329,7 +3305,7 @@ pub fn open(path: &Path) -> Result<Opened, String> {
 
 /// [`open`], only to look at what is in the file: the mailbox that is open here, should it be the one at
 /// `path`, stays where it is ([`standing`]).
-pub(crate) fn open_to_look(path: &Path) -> Result<Opened, String> {
+pub fn open_to_look(path: &Path) -> Result<Opened, String> {
     let shared = shared(path);
     let mut st = lock(&shared.state);
     // (What is known of the open mailbox's file isn't of another at its name.)
@@ -3353,27 +3329,15 @@ pub fn open_with(path: &Path, progress: &OpenProgress) -> Result<Opened, String>
 /// (`store_before`): its header blocks were put beside it as it was read, and a window that is
 /// opened and closed without a change would otherwise put them there again at every opening.
 ///
-/// Nobody asks whose word the file is: for one known to be the owner's ([`open_first`]).
+/// Nobody asks whose word the file is: for one known to be the owner's ([`open_held`]).
 pub fn open_for_window(path: &Path, progress: &OpenProgress) -> Result<Opened, String> {
     open_held(path, progress, |_| {})
 }
 
-/// [`open_for_window`], for the mailbox a window starts with: what a file this installation didn't
-/// write last has waiting is held ([`Opened::hold`]) before anything is written; and the file is
-/// written at once, so that its owner is asked about it once. `updated`: it is the installation's
-/// own, which a version that noted nothing wrote last ([`own::first_start`]).
-pub fn open_first(path: &Path, progress: &OpenProgress, updated: bool) -> Result<Opened, String> {
-    open_held(path, progress, |opened| {
-        // (Also an earlier state of it is, where a note says so.)
-        if updated && opened.word == own::Word::Other {
-            crate::cmd::from_file::hold(&mut opened.mailbox, crate::cmd::from_file::Known::UPDATED);
-        } else {
-            opened.hold(path);
-        }
-    })
-}
-
-fn open_held(path: &Path, progress: &OpenProgress, hold: impl FnOnce(&mut Opened)) -> Result<Opened, String> {
+/// [`open_for_window`], for the mailbox a window starts with (the engine's `store::open_first`): `hold`
+/// holds what a file this installation didn't write last has waiting, before anything is written; and
+/// the file is written at once, so that its owner is asked about it once.
+pub fn open_held(path: &Path, progress: &OpenProgress, hold: impl FnOnce(&mut Opened)) -> Result<Opened, String> {
     // (One that can't be read now doesn't open either.)
     let old = matches!(crate::store_before::format_on_disk(path), Ok(Some(f)) if f < INDEX_VERSION);
     let mut opened = open_as(path, progress, Launch { checks_later: true, rows: Some(OPENING_ROWS) })?;
@@ -3399,20 +3363,22 @@ fn save_anew(path: &Path, mailbox: &Mailbox) -> Result<Saved, String> {
 
 /// How a mailbox file is opened: as it always was ([`Launch::default`]), or for a window that
 /// shows it at once ([`open_for_window`]).
+#[doc(hidden)]
 #[derive(Clone, Copy, Debug, Default)]
-struct Launch {
+pub struct Launch {
     /// The content left on disk is looked for afterwards ([`check_parts`]), not while opening.
-    checks_later: bool,
+    pub checks_later: bool,
     /// Bodies are brought into memory only for this many of the Inbox's newest messages (within
     /// the budget); `None`: for the newest mail of the whole mailbox, as far as the budget goes.
-    rows: Option<usize>,
+    pub rows: Option<usize>,
 }
 
 /// The Inbox's newest messages whose bodies a window brings in as it opens a mailbox: more than
 /// a window's list shows at once.
 pub const OPENING_ROWS: usize = 200;
 
-fn open_as(path: &Path, progress: &OpenProgress, launch: Launch) -> Result<Opened, String> {
+#[doc(hidden)]
+pub fn open_as(path: &Path, progress: &OpenProgress, launch: Launch) -> Result<Opened, String> {
     let started = Instant::now();
     let (opened, read_now) = open_file(path, progress, launch)?;
     // (What was read ahead was logged when it was read.)
@@ -3528,7 +3494,7 @@ fn open_file(path: &Path, progress: &OpenProgress, launch: Launch) -> Result<(Op
     let file = there_now(path);
     let place = Place::now(path, &file, true);
     let opened = open_locked(&mut st, path, &file, progress, launch)?;
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Some(hook) = BEFORE_OPENED.take() {
         hook();
     }
@@ -3928,7 +3894,7 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
 /// for a mailbox missing messages it can't tell, which would otherwise never come back (a
 /// folder's mark says they are here). What is here already isn't fetched twice: IMAP fetches only
 /// UIDs it doesn't have, and Graph lists the folder afresh and knows its messages by server id.
-pub(crate) fn forget_how_far_fetched(mailbox: &mut Mailbox) {
+pub fn forget_how_far_fetched(mailbox: &mut Mailbox) {
     for folder in &mut mailbox.folders {
         folder.uid_seen = 0;
         folder.uid_from = 0;
@@ -4005,15 +3971,15 @@ fn sysctl_memory() -> Option<u64> {
     std::str::from_utf8(out.stdout.get(..64).unwrap_or(&out.stdout)).ok()?.trim().parse().ok().filter(|n| *n > 0)
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 thread_local! {
     /// A budget a test sets for the mailboxes it opens on this thread (0: the machine's).
     static TEST_BUDGET: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// Open mailboxes on this thread with `budget` bytes for their bodies while `f` runs.
-#[cfg(test)]
-pub(crate) fn with_budget<T>(budget: u64, f: impl FnOnce() -> T) -> T {
+#[cfg(any(test, feature = "test-support"))]
+pub fn with_budget<T>(budget: u64, f: impl FnOnce() -> T) -> T {
     let before = TEST_BUDGET.replace(budget);
     let out = f();
     TEST_BUDGET.set(before);
@@ -4044,7 +4010,7 @@ pub fn body_budget() -> u64 {
 /// [`FALLBACK_BUDGET`] when that can't be read, and never more than [`MAX_CONTENT`]. The newest
 /// mail gets it; the rest is read when it is wanted.
 pub fn engine_body_budget() -> u64 {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     {
         let set = TEST_BUDGET.get();
         if set > 0 {
@@ -4072,7 +4038,7 @@ const UNMEASURED_JSON_MAX: u64 = if cfg!(test) { 8 << 20 } else { 1 << 30 };
 
 /// Memory not in use, where it can be read (Linux: `MemAvailable`); `None` elsewhere.
 fn available_memory() -> Option<u64> {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     {
         match TEST_AVAILABLE.get() {
             0 => {}
@@ -4091,13 +4057,15 @@ fn available_memory() -> Option<u64> {
     None
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 thread_local! {
     /// 0: the machine's; `u64::MAX`: unknown; else the bytes available.
     pub(crate) static TEST_AVAILABLE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// What [`max_json_items`] and [`headers_cap`] are to say (0: as ever).
-    pub(crate) static TEST_ITEMS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    pub(crate) static TEST_HEADERS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    pub static TEST_ITEMS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub static TEST_HEADERS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// What [`pack_slack`] is to say (0: as ever).
+    pub static TEST_PACK_SLACK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// Items a mailbox is always read with from JSON, whatever the budget (250 MB at a kilobyte each).
@@ -4108,8 +4076,8 @@ const MIN_JSON_ITEMS: usize = 250_000;
 /// and never fewer than [`MIN_JSON_ITEMS`],
 /// which a one-line `{}` message already costs. A file with more is refused while it is read, not
 /// after it has used the memory.
-pub(crate) fn max_json_items() -> usize {
-    #[cfg(test)]
+pub fn max_json_items() -> usize {
+    #[cfg(any(test, feature = "test-support"))]
     if TEST_ITEMS.get() > 0 {
         return TEST_ITEMS.get();
     }
@@ -4117,7 +4085,7 @@ pub(crate) fn max_json_items() -> usize {
 }
 
 /// How many of [`max_json_items`] the file of `mb` takes: all that is counted as it is read.
-pub(crate) fn items_of(mb: &Mailbox) -> usize {
+pub fn items_of(mb: &Mailbox) -> usize {
     fn lists<T>(of: &std::collections::BTreeMap<Id, Vec<T>>) -> usize {
         of.values().map(|l| l.len().saturating_add(1)).fold(0, usize::saturating_add)
     }
@@ -4182,18 +4150,27 @@ const MAX_ELEMENTS: u64 = 32 << 30;
 
 /// The budget a mailbox file is read within: [`max_json_items`] items and [`max_json_bytes`] of
 /// parsed values. One for the whole of a file, whatever its form and however many threads read it.
-pub(crate) fn open_budget() -> Arc<Budget> {
+pub fn open_budget() -> Arc<Budget> {
     Budget::new(max_json_items(), max_json_bytes())
 }
 
 /// The most bytes (as JSON) the headers of messages brought in at once may keep in memory: what the
 /// mail of a mailbox read as a stream may.
-pub(crate) fn headers_cap() -> u64 {
-    #[cfg(test)]
+pub fn headers_cap() -> u64 {
+    #[cfg(any(test, feature = "test-support"))]
     if TEST_HEADERS.get() > 0 {
         return TEST_HEADERS.get();
     }
     stream::kept_cap(0)
+}
+
+/// [`pack::PACK_SLACK`], or what a test set on this thread.
+fn pack_slack() -> u64 {
+    #[cfg(any(test, feature = "test-support"))]
+    if TEST_PACK_SLACK.get() > 0 {
+        return TEST_PACK_SLACK.get();
+    }
+    pack::PACK_SLACK
 }
 
 /// The error for a mailbox file that couldn't be read: that it would cost more memory than it may,
@@ -4323,9 +4300,9 @@ fn absent_of(dir: &Path, refs: &[Ref], folders: &Folders) -> Vec<Ref> {
 /// unlooked for ([`open_for_window`]): how many bodies and attachments are missing or damaged,
 /// for the window to say as the opening would have ([`Opened::notice`]). Once only: 0 after
 /// that, and for a file opened otherwise. Saves aren't held up meanwhile.
-pub fn check_parts(path: &Path) -> crate::session::Missing {
+pub fn check_parts(path: &Path) -> crate::io::Missing {
     let shared = shared(path);
-    let Some((dir, on_disk, originals)) = lock(&shared.state).unchecked.take() else { return crate::session::Missing::default() };
+    let Some((dir, on_disk, originals)) = lock(&shared.state).unchecked.take() else { return crate::io::Missing::default() };
     let folders = Folders::new();
     let missing = missing_of(&dir, &on_disk, &folders);
     let count = missing.iter().map(|(_, uses)| *uses as usize).fold(0usize, usize::saturating_add);
@@ -4343,21 +4320,21 @@ pub fn check_parts(path: &Path) -> crate::session::Missing {
     let lost = absent_of(&dir, &missing, &folders).into_iter().map(|r| r.to_model()).collect();
     // (Written again should a message have any of it once more.)
     lock(&shared.lost).extend(missing.iter().chain(&gone).map(|r| r.hash));
-    crate::session::Missing { count, refs: missing.into_iter().chain(gone).map(|r| r.to_model()).collect(), gone: lost }
+    crate::io::Missing { count, refs: missing.into_iter().chain(gone).map(|r| r.to_model()).collect(), gone: lost }
 }
 
 /// The bodies the memory budget holds that the opening of the file at `path` for a window left on
 /// disk ([`open_for_window`]), newest first, for the host to read ([`read_bodies`]) and hand to the
 /// session once the window shows (`Session::take_bodies`): what an opening otherwise reads at
 /// once. Once only: empty after that, and for a file opened otherwise.
-pub fn bodies_later(path: &Path) -> Vec<crate::session::BodyLater> {
+pub fn bodies_later(path: &Path) -> Vec<crate::io::BodyLater> {
     lock(&shared(path).state).later.take().unwrap_or_default()
 }
 
 /// Read `bodies` from the content folder of the mailbox file at `path`, as an opening reads them
 /// (each checked against its name; not kept in the cache of fetched content). A part that can't be
 /// read is left out of what was read and named among those that failed, once for each message.
-pub fn read_bodies(path: &Path, bodies: &[crate::session::BodyLater]) -> (Vec<crate::session::BodyRead>, Vec<ContentRef>) {
+pub fn read_bodies(path: &Path, bodies: &[crate::io::BodyLater]) -> (Vec<crate::io::BodyRead>, Vec<ContentRef>) {
     let dir = blob_dir(&resolve(path));
     let folders = Folders::new();
     let read = |r: Option<ContentRef>| {
@@ -4379,12 +4356,12 @@ pub fn read_bodies(path: &Path, bodies: &[crate::session::BodyLater]) -> (Vec<cr
         }
     };
     // (What the sender hid that can't be read is no hidden text, and not a failure to tell of.)
-    let hidden_of = |b: &crate::session::BodyLater| read(b.hidden).and_then(|(r, bytes)| bytes.map(|bytes| (r, bytes)));
+    let hidden_of = |b: &crate::io::BodyLater| read(b.hidden).and_then(|(r, bytes)| bytes.map(|bytes| (r, bytes)));
     let read: Vec<_> = fan_out(bodies.len(), |i| bodies.get(i).map(|b| (b.id, read(b.text), read(b.html), hidden_of(b))))
         .into_iter()
         .flatten()
         .flatten()
-        .map(|(id, text, html, hidden)| crate::session::BodyRead { id, text: ok(text), html: ok(html), hidden })
+        .map(|(id, text, html, hidden)| crate::io::BodyRead { id, text: ok(text), html: ok(html), hidden })
         .collect();
     (read, failed)
 }
@@ -4393,7 +4370,7 @@ pub fn read_bodies(path: &Path, bodies: &[crate::session::BodyLater]) -> (Vec<cr
 /// content files found missing ([`check_parts`]) with the bodies whose files are damaged among
 /// them, and the bodies the budget holds, read ([`bodies_later`], [`read_bodies`]): what an
 /// opening otherwise counts and reads at once. Once only.
-pub fn content_later(path: &Path) -> (crate::session::Missing, Vec<crate::session::BodyRead>) {
+pub fn content_later(path: &Path) -> (crate::io::Missing, Vec<crate::io::BodyRead>) {
     let mut missing = check_parts(path);
     let (read, failed) = read_bodies(path, &bodies_later(path));
     // (A file that isn't there was counted already, for every message that names it.)
@@ -4518,7 +4495,7 @@ fn fill(st: &mut State, dir: &Path, mailbox: &mut Mailbox, head: Head, mut parts
             .iter()
             .filter_map(|(id, text, html, hidden, _, _, _)| {
                 let (text, html, hidden) = (pick(text), pick(html), pick(hidden));
-                (text.is_some() || html.is_some() || hidden.is_some()).then_some(crate::session::BodyLater { id: *id, text, html, hidden })
+                (text.is_some() || html.is_some() || hidden.is_some()).then_some(crate::io::BodyLater { id: *id, text, html, hidden })
             })
             .collect();
         st.later = Some(later);
@@ -4682,10 +4659,10 @@ fn fill(st: &mut State, dir: &Path, mailbox: &mut Mailbox, head: Head, mut parts
             }
             // Its file surely gone (a build from before #30 swept it, say): the message is
             // written from its parts, and asks its server for the bytes again, keeping them
-            // named until a download brings them ([`crate::cmd::mail::check_again::lost`]).
+            // named until a download brings them ([`crate::asked_again::lost`]).
             if m.original.as_ref().and_then(|o| o.kept).is_some_and(|r| gone_originals.contains(&Ref::from_model(&r))) {
                 let kind = mailbox.accounts.iter().find(|a| a.id == m.account).map(|a| a.kind);
-                crate::cmd::mail::check_again::lost(kind, m);
+                crate::asked_again::lost(kind, m);
             }
         }
         // The header block stays on disk, named on the message (HS); a name that isn't one: no
@@ -4701,13 +4678,13 @@ fn fill(st: &mut State, dir: &Path, mailbox: &mut Mailbox, head: Head, mut parts
         let gone = |w: &Option<Want>| w.as_ref().and_then(|w| w.r).is_some_and(|r| gone_parts.contains(&r));
         if gone(&text) || gone(&html) || attachments.iter().any(gone) {
             let kind = mailbox.accounts.iter().find(|a| a.id == m.account).map(|a| a.kind);
-            if crate::cmd::mail::check_again::content_lost(kind, m, |r| gone_parts.contains(&Ref::from_model(r))) {
+            if crate::asked_again::content_lost(kind, m, |r| gone_parts.contains(&Ref::from_model(r))) {
                 filled.again = filled.again.saturating_add(1);
             }
         }
         // A draft that waited for its server's words, and has its own here again (#3255).
-        if crate::cmd::mail::check_again::words_here(m) {
-            crate::cmd::mail::check_again::no_words_come(m);
+        if crate::asked_again::words_here(m) {
+            crate::asked_again::no_words_come(m);
         }
         if let (Some(parts), Some(held)) = (parts.as_deref_mut(), held) {
             parts.insert(id, held);
@@ -5103,7 +5080,7 @@ fn save_locked(mut st: MutexGuard<'_, State>, shared: &Shared, path: &Path, mail
     if seq < st.newest {
         return Ok(Saved { unchanged: true, ..Saved::default() });
     }
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Some(hook) = BEFORE_SAVE.take() {
         hook();
     }
@@ -5163,7 +5140,7 @@ pub fn save_single(path: &Path, mailbox: &Mailbox) -> Result<u64, String> {
 /// the source mailbox alive throughout the write; no fully loaded copy or whole-file buffer.
 /// `replaces` has the last word once everything is written, before the file comes to stand at the
 /// path it is given: an error leaves what is there as it was.
-pub(crate) fn save_single_with(
+pub fn save_single_with(
     path: &Path,
     mailbox: &Mailbox,
     load: impl Fn(Id) -> Result<Arc<Message>, String>,
@@ -5173,7 +5150,7 @@ pub(crate) fn save_single_with(
     // (A copy of the mailbox holds nothing of its online archives either, #1818.)
     let on_disk = mailbox.for_disk();
     let mut st = lock(&shared.state);
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Some(hook) = BEFORE_SAVE.take() {
         hook();
     }
@@ -5207,7 +5184,7 @@ pub(crate) fn save_single_with(
             _ => Ok(m),
         }
     };
-    let bytes = export::write(&mut file, &on_disk, placed, MAX_MAILBOX_JSON).map_err(|e| format!("{}: {e}", path.display()))?;
+    let bytes = export::write(&mut file, &on_disk, placed, export::most()).map_err(|e| format!("{}: {e}", path.display()))?;
     replaces(&target).map_err(|e| format!("{}: {e}", path.display()))?;
     file.commit().map_err(|e| format!("{}: {e}", path.display()))?;
     // The file is another one now: nothing known about the old one holds, and a state of it
@@ -5340,9 +5317,9 @@ fn prepare(
 }
 
 /// Remember what the message list's marks need to know before putting the bytes on disk.
-pub(crate) fn note_kept_meeting(a: &mut mailcraft_model::Attachment) {
+pub fn note_kept_meeting(a: &mut mailcraft_model::Attachment) {
     if !a.data.is_empty() {
-        a.kept_meeting = crate::columns::meeting_mail(a);
+        a.kept_meeting = crate::meeting::meeting_mail(a);
     }
 }
 
@@ -5800,29 +5777,29 @@ fn refused_by_scanner(dir: &Path, r: &Ref, e: &std::io::Error) -> bool {
     e.kind() == std::io::ErrorKind::NotFound && blob_path(dir, &r.hash).is_some_and(|(sub, _)| sub.is_dir())
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 thread_local! {
     /// For a test: run once, right before the mailbox file is added to.
-    static BEFORE_APPEND: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
+    pub static BEFORE_APPEND: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
     /// The same, right before a save looks where the mailbox is to be written.
-    static BEFORE_SAVE: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
+    pub static BEFORE_SAVE: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
     /// The same, between the look whether anything is at a new place and that place being noted.
-    static BEFORE_PLACE: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
+    pub static BEFORE_PLACE: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
     /// The same, between reading a mailbox file and noting that it is open.
-    static BEFORE_OPENED: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
+    pub static BEFORE_OPENED: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
     /// The same, once a mailbox's folder was found moved, before that is noted.
-    static BEFORE_MOVED: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
+    pub static BEFORE_MOVED: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
     /// The same, when a whole save has written the content, before the file as it was is kept.
-    static BEFORE_KEEPING: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
+    pub static BEFORE_KEEPING: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
     /// How many times a folder was looked through for one that was moved ([`found_again`]).
-    static SOUGHT: Cell<usize> = const { Cell::new(0) };
+    pub static SOUGHT: Cell<usize> = const { Cell::new(0) };
 }
 
 /// Append `group` to the mailbox file at `path`, which must be `at` bytes long, flushed to the
 /// disk. A write that fails is taken back as far as it can be (what is left of it is closed by
 /// no commit, and isn't read).
 fn append(path: &Path, at: u64, group: &[u8]) -> Result<(), NotAppended> {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Some(hook) = BEFORE_APPEND.take() {
         hook();
     }
@@ -5993,9 +5970,9 @@ fn write_index_once(st: &mut State, path: &Path, mailbox: &Mailbox, held: &[Ref]
     let mut live = None;
     let wasteful = pack::current(&dir).is_some_and(|n| {
         let len = pack::len(&dir, n);
-        len > pack::PACK_SLACK && {
+        len > pack_slack() && {
             let live = *live.get_or_insert_with(|| pack_live(&dir, Some(&d), mailbox, &pinned));
-            len.saturating_sub(live) > pack::PACK_SLACK && len.saturating_sub(live) > live
+            len.saturating_sub(live) > pack_slack() && len.saturating_sub(live) > live
         }
     });
     if d.outgrown() || d.len > MAX_INDEX || wasteful {
@@ -6190,7 +6167,7 @@ fn compact(
     progress: &Progress,
 ) -> Result<Saved, String> {
     let dir = blob_dir(path);
-    let fresh = pack::current(&dir).is_some_and(|n| pack::len(&dir, n).saturating_sub(pack_live) > pack::PACK_SLACK);
+    let fresh = pack::current(&dir).is_some_and(|n| pack::len(&dir, n).saturating_sub(pack_live) > pack_slack());
     let mut pack = pack::Writer::compacting(&dir, fresh);
     let ground = Ground::of(path, path, &dir);
     let saved = compact_with(st, path, mailbox, keep, &mut pack, pinned, progress);
@@ -6220,7 +6197,7 @@ fn compact_with(
     pinned: &[Ref],
     progress: &Progress,
 ) -> Result<Saved, String> {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     at_step("begun")?;
     // (An earlier form of the file than this one is kept as `.format<n>` already.)
     let legacy = matches!(keep, Some(Keep::Legacy(_) | Keep::Streamed(_)));
@@ -6281,13 +6258,13 @@ fn compact_with(
     // The header blocks, those an opening put beside the file unflushed among them, flushed
     // before the file names them.
     pack.sync().map_err(|e| format!("{}: the header lines couldn't be written ({e})", dir.display()))?;
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Some(hook) = BEFORE_KEEPING.take() {
         hook();
     }
     // (That took its time, and what follows goes by names beside the file.)
     if is_exchanged(path) {
-        return Err(crate::io::elsewhere_text().to_string());
+        return Err(crate::io::ELSEWHERE.to_string());
     }
     // Before a newer format than the file's is first written over it: the file as it was, for
     // the MailCraft before this one (`store_before`).
@@ -6306,7 +6283,7 @@ fn compact_with(
         st.owed = None;
     }
     let Summed { inner, sum, len } = out.out;
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     at_step("written")?;
     // Writing it all took a while: what somebody else put there meanwhile is not written over (the
     // next save keeps it aside).
@@ -6316,7 +6293,7 @@ fn compact_with(
     own::note(path, &d.trail, Some(mailbox));
     inner.commit().map_err(io_error)?;
     own::written(path, &d.trail);
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     at_step("renamed")?;
     let (given_up, moved) = pack.done();
 
@@ -6506,7 +6483,7 @@ fn kept_aside(file: &Path, families: &[&str]) -> Vec<PathBuf> {
 
 /// The name of the file that `name`, a cloud drive's stand-in (iCloud's `.<name>.icloud`), stands
 /// for: it is away, not gone, and what is in it isn't known.
-pub(crate) fn stood_in(name: &str) -> Option<&str> {
+pub fn stood_in(name: &str) -> Option<&str> {
     name.strip_prefix('.')?.strip_suffix(".icloud").filter(|n| !n.is_empty())
 }
 
@@ -6615,7 +6592,7 @@ fn named_by_kept_aside(file: &Path) -> Option<(HashSet<Digest>, HashSet<u32>)> {
 }
 
 /// The content `refs` names was let go of by messages of the mailbox at `path` in its state
-/// `rev` (the session's [`crate::Session::rev`]): mail outside its account's mail to keep
+/// `rev` (the session's `Session::rev`): mail outside its account's mail to keep
 /// offline went back to its headers and preview (#143). Once a state at least that new is saved
 /// ([`forget_due`]), the files go at once, rather than with the sweep hours later; unless the
 /// mailbox file still names them (another message keeps the same file), a file kept aside does,
@@ -6632,7 +6609,7 @@ pub fn forget_when_saved(path: &Path, rev: u64, refs: impl IntoIterator<Item = C
 /// The owner removed mail, or an account, for good from the mailbox at `path`: the next state of it
 /// that is saved is written whole, so that the file holds none of it any more. (A save that only adds
 /// to the file would leave it there to be read.)
-pub(crate) fn write_whole_when_saved(path: &Path) {
+pub fn write_whole_when_saved(path: &Path) {
     shared(path).whole_from.store(next_seq(), Ordering::Relaxed);
 }
 
@@ -6642,15 +6619,15 @@ pub fn removed_mail_stays(path: &Path) -> Option<String> {
     lock(&shared(path).stays).clone()
 }
 
-#[cfg(test)]
-type AtStep = Box<dyn FnMut(&str) -> Result<(), String>>;
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
+pub type AtStep = Box<dyn FnMut(&str) -> Result<(), String>>;
+#[cfg(any(test, feature = "test-support"))]
 thread_local! {
     /// What a test does at each step of writing a file whole, on its own thread; an error stops it there.
     static AT_STEP: std::cell::RefCell<Option<AtStep>> = const { std::cell::RefCell::new(None) };
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 fn at_step(step: &str) -> Result<(), String> {
     AT_STEP.with_borrow_mut(|at| at.as_mut().map_or(Ok(()), |at| at(step)))
 }
@@ -6669,8 +6646,8 @@ fn forget_with_cap(path: &Path, rev: u64, refs: impl IntoIterator<Item = Content
     left_over
 }
 
-#[cfg(test)]
-pub(crate) fn forget_with_cap_for_test(path: &Path, rev: u64, refs: Vec<ContentRef>, cap: usize) -> usize {
+#[cfg(any(test, feature = "test-support"))]
+pub fn forget_with_cap_for_test(path: &Path, rev: u64, refs: Vec<ContentRef>, cap: usize) -> usize {
     forget_with_cap(path, rev, refs, cap)
 }
 
@@ -6691,7 +6668,7 @@ pub(crate) fn forget_with_cap_for_test(path: &Path, rev: u64, refs: Vec<ContentR
 ///
 /// What stays though this reading alone asked for it (it couldn't be removed, or what names it
 /// couldn't be told) is no longer protected once this is let go of: a later sweep takes it.
-pub(crate) struct Written {
+pub struct Written {
     path: PathBuf,
     /// What the reading asked for: when it last did, `None` once it is somebody else's too; and the
     /// file's time once the reading has written it.
@@ -6701,13 +6678,13 @@ pub(crate) struct Written {
 }
 
 impl Written {
-    pub(crate) fn beside(path: &Path) -> Written {
+    pub fn beside(path: &Path) -> Written {
         Written { path: path.to_path_buf(), asked: Mutex::default(), came_in: Mutex::default() }
     }
 
     /// `m` is being put into the mailbox. (What it names is asked for again, so that a save taken
     /// before doesn't end its protection.)
-    pub(crate) fn comes_in(&self, m: &Message) {
+    pub fn comes_in(&self, m: &Message) {
         let refs = kept_refs(m);
         if refs.is_empty() {
             return;
@@ -6726,7 +6703,7 @@ impl Written {
 
     /// The messages that came in ([`Written::comes_in`]) are in the mailbox for good, and what they
     /// name with them.
-    pub(crate) fn keep(&self) {
+    pub fn keep(&self) {
         let came_in = std::mem::take(&mut *lock(&self.came_in));
         lock(&self.asked).retain(|hash, _| !came_in.contains(hash));
     }
@@ -6758,7 +6735,7 @@ impl Written {
     }
 
     /// Remove what the reading wrote and nothing names (the invariant above). How many files went.
-    pub(crate) fn take_back(&self) -> usize {
+    pub fn take_back(&self) -> usize {
         if !lock(&self.asked).values().any(|(ours, written)| ours.is_some() && written.is_some()) {
             return 0;
         }
@@ -7040,7 +7017,7 @@ pub fn sweep(path: &Path, grace: Duration) -> Result<Swept, String> {
         }
     }
     // And of a copy of it that wasn't finished before a switch to Graph: a whole mailbox's size.
-    for stale in crate::cmd::graph_switch::unfinished_backups(&file) {
+    for stale in crate::beside::unfinished_backups(&file) {
         let Ok(meta) = fs::symlink_metadata(&stale) else { continue };
         if meta.is_file() && old(&meta) {
             remove(&stale, &meta, &mut swept);
@@ -7272,6 +7249,11 @@ impl Queue {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+#[path = "store_helpers_tests.rs"]
+pub mod helpers;
+
 #[cfg(test)]
 #[path = "store_tests.rs"]
 mod tests;
@@ -7283,10 +7265,6 @@ mod size_tests;
 #[cfg(test)]
 #[path = "store_open_tests.rs"]
 mod open_tests;
-
-#[cfg(test)]
-#[path = "store_bench_tests.rs"]
-mod bench_tests;
 
 #[cfg(test)]
 #[path = "store_large_tests.rs"]

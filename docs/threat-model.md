@@ -941,7 +941,7 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
 - **An open mailbox stays where it was opened.** The mailbox file may be a link, by its owner's
   choice, and is followed when it is opened. Somebody who can write a folder on the way could put
   another link there while it is open, to a file of the owner's, so where it led is kept
-  (`standing`, `crates/engine/src/store.rs`). Once the file, or a folder it is in, leads somewhere
+  (`standing`, `crates/store/src/store.rs`). Once the file, or a folder it is in, leads somewhere
   else, nothing is saved over, tidied up, encrypted or removed there: the save fails and says why,
   the changes stay in the window, and the mailbox can be saved under another name; MailCraft closed
   without that, or while the folder is gone, keeps it in a new file with "unsaved" in its name, and says
@@ -968,13 +968,14 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
     their path leads alone, so only a link or junction is noticed. A file whose bytes a cloud drive or
     the disk itself holds elsewhere is opened a second time there, by its name, and told to be the same by
     its length and times alone.
-  (`crates/engine/src/store_place_tests.rs`, `store_linked_files_tests.rs`,
-  `store_names_tests.rs`, `store_ground_tests.rs`).
+  (`crates/store/src/store_place_tests.rs`, `store_linked_files_tests.rs`, `store_ground_tests.rs`;
+  with a session, `crates/engine/src/stored_place_tests.rs`, `stored_linked_files_tests.rs`,
+  `store_names_tests.rs`).
 - **A link beside a mailbox is not followed**, but for its content folder. A mailbox may be in a
   folder that others write to, who can leave a link at any name MailCraft gives a file or folder of
   its own there. A new file is made only where nothing is (`create_private`, `AtomicFile`), and one
   that is there is opened without following a link and looked at through its handle before anything
-  of it changes (`open_own`, `crates/engine/src/store.rs`; on Unix `O_NOFOLLOW`, on Windows
+  of it changes (`open_own`, `crates/store/src/store.rs`; on Unix `O_NOFOLLOW`, on Windows
   `FILE_FLAG_OPEN_REPARSE_POINT`). The word index, the packs of header lines and what says that a
   change of encryption isn't finished (`.converting`) are also refused when they are a second name of
   another file (Unix only). What is remembered of the encryption (`.encryption`) is read by any of its
@@ -993,7 +994,7 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   a piece of content and isn't it: damaged, or of another length, it is written again with the right
   content. One of the same name and length only has its time renewed.
 - **Files are the owner's alone:** on Unix the mailbox file and its message content are created
-  0600 and their folders 0700 (`crates/engine/src/store.rs`), and so are the settings folder, the
+  0600 and their folders 0700 (`crates/store/src/store.rs`), and so are the settings folder, the
   logs and the pictures kept from the web (`apps/mailcraft/src/logging.rs`,
   `apps/mailcraft/src/picture_cache.rs`); a settings, log or picture folder that an earlier version
   left open to others is closed when MailCraft next uses it. On Windows they live in the owner's
@@ -1238,7 +1239,7 @@ the file that holds it.
 messages and attachments (`crates/mime`, `crates/html`, `crates/ical`, `crates/vcard`,
 `crates/charset`); mail servers and Microsoft Graph (`crates/proto`, `crates/net`); the web, for
 pictures the owner asked for (`mailcraft_net::pictures::fetch`, the only way out but for the account's own server, `crates/jmap/src/pictures.rs`); mailbox and
-settings files (`crates/engine/src/store.rs`); commands from the control channel and MCP
+settings files (`crates/store/src/store.rs`); commands from the control channel and MCP
 (`crates/engine`, the agent gate in `docs/mcp.md`).
 
 **Secure design principles applied.**

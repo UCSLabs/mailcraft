@@ -8,7 +8,7 @@ shape — layers, "everything is a command", the swappable egui front end, the c
 
 ## Layers
 
-30 crates, 4 apps (the Android app is a Gradle project, not a Cargo member) and `xtask` (`cargo xtask stats` prints lines and tests per crate). Layering is
+35 crates, 4 apps (the Android app is a Gradle project, not a Cargo member) and `xtask` (`cargo xtask stats` prints lines and tests per crate). Layering is
 enforced by `cargo xtask layers`: a crate may only depend on crates in lower layers (five exceptions:
 inside L3, `net` drives `proto`; inside L0, `link` uses `names`; inside L2, `mime-model` reads and
 writes through `mime`, and `mime` opens TNEF streams with `tnef`, which reads code pages and rich
@@ -47,7 +47,8 @@ egui, eframe, winit or rfd.
 | L3 | `ews` | Exchange Web Services (Microsoft's public documentation only) without sockets or browser APIs: the SOAP request writer, a hostile XML reader, the response-code and `ErrorServerBusy` judgement and `GetFolder`, Autodiscover as a state machine the host drives (the order of places, redirects, the owner's say for another host, Exchange Online told apart), Basic credentials, NTLMv2 written from MS-NLMP (the three legs, MIC, channel binding; MD4, MD5 and HMAC from RustCrypto) and the choice of NTLM or Basic from what the server offers, and mail down: `SyncFolderHierarchy`, `SyncFolderItems` and `GetItem` with their answer readers, and `sync_mail`/`fetch_messages`, which run them over any `HttpExchange` and hand the run back in pieces (waiting for a busy server through a hook the host gives); the program does the exchange (`HttpExchange`); a strict in-process stand-in of Exchange Web Services and of Autodiscover for tests (`stand-in` feature) (#252); going up: changes of messages and folders, drafts kept in the server's Drafts and found again by a marker, sending, never repeated after a lost answer (`changes`, `compose`, `up`); NTLM or Basic chosen from the server's offer (`auth`); the organisation's Offline Address Book downloaded from the account's own server and read by `oab` (`oab`, #1393) |
 | L3 | `zimbra` | A Zimbra Collaboration server's own web service (Zimbra's public SOAP and REST references only) without sockets or browser APIs: the SOAP request in JSON with the sign-in token in its header (never in an address), the reading of an answer as hostile JSON (a fault by its code alone, nothing a server wrote kept), `AuthRequest`, `GetFolderRequest` (the folders of mail as a complete listing), `SyncRequest` (what changed since a token), `SearchRequest` (headers and a preview by folder or by id), a message whole from its REST address with the token in a cookie, and `sync_mail`/`fetch_messages`, which run them over any `HttpExchange` and hand the run back in pieces; a strict in-process stand-in of a Zimbra server for tests (`stand-in` feature). Experimental: the host sets `Session::zimbra` from `MAILCRAFT_ZIMBRA=1`; engine commands build requests and apply validated results, while normal Send/Receive still needs host-runner wiring |
 | L3 | `jmap` | JMAP (RFC 8620, 8621) without sockets or browser APIs: builds each HTTP request and judges the answer, the program does the exchange (`HttpExchange`); an in-process server for tests (`stand-in` feature). The browser build runs it over `fetch`, the desktop app over `mailcraft_net::https` (M6, [jmap.md](jmap.md)); the browser build and the desktop app also listen to the session's event source through it for push (`push`: the event stream format read without I/O, #1522, #2405) |
-| L4 | `engine` | `Session` (mailbox, selection, view, the message being written, undo), the **command registry** (`cmd/*.rs`), the message list (`list.rs`), the Outlook feature catalog (`catalog.rs`), the sample mailbox, file dispatch (`io.rs`) |
+| L3 | `store` | The mailbox on disk, over `model` alone (#2688): the mailbox file (a log of records) and its content folder, encryption at rest, the background saver, sweeps, the documents of calendar servers beside it, the lock that says who has it open, and the one-file form every build reads and writes (`io`). It knows no session and no command; other crates reach it through `mailcraft_engine::store`. The word index beside the mailbox (`words.rs`) is the engine's |
+| L4 | `engine` | `Session` (mailbox, selection, view, the message being written, undo), the **command registry** (`cmd/*.rs`), the message list (`list.rs`), the Outlook feature catalog (`catalog.rs`), the sample mailbox, file dispatch (`io.rs`) over the mailbox on disk of `store` |
 | L5 | `host` | What a platform gives the program, below the window and without egui: the `Platform` trait (credential store, opening the sign-in page and files, notifications, a bounded connection, a memory budget), `init`, and `run_job`, which runs a background job on a thread of its own with the platform in hand; the Microsoft To Do, Graph, IMAP and SMTP, message-fetch and calendar runs (an IMAP run signs in with a password or with its provider's access token, renewed on the job's thread: `imap`), which build for wasm only as their plain request and result types; the calendar's and the to-dos' jobs in flight between Send/Receive runs (`calendar_job`, `tasks_job`: the request a plan of the engine's makes, and the answer taken in through the engine), which the desktop and the phone both drive. The desktop's platform is `crates/ui-egui/src/platform.rs` |
 | L5 | `mcp` | MCP server: tools over the command registry; headless or bridged to the running app |
 | L6 | `ui-egui` | The front end: title bar with search, ribbon, module bar, folder pane, message list, reading pane, composer, calendar, people, tasks, Backstage, dialogs, themes, control channel, headless `ui_shot` example |
@@ -148,15 +149,15 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
 - **Conversations are grouped by topic** (the subject without `RE:`/`FW:` prefixes) within an
   account, as the incumbent does, not by `References` chains.
 - **A mailbox file, and its content beside it.** On the desktop `mailbox.mailcraft` holds
-  everything but content as a log of records (format 5, `crates/engine/src/store_index.rs`): the
+  everything but content as a log of records (format 5, `crates/store/src/store_index.rs`): the
   rest of the mailbox, and one record per message, contact, event or task; bodies and attachments
   over a kilobyte are write-once files named by their SHA-256 in `mailbox.mailcraft.blobs/`
-  (`crates/engine/src/store.rs`). So is a message's header block over a kilobyte: the header
+  (`crates/store/src/store.rs`). So is a message's header block over a kilobyte: the header
   lines nothing in the program reads by name (`mailcraft_model::headers`: those it reads by name
   are `WORKING`, which a test holds to the source), kept apart and in order, read only by View
   Source and what writes a message whole (`Session::loaded_message`). The blocks are packed one
   after another in a few `headers-<n>.pack` files there rather than a file each (#1376,
-  `crates/engine/src/store_pack.rs`): a record names its block's SHA-256, length, pack and
+  `crates/store/src/store_pack.rs`): a record names its block's SHA-256, length, pack and
   offset, a save appends and flushes the pack before the record that names it, every read is
   bounded by the pack's length and checked against the SHA-256, and the whole rewrite writes a
   fresh pack when the old one holds more than 16 MB nothing names (what an Undo step holds counts
@@ -200,7 +201,7 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   written back so in every form, and nothing here sends, receives or changes its settings: going
   back to the version before, after an update that didn't start, loses nothing of it.
 - **A mailbox can be kept encrypted on disk** (off unless its owner turns it on in File › Info;
-  `crates/engine/src/store_seal.rs`). The file then begins `MailCraft sealed`, which every
+  `crates/store/src/store_seal.rs`). The file then begins `MailCraft sealed`, which every
   MailCraft before calls one from a newer version, and holds the same records, each sealed with
   AES-256-GCM. The mailbox has a random 256-bit key and a random id; the clear header holds the id,
   a random file id and a random salt. **No nonce comes twice**: each save that appends begins a

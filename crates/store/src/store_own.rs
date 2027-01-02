@@ -19,7 +19,7 @@ use mailcraft_model::{CameFrom, Mailbox};
 
 use super::index::Trail;
 use super::{AtomicFile, Digest, create_private_dir_all};
-use crate::cmd::from_file::Known;
+use crate::io::Known;
 
 /// The notes' folder in the settings folder, a file for each mailbox.
 const FOLDER: &str = "saved-mailboxes";
@@ -47,10 +47,10 @@ const ANSWERS: &str = "answers ";
 
 static SETTINGS: OnceLock<PathBuf> = OnceLock::new();
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 thread_local! {
     /// For a test: the settings folder of this thread's saves and openings.
-    pub(crate) static TEST_SETTINGS: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    pub static TEST_SETTINGS: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Has every save from now on noted in the settings folder `settings`. Without it no file is known
@@ -72,7 +72,7 @@ pub fn kept() -> bool {
 }
 
 fn folder() -> Option<PathBuf> {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Some(dir) = TEST_SETTINGS.with_borrow(Clone::clone) {
         return Some(dir.join(FOLDER));
     }

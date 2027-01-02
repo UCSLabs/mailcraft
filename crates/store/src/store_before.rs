@@ -91,7 +91,7 @@ pub fn keep_before_newer_format(path: &Path, writing: u32, version: &str) -> io:
     // link somebody left at that name isn't: it goes, not what it leads to.
     match fs::symlink_metadata(&kept) {
         Ok(there) if there.is_file() => return Ok(Some(kept)),
-        Ok(_) if !ground.holds() => return Err(io::Error::other(crate::io::elsewhere_text().to_string())),
+        Ok(_) if !ground.holds() => return Err(io::Error::other(crate::io::ELSEWHERE.to_string())),
         Ok(_) => fs::remove_file(&kept).or_else(|_| fs::remove_dir(&kept))?,
         Err(_) => {}
     }
@@ -161,7 +161,7 @@ pub fn put_back(path: &Path, version: &str) -> io::Result<bool> {
     let ground = crate::store::Ground::of(path, path, path);
     // (Once, before both: stopped between them, no file would have the mailbox's name.)
     if !ground.holds() {
-        return Err(io::Error::other(crate::io::elsewhere_text().to_string()));
+        return Err(io::Error::other(crate::io::ELSEWHERE.to_string()));
     }
     if fs::symlink_metadata(path).is_ok() {
         if fs::symlink_metadata(&after).is_ok() {

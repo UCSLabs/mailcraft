@@ -9,6 +9,7 @@ use std::process::ExitCode;
 
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::from_file::Came;
+use mailcraft_engine::store::Hold as _;
 use mailcraft_engine::store::seal::{MailboxId, MailboxKey, MailboxKeys};
 use mailcraft_model::Mailbox;
 use mailcraft_model::secret::Secret;

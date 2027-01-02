@@ -251,7 +251,7 @@ fn a_folder_exchanged_while_a_failed_change_is_undone_loses_nothing() {
         if !on {
             key.encrypt(&path);
         }
-        session_at(&path);
+        open_at(&path);
         // The other: another mailbox of that form, with all that the change would have written, and more.
         fs::create_dir(&theirs).unwrap();
         fs::copy(&path, theirs.join("m.mailcraft")).unwrap();
@@ -301,8 +301,8 @@ fn a_links_folder_exchanged_while_a_copy_in_it_goes_loses_nothing() {
         save(&file, &secret_mailbox(4)).unwrap();
         chosen_anew(&file);
         assert!(link(&file, &path));
-        let s = session_at(&path);
-        let backup = crate::cmd::graph_switch::backup_path(&path, "2026-10-16").unwrap();
+        let s = open_at(&path);
+        let backup = backup_of(&path);
         copy_with_folders(&path, &backup, &s.mailbox).unwrap();
         assert!(backup.parent() == Some(&*links) && convert::plain_copies(&path).contains(&backup));
         deep_copy(&links, &theirs);

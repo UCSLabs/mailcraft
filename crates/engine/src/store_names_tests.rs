@@ -8,6 +8,11 @@
 //! The sequences are the same ones each time. For more of them: `MAILCRAFT_NAMES_SECONDS=1800 cargo test
 //! --release -p mailcraft-engine names::`.
 
+use std::collections::BTreeMap;
+use std::io::Write as _;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use super::*;
 
 /// What is in the text of the mailbox that is open, and in no other.
@@ -127,7 +132,7 @@ struct World {
     /// The other mailbox's folder, and what is in it.
     other: PathBuf,
     held: BTreeMap<PathBuf, Vec<u8>>,
-    s: crate::Session,
+    s: Session,
     /// The names of the mailbox, as when it was opened.
     names: Vec<PathBuf>,
     words: Option<crate::words::Words>,
@@ -210,7 +215,7 @@ impl World {
             base,
             held: held_in(&other),
             other,
-            s: crate::Session::new(Mailbox::default()),
+            s: Session::new(Mailbox::default()),
             names: Vec::new(),
             words: None,
             key,
@@ -237,7 +242,7 @@ impl World {
         }
         // (What it does on a thread of its own looks, and then writes. What is exchanged in between isn't covered:
         // `docs/threat-model.md`.)
-        while convert::LOOKS.load(Ordering::SeqCst) > 0 {
+        while looks_going() > 0 {
             std::thread::sleep(Duration::from_millis(1));
         }
     }

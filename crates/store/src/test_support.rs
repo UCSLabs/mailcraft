@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Small limits for tests of how a mailbox file is opened (the `test-support` feature, which only
-//! the engine's own tests and the fuzz targets turn on): what a file may cost in memory, and
+//! the tests of the store and the engine and the fuzz targets turn on): what a file may cost in memory, and
 //! whether a file is read as a stream whatever its size; and a file system that gives no file a
 //! second name. Set on a thread, for what that thread opens and saves.
 
@@ -21,6 +21,7 @@ pub struct Limits {
 }
 
 thread_local! {
+    static SMALL_COPIES: Cell<bool> = const { Cell::new(false) };
     static LIMITS: Cell<Option<Limits>> = const { Cell::new(None) };
 }
 
@@ -34,6 +35,24 @@ pub fn with_limits<T>(limits: Limits, f: impl FnOnce() -> T) -> T {
     }
     let _restore = Restore(LIMITS.with(|l| l.replace(Some(limits))));
     f()
+}
+
+/// Write mailboxes as one file on this thread with the small limits this crate's own tests have (16 MB
+/// for the file, 4 MB for a message) while `f` runs.
+pub fn with_small_copies<T>(f: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            SMALL_COPIES.with(|s| s.set(self.0));
+        }
+    }
+    let _restore = Restore(SMALL_COPIES.with(|s| s.replace(true)));
+    f()
+}
+
+/// Whether [`with_small_copies`] is on for this thread.
+pub(crate) fn small_copies() -> bool {
+    SMALL_COPIES.with(Cell::get)
 }
 
 thread_local! {
@@ -75,7 +94,7 @@ pub fn hold_word_index(mailbox: &Path) -> Sender<()> {
     go_on
 }
 
-pub(crate) fn wait_to_open(file: &Path) {
+pub fn wait_to_open(file: &Path) {
     let held = HELD.lock().unwrap_or_else(PoisonError::into_inner).remove(file);
     if let Some(held) = held {
         let _ = held.recv();

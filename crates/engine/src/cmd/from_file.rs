@@ -15,24 +15,7 @@ use super::fail;
 use crate::{CmdResult, CommandSpec, Session, p};
 
 pub use mailcraft_model::{CAME_WITH_FILE, DRAFT_CAME_WITH_FILE, DRAFT_WAITED, HELD_BEFORE, WAITED};
-
-/// What of a mailbox file somebody else wrote last is known to be this installation's own word
-/// (`store::own::known`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Known {
-    /// What sorts mail as it comes: the rules on this computer, the Safe and Blocked Senders.
-    pub rules: bool,
-    /// What the owner let go to each account's servers.
-    pub answers: bool,
-    /// Whose word the rest is.
-    pub why: CameFrom,
-}
-
-impl Known {
-    /// The installation's own mailbox at its first start since saves are noted: what sorts its mail and
-    /// what was answered go on, and what waits is asked about once.
-    pub const UPDATED: Known = Known { rules: true, answers: true, why: CameFrom::Update };
-}
+pub use mailcraft_store::io::Known;
 
 /// What [`hold`] held that wasn't before.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

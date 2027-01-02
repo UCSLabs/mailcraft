@@ -32,6 +32,24 @@ pub(super) fn write(out: &mut impl Write, mailbox: &Mailbox, load: impl Fn(Id) -
     Ok(out.bytes)
 }
 
+/// The most bytes a mailbox written as one file may come to: what is read back.
+pub(super) fn most() -> u64 {
+    #[cfg(any(test, feature = "test-support"))]
+    if crate::test_support::small_copies() {
+        return 16 << 20;
+    }
+    super::MAX_MAILBOX_JSON
+}
+
+/// The most bytes a message of it may come to.
+fn most_of_message() -> u64 {
+    #[cfg(any(test, feature = "test-support"))]
+    if crate::test_support::small_copies() {
+        return 4 << 20;
+    }
+    super::stream::MAX_ITEM
+}
+
 /// Why a mailbox of more than `limit` bytes isn't written as one file.
 pub(super) fn over(limit: u64) -> String {
     format!(
@@ -44,7 +62,7 @@ pub(super) fn over(limit: u64) -> String {
 pub(super) fn message_over() -> String {
     format!(
         "a message is more than the mailbox reader holds ({} MB); nothing was written. Save to another folder instead, which keeps content beside the mailbox file",
-        super::stream::MAX_ITEM >> 20
+        most_of_message() >> 20
     )
 }
 
@@ -62,7 +80,7 @@ impl<F: Fn(Id) -> Result<Arc<Message>, String>> Serialize for Messages<'_, F> {
             map.serialize_key(id)?;
             // The streaming reader starts its item gate after the key, before the colon.
             // Share that boundary with the writer, without a second pass or a JSON buffer.
-            self.message_left.set(Some(super::stream::MAX_ITEM));
+            self.message_left.set(Some(most_of_message()));
             // Use the model's whole-mailbox path, including compatibility with older readers.
             map.serialize_value(&mailcraft_model::messages::as_written(&message))?;
             self.message_left.set(None);
