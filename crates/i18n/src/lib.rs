@@ -43,6 +43,7 @@ mod finnish_tests;
 #[cfg(test)]
 mod japanese_tests;
 #[cfg(test)]
+mod nb_tests;
 mod korean_tests;
 #[cfg(test)]
 mod polish_tests;
@@ -97,6 +98,7 @@ pub enum Lang {
     PortuguesePortugal,
     Korean,
     Turkish,
+    Norwegian,
     Finnish,
     /// Accented look-alikes of the English text, for finding text that skips translation. Set by
     /// command only; never offered.
@@ -105,6 +107,7 @@ pub enum Lang {
 
 impl Lang {
     /// Every language there is a name for (whether or not it has a catalogue yet).
+    pub const ALL: [Lang; 20] = [
     pub const ALL: [Lang; 21] = [
         Lang::English,
         Lang::French,
@@ -125,6 +128,7 @@ impl Lang {
         Lang::PortuguesePortugal,
         Lang::Korean,
         Lang::Turkish,
+        Lang::Norwegian,
         Lang::Finnish,
         Lang::Pseudo,
     ];
@@ -156,6 +160,7 @@ impl Lang {
             Lang::PortuguesePortugal => "pt_PT",
             Lang::Korean => "ko",
             Lang::Turkish => "tr",
+            Lang::Norwegian => "no",
             Lang::Finnish => "fi",
             Lang::Pseudo => "pseudo",
         }
@@ -210,6 +215,9 @@ impl Lang {
                 Lang::PortugueseBrazil
             }),
             "tr" => Some(Lang::Turkish),
+            // Bokmal. `nn` is Nynorsk: a different written language, and no catalogue is
+            // served to a reader who asked for it.
+            "no" | "nb" => Some(Lang::Norwegian),
             "fi" => Some(Lang::Finnish),
             _ => None,
         }
@@ -237,6 +245,7 @@ impl Lang {
             Lang::PortuguesePortugal => "Português europeu",
             Lang::Korean => "한국어",
             Lang::Turkish => "Türkçe",
+            Lang::Norwegian => "Norsk bokmål",
             Lang::Finnish => "Suomi",
             Lang::Pseudo => "Pseudo",
         }
@@ -264,6 +273,7 @@ impl Lang {
                 | Lang::PortuguesePortugal
                 | Lang::Korean
                 | Lang::Turkish
+                | Lang::Norwegian
                 | Lang::Finnish
         )
     }
@@ -577,6 +587,7 @@ mod tests {
             expected.push("한국어 (미리 보기)");
         }
         expected.push("Türkçe (önizleme)");
+        expected.push("Norsk bokmål (forhåndsvisning)");
         expected.push("Suomi (esikatselu)");
         assert_eq!(names, expected);
         assert_eq!(Lang::from_pref("auto", Some("de_AT.UTF-8")), Lang::German);
