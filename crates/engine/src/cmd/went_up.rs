@@ -32,6 +32,7 @@ pub(super) struct WentUp<'a> {
 /// Take in what became of what went up from `account`. What the server refused is added to
 /// `errors`, and kept for the status at the end of the run. How many messages were sent.
 pub(super) fn take_in(s: &mut Session, account: Id, up: &WentUp, taken: &mut Taken, errors: &mut Vec<String>) -> usize {
+    let held = if up.changes.is_empty() && up.messages.is_empty() { Vec::new() } else { graph_mail::held_deletions(s) };
     let folders = graph_mail::changes_done(&mut s.mailbox, account, up.changes, s.interface_language, taken);
     if up.folders_at_end {
         s.graph_said.entry(account).or_default().extend(folders.iter().cloned());
@@ -51,6 +52,7 @@ pub(super) fn take_in(s: &mut Session, account: Id, up: &WentUp, taken: &mut Tak
             made_or_put_back(s, &done.outcome, taken);
         }
     }
+    graph_mail::deletions_follow(s, account, &held, up.changes, up.messages);
     // What was made here from another mailbox of the same owner's (#70).
     for done in up.placed {
         if graph_place::place_done(&mut s.mailbox, account, done, &mut refusals) {

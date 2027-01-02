@@ -18,17 +18,18 @@
 //! listing doesn't have is removed with its mail, which the server no longer has either, and a
 //! listing that was cut short removes nothing (R3 spec S6–S8).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mailcraft_model::sync::{
     ChangeOutcome, FolderChange, FolderChangeDone, FolderListing, GraphFetchRequest, GraphFetchResult, GraphFolder, GraphLink, GraphMailRequest,
-    GraphMailResult, MAX_DRAFTS, MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_PLACES, Shown, SyncPhase,
+    GraphMailResult, MAX_DRAFTS, MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_PLACES, MessageChange, MessageChangeDone, MessageOutcome, Shown,
+    SyncPhase,
 };
 use mailcraft_model::{AccountKind, Folder, FolderKind, Id, Mailbox, Queued, ServerFolder, listed_folder_name};
 use serde_json::{Value, json};
 
 use super::graph_down::{self, Down};
-use super::graph_up;
+use super::graph_up::{self, TakenOut};
 use super::sync_progress::{self, Piece};
 use super::{bad, fail, went_up};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
@@ -72,7 +73,7 @@ pub fn graph_mail_request(s: &Session, account: Id) -> Result<GraphMailRequest, 
     // with its own ids (#70: the host asks `/users/{address}/…`, never `/me`): its drafts in its
     // own Drafts, what is sent from it through its own address, the copy in its Sent Items.
     let (drafts, sends) = (super::graph_drafts::draft_changes(s, account, MAX_DRAFTS).0, super::graph_send::sends(s, account));
-    let changes = folder_changes(&s.mailbox, account, MAX_FOLDER_CHANGES).0;
+    let changes = changes_to_ask(s, account);
     let makes = changes.iter().any(|c| matches!(c, FolderChange::Create { .. }));
     Ok(GraphMailRequest {
         account,
@@ -112,6 +113,7 @@ pub fn graph_mail_request_noted(s: &mut Session, account: Id) -> Result<GraphMai
     if request.send_by_smtp {
         super::graph_send::note_sends(s, &request.sends);
     }
+    s.driver.round.run_begins(account);
     Ok(request)
 }
 
@@ -253,6 +255,11 @@ fn moved_here(mb: &Mailbox, folder: &Folder) -> bool {
 /// at most are folders to make, as long as others wait: a deletion may free the name they wait for
 /// (#3382).
 pub(super) fn folder_changes(mb: &Mailbox, account: Id, limit: usize) -> (Vec<FolderChange>, usize) {
+    folder_changes_but(mb, account, limit, &|_| false)
+}
+
+/// [`folder_changes`] without the deletions of folders that are `held`, by what was shown of each.
+fn folder_changes_but(mb: &Mailbox, account: Id, limit: usize, held: &dyn Fn(&Shown) -> bool) -> (Vec<FolderChange>, usize) {
     // (What came with a mailbox file waits for the owner, [`mailcraft_model::FromFile`].)
     if mb.from_file.mail {
         return (Vec::new(), 0);
@@ -306,6 +313,7 @@ pub(super) fn folder_changes(mb: &Mailbox, account: Id, limit: usize) -> (Vec<Fo
         match queued {
             // (Never one that is here: the server would delete what the owner sees, #3362.)
             Queued::DeleteFolder { id, .. } if is_here(id) => {}
+            Queued::DeleteFolder { shown, .. } if held(shown) => {}
             Queued::DeleteFolder { id, shown, .. } => note(&|| FolderChange::Delete { id: id.clone(), shown: shown.clone() }),
             // Changes of messages: sent with the message changes (R3.3.2).
             Queued::CopyMessage { .. } | Queued::DeleteMessage { .. } | Queued::PlaceMessage { .. } => {}
@@ -323,6 +331,88 @@ pub(super) fn folder_changes(mb: &Mailbox, account: Id, limit: usize) -> (Vec<Fo
         changes.truncate(limit);
     }
     (changes, count)
+}
+
+/// The [`folder_changes`] a run of `account` asks its server for: a folder that mail is still to be
+/// taken out of there is deleted once that has gone up (#3545).
+pub(super) fn changes_to_ask(s: &Session, account: Id) -> Vec<FolderChange> {
+    let deletes = s.mailbox.queued.iter().any(|q| matches!(q, Queued::DeleteFolder { account: a, .. } if *a == account));
+    if !deletes {
+        return folder_changes(&s.mailbox, account, MAX_FOLDER_CHANGES).0;
+    }
+    let taken_out = TakenOut::of(s, account);
+    let mut changes = folder_changes_but(&s.mailbox, account, MAX_FOLDER_CHANGES, &|shown| taken_out.holds(shown)).0;
+    for change in &mut changes {
+        if let FolderChange::Delete { shown, .. } = change {
+            taken_out.keep_uncopied(shown);
+        }
+    }
+    changes
+}
+
+/// How many deletions of folders wait for mail to be taken out of them, for each account in which any
+/// does: before something is taken in that may be what they wait for ([`now_free`]). Of every account:
+/// mail goes from one to another.
+pub(super) fn held_deletions(s: &Session) -> Vec<(Id, usize)> {
+    let deletes = s.mailbox.queued.iter().filter_map(|q| if let Queued::DeleteFolder { account, .. } = q { Some(*account) } else { None });
+    let accounts: BTreeSet<Id> = deletes.collect();
+    accounts.into_iter().map(|account| (account, held_of(s, account))).filter(|(_, held)| *held > 0).collect()
+}
+
+/// The accounts in which fewer deletions wait for mail now than were `held`.
+fn now_free(s: &Session, held: &[(Id, usize)]) -> Vec<Id> {
+    held.iter().filter(|(account, was)| held_of(s, *account) < *was).map(|(account, _)| *account).collect()
+}
+
+fn held_of(s: &Session, account: Id) -> usize {
+    let mut deletions = s.mailbox.queued.iter().filter_map(|q| match q {
+        Queued::DeleteFolder { account: a, shown, .. } if *a == account => Some(shown),
+        _ => None,
+    });
+    let Some(first) = deletions.next() else { return 0 };
+    let taken_out = TakenOut::of(s, account);
+    std::iter::once(first).chain(deletions).filter(|shown| taken_out.holds(shown)).count()
+}
+
+/// The answers of `account`'s run, `changes` and `messages`, were taken in: a deletion of `held`
+/// ([`held_deletions`]) that waits for nothing any more isn't what a run left undone, and goes with
+/// one of its own, without the wait a refusal is given (#3545).
+pub(super) fn deletions_follow(s: &mut Session, account: Id, held: &[(Id, usize)], changes: &[FolderChangeDone], messages: &[MessageChangeDone]) {
+    for done in changes {
+        let FolderChange::Create { folder, name, .. } = &done.change else { continue };
+        if matches!(done.outcome, ChangeOutcome::Done { .. }) {
+            s.not_made.remove(folder);
+            continue;
+        }
+        let (refused, times) = s.not_made.entry(*folder).or_default();
+        if refused != name {
+            (*refused, *times) = (name.clone(), 0);
+        }
+        *times = times.saturating_add(1);
+    }
+    // A copy the server refused is gone here too: the message it was to be made of is all there is,
+    // and keeps the folder it is in.
+    let not_copied: HashSet<u64> = messages
+        .iter()
+        .filter(|done| matches!(done.outcome, MessageOutcome::Refused { .. }))
+        .filter_map(|done| if let MessageChange::Copy { id, .. } = &done.change { Some(Shown::key(id)) } else { None })
+        .collect();
+    if !not_copied.is_empty() {
+        for queued in &mut s.mailbox.queued {
+            if let Queued::DeleteFolder { account: a, shown, .. } = queued
+                && *a == account
+            {
+                shown.messages.retain(|key| !not_copied.contains(key));
+            }
+        }
+    }
+    for free in now_free(s, held) {
+        s.driver.round.more_to_go(free);
+        if free != account {
+            // (Its own run may be under way beside this one, or not: it goes after either.)
+            s.driver.round.push_again_soon(free, 1, 0.0);
+        }
+    }
 }
 
 fn request(s: &mut Session, v: &Value) -> CmdResult {
@@ -411,10 +501,16 @@ fn take_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     s.took_whole(&taken);
     s.took_whole(&copies);
     let taken = taken.len();
+    // (A folder's deletion doesn't wait for mail that can't be fetched to be moved out of it.)
+    let held = if result.missing.is_empty() && result.failed.is_empty() { Vec::new() } else { held_deletions(s) };
     // Gone before it could be fetched: a message being moved out of the account stays as it is.
     let incomplete = graph_up::missing(&mut s.mailbox, account, &result.missing);
     // Refused although there: not asked for again in the background this session.
     s.graph_unfetchable.extend(result.failed.iter().take(1_000).map(|id| (account, id.clone())));
+    for free in now_free(s, &held) {
+        s.driver.round.more_to_go(free);
+        s.driver.round.push_again_soon(free, 1, 0.0);
+    }
     if taken + incomplete > 0 {
         s.mailbox_changed();
     }

@@ -33,8 +33,8 @@
 
 use mailcraft_model::sync::{
     ArchiveSeen, ChangeOutcome, EwsFetchRequest, EwsFolderState, EwsMailRequest, EwsMailResult, EwsResolveRequest, EwsScope, FolderChange,
-    FolderChangeDone, GraphFetchResult, MAX_DRAFTS, MAX_EWS_STATE_BYTES, MAX_EWS_STATES, MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_RESOLVE_TEXT,
-    MAX_RESOLVE_TEXTS, MessageOutcome, SyncPhase, one_line,
+    FolderChangeDone, GraphFetchResult, MAX_DRAFTS, MAX_EWS_STATE_BYTES, MAX_EWS_STATES, MAX_MESSAGE_CHANGES, MAX_RESOLVE_TEXT, MAX_RESOLVE_TEXTS,
+    MessageOutcome, SyncPhase, one_line,
 };
 use mailcraft_model::{Account, AccountKind, EwsServer, FolderKind, Id, Mailbox};
 use serde_json::{Value, json};
@@ -218,7 +218,7 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
         request.on_screen = on_screen.unwrap_or_default();
         EwsScope::All
     };
-    request.changes = graph_mail::folder_changes(mb, account, MAX_FOLDER_CHANGES).0;
+    request.changes = graph_mail::changes_to_ask(s, account);
     request.messages = graph_up::message_changes(s, account, MAX_MESSAGE_CHANGES).0;
     request.drafts = super::graph_drafts::draft_changes(s, account, MAX_DRAFTS).0;
     request.sends = super::graph_send::sends(s, account);
@@ -317,6 +317,9 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     };
     request.background = p::bool(v, "background").unwrap_or(false);
     super::graph_send::note_sends(s, &request.sends);
+    if !request.inbox_pass {
+        s.driver.round.run_begins(account);
+    }
     // A run begins: nothing lost in an earlier one is held against it (one that reads nothing
     // doesn't begin a read, and neither does a light look at the Inbox and the folder on screen:
     // it never sweeps, and what a whole run of the mailbox noted as lost stays noted. An online

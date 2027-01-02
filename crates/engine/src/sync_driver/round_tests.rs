@@ -62,6 +62,27 @@ fn what_waits_starts_a_run_when_it_changed_or_has_waited_long_and_not_for_a_refu
     assert!(!r.push_seen.contains_key(&5), "nothing waits, nothing noted");
 }
 
+/// Not what the run left undone, but what could only go after it: asked for at the next look, once.
+#[test]
+fn what_a_run_made_way_for_goes_without_the_wait() {
+    let mut r = RoundDriver::default();
+    let waits = [Waiting { account: 1, count: 1 }];
+    r.more_to_go(1);
+    r.note_pushed(1, 1, 10.0);
+    assert_eq!(r.pushes_due(&waits, 11.0), [1]);
+    r.note_pushed(1, 1, 20.0);
+    assert!(r.pushes_due(&waits, 21.0).is_empty());
+    r.more_to_go(1);
+    r.forget_accounts(&[1].into_iter().collect());
+    r.note_pushed(1, 1, 30.0);
+    assert!(r.pushes_due(&waits, 31.0).is_empty());
+    // (The run that begins after it takes it up.)
+    r.more_to_go(1);
+    r.run_begins(1);
+    r.note_pushed(1, 1, 40.0);
+    assert!(r.pushes_due(&waits, 41.0).is_empty());
+}
+
 #[test]
 fn queued_pushes_make_a_round_and_only_tell_the_server() {
     let mut r = RoundDriver::default();
@@ -168,4 +189,25 @@ fn what_was_done_during_a_run_goes_soon_and_what_the_run_left_waits() {
     s.driver.round.run_had.clear();
     run_ended(&mut s, account, 100.0);
     assert!(due(&s).is_empty(), "the owner stopped it");
+}
+
+/// What a run made way for goes at the next look, unless the owner stopped that run: then it is left
+/// for later with the rest (#3545).
+#[test]
+fn what_a_stopped_run_made_way_for_is_left_for_later() {
+    let mut s = Session::empty();
+    let added = s.run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap();
+    let account = added["id"].as_u64().unwrap();
+    s.run("mail.new", &json!({"account": account, "to": "bo@example.org", "subject": "Plan"})).unwrap();
+    s.run("compose.send", &json!({})).unwrap();
+    for stopped in [false, true] {
+        run_began(&mut s, account);
+        if stopped {
+            s.driver.round.run_had.clear();
+        }
+        s.driver.round.more_to_go(account);
+        run_ended(&mut s, account, 100.0);
+        let waiting = waiting_to_go(&s, account);
+        assert_eq!(s.driver.round.pushes_due(&[w(account, waiting)], 200.0).is_empty(), stopped);
+    }
 }
