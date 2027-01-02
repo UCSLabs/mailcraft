@@ -36,16 +36,15 @@ fn put(s: &mut Session, folder: Id, from: &str) -> Message {
 }
 
 #[test]
-fn mail_in_a_shared_sent_items_is_checked_as_anywhere_unless_it_is_the_owners() {
+fn mail_in_a_shared_sent_items_is_checked_as_anywhere() {
     let (mut s, own, shared) = session();
-    for from in ["mallory@elsewhere.example", TEAM] {
+    // (The owner's own address as well, which anyone who puts mail there can name.)
+    for from in ["mallory@elsewhere.example", TEAM, "grace@company.example"] {
         let m = put(&mut s, shared, from);
         let warnings = s.sender_warnings(&m, true);
         assert!(warnings.iter().any(|w| matches!(w, Warning::LinkMismatch { .. })), "{from}: {warnings:?}");
-        assert_eq!(warnings.iter().any(|w| matches!(w, Warning::External { .. })), from != TEAM, "{from}: {warnings:?}");
+        assert_eq!(warnings.iter().any(|w| matches!(w, Warning::External { .. })), from.ends_with("elsewhere.example"), "{from}: {warnings:?}");
     }
-    let mine = put(&mut s, shared, "grace@company.example");
-    assert_eq!(*s.sender_warnings(&mine, true), [], "the owner's own address");
     let mine = put(&mut s, own, TEAM);
     assert_eq!(*s.sender_warnings(&mine, true), [], "the owner's own Sent Items");
 }
