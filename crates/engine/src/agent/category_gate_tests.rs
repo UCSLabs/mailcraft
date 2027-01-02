@@ -5,7 +5,7 @@
 use mailcraft_model::{Calendar, Event, Id, Origin, PUBLIC_GROUP, PublicFolder, PublicFolderKind, Rights};
 use serde_json::json;
 
-use super::{Class, Verdict, check};
+use super::{Class, Verdict, batch_text, check};
 use crate::Session;
 
 const URL: &str = "https://exchange.example.org/EWS/Exchange.asmx";
@@ -107,4 +107,8 @@ fn a_copy_beside_the_events_own_mirror_asks_about_the_row_it_goes_into() {
         Verdict::Ask(Class::Send, text) => assert!(text.contains("calendar “Theirs”") && text.contains("other@example.org"), "{text}"),
         other => panic!("expected the copy to ask for the owner: {other:?}"),
     }
+    // A paste names the row it writes, too.
+    let items = json!({"items": [{"id": event}], "calendar": number, "start": "2026-08-03T09:00"});
+    let text = batch_text(&s, "calendar.paste", &items, "Paste");
+    assert!(text.contains("calendar “Theirs”") && !text.contains("Mirror"), "{text}");
 }

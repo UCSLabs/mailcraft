@@ -7422,3 +7422,35 @@ fn an_orphaned_mirror_is_never_the_local_calendar_home() {
     assert_ne!(home, mirror);
     assert!(s.mailbox.calendar(home).is_some_and(|c| c.origin.account == 0));
 }
+
+/// A full table, an ordinary calendar a sync removed beside the mirror of the same folder, and
+/// another shown folder downloaded since the snapshot: the removed row gives up its place, as
+/// the mirror doesn't answer for it (#3184 review).
+#[test]
+fn a_mirror_does_not_stand_in_for_the_ordinary_calendar_removed_beside_it() {
+    let max = crate::cmd::remote::MAX_CALENDARS;
+    let (s, account) = session();
+    let mut then = s.mailbox.clone();
+    for (id, name) in [("pf-x", "Team"), ("pf-y", "Rooms")] {
+        let pick = PublicFolder { id: id.into(), name: name.into(), kind: PublicFolderKind::Calendar };
+        then.account_mut(account).unwrap().opened_public.push(pick);
+    }
+    let row = |id: u64, group: &str, folder: &str| Calendar {
+        id,
+        name: folder.into(),
+        group: group.into(),
+        origin: Origin { account, id: folder.into(), ..Default::default() },
+        ..Default::default()
+    };
+    then.calendars.push(row(700, "", "pf-x"));
+    then.calendars.push(row(710, mailcraft_model::PUBLIC_GROUP, "pf-x"));
+    while then.calendars.len() < max {
+        let id = 1000 + then.calendars.len() as u64;
+        then.calendars.push(Calendar { id, name: format!("Own {id}"), ..Default::default() });
+    }
+    let mut now = then.clone();
+    now.calendars.retain(|c| c.id != 700);
+    now.calendars.push(row(601, mailcraft_model::PUBLIC_GROUP, "pf-y"));
+    let stay = super::staying_calendars(&then, &now, &crate::undo::Touched::default());
+    assert_eq!(stay.iter().map(|c| c.id).collect::<Vec<_>>(), [601]);
+}
