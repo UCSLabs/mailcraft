@@ -419,7 +419,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     // them: it is the one shown (#3645). One of its own stays, and so do one given with the edit and
     // one whose names were all taken away.
     let now = made_of(&c);
-    if v.get("displayName").is_none() && !was.is_empty() && c.display_name.trim() == was && !now.is_empty() && now != was {
+    if p::str(v, "displayName").is_none() && !was.is_empty() && c.display_name.trim() == was && !now.is_empty() && now != was {
         c.display_name = now;
     }
     if c.name().is_empty() {

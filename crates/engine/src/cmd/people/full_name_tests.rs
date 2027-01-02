@@ -37,6 +37,12 @@ fn a_full_name_made_of_the_names_follows_them() {
 }
 
 #[test]
+fn a_null_display_name_allows_the_full_name_to_follow() {
+    let names = edited("Grace", "", "Hoper", "Grace Hoper", json!({"last": "Hopper", "displayName": null}));
+    assert_eq!(names, ("Grace Hopper".to_string(), "Grace Hopper".to_string()));
+}
+
+#[test]
 fn a_full_name_of_its_own_stays() {
     let shown = |full: &str, edit: Value| edited("Grace", "", "Hoper", full, edit).0;
     assert_eq!(shown("Amazing Grace", json!({"last": "Hopper"})), "Amazing Grace");
