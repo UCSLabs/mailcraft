@@ -296,6 +296,18 @@ fn importance_and_response_options_go_both_ways() {
     assert!(matches!(s.run("calendar.responseOptions", &json!({"id": own.id})), Err(CmdError::Params(_))));
 }
 
+/// A damaged file can leave a calendar of this computer under the number of the server's: the
+/// appointment's own account's row says whether a Teams meeting can be made of it (CodeRabbit on
+/// #3184).
+#[test]
+fn a_local_calendar_under_the_same_number_does_not_make_the_appointment_local() {
+    let (mut s, _, main, _) = session();
+    let solo = json!({"title": "Solo", "start": "2026-10-20T10:00", "calendar": main});
+    let made = run(&mut s, "calendar.new", solo)["id"].as_u64().unwrap();
+    s.mailbox.calendars.push(mailcraft_model::Calendar { id: main, name: "Here".into(), ..Default::default() });
+    assert_eq!(run(&mut s, "calendar.teamsMeeting", json!({"id": made, "send": true}))["online"], true);
+}
+
 #[test]
 fn a_teams_meeting_is_made_by_the_server_and_comes_back_with_its_link() {
     let (mut s, account, main, _) = session();

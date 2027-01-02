@@ -8072,16 +8072,17 @@ impl Mailbox {
                     c.origin.account = *new;
                 }
             }
-            if !moved_cals.is_empty() {
-                let held_now: HashSet<(Id, Id)> = moved_cals.iter().filter(|((_, old), new)| old != *new).map(|((c, _), new)| (*c, *new)).collect();
-                for e in self.events.values_mut() {
-                    if let Some(new) = moved_cals.get(&(e.calendar, e.origin.account)) {
-                        Arc::make_mut(e).origin.account = *new;
-                    } else {
-                        left_at_old_events.insert(e.id);
-                        if held_now.contains(&(e.calendar, e.origin.account)) {
-                            kept_apart_events.insert(e.id);
-                        }
+            // (Also with no calendar renamed: the appointments of a renumbered account are noted by
+            // the owner they had, or a queued creation is taken for another account's and dropped,
+            // CodeRabbit on #3184.)
+            let held_now: HashSet<(Id, Id)> = moved_cals.iter().filter(|((_, old), new)| old != *new).map(|((c, _), new)| (*c, *new)).collect();
+            for e in self.events.values_mut() {
+                if let Some(new) = moved_cals.get(&(e.calendar, e.origin.account)) {
+                    Arc::make_mut(e).origin.account = *new;
+                } else {
+                    left_at_old_events.insert(e.id);
+                    if held_now.contains(&(e.calendar, e.origin.account)) {
+                        kept_apart_events.insert(e.id);
                     }
                 }
             }

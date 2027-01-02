@@ -203,6 +203,9 @@ impl Client {
         let judged = Reply::judge(&response, request.max_response_bytes());
         if matches!(response.status(), 200 | 500) && matches!(judged, Ok(_) | Err(Error::Server(_) | Error::Busy { .. })) {
             *heard = true;
+            // (Told at once: a request asked again, in an older version, is no more the account's
+            // first, CodeRabbit on #3184.)
+            exchange.sign_in_answered();
         }
         let reply = judged?;
         match if batch { reply.busy_with_nothing_done() } else { reply.busy() } {
