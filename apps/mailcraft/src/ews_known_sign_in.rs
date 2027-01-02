@@ -259,7 +259,8 @@ impl SignIns {
     /// Whether a try kept apart from this history (a public folder listing's) may send the sign-in
     /// of `asked` once more, and books it here: where this history knows the sign-in, only while it
     /// still has its own one more try (refused since it was taken, being tried or lent: no), and,
-    /// with Basic, within the tries of a [`BASIC_WINDOW`]. It is gone until the server next takes
+    /// with Basic, within the tries of a [`BASIC_WINDOW`]. Until the borrower's try is over, this
+    /// history has it as being tried too, and the one more try is gone until the server next takes
     /// the password ([`Trial::lent_by`]).
     pub(crate) fn lend_try(&self, asked: &Asked, basic: bool, at: Instant) -> bool {
         let mut kept = self.kept();
@@ -272,6 +273,8 @@ impl SignIns {
         if !unknown && (!known.good || known.trying || known.refused.max(known.turned_down) > known.taken) {
             return false;
         }
+        let began = kept.now;
+        let Some(known) = kept.known.get_mut(&asked.sign_in) else { return false };
         if basic {
             known.basic.retain(|tried| at.saturating_duration_since(*tried) < BASIC_WINDOW);
             if known.basic.len() >= MOST_BASIC_TRIES {
@@ -279,8 +282,31 @@ impl SignIns {
             }
             known.basic.push(at);
         }
-        known.good = false;
+        (known.good, known.trying, known.began) = (false, true, began);
         true
+    }
+
+    /// A try this history lent ([`SignIns::lend_try`]) is over. A refusal of it stays the
+    /// borrower's, unless a request of this history was refused meanwhile too.
+    fn lent_over(&self, asked: &Asked, became: Became, certificate: &[u8]) {
+        let mut kept = self.kept();
+        let now = kept.next();
+        let Some(known) = kept.known.get_mut(&asked.sign_in) else { return };
+        known.trying = false;
+        let refused_meanwhile = known.refused > known.began;
+        if became == Became::Refused {
+            if refused_meanwhile {
+                (known.refused, known.turned_down) = (now, now);
+            }
+            return;
+        }
+        known.tried = now;
+        if became == Became::Taken {
+            known.taken = now;
+            known.waiting.clear();
+            known.shown(&asked.address, certificate);
+            known.good = !refused_meanwhile;
+        }
     }
 
     /// `asked`, of `account`, waits to hear how the last try of its sign-in ends: when that began.
@@ -413,8 +439,8 @@ pub(crate) struct Trial {
 }
 
 impl Trial {
-    /// This try is `lender`'s too, which knows its request as `asked`: taken, that history has the
-    /// password as good again.
+    /// This try is `lender`'s too, which knows its request as `asked`: it hears how it ends, and
+    /// taken, that history has the password as good again.
     pub(crate) fn lent_by(&mut self, lender: Arc<SignIns>, asked: Asked) {
         self.lent = Some((lender, asked));
     }
@@ -459,9 +485,9 @@ impl Drop for Trial {
                 }
             }
         }
-        // (Taken: the history that lent the try has it back.)
-        if let Some((lender, asked)) = self.lent.take().filter(|_| self.became == Became::Taken) {
-            lender.taken(&asked, &self.certificate);
+        // (The history that lent the try hears how it ended; taken, it has it back.)
+        if let Some((lender, asked)) = self.lent.take() {
+            lender.lent_over(&asked, self.became, &self.certificate);
         }
     }
 }
