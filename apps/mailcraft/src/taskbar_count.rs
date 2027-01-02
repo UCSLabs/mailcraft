@@ -256,16 +256,15 @@ fn drawn_icon(side: i32, rgba: impl Fn(usize) -> Vec<u8>) -> Result<winsafe::gua
     load_icon(&ico(edge, &rgba(edge)), side)
 }
 
-/// An icon, loaded from a file that exists only for that load. The name is not a fixed one, and
-/// the file is removed once the icon is in memory.
+/// An icon, loaded from a file that exists only for that load: in a folder of its own that only the
+/// owner opens, which is removed with it once the icon is in memory.
 #[cfg(target_os = "windows")]
 fn load_icon(bytes: &[u8], side: i32) -> Result<winsafe::guard::DestroyIconGuard, String> {
-    use std::io::Write;
     use winsafe::prelude::*;
-    let mut file = tempfile::Builder::new().prefix("mailcraft-icon-").suffix(".ico").tempfile().map_err(|e| e.to_string())?;
-    file.write_all(bytes).map_err(|e| e.to_string())?;
-    // (Closed before Windows reads it, and removed however the load ends.)
-    let path = file.into_temp_path();
+    let folder = mailcraft_ui_egui::own_temp::TempPlace::system().folder("mailcraft-icon-").map_err(|e| e.to_string())?;
+    let path = folder.path().join("count.ico");
+    // (Written and closed before Windows reads it.)
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
     let text = path.to_str().ok_or_else(|| "the overlay's icon couldn't be kept".to_string())?;
     winsafe::HINSTANCE::NULL
         .LoadImageIcon(winsafe::IdOicStr::from_str(text), winsafe::SIZE { cx: side, cy: side }, winsafe::co::LR::LOADFROMFILE)
