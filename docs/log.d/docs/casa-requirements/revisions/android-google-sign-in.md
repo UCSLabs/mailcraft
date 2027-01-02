@@ -1,0 +1,1 @@
+| 2027-01-02 | minor | The Android app's Google sign-in: CASA-1.3.1, 2.1.1, 2.2.1, 3.2.1, 3.2.2 and DASA-1.2.4 name its client without a secret, its way back, its revocation and their tests; no status changed |

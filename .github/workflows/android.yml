@@ -21,7 +21,9 @@ name: Android
 #          party's action holds the Play key, and a Play failure never fails the Android run.
 #
 # Without the upload key the build stays unsigned: the files are kept as workflow artifacts, a
-# notice says so, and nothing is signed or uploaded. This workflow can't fail the desktop release:
+# notice says so, and nothing is signed or uploaded. Without the app's Google client id (the
+# repository variable MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID) a release run stops at once: an app that
+# silently lacks Google sign-in is never released. This workflow can't fail the desktop release:
 # release.yml's publish job takes release-android only when this one succeeded.
 
 on:
@@ -58,6 +60,11 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+    env:
+      # An identifier, not a secret (docs/releasing.md): the repository variable, which the Rust library
+      # is built with. Without it the app doesn't offer Google, so a release run (SIGN) stops.
+      MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID: ${{ vars.MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID }}
+      SIGN: ${{ inputs.sign }}
     outputs:
       digest: ${{ steps.seal.outputs.digest }}
       version: ${{ steps.v.outputs.version }}
@@ -65,6 +72,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # First, so that a release run without it stops in seconds, not after the build.
+      - name: The Google client id is set (a release is never built without it)
+        run: bash packaging/ci/android-google-id.sh
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
         with:
           toolchain: 1.98.1
@@ -89,8 +99,6 @@ jobs:
         env:
           VERSION: ${{ steps.v.outputs.version }}
           CODE: ${{ steps.v.outputs.code }}
-          # An identifier, not a secret (docs/releasing.md); empty: the app doesn't offer Google.
-          MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID: ${{ vars.MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID }}
         run: |
           set -uo pipefail
           # -Pmailcraft.release=true: the screenshot-test plugin (Paparazzi) is neither resolved
@@ -121,6 +129,7 @@ jobs:
           VERSION: ${{ steps.v.outputs.version }}
         run: |
           out=apps/mailcraft-android/app/build/outputs
+          bash packaging/ci/android-google-id.sh "$out/apk/release/app-release-unsigned.apk" "$out/bundle/release/app-release.aab"
           mkdir -p handoff
           cp "$out/apk/release/app-release-unsigned.apk" "handoff/mailcraft-$VERSION-android-unsigned.apk"
           cp "$out/bundle/release/app-release.aab" "handoff/mailcraft-$VERSION-android-unsigned.aab"

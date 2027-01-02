@@ -202,7 +202,10 @@ a secret of the repository, not of the `release` environment.
 
 The Android app has a Google client of its own, of type Android, which has no secret: its id is
 the repository **variable** `MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID`, read by the Android build job.
-Without it the app is built without Google sign-in.
+Without it, or with one that isn't a Google client id, a release run's Android build stops at its
+first step, and it stops too when the built APK or AAB doesn't hold the id
+(`packaging/ci/android-google-id.sh`): no released app silently lacks Google sign-in. A test build
+only warns, and its app doesn't offer Google.
 
 Signing secrets (`APPLE_*`, `WINDOWS_CERTIFICATE*` and `AZURE_*`) are secrets of the `release`
 environment, not of the repository. Windows signing with Azure Artifact Signing has no client

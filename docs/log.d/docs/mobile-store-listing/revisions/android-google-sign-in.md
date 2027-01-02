@@ -1,1 +1,1 @@
-| 2026-12-24 | minor | Google accounts in the short and full descriptions, for a build that offers them |
+| 2027-01-02 | minor | Google accounts in the short and full descriptions, for a build that offers them |

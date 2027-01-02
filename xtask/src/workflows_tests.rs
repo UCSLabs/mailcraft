@@ -139,6 +139,49 @@ fn curl_must_be_https_only() {
     }
 }
 
+/// A release never ships an Android app without Google sign-in, said or unsaid: no id, one that isn't an
+/// id, or a build that didn't take it up stops it. A test build is only told.
+#[cfg(unix)]
+#[test]
+fn an_android_release_without_its_google_client_id_is_stopped() {
+    const ID: &str = "0000-placeholder.apps.googleusercontent.com";
+    let base = std::env::temp_dir().join(format!("mailcraft-google-id-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let app = |name: &str, libs: &[(&str, &str)]| {
+        for (abi, text) in libs {
+            let dir = base.join(name).join("lib").join(abi);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("libmailcraft_mobile.so"), format!("\0{text}\0")).unwrap();
+        }
+        let zipped = std::process::Command::new("python3")
+            .args(["-m", "zipfile", "-c"])
+            .arg(base.join(format!("{name}.apk")))
+            .arg(base.join(name).join("lib"))
+            .status();
+        assert!(zipped.unwrap().success());
+    };
+    app("good", &[("arm64-v8a", ID), ("x86_64", ID)]);
+    app("half", &[("arm64-v8a", ID), ("x86_64", "none")]);
+    app("one", &[("arm64-v8a", ID)]);
+    let run = |sign: &str, id: Option<&str>, file: &str| {
+        let mut script = std::process::Command::new("bash");
+        script.arg(crate::root().join("packaging/ci/android-google-id.sh")).current_dir(&base).env("SIGN", sign);
+        script.env_remove("MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID").args((!file.is_empty()).then_some(file));
+        script.envs(id.map(|id| ("MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID", id)));
+        script.output().unwrap().status.success()
+    };
+    assert!(run("true", Some(ID), "") && run("true", Some(ID), "good.apk"));
+    for (id, file) in [(None, ""), (Some(""), ""), (Some("not an id"), ""), (Some(ID), "half.apk"), (Some(ID), "one.apk"), (Some(ID), "gone.apk")] {
+        assert!(!run("true", id, file), "{id:?} {file}");
+        assert!(run("false", id, file), "{id:?} {file}: a test build goes on");
+    }
+    // The workflow asks before it builds and again of what it built.
+    let workflow = std::fs::read_to_string(crate::root().join(".github/workflows/android.yml")).unwrap();
+    assert_eq!(workflow.matches("bash packaging/ci/android-google-id.sh").count(), 2);
+    assert!(workflow.contains("SIGN: ${{ inputs.sign }}"));
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// `packaging/ci/handoff.sh` with these arguments, in `dir`: whether it passed, and what it said.
 #[cfg(unix)]
 fn handoff(dir: &Path, args: &[&str]) -> (bool, String) {

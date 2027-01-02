@@ -1,1 +1,1 @@
-| 2026-12-24 | The Android app: Google mail beside Microsoft accounts |
+| 2027-01-02 | The Android app: Google mail beside Microsoft accounts |
