@@ -37,6 +37,24 @@ fn a_suggestion_is_one_plain_line() {
     assert_eq!(clean_replacement("right\u{202E}left"), None);
     assert_eq!(clean_replacement("zero\u{200B}width"), None);
     assert_eq!(clean_replacement("\u{061C}word"), None, "the Arabic Letter Mark is invisible");
+    for hidden in [
+        '\u{00AD}',
+        '\u{034F}',
+        '\u{180E}',
+        '\u{2028}',
+        '\u{2029}',
+        '\u{2065}',
+        '\u{206A}',
+        '\u{206F}',
+        '\u{FEFF}',
+        '\u{FFF9}',
+        '\u{FFFB}',
+        '\u{E0001}',
+        '\u{E0020}',
+        '\u{E007F}',
+    ] {
+        assert_eq!(clean_replacement(&format!("wo{hidden}rd")), None, "{hidden:?} shows nothing");
+    }
     assert_eq!(clean_replacement("كلمة").as_deref(), Some("كلمة"), "Arabic itself is welcome");
     assert_eq!(clean_replacement("\u{fffc}"), None);
     assert_eq!(clean_replacement(&"a".repeat(121)), None);

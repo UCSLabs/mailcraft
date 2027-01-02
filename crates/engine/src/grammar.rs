@@ -118,6 +118,12 @@ fn original_in(s: &Session, c: &Compose) -> Option<Withheld> {
     ((answers || c.reopened) && crate::cmd::compose::plain_quote_start(&c.body.plain()).is_some()).then_some(Withheld::OriginalInText)
 }
 
+/// Whether the first character of `line` that shows is a quote mark: a zero-width space or a
+/// bidirectional mark before it, as text copied from a page can have, hides nothing from this.
+fn quoted(line: &str) -> bool {
+    mailcraft_names::incoming(line, 1).as_deref() == Some(">")
+}
+
 /// What of the message being written may be asked about: `Ok(None)` when there is nothing to ask
 /// (no message, or no words yet), `Err` when none of it may be.
 pub fn to_check(s: &Session) -> Result<Option<ToCheck>, Withheld> {
@@ -138,7 +144,7 @@ pub fn to_check_in(s: &Session, c: &Compose) -> Result<Option<ToCheck>, Withheld
         None => paragraphs,
     };
     // A line quoted with `>`, in any message: every line, those after a manual line break too.
-    if own.iter().any(|p| p.text().split(LINE_BREAK).any(|line| line.trim_start().starts_with('>'))) {
+    if own.iter().any(|p| p.text().split(LINE_BREAK).any(quoted)) {
         return Err(Withheld::QuoteInText);
     }
     let mut out = String::new();

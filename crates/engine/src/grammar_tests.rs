@@ -609,6 +609,22 @@ fn a_signature_joined_to_the_owners_words_is_not_sent() {
 }
 
 #[test]
+fn a_quote_mark_after_characters_that_show_nothing_is_still_one() {
+    for before in ["\u{200b}", "\u{feff}", "\u{200f} ", " \u{2066}\u{00ad}", "\u{200d}", "\u{034f}", "\u{fe0f}", "\u{e0020}"] {
+        let mut s = session();
+        run(&mut s, "mail.new", json!({}));
+        write(&mut s, &format!("Mine.\n{before}> their quoted words"));
+        assert!(s.compose.as_ref().unwrap().body.plain().contains(&format!("{before}>")), "{before:?} is kept in the text");
+        assert_eq!(to_check(&s), Err(Withheld::QuoteInText), "{before:?}");
+    }
+    // A mark further on in the line quotes nothing.
+    let mut s = session();
+    run(&mut s, "mail.new", json!({}));
+    write(&mut s, "\u{200b}3 > 2");
+    assert!(checked(&s).text.contains("3 > 2"));
+}
+
+#[test]
 fn lines_quoted_with_a_mark_in_any_message_send_nothing() {
     let mut s = session();
     run(&mut s, "mail.new", json!({}));

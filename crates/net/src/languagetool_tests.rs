@@ -197,6 +197,15 @@ fn nothing_listening_is_no_server() {
 }
 
 #[test]
+fn a_server_that_hangs_up_is_there_but_unreadable() {
+    let cut = [&b""[..], b"HTTP/1.1 200 OK\r\nContent-Le", b"HTTP/1.1 200 OK\r\nContent-Length: 400\r\nConnection: close\r\n\r\n{\"matches\":["];
+    for answer in cut {
+        let (port, _request) = stand_in(answer.to_vec());
+        assert_eq!(check_on(port, &job("Hello")), Err(Failure::Unreadable), "{:?}", String::from_utf8_lossy(answer));
+    }
+}
+
+#[test]
 fn a_server_that_never_answers_is_too_slow() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();

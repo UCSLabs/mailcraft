@@ -89,11 +89,8 @@ pub(crate) fn check_within(port: u16, job: &GrammarJob, patience: Duration) -> R
 }
 
 fn failure(error: &NetError) -> Failure {
-    if http::is_too_slow(error) {
-        return Failure::TooSlow;
-    }
-    // (Hung up before answering: what is there is no server that checks.)
-    if http::is_closed(error) { Failure::NoServer } else { Failure::Unreadable }
+    // (A server that hangs up was there: only a connection that couldn't be made is `NoServer`.)
+    if http::is_too_slow(error) { Failure::TooSlow } else { Failure::Unreadable }
 }
 
 /// Read LanguageTool's answer to a check of `text`: `None` when it is not its shape (not JSON, no

@@ -60,7 +60,7 @@ pub enum Failure {
     Status(u16),
     /// It tried to send the check elsewhere. A redirect is never followed.
     Redirect,
-    /// Its answer couldn't be read: not JSON, too large, or not LanguageTool's shape.
+    /// Its answer couldn't be read: cut short, not JSON, too large, or not LanguageTool's shape.
     Unreadable,
 }
 
@@ -91,11 +91,11 @@ pub fn clean_replacement(text: &str) -> Option<String> {
     Some(text.to_string())
 }
 
-/// Characters that change how text around them reads without being seen: bidirectional
-/// controls (the Arabic Letter Mark among them), zero-width marks, the line and paragraph
-/// separators.
+/// Characters that change how text around them reads, or carry text, without being seen: Unicode's
+/// format characters and the others that show nothing (`mailcraft_names` keeps the lists), and the
+/// line and paragraph separators.
 fn hidden(c: char) -> bool {
-    matches!(c, '\u{061C}' | '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}')
+    matches!(c, '\u{2028}' | '\u{2029}') || mailcraft_names::is_format(c) || mailcraft_names::is_ignorable(c)
 }
 
 /// The language LanguageTool is told, from a spelling language tag: `en_GB` and `en-GB` are both
