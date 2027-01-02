@@ -252,6 +252,7 @@ const LEFT_OUT: &[&str] = &[
     "syncPanelHeight",
     "syncPanelWidth",
     "taskAccountAddress",
+    "taskbarIcon",
     "updateAsked",
     "updateCheck",
     "updateChecked",

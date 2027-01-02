@@ -6363,6 +6363,12 @@ msgid "Done: {n} new"
 msgstr "Fertig: {n} neu"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Dot for new mail"
+msgstr "Punkt bei neuen E-Mails"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Double-click to download {name}"
@@ -13105,7 +13111,7 @@ msgid "New items go to the calendar that is picked here"
 msgstr "Neue Elemente kommen in den hier gewählten Kalender"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ChannelSpec.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailNotices.kt crates/mobile/src/notices.rs crates/model/src/sync/progress.rs crates/ui-egui/src/alerts.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ChannelSpec.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailNotices.kt crates/mobile/src/notices.rs crates/model/src/sync/progress.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/lib.rs
 msgid "New mail"
 msgstr "Neue E-Mails"
 
@@ -14122,6 +14128,12 @@ msgstr "Nicht verifiziert"
 #, fuzzy
 msgid "Notes"
 msgstr "Notizen"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Nothing"
+msgstr "Nichts"
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -18125,8 +18137,8 @@ msgstr "Geben Sie die Erinnerung an (`event` und `occurrence`) oder `all`"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Say which: `newMail`, `reminders` (true or false)"
-msgstr "Geben Sie an, welche: `newMail`, `reminders` (true oder false)"
+msgid "Say which: `newMail` or `reminders` (true or false), or `taskbar` (`off`, `dot` or `count`)"
+msgstr "Geben Sie an, was: `newMail` oder `reminders` (true oder false) oder `taskbar` (`off`, `dot` oder `count`)"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -20995,6 +21007,12 @@ msgstr "Aufgabenstatusbericht:"
 #: crates/engine/src/cmd/tasks/status.rs
 msgid "Task:"
 msgstr "Aufgabe:"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Taskbar icon"
+msgstr "Taskleistensymbol"
 
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
@@ -26289,6 +26307,12 @@ msgid "Unread"
 msgstr "Ungelesen"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Unread count"
+msgstr "Anzahl ungelesener"
+
+#. interface
 #: crates/ui-egui/src/folder_properties.rs
 #, fuzzy
 msgid "Unread messages in the folder itself"
@@ -28163,6 +28187,12 @@ msgstr "`newMail` und `reminders` sind true oder false"
 #, fuzzy
 msgid "`notice` is installsItself or didntStart"
 msgstr "`notice` ist installsItself oder didntStart"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "`taskbar` is `off`, `dot` or `count`"
+msgstr "`taskbar` ist `off`, `dot` oder `count`"
 
 #. interface
 #: crates/ui-egui/src/categories_on_server.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/updates.rs
@@ -35488,8 +35518,8 @@ msgid_plural "{n} unread"
 msgstr[0] "{n} ungelesen"
 msgstr[1] "{n} ungelesen"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/lib.rs
 msgid "{n} unread message"
 msgid_plural "{n} unread messages"
 msgstr[0] "{n} ungelesene Nachricht"
@@ -36047,6 +36077,10 @@ msgstr "−Zeilen"
 #, fuzzy
 #~ msgid "{name} stays at the top of its account's folders"
 #~ msgstr "{name} bleibt oben in den Ordnern des Kontos"
+
+#, fuzzy
+#~ msgid "Say which: `newMail`, `reminders` (true or false)"
+#~ msgstr "Geben Sie an, welche: `newMail`, `reminders` (true oder false)"
 
 #, fuzzy
 #~ msgid "details is true or false"

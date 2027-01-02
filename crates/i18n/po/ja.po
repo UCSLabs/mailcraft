@@ -6617,6 +6617,12 @@ msgid "Done: {n} new"
 msgstr "完了: 新着 {n} 件"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Dot for new mail"
+msgstr "新着メールの点"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Double-click to download {name}"
@@ -13701,7 +13707,7 @@ msgid "New items go to the calendar that is picked here"
 msgstr "新しいアイテムはここで選んだ予定表に追加されます"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ChannelSpec.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailNotices.kt crates/mobile/src/notices.rs crates/model/src/sync/progress.rs crates/ui-egui/src/alerts.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ChannelSpec.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailNotices.kt crates/mobile/src/notices.rs crates/model/src/sync/progress.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "New mail"
 msgstr "新着メール"
@@ -14771,6 +14777,12 @@ msgstr "未検証"
 #, fuzzy
 msgid "Notes"
 msgstr "メモ"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Nothing"
+msgstr "なし"
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -18972,8 +18984,8 @@ msgstr "どのアラームかを指定してください (`event` と `occurrenc
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Say which: `newMail`, `reminders` (true or false)"
-msgstr "どれかを指定してください: `newMail`、`reminders` (true または false)"
+msgid "Say which: `newMail` or `reminders` (true or false), or `taskbar` (`off`, `dot` or `count`)"
+msgstr "どれかを指定してください: `newMail` または `reminders` (true か false)、あるいは `taskbar` (`off`、`dot`、`count`)"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -21951,6 +21963,12 @@ msgstr "タスク状況報告:"
 #, fuzzy
 msgid "Task:"
 msgstr "タスク:"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Taskbar icon"
+msgstr "タスク バーのアイコン"
 
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
@@ -27453,6 +27471,12 @@ msgid "Unread"
 msgstr "未読"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Unread count"
+msgstr "未読数"
+
+#. interface
 #: crates/ui-egui/src/folder_properties.rs
 #, fuzzy
 msgid "Unread messages in the folder itself"
@@ -29395,6 +29419,12 @@ msgstr "`newMail` と `reminders` は true または false です"
 #, fuzzy
 msgid "`notice` is installsItself or didntStart"
 msgstr "`notice` は installsItself または didntStart です"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "`taskbar` is `off`, `dot` or `count`"
+msgstr "`taskbar` は `off`、`dot`、`count` のいずれかです"
 
 #. interface
 #: crates/ui-egui/src/categories_on_server.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/updates.rs
@@ -36806,8 +36836,8 @@ msgid "{n} unread"
 msgid_plural "{n} unread"
 msgstr[0] "未読 {n}"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} unread message"
 msgid_plural "{n} unread messages"
@@ -37375,6 +37405,10 @@ msgstr "−行"
 #, fuzzy
 #~ msgid "a sign-in with {provider} comes back through a loopback port only"
 #~ msgstr "{provider} によるサインインは、ループバック ポート経由でのみ戻ります"
+
+#, fuzzy
+#~ msgid "Say which: `newMail`, `reminders` (true or false)"
+#~ msgstr "どれかを指定してください: `newMail`、`reminders` (true または false)"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

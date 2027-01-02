@@ -6616,6 +6616,12 @@ msgid "Done: {n} new"
 msgstr "Fatto: {n} nuovi"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Dot for new mail"
+msgstr "Punto per nuova posta"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Double-click to download {name}"
@@ -13708,7 +13714,7 @@ msgid "New items go to the calendar that is picked here"
 msgstr "I nuovi elementi vanno nel calendario scelto qui"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ChannelSpec.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailNotices.kt crates/mobile/src/notices.rs crates/model/src/sync/progress.rs crates/ui-egui/src/alerts.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ChannelSpec.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailNotices.kt crates/mobile/src/notices.rs crates/model/src/sync/progress.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "New mail"
 msgstr "Nuova posta"
@@ -14775,6 +14781,12 @@ msgstr "Non verificato"
 #, fuzzy
 msgid "Notes"
 msgstr "Note"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Nothing"
+msgstr "Niente"
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -18969,8 +18981,8 @@ msgstr "Indicare quale promemoria (`event` e `occurrence`), oppure `all`"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Say which: `newMail`, `reminders` (true or false)"
-msgstr "Indicare quale: `newMail`, `reminders` (true o false)"
+msgid "Say which: `newMail` or `reminders` (true or false), or `taskbar` (`off`, `dot` or `count`)"
+msgstr "Indica quale: `newMail` o `reminders` (true o false), oppure `taskbar` (`off`, `dot` o `count`)"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -21942,6 +21954,12 @@ msgstr "Rapporto sullo stato dell'attività:"
 #, fuzzy
 msgid "Task:"
 msgstr "Attività:"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Taskbar icon"
+msgstr "Icona sulla barra delle applicazioni"
 
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
@@ -27463,6 +27481,12 @@ msgid "Unread"
 msgstr "Da leggere"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Unread count"
+msgstr "Numero di messaggi da leggere"
+
+#. interface
 #: crates/ui-egui/src/folder_properties.rs
 #, fuzzy
 msgid "Unread messages in the folder itself"
@@ -29407,6 +29431,12 @@ msgstr "`newMail` e `reminders` sono true o false"
 #, fuzzy
 msgid "`notice` is installsItself or didntStart"
 msgstr "`notice` è installsItself o didntStart"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "`taskbar` is `off`, `dot` or `count`"
+msgstr "`taskbar` è `off`, `dot` o `count`"
 
 #. interface
 #: crates/ui-egui/src/categories_on_server.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/updates.rs
@@ -36986,8 +37016,8 @@ msgid_plural "{n} unread"
 msgstr[0] "{n} da leggere"
 msgstr[1] "{n} da leggere"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} unread message"
 msgid_plural "{n} unread messages"
@@ -37567,6 +37597,10 @@ msgstr "−Righe"
 #, fuzzy
 #~ msgid "a sign-in with {provider} comes back through a loopback port only"
 #~ msgstr "un accesso con {provider} ritorna solo tramite una porta di loopback"
+
+#, fuzzy
+#~ msgid "Say which: `newMail`, `reminders` (true or false)"
+#~ msgstr "Indicare quale: `newMail`, `reminders` (true o false)"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

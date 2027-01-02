@@ -6618,6 +6618,12 @@ msgid "Done: {n} new"
 msgstr "완료: {n} 신규"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Dot for new mail"
+msgstr "새 메일 점 표시"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Double-click to download {name}"
@@ -13703,7 +13709,7 @@ msgid "New items go to the calendar that is picked here"
 msgstr "새 항목은 여기에서 선택한 캘린더로 이동됩니다."
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ChannelSpec.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailNotices.kt crates/mobile/src/notices.rs crates/model/src/sync/progress.rs crates/ui-egui/src/alerts.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ChannelSpec.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailNotices.kt crates/mobile/src/notices.rs crates/model/src/sync/progress.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "New mail"
 msgstr "새 메일"
@@ -14773,6 +14779,12 @@ msgstr "확인되지 않음"
 #, fuzzy
 msgid "Notes"
 msgstr "메모"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Nothing"
+msgstr "없음"
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -18972,8 +18984,8 @@ msgstr "어떤 알림인지 말하세요(`event` 및 `occurrence`) 또는 `all`"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Say which: `newMail`, `reminders` (true or false)"
-msgstr "무엇을 말할지: `newMail`, `reminders`(true 또는 false)"
+msgid "Say which: `newMail` or `reminders` (true or false), or `taskbar` (`off`, `dot` or `count`)"
+msgstr "하나를 지정하세요: `newMail` 또는 `reminders`(true 또는 false), 또는 `taskbar`(`off`, `dot` 또는 `count`)"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -21951,6 +21963,12 @@ msgstr "작업 상태 보고서:"
 #, fuzzy
 msgid "Task:"
 msgstr "작업:"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Taskbar icon"
+msgstr "작업 표시줄 아이콘"
 
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
@@ -27453,6 +27471,12 @@ msgid "Unread"
 msgstr "읽지 않음"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Unread count"
+msgstr "읽지 않은 메일 수"
+
+#. interface
 #: crates/ui-egui/src/folder_properties.rs
 #, fuzzy
 msgid "Unread messages in the folder itself"
@@ -29402,6 +29426,12 @@ msgstr "`newMail` 및 `reminders`는 true 또는 false입니다"
 #, fuzzy
 msgid "`notice` is installsItself or didntStart"
 msgstr "`notice`는 installsItself 또는 didntStart입니다"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "`taskbar` is `off`, `dot` or `count`"
+msgstr "`taskbar`는 `off`, `dot` 또는 `count`입니다"
 
 #. interface
 #: crates/ui-egui/src/categories_on_server.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/updates.rs
@@ -36813,8 +36843,8 @@ msgid "{n} unread"
 msgid_plural "{n} unread"
 msgstr[0] "{n} 읽지 않음"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} unread message"
 msgid_plural "{n} unread messages"
@@ -37305,4 +37335,8 @@ msgstr "−라인"
 #, fuzzy
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
 #~ msgstr "선택하지 않으면 여기서 읽기만 할 수 있습니다. 다른 사람과의 모임은 아직 MailCraft에서 변경할 수 없습니다. 공급자 자체 캘린더에서 변경하세요."
+
+#, fuzzy
+#~ msgid "Say which: `newMail`, `reminders` (true or false)"
+#~ msgstr "무엇을 말할지: `newMail`, `reminders`(true 또는 false)"
 

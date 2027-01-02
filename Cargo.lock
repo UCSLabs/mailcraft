@@ -3598,6 +3598,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+ "skrifa 0.50.0",
  "spellkit",
  "sysinfo",
  "tempfile",
@@ -3608,6 +3609,7 @@ dependencies = [
  "winit",
  "winreg",
  "winresource",
+ "winsafe",
  "wl-clipboard-rs",
  "x11rb 0.14.0",
  "x509-cert",
@@ -8635,6 +8637,12 @@ dependencies = [
  "toml 1.2.3+spec-1.1.0",
  "version_check",
 ]
+
+[[package]]
+name = "winsafe"
+version = "0.0.29"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ef0ffc427f045c0cc9ebffd6f4f91153dcd2a1547b5c3c29ee3f541e16e95c6"
 
 [[package]]
 name = "wit-bindgen"

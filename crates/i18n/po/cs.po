@@ -6631,6 +6631,12 @@ msgid "Done: {n} new"
 msgstr "Hotovo: {n} nových"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Dot for new mail"
+msgstr "Tečka při nové poště"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Double-click to download {name}"
@@ -13753,7 +13759,7 @@ msgid "New items go to the calendar that is picked here"
 msgstr "Nové položky jdou do kalendáře, který je zde vybrán"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ChannelSpec.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailNotices.kt crates/mobile/src/notices.rs crates/model/src/sync/progress.rs crates/ui-egui/src/alerts.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ChannelSpec.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailNotices.kt crates/mobile/src/notices.rs crates/model/src/sync/progress.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "New mail"
 msgstr "Nová pošta"
@@ -14823,6 +14829,12 @@ msgstr "Neověřeno"
 #, fuzzy
 msgid "Notes"
 msgstr "Poznámky"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Nothing"
+msgstr "Nic"
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -19034,8 +19046,8 @@ msgstr "Uveďte, které připomenutí (`event` a `occurrence`), nebo `all`"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Say which: `newMail`, `reminders` (true or false)"
-msgstr "Uveďte které: `newMail`, `reminders` (true nebo false)"
+msgid "Say which: `newMail` or `reminders` (true or false), or `taskbar` (`off`, `dot` or `count`)"
+msgstr "Uveďte které: `newMail` nebo `reminders` (true nebo false), nebo `taskbar` (`off`, `dot` nebo `count`)"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -22019,6 +22031,12 @@ msgstr "Zpráva o stavu úkolu:"
 #, fuzzy
 msgid "Task:"
 msgstr "Úkol:"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Taskbar icon"
+msgstr "Ikona na hlavním panelu"
 
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
@@ -27573,6 +27591,12 @@ msgid "Unread"
 msgstr "Nepřečtené"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Unread count"
+msgstr "Počet nepřečtených"
+
+#. interface
 #: crates/ui-egui/src/folder_properties.rs
 #, fuzzy
 msgid "Unread messages in the folder itself"
@@ -29531,6 +29555,12 @@ msgstr "`newMail` a `reminders` jsou true nebo false"
 #, fuzzy
 msgid "`notice` is installsItself or didntStart"
 msgstr "`notice` je installsItself nebo didntStart"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "`taskbar` is `off`, `dot` or `count`"
+msgstr "`taskbar` je `off`, `dot` nebo `count`"
 
 #. interface
 #: crates/ui-egui/src/categories_on_server.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/updates.rs
@@ -37286,8 +37316,8 @@ msgstr[0] "{n} nepřečtená"
 msgstr[1] "{n} nepřečtené"
 msgstr[2] "{n} nepřečtených"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} unread message"
 msgid_plural "{n} unread messages"
@@ -37883,6 +37913,10 @@ msgstr "−Řádky"
 #, fuzzy
 #~ msgid "a sign-in with {provider} comes back through a loopback port only"
 #~ msgstr "přihlášení u {provider} se vrací jen přes port zpětné smyčky"
+
+#, fuzzy
+#~ msgid "Say which: `newMail`, `reminders` (true or false)"
+#~ msgstr "Uveďte které: `newMail`, `reminders` (true nebo false)"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

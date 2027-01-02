@@ -94,6 +94,7 @@ const OPENING: &[(&str, usize, &str)] = &[
     ("apps/mailcraft/src/install.rs", 1, "a probe where the program is, a new file only"),
     ("apps/mailcraft/src/opened_files.rs", 1, "an opened attachment in the temporary folder, a new file only"),
     ("apps/mailcraft/src/recent_attachments.rs", 1, "reads a shortcut of Windows'"),
+    ("apps/mailcraft/src/taskbar_count.rs", 1, "the count's icon, in a folder just made for it in the temporary folder"),
     ("apps/mailcraft/src/self_update.rs", 7, "the program itself and its updates, where it is installed or in folders made for them"),
     // A test, in a file of its own that isn't called so.
     ("apps/mailcraft/src/favorites_organisation_flow.rs", 1, "a test"),
