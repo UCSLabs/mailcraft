@@ -376,3 +376,29 @@ fn shots() {
     w.run_steps(4);
     save(&mut w, "all-inboxes-favorite");
 }
+
+/// Two Inboxes that read the same on screen each say whose they are, also where one server calls
+/// it by another name: in German a server's "Inbox" and "Posteingang" both read Posteingang (#3797).
+#[test]
+fn favorites_that_read_the_same_name_their_accounts() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    let mut harness = window();
+    let mb = &mut harness.state_mut().session.mailbox;
+    let inboxes: Vec<Id> = [("Ann", "Inbox"), ("Ben", "Posteingang")]
+        .into_iter()
+        .map(|(name, server)| {
+            let email = format!("{}@example.org", name.to_lowercase());
+            let account = mb.add_account(mailcraft_model::Account { name: name.into(), email, ..Default::default() });
+            let id = mb.folder_of_kind(account, FolderKind::Inbox).unwrap();
+            let f = mb.folder_mut(id).unwrap();
+            (f.name, f.remote) = (server.into(), server.into());
+            id
+        })
+        .collect();
+    let labels = |mb: &Mailbox| inboxes.iter().map(|id| result_folder_label(mb, mb.folder(*id).unwrap())).collect::<Vec<_>>();
+    crate::i18n::set_current(crate::i18n::Lang::German);
+    assert_eq!(labels(mb), ["Posteingang - Ann", "Posteingang - Ben"]);
+    // In English each is called what its server calls it. (The sample's own Inbox is Ann's twin.)
+    crate::i18n::set_current(crate::i18n::Lang::English);
+    assert_eq!(labels(mb), ["Inbox - Ann", "Posteingang"]);
+}
