@@ -4,6 +4,7 @@
 //! MailCraft comes back (#3658): which of those here an item of the file is, and what the one here
 //! keeps when the file's replaces it.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use mailcraft_model::{Event, Id, Mailbox, Task};
@@ -40,15 +41,51 @@ pub(crate) fn saved_event(s: &Session, e: &Event, offset_at: &dyn Fn(Timestamp) 
     same.then_some(have.id)
 }
 
-/// The one here that a file has as `e`, just as it is here, where the `UID` of `e` is made of a
-/// number: the one made here that has it ([`saved_event`]), if it isn't `taken`, or `named`, which
-/// came in with that `UID`. The file can have both, and this tells them apart.
-pub(crate) fn unchanged(s: &Session, e: &Event, named: Option<Id>, taken: &HashSet<Id>, offset_at: &dyn Fn(Timestamp) -> i32) -> Option<Id> {
-    if !numbered(e) {
-        return None;
+/// The events here that those of a file with a [`numbered`] `UID` can be, each one at most once: a file
+/// may have several with one `UID`.
+#[derive(Default)]
+pub(crate) struct Events {
+    taken: HashSet<Id>,
+    /// Those asked about, [`as_saved`].
+    saved: HashMap<Id, Event>,
+}
+
+impl Events {
+    /// The one that the file has as `e`, just as it is here: the one made here that `e` was saved from
+    /// ([`saved_event`]), or one of `named`, which came in with that `UID`.
+    pub(crate) fn unchanged(&mut self, s: &Session, e: &Event, named: Option<&mut VecDeque<Id>>, offset_at: &dyn Fn(Timestamp) -> i32) -> Option<Id> {
+        if !numbered(e) {
+            return None;
+        }
+        if let Some(made) = saved_event(s, e, offset_at).filter(|id| !self.taken.contains(id) && self.saved(s, *id, offset_at) == Some(e)) {
+            return self.take(made);
+        }
+        let named = named?;
+        let at = named.iter().position(|id| self.saved(s, *id, offset_at) == Some(e))?;
+        named.remove(at)
     }
-    let made = saved_event(s, e, offset_at).filter(|id| !taken.contains(id));
-    made.into_iter().chain(named).find(|id| s.mailbox.event(*id).is_some_and(|have| as_saved(s, have, offset_at) == *e))
+
+    /// The one that `e` is now: the one made here, or the one of `named` at its time, or the first.
+    pub(crate) fn changed(&mut self, s: &Session, e: &Event, named: Option<&mut VecDeque<Id>>, offset_at: &dyn Fn(Timestamp) -> i32) -> Option<Id> {
+        if let Some(made) = saved_event(s, e, offset_at).and_then(|id| self.take(id)) {
+            return Some(made);
+        }
+        let (named, start) = (named?, e.instants(offset_at).0);
+        let at = named.iter().position(|id| self.saved(s, *id, offset_at).is_some_and(|have| have.instants(offset_at).0 == start));
+        named.remove(at.unwrap_or(0))
+    }
+
+    /// None of the file's other events is this one, which may have come in with the file.
+    pub(crate) fn take(&mut self, id: Id) -> Option<Id> {
+        self.taken.insert(id).then_some(id)
+    }
+
+    fn saved(&mut self, s: &Session, id: Id, offset_at: &dyn Fn(Timestamp) -> i32) -> Option<&Event> {
+        Some(match self.saved.entry(id) {
+            Entry::Occupied(have) => have.into_mut(),
+            Entry::Vacant(free) => free.insert(as_saved(s, s.mailbox.event(id)?, offset_at)),
+        })
+    }
 }
 
 /// Whether the `UID` of `e` was made of a number, which another mailbox gives to another event.
@@ -112,6 +149,8 @@ pub(crate) fn replaced(s: &Session, have: &Event, e: Event, offset_at: &dyn Fn(T
 pub(crate) struct Tasks {
     by_uid: HashMap<String, VecDeque<Id>>,
     taken: HashSet<Id>,
+    /// Those asked about, [`task_as_saved`].
+    saved: HashMap<Id, Task>,
 }
 
 impl Tasks {
@@ -120,63 +159,66 @@ impl Tasks {
         for t in mailbox.tasks.values().filter(|t| !t.uid.is_empty() && t.origin.is_local()) {
             by_uid.entry(t.uid.clone()).or_default().push_back(t.id);
         }
-        Tasks { by_uid, taken: HashSet::new() }
+        Tasks { by_uid, taken: HashSet::new(), saved: HashMap::new() }
     }
 
-    /// Those here that `t` can be: the one it was saved from ([`saved_event`]: the same title, due the
-    /// same day), and then, with where it is there, the one of those with its `UID` most like it. For a
-    /// `UID` made of a number, which another mailbox gives to something else, only one with the same
+    /// The one made here that `t` was saved from, as [`saved_event`]: the same title, due the same day.
+    fn made(&self, mailbox: &Mailbox, t: &Task) -> Option<Id> {
+        let have = mailbox.task(mailcraft_ical::unnamed_task(&t.uid)?)?;
+        let same = have.uid.is_empty() && have.origin.is_local() && have.due == t.due && as_written(&have.title) == as_written(&t.title);
+        (same && !self.taken.contains(&have.id)).then_some(have.id)
+    }
+
+    /// The one that the file has as `t`, just as it is here.
+    fn unchanged(&mut self, s: &Session, t: &Task, offset_at: &dyn Fn(Timestamp) -> i32) -> Option<Id> {
+        let (made, saved) = (self.made(&s.mailbox, t), &mut self.saved);
+        let mut same = |id: &Id| match saved.entry(*id) {
+            Entry::Occupied(have) => have.get() == t,
+            Entry::Vacant(free) => s.mailbox.task(*id).is_some_and(|have| free.insert(task_as_saved(s, have, offset_at)) == t),
+        };
+        let found = made.filter(&mut same).or_else(|| {
+            let named = self.by_uid.get_mut(&t.uid)?;
+            let at = named.iter().position(same)?;
+            named.remove(at)
+        })?;
+        self.taken.insert(found);
+        Some(found)
+    }
+
+    /// The one that `t` is now: the one made here, or the one of those with its `UID` most like it. For
+    /// a `UID` made of a number, which another mailbox gives to something else, only one with the same
     /// title.
-    fn can_be(&self, mailbox: &Mailbox, t: &Task) -> impl Iterator<Item = (Id, Option<usize>)> + use<> {
-        let number = mailcraft_ical::unnamed_task(&t.uid);
-        let title = as_written(&t.title);
-        let titled = |have: &Task| as_written(&have.title) == title;
-        let saved =
-            number.and_then(|id| mailbox.task(id)).filter(|have| have.uid.is_empty() && have.origin.is_local() && have.due == t.due && titled(have));
-        let saved = saved.map(|have| have.id).filter(|id| !self.taken.contains(id));
-        let named = self.by_uid.get(&t.uid).and_then(|named| {
-            let is = |id: &Id, due: bool| mailbox.task(*id).is_some_and(|have| titled(have) && (!due || have.due == t.due));
+    fn changed(&mut self, mailbox: &Mailbox, t: &Task) -> Option<Id> {
+        let found = self.made(mailbox, t).or_else(|| {
+            let (named, title) = (self.by_uid.get_mut(&t.uid)?, as_written(&t.title));
+            let is = |id: &Id, due: bool| mailbox.task(*id).is_some_and(|have| (!due || have.due == t.due) && as_written(&have.title) == title);
             let like = named.iter().position(|id| is(id, true)).or_else(|| named.iter().position(|id| is(id, false)));
-            let at = like.or(number.is_none().then_some(0))?;
-            Some((*named.get(at)?, Some(at)))
-        });
-        saved.map(|id| (id, None)).into_iter().chain(named)
-    }
-
-    /// None of the file's other to-dos is this one.
-    fn take(&mut self, uid: &str, (id, at): (Id, Option<usize>)) -> Id {
-        if let (Some(at), Some(named)) = (at, self.by_uid.get_mut(uid)) {
-            named.remove(at);
-        }
-        self.taken.insert(id);
-        id
+            named.remove(like.or(mailcraft_ical::unnamed_task(&t.uid).is_none().then_some(0))?)
+        })?;
+        self.taken.insert(found);
+        Some(found)
     }
 
     /// Put `tasks`, out of a file, in the place of those here that they are, or beside the others.
     /// Their numbers, and how many were here already.
     pub(crate) fn put(mut self, s: &mut Session, tasks: Vec<Task>, offset_at: &dyn Fn(Timestamp) -> i32) -> (Vec<Id>, usize) {
-        // First those that the file has just as they are here ([`unchanged`]).
-        let as_here = |t: &Task| {
-            let same = |id: Id| s.mailbox.task(id).is_some_and(|have| task_as_saved(s, have, offset_at) == *t);
-            let found = self.can_be(&s.mailbox, t).find(|(id, _)| same(*id))?;
-            Some(self.take(&t.uid, found))
-        };
-        let same: Vec<Option<Id>> = tasks.iter().map(as_here).collect();
+        // First those that the file has just as they are here.
+        let same: Vec<Option<Id>> = tasks.iter().map(|t| self.unchanged(s, t, offset_at)).collect();
         let (mut ids, mut again) = (Vec::with_capacity(tasks.len()), 0);
         for (t, same) in tasks.into_iter().zip(same) {
-            let found = same.or_else(|| {
-                let found = self.can_be(&s.mailbox, &t).next()?;
-                Some(self.take(&t.uid, found))
-            });
+            let found = same.or_else(|| self.changed(&s.mailbox, &t));
             let was = found.and_then(|id| s.mailbox.task(id)).map(|have| (have.id, task_as_saved(s, have, offset_at)));
-            ids.push(match was {
+            let id = match was {
                 Some((id, was)) if let Ok(have) = s.mailbox.task_mut(id) => {
                     replace(have, t, &was);
                     again += 1;
                     id
                 }
                 _ => s.mailbox.add_task(Task { id: 0, ..t }),
-            });
+            };
+            // (One that came in just now is none of those that the file has after it.)
+            self.taken.insert(id);
+            ids.push(id);
         }
         (ids, again)
     }

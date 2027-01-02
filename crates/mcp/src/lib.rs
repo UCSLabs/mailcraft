@@ -145,6 +145,8 @@ mod hidden_text_tests;
 #[cfg(test)]
 mod mailbox_lock_tests;
 #[cfg(test)]
+mod send_unanswered_tests;
+#[cfg(test)]
 mod send_warnings_tests;
 #[cfg(test)]
 mod server_tests;
@@ -154,5 +156,7 @@ mod shared_window_tests;
 mod shown_text_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod text_after_file_tests;
 #[cfg(test)]
 mod undo_zone_tests;

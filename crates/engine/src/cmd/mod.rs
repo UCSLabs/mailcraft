@@ -151,7 +151,7 @@ mod full_count_tests;
 pub mod gmail_move;
 #[cfg(test)]
 mod gmail_move_tests;
-mod gone_folders;
+pub(crate) mod gone_folders;
 #[cfg(test)]
 mod gone_folders_tests;
 pub mod graph_down;
@@ -238,6 +238,8 @@ pub mod picture;
 mod picture_link_tests;
 #[cfg(test)]
 mod picture_tests;
+#[cfg(test)]
+mod preview_only_tests;
 #[cfg(test)]
 mod protected_moves_tests;
 #[cfg(test)]
@@ -327,6 +329,8 @@ mod tasks_remote_tests;
 mod tasks_repeat_tests;
 #[cfg(test)]
 mod tasks_tests;
+#[cfg(test)]
+mod text_after_file_tests;
 mod thread_ids;
 pub mod todo;
 #[cfg(test)]
@@ -334,6 +338,8 @@ mod todo_tests;
 mod undeliverable;
 #[cfg(test)]
 mod undeliverable_tests;
+#[cfg(test)]
+mod undo_outbox_tests;
 mod unmarked_drafts;
 #[cfg(test)]
 mod unmarked_drafts_tests;
@@ -833,6 +839,15 @@ pub fn message_summary_within(s: &Session, m: &Message, budget: &mut mailcraft_m
 /// Why `body` is empty when the message's HTML is kept on disk and couldn't be read from there.
 pub const BODY_NOT_READ: &str = "the message's HTML couldn't be read from where the mailbox keeps it; none of its words are here";
 
+/// Why `body` is only the beginning of the message: its server's preview, the rest still on the
+/// server (downloaded when the message is opened in the window, or read by an agent through it).
+pub const BODY_PREVIEW_ONLY: &str =
+    "only the server's preview of this message is here: the rest of its text and its attachments are on its server and haven't been downloaded";
+
+/// Why `body` is only the beginning of the message, for good: its server's copy went before it
+/// could be downloaded.
+pub const BODY_PREVIEW_GONE: &str = "only the server's preview of this message is here, and its server no longer has the rest";
+
 /// A message in full.
 pub fn message_json(s: &Session, m: &Message) -> Value {
     let mut v = message_summary(s, m);
@@ -846,7 +861,15 @@ pub fn message_json(s: &Session, m: &Message) -> Value {
         o.insert("body".into(), json!(shown.text));
         // Words the wide pane shows that aren't in `body` (they differ from one pane width or
         // theme to another): said, so that an agent knows it hasn't the whole of the message.
-        if let Some(withheld) = shown.withheld {
+        // Only its headers and the server's preview are here (older than its account's mail to
+        // keep offline, or not downloaded yet): `body` is that preview, and its attachments aren't
+        // listed. Said first, so that an agent never takes the preview for the whole message.
+        if m.preview_only() {
+            o.insert("bodyWithheld".into(), json!(if m.incomplete { BODY_PREVIEW_GONE } else { BODY_PREVIEW_ONLY }));
+            if m.attachments_on_server {
+                o.insert("attachmentsOnServer".into(), json!(true));
+            }
+        } else if let Some(withheld) = shown.withheld {
             o.insert("bodyWithheld".into(), json!(withheld.reason()));
         } else if m.html_kept() {
             o.insert("bodyWithheld".into(), json!(BODY_NOT_READ));

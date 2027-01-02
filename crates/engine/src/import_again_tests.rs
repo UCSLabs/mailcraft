@@ -263,6 +263,54 @@ fn two_under_one_number_both_come_in() {
     }
 }
 
+/// Two that came in under one number, and then a file that has only the one of them that is further
+/// back: as it is here, or with a word more.
+#[test]
+fn a_file_with_one_of_two_under_one_number_leaves_the_other() {
+    let event = |day: u8, place: &str| {
+        format!("BEGIN:VEVENT\nUID:mailcraft-5@mailcraft.local\nDTSTART:202610{day}T120000\nSUMMARY:Lunch\nLOCATION:{place}\nEND:VEVENT\n")
+    };
+    let todo = |day: u8, notes: &str| {
+        format!("BEGIN:VTODO\nUID:mailcraft-task-5@mailcraft.local\nSUMMARY:Call\nDUE;VALUE=DATE:202610{day}\nDESCRIPTION:{notes}\nEND:VTODO\n")
+    };
+    let has = |s: &Session| {
+        let events: Vec<_> = s.mailbox.events.values().map(|e| (e.start.date.day, e.location.clone())).collect();
+        let tasks: Vec<_> = s.mailbox.tasks.values().map(|t| (t.due.unwrap().day, t.notes.clone())).collect();
+        (events, tasks)
+    };
+    for (due, later, now) in [(21, "Bo's", "Bo's"), (20, "Bo's", "Bo's"), (21, "Cy's", "Cy's")] {
+        let mut s = empty();
+        let first = format!("{}{}", event(20, "Ann's"), todo(20, "Ann's"));
+        assert_eq!(import_text(&mut s, &format!("{first}{}{}", event(21, "Bo's"), todo(due, "Bo's"))), (0, 0));
+        // (The second to-do is due the same day as the first, where only its notes tell them apart.)
+        assert_eq!(import_text(&mut s, &format!("{}{}", event(21, later), todo(due, later))), (1, 1));
+        let (events, tasks) = has(&s);
+        assert_eq!(events, [(20, "Ann's".to_owned()), (21, now.to_owned())], "due {due}, {later}");
+        assert_eq!(tasks, [(20, "Ann's".to_owned()), (due, now.to_owned())], "due {due}, {later}");
+    }
+}
+
+/// An item of a file that has no `UID` gets the next number here, which the `UID` of the one after it
+/// in the file can be made of.
+#[test]
+fn what_just_came_in_is_none_of_the_files_others() {
+    let mut s = empty();
+    let number = new(&mut s, "tasks.new", json!({"title": "Call"})) + 1;
+    let pair = |kind: &str, uid: &str, rest: &str| {
+        format!("BEGIN:{kind}\n{rest}DESCRIPTION:One\nEND:{kind}\nBEGIN:{kind}\nUID:{uid}@mailcraft.local\n{rest}DESCRIPTION:Two\nEND:{kind}\n")
+    };
+    let events = pair("VEVENT", &format!("mailcraft-{number}"), "DTSTART:20261020T120000\nSUMMARY:Lunch\n");
+    assert_eq!(import_text(&mut s, &events), (0, 0));
+    assert!(s.mailbox.event(number).unwrap().uid.is_empty());
+    let number = s.mailbox.events.keys().max().unwrap() + 1;
+    let todos = pair("VTODO", &format!("mailcraft-task-{number}"), "SUMMARY:Order\nDUE;VALUE=DATE:20261020\n");
+    assert_eq!(import_text(&mut s, &todos), (0, 0));
+    assert!(s.mailbox.task(number).unwrap().uid.is_empty());
+    let (events, todos) = (s.mailbox.events.values(), s.mailbox.tasks.values());
+    assert_eq!(events.map(|e| e.description.as_str()).collect::<Vec<_>>(), ["One", "Two"]);
+    assert_eq!(todos.map(|t| t.notes.as_str()).collect::<Vec<_>>(), ["", "One", "Two"]);
+}
+
 /// A file's line is read up to a megabyte: longer notes of a to-do come back cut, and aren't cut here
 /// by that.
 #[test]

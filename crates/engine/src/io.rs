@@ -614,19 +614,8 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
             // (Each one whose UID is only a number is one of the file's at most, and first of all the
             // one that the file has as it is here. One with another UID may be in the file twice, as
             // it was and as it was changed since: the last is how it is.)
-            let mut taken = std::collections::HashSet::new();
-            let as_here = |e: &mailcraft_model::Event| {
-                let named = own_uids.get_mut(&own_key(e));
-                let first = named.as_ref().and_then(|named| named.front().copied());
-                let same = again::unchanged(s, e, first, &taken, &offset_at)?;
-                if first == Some(same) {
-                    named?.pop_front();
-                } else {
-                    taken.insert(same);
-                }
-                Some(same)
-            };
-            let same: Vec<_> = from_file.iter().map(as_here).collect();
+            let mut here = again::Events::default();
+            let same: Vec<_> = from_file.iter().map(|e| here.unchanged(s, e, own_uids.get_mut(&own_key(e)), &offset_at)).collect();
             for (mut e, same) in from_file.into_iter().zip(same) {
                 // The same event again (same UID, same organizer) replaces the one already here.
                 // A file can carry any UID: one that names another organizer, or none, is a
@@ -634,13 +623,13 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                 // owner's to replace (the next download would bring it back as well) either.
                 // (Two that name nobody are the owner's own appointment, exported and imported again.)
                 let (key, numbered) = (own_key(&e), again::numbered(&e));
-                let existing = same.or_else(|| again::saved_event(s, &e, &offset_at).filter(|id| taken.insert(*id))).or_else(|| {
-                    let named = own_uids.get_mut(&key)?;
-                    let first = named
-                        .front()
-                        .copied()
-                        .filter(|id| s.mailbox.event(*id).is_some_and(|have| crate::cmd::calendar::same_organizer(have, &e)))?;
-                    if numbered { named.pop_front() } else { Some(first) }
+                let existing = same.or_else(|| {
+                    let named = own_uids.get_mut(&key);
+                    if numbered {
+                        return here.changed(s, &e, named, &offset_at);
+                    }
+                    let first = named?.front().copied();
+                    first.filter(|id| s.mailbox.event(*id).is_some_and(|have| crate::cmd::calendar::same_organizer(have, &e)))
                 });
                 let existing = existing.and_then(|id| s.mailbox.event(id)).map(|have| (have.id, have.calendar));
                 // What a file brings is the owner's, on this computer, until the owner moves it
@@ -660,6 +649,7 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                         e.calendar = crate::cmd::calendar::own_calendar_or_new(s)?;
                         let again = !e.uid.is_empty() && !numbered;
                         let id = s.mailbox.add_event(e)?;
+                        here.take(id);
                         if again {
                             own_uids.entry(key).or_default().push_back(id);
                         }
