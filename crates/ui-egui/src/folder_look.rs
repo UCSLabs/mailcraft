@@ -77,14 +77,18 @@ impl FolderLook {
         });
         ui.label(egui::RichText::new(tl!("Colour")).color(t.text_dim));
         crate::rtl::line_wrapped(ui, |ui| {
+            // (Either lets go of digits still in the field: leaving it for them gives no colour.)
             if ui.radio(color == FolderIconColor::Account, tl!("The account's colour")).clicked() {
+                self.hex = hex_string(self.custom);
                 self.set(app, "color", json!("account"));
             }
             if ui.radio(color == FolderIconColor::Text, tl!("Black or white")).on_hover_text(tl!("The same colour as the text")).clicked() {
+                self.hex = hex_string(self.custom);
                 self.set(app, "color", json!("text"));
             }
             let custom = matches!(color, FolderIconColor::Custom(_));
             if ui.radio(custom, tl!("Custom")).clicked() {
+                self.take_short();
                 self.waiting = true;
             }
             self.custom_ui(ui);
@@ -114,16 +118,35 @@ impl FolderLook {
         let field = ui.add(egui::TextEdit::singleline(&mut self.hex).desired_width(70.0).char_limit(16).hint_text("#RRGGBB"));
         field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, name));
         if field.changed()
+            && short(&self.hex).is_none()
             && let Some(color) = parse_hex_color(&self.hex)
         {
             self.custom = color;
             self.waiting = true;
         }
+        let left = self.typing && !field.has_focus();
         self.typing = field.has_focus();
-        if field.lost_focus() {
+        if left {
+            self.take_short();
             self.hex = hex_string(self.custom);
         }
     }
+
+    /// Takes the three digits the field was left with, if that is what it holds.
+    fn take_short(&mut self) {
+        if let Some(color) = short(&self.hex) {
+            self.custom = color;
+            self.waiting = true;
+        }
+    }
+}
+
+/// The colour three digits stand for (`#2E8`). While the field has the keyboard they may be the
+/// first half of six, so they count once it is left.
+fn short(hex: &str) -> Option<Color32> {
+    let digits = hex.trim();
+    let digits = digits.strip_prefix('#').unwrap_or(digits);
+    if digits.len() == 3 { parse_hex_color(digits) } else { None }
 }
 
 /// One icon to pick, `on` when it is the one shown before the folder's name. Whether it was picked.

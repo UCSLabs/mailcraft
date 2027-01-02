@@ -89,6 +89,57 @@ fn a_colour_changed_elsewhere_is_taken_up() {
     assert_eq!(look(&w, inbox).1, FolderIconColor::Custom(Rgb(4, 5, 6)));
 }
 
+/// Types `text` in the colour's field over what it holds, a character at a time, and stays in it.
+fn type_colour(w: &mut Window, text: &str) {
+    w.get_by_role_and_label(egui::accesskit::Role::TextInput, "Custom color").focus();
+    w.run_steps(2);
+    w.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    w.run_steps(2);
+    for c in text.chars() {
+        w.event(egui::Event::Text(c.to_string()));
+        w.run_steps(2);
+    }
+}
+
+/// Six digits go by three on their way, which stand for a colour too: only the six are given to the
+/// folder, in one change, so one Undo takes them back.
+#[test]
+fn six_digits_typed_are_one_change() {
+    for text in ["#2E8B57", "2e8b57"] {
+        let (mut w, _, inbox) = window();
+        type_colour(&mut w, &text[..text.len() - 1]);
+        assert_eq!(look(&w, inbox).1, FolderIconColor::Account, "{text}: nothing yet");
+        w.event(egui::Event::Text(text[text.len() - 1..].into()));
+        w.run_steps(2);
+        assert_eq!(look(&w, inbox).1, FolderIconColor::Custom(Rgb(0x2E, 0x8B, 0x57)), "{text}");
+        w.state_mut().execute("edit.undo", json!({})).unwrap();
+        assert_eq!(look(&w, inbox).1, FolderIconColor::Account, "{text}: one Undo");
+    }
+}
+
+/// Three digits count once the field is left, for another choice in the dialog or with Close; in one
+/// change as well. Leaving it for another colour gives that one alone.
+#[test]
+fn three_digits_count_once_the_field_is_left() {
+    for leave in ["Icon", "Custom", "Close"] {
+        let (mut w, _, inbox) = window();
+        type_colour(&mut w, "#2E8");
+        assert_eq!(look(&w, inbox).1, FolderIconColor::Account, "{leave}: still typing");
+        click(&mut w, leave);
+        assert_eq!(look(&w, inbox).1, FolderIconColor::Custom(Rgb(0x22, 0xEE, 0x88)), "{leave}");
+        if leave != "Close" {
+            assert_eq!(custom(&mut w).hex, "#22EE88", "{leave}");
+        }
+        w.state_mut().execute("edit.undo", json!({})).unwrap();
+        assert_eq!(look(&w, inbox).1, FolderIconColor::Account, "{leave}: one Undo");
+    }
+    let (mut w, _, inbox) = window();
+    type_colour(&mut w, "#2E8");
+    click(&mut w, "Black or white");
+    w.run_steps(4);
+    assert_eq!(look(&w, inbox).1, FolderIconColor::Text);
+}
+
 /// On a deeply nested row in a narrow pane the icon ends where the name would, before the count.
 #[test]
 fn the_icon_stays_off_the_count() {
