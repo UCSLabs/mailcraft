@@ -47,7 +47,7 @@ mod dav_find;
 #[cfg(test)]
 mod dav_find_flow;
 #[cfg(test)]
-mod dav_runs_flow;
+mod dav_runs_flow_tests;
 mod decrypting;
 #[cfg(test)]
 mod decrypting_tests;
