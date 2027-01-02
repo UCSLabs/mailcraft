@@ -77,7 +77,7 @@ fn what_an_agent_is_given_is_what_is_written_here() {
     let agents = said(&mut a, "ui.inspect", true);
     assert_eq!(
         keys(&agents["ui"]),
-        "accent animations backstage backstagePage checkSpellingAsYouType collapsedFolders customAccent darkStyle highContrast interfaceSize \
+        "accent animations backstage backstagePage checkSpellingAsYouType cleanHeader collapsedFolders customAccent darkStyle highContrast interfaceSize \
          language lightCompose lightMessages options pinFavorites ribbonCollapsed ribbonMode showAllAccounts showBcc showCc showFormattingMarks \
          spellingIgnoreNumbers spellingIgnoreUppercase spellingLanguage startView tab theme view"
     );
@@ -210,7 +210,6 @@ const LEFT_OUT: &[&str] = &[
     "attachmentPreviews",
     "attachmentPreviewWithoutWarning",
     "advancedFilters",
-    "cleanHeader",
     "closeToTray",
     "closeToTrayNoticeSeen",
     "collapsedCalendarGroups",
