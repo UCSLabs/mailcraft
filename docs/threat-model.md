@@ -1,6 +1,6 @@
 # Threat model
 
-> **Last reviewed:** 2026-10-15 · **Last updated:** 2026-12-23 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365)
+> **Last reviewed:** 2026-10-15 · **Last updated:** 2027-01-01 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365)
 
 What MailCraft protects, from whom, and how, with the code that does it. Rules for working in the
 code are in [`CLAUDE.md`](../CLAUDE.md) and [`AGENTS.md`](../AGENTS.md); how to report a
@@ -1321,10 +1321,41 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 
 | Date | Change | Summary |
 |---|---|---|
+| 2027-01-01 | minor | What the window lets go of when another mailbox is opened or an account signs in otherwise: shared mailboxes' sign-ins, the open dialog, a password being typed, late answers; a remembered secret's name holds the user too |
+| 2027-01-01 | patch | what goes in the shared temporary folder (a screenshot taken without a `path`, an attachment being previewed, messages and attachments dragged out) is in a new folder only the owner opens; `cargo xtask temp-folder` refuses any other use of that folder |
+| 2027-01-01 | patch | What another app can hand MailCraft for Android (a link, a share, a calendar file), and what it takes before any of it counts |
+| 2027-01-01 | minor | The links of mail from the owner's own address are checked unless the account's own server vouches for it or this program sent the same message from here |
+| 2027-01-01 | patch | What waits in a mailbox file this installation did not write last (mail, changes and rules) is held as the file is read, wherever it lies, until the owner has seen it, and so is an earlier state of their own; holding costs no more than the file is large; each save is noted in the settings to tell |
+| 2027-01-01 | minor | Loopback ports: how many connections without the key are kept, for how long, and which goes when one more comes |
+| 2027-01-01 | minor | The hand-over between two starts: the listener proves it is the window before it is sent anything, and whoever takes the lock removes a stale `.instance` |
+| 2027-01-01 | minor | What an encryption that can't tell a change opened to has no link that leads anywhere, as it fetches nothing |
+| 2027-01-01 | minor | The MCP bridge keeps its place from its first line on, and what happens before that; little is kept of a line before the key; a later start hands links and paths over only by an address file judged to be its user's alone, by owner and mode or, on Windows, by its folder; an SSH tunnel counts as a relay |
+| 2027-01-01 | patch | An agent's question shows every param of its call, in words or as it came, and a draft isn't moved or copied into an Outbox that sends by itself |
+| 2027-01-01 | patch | An agent's question names what it is about and can't be written into by the text it quotes; what is asked goes by where the owner's data ends up, and a place nobody said is the account's own counts as others' |
+| 2027-01-01 | minor | An agent's question is answered by hand only once it could be read; meanwhile, and while a secret is typed, an agent is let through to listed reads only; every question of the window's own holds an agent too, and its answer is for what it asked about; by default an agent opens only dialogs that change nothing; what it wrote or changed is asked about before the keyboard mails it, and its own input mails nothing unasked; a no holds for a while; what an agent reads of the settings, and what it is given a picture of, is an allow-list |
+| 2026-12-31 | patch | What a Digital signature's result is given over: all that is kept of the message is what the bytes it came as say, with no signed file missing, or the result is `notAsItCame` (`partRemoved` when a file was removed here) |
+| 2026-12-30 | minor | An open mailbox stays where it was opened, and a link left at a name beside a mailbox is not followed, but for its content folder |
+| 2026-12-29 | minor | #3374: a file with what another program shared starts a new message; what it may hold, its limits and what it can't do |
+| 2026-12-28 | minor | #3368: the bounds of a folder of mbox files read as a stream |
+| 2026-12-28 | patch | #3264: the ten seconds a picture's server is given over `https` are counted from when its name was looked up |
+| 2026-12-28 | minor | #1996: Always Cc: who gets a copy of an account's mail is on the Cc line before anything is sent, and an agent changes it only on the owner's yes, shown every address |
+| 2026-12-28 | patch | #1059: the hand-over between two starts carries the desktop's activation token (checked, capped, never logged) so the window can come forward under Wayland |
+| 2026-12-27 | minor | #3366: the bounds of an `.mbox` import read as a stream |
+| 2026-12-27 | patch | #3252: a mail server's word on a sender is read from every `Authentication-Results` it wrote above the hop at which it took the mail in; nothing counts as a pass in a message some of whose header lines were left out as it was read |
+| 2026-12-27 | patch | #3231: Add Account sets a domain that names its IMAP server itself (SRV records of RFC 6186, or its own autoconfig document) up as IMAP, without asking whether it is an Exchange server; the page with those servers offers the Exchange server |
+| 2026-12-26 | patch | The revocation lists Android fetches over plain `http`, and what somebody on the way can do with them |
+| 2026-12-24 | patch | a time in an agent's question is the one the command takes, with the clock's name when it isn't this computer's own, since an agent changes the calendar's zone unasked; the yes holds only by the time zones it was asked by |
+| 2026-12-24 | patch | #3216: an Offline Address Book named under another host is asked for by its path on the account's own server alone; a 401 for it after Autodiscover took the sign-in never forgets the password |
+| 2026-12-24 | patch | AU3-15: a picture the body hides in every look of the message is listed as an attachment (#2806) |
+| 2026-12-23 | patch | A hostile sender's read-receipt request: never answered, by MailCraft or by an Exchange server for it; what a server older than Exchange 2013 SP1 may still do |
+| 2026-12-23 | patch | an agent's undo or redo that puts an appointment on its way to an account's server that doesn't have it asks `send` |
+| 2026-12-23 | minor | #3227: a GIF plays only on the owner's click, decoded within the caps on pictures by a thread of its own |
+| 2026-12-23 | patch | #3074: an own identity provider's addresses are never a provider's known sign-in |
 | 2026-12-23 | minor | Dependabot opens one grouped pull request for actions and none for crates: its alerts cover crates, not actions pinned by SHA |
 | 2026-12-23 | patch | GHSA-hjjv-cgj7-696q: any armour header in an inline signature's block, a program's own `Version:` too, and a `Hash:` line longer than a program writes, make the message at best partly signed |
 | 2026-12-23 | patch | A yes to a picture over plain `http` is only for servers without `https`, also where one leads to another |
 | 2026-12-23 | patch | a picture's server that had less than ten seconds left to answer over `https` isn't asked over `http` |
+| 2026-12-22 | patch | #3178: autocomplete ranks by recent sends, and puts an address a delivery report says does not exist last; a report counts only for a message sent to that recipient within a week of it, in Sent Items, never from Junk E-mail |
 | 2026-12-22 | patch | GHSA-fq73-px8r-vrp4: an OpenPGP or S/MIME signature is of the whole message only when the pane shows the text, HTML and files that were signed (files by name, type and bytes, a file sent as text also in LF lines) and nothing else; an inline one with anything unsigned in it that could hold a sender's words (an armour header, its base64, a dash, a character set, much blank space) is at best partly signed; a signature's part is never opened as TNEF; the header isn't signed |
 | 2026-12-22 | minor | The mailbox can be encrypted at rest, off by default: what that covers and what it does not |
 | 2026-12-22 | patch | B11: pictures over plain `http` only after `https` failed and the owner said so |
@@ -1333,8 +1364,12 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 | 2026-12-22 | patch | Turning Remember sign-in off while the settings can't be read: what is deleted at once, and what later |
 | 2026-12-22 | patch | Plain `http` for a picture: only when no encrypted connection to its server can be made |
 | 2026-12-20 | patch | #3056: an account's aliases are the owner's own addresses, like the account's, for the sender warnings and reactions, and its send-as addresses (#1313) aren't; an alias's domain joins the organisation's unless it is a public mail provider's; an agent's question to change the list says so |
+| 2026-12-19 | patch | the bridge's check of the app is bound to the connection, so a program on another loopback address that relays the challenge gets neither the key nor a request |
+| 2026-12-19 | patch | an agent's question lists whole what the yes reaches: a send names every recipient on its line (To, Cc, Bcc), and so does each message put in an Outbox, sent again or given another time; a forward, a meeting's invitees, contacts merged or moved, junk-list senders and the addresses keys are imported for are named each one, or the call is refused as too long to show |
+| 2026-12-19 | patch | a contact an agent made or gave an address, and mail an agent put into Sent Items or the Outbox, make nobody a known correspondent, so an agent can't quiet the sender or send warnings, nor lead the suggestions as an address is typed; nor does renaming the owner's contact, taking its address off or moving their sent mail away make those people unknown; and an agent asks before it puts mail into a server's Sent Items or changes a contact a server keeps, since MailCraft on another device would take them for the owner's own |
 | 2026-12-19 | patch | GHSA-pmw2-38rr-fqq9: an OpenPGP signature is checked over the parts, or the text, that the reading pane's own MIME reader finds, never another reading of the same bytes; an inline one only in a text shown as the body, in a character set whose bytes are its lines |
 | 2026-12-19 | minor | #1313: a sender address is an alias or a send-as address; only aliases count as the owner's own |
+| 2026-12-18 | minor | #3005: What counts as the owner's organisation: every address an account takes mail at (an Exchange server's word on the mailbox's other addresses, an IMAP account's aliases) and the domains the owner adds; how the server's answer is read, and that only the owner changes either; the Offline Address Book downloaded once by itself and on Read from server for it (after a download under way; let go of on Work Offline); what the server said forgotten when the account becomes another mailbox; `ca.us` and `k12.ca.us` suffixes; a look-up of the account's own address never replaces what the address book's entry said; a download by itself turned down keeps the password, and the Address Book opened after one tries once more as a read the owner asked for |
 | 2026-12-18 | patch | #2969: on Linux and the BSDs `$BROWSER` is tried for web pages only; a `mailto:` or `tel:` address goes to the desktops' openers, which ask the program set for its scheme |
 | 2026-12-18 | patch | #2842: a sender warning shows an address, a domain, a link's host and a signer's address whole, so the domain is never cut; names and link texts are still cut at 60 |
 | 2026-12-15 | patch | The CASA specification is the floor under this threat model (`casa-requirements.md`) |
