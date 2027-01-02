@@ -87,8 +87,6 @@ internal fun ReadingPane(
     actions: ReadingActions,
     modifier: Modifier = Modifier,
     attachments: AttachmentUi = AttachmentUi(),
-    /** The message is a draft: it is continued rather than answered. */
-    draft: Boolean = false,
     tools: ReadingTools = ReadingTools.None,
 ) {
     val dark = appIsDark()
@@ -113,8 +111,8 @@ internal fun ReadingPane(
     Box(modifier = modifier.fillMaxSize()) {
         SwipeStrip(
             texts, swipe, { to -> swipedTo = to.id }, Modifier.fillMaxSize(),
-            before = { NeighbourPage(texts, swipe?.previous, ui, actions, tools, draft, light) },
-            after = { NeighbourPage(texts, swipe?.next, ui, actions, tools, draft, light) },
+            before = { NeighbourPage(texts, swipe?.previous, ui, actions, tools, light) },
+            after = { NeighbourPage(texts, swipe?.next, ui, actions, tools, light) },
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val bodyWidth = maxWidth - Gutter * 2
@@ -138,7 +136,7 @@ internal fun ReadingPane(
                     NotThere(texts, tools, ui.load == LoadState.Failed && ui.id == id)
                 } else {
                     MessagePage(
-                        texts, id, shown, actions, tools, draft, light, bodyWidth,
+                        texts, id, shown, actions, tools, light, bodyWidth,
                         { link -> notice = followed(texts, actions, link) }, { details = it },
                         onCopy = { copyToClipboard(context, it) },
                     ) { menu = true }
