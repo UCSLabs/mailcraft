@@ -47,6 +47,7 @@ pub(super) fn join(mailbox: &mut Mailbox, mut contact: Contact, others: &[Id]) -
     for id in others {
         let server = server_copy(mailbox, *id);
         let mut copy = mailbox.contact(*id).cloned().ok_or_else(|| fail("the contact is gone"))?;
+        mailbox.contacts_merged.insert(*id, (keep, std::sync::Arc::new(copy.clone())));
         // (Those that waited for this one wait for the kept one now.)
         copies.extend(copy.merge_hold.take().map(|hold| hold.copies).unwrap_or_default());
         copies.push(copy);
@@ -145,6 +146,14 @@ pub(super) fn release(mailbox: &mut Mailbox, id: Id) {
     if through && let Ok(c) = mailbox.contact_mut(id) {
         c.merge_hold = None;
     }
+}
+
+/// Done again, the merge in `mailbox` would take contact `id` away as it is `now`, and something of it
+/// would be lost: the contact it went into is gone since, or a server or the owner changed the copy
+/// after the merge was undone, which the kept contact has nothing of.
+pub(super) fn stays(mailbox: &Mailbox, now: &Mailbox, id: Id) -> bool {
+    let (None, Some(copy), Some((kept, was))) = (mailbox.contact(id), now.contact(id), mailbox.contacts_merged.get(&id)) else { return false };
+    mailbox.contact(*kept).is_none() || copy.unlisted != was.unlisted || !ContactField::changed(was, copy).is_empty()
 }
 
 /// After an undo or a redo to `mailbox` from `now`: which contacts wait for `id`. Those the step

@@ -2009,6 +2009,11 @@ pub struct Mailbox {
     /// What dates [`Mailbox::categories_found`]: it goes up with each name found.
     #[serde(skip)]
     pub category_stamp: u64,
+    /// The contacts merged into another: which one, and what each was then. A merge done again leaves
+    /// alone a copy that isn't that any more, or whose other is gone. Not in the file: no undo
+    /// outlives the session.
+    #[serde(skip)]
+    pub contacts_merged: BTreeMap<Id, (Id, Arc<Contact>)>,
     /// How much HTML the rules may still read of mail as it comes ([`crate::RULE_WORK`]; `None`:
     /// as much as it takes, as Run Rules Now does). A message whose body doesn't fit has its rules
     /// wait ([`crate::RulesWaiting::deferred`]). Not in the file.
@@ -2182,6 +2187,7 @@ impl Default for Mailbox {
             category_renames: BTreeMap::new(),
             category_sweeps: BTreeMap::new(),
             category_stamp: 0,
+            contacts_merged: BTreeMap::new(),
             rule_work: None,
             tasks_awaiting_message: BTreeMap::new(),
             moved_across: BTreeMap::new(),

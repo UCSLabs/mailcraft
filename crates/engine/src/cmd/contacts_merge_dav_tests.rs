@@ -181,6 +181,53 @@ fn a_merge_done_again_into_a_contact_deleted_meanwhile_leaves_the_copy() {
     assert_eq!((d.count("Ada"), d.count("Ben")), ((0, 0), (1, 1)));
 }
 
+/// The same with exact copies, where the merge leaves the kept contact as it was.
+#[test]
+fn exact_copies_merged_again_after_the_kept_one_was_deleted_leave_the_last() {
+    let mut d = people("merge-redo-exact", &[]);
+    copy(&mut d, "Ada", 1, "");
+    d.read();
+    assert_eq!(exact(&mut d), (1, 1));
+    d.s.run("people.mergeExact", &json!({})).unwrap();
+    let [kept] = d.s.mailbox.contacts.values().map(|c| c.origin.id.clone()).collect::<Vec<_>>().try_into().unwrap();
+    d.undo();
+    d.server.cards.remove(&kept);
+    d.read_all();
+    assert_eq!(d.count("Ada"), (1, 1));
+    d.s.run("edit.redo", &json!({})).unwrap();
+    assert!(d.s.mailbox.contact_changes.is_empty(), "{:?}", d.s.mailbox.contact_changes);
+    d.settle();
+    assert_eq!(d.count("Ada"), (1, 1));
+}
+
+/// Merged, undone, the copy changed on the server, and done again: the kept contact never had what
+/// is new there, so the copy stays with it, also when the kept one's change is refused, and when the
+/// merge is undone once more.
+#[test]
+fn a_merge_done_again_leaves_a_copy_changed_meanwhile() {
+    for refused in [false, true] {
+        let mut d = people(&format!("merge-redo-changed-{refused}"), &["Ben"]);
+        merge(&mut d, "Ada", &["Ben"]);
+        d.undo();
+        d.server.put(&format!("{BOOK}Ben.vcf"), &card("uid-ben", "Ben").replace("END:VCARD", "TEL:+1 555 0100\r\nEND:VCARD"));
+        d.read();
+        let phones = |d: &Desk| d.s.mailbox.contact(id_of(d, "Ben")).unwrap().phones.len();
+        let had = phones(&d);
+        assert!(had > 0);
+        d.s.run("edit.redo", &json!({})).unwrap();
+        assert_eq!((d.count("Ben"), phones(&d)), ((1, 1), had));
+        if refused {
+            d.send(Wire::Refuses(403));
+        }
+        d.settle_all();
+        assert_eq!((d.count("Ben"), phones(&d)), ((1, 1), had), "{refused}");
+        d.undo();
+        d.settle_all();
+        assert_eq!((d.count("Ben"), phones(&d)), ((1, 1), had), "{refused}");
+        assert!(d.server.cards.values().any(|(_, raw)| raw.contains("555 0100")), "{refused}");
+    }
+}
+
 #[test]
 fn undo_and_redo_keep_the_deletions_waiting() {
     let mut d = people("merge-undo", &["Ben"]);

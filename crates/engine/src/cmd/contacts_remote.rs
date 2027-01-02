@@ -324,6 +324,12 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
             }
             count_edits(cur, c);
         }
+        // One the step took away that is here already (a refusal brought it back, or the step done
+        // again left it): there is nothing to put back, and what it has since stays.
+        if touched.contact_fields(*id).is_none() && mailbox.contact(*id).is_some() && now.contact(*id).is_some() {
+            keep(mailbox, *id);
+            continue;
+        }
         // One the step only changed, which its contacts server deleted since (outside any step), stays
         // deleted: it isn't made there again for an undo. What the owner had written is kept apart.
         let in_dav = |c: &Contact| mailbox.account(c.origin.account).is_some_and(mailcraft_model::Account::contacts_in_dav);
@@ -351,6 +357,7 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
             unmerged.extend(merged);
         }
     }
+    unmerged.extend(touched.changed_contacts().iter().filter(|id| contacts_merge::stays(mailbox, now, **id)));
     // A merge done again that the kept contact couldn't take: nothing is merged into it.
     for id in unmerged.into_iter().filter(|id| now.contact(*id).is_some()) {
         keep(mailbox, id);
