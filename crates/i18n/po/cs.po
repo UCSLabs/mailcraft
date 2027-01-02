@@ -5560,6 +5560,12 @@ msgstr "Nepodařilo se znovu připojit a pokračovat se složkou „{name}“"
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
+msgid "Couldn't save the draft '{subject}' on the server: Microsoft doesn't allow this account to send as {address}. Choose another address in From, or ask your organisation's administrator to allow this one."
+msgstr "Koncept ‚{subject}‘ se nepodařilo uložit na serveru: Microsoft tomuto účtu nepovoluje odesílat jako {address}. Zvolte v poli Od jinou adresu, nebo požádejte správce své organizace, aby tuto povolil."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_drafts.rs
+#, fuzzy
 msgid "Couldn't save the draft '{subject}' on the server: the server says {why}."
 msgstr "Koncept ‚{subject}‘ se nepodařilo uložit na serveru: server hlásí {why}."
 
@@ -12469,6 +12475,12 @@ msgstr "Microsoft nevrátil platné oprávnění k poště pro tento účet"
 #, fuzzy
 msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
 msgstr "Microsoft nedovolil MailCraftu odeslat poštu tohoto účtu: čeká v Poště k odeslání"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Microsoft doesn't allow this account to send as {address}"
+msgstr "Microsoft tomuto účtu nepovoluje odesílat jako {address}"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

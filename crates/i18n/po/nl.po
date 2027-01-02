@@ -5407,6 +5407,12 @@ msgstr "Opnieuw verbinden om met \"{name}\" door te gaan is mislukt"
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
+msgid "Couldn't save the draft '{subject}' on the server: Microsoft doesn't allow this account to send as {address}. Choose another address in From, or ask your organisation's administrator to allow this one."
+msgstr "Kan het concept '{subject}' niet opslaan op de server: Microsoft staat niet toe dat dit account als {address} verzendt. Kies een ander adres bij Van, of vraag de beheerder van uw organisatie dit adres toe te staan."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_drafts.rs
+#, fuzzy
 msgid "Couldn't save the draft '{subject}' on the server: the server says {why}."
 msgstr "Kan het concept '{subject}' niet opslaan op de server: de server meldt {why}."
 
@@ -12093,6 +12099,12 @@ msgstr "Microsoft heeft geen geldige e-mailautorisatie voor dit account teruggeg
 #, fuzzy
 msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
 msgstr "Microsoft heeft MailCraft niet toegestaan de mail van dit account te verzenden: die wacht in het Postvak UIT"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Microsoft doesn't allow this account to send as {address}"
+msgstr "Microsoft staat niet toe dat dit account als {address} verzendt"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

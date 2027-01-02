@@ -5546,6 +5546,12 @@ msgstr "无法重新连接以继续处理“{name}”"
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
+msgid "Couldn't save the draft '{subject}' on the server: Microsoft doesn't allow this account to send as {address}. Choose another address in From, or ask your organisation's administrator to allow this one."
+msgstr "无法在服务器上保存草稿“{subject}”：Microsoft 不允许此帐户以 {address} 的身份发送。请在“发件人”中选择其他地址，或请贵组织的管理员允许此地址。"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_drafts.rs
+#, fuzzy
 msgid "Couldn't save the draft '{subject}' on the server: the server says {why}."
 msgstr "无法在服务器上保存草稿“{subject}”：服务器显示 {why}。"
 
@@ -12418,6 +12424,12 @@ msgstr "Microsoft 未返回此帐户的有效邮件授权"
 #, fuzzy
 msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
 msgstr "Microsoft 未允许 MailCraft 发送此帐户的邮件：它在发件箱中等待"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Microsoft doesn't allow this account to send as {address}"
+msgstr "Microsoft 不允许此帐户以 {address} 的身份发送"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

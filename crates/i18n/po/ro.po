@@ -5560,6 +5560,12 @@ msgstr "Nu s-a putut reconecta pentru a continua cu „{name}”"
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
+msgid "Couldn't save the draft '{subject}' on the server: Microsoft doesn't allow this account to send as {address}. Choose another address in From, or ask your organisation's administrator to allow this one."
+msgstr "Ciorna „{subject}” nu a putut fi salvată pe server: Microsoft nu permite acestui cont să trimită ca {address}. Alegeți altă adresă în De la sau cereți administratorului organizației să o permită pe aceasta."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_drafts.rs
+#, fuzzy
 msgid "Couldn't save the draft '{subject}' on the server: the server says {why}."
 msgstr "Ciorna „{subject}” nu a putut fi salvată pe server: serverul spune {why}."
 
@@ -12467,6 +12473,12 @@ msgstr "Microsoft nu a returnat o autorizare validă pentru e-mail pentru acest 
 #, fuzzy
 msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
 msgstr "Microsoft nu a permis MailCraft să trimită e-mailul acestui cont: așteaptă în «Mesaje de trimis»"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Microsoft doesn't allow this account to send as {address}"
+msgstr "Microsoft nu permite acestui cont să trimită ca {address}"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

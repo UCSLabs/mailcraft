@@ -5207,6 +5207,12 @@ msgstr "Impossible de se reconnecter pour poursuivre avec « {name} »"
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
+msgid "Couldn't save the draft '{subject}' on the server: Microsoft doesn't allow this account to send as {address}. Choose another address in From, or ask your organisation's administrator to allow this one."
+msgstr "Impossible d'enregistrer le brouillon « {subject} » sur le serveur : Microsoft n'autorise pas ce compte à envoyer en tant que {address}. Choisissez une autre adresse dans De, ou demandez à l'administrateur de votre organisation d'autoriser celle-ci."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_drafts.rs
+#, fuzzy
 msgid "Couldn't save the draft '{subject}' on the server: the server says {why}."
 msgstr "Impossible d'enregistrer le brouillon « {subject} » sur le serveur : le serveur indique {why}."
 
@@ -11976,6 +11982,12 @@ msgstr "Microsoft n'a pas renvoyé d'autorisation de messagerie valide pour ce c
 #, fuzzy
 msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
 msgstr "Microsoft n'a pas autorisé MailCraft à envoyer le courrier de ce compte : il attend dans la Boîte d'envoi"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Microsoft doesn't allow this account to send as {address}"
+msgstr "Microsoft n'autorise pas ce compte à envoyer en tant que {address}"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

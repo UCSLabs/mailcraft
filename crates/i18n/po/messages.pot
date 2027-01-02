@@ -4612,6 +4612,11 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
+msgid "Couldn't save the draft '{subject}' on the server: Microsoft doesn't allow this account to send as {address}. Choose another address in From, or ask your organisation's administrator to allow this one."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/graph_drafts.rs
 msgid "Couldn't save the draft '{subject}' on the server: the server says {why}."
 msgstr ""
 
@@ -10322,6 +10327,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/smtp_permission.rs
 msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+msgid "Microsoft doesn't allow this account to send as {address}"
 msgstr ""
 
 #. interface

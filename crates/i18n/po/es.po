@@ -5550,6 +5550,12 @@ msgstr "No se pudo volver a conectar para seguir con «{name}»"
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
+msgid "Couldn't save the draft '{subject}' on the server: Microsoft doesn't allow this account to send as {address}. Choose another address in From, or ask your organisation's administrator to allow this one."
+msgstr "No se pudo guardar el borrador «{subject}» en el servidor: Microsoft no permite que esta cuenta envíe como {address}. Elija otra dirección en De o pida al administrador de su organización que permita esta."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_drafts.rs
+#, fuzzy
 msgid "Couldn't save the draft '{subject}' on the server: the server says {why}."
 msgstr "No se pudo guardar el borrador «{subject}» en el servidor: el servidor indica {why}."
 
@@ -12432,6 +12438,12 @@ msgstr "Microsoft no devolvió una autorización de correo válida para esta cue
 #, fuzzy
 msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
 msgstr "Microsoft no permitió que MailCraft enviara el correo de esta cuenta: espera en la Bandeja de salida"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Microsoft doesn't allow this account to send as {address}"
+msgstr "Microsoft no permite que esta cuenta envíe como {address}"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

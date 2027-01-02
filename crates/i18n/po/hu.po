@@ -5550,6 +5550,12 @@ msgstr "Nem sikerült újracsatlakozni, hogy folytassa a(z) „{name}” mappáv
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
+msgid "Couldn't save the draft '{subject}' on the server: Microsoft doesn't allow this account to send as {address}. Choose another address in From, or ask your organisation's administrator to allow this one."
+msgstr "A(z) „{subject}” piszkozat nem menthető a kiszolgálóra: a Microsoft nem engedi, hogy ez a fiók {address} néven küldjön. Válasszon másik címet a Feladó mezőben, vagy kérje meg szervezete rendszergazdáját, hogy engedélyezze ezt."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_drafts.rs
+#, fuzzy
 msgid "Couldn't save the draft '{subject}' on the server: the server says {why}."
 msgstr "A \"{subject}\" vázlatot nem sikerült megmenteni a szerveren: a szerver szerint {why}."
 
@@ -12427,6 +12433,12 @@ msgstr "A Microsoft nem adott vissza érvényes levelezési jogosultságot ehhez
 #, fuzzy
 msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
 msgstr "A Microsoft nem engedte, hogy a MailCraft elküldje a fiók leveleit: a Postázandó üzenetek mappában várnak"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Microsoft doesn't allow this account to send as {address}"
+msgstr "a Microsoft nem engedi, hogy ez a fiók {address} néven küldjön"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

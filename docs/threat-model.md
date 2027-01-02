@@ -411,7 +411,7 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   (`crates/net/src/send.rs`, `Envelope::of`), nor Graph's `from`: when a draft is saved and when
   it is sent, that names only one of them, or the account's own address once a draft had one of them
   (`crates/engine/src/cmd/graph_drafts.rs`, `sendable_from`; Microsoft itself refuses an address
-  the mailbox may not send as). A message being written from an address taken off the list isn't
+  the mailbox may not send as), nor the `From` line of what a Microsoft account sends as MIME. A message being written from an address taken off the list isn't
   sent. A reply's From is picked from the original's To, Cc,
   `X-Original-To` and `Delivered-To`, but only among the owner's own addresses: what a sender
   writes there can't make the owner's mail claim to be from an address the owner didn't list.

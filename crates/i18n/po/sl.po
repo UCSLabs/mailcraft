@@ -5569,6 +5569,12 @@ msgstr "Znova se ni bilo mogoče povezati, da bi se nadaljevalo z „{name}“"
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
+msgid "Couldn't save the draft '{subject}' on the server: Microsoft doesn't allow this account to send as {address}. Choose another address in From, or ask your organisation's administrator to allow this one."
+msgstr "Osnutka „{subject}“ ni bilo mogoče shraniti na strežniku: Microsoft temu računu ne dovoli pošiljanja kot {address}. Izberite drug naslov v polju Od ali prosite skrbnika svoje organizacije, naj dovoli tega."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_drafts.rs
+#, fuzzy
 msgid "Couldn't save the draft '{subject}' on the server: the server says {why}."
 msgstr "Osnutka „{subject}“ ni bilo mogoče shraniti na strežniku: strežnik sporoča {why}."
 
@@ -12496,6 +12502,12 @@ msgstr "Microsoft za ta račun ni vrnil veljavnega pooblastila za pošto"
 #, fuzzy
 msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
 msgstr "Microsoft ni dovolil, da MailCraft pošlje pošto tega računa: čaka v mapi Odpošlji"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Microsoft doesn't allow this account to send as {address}"
+msgstr "Microsoft temu računu ne dovoli pošiljanja kot {address}"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

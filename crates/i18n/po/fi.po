@@ -5558,6 +5558,12 @@ msgstr "yhteyttä ei voitu muodostaa uudelleen kansion \"{name}\" käsittelyn ja
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
+msgid "Couldn't save the draft '{subject}' on the server: Microsoft doesn't allow this account to send as {address}. Choose another address in From, or ask your organisation's administrator to allow this one."
+msgstr "Luonnosta '{subject}' ei voitu tallentaa palvelimelle: Microsoft ei salli tämän tilin lähettää osoitteesta {address}. Valitse Lähettäjä-kentässä toinen osoite tai pyydä organisaatiosi järjestelmänvalvojaa sallimaan tämä."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_drafts.rs
+#, fuzzy
 msgid "Couldn't save the draft '{subject}' on the server: the server says {why}."
 msgstr "Luonnosta '{subject}' ei voitu tallentaa palvelimelle: palvelin ilmoittaa {why}."
 
@@ -12448,6 +12454,12 @@ msgstr "Microsoft ei palauttanut tälle tilille kelvollista sähköpostin valtuu
 #, fuzzy
 msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
 msgstr "Microsoft ei sallinut MailCraftin lähettää tämän tilin sähköpostia: se odottaa Lähtevät-kansiossa"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Microsoft doesn't allow this account to send as {address}"
+msgstr "Microsoft ei salli tämän tilin lähettää osoitteesta {address}"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

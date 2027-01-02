@@ -5548,6 +5548,12 @@ msgstr "「{name}」の処理を続けるための再接続ができませんで
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
+msgid "Couldn't save the draft '{subject}' on the server: Microsoft doesn't allow this account to send as {address}. Choose another address in From, or ask your organisation's administrator to allow this one."
+msgstr "サーバーに下書き「{subject}」を保存できませんでした: Microsoft はこのアカウントが {address} として送信することを許可していません。[差出人] で別のアドレスを選ぶか、このアドレスを許可するよう組織の管理者に依頼してください。"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_drafts.rs
+#, fuzzy
 msgid "Couldn't save the draft '{subject}' on the server: the server says {why}."
 msgstr "サーバーに下書き「{subject}」を保存できませんでした: サーバーからの応答は{why}です。"
 
@@ -12421,6 +12427,12 @@ msgstr "Microsoft からこのアカウントの有効なメール認可が返�
 #, fuzzy
 msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
 msgstr "Microsoft は MailCraft にこのアカウントのメールの送信を許可しませんでした: 送信トレイで待機しています"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Microsoft doesn't allow this account to send as {address}"
+msgstr "Microsoft はこのアカウントが {address} として送信することを許可していません"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

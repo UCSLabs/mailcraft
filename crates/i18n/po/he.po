@@ -5554,6 +5554,12 @@ msgstr "לא ניתן היה להתחבר מחדש כדי להמשיך עם \"{n
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
+msgid "Couldn't save the draft '{subject}' on the server: Microsoft doesn't allow this account to send as {address}. Choose another address in From, or ask your organisation's administrator to allow this one."
+msgstr "לא ניתן לשמור בשרת את הטיוטה '{subject}': Microsoft אינה מאפשרת לחשבון הזה לשלוח בשם {address}. יש לבחור כתובת אחרת בשדה מאת, או לבקש ממנהל המערכת בארגון לאפשר את הכתובת הזו."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_drafts.rs
+#, fuzzy
 msgid "Couldn't save the draft '{subject}' on the server: the server says {why}."
 msgstr "לא ניתן לשמור בשרת את הטיוטה '{subject}': השרת השיב {why}."
 
@@ -12445,6 +12451,12 @@ msgstr "Microsoft לא החזירה הרשאת דואר תקפה לחשבון ז
 #, fuzzy
 msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
 msgstr "Microsoft לא אפשרה ל-MailCraft לשלוח את הדואר של חשבון זה: הוא ממתין ב'דואר יוצא'"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Microsoft doesn't allow this account to send as {address}"
+msgstr "Microsoft אינה מאפשרת לחשבון הזה לשלוח בשם {address}"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

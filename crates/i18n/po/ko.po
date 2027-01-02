@@ -5549,6 +5549,12 @@ msgstr "\"{name}\"을(를) 계속하기 위해 다시 연결할 수 없습니다
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
+msgid "Couldn't save the draft '{subject}' on the server: Microsoft doesn't allow this account to send as {address}. Choose another address in From, or ask your organisation's administrator to allow this one."
+msgstr "초안 '{subject}'을(를) 서버에 저장할 수 없습니다. Microsoft에서 이 계정이 {address}(으)로 보내는 것을 허용하지 않습니다. 보낸 사람에서 다른 주소를 선택하거나 조직의 관리자에게 이 주소를 허용해 달라고 요청하세요."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_drafts.rs
+#, fuzzy
 msgid "Couldn't save the draft '{subject}' on the server: the server says {why}."
 msgstr "초안 '{subject}'을(를) 서버에 저장할 수 없습니다. 서버에 {why}(이)라고 표시됩니다."
 
@@ -12423,6 +12429,12 @@ msgstr "Microsoft가 이 계정에 대한 유효한 메일 권한 부여를 반�
 #, fuzzy
 msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
 msgstr "Microsoft가 MailCraft의 이 계정 메일 전송을 허용하지 않았습니다. 메일은 보낼 편지함에서 대기합니다"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Microsoft doesn't allow this account to send as {address}"
+msgstr "Microsoft에서 이 계정이 {address}(으)로 보내는 것을 허용하지 않습니다"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
