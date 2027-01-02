@@ -4435,6 +4435,7 @@ mod found_links;
 mod gif;
 mod inline_blocks;
 mod invitation;
+mod key_links;
 mod link_codes;
 mod picture_lines;
 mod plain_http;

@@ -138,11 +138,23 @@ pub(crate) fn original_items(ui: &mut egui::Ui, url: &str) -> bool {
 /// it, and so do Shift+F10 and the Menu key while the link has the keyboard; opened so, the link
 /// has the keyboard again when it shuts.
 pub(crate) fn menu(response: &Response, url: &str, rules: &Rules) {
-    let Some(clean) = rules.clean(url) else { return };
+    if rules.clean(url).is_some() {
+        key_menu(response, url, rules);
+    }
+}
+
+/// [`menu`], whether or not codes came off: a link of a message, whose right click opens the
+/// message's own menu.
+pub(crate) fn key_menu(response: &Response, url: &str, rules: &Rules) {
     let ctx = &response.ctx;
     let by_key = response.has_focus() && ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::F10) || i.consume_key(Modifiers::NONE, Key::Menu));
     let at_link = response.id.with("menu-by-key");
     let id = Popup::default_response_id(response);
+    // A message may have very many links: nothing is asked of one whose menu isn't wanted.
+    if !by_key && !response.secondary_clicked() && !Popup::is_id_open(ctx, id) && ctx.data(|d| d.get_temp::<bool>(at_link)).is_none() {
+        return;
+    }
+    let clean = rules.clean(url);
     if by_key {
         Popup::open_id(ctx, id);
         ctx.data_mut(|d| d.insert_temp(at_link, true));
@@ -164,8 +176,11 @@ pub(crate) fn menu(response: &Response, url: &str, rules: &Rules) {
             item.clicked()
         };
         if item(ui, tl_later!("Copy Link Address")) {
-            ui.ctx().copy_text(clean.clone());
+            ui.ctx().copy_text(clean.clone().unwrap_or_else(|| url.to_string()));
             ui.close();
+        }
+        if clean.is_none() {
+            return;
         }
         if item(ui, tl_later!("Open Original Link")) {
             ui.ctx().open_url(OpenUrl::new_tab(url.to_string()));

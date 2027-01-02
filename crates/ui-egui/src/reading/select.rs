@@ -154,7 +154,7 @@ pub fn copied<S: Surface + ?Sized>(surface: &S, lo: Point, hi: Point) -> String 
 /// Characters `from..to` of `text`: cut at character boundaries, and at the end of the text.
 /// The characters `part` of `shown` (by their order) as they were written: the same characters,
 /// unless some were turned round to be drawn ([`crate::upright`], #2909).
-fn written_part<'a>(shown: &'a str, written: Option<&crate::upright::Written>, part: Range<usize>) -> std::borrow::Cow<'a, str> {
+pub(super) fn written_part<'a>(shown: &'a str, written: Option<&crate::upright::Written>, part: Range<usize>) -> std::borrow::Cow<'a, str> {
     match written {
         Some(written) => std::borrow::Cow::Owned(written.part(part)),
         None => std::borrow::Cow::Borrowed(char_slice(shown, part.start, part.end)),
