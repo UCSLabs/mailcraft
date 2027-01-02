@@ -18,6 +18,8 @@ mod after_removal_read_tests;
 #[cfg(test)]
 mod after_removal_tests;
 #[cfg(test)]
+mod agent_draft_copy_tests;
+#[cfg(test)]
 mod agent_leaves_compose_tests;
 #[cfg(test)]
 mod agent_owners_message_tests;
@@ -53,6 +55,8 @@ mod clock_choice_tests;
 pub mod compose;
 #[cfg(test)]
 mod compose_send_counts_tests;
+#[cfg(test)]
+mod compose_sent_files_tests;
 #[cfg(test)]
 mod compose_subject_tests;
 #[cfg(test)]
@@ -97,7 +101,7 @@ pub mod device_limits;
 #[cfg(test)]
 mod device_limits_relist_tests;
 #[cfg(test)]
-mod device_limits_tests;
+pub(crate) mod device_limits_tests;
 #[cfg(test)]
 mod draft_line_tests;
 #[cfg(test)]
@@ -147,6 +151,7 @@ mod forward_attachment_headers_tests;
 mod forward_attachment_tests;
 #[cfg(test)]
 mod forward_several_tests;
+pub mod from_file;
 #[cfg(test)]
 mod full_count_tests;
 pub mod gmail_move;
@@ -196,6 +201,8 @@ mod junk_tests;
 #[cfg(test)]
 mod keyboard_selection_tests;
 pub mod keys;
+#[cfg(test)]
+mod keys_scope_tests;
 #[cfg(test)]
 mod keys_tests;
 #[cfg(test)]
@@ -439,6 +446,7 @@ pub fn registry() -> Registry {
     v.extend(graph_switch::specs());
     v.extend(graph_send::specs());
     v.extend(remote::specs());
+    v.extend(from_file::specs());
     v.extend(tasks_remote::specs());
     v.extend(contacts_remote::specs());
     v.extend(contacts_move::specs());
@@ -912,7 +920,9 @@ pub fn message_json(s: &Session, m: &Message) -> Value {
         if m.parts_cut {
             o.insert("partsCut".into(), json!(true));
         }
-        o.insert("conversation".into(), json!(s.mailbox.conversation(m.id)));
+        // (As the reading pane has it: one sent to oneself is there once.)
+        let threads = mailcraft_model::ThreadIndex::build(s.mailbox.messages.values().map(AsRef::as_ref).filter(|x| x.account == m.account));
+        o.insert("conversation".into(), json!(s.mailbox.conversation_in(&threads, m.id, &s.words_digest())));
     }
     v
 }

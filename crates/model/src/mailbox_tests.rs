@@ -1510,3 +1510,14 @@ fn outgoing_sign_in_details_are_kept_and_old_files_open_without_them() {
     assert_eq!(back.outgoing_username, "relay@example.org");
     assert!(back.outgoing_own_sign_in);
 }
+
+#[test]
+fn a_files_draft_tag_counts_only_in_its_own_shape() {
+    let read = |tag: &str| serde_json::from_value::<Mailbox>(serde_json::json!({"draftTag": tag})).unwrap();
+    assert_eq!(read("ab12cd34ab12cd34").draft_tag(), "ab12cd34ab12cd34");
+    for other in ["ab12", "ab12cd34ab12cd3\n", "ab12cd34ab12cd34a", "\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}", &"a".repeat(1_000_000)] {
+        let mut mailbox = read(other);
+        assert_eq!(mailbox.draft_tag, "");
+        assert_eq!(mailbox.draft_tag().len(), 16);
+    }
+}

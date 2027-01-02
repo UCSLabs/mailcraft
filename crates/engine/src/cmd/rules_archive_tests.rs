@@ -97,7 +97,7 @@ fn an_agents_question_says_the_owners_rules_run_and_names_the_archive() {
     assert!(matches!(classify(&s, "rules.run", &run), Access::Owner(Class::Send)), "{:?}", classify(&s, "rules.run", &run));
     let into = json!({"name": "Old", "account": owner, "conditions": [{"type": "subjectContains", "value": "2019"}], "actions": [{"type": "moveTo", "value": old}]});
     let said = describe(&s, "rules.add", &into);
-    assert!(said.contains("2019 in the online archive of ada@corp.example"), "{said}");
+    assert!(said.contains("\u{201c}2019\u{201d} in the online archive of ada@corp.example"), "{said}");
     let said = describe(&s, "rules.fromMessage", &json!({"id": m, "folder": old}));
     assert!(said.contains("\u{201c}2019\u{201d} in the online archive of ada@corp.example"), "{said}");
 }
@@ -169,5 +169,5 @@ fn an_agents_question_names_the_archive_of_an_owner_with_no_address_by_name() {
     let o = s.mailbox.account_mut(owner).unwrap();
     (o.email, o.name) = (String::new(), "Ada at work".into());
     let said = describe(&s, "rules.run", &json!({"folder": old}));
-    assert!(said.contains("in the online archive of Ada at work"), "{said}");
+    assert!(said.contains("in the online archive of \u{201c}Ada at work\u{201d}"), "{said}");
 }

@@ -508,6 +508,8 @@ struct Local {
     importance: Importance,
     pinned: bool,
     warnings_dismissed: Vec<String>,
+    by_agent: bool,
+    sent_by_owner: bool,
 }
 
 impl Local {
@@ -520,6 +522,8 @@ impl Local {
             importance: m.importance,
             pinned: m.pinned,
             warnings_dismissed: m.warnings_dismissed.clone(),
+            by_agent: m.by_agent,
+            sent_by_owner: m.sent_by_owner,
         }
     }
 
@@ -547,6 +551,8 @@ impl Local {
             return None;
         }
         out.pinned |= m.pinned;
+        out.by_agent |= m.by_agent;
+        out.sent_by_owner |= m.sent_by_owner;
         for w in &m.warnings_dismissed {
             if !out.warnings_dismissed.contains(w) {
                 out.warnings_dismissed.push(w.clone());
@@ -558,6 +564,7 @@ impl Local {
     fn put(self, c: &mut Message) {
         (c.categories, c.follow_up, c.flag, c.flag_due) = (self.categories, self.follow_up, self.flag, self.flag_due);
         (c.importance, c.pinned, c.warnings_dismissed) = (self.importance, self.pinned, self.warnings_dismissed);
+        (c.by_agent, c.sent_by_owner) = (self.by_agent, self.sent_by_owner);
     }
 }
 

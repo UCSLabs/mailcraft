@@ -167,3 +167,26 @@ fn contacts_whose_server_may_have_more_are_no_exact_copies() {
     let merged = r.s.mailbox.contact(bos[0]).unwrap().clone();
     assert_eq!(crate::cmd::people_merge::may_lose(&r.s, &merged, &bos[1..]), bos[1..]);
 }
+
+/// A mailbox file from elsewhere says that a contact was merged into another and that nothing of it
+/// waits: the contact is back, and isn't made on a server until the owner says so.
+#[test]
+fn a_contact_a_file_brings_back_from_a_merge_waits_for_the_owner() {
+    for held in [false, true] {
+        let mut r = Rig::new();
+        let cy = r.called("Cy");
+        merge(&mut r, "Bo", &["Cy"]);
+        let bo = r.called("Bo");
+        r.s.mailbox.contact_changes.clear();
+        // (As no server had it: it would be made there.)
+        r.s.mailbox.contact_mut(bo).unwrap().merge_hold.as_mut().unwrap().copies[0].origin = Default::default();
+        if held {
+            r.s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
+        }
+        crate::cmd::contacts_merge::settle(&mut r.s.mailbox);
+        assert!(r.s.mailbox.contact(cy).is_some(), "it is back");
+        assert!(r.s.mailbox.contact_changes.iter().any(|c| c.contact == cy && c.kind == ContactChangeKind::Create));
+        assert_eq!(contacts_due(&r.s.mailbox, r.ada, i64::MAX), !held);
+        assert_eq!(r.s.mailbox.held_count(), usize::from(held), "the owner is asked about it");
+    }
+}

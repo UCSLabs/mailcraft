@@ -29,7 +29,7 @@ use serde_json::{Value, json};
 
 use super::contacts_remote::{called, home, note_contact, server_copy};
 use super::{bad, fail};
-use crate::{CmdError, CmdResult, CommandSpec, Session};
+use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Most contacts one move takes.
 pub const MAX_MOVE: usize = 1_000;
@@ -55,7 +55,7 @@ fn place(mailbox: &Mailbox, c: &Contact) -> Id {
 
 /// The folder a move goes into: 0 (On this computer), or a folder of a server that may be written.
 fn target(mailbox: &Mailbox, v: &Value) -> Result<Id, CmdError> {
-    let id = v.get("folder").and_then(Value::as_u64).ok_or_else(|| bad("`folder` is a contacts folder's id, or 0 for On this computer"))?;
+    let id = p::u64(v, "folder").ok_or_else(|| bad("`folder` is a contacts folder's id, or 0 for On this computer"))?;
     if id == 0 {
         return Ok(0);
     }
@@ -75,7 +75,7 @@ fn sources(s: &Session, v: &Value, to: Id) -> Result<(Vec<Id>, Vec<(Id, String)>
         None => vec![s.sel.contact.ok_or_else(|| fail("select a contact first"))?],
         Some(list) => {
             let list = list.as_array().filter(|a| !a.is_empty() && a.len() <= MAX_MOVE).ok_or_else(wrong)?;
-            list.iter().map(|x| x.as_u64().filter(|id| *id != 0).ok_or_else(wrong)).collect::<Result<_, _>>()?
+            list.iter().map(|x| p::whole(x).filter(|id| *id != 0).ok_or_else(wrong)).collect::<Result<_, _>>()?
         }
     };
     let mut seen = HashSet::new();

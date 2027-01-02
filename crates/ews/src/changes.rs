@@ -4,6 +4,12 @@
 //! `CreateFolder`, `UpdateFolder`, `MoveFolder` and `DeleteFolder` for folders, each a request and
 //! a reader of its answer ([MS-OXWSCORE], [MS-OXWSFOLD]).
 //!
+//! **A message marked read or deleted never has its read-receipt request answered.** Both
+//! operations go with `SuppressReadReceipts="true"` ([MS-OXWSCORE] `UpdateItemType`,
+//! `DeleteItemType`), which [`crate::soap::envelope`] puts on every such request: without it
+//! Exchange sends the receipt the sender asked for when a message is marked read, which MailCraft
+//! never does.
+//!
 //! **Nothing here deletes for good.** A [`DeleteMode`] is `MoveToDeletedItems` or `SoftDelete`
 //! (what Outlook's Delete and "Delete for good" do: recoverable from the dumpster); `HardDelete`
 //! has no variant, so it cannot be asked for.
@@ -336,6 +342,8 @@ impl UpdateItem {
             Some(updates) => change.child(updates),
             None => change,
         };
+        // (One that sets the read mark is told not to answer a read receipt as it is put in its
+        // envelope: `soap::envelope`.)
         Element::new("m:UpdateItem")
             .attr("MessageDisposition", "SaveOnly")
             .attr("ConflictResolution", if self.overwrite { "AlwaysOverwrite" } else { "NeverOverwrite" })
@@ -443,7 +451,8 @@ impl DeleteItem {
         Self { ids: ids.iter().map(|id| (*id).to_owned()).collect(), mode }
     }
 
-    /// The operation: `DeleteType` and `ItemIds`.
+    /// The operation: `DeleteType` and `ItemIds`. (It is told not to answer a read receipt as it is
+    /// put in its envelope: [`crate::soap::envelope`].)
     pub fn element(&self) -> Element {
         let ids = self.ids.iter().fold(Element::new("m:ItemIds"), |list, id| list.child(id_element("t:ItemId", id, None)));
         Element::new("m:DeleteItem").attr("DeleteType", self.mode.name()).child(ids)
