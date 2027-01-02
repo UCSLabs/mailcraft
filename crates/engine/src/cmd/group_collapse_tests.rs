@@ -1312,6 +1312,18 @@ fn a_sender_kept_with_capitals_stays_collapsed() {
     }
 }
 
+/// Lower case can make a name longer: one that could be kept as it was can be kept still (#3539).
+#[test]
+fn a_sender_longer_in_lower_case_stays_collapsed() {
+    let name = "\u{130}".repeat(200);
+    let key = Prefs::group_key("from", &name);
+    for kept in [key.clone(), format!("from:{name}")] {
+        let mut read: Prefs = serde_json::from_value(json!({"collapsedGroupKeys": {"1": [kept]}})).unwrap();
+        read.cap_collapsed();
+        assert!(read.is_collapsed(1, &key), "{:?}", read.collapsed_groups);
+    }
+}
+
 /// A named heading that isn't one of the list's is refused (#1318 review): kept, it would be
 /// answered as collapsed while nothing changed, and take a place of the folder's. Expanding one
 /// kept from before still lets it go.

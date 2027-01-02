@@ -1502,7 +1502,11 @@ impl Prefs {
     /// which may be a sender's.
     pub fn group_key(kind: &str, heading: &str) -> String {
         match kind {
-            "from" | Self::ANY_KIND => format!("{kind}:{}", crate::list::fold(heading)),
+            // Lower case can be longer ("İ" becomes two characters), and a heading that can be kept
+            // must still fit.
+            "from" | Self::ANY_KIND if heading.chars().count() <= Self::GROUP_CHARS => {
+                format!("{kind}:{}", crate::list::fold(heading).chars().take(Self::GROUP_CHARS).collect::<String>())
+            }
             _ => format!("{kind}:{heading}"),
         }
     }
