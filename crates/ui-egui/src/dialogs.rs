@@ -2994,26 +2994,144 @@ pub(crate) fn scrim(ctx: &egui::Context, t: &Tokens, layer: egui::LayerId) {
     });
 }
 
-/// The frame shared by the dialogs: a centred window with a title. Returns `false` when it was
-/// closed with its close button.
+/// The layout id of the app's own dialog ([`window`]): one at a time, so they share it.
+fn dialog_id() -> egui::Id {
+    egui::Id::unique("dialog")
+}
+
+/// The part of a dialog's title bar that moves it, in a dialog drawn at `rect`: as high as egui
+/// draws the bar (the title, or the close button's place when that is higher, and the margin around
+/// them), and without the close button's end when there is one.
+fn title_bar(ctx: &egui::Context, rect: egui::Rect, closable: bool) -> egui::Rect {
+    let style = ctx.global_style();
+    let heading = egui::TextStyle::Heading.resolve(&style);
+    let (title, button) = ctx.fonts_mut(|f| (f.row_height(&semibold(14.0)), f.row_height(&heading)));
+    let margin = style.spacing.window_margin;
+    let line = if closable { title.max(button) } else { title };
+    // (The button itself is `icon_width` wide, in the middle of a place as wide as it is high.)
+    let end = if closable { margin.rightf() + (button + style.spacing.icon_width) * 0.5 } else { 0.0 };
+    egui::Rect::from_min_max(rect.min, egui::pos2(rect.max.x - end, rect.min.y + line + margin.sum().y))
+}
+
+/// Where the dialog shown last is kept, so a dialog that replaces another without a pass between
+/// them still opens centred.
+fn generation() -> egui::Id {
+    egui::Id::unique("dialog generation")
+}
+
+/// Which dialog this pass shows: the app's count of dialogs put in place, and the kind of dialog.
+/// (Some replacements, a question a list dialog asks as it closes, are assigned without the count.)
+fn note_which_dialog(ctx: &egui::Context, placed: u64, dialog: &Dialog) {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    (placed, std::mem::discriminant(dialog)).hash(&mut hasher);
+    ctx.data_mut(|d| d.insert_temp(generation(), hasher.finish()));
+}
+
+/// Where the owner has dragged the dialog `id` to, from where it opens. egui's own title-bar drag
+/// is no use here: the window it moves takes a press beside a field for the field's (a click in
+/// the gap no longer leaves the field), and the bar is one more stop for Tab. So the frame stays
+/// anchored, and a press on its title bar moves the anchor by the pointer's travel since the press.
+/// Each dialog opens centred, also when the one before it was moved.
+fn moved_by_title_bar(ctx: &egui::Context, id: egui::Id, closable: bool) -> egui::Vec2 {
+    let layer = egui::LayerId::new(egui::Order::Middle, id);
+    let (moved_at, grabbed_at, gen_at) = (id.with("moved"), id.with("grabbed"), id.with("generation"));
+    // (A dialog under an id of its own isn't the one that is counted: another that comes or goes
+    // under it leaves it where it is.)
+    let gen_now = if id == dialog_id() { ctx.data(|d| d.get_temp::<u64>(generation())).unwrap_or_default() } else { 0 };
+    let replaced = ctx.data(|d| d.get_temp::<u64>(gen_at)) != Some(gen_now);
+    let fresh = replaced || !ctx.memory(|m| m.areas().visible_last_frame(&layer));
+    let mut moved = if fresh { egui::Vec2::ZERO } else { ctx.data(|d| d.get_temp::<egui::Vec2>(moved_at)).unwrap_or_default() };
+    let (primary_pressed, down, pos, origin) = ctx.input(|i| {
+        (i.pointer.button_pressed(egui::PointerButton::Primary), i.pointer.primary_down(), i.pointer.interact_pos(), i.pointer.press_origin())
+    });
+    // Where the pointer was when the bar was last held: a press starts from where it landed, not
+    // from where the pointer came from in the same pass, nor from where it got to by the end of it.
+    let mut grabbed = if fresh { None } else { ctx.data(|d| d.get_temp::<egui::Pos2>(grabbed_at)) };
+    let on_the_bar = |at: egui::Pos2| {
+        (ctx.layer_id_at(at) == Some(layer))
+            .then(|| egui::AreaState::load(ctx, id))
+            .flatten()
+            .is_some_and(|state| title_bar(ctx, state.rect(), closable).contains(at))
+    };
+    // The primary button's presses and releases of this pass, in order. (A release in the same
+    // pass has cleared the press origin, so the events are what says where each one was.)
+    let mut steps: Vec<(egui::Pos2, bool)> = ctx.input(|i| {
+        i.events
+            .iter()
+            .filter_map(|e| match e {
+                egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, .. } => Some((*pos, *pressed)),
+                _ => None,
+            })
+            .collect()
+    });
+    if primary_pressed && !steps.iter().any(|(_, pressed)| *pressed) {
+        steps.extend(origin.or(pos).map(|at| (at, true)));
+    }
+    // Each release ends the grab that was open when it came, and the pointer's travel after it
+    // (egui keeps the last position) is not the dialog's: a later press starts afresh.
+    for (at, pressed) in steps {
+        if pressed {
+            grabbed = on_the_bar(at).then_some(at);
+        } else if let Some(from) = grabbed.take() {
+            moved += at - from;
+        }
+    }
+    if let (Some(from), Some(to)) = (grabbed, pos) {
+        moved += to - from;
+        grabbed = down.then_some(to);
+    } else if !down {
+        grabbed = None;
+    }
+    // The whole window stays on the screen, as egui keeps it: an offset past that would show the
+    // same place, and the way back would have to drag over the difference first. Its size is as it
+    // was last drawn (not at all for a dialog that has only just opened); a window with no room (under its own size) has none to give either way.
+    let size = if fresh { egui::Vec2::ZERO } else { egui::AreaState::load(ctx, id).map_or(egui::Vec2::ZERO, |state| state.rect().size()) };
+    let slack = (ctx.content_rect().size() - size) * 0.5;
+    let slack = vec2(slack.x.max(0.0), slack.y.max(0.0));
+    // (It opens 40 above the middle.)
+    moved = vec2(moved.x.clamp(-slack.x, slack.x), moved.y.clamp(40.0 - slack.y, 40.0 + slack.y));
+    ctx.data_mut(|d| {
+        d.insert_temp(moved_at, moved);
+        d.insert_temp(gen_at, gen_now);
+        if let Some(at) = grabbed {
+            d.insert_temp(grabbed_at, at);
+        } else {
+            d.remove::<egui::Pos2>(grabbed_at);
+        }
+    });
+    moved
+}
+
+/// The frame shared by the dialogs: a window with a title, centred when it opens and movable by its
+/// title bar. Returns `false` when it was closed with its close button.
 pub(crate) fn window(ctx: &egui::Context, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
-    window_in(ctx, egui::Id::unique("dialog"), true, title, width, add)
+    window_in(ctx, dialog_id(), true, title, width, add)
 }
 
 /// [`window`] under an id of its own, with or without the close button (without it the answer is
 /// always `true`).
 pub(crate) fn window_in(ctx: &egui::Context, id: egui::Id, closable: bool, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
-    window_put(ctx, id, closable, title, width, |window| window.anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0)), add)
+    window_put(
+        ctx,
+        id,
+        closable,
+        title,
+        width,
+        |window| window.anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0) + moved_by_title_bar(ctx, id, closable)),
+        add,
+    )
 }
 
 /// [`window`] with its top left corner where `at` says, asked each frame with the window's size (no
 /// height in the first frame, which egui draws unseen to measure it).
 pub(crate) fn window_at(ctx: &egui::Context, title: &str, width: f32, at: impl FnOnce(egui::Vec2) -> egui::Pos2, add: impl FnOnce(&mut Ui)) -> bool {
-    let id = egui::Id::unique("dialog");
+    let id = dialog_id();
     let size = ctx.memory(|m| m.area_rect(id)).map_or(vec2(width, 0.0), |r| r.size());
     let at = at(size);
     // (Not one to drag: egui 0.37 takes a place for a window dragged by its title bar in the first
-    // frame only, and leaves it there. The centred ones aren't dragged either.)
+    // frame only, and leaves it there. The centred ones move by
+    // their anchor instead, `moved_by_title_bar`.)
     window_put(ctx, id, true, title, width, |window| window.movable(false).current_pos(at), add)
 }
 
@@ -3213,6 +3331,7 @@ fn answers_one_under_the_other(ui: &Ui, action: &str, more: &[(String, Value)], 
 
 pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     let Some(mut dialog) = app.dialog.take() else { return };
+    note_which_dialog(ctx, app.windows.dialog_gen, &dialog);
     if std::mem::take(&mut app.windows.dialog_front) {
         // (A request for the focus alone doesn't bring back a minimized window.)
         ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
