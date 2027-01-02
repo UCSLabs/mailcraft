@@ -10,7 +10,9 @@
 //! removed from here ([`Message::parts_removed`]) is never checked again.
 
 use mailcraft_model::{AccountKind, Id, Mailbox, Message, Pending};
-pub(crate) use mailcraft_store::asked_again::{ask, asked_of_own, content_lost, given_up, lost, no_words_come, on_server, wants_words, words_here};
+pub(crate) use mailcraft_store::asked_again::{
+    ask, asked_of_own, came, content_lost, given_up, lost, no_words_come, on_server, wants_words, words_here,
+};
 use serde_json::{Value, json};
 
 use super::{fail, needs_message};

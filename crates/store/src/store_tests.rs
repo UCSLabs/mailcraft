@@ -7,10 +7,14 @@ use proptest::prelude::*;
 use serde_json::{Value, json};
 
 use super::helpers::{
-    SECRETS, Sealed, Temp, age, assert_is, assert_nothing_in_the_clear, blob_file, block_files, body_outside, exchange_headers, files, first_with,
-    flipped, kept, load, loaded, long_text, lose, mailbox, newest_first, noise, on_server, opened_as, packs, read_one, records, save_changed,
-    secret_mailbox, shown, snapshot, stopped_at, text_and_file, turn_on, until, whole, with_exchange_headers,
+    ELSEWHERE, SECRETS, Sealed, THEIRS, Temp, age, all_of, around, assert_is, assert_nothing_in_the_clear, back, backup_of, blob_file, block_files,
+    body_outside, can_link, change, copy_with_folders, everything, exchange_headers, files, first_with, flipped, kept, link, linked, load, loaded,
+    long_text, lose, mailbox, moved_away, newest_first, noise, on_server, open_at, opened_as, packs, peek, read_one, records, save_changed,
+    secret_mailbox, shown, snapshot, stopped_at, swap, text_and_file, touch, turn_on, two, until, untouched, whole, with_exchange_headers,
+    with_lines,
 };
+#[cfg(unix)]
+use super::helpers::{Exchanged, exchanged, is_whole, lines, lines_in, named_too};
 use super::*;
 
 #[test]
@@ -144,25 +148,6 @@ fn an_account_a_newer_version_added_is_saved_as_its_file_had_it() {
     assert!(!save(&path, &changed).unwrap().unchanged);
     assert!(whole(&path) == changed);
     assert_eq!(account(&whole(&path)), Some(written));
-}
-
-/// The mailbox the files at `path` hold, read from a copy of them: what is known about `path`
-/// itself (which is what the next save goes by) stays as it is.
-fn peek(path: &Path) -> Mailbox {
-    let aside = path.with_file_name("peek");
-    let _ = fs::remove_dir_all(&aside);
-    fs::create_dir_all(&aside).unwrap();
-    let copy = aside.join("mailbox.mailcraft");
-    fs::copy(path, &copy).unwrap();
-    for (file, _) in files(&blob_dir(path)) {
-        let to = blob_dir(&copy).join(file.strip_prefix(blob_dir(path)).unwrap());
-        fs::create_dir_all(to.parent().unwrap()).unwrap();
-        fs::copy(&file, &to).unwrap();
-    }
-    let mut opened = open(&copy).unwrap();
-    assert_eq!(opened.unavailable, 0);
-    load(&copy, &mut opened);
-    opened.mailbox
 }
 
 #[test]
@@ -361,22 +346,6 @@ fn a_crash_leaves_the_old_state_or_the_new() {
     assert!(open(&path).unwrap_err().contains("isn't a MailCraft mailbox"));
     fs::write(&path, &old_file).unwrap();
     assert!(whole(&path) == old);
-}
-
-/// Make `link` point at `target`, if this system and this user can. A junction stands in for a
-/// directory link on Windows, where links proper need a privilege.
-pub(super) fn link(target: &Path, link: &Path) -> bool {
-    #[cfg(unix)]
-    return std::os::unix::fs::symlink(target, link).is_ok();
-    #[cfg(windows)]
-    return if target.is_dir() {
-        std::os::windows::fs::symlink_dir(target, link).is_ok()
-            || std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(target).output().is_ok_and(|o| o.status.success())
-    } else {
-        std::os::windows::fs::symlink_file(target, link).is_ok()
-    };
-    #[cfg(not(any(unix, windows)))]
-    return false;
 }
 
 #[test]
@@ -1238,6 +1207,11 @@ mod sealed;
 
 #[path = "store_again_tests.rs"]
 mod again;
+#[path = "store_place_tests.rs"]
+mod place_tests;
+
+#[path = "store_whole_again_tests.rs"]
+mod whole_again;
 
 #[path = "store_send_state_tests.rs"]
 mod send_state;
@@ -1372,8 +1346,110 @@ fn a_part_whose_file_is_missing_is_never_let_go_of() {
     let path = t.file();
     save(&path, &mb).unwrap();
     let m = mb.message(id).unwrap();
-    assert!(evictable(&path, id, m).is_some(), "safely on disk, it can go");
+    assert!(evictable(&KeptNow::of(&path).unwrap(), id, m).is_some(), "safely on disk, it can go");
     fs::remove_file(blob_file(&path, m.body.text.as_bytes())).unwrap();
-    let kept = evictable(&path, id, m);
+    let kept = evictable(&KeptNow::of(&path).unwrap(), id, m);
     assert!(kept.is_none_or(|lean| lean.body.text == m.body.text), "the only copy stays in memory");
+}
+
+/// A content folder reached through a link may be another mailbox's: what this mailbox no longer
+/// names is no reason to take anything of that one's, by a sweep or once a save lets it go.
+#[test]
+fn a_sweep_never_empties_another_mailboxs_content_through_a_link() {
+    let tmp = Temp::new("linked-root");
+    let (ours, theirs) = (tmp.0.join("ours.mailcraft"), tmp.0.join("theirs.mailcraft"));
+    let mb = mailbox(3);
+    save(&theirs, &mb).unwrap();
+    let their_dir = blob_dir(&theirs);
+    let before = files(&their_dir);
+    assert!(before.len() >= 4, "{before:?}");
+    // Old enough for any sweep.
+    for (file, _) in &before {
+        age(file, Duration::from_secs(3600));
+    }
+    // A mailbox that names nothing, whose content folder is a link to theirs.
+    save(&ours, &Mailbox::default()).unwrap();
+    let _ = fs::remove_dir_all(blob_dir(&ours));
+    if !link(&their_dir, &blob_dir(&ours)) {
+        eprintln!("links can't be made here");
+        return;
+    }
+    assert_eq!(sweep(&ours, Duration::ZERO).unwrap().removed, 0);
+    // What their messages name, let go of by ours.
+    let id = *mb.messages.keys().next().unwrap();
+    forget_when_saved(&ours, 1, content_names(id, mb.messages.get(&id).unwrap()));
+    save(&ours, &Mailbox::default()).unwrap();
+    assert_eq!(forget_due(&ours, 1).removed, 0);
+    assert_eq!(files(&their_dir), before);
+    assert!(whole(&theirs) == mb);
+}
+
+/// A two-digit folder of a mailbox's own content folder that is a link leads elsewhere: content let
+/// go of is never removed through it.
+#[test]
+fn content_let_go_of_is_never_removed_through_a_linked_folder() {
+    let tmp = Temp::new("linked-sub");
+    let path = tmp.file();
+    let mut mb = mailbox(3);
+    save(&path, &mb).unwrap();
+    let id = *mb.messages.keys().next().unwrap();
+    let names = content_names(id, mb.messages.get(&id).unwrap());
+    // Each folder its content is in is put elsewhere, a link left in its place.
+    let elsewhere = tmp.0.join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    let dir = blob_dir(&path);
+    let mut moved = Vec::new();
+    for r in &names {
+        let (sub, _) = blob_path(&dir, &Digest(r.sha256)).unwrap();
+        if !fs::symlink_metadata(&sub).is_ok_and(|m| m.is_dir()) {
+            continue;
+        }
+        let to = elsewhere.join(sub.file_name().unwrap());
+        fs::rename(&sub, &to).unwrap();
+        if !link(&to, &sub) {
+            eprintln!("links can't be made here");
+            return;
+        }
+        moved.push(sub);
+    }
+    assert!(!moved.is_empty());
+    let before = files(&elsewhere);
+    assert!(!before.is_empty());
+    forget_when_saved(&path, 2, names);
+    let m = mb.message_mut(id).unwrap();
+    (m.body, m.attachments) = (mailcraft_model::Body { text: "The words of it.".into(), html: None }, Vec::new());
+    save(&path, &mb).unwrap();
+    // (A save writing into one makes it a folder of its own again; the rest stay links.)
+    forget_due(&path, 2);
+    assert_eq!(files(&elsewhere), before);
+}
+
+#[test]
+fn only_folders_of_its_own_lead_to_content() {
+    let tmp = Temp::new("own-folders");
+    let dir = tmp.0.join("x.blobs");
+    let sub = dir.join("ab");
+    fs::create_dir_all(&sub).unwrap();
+    let file = sub.join("ab00");
+    for file in [&file, &dir.join("headers-1.pack"), &tmp.0.join("ab00"), &dir.join("ab00")] {
+        fs::write(file, "x").unwrap();
+    }
+    let in_own_folders = |dir: &Path, file: &Path| matches!(kind_within(dir, file), Ok(Some(kind)) if kind.is_file());
+    assert!(in_own_folders(&dir, &file));
+    assert!(in_own_folders(&dir, &dir.join("headers-1.pack")));
+    // Not below it, or nothing below it at all, or a step back up.
+    assert!(!in_own_folders(&dir, &tmp.0.join("ab00")));
+    assert!(!in_own_folders(&dir, &dir));
+    assert!(!in_own_folders(&dir, &sub.join("..").join("ab00")));
+    // A folder that isn't there.
+    assert!(!in_own_folders(&dir, &dir.join("cd").join("cd00")));
+    let elsewhere = tmp.0.join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    fs::write(elsewhere.join("cd00"), "x").unwrap();
+    if link(&elsewhere, &dir.join("cd")) {
+        assert!(!in_own_folders(&dir, &dir.join("cd").join("cd00")));
+        let linked = tmp.0.join("linked.blobs");
+        assert!(link(&dir, &linked));
+        assert!(!in_own_folders(&linked, &linked.join("ab").join("ab00")));
+    }
 }

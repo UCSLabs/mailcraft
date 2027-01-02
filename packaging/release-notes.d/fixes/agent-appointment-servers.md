@@ -1,0 +1,1 @@
+- An agent's Copy Event or Edit Event that puts an appointment on another account's server, or moves one from this computer onto a server, now asks the owner first, as Paste does, and so does an undo or redo that puts one there again.

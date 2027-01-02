@@ -62,6 +62,19 @@ mod lost_content;
 #[path = "store_unreadable_tests.rs"]
 mod unreadable;
 
+#[path = "store_removed_tests.rs"]
+mod removed_tests;
+
+#[cfg(unix)]
+#[path = "store_planted_tests.rs"]
+mod planted;
+
+#[path = "stored_place_tests.rs"]
+mod place_tests;
+
+#[path = "store_own_tests.rs"]
+mod own_word;
+
 #[path = "stored_sealed_tests.rs"]
 mod sealed;
 
@@ -75,6 +88,7 @@ fn save_copy(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<u64, String> {
 #[test]
 fn save_as_onto_the_mailbox_in_use_never_writes_the_one_file_form() {
     let tmp = Temp::new("saveas-home");
+    own::TEST_SETTINGS.set(Some(tmp.0.join("settings")));
     let home = tmp.file();
     let mut s = Session::new(mailbox(12));
     s.run("file.save", &json!({"path": home})).unwrap();
@@ -106,6 +120,8 @@ fn one_self_contained_file_still_works_everywhere() {
     assert!(s.dirty || s.path.is_none());
     let mut other = Session::empty();
     other.run("file.open", &json!({"name": "mailbox.mailcraft", "data": saved["data"]})).unwrap();
+    // (From bytes anybody may have made, so what came with them is noted.)
+    (other.mailbox.from_file, other.mailbox.mail_from_file) = Default::default();
     assert!(other.mailbox == mb && other.path.is_none());
 
     // `file.saveAs` writes that one file; a mailbox with no place yet lives there from then on.
@@ -134,6 +150,7 @@ fn one_self_contained_file_still_works_everywhere() {
         let mut t = Session::empty();
         let r = t.run("file.open", &json!({"path": file})).unwrap();
         assert_eq!((r["messages"].as_u64(), r["unavailable"].as_u64()), (Some(12), Some(0)));
+        (t.mailbox.from_file, t.mailbox.mail_from_file) = Default::default();
         assert!(t.loaded_mailbox().unwrap() == s.mailbox && t.path.as_deref() == Some(file.as_path()));
     }
     assert!(s.run("file.open", &json!({"path": tmp.0.join("nothing.mailcraft")})).is_err());
@@ -270,6 +287,7 @@ fn another_mailbox_saves_the_message_being_written_to_drafts_first() {
 #[test]
 fn replacing_a_mailbox_a_host_keeps_saved_writes_its_last_changes_first() {
     let tmp = Temp::new("replace");
+    own::TEST_SETTINGS.set(Some(tmp.0.join("settings")));
     let (home, other) = (tmp.file(), tmp.0.join("other.mailcraft"));
     save(&home, &mailbox(8)).unwrap();
     save_single(&other, &mailbox(4)).unwrap();

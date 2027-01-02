@@ -8,6 +8,13 @@ use super::*;
 use crate::store::convert::{self, Agreed, ConvertProgress, Lost, STOP_AT, STOPPED};
 use crate::store::seal::{self, MailboxId, MailboxKey, MailboxKeys};
 
+#[path = "stored_linked_files_tests.rs"]
+mod linked_files;
+
+#[cfg(unix)]
+#[path = "store_names_tests.rs"]
+mod names;
+
 #[test]
 fn an_encrypted_mailbox_is_the_same_mailbox_with_nothing_of_it_in_the_clear() {
     let mut mb = secret_mailbox(12);

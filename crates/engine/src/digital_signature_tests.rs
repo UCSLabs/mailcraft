@@ -728,3 +728,77 @@ fn a_signed_message_sent_from_here_is_kept_with_its_header() {
         assert!(!file.contains("hidden@example.org") && !file.contains("X-Status") && !file.contains("mailcraft-sent"), "{file}");
     }
 }
+
+/// What a message shows is hashed once for each change of it, however often its row is drawn,
+/// and any change of it is seen.
+#[test]
+fn what_a_message_shows_is_hashed_once_for_each_change() {
+    use std::sync::atomic::Ordering;
+    let (mut s, ids) = session_with(&[DETACHED]);
+    s.set_trust_anchors([CA]);
+    s.digital_signature(ids[0]).unwrap();
+    for _ in 0..100 {
+        assert!(s.digital_signature_known(ids[0]).is_some());
+    }
+    assert_eq!(s.signatures.shown_hashed.load(Ordering::Relaxed), 1);
+    // A change that shows nothing else keeps the result.
+    s.mailbox.message_mut(ids[0]).unwrap().read ^= true;
+    assert!(s.digital_signature_known(ids[0]).is_some());
+    assert_eq!(s.signatures.shown_hashed.load(Ordering::Relaxed), 2);
+    s.mailbox.message_mut(ids[0]).unwrap().body.text.push('!');
+    assert!(s.digital_signature_known(ids[0]).is_none(), "other text is seen");
+}
+
+/// A key a file named for several people, unconfirmed, which a Digital signature that counts then
+/// comes with in mail from one of them: collected for that one alone. For the others, and for an
+/// address of the owner's whoever wrote in their name, it stays what the file made it; and so it does
+/// for the sender when the result in the end names no signer, whatever the check of the bytes found.
+#[test]
+fn a_key_is_as_one_that_came_with_mail_only_by_a_signature_that_counts() {
+    use mailcraft_model::public_keys::{KeySource, PublicKey};
+    let (mut s, ids) = session_with(&[DETACHED]);
+    s.set_trust_anchors([CA]);
+    let signer = s.mailbox.message(ids[0]).unwrap().from.email.clone();
+    let result = s.digital_signature(ids[0]).unwrap();
+    s.run("mail.markRead", &json!({"ids": [ids[0]], "read": true})).unwrap();
+    let found = s.mailbox.public_keys.of(&signer)[0].clone();
+    assert_eq!((found.source, &found.fingerprint), (KeySource::Collected, &result.signer.as_ref().unwrap().fingerprint));
+    let reset = |s: &mut Session| {
+        s.mailbox.public_keys = Default::default();
+        for address in [signer.as_str(), "cy@example.net", "bob@smime.example"] {
+            s.mailbox.public_keys.add(address, PublicKey { source: KeySource::Unconfirmed, ..found.clone() });
+        }
+    };
+    let sources = |s: &Session| [signer.as_str(), "cy@example.net", "bob@smime.example"].map(|a| s.mailbox.public_keys.of(a)[0].source);
+    let none = [KeySource::Unconfirmed; 3];
+
+    // The result counts.
+    reset(&mut s);
+    assert_eq!(s.digital_signature(ids[0]).unwrap().verdict, Verdict::Verified);
+    s.run("mail.markRead", &json!({"ids": [ids[0]], "read": false})).unwrap();
+    assert_eq!(sources(&s), [KeySource::Collected, KeySource::Unconfirmed, KeySource::Unconfirmed]);
+
+    // The check found the key, and the result in the end is another: no signer, a message that isn't as
+    // it came, part of it, changed.
+    let bare = mailcraft_model::digital_signature::DigitalSignature::bare(result.format, Verdict::Unchecked, Why::Unreadable);
+    let part = (*result).clone().covering(mailcraft_model::digital_signature::Coverage::Part);
+    let changed = mailcraft_model::digital_signature::DigitalSignature { verdict: Verdict::Changed, why: Some(Why::Altered), ..(*result).clone() };
+    let other =
+        mailcraft_model::digital_signature::DigitalSignature { verdict: Verdict::NotVerified, why: Some(Why::AddressMismatch), ..(*result).clone() };
+    let unlike = mailcraft_model::digital_signature::DigitalSignature::bare(result.format, Verdict::Unchecked, Why::NotAsItCame);
+    for result in [bare, unlike, part, changed, other] {
+        reset(&mut s);
+        let why = format!("{result:?}");
+        s.signatures.to_keep.push((signer.clone(), found.clone()));
+        s.end_with(ids[0], result);
+        s.run("mail.markRead", &json!({"ids": [ids[0]], "read": true})).unwrap();
+        assert_eq!(sources(&s), none, "{why}");
+    }
+
+    // Mail in the owner's own name.
+    reset(&mut s);
+    s.mailbox.message_mut(ids[0]).unwrap().from.email = "bob@smime.example".into();
+    s.end_with(ids[0], (*result).clone());
+    s.run("mail.markRead", &json!({"ids": [ids[0]], "read": true})).unwrap();
+    assert_eq!(sources(&s), none);
+}

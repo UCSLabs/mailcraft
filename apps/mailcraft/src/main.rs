@@ -38,6 +38,8 @@ mod clipboard;
 mod clipboard_mime;
 #[cfg(test)]
 mod control_challenge_flow;
+#[cfg(test)]
+mod control_relay_tests;
 mod control_server;
 #[cfg(test)]
 mod control_unanswered_tests;
@@ -112,6 +114,9 @@ mod launch;
 #[cfg(test)]
 mod listed_twice_flow;
 mod logging;
+mod loopback;
+#[cfg(test)]
+mod loopback_limit_tests;
 #[cfg(target_os = "macos")]
 mod menubar;
 mod opened_files;
@@ -136,6 +141,10 @@ mod settings_unread_tests;
 mod shared_calendar_flow;
 #[cfg(test)]
 mod shared_send_flow;
+#[cfg(test)]
+mod signed_as_it_came_tests;
+#[cfg(test)]
+mod signed_sent_copy_tests;
 mod signing;
 #[cfg(test)]
 mod signing_interop_tests;
@@ -333,6 +342,10 @@ impl eframe::App for App {
         // still writing. (While it was opening, only what the control channel asked is answered.)
         if let Err(e) = self.0.save_on_exit() {
             log::error!("saving the mailbox on exit failed: {e}");
+        }
+        // (Where it was kept instead, for the next start to say.)
+        if !self.0.is_opening() && !self.0.ui.kept_unsaved.is_empty() {
+            save_prefs(&self.0);
         }
         // The attachments opened in this run (#126).
         if let Some(opened) = OPENED.get() {
@@ -1900,12 +1913,17 @@ fn content_later(
 
 /// Said when the mailbox is open in a MailCraft that doesn't answer: opening it a second time
 /// would let two windows save over each other, so this start ends here.
-fn already_open() {
-    let _ = rfd::MessageDialog::new()
-        .set_level(rfd::MessageLevel::Warning)
-        .set_title("MailCraft")
-        .set_description("MailCraft already has this mailbox open, but it isn't answering. Close that window (or end MailCraft in the system's task list) and start MailCraft again.")
-        .show();
+fn already_open(why: single_instance::Why) {
+    let what = match why {
+        single_instance::Why::Silent => {
+            "MailCraft already has this mailbox open, but it isn't answering. Close that window (or end MailCraft in the system's task list) and start MailCraft again."
+        }
+        single_instance::Why::Older => "An older version of MailCraft still has this mailbox open. Close its window and start MailCraft again.",
+        single_instance::Why::NotOurs => {
+            "MailCraft already has this mailbox open, in a place where others may be able to change the file that says how to reach its window, so nothing was handed to it. Go to the MailCraft window and open your file or link there, or keep the mailbox in your own user folder."
+        }
+    };
+    let _ = rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning).set_title("MailCraft").set_description(what).show();
 }
 
 fn main() -> eframe::Result {
@@ -1934,6 +1952,8 @@ fn main() -> eframe::Result {
     // Mail a drag out of an earlier run left in the temporary folder (it ended without its sweep).
     #[cfg(target_os = "windows")]
     mailcraft_ui_egui::drag_out::sweep();
+    // Screenshots a script asked for without a place for them, a day ago or more.
+    mailcraft_ui_egui::control::sweep_screenshots();
     let mut control_port: Option<u16> = std::env::var("MAILCRAFT_CONTROL_PORT").ok().and_then(|p| p.parse().ok());
     let mut control_agents_only = std::env::var("MAILCRAFT_CONTROL_AGENTS_ONLY").is_ok_and(|v| v == "1");
     let mut files = Vec::new();
@@ -2012,7 +2032,7 @@ fn main() -> eframe::Result {
             single_instance::Start::Handed => return Ok(()),
             single_instance::Start::Unreachable(why) => {
                 log::error!("MailCraft already has {} open and can't be reached: {why}", path.display());
-                already_open();
+                already_open(why.why);
                 return Ok(());
             }
         },
@@ -2094,6 +2114,9 @@ fn main() -> eframe::Result {
         graphics::skips_indirect_validation(cfg!(target_os = "macos"), cfg!(target_arch = "x86_64")),
     );
     let (prefs, settings_unread) = load_prefs();
+    if let Some(settings) = mailcraft_control_key::settings_dir().filter(|_| prefs_enabled()) {
+        launch::note_saves(&settings, prefs.is_some() || settings_unread.is_some());
+    }
     let close_to_tray = prefs.as_ref().is_some_and(|ui| ui.close_to_tray);
     let restored = prefs.as_ref().and_then(UiState::restored_window);
     if let Some(window) = restored {
@@ -2178,7 +2201,8 @@ fn main() -> eframe::Result {
                 // An encrypted mailbox opened by a script finds its key where the window does.
                 session.mailbox_keys = mailbox_keys().map(|keys| std::sync::Arc::new(keys) as _);
                 // A draft that is to be Encrypted is kept Encrypted to the owner's own key (#30).
-                session.sealer = Some(std::sync::Arc::new(encrypting::DraftSealer::new()));
+                let key_ctx = ctx.clone();
+                session.sealer = Some(std::sync::Arc::new(encrypting::DraftSealer::new(std::sync::Arc::new(move || key_ctx.request_repaint()))));
                 // Calendar servers (#209), a preview: read unless `MAILCRAFT_DAV=0`; what is
                 // changed goes up for the accounts the owner said yes for, and never with
                 // `MAILCRAFT_DAV=read`.

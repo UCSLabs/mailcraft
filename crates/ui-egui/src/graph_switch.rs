@@ -138,7 +138,8 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool 
         return show_waiting(app, ctx, account);
     }
     let whose = address(app, account);
-    let mut answer: Option<&str> = None;
+    let (mut answer, mut places): (Option<&str>, _) = (None, Vec::new());
+    let ready = crate::agent_gate::question_ready(app, ctx, crate::keys::dialog_layer());
     let open = window(ctx, tl!("Switch to Microsoft Graph"), 520.0, |ui| {
         let lines = wording(&whose);
         for line in &lines {
@@ -157,9 +158,10 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool 
         ui.add_space(6.0);
         button_row(ui, |ui| {
             // Neither Enter nor Escape answers it: each answer takes a deliberate click.
-            let switch = primary_button(ui, tl!("Switch"), true);
+            let switch = primary_button(ui, tl!("Switch"), ready);
+            places.push(switch.rect);
             // (Named for screen readers: the button paints its own words.)
-            switch.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Switch")));
+            switch.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ready, tl!("Switch")));
             if switch.clicked() {
                 answer = Some("switch");
             }
@@ -168,6 +170,9 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool 
             }
         });
     });
+    if !crate::agent_gate::question_stood(app, places) {
+        answer = answer.filter(|a| *a != "switch");
+    }
     if let Some(answer) = answer {
         app.answer_by_hand(account, answer);
         // While the copy is written, the page stays to say so.
@@ -211,7 +216,8 @@ fn show_waiting(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool {
     let n = mailcraft_engine::cmd::graph_switch::left_behind(&app.session, account);
     let for_the_server = mailcraft_engine::cmd::graph_switch::waiting(&app.session, account) > 0;
     let lines = if for_the_server { waiting_wording(&whose, n) } else { vec![after_the_run(&whose)] };
-    let mut answer: Option<&str> = None;
+    let (mut answer, mut places): (Option<&str>, _) = (None, Vec::new());
+    let ready = crate::agent_gate::question_ready(app, ctx, crate::keys::dialog_layer());
     let open = window(ctx, tl!("Switch to Microsoft Graph"), 520.0, |ui| {
         for line in &lines {
             ui.add(egui::Label::new(line.as_str()).wrap());
@@ -224,11 +230,16 @@ fn show_waiting(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool {
             if wait.clicked() {
                 answer = Some("wait");
             }
-            if for_the_server && ui.add(egui::Button::new(tl!("Switch without Them")).min_size(vec2(72.0, 26.0))).clicked() {
+            let without = for_the_server.then(|| ui.add_enabled(ready, egui::Button::new(tl!("Switch without Them")).min_size(vec2(72.0, 26.0))));
+            places = std::iter::once(wait.rect).chain(without.iter().map(|b| b.rect)).collect();
+            if without.is_some_and(|b| b.clicked()) {
                 answer = Some("switchWithout");
             }
         });
     });
+    if !crate::agent_gate::question_stood(app, places) {
+        answer = answer.filter(|a| *a != "switchWithout");
+    }
     match answer {
         Some("switchWithout") => {
             app.answer_by_hand(account, "switchWithout");
@@ -424,8 +435,9 @@ impl MailApp {
     /// waits for the IMAP server any more, and an account its owner wasn't asked about gets the
     /// page.
     pub(crate) fn tick_graph_switch(&mut self) {
-        // (A mailbox from a file waits for its servers to be confirmed: nothing starts by itself.)
-        if self.dialog.is_some() || self.needs_setup() || self.unconfirmed || self.graph_switch_busy() {
+        // (A mailbox from a file waits for its servers to be confirmed, and for a word on the changes
+        // that came with it: nothing starts by itself.)
+        if self.dialog.is_some() || self.needs_setup() || self.unconfirmed || self.session.mailbox.from_file.mail || self.graph_switch_busy() {
             return;
         }
         let accounts: Vec<(Id, GraphSwitch)> =
@@ -595,9 +607,7 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
         return None;
     }
     let mb = &app.session.mailbox;
-    let account = p
-        .get("account")
-        .and_then(Value::as_u64)
+    let account = mailcraft_engine::p::u64(p, "account")
         .or_else(|| first_on_imap(mb))
         .filter(|id| mb.account(*id).is_some_and(|a| a.on_imap_with_microsoft()))
         .ok_or_else(|| tl!("No Microsoft account is kept in step by IMAP").to_string());

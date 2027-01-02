@@ -38,6 +38,8 @@ pub mod date_format;
 mod date_format_tests;
 mod dav_aside;
 pub(crate) mod dav_cards;
+#[cfg(test)]
+mod dav_raw_tests;
 pub mod decrypt;
 #[cfg(test)]
 mod decrypt_tests;
@@ -101,6 +103,9 @@ pub mod spelling;
 pub(crate) mod spill;
 #[cfg(test)]
 mod steps_aside_tests;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "stored.rs"]
+pub mod store;
 #[cfg(test)]
 mod stored_tests;
 pub mod sync_driver;
@@ -112,6 +117,10 @@ mod unified_tests;
 mod unpushed_cache;
 #[cfg(test)]
 mod unpushed_cache_tests;
+pub mod within;
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
+mod within_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod words;
 
@@ -127,7 +136,7 @@ pub use mailcraft_store::store_placeholder;
 #[cfg(any(test, feature = "test-support"))]
 pub use mailcraft_store::test_support;
 #[cfg(not(target_arch = "wasm32"))]
-pub use mailcraft_store::{dav_raw, mailbox_lock, store, store_before};
+pub use mailcraft_store::{dav_raw, mailbox_lock, store_before};
 pub use mailcraft_time as time;
 pub use session::{
     AfterRemoval, BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, InsertedSignature, ListDates,

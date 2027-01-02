@@ -445,6 +445,24 @@ fn a_series_seen_by_a_read_of_other_days_is_on_the_server() {
     }
 }
 
+/// Also one of more days than were read whole: those read again without it say nothing of the others.
+#[test]
+fn a_series_seen_by_a_read_of_more_days_outlasts_a_read_of_some_of_them() {
+    let (mut s, account) = session(AccountKind::Exchange);
+    let message = arrived(&mut s, account, "cy@example.org", &meeting(&[ME], ""));
+    let days = || EventsDownload { to: at(16, 0), ..whole(account, Vec::new()) };
+    let more = |events| EventsDownload { from: at(10, 0), ..whole(account, events) };
+    let series = RemoteEvent { kind: RemoteEventKind::SeriesMaster, ..on_server(UID, at(1, 9)) };
+    for read in [days(), EventsDownload { complete: false, ..more(vec![series]) }, days()] {
+        remote::apply_events(&mut s, &read).unwrap();
+    }
+    assert_eq!(said(&mut s, message)["blocked"], "calendar");
+    // Until all of its days are read whole and it isn't there.
+    remote::apply_events(&mut s, &more(Vec::new())).unwrap();
+    remote::apply_events(&mut s, &days()).unwrap();
+    assert!(said(&mut s, message)["blocked"].is_null());
+}
+
 /// What one stretch of days passed over stays that stretch's, and goes with its next read.
 #[test]
 fn a_series_that_went_from_the_server_holds_nothing_back() {
@@ -578,4 +596,26 @@ fn a_read_before_an_undo_says_nothing() {
     assert!(said(&mut s, message)["blocked"].is_null());
     s.run("edit.undo", &json!({})).unwrap();
     assert_eq!(said(&mut s, message)["blocked"], "calendar", "an undo can take out what a read brought");
+}
+
+/// Declined after it was accepted, the meeting goes from the calendar here, also in an account whose server
+/// keeps its own: an agent asks before that, as in any other account.
+#[test]
+fn an_agent_asks_before_a_decline_takes_a_passed_on_meeting_away() {
+    use crate::agent::{Class, Verdict, check};
+    for kind in [AccountKind::Imap, AccountKind::Microsoft, AccountKind::Exchange] {
+        let (mut s, account) = session(kind);
+        if SERVED.contains(&kind) {
+            remote::apply_events(&mut s, &whole(account, Vec::new())).unwrap();
+        }
+        let message = arrived(&mut s, account, "cy@example.org", &meeting(&["cy@example.org"], ""));
+        respond(&mut s, message, "accept").unwrap();
+        let decline = json!({"message": message, "response": "decline"});
+        let verdict = check(&s, "calendar.respond", &decline, &[]);
+        assert!(matches!(&verdict, Verdict::Ask(Class::Delete, text) if text.contains("takes it out of the calendar")), "{kind:?}: {verdict:?}");
+        assert_eq!(meetings(&s).len(), 1, "{kind:?}");
+        // (What it is asked about is what it does.)
+        s.run("calendar.respond", &decline).unwrap();
+        assert!(meetings(&s).is_empty(), "{kind:?}");
+    }
 }

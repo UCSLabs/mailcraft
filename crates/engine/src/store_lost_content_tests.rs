@@ -841,7 +841,9 @@ fn the_backup_before_a_switch_to_graph_holds_nothing_back() {
     let account = mb.accounts[0].id;
     let of_kind = |kind| mb.folder_of_kind(account, kind).unwrap();
     let (outbox, drafts) = (of_kind(mailcraft_model::FolderKind::Outbox), of_kind(mailcraft_model::FolderKind::Drafts));
-    mb.message_mut(file).unwrap().folder = outbox;
+    // (As Send leaves it: a new message, with no number of a server's.)
+    let m = mb.message_mut(file).unwrap();
+    (m.folder, m.uid, m.synced) = (outbox, 0, None);
     let m = mb.message_mut(text).unwrap();
     (m.folder, m.draft) = (drafts, true);
     m.server_draft = Some(mailcraft_model::sync::ServerDraft { marker: "mark".into(), pending: true, saves: 1, ..Default::default() });

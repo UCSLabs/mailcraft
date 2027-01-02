@@ -4,7 +4,7 @@
 //! the engine share of a mailbox kept on disk (`crate::store`): how far its opening and saving have
 //! got, who writes it, and where its content comes from.
 
-use mailcraft_model::{Id, Mailbox};
+use mailcraft_model::{CameFrom, Id, Mailbox};
 
 /// Largest file read whole (512 MB), and the largest message of an mbox file imported by its path,
 /// which may be of any size itself (`import_mbox`).
@@ -174,7 +174,7 @@ pub fn write_mailbox(mb: &Mailbox) -> Result<Vec<u8>, String> {
 /// `store::open` instead and reads what stays on disk when it wants it (`Session::content`).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn open_path(path: &std::path::Path) -> Result<Mailbox, String> {
-    let mut mailbox = crate::store::open(path)?.mailbox;
+    let mut mailbox = crate::store::open_to_look(path)?.mailbox;
     crate::store::load_all(path, &mut mailbox)?;
     Ok(mailbox)
 }
@@ -311,6 +311,10 @@ pub trait ContentSource: Send + Sync {
 
 pub use mailcraft_model::ContentRef;
 
+/// Why a save wrote nothing when the file's name leads to another place by then: in English, as the store
+/// says it. (The engine has the same sentence in the interface's language, `io::save_error`.)
+pub const ELSEWHERE: &str = "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place.";
+
 /// How writing one state of a mailbox went ([`BackgroundSave::reports`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SaveReport {
@@ -348,15 +352,59 @@ impl std::fmt::Display for ReadError {
 /// (`\\.\pipe\…`) is not covered there, and is refused only once it is open.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn regular_file(path: &std::path::Path) -> Result<std::fs::File, ReadError> {
+    open_regular(path, 0)
+}
+
+/// The same, and the file of that name itself: a link to one, or a file that has other names too, is
+/// [`ReadError::NotAFile`]. For a file MailCraft always makes new.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn regular_file_itself(path: &std::path::Path) -> Result<std::fs::File, ReadError> {
+    if std::fs::symlink_metadata(path).map_err(ReadError::Io)?.is_symlink() {
+        return Err(ReadError::NotAFile);
+    }
+    // One put there since is not followed either.
+    #[cfg(unix)]
+    {
+        let file = open_regular(path, libc::O_NOFOLLOW)?;
+        let names = std::os::unix::fs::MetadataExt::nlink(&file.metadata().map_err(ReadError::Io)?);
+        if names == 1 { Ok(file) } else { Err(ReadError::NotAFile) }
+    }
+    #[cfg(not(unix))]
+    crate::store::open_own(path, |o| o.read(true)).map_err(ReadError::Io)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn open_regular(path: &std::path::Path, flags: i32) -> Result<std::fs::File, ReadError> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK | flags);
+    #[cfg(not(unix))]
+    let _ = flags;
     let file = options.open(path).map_err(ReadError::Io)?;
     if !file.metadata().map_err(ReadError::Io)?.is_file() {
         return Err(ReadError::NotAFile);
     }
     Ok(file)
+}
+
+/// Whether `file` is this user's, and nobody else may read or write it, by its owner and its mode:
+/// what MailCraft writes for itself alone is (0600). Never on a volume of which macOS says that
+/// every file is whoever's looks at it. Where files have neither (Windows), yes.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn is_this_users_alone(file: &std::fs::File) -> std::io::Result<bool> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        #[cfg(target_os = "macos")]
+        if rustix::fs::fstatfs(file)?.f_flags & libc::MNT_IGNORE_OWNERSHIP.unsigned_abs() != 0 {
+            return Ok(false);
+        }
+        let about = file.metadata()?;
+        Ok(about.uid() == rustix::process::geteuid().as_raw() && about.mode() & 0o077 == 0)
+    }
+    #[cfg(not(unix))]
+    file.metadata().map(|_| true)
 }
 
 /// The bytes of a file named from outside ([`regular_file`]), at most [`MAX_FILE`] of them.
@@ -404,4 +452,22 @@ pub struct Missing {
     pub count: usize,
     pub refs: Vec<ContentRef>,
     pub gone: Vec<ContentRef>,
+}
+
+/// What of a mailbox file somebody else wrote last is known to be this installation's own word
+/// (`store::own::known`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Known {
+    /// What sorts mail as it comes: the rules on this computer, the Safe and Blocked Senders.
+    pub rules: bool,
+    /// What the owner let go to each account's servers.
+    pub answers: bool,
+    /// Whose word the rest is.
+    pub why: CameFrom,
+}
+
+impl Known {
+    /// The installation's own mailbox at its first start since saves are noted: what sorts its mail and
+    /// what was answered go on, and what waits is asked about once.
+    pub const UPDATED: Known = Known { rules: true, answers: true, why: CameFrom::Update };
 }

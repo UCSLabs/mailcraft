@@ -134,7 +134,7 @@ fn a_block_written_again_after_its_pack_was_cut_short_is_named_where_it_is_now()
     let again = Ref::of(&changed.message(id).unwrap().header_block.data);
     assert_ne!(pack::find(&dir, &again.hash), Some(last), "the block written again is still named at its old place");
     assert_eq!(
-        pack::read(&dir, &again),
+        pack::find(&dir, &again.hash).and_then(|loc| pack::read_at(&dir, loc, &again)),
         Some(changed.message(id).unwrap().header_block.data.to_vec()),
         "the block written again reads back where it is named"
     );
@@ -291,7 +291,7 @@ fn blocks_a_development_build_kept_a_file_each_are_read_and_moved_into_a_pack() 
     let tmp = Temp::new("pack-dev-format-4");
     let path = tmp.file();
     dev_format_4(&path, &mb);
-    assert_eq!(crate::store_before::format_on_disk(&path), Some(INDEX_VERSION));
+    assert_eq!(crate::store_before::format_on_disk(&path).unwrap(), Some(INDEX_VERSION));
     let loose: Vec<PathBuf> = mb.messages.values().map(|m| blob_file(&path, &m.header_block.data)).collect();
     assert!(loose.iter().all(|f| f.is_file()) && packs(&path).is_empty());
     clear_cache();
@@ -336,7 +336,7 @@ fn a_file_of_format_3_is_upgraded_into_a_pack_end_to_end() {
     }
     clear_cache();
     open_for_window(&path, &OpenProgress::default()).unwrap();
-    assert_eq!(crate::store_before::format_on_disk(&path), Some(INDEX_VERSION));
+    assert_eq!(crate::store_before::format_on_disk(&path).unwrap(), Some(INDEX_VERSION));
     // The file as it was is kept for the MailCraft before this one, as it was.
     let before = fs::read_dir(&tmp.0).unwrap().flatten().find(|e| e.file_name().to_string_lossy().contains(".before-")).unwrap();
     assert_eq!(fs::read(before.path()).unwrap(), bytes);
@@ -359,7 +359,7 @@ fn a_header_block_name_is_two_or_four_numbers_and_nothing_else() {
     assert_eq!(loose.headers.as_ref().unwrap().at, None);
     let packed = read(json!({"headers": [hash, 5, 2, 9]})).unwrap();
     assert_eq!(packed.headers.as_ref().unwrap().at, Some(pack::Loc { pack: 2, at: 9 }));
-    assert_eq!(packed.pack(), Some(2));
+    assert_eq!(packed.parts().headers_at.map(|at| at.pack), Some(2));
     assert!(packed.hashes().next().is_none(), "a block in a pack is no content file");
     for bad in [
         json!({"headers": [hash]}),
@@ -473,6 +473,49 @@ fn toggled(mb: &Mailbox) -> Mailbox {
     out
 }
 
+/// In a folder kept in step between computers the mailbox file can arrive before a pack. What is saved meanwhile, added
+/// to the file or the file written whole, says where the blocks in it are all the same; nothing is made under its name,
+/// and once it is there every line is read again, and no tidy-up takes it.
+#[test]
+fn a_pack_that_arrives_late_loses_no_header_lines() {
+    for whole_again in [false, true] {
+        let all = with_exchange_headers(7);
+        let mb = only_first(&all, 6);
+        let tmp = Temp::new(&format!("pack-late-{whole_again}"));
+        let path = tmp.file();
+        save(&path, &mb).unwrap();
+        let (file, bytes) = the_pack(&path);
+        fs::remove_file(&file).unwrap();
+        let mut mine = opened_lazily(&path);
+        for m in mine.messages.values_mut() {
+            let m = Arc::make_mut(m);
+            m.read = !m.read;
+        }
+        // (And a new message, whose lines go into a pack.)
+        let (id, new) = all.messages.last_key_value().unwrap();
+        mine.messages.insert(*id, new.clone());
+        if whole_again {
+            rewrite(&path, &mine);
+        } else {
+            save(&path, &mine).unwrap();
+        }
+        assert!(!file.exists(), "{whole_again}: nothing took its name");
+        a_day_old_packs(&path);
+        sweep(&path, GRACE).unwrap();
+        // It arrives; the next start; and the tidy-up after it.
+        fs::write(&file, &bytes).unwrap();
+        pack::forget(&blob_dir(&path));
+        opened_lazily(&path);
+        a_day_old_packs(&path);
+        sweep(&path, GRACE).unwrap();
+        clear_cache();
+        let back = lines_of(&path);
+        for (id, was) in lines(&all) {
+            assert_eq!(back[&id], was, "{whole_again}: message {id}");
+        }
+    }
+}
+
 /// Review of #1376, P1: a program without the window's lock (the command line, an agent) wrote
 /// the file, into a fresh pack, and removed the pack this one knew. This one's next save names
 /// where that file says the blocks are, never a place in the pack that is gone.
@@ -511,7 +554,7 @@ fn a_save_after_another_program_wrote_a_fresh_pack_names_where_the_blocks_are_no
     }
     // And what it names is in a pack that is there.
     let on_disk: Vec<u32> = pack::on_disk(&blob_dir(&path)).into_iter().map(|(n, _)| n).collect();
-    let (_, named) = named_by(&path).unwrap().unwrap();
+    let named = named_by(&path).unwrap().unwrap().packs;
     assert!(named.iter().all(|n| on_disk.contains(n)), "{named:?} {on_disk:?}");
 }
 

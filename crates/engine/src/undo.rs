@@ -702,6 +702,8 @@ pub(crate) fn accounts_change(to: &Mailbox, now: &Mailbox) -> bool {
 pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, lang: mailcraft_i18n::Lang) -> (Mailbox, Vec<String>) {
     // Ids are never given out twice, whatever the undo brings back.
     out.ids_after(now);
+    // Nor is the mailbox's tag another: dismissed reminders and drafts' markers are known by it.
+    out.draft_tag.clone_from(&now.draft_tag);
     servers_word_stays(&mut out, now);
     categories_answer_stays(&mut out.accounts, now);
     dav_sending_stays(&mut out.accounts, now);
@@ -2235,6 +2237,8 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
         };
     }
     back!(folder, read, flag, flag_due, importance, pinned, answered, forwarded, draft, held, placed, snooze);
+    // (Whose filing it is goes with where it is filed, and whose the content is with the draft.)
+    back!(by_agent, sent_by_owner, brought_in);
     // A reminder as it was, but what has become of it since (raised, put off) stays (#948).
     if t.follow_up != a.follow_up {
         m.follow_up = mailcraft_model::FollowUp::undone(t.follow_up, c.follow_up);

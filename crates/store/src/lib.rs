@@ -15,6 +15,9 @@ pub mod beside;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod dav_raw;
 pub mod io;
+#[cfg(test)]
+#[cfg(unix)]
+mod io_itself_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mailbox_lock;
 #[cfg(test)]

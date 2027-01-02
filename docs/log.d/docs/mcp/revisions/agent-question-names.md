@@ -1,0 +1,1 @@
+| 2027-01-01 | patch | What a question says: everything named as the owner knows it, mail that goes to others one by one, text that can't end its quotation; whose a calendar or an address book is must have been said by its server; a draft with another account's content, a category in another user's folder and a decline that removes a meeting are asked about |

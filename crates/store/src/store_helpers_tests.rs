@@ -18,6 +18,8 @@ pub use super::convert::UNREMOVABLE;
 /// What ends the names of the content folder in the clear, and of the sealed folder of documents.
 pub const PLAIN: &str = super::PLAIN;
 pub const SEALED_DAV: &str = super::SEALED_DAV;
+pub const PLAIN_DAV: &str = super::PLAIN_DAV;
+pub const WORDS: &str = super::WORDS;
 
 /// What names content of these bytes outside memory.
 pub fn content_ref(bytes: &[u8]) -> ContentRef {
@@ -70,7 +72,34 @@ pub struct Temp(pub PathBuf);
 
 impl Temp {
     pub fn new(name: &str) -> Temp {
-        let dir = std::env::temp_dir().join(format!("mailcraft-store-{}-{name}", std::process::id()));
+        Temp::within(&std::env::temp_dir(), name)
+    }
+
+    /// Where nothing waits for a disk, when there is such a place: for a test that goes through very many saves.
+    pub fn in_memory(name: &str) -> Temp {
+        let memory = Path::new("/dev/shm");
+        if cfg!(target_os = "linux") && memory.is_dir() { Temp::within(memory, name) } else { Temp::new(name) }
+    }
+
+    /// The same by a name that goes through a link above it, as the temporary folder's does on macOS and an owner's home
+    /// may anywhere: what is given there isn't how the disk spells it. (Where no link can be made, without one.)
+    pub fn below_a_link(self) -> Temp {
+        let at = Temp(beside(&self.0, "-linked"));
+        let _ = fs::remove_file(&at.0).or_else(|_| fs::remove_dir(&at.0));
+        if !link(&self.0, &at.0) {
+            return self;
+        }
+        std::mem::forget(self);
+        at
+    }
+
+    /// One of each.
+    pub fn either_way(name: &str) -> [Temp; 2] {
+        [Temp::new(name), Temp::new(&format!("{name}-itself")).below_a_link()]
+    }
+
+    pub fn within(root: &Path, name: &str) -> Temp {
+        let dir = root.join(format!("mailcraft-store-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         Temp(dir)
@@ -84,7 +113,10 @@ impl Temp {
 
 impl Drop for Temp {
     fn drop(&mut self) {
+        // (Through a link above it, the folder itself too.)
+        let real = fs::canonicalize(&self.0);
         let _ = fs::remove_dir_all(&self.0);
+        let _ = real.map(fs::remove_dir_all);
     }
 }
 
@@ -153,6 +185,56 @@ pub fn files(dir: &Path) -> Vec<(PathBuf, u64)> {
     }
     out.sort();
     out
+}
+
+/// `one` with each of `cases`, several at a time: what they take is waiting for the disk. (What a test sets for its
+/// own thread is each case's to set.)
+pub fn in_turns<T: Sync>(cases: &[T], one: impl Fn(&T) + Sync) {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|threads| {
+        for _ in 0..8 {
+            threads.spawn(|| {
+                while let Some(case) = cases.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    one(case);
+                }
+            });
+        }
+    });
+}
+
+/// Make `link` point at `target`, if this system and this user can. A junction stands in for a
+/// directory link on Windows, where links proper need a privilege.
+pub fn link(target: &Path, link: &Path) -> bool {
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, link).is_ok();
+    #[cfg(windows)]
+    return if target.is_dir() {
+        std::os::windows::fs::symlink_dir(target, link).is_ok()
+            || std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(target).output().is_ok_and(|o| o.status.success())
+    } else {
+        std::os::windows::fs::symlink_file(target, link).is_ok()
+    };
+    #[cfg(not(any(unix, windows)))]
+    return false;
+}
+
+/// The mailbox the files at `path` hold, read from a copy of them: what is known about `path`
+/// itself (which is what the next save goes by) stays as it is.
+pub fn peek(path: &Path) -> Mailbox {
+    let aside = path.with_file_name("peek");
+    let _ = fs::remove_dir_all(&aside);
+    fs::create_dir_all(&aside).unwrap();
+    let copy = aside.join("mailbox.mailcraft");
+    fs::copy(path, &copy).unwrap();
+    for (file, _) in files(&blob_dir(path)) {
+        let to = blob_dir(&copy).join(file.strip_prefix(blob_dir(path)).unwrap());
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::copy(&file, &to).unwrap();
+    }
+    let mut opened = open(&copy).unwrap();
+    assert_eq!(opened.unavailable, 0);
+    load(&copy, &mut opened);
+    opened.mailbox
 }
 
 pub fn blob_file(path: &Path, bytes: &[u8]) -> PathBuf {
@@ -464,4 +546,395 @@ pub fn stopped_at(step: u32, run: impl FnOnce() -> Result<convert::Converted, Re
 
 pub fn turn_on(sealed: &Sealed, path: &Path) -> Result<convert::Converted, Refused> {
     convert::encrypt(path, sealed.id, &sealed.key, &shown(path), &ConvertProgress::default())
+}
+
+/// A mailbox as it was opened from `path`.
+pub struct At {
+    pub mailbox: Mailbox,
+    pub path: Option<PathBuf>,
+}
+
+pub fn open_at(path: &Path) -> At {
+    At { mailbox: open(path).unwrap().mailbox, path: Some(path.to_path_buf()) }
+}
+
+/// The name of a copy of the mailbox at `path` made before its account was switched, as the engine gives it
+/// (`graph_switch::backup_path`).
+pub fn backup_of(path: &Path) -> PathBuf {
+    path.with_file_name(format!("{} (backup 2026-10-16).mailcraft", path.file_stem().unwrap().to_string_lossy()))
+}
+
+pub const THEIRS: &str = "Host somewhere\n  User ada\n";
+
+/// A link at `at` to a file of somebody else's, or (`there` false) to nothing. `None` where this user
+/// may make none.
+pub fn linked(t: &Temp, at: &Path, there: bool) -> Option<PathBuf> {
+    let theirs = t.0.join("theirs.txt");
+    let _ = fs::remove_file(&theirs);
+    if there {
+        fs::write(&theirs, THEIRS).unwrap();
+    }
+    let _ = fs::remove_file(at);
+    can_link(&theirs, at).then_some(theirs)
+}
+
+/// [`link`]; where this user may make none, that is said, past what the test runner keeps to itself: the
+/// test then shows nothing.
+pub fn can_link(target: &Path, at: &Path) -> bool {
+    let made = link(target, at);
+    if !made {
+        let _ = writeln!(std::io::stderr(), "NOT TESTED: {} (this user can't make a link to a file)", std::thread::current().name().unwrap_or("?"));
+    }
+    made
+}
+
+/// Another name for the file `target` (a hard link).
+#[cfg(unix)]
+pub fn named_too(target: &Path, at: &Path) {
+    let _ = fs::remove_file(at);
+    fs::hard_link(target, at).unwrap();
+}
+
+/// Everything under `dir`, but for the mailbox's own files (`mailbox.mailcraft…`).
+pub fn around(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let ours = dir.join("mailbox.mailcraft").to_string_lossy().into_owned();
+    // (A link that leads nowhere has no bytes to read, and is one of those left out.)
+    let others = files(dir).into_iter().map(|(f, _)| f).filter(|f| !f.to_string_lossy().starts_with(&ours));
+    others.filter(|f| f.extension().is_none_or(|x| x != "lock")).map(|f| (f.clone(), fs::read(&f).unwrap())).collect()
+}
+
+/// Change something in `mb` that a save adds to the file.
+pub fn touch(mb: &mut Mailbox) {
+    let id = *mb.messages.keys().next().unwrap();
+    let m = std::sync::Arc::make_mut(mb.messages.get_mut(&id).unwrap());
+    m.read = !m.read;
+}
+
+pub const ELSEWHERE: &str = "now leads to another place, so nothing was written there";
+
+#[track_caller]
+pub fn untouched(theirs: &Path, there: bool, why: &str) {
+    assert_eq!(fs::read_to_string(theirs).ok().as_deref(), there.then_some(THEIRS), "{why}");
+}
+
+/// The mailbox kept at `path` is all of `mb`, but for `missing` pieces of content, and is encrypted with `key`.
+#[track_caller]
+pub fn is_whole(path: &Path, mb: &Mailbox, key: Option<&Sealed>, missing: usize, why: &str) {
+    chosen_anew(path);
+    clear_cache();
+    assert_eq!(sealed_id(path).unwrap(), key.map(|k| k.id), "{why}: its key");
+    let opened = open(path).unwrap();
+    assert_eq!((opened.unavailable, opened.mailbox.messages.len()), (missing, mb.messages.len()), "{why}");
+    let id = *mb.messages.keys().next().unwrap();
+    assert_eq!(opened.mailbox.messages.get(&id).unwrap().read, mb.messages.get(&id).unwrap().read, "{why}: with the last change");
+}
+
+/// Everything under `dir` with its bytes, a lock too.
+pub fn all_of(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    files(dir).into_iter().map(|(f, _)| (f.clone(), fs::read(&f).unwrap())).collect()
+}
+
+/// The place of the mailbox at `path` as it was noted when it was opened: nothing was asked of it since.
+pub fn not_asked_since(path: &Path) {
+    let place = take_place(path).unwrap();
+    lock(places()).add(Place { away: None, sought: None, ..place });
+}
+
+/// How the folder of an open mailbox comes to be another one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Exchanged {
+    /// It was a link, which leads elsewhere now.
+    Led,
+    /// It was moved aside, and a link to another has its name.
+    Aside,
+    /// It is gone, and a link to another has its name.
+    Gone,
+    /// It stays: the mailbox file in it was moved aside, and a link to the other mailbox has its name.
+    File,
+}
+
+/// A mailbox in a folder of its own, open, and that folder exchanged for `theirs`, where a mailbox of that
+/// name is (encrypted with `other`, when it is). `None` where no link can be made.
+pub fn exchanged(t: &Temp, how: Exchanged, key: Option<&Sealed>, other: Option<&Sealed>) -> Option<(At, PathBuf)> {
+    let (dir, theirs, disk) = (t.0.join("mail"), t.0.join("theirs"), t.0.join("disk"));
+    fs::create_dir(&theirs).unwrap();
+    let there = theirs.join("m.mailcraft");
+    save(&there, &secret_mailbox(2)).unwrap();
+    if let Some(other) = other {
+        other.encrypt(&there);
+    }
+    if how == Exchanged::Led {
+        fs::create_dir(&disk).unwrap();
+        if !can_link(&disk, &dir) {
+            return None;
+        }
+    } else {
+        fs::create_dir(&dir).unwrap();
+    }
+    let path = dir.join("m.mailcraft");
+    save(&path, &secret_mailbox(5)).unwrap();
+    if let Some(key) = key {
+        key.encrypt(&path);
+    }
+    let mut s = open_at(&path);
+    match how {
+        Exchanged::Led => fs::remove_file(&dir).or_else(|_| fs::remove_dir(&dir)).unwrap(),
+        Exchanged::Aside => fs::rename(&dir, t.0.join("mail (old)")).unwrap(),
+        Exchanged::Gone => fs::remove_dir_all(&dir).unwrap(),
+        Exchanged::File => fs::rename(&path, dir.join("m (old).mailcraft")).unwrap(),
+    }
+    let (to, at) = if how == Exchanged::File { (&there, &path) } else { (&theirs, &dir) };
+    if !can_link(to, at) {
+        return None;
+    }
+    touch(&mut s.mailbox);
+    assert!(save(&path, &s.mailbox).unwrap_err().contains(ELSEWHERE));
+    Some((s, theirs))
+}
+
+/// A copy of the mailbox at `from` with its content in folders of its own, as a backup that was opened and saved
+/// since has it; how many pieces are missing from it.
+pub fn copy_with_folders(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<usize, String> {
+    let missing = save_new(Some(from), to, mailbox)?.1;
+    chosen_anew(to);
+    Ok(missing)
+}
+
+/// Moves the folder `from` away, as somebody would to exchange it. Windows moves none in which a file is open, as the
+/// lock or a file being written is during a save or a conversion: it can't be exchanged then, and stays.
+pub fn moved_away(from: &Path, aside: &Path) -> bool {
+    let moved = fs::rename(from, aside);
+    if !cfg!(windows) {
+        moved.as_ref().unwrap();
+    }
+    moved.is_ok()
+}
+
+/// Everything under `dir`: each file's bytes, `None` for a folder or a link.
+pub fn everything(dir: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
+    let mut out = BTreeMap::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for entry in fs::read_dir(&d).unwrap().flatten() {
+            let kind = entry.file_type().unwrap();
+            if kind.is_dir() {
+                stack.push(entry.path());
+            }
+            out.insert(entry.path(), if kind.is_file() { Some(fs::read(entry.path()).unwrap()) } else { None });
+        }
+    }
+    out
+}
+
+/// A folder both can write with the mailbox that is open, and the owner's own with theirs.
+pub struct Two {
+    pub tmp: Temp,
+    pub path: PathBuf,
+    pub open: Mailbox,
+    pub own: PathBuf,
+}
+
+pub fn two(name: &str) -> Two {
+    let tmp = Temp::new(name);
+    let (shared, own) = (tmp.0.join("shared"), tmp.0.join("own"));
+    fs::create_dir_all(&shared).unwrap();
+    fs::create_dir_all(&own).unwrap();
+    let (path, own) = (shared.join("mailbox.mailcraft"), own.join("mailbox.mailcraft"));
+    save(&path, &mailbox(8)).unwrap();
+    save(&own, &mailbox(3)).unwrap();
+    crate::dav_raw::settle();
+    let mut open = with_budget(0, || super::open(&path)).unwrap().mailbox;
+    change(&mut open);
+    Two { tmp, path, open, own }
+}
+
+/// Something to save, content of its own among it.
+pub fn change(mb: &mut Mailbox) {
+    let inbox = mb.inbox().unwrap();
+    let data = noise(900 + mb.messages.len() as u64, 20_000);
+    let m = Message { folder: inbox, attachments: vec![Attachment::new("x.bin", "application/octet-stream", data)], ..Default::default() };
+    mb.add_message(m).unwrap();
+}
+
+/// `at` moved aside, and a link to `to` in its place. False where links can't be made.
+pub fn swap(at: &Path, to: &Path) -> bool {
+    fs::rename(at, at.with_extension("was")).unwrap();
+    link(to, at)
+}
+
+pub fn back(at: &Path) {
+    let removed = fs::remove_file(at).or_else(|_| fs::remove_dir(at));
+    removed.unwrap();
+    fs::rename(at.with_extension("was"), at).unwrap();
+}
+
+/// As when the program is started again: nothing is known of the mailbox at `path` but what is on
+/// disk.
+pub fn start_again(path: &Path) {
+    convert::restart(path);
+    *lock(&shared(path).state) = State::default();
+    lock(&shared(path).ahead).clear();
+    for end in [PLAIN, seal::FOLDER] {
+        pack::forget(&beside(&resolve(path), end));
+    }
+    clear_cache();
+}
+
+/// Whether nothing of the owner's went at `at`, under `home`, but something was added: a folder that has more in
+/// it, a new file or folder named as MailCraft names content, a pack that goes on after what it had, the time of a
+/// content file.
+pub fn only_added_to(home: &Path, at: &Path, was: Option<&(u32, i64, i64, Vec<u8>)>, now: Option<&(u32, i64, i64, Vec<u8>)>) -> bool {
+    let rel = at.strip_prefix(home).unwrap().to_string_lossy().into_owned();
+    let name = rel.rsplit('/').next().unwrap();
+    let pack = name.strip_prefix("headers-").is_some_and(|rest| rest.ends_with(".pack"));
+    let content = pack || Digest::parse(name).is_some() || (name.len() == 2 && is_hex(name));
+    match (was, now) {
+        (None, Some(_)) => content,
+        (Some(was), Some(now)) => was.0 == now.0 && (was.3 == now.3 || (pack && now.3.starts_with(&was.3))),
+        _ => false,
+    }
+}
+
+/// The path the mailbox at `path` was opened by, as a session keeps it.
+pub fn opened_by(path: &Path) -> PathBuf {
+    lock(places()).find(&key_of(path)).unwrap().1.names.last().unwrap().path.clone()
+}
+
+/// The mailbox at `path` has somebody who hears how its saves go.
+pub fn is_followed(path: &Path) {
+    shared(path).followed.store(true, Ordering::Relaxed);
+}
+
+/// Nothing is known to have been written ahead beside the mailbox at `path`.
+pub fn nothing_is_ahead(path: &Path) {
+    lock(&shared(path).ahead).clear();
+}
+
+/// Takes pack `n` away beside the mailbox at `path`, as a save does that gave it up. Whether it went.
+pub fn remove_pack(path: &Path, n: u32) -> bool {
+    pack::remove(&Ground::of(path, &resolve(path), &blob_dir(path)), &blob_dir(path), n)
+}
+
+/// As when the file is found gone: the next save writes it whole.
+pub fn forget_what_is_on_disk(path: &Path) {
+    lock(&shared(path).state).disk = None;
+}
+
+/// Whether the next save was asked to write the file whole; it is no more.
+pub fn taken_asked_whole(path: &Path) -> bool {
+    shared(path).whole_from.swap(0, Ordering::Relaxed) != 0
+}
+
+/// How long it is until the file, which couldn't be written whole, is tried again.
+pub fn pause_before_whole(path: &Path) -> Option<Duration> {
+    lock(&shared(path).state).not_whole.as_ref().map(|n| n.pause(0))
+}
+
+/// That time has gone by.
+pub fn end_pause_before_whole(path: &Path) {
+    let shared = shared(path);
+    let mut st = lock(&shared.state);
+    let n = st.not_whole.as_mut().unwrap();
+    n.at = n.at.checked_sub(n.pause(0)).unwrap();
+}
+
+/// What is done at each step of writing a file whole, on this thread; an error stops it there.
+pub fn at_steps(at: Option<AtStep>) {
+    AT_STEP.set(at);
+}
+
+/// The looks beside a mailbox that go on by themselves now.
+pub fn looks_going() -> usize {
+    convert::LOOKS.load(Ordering::SeqCst)
+}
+
+// The store's own, for the engine's tests.
+pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    super::lock(m)
+}
+
+pub fn chosen_anew(path: &Path) {
+    super::chosen_anew(path);
+}
+
+pub fn is_hex(text: &str) -> bool {
+    super::is_hex(text)
+}
+
+pub fn is_temp_of(name: &str, stem: &str) -> bool {
+    super::is_temp_of(name, stem)
+}
+
+pub fn next_seq() -> u64 {
+    super::next_seq()
+}
+
+pub fn save_as_of(path: &Path, mailbox: &Mailbox, seq: u64) -> Result<Saved, String> {
+    super::save_as_of(path, mailbox, seq)
+}
+
+pub fn blocks_on_disk(mailbox: &Mailbox) -> usize {
+    super::blocks_on_disk(mailbox).len()
+}
+
+pub fn seen_at(path: &Path) -> Result<PathBuf, Option<PathBuf>> {
+    super::seen_at(path)
+}
+
+/// Every header line of the mailbox at `path`, read back from the disk.
+#[cfg(unix)]
+pub fn lines(path: &Path) -> Vec<(Id, Vec<(String, String)>)> {
+    chosen_anew(path);
+    clear_cache();
+    let mut mb = open(path).unwrap().mailbox;
+    load_all(path, &mut mb).unwrap();
+    mb.messages.iter().map(|(id, m)| (*id, m.all_headers())).collect()
+}
+
+#[cfg(unix)]
+pub fn lines_in(mb: &Mailbox) -> Vec<(Id, Vec<(String, String)>)> {
+    mb.messages.iter().map(|(id, m)| (*id, m.all_headers())).collect()
+}
+
+/// A mailbox with header lines in packs, open in a folder of its own.
+pub fn with_lines(t: &Temp) -> (PathBuf, At, Mailbox) {
+    let dir = t.0.join("mail");
+    fs::create_dir(&dir).unwrap();
+    let (path, mb) = (dir.join("m.mailcraft"), with_exchange_headers(12));
+    save(&path, &mb).unwrap();
+    assert!(!pack::on_disk(&blob_dir(&path)).is_empty());
+    (path.clone(), open_at(&path), mb)
+}
+
+/// What is noted of a mailbox's saves ([`own`]), of saves that never were.
+pub mod notes {
+    use super::super::{index, own};
+    use super::{Mailbox, Path};
+
+    /// The saves a mailbox went through.
+    pub struct Trail(index::Trail);
+
+    /// That of a mailbox that was never saved.
+    pub fn no_trail() -> Trail {
+        Trail(index::Trail::new())
+    }
+
+    /// One that ends in save `n`.
+    pub fn trail(n: u32) -> Trail {
+        let mut trail = index::Trail::new();
+        trail.took(&[n as u8; 16]);
+        Trail(trail)
+    }
+
+    pub fn note(path: &Path, trail: &Trail, mailbox: Option<&Mailbox>) {
+        own::note(path, &trail.0, mailbox);
+    }
+
+    pub fn written(path: &Path, trail: &Trail) {
+        own::written(path, &trail.0);
+    }
+
+    pub fn word(path: &Path, trail: &Trail) -> own::Word {
+        own::word(path, &trail.0)
+    }
 }

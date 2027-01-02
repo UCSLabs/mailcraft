@@ -51,7 +51,7 @@ fn a_long_hidden_text_leaves_the_record_comes_back_and_goes_with_a_thinned_messa
     assert_eq!(s.content(id, crate::Part::Hidden).unwrap().as_slice(), long_hidden().as_bytes());
 
     // Let go of again when it is safely on disk, and it is named once more.
-    let lean = evictable(&path, id, m).expect("a body safely on disk can be let go of");
+    let lean = evictable(&KeptNow::of(&path).unwrap(), id, m).expect("a body safely on disk can be let go of");
     assert!(lean.hidden_text.is_empty() && lean.kept.as_deref().is_some_and(|k| k.hidden.is_some()));
 
     // The save of a message that was never loaded writes what the file already named.

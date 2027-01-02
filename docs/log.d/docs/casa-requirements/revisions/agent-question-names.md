@@ -1,0 +1,1 @@
+| 2027-01-01 | patch | CASA-2.4.1, CASA-3.1.1, DASA-1.4.1: an agent's question names what it is about and what its command takes by itself, its yes holds to what the messages said, and where the data ends up decides what is asked; no status changed |

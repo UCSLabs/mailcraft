@@ -636,9 +636,9 @@ fn a_late_answer_of_the_server_the_account_had_is_not_taken_in() {
     }
 }
 
-/// Every kind of news in one late answer: what the run sent and what was refused is known; what it
-/// moved and deleted on the server isn't, so it waits, and the next run settles it with each message
-/// here once.
+/// Every kind of news in one late answer: what the run sent, what was refused and what it deleted on
+/// the server is known, so nothing is deleted by number again; what it moved isn't, so that waits, and
+/// the next run settles it with each message here once.
 #[test]
 fn what_a_late_answer_moved_deleted_and_refused_is_settled_by_the_next_run() {
     use crate::cmd::account::{apply_sync, sync_request};
@@ -648,12 +648,15 @@ fn what_a_late_answer_moved_deleted_and_refused_is_settled_by_the_next_run() {
     let goes = s.mailbox.add_message(message(ids.inbox, "Old news", 6)).unwrap();
     s.run("mail.move", &json!({"ids": [ids.on_server], "folder": ids.projects})).unwrap();
     s.run("mail.deletePermanently", &json!({"ids": [goes]})).unwrap();
+    // The original of a message an earlier run could only copy.
+    let original = Pending::Delete { account: ids.account, from: "INBOX".into(), uid: 7, message_id: String::new(), seen: None, original: true };
+    s.mailbox.pending.push(original);
     let (sent, refused) = (being_sent(&mut s, ids.account, "Went"), being_sent(&mut s, ids.account, "Turned away"));
     let moved = Moved { message: ids.on_server, from: "INBOX".into(), uid: 5, to_folder: ids.projects, ..Default::default() };
-    let deleted = vec![Deleted { from: "INBOX".into(), uid: 6 }];
     let result = SyncResult {
         moved: vec![Moved { new_uid: 30, uid_validity: 3, ..moved.clone() }],
-        deleted: deleted.clone(),
+        deleted: vec![Deleted { from: "INBOX".into(), uid: 6 }],
+        originals_gone: vec![Deleted { from: "INBOX".into(), uid: 7 }],
         sent: vec![sent],
         filed: vec![sent],
         refused: vec![(refused, "550 no such user".into())],
@@ -667,12 +670,12 @@ fn what_a_late_answer_moved_deleted_and_refused_is_settled_by_the_next_run() {
     assert_eq!(s.mailbox.message(sent).map(|m| m.folder), in_sent);
     assert!(!s.mailbox.message(refused).unwrap().held.is_empty(), "held, and its owner sees why");
     assert_eq!(s.send_hold_unanswered(ids.account), None);
-    // The next run is asked for both again, and sends nothing twice.
+    // The next run is asked for the move again, and sends and deletes nothing twice.
     let request = sync_request(&s, ids.account).unwrap();
     assert!(request.outbox.is_empty());
     assert!(request.ops.iter().any(|op| matches!(op, RemoteOp::Move { uid: 5, .. })), "{:?}", request.ops);
-    assert!(request.ops.iter().any(|op| matches!(op, RemoteOp::Delete { uid: 6, .. })), "{:?}", request.ops);
-    // It finds them done, and the message where the first run put it.
+    assert!(!request.ops.iter().any(|op| matches!(op, RemoteOp::Delete { .. })), "{:?}", request.ops);
+    // It finds it done, and the message where the first run put it.
     let copy = message(0, "Quarterly figures", 30);
     let projects =
         FolderDelta { id: Some(ids.projects), remote: "INBOX/Projects".into(), uid_validity: 3, uid_seen: 30, new: vec![copy], ..Default::default() };
@@ -681,7 +684,6 @@ fn what_a_late_answer_moved_deleted_and_refused_is_settled_by_the_next_run() {
         email: OWNER.into(),
         server: s.mailbox.account(ids.account).unwrap().sign_in_server(false),
         moved: vec![Moved { gone: true, ..moved }],
-        deleted,
         folders: vec![projects],
         ..Default::default()
     };

@@ -7,7 +7,9 @@ use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 
 fn cli() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_mailcraft-cli"))
+    let mut cli = Command::new(env!("CARGO_BIN_EXE_mailcraft-cli"));
+    cli.env("MAILCRAFT_NO_PREFS", "1");
+    cli
 }
 
 #[test]

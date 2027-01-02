@@ -1,0 +1,1 @@
+- Download pictures holds for the message you said it for and for no other, also after Settings › Remove local data: a message added afterwards never gets the number of an earlier one.

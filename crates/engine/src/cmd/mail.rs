@@ -978,9 +978,24 @@ fn not_junk(s: &mut Session, v: &Value) -> CmdResult {
     move_to_kind(s, &ids, FolderKind::Inbox)
 }
 
+/// Why a draft doesn't go into an Outbox that sends what is put there: as Send Again says it.
+pub(crate) const DRAFT_TO_OUTBOX: &str = "that message is a draft: open it and send it";
+
+/// Whether moving or copying `ids` into `folder` would send a draft, past all that Send looks at
+/// first: into an Outbox that sends what is put there. (One that holds it waits for Send Again,
+/// which refuses a draft.)
+pub(crate) fn sends_a_draft(s: &Session, ids: &[Id], folder: Id) -> bool {
+    s.mailbox.is_send_queue(folder)
+        && !s.mailbox.holds_what_is_moved_in(folder)
+        && ids.iter().any(|id| s.mailbox.message(*id).is_some_and(|m| m.draft))
+}
+
 fn move_to(s: &mut Session, v: &Value) -> CmdResult {
     let folder = p::req_id(v, "folder")?;
     let ids = targets_whole(s, v)?;
+    if sends_a_draft(s, &ids, folder) {
+        return Err(fail(DRAFT_TO_OUTBOX));
+    }
     let before = s.rows();
     let mut moved = Vec::new();
     let mut crossed = Vec::new();
@@ -990,6 +1005,7 @@ fn move_to(s: &mut Session, v: &Value) -> CmdResult {
             crossed.push(id);
         }
     }
+    owners_word(s, &moved)?;
     let waiting = waiting_for_microsoft(s);
     let into_microsoft = crossed.iter().filter(|id| waiting.contains(id)).count();
     select_after_removal(s, &before, &moved);
@@ -999,13 +1015,33 @@ fn move_to(s: &mut Session, v: &Value) -> CmdResult {
 fn copy_to(s: &mut Session, v: &Value) -> CmdResult {
     let folder = p::req_id(v, "folder")?;
     let ids = targets(s, v)?;
+    if sends_a_draft(s, &ids, folder) {
+        return Err(fail(DRAFT_TO_OUTBOX));
+    }
     let mut copies = Vec::new();
     for id in &ids {
         copies.push(s.mailbox.copy_message_marked(*id, folder, u64::try_from(s.now()).unwrap_or_default())?);
     }
+    owners_word(s, &copies)?;
     let waiting = waiting_for_microsoft(s);
     let into_microsoft = copies.iter().filter(|c| waiting.contains(c)).count();
     Ok(json!({"copies": copies, "folder": folder, "intoMicrosoft": into_microsoft}))
+}
+
+/// The owner moved or copied these themselves: mail an agent had put among the sent
+/// ([`mailcraft_model::Message::by_agent`]) is where the owner wants it now, as their edit of a
+/// contact confirms it. (What an agent moves is marked once its command is done.)
+fn owners_word(s: &mut Session, ids: &[Id]) -> Result<(), crate::CmdError> {
+    if s.agent.is_some() {
+        return Ok(());
+    }
+    for id in ids {
+        if s.mailbox.message(*id).is_some_and(|m| m.by_agent || m.sent_by_owner) {
+            let m = s.mailbox.message_mut(*id)?;
+            (m.by_agent, m.sent_by_owner) = (false, false);
+        }
+    }
+    Ok(())
 }
 
 /// The messages that wait to be made on a Microsoft server, put into its account from elsewhere:
