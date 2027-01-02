@@ -85,7 +85,8 @@ pub fn graph_mail_request(s: &Session, account: Id) -> Result<GraphMailRequest, 
         messages: graph_up::message_changes(s, account, MAX_MESSAGE_CHANGES).0,
         drafts,
         // (Looked for once an hour, with the full sweep, and at the first run after the mailbox is opened.)
-        bcc_keep: full_sweep_due(s, account).then(|| outbox_message_ids(s, account)).flatten(),
+        // (Never by a mailbox that came from a file: the owner's own may have some waiting there.)
+        bcc_keep: (s.mailbox.from_file.before == 0 && full_sweep_due(s, account)).then(|| outbox_message_ids(s, account)).flatten(),
         clear_copies: super::graph_drafts::clear_copies(&s.mailbox, account, s.now()),
         sends,
         send_by_smtp: super::graph_send::sends_by_smtp(a),
@@ -252,6 +253,10 @@ fn moved_here(mb: &Mailbox, folder: &Folder) -> bool {
 /// at most are folders to make, as long as others wait: a deletion may free the name they wait for
 /// (#3382).
 pub(super) fn folder_changes(mb: &Mailbox, account: Id, limit: usize) -> (Vec<FolderChange>, usize) {
+    // (What came with a mailbox file waits for the owner, [`mailcraft_model::FromFile`].)
+    if mb.from_file.mail {
+        return (Vec::new(), 0);
+    }
     let (mut changes, mut count) = (Vec::new(), 0usize);
     let mut note = |change: &dyn Fn() -> FolderChange| {
         if limit > 0 {

@@ -264,7 +264,8 @@ impl MailApp {
         self.touch_control();
         let whole = self.session.mailbox.message(a.message).is_some_and(|m| !m.unfetched);
         let out = if whole {
-            crate::agent_gate::run(self, &a.command, a.params, &a.allow, None)
+            // (Nobody was asked about this one: it only reads.)
+            crate::agent_gate::run(self, &a.command, a.params, &a.allow, None, false)
         } else {
             without(self, &a.command, a.params, &a.allow, a.message, why.unwrap_or(NOT_SENT))
         };
@@ -308,7 +309,7 @@ fn without(app: &mut MailApp, id: &str, params: Value, allow: &[Class], message:
             "error": format!("only the server's preview of message {message} is here, and the rest couldn't be downloaded: {why}. Nothing was done")
         }));
     }
-    match crate::agent_gate::run(app, id, params, allow, None) {
+    match crate::agent_gate::run(app, id, params, allow, None, false) {
         Outcome::Done(mut v) => {
             if let Some(answer) = v.get_mut("result").and_then(Value::as_object_mut) {
                 answer.insert("notDownloaded".into(), json!(why));

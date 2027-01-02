@@ -49,15 +49,18 @@ fn only_marks(was: &str, now: &str) -> bool {
 /// [`only_marks`] of a contact's texts, which are read without the white space at their ends: a mark
 /// there had kept it. (An event's keep theirs, so an empty line gone from one is a change.)
 fn only_marks_in_card(was: &str, now: &str) -> bool {
-    let (mut bare_was, mut bare_now) = (was, now);
+    // (A mark that `now` has there may be one of the card's own, which then stays.)
+    let (mut bare_was, mut nows) = (was, vec![now]);
     // (Alone on the last line, or after white space at the end of it.)
     if was.strip_suffix(MARK).is_some_and(|rest| rest.ends_with(char::is_whitespace)) {
-        (bare_was, bare_now) = (bare_end(bare_was), bare_end(bare_now));
+        bare_was = bare_end(bare_was);
+        nows.push(bare_end(now));
     }
     if was.strip_prefix(MARK).is_some_and(|rest| ends_a_line(was, rest)) {
-        (bare_was, bare_now) = (bare_start(bare_was), bare_start(bare_now));
+        bare_was = bare_start(bare_was);
+        nows.extend(nows.clone().into_iter().map(bare_start));
     }
-    only_marks(was, now) || (bare_was != was && (bare_was == bare_now || only_marks(bare_was, bare_now)))
+    only_marks(was, now) || (bare_was != was && nows.into_iter().any(|now| bare_was == now || only_marks(bare_was, now)))
 }
 
 /// Whether what stands before `rest`, in the text `all`, is at the end of a line there (of a word, in

@@ -432,6 +432,8 @@ fn keep_local(fresh: &mut Contact, old: &Contact, categories: bool) {
     // And whether an agent made it, which the owner hasn't confirmed (#891): the server's word
     // doesn't, and a change of it mustn't make the contact trusted for pictures.
     fresh.by_agent = old.by_agent;
+    fresh.owner_addresses.clone_from(&old.owner_addresses);
+    fresh.doubted.clone_from(&old.doubted);
     if categories {
         fresh.categories.clone_from(&old.categories);
     }
@@ -1057,7 +1059,8 @@ pub fn contact_upload(s: &Session, account: Id) -> Result<ContactsUpload, CmdErr
     let mut ops = Vec::new();
     // A deletion a move left waits until the contact moved is made ([`super::contacts_move`]).
     let held = super::contacts_move::held_deletions(mailbox);
-    for change in mailbox.contact_changes.iter().filter(|c| c.account == account && c.next_try <= now && c.unconfirmed == 0) {
+    for change in mailbox.contact_changes.iter().filter(|c| c.account == account && c.next_try <= now && c.unconfirmed == 0 && !from_file(mailbox, c))
+    {
         if ops.len() >= MAX_CONTACT_OPS {
             break;
         }
@@ -1125,9 +1128,15 @@ pub fn retry_contact_changes(s: &mut Session, account: Id) {
     }
 }
 
+/// Whether a noted change came with a mailbox file and waits for the owner's say-so
+/// ([`mailcraft_model::FromFile`]).
+pub(super) fn from_file(mailbox: &Mailbox, change: &ContactChange) -> bool {
+    mailbox.from_file.contacts.contains(&change.contact)
+}
+
 /// Whether a change to `account`'s contacts is due to go up at `now`.
 pub fn contacts_due(mailbox: &Mailbox, account: Id, now: mailcraft_time::Timestamp) -> bool {
-    mailbox.contact_changes.iter().any(|c| c.account == account && c.next_try <= now)
+    mailbox.contact_changes.iter().any(|c| c.account == account && c.next_try <= now && !from_file(mailbox, c))
 }
 
 /// The sign-in of `account` doesn't cover changing contacts: what waits stays here, says why

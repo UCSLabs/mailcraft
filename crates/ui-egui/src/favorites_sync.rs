@@ -192,7 +192,7 @@ impl MailApp {
 
     /// The Microsoft account a favourites command is for: the one named, else the first.
     pub(crate) fn favorites_account(&self, p: &Value) -> Result<Id, String> {
-        let named = p.get("account").and_then(Value::as_u64);
+        let named = mailcraft_engine::p::u64(p, "account");
         let first = || self.session.mailbox.accounts.iter().map(|a| a.id).find(|id| self.is_microsoft(*id));
         match named.or_else(first) {
             Some(id) if self.is_microsoft(id) => Ok(id),

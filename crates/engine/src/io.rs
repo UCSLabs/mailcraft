@@ -179,7 +179,7 @@ pub fn write_mailbox(mb: &Mailbox) -> Result<Vec<u8>, String> {
 /// `store::open` instead and reads what stays on disk when it wants it (`Session::content`).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn open_path(path: &std::path::Path) -> Result<Mailbox, String> {
-    let mut mailbox = crate::store::open(path)?.mailbox;
+    let mut mailbox = crate::store::open_to_look(path)?.mailbox;
     crate::store::load_all(path, &mut mailbox)?;
     Ok(mailbox)
 }
@@ -316,6 +316,22 @@ pub trait ContentSource: Send + Sync {
 
 pub use mailcraft_model::ContentRef;
 
+/// Why a save wrote nothing then.
+pub(crate) fn elsewhere_text() -> mailcraft_i18n::Text {
+    said!(
+        "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place."
+    )
+}
+
+/// `error`, why a save failed, with what of it can be in the language `lang`.
+pub fn save_error(error: &str, lang: mailcraft_i18n::Lang) -> String {
+    let text = elsewhere_text();
+    match error.strip_suffix(&text.to_string()) {
+        Some(file) => format!("{file}{}", text.in_lang(lang)),
+        None => error.to_string(),
+    }
+}
+
 /// How writing one state of a mailbox went ([`BackgroundSave::reports`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SaveReport {
@@ -356,15 +372,59 @@ impl std::fmt::Display for ReadError {
 /// (`\\.\pipe\…`) is not covered there, and is refused only once it is open.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn regular_file(path: &std::path::Path) -> Result<std::fs::File, ReadError> {
+    open_regular(path, 0)
+}
+
+/// The same, and the file of that name itself: a link to one, or a file that has other names too, is
+/// [`ReadError::NotAFile`]. For a file MailCraft always makes new.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn regular_file_itself(path: &std::path::Path) -> Result<std::fs::File, ReadError> {
+    if std::fs::symlink_metadata(path).map_err(ReadError::Io)?.is_symlink() {
+        return Err(ReadError::NotAFile);
+    }
+    // One put there since is not followed either.
+    #[cfg(unix)]
+    {
+        let file = open_regular(path, libc::O_NOFOLLOW)?;
+        let names = std::os::unix::fs::MetadataExt::nlink(&file.metadata().map_err(ReadError::Io)?);
+        if names == 1 { Ok(file) } else { Err(ReadError::NotAFile) }
+    }
+    #[cfg(not(unix))]
+    crate::store::open_own(path, |o| o.read(true)).map_err(ReadError::Io)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn open_regular(path: &std::path::Path, flags: i32) -> Result<std::fs::File, ReadError> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK | flags);
+    #[cfg(not(unix))]
+    let _ = flags;
     let file = options.open(path).map_err(ReadError::Io)?;
     if !file.metadata().map_err(ReadError::Io)?.is_file() {
         return Err(ReadError::NotAFile);
     }
     Ok(file)
+}
+
+/// Whether `file` is this user's, and nobody else may read or write it, by its owner and its mode:
+/// what MailCraft writes for itself alone is (0600). Never on a volume of which macOS says that
+/// every file is whoever's looks at it. Where files have neither (Windows), yes.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn is_this_users_alone(file: &std::fs::File) -> std::io::Result<bool> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        #[cfg(target_os = "macos")]
+        if rustix::fs::fstatfs(file)?.f_flags & libc::MNT_IGNORE_OWNERSHIP.unsigned_abs() != 0 {
+            return Ok(false);
+        }
+        let about = file.metadata()?;
+        Ok(about.uid() == rustix::process::geteuid().as_raw() && about.mode() & 0o077 == 0)
+    }
+    #[cfg(not(unix))]
+    file.metadata().map(|_| true)
 }
 
 /// The bytes of a file named from outside ([`regular_file`]), at most [`MAX_FILE`] of them.
@@ -488,6 +548,100 @@ pub fn count_messages(name: &str, bytes: &[u8]) -> Option<usize> {
     }
 }
 
+/// A calendar file, as [`import`] reads one.
+fn read_calendar(s: &Session, bytes: &[u8]) -> mailcraft_ical::IcsFile {
+    // (A character a fold cut in two is put back together first: RFC 5545 §3.1.)
+    let whole = mailcraft_charset::fold::mended(bytes);
+    // (Times in a zone become the times of the zone the calendar is shown in.)
+    mailcraft_ical::parse(&String::from_utf8_lossy(&whole), &crate::cmd::remote::offset_of(s))
+}
+
+/// What a calendar file holds, as [`import`] would take it (for a question asked before an import).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CalendarCount {
+    pub events: usize,
+    pub tasks: usize,
+    /// The owner's events that one of the file's takes the place of.
+    pub replaced: usize,
+}
+
+pub fn count_calendar(s: &Session, bytes: &[u8]) -> CalendarCount {
+    let file = read_calendar(s, bytes);
+    let offset_at = crate::cmd::remote::offset_of(s);
+    let (events, tasks) = (file.events.len(), file.tasks.len());
+    let (mut own, mut here) = (own_events(s), again::Events::default());
+    let theirs = from_file(s, file.events, &mut own, &mut here, &offset_at);
+    let found = theirs.iter().filter_map(|(e, same)| replaces(s, &mut own, &mut here, e, *same, &offset_at));
+    CalendarCount { events, tasks, replaced: found.map(|(id, _)| id).collect::<std::collections::HashSet<_>>().len() }
+}
+
+/// The owner's own events by [`event_key`].
+type OwnEvents = std::collections::HashMap<(String, String, String), std::collections::VecDeque<Id>>;
+
+/// What an event is known by across calendars: its UID, its organizer, as `same_organizer` compares them,
+/// and its title where the UID is only a number.
+fn event_key(e: &mailcraft_model::Event) -> Option<(String, String, String)> {
+    let organizer = e.organizer.as_ref().map_or("", |who| who.email.trim()).to_ascii_lowercase();
+    (!e.uid.is_empty()).then(|| (e.uid.clone(), organizer, again::numbered_title(e)))
+}
+
+/// The local events of calendars that aren't subscribed to, which an import may replace.
+fn own_events(s: &Session) -> OwnEvents {
+    let mut own = OwnEvents::new();
+    for x in s.mailbox.events.values() {
+        if let Some(key) = event_key(x)
+            && again::replaceable(&s.mailbox, x)
+        {
+            own.entry(key).or_default().push_back(x.id);
+        }
+    }
+    own
+}
+
+/// The events of a file, cut to size as an invitation's are, each with the one here that it is unchanged.
+/// (Each one whose UID is only a number is one of the file's at most, and first of all the one that the
+/// file has as it is here. One with another UID may be in the file twice, as it was and as it was changed
+/// since: the last is how it is.)
+fn from_file(
+    s: &Session,
+    events: Vec<mailcraft_model::Event>,
+    own: &mut OwnEvents,
+    here: &mut again::Events,
+    offset_at: &dyn Fn(i64) -> i32,
+) -> Vec<(mailcraft_model::Event, Option<Id>)> {
+    let cut = events.into_iter().map(|e| crate::cmd::calendar::tidy_imported(e, offset_at));
+    cut.map(|e| {
+        let same = here.unchanged(s, &e, event_key(&e).and_then(|key| own.get_mut(&key)), offset_at);
+        (e, same)
+    })
+    .collect()
+}
+
+/// The event here that `e`, out of a file, takes the place of, and its calendar: the same event again
+/// (same UID, same organizer), or `same`, as [`from_file`] found it.
+/// A file can carry any UID: one that names another organizer, or none, is a
+/// different meeting and is added beside it. One that a server keeps is not the
+/// owner's to replace (the next download would bring it back as well) either.
+/// (Two that name nobody are the owner's own appointment, exported and imported again.)
+fn replaces(
+    s: &Session,
+    own: &mut OwnEvents,
+    here: &mut again::Events,
+    e: &mailcraft_model::Event,
+    same: Option<Id>,
+    offset_at: &dyn Fn(i64) -> i32,
+) -> Option<(Id, Id)> {
+    let found = same.or_else(|| {
+        let named = event_key(e).and_then(|key| own.get_mut(&key));
+        if again::numbered(e) {
+            return here.changed(s, e, named, offset_at);
+        }
+        let first = named?.front().copied();
+        first.filter(|id| s.mailbox.event(*id).is_some_and(|have| crate::cmd::calendar::same_organizer(have, e)))
+    })?;
+    s.mailbox.event(found).map(|have| (have.id, have.calendar))
+}
+
 /// The kind of account the folder an import was meant for belongs to, as the log names it (#1401).
 fn kind_name(kind: AccountKind) -> &'static str {
     match kind {
@@ -586,11 +740,7 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
             put_mail(s, name, format, folder, messages, NotIn::default(), |_| ())
         }
         Format::Ics => {
-            // (A character a fold cut in two is put back together first: RFC 5545 §3.1.)
-            let whole = mailcraft_charset::fold::mended(bytes);
-            let text = String::from_utf8_lossy(&whole);
-            // (Times in a zone become the times of the zone the calendar is shown in.)
-            let file = mailcraft_ical::parse(&text, &crate::cmd::remote::offset_of(s));
+            let file = read_calendar(s, bytes);
             if file.events.is_empty() && file.tasks.is_empty() {
                 return Err(failed!("{name} has no events or tasks", name));
             }
@@ -598,40 +748,11 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
             let mut short = crate::cmd::repeats::Short::default();
             file.events.iter().for_each(|event| short.add(event));
             let (mut events, mut updated) = (Vec::new(), 0);
-            // Match local unsubscribed events by (UID, normalized organizer), matching `same_organizer`,
-            // and by the title where the UID is only a number.
-            let organizer_key = |event: &mailcraft_model::Event| event.organizer.as_ref().map_or("", |who| who.email.trim()).to_ascii_lowercase();
-            let own_key = |event: &mailcraft_model::Event| (event.uid.clone(), organizer_key(event), again::numbered_title(event));
-            let mut own_uids = std::collections::HashMap::<_, std::collections::VecDeque<mailcraft_model::Id>>::new();
-            for x in s.mailbox.events.values() {
-                if !x.uid.is_empty() && again::replaceable(&s.mailbox, x) {
-                    own_uids.entry(own_key(x)).or_default().push_back(x.id);
-                }
-            }
+            let (mut own, mut here) = (own_events(s), again::Events::default());
             let offset_at = crate::cmd::remote::offset_of(s);
-            // What a file says is cut to size as an invitation's is.
-            let from_file: Vec<_> = file.events.into_iter().map(|e| crate::cmd::calendar::tidy_imported(e, &offset_at)).collect();
-            // (Each one whose UID is only a number is one of the file's at most, and first of all the
-            // one that the file has as it is here. One with another UID may be in the file twice, as
-            // it was and as it was changed since: the last is how it is.)
-            let mut here = again::Events::default();
-            let same: Vec<_> = from_file.iter().map(|e| here.unchanged(s, e, own_uids.get_mut(&own_key(e)), &offset_at)).collect();
-            for (mut e, same) in from_file.into_iter().zip(same) {
-                // The same event again (same UID, same organizer) replaces the one already here.
-                // A file can carry any UID: one that names another organizer, or none, is a
-                // different meeting and is added beside it. One that a server keeps is not the
-                // owner's to replace (the next download would bring it back as well) either.
-                // (Two that name nobody are the owner's own appointment, exported and imported again.)
-                let (key, numbered) = (own_key(&e), again::numbered(&e));
-                let existing = same.or_else(|| {
-                    let named = own_uids.get_mut(&key);
-                    if numbered {
-                        return here.changed(s, &e, named, &offset_at);
-                    }
-                    let first = named?.front().copied();
-                    first.filter(|id| s.mailbox.event(*id).is_some_and(|have| crate::cmd::calendar::same_organizer(have, &e)))
-                });
-                let existing = existing.and_then(|id| s.mailbox.event(id)).map(|have| (have.id, have.calendar));
+            for (mut e, same) in from_file(s, file.events, &mut own, &mut here, &offset_at) {
+                // The same event again replaces the one already here.
+                let existing = replaces(s, &mut own, &mut here, &e, same, &offset_at);
                 // What a file brings is the owner's, on this computer, until the owner moves it
                 // (#1050): never into a calendar that an account's server keeps, where it would
                 // look sent and never be, and where nothing would offer to send it.
@@ -647,11 +768,11 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                     }
                     None => {
                         e.calendar = crate::cmd::calendar::own_calendar_or_new(s)?;
-                        let again = !e.uid.is_empty() && !numbered;
+                        let key = event_key(&e).filter(|_| !again::numbered(&e));
                         let id = s.mailbox.add_event(e)?;
                         here.take(id);
-                        if again {
-                            own_uids.entry(key).or_default().push_back(id);
+                        if let Some(key) = key {
+                            own.entry(key).or_default().push_back(id);
                         }
                         events.push(id);
                     }

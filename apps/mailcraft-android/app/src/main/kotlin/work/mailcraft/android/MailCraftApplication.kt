@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.util.Log
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -16,10 +17,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.mailcraft_mobile.Core
 import uniffi.mailcraft_mobile.CoreException
 import uniffi.mailcraft_mobile.Event
+import uniffi.mailcraft_mobile.removeMailbox
 
 /** The tag of the device log's lines on how long Send/Receive took (`adb logcat -s MailCraftSync`). */
 private const val SYNC_LOG_TAG = "MailCraftSync"
@@ -40,8 +43,12 @@ internal typealias Started = Phase<Opened>
 /** Holds the one [Core] for the life of the process. */
 class MailCraftApplication : Application() {
     /** Where the sign-in's redirect lands ([RedirectActivity]). */
-    internal val handback by lazy { SignInHandback(PendingSignIn(File(noBackupFilesDir, "pending-signin"))) }
+    internal val handback by lazy { SignInHandback(pendingSignIn) }
+    private val pendingSignIn by lazy { PendingSignIn(File(noBackupFilesDir, "pending-signin")) }
     private val foreground = ForegroundActivity()
+
+    /** Every window of the app, to start over when the data on the phone was removed. */
+    internal val windows = AppWindows(AndroidWindows(this))
 
     /** Outlives every window: the sign-in, the account work and the save in `onStop` run here. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -66,7 +73,7 @@ class MailCraftApplication : Application() {
 
             override fun onActivityPaused(activity: Activity) = foreground.paused(activity)
 
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = windows.created(activity)
 
             override fun onActivityStarted(activity: Activity) = Unit
 
@@ -74,15 +81,57 @@ class MailCraftApplication : Application() {
 
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
 
-            override fun onActivityDestroyed(activity: Activity) = Unit
+            override fun onActivityDestroyed(activity: Activity) = windows.destroyed(activity)
         })
         // Copies of attachments written for other programs to open are kept a day, not for good.
         runCatching { OpenedFiles(this).clearOld() }
+        // A removal that was cut short is finished now, whatever the app was started for.
+        if (removals.underWay) {
+            windows.finishing()
+            begin()
+        }
     }
+
+    private val removals by lazy { Removals(this) }
+
+    /** What came of a removal that an earlier run of the app began, for the page that says so. */
+    private var finished: Removal = Removal.Idle
+
+    /**
+     * Finishes a removal that was cut short, before a core is opened on what is left of the mailbox.
+     * One that still can't be finished is said and asked about, and tried again at the next start.
+     */
+    private suspend fun finishLastRemoval(io: CoroutineDispatcher = Dispatchers.IO) {
+        finished = finishRemoval(removals) {
+            // (First: no account is added before this is over, whatever goes wrong here.)
+            cacheGate.close()
+            val run = removalRun(screens = {}, windows = windows::endOld)
+            withContext(Dispatchers.Main) { run.run { withContext(io) { removeMailboxFiles() } } }
+        }
+    }
+
+    private fun removeMailboxFiles(): Boolean =
+        try {
+            DeviceHolds(this).save(emptySet())
+            removeMailbox(mailboxFolder.path)
+            true
+        } catch (_: CoreException) {
+            false
+        } catch (_: LinkageError) {
+            false
+        }
+
+    private val mailboxFolder get() = File(noBackupFilesDir, "mailbox")
 
     /** Starts the core, the first time a window asks; later calls change nothing. */
     internal fun begin() {
-        startup.begin(::open, ::wire)
+        startup.begin(
+            open = {
+                finishLastRemoval()
+                open()
+            },
+            ready = ::wire,
+        )
     }
 
     /**
@@ -231,9 +280,10 @@ class MailCraftApplication : Application() {
             // backup (the manifest's rules), as the mail is private.
             // The accounts the owner said "Not now" to are held from the core's opening, before
             // anything of its own starts (the core keeps them in memory only).
+            val platform = AndroidPlatform(applicationContext, handback, foreground::get)
             val core = Core.openHolding(
-                AndroidPlatform(applicationContext, handback, foreground::get),
-                File(noBackupFilesDir, "mailbox").path,
+                platform,
+                mailboxFolder.path,
                 DeviceHolds(applicationContext).load().toList(),
             )
             createChannels(applicationContext, channelSpecs(core::t))
@@ -244,7 +294,7 @@ class MailCraftApplication : Application() {
                 core.holdBackgroundSync(account, held)
             }
             val hub = AccountsHub(
-                api = CoreAccounts(core, handback),
+                api = AccountsAfterRemoval(CoreAccounts(core, handback), CoreTexts(core)),
                 texts = CoreTexts(core),
                 scope = scope,
                 save = { core.saveNow() },
@@ -255,6 +305,7 @@ class MailCraftApplication : Application() {
                 roomFor = { account, storageMb -> settings?.roomForFirstSync(account, storageMb) ?: false },
                 holds = holds,
             )
+            val mail = MailListController(CoreMailSource(core))
             val made = SettingsController(
                 api = CoreSettings(
                     core = core,
@@ -263,11 +314,20 @@ class MailCraftApplication : Application() {
                     keep = { hub.saveNow() },
                     changed = { refreshRemindersSoon(core) },
                     holds = holds,
+                    removal = removalRun(
+                        callOff = hub.controller::callOff,
+                        screens = {
+                            hub.forget()
+                            mail.forget()
+                        },
+                        windows = { windows.startOver(foreground.get()) },
+                    ),
                 ),
                 scope = scope,
+                finished = finished,
             )
             settings = made
-            Opened(core, hub, MailListController(CoreMailSource(core)), made, holds)
+            Opened(core, hub, mail, made, holds)
         } catch (_: CoreException) {
             null
         } catch (_: LinkageError) {
@@ -275,6 +335,23 @@ class MailCraftApplication : Application() {
         } catch (_: RuntimeException) {
             null
         }
+
+    /** A removal of all the data on the phone: what the app keeps beside the core's mailbox, and its mark. */
+    private fun removalRun(screens: () -> Unit, windows: () -> Unit, callOff: () -> Unit = {}) = RemovalRun(
+        removals,
+        cacheGate,
+        callOff = callOff,
+        phone = PhoneStores(
+            PhoneFolders(applicationContext),
+            AndroidPhoneSystem(applicationContext),
+            DevicePicturePrefs(applicationContext),
+            notices,
+            reminders,
+            pendingSignIn,
+            screens,
+            windows,
+        )::forgetAll,
+    )
 
     /** Wires the core that was opened to the rest of the app, on the main thread, before anything else sees it. */
     @Suppress("TooGenericExceptionCaught")

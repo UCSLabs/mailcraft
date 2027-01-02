@@ -290,6 +290,26 @@ fn a_file_with_one_of_two_under_one_number_leaves_the_other() {
     }
 }
 
+/// What is said of a file before it is imported is what the import does: how many of the events here
+/// it replaces.
+#[test]
+fn what_a_file_would_replace_is_counted_as_the_import_does_it() {
+    let text = |components: &str| format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n{}END:VCALENDAR\r\n", components.replace('\n', "\r\n"));
+    let lunch = |title: &str| format!("BEGIN:VEVENT\nUID:mailcraft-5@mailcraft.local\nDTSTART:20261020T120000\nSUMMARY:{title}\nEND:VEVENT\n");
+    let mut s = empty();
+    s.run("calendar.new", &json!({"title": "Dentist", "start": "2026-10-20T09:00", "end": "2026-10-20T10:00"})).unwrap();
+    let own = s.run("file.exportCalendar", &json!({})).unwrap()["data"].as_str().unwrap().to_owned();
+    let own = crate::cmd::base64_decode(&own).unwrap();
+    for (file, replaced) in
+        [(own, 1), (text(&lunch("Lunch")).into_bytes(), 0), (text(&lunch("Lunch")).into_bytes(), 1), (text(&lunch("Dinner")).into_bytes(), 0)]
+    {
+        let said = crate::io::count_calendar(&s, &file);
+        assert_eq!((said.events, said.replaced), (1, replaced), "{}", String::from_utf8_lossy(&file));
+        let done = crate::io::import(&mut s, "calendar.ics", &file, None).unwrap();
+        assert_eq!(done["updated"], json!(replaced));
+    }
+}
+
 /// An item of a file that has no `UID` gets the next number here, which the `UID` of the one after it
 /// in the file can be made of.
 #[test]

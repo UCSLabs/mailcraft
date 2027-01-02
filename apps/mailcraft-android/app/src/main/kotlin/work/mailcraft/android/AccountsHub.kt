@@ -241,6 +241,13 @@ internal class AccountsHub(
         notice.value = null
     }
 
+    /** The accounts were removed with the data on the phone: nothing the screens held of them stays. */
+    fun forget() {
+        shown = emptyList()
+        notice.value = null
+        controller.forget()
+    }
+
     /** Saves the mailbox now; true when it is on disk. A failure is shown, and tried again by itself. */
     suspend fun saveNow(): Boolean {
         if (savingOff) return false

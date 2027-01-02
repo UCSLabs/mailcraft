@@ -242,7 +242,7 @@ impl OfflineWindow {
             return true;
         }
         let folder = self.folders.get(&m.folder);
-        if folder.is_some_and(|f| f.always) || m.draft || !m.held.is_empty() || m.incomplete || m.moving_out.is_some() || m.server_draft.is_some() {
+        if folder.is_some_and(|f| f.always) || m.draft || m.on_hold() || m.incomplete || m.moving_out.is_some() || m.server_draft.is_some() {
             return true;
         }
         // Put back after a refused copy (#451): the server may not have it any more, and what is
