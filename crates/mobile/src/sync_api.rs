@@ -280,7 +280,7 @@ impl Core {
                 Ok((a.email.clone(), OAuthProvider::Microsoft))
             })
             .await?;
-        let Signed { tokens, place, given, .. } = match self.provider_sign_in(provider, mailcraft_host::signin::hint_of(&address)).await? {
+        let Signed { address, tokens, place, given } = match self.provider_sign_in(provider, mailcraft_host::signin::hint_of(&address)).await? {
             Ok(signed) => signed,
             Err(SignInOutcome::Cancelled) => return Err(CoreError::Cancelled),
             Err(SignInOutcome::NoBrowser) => return Err(fail(lang, words("The sign-in page couldn't be opened."))),
@@ -300,10 +300,8 @@ impl Core {
             }
         };
         let (platform, sync) = (self.native.clone(), self.sync.clone());
-        self.call_for(place, move |session| {
-            keep_sign_in(session, platform.as_ref(), &sync, lang, account, tokens).map_err(|reason| CoreError::Failed { reason })?;
-            given.settled();
-            Ok(())
+        self.call_for(place, given, address, move |session| {
+            keep_sign_in(session, platform.as_ref(), &sync, lang, account, tokens).map_err(|reason| CoreError::Failed { reason })
         })
         .await
     }

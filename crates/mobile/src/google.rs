@@ -92,10 +92,11 @@ impl Access {
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         let before = open.noted();
         f(&mut open);
-        if open.noted() != before
+        // (While it stands it is written again at every change: a full disk may have refused it before.)
+        if (open.noted() || before)
             && let Some(keep) = &self.keep
         {
-            keep.note_access(!before);
+            keep.note_access(open.noted());
         }
     }
 
@@ -231,7 +232,7 @@ impl Core {
         let (platform, sync, lang) = (self.native.clone(), self.sync.clone(), self.lang());
         // One job on the session's thread: the account and its sign-in, or neither.
         let added = self
-            .call_for(place, move |s| {
+            .call_for(place, given, address.clone(), move |s| {
                 let known = s.mailbox.accounts.iter().find(|a| is_google(a) && a.email.trim().eq_ignore_ascii_case(&for_call)).map(|a| a.id);
                 let limits_before = s.mailbox.device_limits;
                 let account = match known {
@@ -244,7 +245,6 @@ impl Core {
                     }
                     return Ok(Err(why));
                 }
-                given.settled();
                 Ok(Ok(account))
             })
             .await;

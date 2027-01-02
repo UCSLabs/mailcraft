@@ -120,7 +120,11 @@ impl Keep {
     /// owner all the same, and a note that stays is told once more.)
     pub(crate) fn note_access(&self, stands: bool) {
         let note = self.dir.join(ACCESS);
-        let done = if stands { mailcraft_engine::store::write_atomic(&note, b"1").is_ok() } else { fs::remove_file(&note).is_ok() };
+        let done = if stands {
+            self.access_noted() || mailcraft_engine::store::write_atomic(&note, b"1").is_ok()
+        } else {
+            fs::remove_file(&note).is_ok() || !self.access_noted()
+        };
         if !done {
             log::error!("the note that access may stand at Google couldn't be {}", if stands { "kept" } else { "removed" });
         }

@@ -248,7 +248,7 @@ impl Core {
             let page = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).unwrap_or(Page::Unable("the sign-in stopped unexpectedly"));
             // (From here on a sign-in Google gave is said to stand there, unless an account gets it: also
             // one of no use here, and when nobody waits for it any more.)
-            let gave = from_google && matches!(page, Page::Tokens(_) | Page::TooLate | Page::Ended(Ending::MailNotAllowed | Ending::Unusable(_)));
+            let gave = from_google && matches!(page, Page::Tokens(_) | Page::Ended(Ending::MailNotAllowed | Ending::Unusable(_)));
             job_reply.push((page, if gave { access.given() } else { Given::none() }));
         });
         if spawned.is_err() {
@@ -259,13 +259,25 @@ impl Core {
 
     /// [`Core::call`] with the job that keeps what a sign-in on the page brought. Its place is held until the
     /// job is over, so that the owner's Cancel finds it, and nothing of a job that was called off is run.
+    /// What Google has `given` to `address` is settled when an account of that address here has a sign-in
+    /// then: this one, or the one it goes on with, which ending the access at Google would end.
     pub(crate) async fn call_for<T: Send + 'static>(
         &self,
         place: signin::Place<'_>,
+        given: Given,
+        address: String,
         f: impl FnOnce(&mut Session) -> Result<T, CoreError> + Send + 'static,
     ) -> Result<T, CoreError> {
-        let called_off = place.cancel_flag();
-        self.call(move |s| if called_off.load(Ordering::Acquire) { Err(CoreError::Cancelled) } else { f(s) }).await
+        let (called_off, sync) = (place.cancel_flag(), self.sync.clone());
+        self.call(move |s| {
+            let kept = if called_off.load(Ordering::Acquire) { Err(CoreError::Cancelled) } else { f(s) };
+            let theirs = |a: &&mailcraft_model::Account| crate::google::is_google(a) && a.email.trim().eq_ignore_ascii_case(address.trim());
+            if s.mailbox.accounts.iter().filter(theirs).any(|a| sync.refresh_for(s, a.id).is_some()) {
+                given.settled();
+            }
+            kept
+        })
+        .await
     }
 
     /// What adding the account of a sign-in came to ([`Core::call_for`]), for the app.
@@ -339,7 +351,7 @@ impl Core {
     /// of a new account's mail (its window, and the phone's storage cap); an account the owner
     /// had already keeps its own.
     pub async fn sign_in_microsoft(&self, email: String, settings: crate::limits::DownloadSettings) -> Result<SignInOutcome, CoreError> {
-        let Signed { address, tokens, place, .. } = match self.provider_sign_in(OAuthProvider::Microsoft, signin::hint_of(&email)).await? {
+        let Signed { address, tokens, place, given } = match self.provider_sign_in(OAuthProvider::Microsoft, signin::hint_of(&email)).await? {
             Ok(signed) => signed,
             Err(outcome) => return Ok(outcome),
         };
@@ -358,7 +370,7 @@ impl Core {
         // the job runs keeps nothing, and a job that runs needs nobody waiting for it to finish.
         let (platform, sync, for_call, lang) = (self.native.clone(), self.sync.clone(), address.clone(), self.lang());
         let added = self
-            .call_for(place, move |s| {
+            .call_for(place, given, address.clone(), move |s| {
                 // (An account the owner has signs in again: its settings stay as they are. A shared
                 // mailbox is read with another account's sign-in and never signs in itself.)
                 let known = s
@@ -430,7 +442,6 @@ impl Core {
             Page::NoBrowser => return Ok(PermissionOutcome::NoBrowser),
             Page::Unable(why) => return Ok(not_granted(why)),
             Page::Ended(_) => return Ok(not_granted("the sign-in stopped unexpectedly")),
-            Page::TooLate => return Ok(PermissionOutcome::Cancelled),
         };
         // The owner picks the account on Microsoft's page: somebody else's sign-in is not this account's.
         if tokens.someone_else(&email, "") {
@@ -636,7 +647,6 @@ impl Core {
         let tokens = match page {
             Page::Tokens(tokens) => tokens,
             Page::Ended(end) => return Ok(Err(ending_outcome(end))),
-            Page::TooLate => return Ok(Err(SignInOutcome::Cancelled)),
             Page::NoBrowser => return Ok(Err(SignInOutcome::NoBrowser)),
             Page::Unable(why) => return Ok(Err(failed(why))),
             Page::Refused(_) => return Ok(Err(failed("the sign-in stopped unexpectedly"))),

@@ -337,9 +337,11 @@ keep, one it couldn't read when the account was removed, and those that **Remove
 phone stay valid at Google, as ending one would sign the owner's computer out too: the app says so,
 and that MailCraft can be removed under **Third-party connections** in the Google Account. It says it
 at every start until the owner has tapped **OK**, also when it was closed before Google answered a
-revocation: the mailbox's folder holds a note of one digit for that (`google-access`), which names no
-account and outlives **Remove local data** until then. A new Google sign-in opens its page once a
-revocation under way is over, which would end it too.
+revocation. It doesn't say it of a sign-in that came to nothing while the account here goes on with
+the one it had: taking the access back would end that too. For the notice the mailbox's folder holds
+a note of one digit (`google-access`), which names no account and outlives **Remove local data**
+until then. A new Google sign-in opens its page once a revocation under way is over, which would end
+it too.
 
 ### Which value goes where
 

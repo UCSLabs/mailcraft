@@ -460,6 +460,9 @@ fn a_finished_sign_in_that_is_dropped_is_said_to_stand_at_google() {
     *who.lock().unwrap() = (ADA, "https://mail.google.com/ openid email");
     calls_off.store(true, Ordering::Relaxed);
     assert_eq!(sign_in(&rig, ""), SignInOutcome::Cancelled);
+    assert!(!remains(&rig), "the account here goes on with the sign-in it had");
+    who.lock().unwrap().0 = "bo@gmail.example";
+    assert_eq!(sign_in(&rig, ""), SignInOutcome::Cancelled);
     assert!(remains(&rig) && rig.core.signins.revoked.lock().unwrap().is_empty());
     slot.lock().unwrap().take();
 }
@@ -682,7 +685,8 @@ fn a_sign_in_called_off_while_it_waits_to_be_kept_keeps_nothing() {
     let again = called_off_while_waiting(&rig, &server, || block_on(rig.core.sign_in(account)));
     assert!(matches!(again, Err(CoreError::Cancelled)), "{again:?}");
     assert_eq!(rig.secret(KEY).as_deref(), Some("kept"));
-    assert!(remains(&rig));
+    // (The account goes on with the sign-in it had: ending the access at Google would end that.)
+    assert!(!remains(&rig));
 }
 
 #[test]
@@ -817,5 +821,62 @@ fn signing_in_again_says_when_the_store_did_not_keep_it() {
     let Err(CoreError::Failed { reason }) = block_on(rig.core.sign_in(account)) else { panic!("taken") };
     assert!(reason.contains("secure store"), "{reason}");
     assert_eq!(rig.secret(KEY).as_deref(), Some("older"));
+    assert!(!remains(&rig), "the account goes on with the one it had");
+    // With none left to go on with, the access stands for nothing here.
+    block_on(rig.core.call({
+        let sync = rig.core.sync.clone();
+        move |s| {
+            sync.forget_account(s, account);
+            Ok(())
+        }
+    }))
+    .unwrap();
+    rig.phone.secrets.kept.lock().unwrap().clear();
+    assert!(block_on(rig.core.sign_in(account)).is_err());
     assert!(remains(&rig));
+}
+
+/// The store takes one write and no more: what it took is still there when the sign-in is said to be in.
+#[test]
+fn a_store_that_takes_one_write_alone_keeps_the_sign_in() {
+    let server = server_for(ADA);
+    let rig = rig(&server);
+    let once = || *rig.phone.secrets.writes_left.lock().unwrap() = Some(1);
+    once();
+    let account = signed_in(&rig);
+    assert_eq!(rig.secret(KEY).as_deref(), Some("refresh-1"));
+    *rig.phone.secrets.kept.lock().unwrap() = vec![(KEY.into(), "older".into())];
+    once();
+    block_on(rig.core.sign_in(account)).unwrap();
+    assert_eq!(rig.secret(KEY).as_deref(), Some("refresh-1"));
+}
+
+/// The disk won't take the note when a removal begins, and would once the mail made room on it.
+#[cfg(unix)]
+#[test]
+fn a_note_the_disk_refused_is_written_when_there_is_room_again() {
+    use crate::keep_tests::set_mode;
+    let server = server_for(ADA);
+    let dir = Dir::new();
+    let folder = std::path::PathBuf::from(dir.path());
+    let rig = rig_in(&server, Some(dir.path()));
+    let account = signed_in(&rig);
+    rig.core.signins.revoking_fails.store(true, Ordering::Relaxed);
+    let unanswered = rig.core.signins.revoke_gate.lock().unwrap();
+    set_mode(&folder, 0o500);
+    block_on(rig.core.remove_account(account)).unwrap();
+    assert!(!noted(&dir));
+    set_mode(&folder, 0o700);
+    drop(unanswered);
+    assert!(told_access_remains(&rig));
+    assert!(noted(&dir));
+
+    // Everything on the phone removed, likewise.
+    rig.core.google_access_notice_shown();
+    signed_in(&rig);
+    assert!(!noted(&dir));
+    set_mode(&folder, 0o500);
+    *rig.phone.secrets.on_delete.lock().unwrap() = Some(Box::new(move || set_mode(&folder, 0o700)));
+    block_on(rig.core.delete_local_data()).unwrap();
+    assert!(noted(&dir) && remains(&rig));
 }
