@@ -30,6 +30,9 @@ pub(super) fn with_exchange_headers(messages: usize) -> Mailbox {
         let mut m = Message::clone(mb.message(id).unwrap());
         (m.headers, m.header_block) = mailcraft_model::headers::split(exchange_headers(n));
         m.hops_kept = true;
+        // Split as a message read whole is (#2198): with its header block unread, so not cut, the
+        // hop of any server the owner named is among the lines kept on the message.
+        m.results_hop_kept = true;
         mb.messages.insert(id, Arc::new(m));
     }
     mb
@@ -414,6 +417,15 @@ fn a_message_split_before_is_written_out_without_its_verdicts() {
 #[test]
 fn a_message_with_its_header_cut_is_written_out_without_its_verdicts() {
     written_out_without_its_verdicts("headers-cut", |m| m.headers_cut = true, true);
+}
+
+/// So is one split without the hop of a server the owner named ([`Message::results_hop_kept`],
+/// #2198): that hop may be the lost one, and the named-server trust check (`above_named_hop`) reads
+/// its `Authentication-Results` only with it, so a copy that keeps the stamps but not the hop could
+/// be read back and vouched for. The export gate matches that trust gate.
+#[test]
+fn a_message_without_its_named_server_hop_is_written_out_without_its_verdicts() {
+    written_out_without_its_verdicts("results-hop-dropped", |m| m.results_hop_kept = false, true);
 }
 
 fn written_out_without_its_verdicts(name: &str, alter: fn(&mut Message), keeps_hops: bool) {
