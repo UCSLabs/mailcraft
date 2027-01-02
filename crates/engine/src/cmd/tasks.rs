@@ -166,6 +166,11 @@ fn skipped(s: &Session, at: DateTime) -> Option<u16> {
     (s.local(s.instant_of(at)) != at).then(|| u16::from(at.hour) * 60 + u16::from(at.minute))
 }
 
+/// The instant that the `reminder` of a call is. (A question to the owner says it too.)
+pub(crate) fn reminder(s: &Session, v: &Value) -> Result<Option<mailcraft_time::Timestamp>, CmdError> {
+    Ok(p::datetime(v, "reminder")?.map(|at| s.instant_of(at)))
+}
+
 /// Whose tasks the list shows: what the owner chose, while it means something. With no account
 /// that keeps tasks there is nothing to choose, and an account that no longer does is All accounts.
 pub fn shown_account(s: &Session) -> AccountChoice {
@@ -347,12 +352,18 @@ fn delete(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"deleted": id}))
 }
 
-fn complete(s: &mut Session, v: &Value) -> CmdResult {
+/// Whether Mark Complete, as its params say, completes the to-do or takes that back.
+pub(crate) fn completes(s: &Session, v: &Value) -> Result<bool, CmdError> {
     let id = target(s, v)?;
+    let t = s.mailbox.task(id).ok_or_else(|| failed!("no task with id {id}", id))?;
+    Ok(p::bool(v, "value").unwrap_or(!t.is_complete()))
+}
+
+fn complete(s: &mut Session, v: &Value) -> CmdResult {
+    let (id, done) = (target(s, v)?, completes(s, v)?);
     let (now, today) = (s.now(), s.today());
     let t = s.mailbox.task_mut(id)?;
     t.local_only = t.kept_here;
-    let done = p::bool(v, "value").unwrap_or(!t.is_complete());
     let mut next = None;
     if done && !t.is_complete() {
         // The series goes on with the next one: this one, marked incomplete again, makes no other.

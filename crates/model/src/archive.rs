@@ -28,17 +28,28 @@ use crate::{Account, AccountKind, EwsServer, Id, Mailbox, Message, ModelError};
 pub(crate) const ARCHIVE_KIND: &str = "exchangeArchive";
 
 impl Mailbox {
-    /// The online archive of `owner`, when it has one here.
+    /// The online archive of `owner`, when it has one here: an Exchange server account
+    /// ([`Mailbox::archive_owner`]).
     pub fn archive_of(&self, owner: Id) -> Option<&Account> {
-        self.accounts.iter().find(|a| a.archive_of == Some(owner) && a.id != owner)
+        self.accounts.iter().find(|a| a.archive_of == Some(owner) && a.id != owner && Self::may_be_archive(a))
     }
 
     /// The account whose mailbox `archive` is the online archive of: an Exchange server account
-    /// that is no archive itself. `None` for an account that isn't an archive, and for one whose
-    /// owner is gone or can't be one (a file may say anything).
+    /// that is no archive itself. `None` for an account that isn't an archive, for one whose
+    /// owner is gone or can't be one, and for one that can't be an archive itself (a file may say
+    /// anything): an archive of any other kind would be reached at servers of its own, which
+    /// Confirm servers doesn't list for an archive, with a password asked for in its owner's
+    /// name.
     pub fn archive_owner(&self, archive: Id) -> Option<&Account> {
-        let owner = self.account(archive)?.archive_of.filter(|owner| *owner != archive)?;
+        let a = self.account(archive).filter(|a| Self::may_be_archive(a))?;
+        let owner = a.archive_of.filter(|owner| *owner != archive)?;
         self.account(owner).filter(|o| o.kind == AccountKind::Exchange && !o.is_archive() && !o.is_shared())
+    }
+
+    /// Whether `a` may be an online archive: an Exchange server account, read with its owner's
+    /// address and sign-in, that is no shared mailbox.
+    fn may_be_archive(a: &Account) -> bool {
+        a.kind == AccountKind::Exchange && !a.is_shared()
     }
 
     /// The account whose rules are `account`'s (#2276): an online archive has none of its own, so
@@ -202,7 +213,9 @@ impl Mailbox {
 
     /// Takes away the folders and mail held of each online archive, and where its folder list
     /// went on from, so that the next run reads it afresh; and an archive whose owner is gone or
-    /// can't be one. Whether anything was taken away.
+    /// can't be one, or that can't be an archive itself ([`Mailbox::archive_owner`]). Judged by
+    /// id, so only once every account has an id of its own ([`Mailbox::repair`]). Whether
+    /// anything was taken away.
     pub(crate) fn forget_archive_mail(&mut self) -> bool {
         let archives = self.archives();
         if archives.is_empty() {

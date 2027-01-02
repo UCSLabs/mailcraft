@@ -6,9 +6,9 @@
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
-use std::io::{Cursor, Write};
+use std::io::Write;
 
-use image::{ImageFormat, ImageReader, Limits};
+use image::ImageFormat;
 
 /// The largest picture file that is looked at, as in the reading pane.
 pub const MAX_PICTURE_BYTES: usize = 24 * 1024 * 1024;
@@ -161,12 +161,7 @@ enum Refused {
 
 /// `bytes` as a picture, when it is one of [`KINDS`] of at most `room` pixels.
 fn decode(bytes: &[u8], room: u64) -> Result<Picture, Refused> {
-    let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|_| Refused::Bad)?;
-    let format = reader.format().ok_or(Refused::Bad)?;
-    if !KINDS.contains(&format) {
-        return Err(Refused::Bad);
-    }
-    let (width, height) = reader.into_dimensions().map_err(|_| Refused::Bad)?;
+    let (format, [width, height]) = crate::decode::size(bytes, KINDS).ok_or(Refused::Bad)?;
     let pixels = u64::from(width) * u64::from(height);
     if width == 0 || height == 0 || pixels > MAX_PIXELS {
         return Err(Refused::Bad);
@@ -179,13 +174,9 @@ fn decode(bytes: &[u8], room: u64) -> Result<Picture, Refused> {
     {
         return Ok(Picture { width, height, data: Data::Jpeg { bytes: bytes.to_vec(), gray } });
     }
-    let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|_| Refused::Bad)?;
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(width);
-    limits.max_image_height = Some(height);
-    limits.max_alloc = Some(pixels.saturating_mul(8).saturating_add(1 << 20));
-    reader.limits(limits);
-    let rgba = reader.decode().map_err(|_| Refused::Bad)?.to_rgba8();
+    // (What a picture of that size may take to decode, a moving one's canvas and frame included.)
+    let most = pixels.saturating_mul(14).saturating_add(16 << 20);
+    let rgba = crate::decode::decode(bytes, KINDS, width.max(height), most).ok_or(Refused::Bad)?.into_rgba8();
     let mut rgb = Vec::with_capacity(usize::try_from(pixels.saturating_mul(3)).unwrap_or(0));
     let mut alpha = Vec::with_capacity(usize::try_from(pixels).unwrap_or(0));
     for px in rgba.pixels() {

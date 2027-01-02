@@ -110,7 +110,7 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
     if id != COMMAND {
         return None;
     }
-    let Some(account) = p.get("account").and_then(Value::as_u64) else { return Some(Err(tl!("`account` is required").to_string())) };
+    let Some(account) = mailcraft_engine::p::u64(p, "account") else { return Some(Err(tl!("`account` is required").to_string())) };
     let Some(keep) = p.get("value").and_then(Value::as_bool) else { return Some(Err(tl!("`value` is true or false").to_string())) };
     // The answer is about the server the question was about, and no other.
     let server = app.session.mailbox.account(account).map(|a| a.sign_in_server(false));

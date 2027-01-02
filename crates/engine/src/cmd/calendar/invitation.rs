@@ -304,6 +304,11 @@ fn answers_invitation(s: &Session, m: &Arc<Message>, invitation: &Invitation) ->
     Ok(answer_in(s, m)?.filter(to_it).map(|answer| answer.event.title))
 }
 
+/// Whom an answer to the invitation that `v` names goes to: its organizer.
+pub(super) fn organizer(s: &Session, v: &Value) -> Option<mailcraft_model::Address> {
+    read(s, v).ok()?.event.organizer
+}
+
 /// What on the calendar a message is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum About {
@@ -866,6 +871,14 @@ fn served(s: &Session, account: Id) -> bool {
     s.mailbox.calendars.iter().any(|calendar| calendar.origin.account == account && answers(s, calendar))
 }
 
+/// Whether the answer to `invitation` goes by mail, with the meeting in a calendar on this computer: to an
+/// account whose calendar is kept here, and one passed on to an account whose server keeps its own and
+/// hasn't got the meeting ([`passed_on::by_mail`]). One rule for what the command does, for what it can't,
+/// and for what an agent is asked about ([`declines_away`]).
+fn answered_by_mail(s: &Session, invitation: &Invitation) -> bool {
+    !served(s, invitation.account) || passed_on::by_mail(s, invitation)
+}
+
 /// Whether a meeting is over: its end has passed, and for a series the end of its last occurrence.
 fn is_over(s: &Session, event: &Event) -> bool {
     let now = s.local_now();
@@ -959,7 +972,7 @@ fn blocked(s: &Session, invitation: &Invitation, about: About, event: &Event) ->
         Some(_) => None,
         // An account whose server keeps its calendar gets its meetings from there, but for one
         // that somebody else passed on and the server hasn't got.
-        None if served(s, invitation.account) && !passed_on::by_mail(s, invitation) => Some("calendar"),
+        None if !answered_by_mail(s, invitation) => Some("calendar"),
         None => None,
     }
 }
@@ -1295,6 +1308,32 @@ fn proposer(s: &Session, invitation: &Invitation) -> Address {
     }
 }
 
+/// The meeting on a calendar here that the invitation in the message `v` names is about.
+pub(super) fn on_calendar(s: &Session, v: &Value) -> Option<Id> {
+    about(s, &read(s, v).ok()?).event()
+}
+
+/// Whether declining the invitation in the message `v` names takes the meeting, or the day of it, out
+/// of a calendar here.
+pub(super) fn declines_away(s: &Session, v: &Value) -> bool {
+    let Ok(invitation) = read(s, v) else { return false };
+    let about = about(s, &invitation);
+    let Some(have) = about.event().and_then(|id| s.mailbox.event(id)).filter(|_| invitation.method == "REQUEST") else { return false };
+    // As [`respond`] has it: on the server that keeps it, or here.
+    if through_server(s, &invitation, about) {
+        return from_its_organizer(s, &invitation, have) && super::answer_removes(s, have);
+    }
+    answered_by_mail(s, &invitation) && !only_read(s, have) && (answered_there(s, have) || same_organizer(have, &invitation.event))
+}
+
+/// The meeting that a cancellation in the mail takes out of the calendar, when `calendar.removeCancelled`
+/// does so ([`remove_cancelled`]).
+pub(super) fn called_off(s: &Session, v: &Value) -> Option<Id> {
+    let invitation = read(s, v).ok().filter(|invitation| invitation.method == "CANCEL")?;
+    let id = about(s, &invitation).event()?;
+    s.mailbox.event(id).is_some_and(|e| may_call_off(s, &invitation, e)).then_some(id)
+}
+
 /// `calendar.respond {"message": id, "response": …, "send"?: bool, "comment"?: string}`: answer
 /// the invitation a message carries.
 pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
@@ -1357,7 +1396,7 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
     // come down yet is not made up here beside it, to be there twice later. The one exception is an
     // invitation that somebody forwarded (#3465): when it is accepted, the answer may be mailed to
     // the organizer, and the meeting is kept on this computer until the server has it.
-    if served(s, invitation.account) && !passed_on::by_mail(s, &invitation) {
+    if !answered_by_mail(s, &invitation) {
         return Err(fail(
             "This meeting isn't on the account's calendar here yet: its server puts it there, and it hasn't come down. Answer it from the calendar once it shows.",
         ));

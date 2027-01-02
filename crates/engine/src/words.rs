@@ -502,7 +502,7 @@ pub struct Index {
     file_len: u64,
     /// First word number not yet written to the file.
     new_words_from: u32,
-    /// Records waiting to be written.
+    /// Records waiting to be written; none are added while there is no file to write ([`Index::logs`]).
     pending: Vec<u8>,
     /// Writing to the file failed: the index goes on in memory only.
     broken: bool,
@@ -530,7 +530,9 @@ impl Index {
     /// A cancelled read has no result. Only an error describes an unusable file.
     fn open_while(file: &Path, active: &impl Fn() -> bool) -> Result<Option<Index>, String> {
         let mut index = Index::new(Some(file.to_path_buf()));
-        let f = match std::fs::File::open(file) {
+        #[cfg(any(test, feature = "test-support"))]
+        crate::test_support::wait_to_open(file);
+        let f = match crate::store::open_single(file, |o| o.read(true)) {
             Ok(f) => f,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(active().then_some(index)),
             Err(e) => return Err(format!("it can't be read ({e})")),
@@ -900,6 +902,12 @@ impl Index {
         slot
     }
 
+    /// Whether what changes is recorded for the file: not in memory only, where [`Index::flush`]
+    /// would throw the records away ([`Index::compact`] writes everything without them).
+    fn logs(&self) -> bool {
+        self.file.is_some() && !self.broken
+    }
+
     /// Take slot `slot` out; `log`: and say so in the file.
     fn kill(&mut self, slot: u32, log: bool) {
         let Some(s) = self.slots.get_mut(slot as usize) else { return };
@@ -912,7 +920,7 @@ impl Index {
         if self.by_id.get(&s.id) == Some(&slot) {
             self.by_id.remove(&s.id);
         }
-        if log {
+        if log && self.logs() {
             let mut p = Vec::new();
             put_varint(&mut p, 1);
             put_varint(&mut p, u64::from(slot));
@@ -1021,12 +1029,14 @@ impl Index {
     /// Use up the next slot as one already taken out, here and in the file: the postings that
     /// went in for it before one failed must not become a later message's.
     fn add_dead_slot(&mut self, id: Id, fp: u64) {
-        let mut p = Vec::with_capacity(18);
-        put_varint(&mut p, 1);
-        p.extend_from_slice(&id.to_le_bytes());
-        p.extend_from_slice(&fp.to_le_bytes());
-        p.push(0);
-        record(&mut self.pending, SLOTS, &p);
+        if self.logs() {
+            let mut p = Vec::with_capacity(18);
+            put_varint(&mut p, 1);
+            p.extend_from_slice(&id.to_le_bytes());
+            p.extend_from_slice(&fp.to_le_bytes());
+            p.push(0);
+            record(&mut self.pending, SLOTS, &p);
+        }
         let slot = self.add_slot(id, fp);
         self.kill(slot, false);
     }
@@ -1066,20 +1076,28 @@ impl Index {
             self.kill(old, true);
         }
         let slot = self.slots.len() as u32;
-        let mut p = Vec::with_capacity(16 + entries.len() * 4);
-        p.extend_from_slice(&doc.id.to_le_bytes());
-        p.extend_from_slice(&doc.fp.to_le_bytes());
-        put_varint(&mut p, entries.len() as u64);
+        let logs = self.logs();
+        let mut p = Vec::new();
+        if logs {
+            p.reserve(16 + entries.len() * 4);
+            p.extend_from_slice(&doc.id.to_le_bytes());
+            p.extend_from_slice(&doc.fp.to_le_bytes());
+            put_varint(&mut p, entries.len() as u64);
+        }
         for (id, mask) in entries {
             if !self.push_posting(id, slot, mask) {
                 self.add_dead_slot(doc.id, doc.fp);
                 log::warn!("search: a word's posting can't be added; leaving document for later retry");
                 return false;
             }
-            put_varint(&mut p, u64::from(id));
-            p.push(mask);
+            if logs {
+                put_varint(&mut p, u64::from(id));
+                p.push(mask);
+            }
         }
-        record(&mut self.pending, DOC, &p);
+        if logs {
+            record(&mut self.pending, DOC, &p);
+        }
         self.add_slot(doc.id, doc.fp);
         if let Some(m) = seen {
             self.note_seen(m);
@@ -1347,7 +1365,7 @@ fn append(file: &Path, len: u64, bytes: &[u8]) -> std::io::Result<u64> {
         f.write_all(&header())?;
         (f, HEADER_LEN)
     } else {
-        let f = std::fs::OpenOptions::new().write(true).open(file)?;
+        let f = crate::store::open_single(file, |o| o.write(true))?;
         f.set_len(len)?;
         (f, len)
     };
@@ -1465,8 +1483,7 @@ impl Words {
             written: std::sync::Mutex::new(Vec::new()),
         });
         // Not complete until it has been brought in step with the mailbox as it is once read.
-        let target = crate::store::resolve(mailbox);
-        let worker_mailbox = std::fs::canonicalize(&target).or_else(|_| std::path::absolute(&target)).unwrap_or(target);
+        let worker_mailbox = crate::store::settled_at(mailbox);
         let mut words = Words {
             mailbox: mailbox.to_path_buf(),
             worker_mailbox,
@@ -1722,7 +1739,10 @@ fn open_or_new(file: &Path, cancel: &AtomicBool) -> Option<Index> {
         Ok(index) => index,
         Err(why) if active() => {
             log::info!("search: the mailbox's word index is built again: {why}");
-            let _ = std::fs::remove_file(file);
+            // (Asked again: reading it may have taken a while, and another's may be there by now.)
+            if crate::store::keeps_words(file) {
+                let _ = std::fs::remove_file(file);
+            }
             Some(Index::new(Some(file.to_path_buf())))
         }
         Err(_) => None,
@@ -1809,7 +1829,8 @@ fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open:
 /// Remove the word index kept beside the mailbox file at `mailbox`, as a wipe of the mailbox
 /// does (#177).
 pub fn remove(mailbox: &Path) -> std::io::Result<()> {
-    match std::fs::remove_file(crate::store::words_file(mailbox)) {
+    let file = crate::store::place_of(mailbox).map_err(std::io::Error::other)?;
+    match std::fs::remove_file(crate::store::words_file_at(&file)) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         done => done,
     }

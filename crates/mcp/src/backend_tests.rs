@@ -5,7 +5,7 @@
 use super::*;
 use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 
 #[test]
@@ -76,12 +76,16 @@ fn fake_app(answer: impl Fn(&Value) -> Option<(Value, bool)> + Send + Sync + 'st
         for stream in listener.incoming().flatten() {
             let (tx, answer) = (tx.clone(), answer.clone());
             std::thread::spawn(move || {
+                let ends = json!([stream.peer_addr().unwrap().to_string(), stream.local_addr().unwrap().to_string()]);
                 let mut out = stream.try_clone().unwrap();
                 for line in BufReader::new(stream).lines() {
-                    let Ok(req) = serde_json::from_str::<Value>(&line.unwrap_or_default()) else { return };
+                    let Ok(mut req) = serde_json::from_str::<Value>(&line.unwrap_or_default()) else { return };
                     // The challenge is the bridge's own; the tests look at the requests.
                     if req["method"] != "auth.challenge" {
                         let _ = tx.send(req.clone());
+                    } else {
+                        // For `prove`: the connection's ends, the bridge's first.
+                        req["ends"] = ends.clone();
                     }
                     let Some((mut reply, close)) = answer(&req) else { return };
                     reply["id"] = req["id"].clone();
@@ -95,9 +99,12 @@ fn fake_app(answer: impl Fn(&Value) -> Option<(Value, bool)> + Send + Sync + 'st
     (port, rx)
 }
 
-/// What the real app answers to a challenge, holding `key`.
+/// What the real app answers to a challenge, holding `key`, on the connection `fake_app` names
+/// in `ends`.
 fn prove(req: &Value, key: &str) -> Value {
-    json!({"ok": true, "result": {"proof": mailcraft_control_key::proof::proof(key, req["params"]["nonce"].as_str().unwrap_or(""))}})
+    let end = |i: usize| req["ends"][i].as_str().unwrap().parse::<SocketAddr>().unwrap();
+    let nonce = req["params"]["nonce"].as_str().unwrap_or("");
+    json!({"ok": true, "result": {"proof": mailcraft_control_key::proof::proof(key, nonce, end(0), end(1)), "version": 2}})
 }
 
 fn fixed_key(key: &'static str) -> KeyFinder {
@@ -261,18 +268,25 @@ fn read_line_within(line: &str) -> Option<usize> {
         }
     });
     let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    read_reply(&mut BufReader::new(stream), MAX_LINE).ok().map(|r| r.len())
+    read_reply(&mut BufReader::new(stream), MAX_LINE, Instant::now() + ANSWER).ok().map(|r| r.len())
 }
 
-/// A bridge whose connection is gone by the time it sends the message.
-struct Cut(Remote);
+/// A bridge whose connection is gone by the time it sends the message, to an app that fails every
+/// connection (while the flag is set) for as long as the bridge tries to send it.
+struct Cut(Remote, Arc<AtomicBool>);
 
 impl Backend for Cut {
     fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
-        if params["command"] == "compose.send" {
+        let send = params["command"] == "compose.send";
+        if send {
             self.0.conn = None;
+            self.1.store(true, Ordering::SeqCst);
         }
-        self.0.call(method, params)
+        let said = self.0.call(method, params);
+        if send {
+            self.1.store(false, Ordering::SeqCst);
+        }
+        said
     }
     fn unanswered(&self) -> Option<Unanswered> {
         self.0.unanswered()
@@ -289,28 +303,21 @@ impl Backend for Cut {
 /// message goes to Drafts once the app answers again, rather than being closed.
 #[test]
 fn a_send_that_never_reached_the_app_is_not_carried_out_and_the_message_goes_to_drafts() {
-    // How the app fails the two connections made for the send: it goes, or it proves nothing.
+    // How the app fails the connections made for the send: it goes, or it proves nothing.
     for gone in [true, false] {
-        let failing = Arc::new(AtomicUsize::new(0));
+        let failing = Arc::new(AtomicBool::new(false));
         let left = failing.clone();
         let (port, seen) = fake_app(move |req| {
             if req["method"] == "auth.challenge" {
-                let fails = left.load(Ordering::SeqCst) > 0;
-                if fails {
-                    left.fetch_sub(1, Ordering::SeqCst);
-                }
-                return match (fails, gone) {
+                return match (left.load(Ordering::SeqCst), gone) {
                     (true, true) => None,
                     (true, false) => Some((prove(req, "another"), false)),
                     (false, _) => Some((prove(req, "k1"), false)),
                 };
             }
-            if req["params"]["command"] == "mail.new" {
-                left.store(2, Ordering::SeqCst);
-            }
             Some((json!({"ok": true, "result": {"compose": 1}}), false))
         });
-        let mut r = Cut(Remote::connect_with(&format!("127.0.0.1:{port}"), fixed_key("k1")).unwrap());
+        let mut r = Cut(Remote::connect_with(&format!("127.0.0.1:{port}"), fixed_key("k1")).unwrap(), failing);
         let message = json!({"to": "ines@example.org", "subject": "Half past two", "body": "At the usual place."});
         let answer = crate::tools::call_tool(&mut r, &crate::tools::Policy::default(), "send_message", &message);
         let said = answer.content[0]["text"].as_str().unwrap().to_string();
@@ -318,8 +325,51 @@ fn a_send_that_never_reached_the_app_is_not_carried_out_and_the_message_goes_to_
         assert_eq!(commands, ["mail.new", "compose.saveDraft", "compose.close"], "gone: {gone}: {said}");
         assert!(answer.is_error && said.contains("in Drafts"), "gone: {gone}: {said}");
         // The send asked for again by itself: the caller is told the same by the code.
-        failing.store(2, Ordering::SeqCst);
         assert!(r.call("engine.execute", json!({"command": "compose.send"})).is_err());
         assert_eq!(r.unanswered(), Some(Unanswered::NotTakenIn), "gone: {gone}");
     }
+}
+
+/// An answer has one limit for the whole of it: a listener that sends it a byte at a time does not
+/// hold the agent's call.
+#[test]
+fn a_challenge_answered_byte_by_byte_is_given_up() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            std::thread::spawn(move || {
+                while stream.write_all(b" ").is_ok() {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            });
+        }
+    });
+    let (said, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut r = Remote::connect_with_key(&format!("127.0.0.1:{port}"), "k").unwrap();
+        let _ = said.send((r.call("mailbox.inspect", json!({})).unwrap_err(), r.unanswered()));
+    });
+    let (e, unanswered) = rx.recv_timeout(Duration::from_secs(40)).expect("the call is still waiting");
+    assert!(e.contains("not reachable"), "{e}");
+    assert_eq!(unanswered, Some(Unanswered::NotTakenIn), "nothing was sent that could have run");
+}
+
+/// What to do instead is said where it goes wrong: an SSH tunnel, or an address the app isn't on.
+#[test]
+fn an_app_that_did_not_prove_itself_is_told_what_to_try() {
+    let listener = TcpListener::bind(("127.0.0.2", 0));
+    // (macOS and the BSDs have 127.0.0.1 alone.)
+    let Ok(listener) = listener else { return };
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let _ = BufReader::new(stream.try_clone().unwrap()).read_line(&mut String::new());
+            let _ = writeln!(stream, "{}", json!({"ok": false}));
+        }
+    });
+    let mut r = Remote::connect_with_key(&format!("127.0.0.2:{port}"), "k").unwrap();
+    let e = r.call("mailbox.inspect", json!({})).unwrap_err();
+    assert!(e.contains("SSH tunnel") && e.contains("ssh HOST mailcraft-cli mcp --connect 127.0.0.1:"), "{e}");
+    assert!(e.contains(&format!("--connect 127.0.0.1:{port}")), "{e}");
 }
