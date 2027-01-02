@@ -255,7 +255,7 @@ fn tell_events(s: &mut Session, before: &[mailcraft_model::Event]) -> Result<(),
 /// changes go up ([`Session::sends_calendar_changes`]) and for what may change there from here: a meeting keeps the old
 /// name on the server, as on a calendar this account may only read.
 pub(crate) fn told(s: &Session, e: &mailcraft_model::Event) -> bool {
-    goes(s, e) && (super::remote::writable(&s.mailbox, e.calendar).is_ok() || super::remote::dav_shown(s, e).is_ok())
+    goes(s, e) && (super::remote::writable_of(&s.mailbox, e.calendar, e.origin.account).is_ok() || super::remote::dav_shown(s, e).is_ok())
 }
 
 /// [`told`], but for what its document at a calendar server says.
