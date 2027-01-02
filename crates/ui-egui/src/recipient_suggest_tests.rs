@@ -152,6 +152,30 @@ fn a_long_address_keeps_its_row_one_line_high() {
     assert!((row_height(&long, "") - short).abs() < 0.5, "long address alone");
 }
 
+/// #3450: in a wide list the address stands right after the name, not at the far side.
+#[test]
+fn the_address_stands_right_after_the_name() {
+    use mailcraft_engine::cmd::compose::Suggestion;
+    let who = Suggestion { name: "Jane Smith".into(), email: "jane@clients.example".into(), contact: false };
+    let content = crate::compose::suggestion_row("x".into(), who).content;
+    let mut h = Harness::builder().with_size(egui::vec2(900.0, 200.0)).build_ui(|ui| {
+        ui.add(egui::Button::selectable(false, content.clone()).min_size(egui::vec2(ui.available_width(), 0.0)));
+    });
+    h.run();
+    let at = |text: &str| {
+        h.output()
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == text => Some(t.galley.rect.translate(t.pos.to_vec2())),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let gap = at("jane@clients.example").min.x - at("Jane Smith").max.x;
+    assert!((0.0..30.0).contains(&gap), "{gap}");
+}
+
 /// #454: a suggestion under the To line names the person as names are shown: one line, without
 /// what shows nothing.
 #[test]
