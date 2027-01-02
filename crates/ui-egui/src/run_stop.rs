@@ -20,7 +20,18 @@ impl RunStop {
         flag
     }
 
-    /// The flag of the run started last.
+    /// `start` a run beside the one under way: what it answered, and the new run's flag. This one
+    /// stays the first run's (#1119).
+    pub fn beside<T>(&self, start: impl FnOnce() -> T) -> (T, Arc<AtomicBool>) {
+        let first = self.current();
+        let started = start();
+        let flag = std::mem::replace(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner), first.clone());
+        // (Not started yet, or by a host that makes no flag of its own.)
+        let flag = if Arc::ptr_eq(&flag, &first) { Arc::default() } else { flag };
+        (started, flag)
+    }
+
+    /// The flag of the run started last, but for those started beside it.
     pub fn current(&self) -> Arc<AtomicBool> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }

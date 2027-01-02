@@ -283,7 +283,7 @@ impl MailApp {
         // The Send/Receive the owner pressed while it was out goes on, with the answer in.
         for (mut p, asked_for) in std::mem::take(&mut self.sync_after_secrets) {
             let account = mailcraft_engine::p::u64(&p, "account").unwrap_or_default();
-            if p.get("smtpPassword").is_some() && !self.still_asked_for(account, asked_for.as_deref()) {
+            if (p.get("smtpPassword").is_some() || p.get("outgoingTyped").is_some()) && !self.still_asked_for(account, asked_for.as_deref()) {
                 self.status(crate::of_the_mailbox::changed_since());
                 continue;
             }

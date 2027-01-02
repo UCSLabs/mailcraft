@@ -965,7 +965,7 @@ impl SendReceive {
                         }
                         Err(e) => {
                             running.errors.push(e.to_string());
-                            session.driver.sending.doubted();
+                            session.driver.sending.doubted(account);
                         }
                     }
                 }
@@ -1044,7 +1044,7 @@ impl SendReceive {
                 }
                 Err(e) => {
                     errors.push(e.to_string());
-                    session.driver.sending.doubted();
+                    session.driver.sending.doubted(account);
                 }
             }
         }

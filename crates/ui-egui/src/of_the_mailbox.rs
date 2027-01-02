@@ -313,6 +313,8 @@ impl MailApp {
             shared_refused,
             jmap_refused,
             ews_refused,
+            imap_renewed,
+            graph_signed_in,
             ews_unreadable,
             ews_signed_in,
             ews_certificate,
@@ -327,6 +329,7 @@ impl MailApp {
             sync_declined,
             categories_put_off,
             smtp_send_waits,
+            imap_alone,
             shared_page_given,
             shared_send_refused,
             archive_reads,
@@ -370,6 +373,7 @@ impl MailApp {
             ews_calendar: _,
             approvals: _,
             signing_in: _,
+            sign_in_stopped: _,
             job_sign_ins: _,
             server_searching: _,
             unsubscribing: _,
@@ -394,6 +398,7 @@ impl MailApp {
             graph_pieces: _,
             send_gate: _,
             sync_run: _,
+            imap_went_to: _,
             inbox_run: _,
             inbox_check: _,
             idle: _,
@@ -409,9 +414,11 @@ impl MailApp {
             sync_totals: _,
             graph_problems: _,
             token_retried: _,
+            imap_one_at_a_time: _,
             // About the run under way, which was called off: set anew when the next one starts.
             sync_password_kept: _,
             sync_outbox_left: _,
+            sync_door: _,
             ews_run_trouble: _,
             ews_run_said: _,
             ews_run_marks: _,
@@ -606,6 +613,8 @@ impl MailApp {
         shared_refused.retain(|id, _| !gone(id, Forgotten));
         jmap_refused.retain(|id| !gone(id, Forgotten));
         ews_refused.retain(|id| !gone(id, Forgotten));
+        imap_renewed.retain(|id| !gone(id, Forgotten));
+        graph_signed_in.retain(|id| !gone(id, Forgotten));
         ews_unreadable.retain(|id, _| !gone(id, Forgotten));
         ews_signed_in.retain(|id, _| !gone(id, Forgotten));
         ews_certificate.retain(|id, _| !gone(id, Forgotten));
@@ -635,6 +644,7 @@ impl MailApp {
         sync_declined.retain(|id| !gone(id, Kept));
         categories_put_off.retain(|id| !gone(id, Kept));
         smtp_send_waits.retain(|id| !gone(id, Kept));
+        imap_alone.retain(|id| !gone(id, Kept));
         shared_send_refused.retain(|id, _| !gone(id, Kept));
         jmap_send_asks.retain(|id| !gone(id, Kept));
         left_with_changes.retain(|id, _| !gone(id, Kept));

@@ -60,7 +60,7 @@ impl RunState {
         }
     }
 
-    fn under_way(self) -> bool {
+    pub fn under_way(self) -> bool {
         matches!(self, RunState::Waiting | RunState::Running)
     }
 }
@@ -258,6 +258,17 @@ impl SyncProgress {
         {
             (row.state, row.phase, row.folder) = (RunState::Waiting, None, String::new());
             (row.done, row.total, row.folder_number, row.folders) = (0, 0, 0, 0);
+        }
+    }
+
+    /// The account is put in line, for the first time or again: it waits its turn, and goes on from
+    /// what its part of the run has come to. One that isn't in the run under way joins it.
+    pub fn wait(&mut self, account: Id) {
+        if let Some(row) = self.accounts.iter_mut().find(|r| r.account == account) {
+            (row.state, row.phase, row.folder) = (RunState::Waiting, None, String::new());
+            (row.done, row.total, row.folder_number, row.folders) = (0, 0, 0, 0);
+        } else if self.running() {
+            self.accounts.push(AccountRun { account, ..Default::default() });
         }
     }
 

@@ -81,3 +81,18 @@ fn a_damaged_file_whose_mail_is_fetched_again_passes_no_folder_over() {
     crate::store::forget_how_far_fetched(&mut s.mailbox);
     assert_eq!(state_of(&s, a), None);
 }
+
+#[test]
+fn the_folder_on_screen_is_named_to_its_own_accounts_run_alone() {
+    // #1119: it is read right after the Inbox, which is first anyway.
+    let mut s = Session::at(sample::mailbox(now(), 0), now(), 0);
+    let mut add =
+        |email: &str| s.run("account.add", &json!({"email": email, "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
+    let (a, b) = (add("avery@mail.example"), add("bea@mail.example"));
+    cmd::account::apply_sync(&mut s, read(a, 7, true, None)).unwrap();
+    s.view.folder = s.mailbox.folders.iter().find(|f| f.remote == "Work").unwrap().id;
+    let asked = |s: &Session, account| cmd::account::sync_request(s, account).unwrap().on_screen;
+    assert_eq!((asked(&s, a).as_str(), asked(&s, b).as_str()), ("Work", ""));
+    s.view.folder = s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap();
+    assert_eq!(asked(&s, a), "");
+}

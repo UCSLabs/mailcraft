@@ -197,6 +197,10 @@ pub struct SyncRequest {
     /// sign-in away lately (#2804).
     #[serde(skip_serializing_if = "is_false")]
     pub send_only: bool,
+    /// The path of the folder on screen, when it is one of the account's and not its Inbox: read
+    /// right after the Inbox (#1119). Empty for none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub on_screen: String,
     /// Changes made here since the server last heard, to push before anything is downloaded.
     /// A change is only ever made in a mailbox whose `UIDVALIDITY` is still the one `folders`
     /// has for it.
@@ -1213,6 +1217,10 @@ pub struct SyncResult {
     /// The incoming server let the run in.
     #[serde(skip_serializing_if = "is_false")]
     pub signed_in: bool,
+    /// The incoming server itself said no to the run, as it greeted it or to its sign-in: not one
+    /// that couldn't be reached, nor a connection that broke (#1119).
+    #[serde(skip_serializing_if = "is_false")]
+    pub answered_no: bool,
     /// Folders the server lists and wouldn't open.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub not_opened: Vec<String>,
@@ -1353,6 +1361,7 @@ impl SyncResult {
             sign_in_unclear: _,
             smtp_sign_in_unclear: _,
             signed_in: _,
+            answered_no: _,
             not_opened: _,
             said: _,
             partial: _,
@@ -1373,6 +1382,7 @@ impl SyncResult {
         self.smtp_signed_in = self.smtp_signed_in.or(later.smtp_signed_in);
         self.sign_in_unclear = later.sign_in_unclear.or(self.sign_in_unclear.take());
         self.signed_in |= later.signed_in;
+        self.answered_no |= later.answered_no;
         self.not_opened.extend(later.not_opened);
         self.not_read.extend(later.not_read);
         self.smtp_sign_in_unclear = later.smtp_sign_in_unclear.or(self.smtp_sign_in_unclear.take());
@@ -1488,6 +1498,14 @@ impl SyncResult {
                                 m.gmail_labels.clone_from(&g.labels);
                             }
                         }
+                    }
+                    // (A listing names the keywords of those that have any: of the others it lists,
+                    // what an earlier piece said is over.)
+                    if keywords.is_some()
+                        && let Some(said) = &mut folder.keywords
+                    {
+                        let listed: std::collections::HashSet<_> = flags.iter().map(|f| f.uid).collect();
+                        said.retain(|k| !listed.contains(&k.uid));
                     }
                     folder.new.extend(new);
                     folder.flags.extend(flags);

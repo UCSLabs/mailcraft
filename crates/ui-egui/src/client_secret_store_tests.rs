@@ -212,6 +212,7 @@ fn a_cancelled_renewal_after_a_refused_token_may_be_tried_again() {
     let (_kept, rx) = std::sync::mpsc::channel();
     a.signing_in = Some(crate::SigningIn {
         refresh_refused: Default::default(),
+        stopped: false,
         graph: false,
         favorites: false,
         quiet: true,
@@ -244,6 +245,7 @@ fn a_renewal_that_cant_start_leaves_another_accounts_retry_alone() {
     let (_kept, rx) = std::sync::mpsc::channel();
     a.signing_in = Some(crate::SigningIn {
         refresh_refused: Default::default(),
+        stopped: false,
         graph: false,
         favorites: false,
         quiet: true,

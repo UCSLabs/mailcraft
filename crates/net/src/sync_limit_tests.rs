@@ -105,3 +105,30 @@ fn a_limit_reached_while_mail_comes_down_holds_no_message_back() {
     assert_eq!(said_more, Vec::<String>::new());
     assert!(stopped >= 4, "{stopped}");
 }
+
+/// The window has the accounts of a server go one after another once the server said no to one of
+/// them (#1119): it says so of the server's own no, never of a server that isn't there, nor of a
+/// connection that broke.
+#[test]
+fn a_run_says_whether_the_server_itself_said_no_to_it() {
+    let run = |request: &SyncRequest| {
+        let result = sync(request);
+        assert!(!result.signed_in && result.errors.len() == 1, "{result:?}");
+        result.answered_no
+    };
+    for (answer, no) in [("NO [LIMIT] Too many connections", true), ("NO LOGIN failed.", true), ("DROP", false)] {
+        let imap = server(1);
+        imap.world().password_replies = vec![answer.into()];
+        assert_eq!(run(&request(&imap)), no, "{answer}");
+    }
+    let imap = server(1);
+    imap.world().max_sessions = Some(0);
+    assert!(run(&request(&imap)), "BYE in place of a greeting");
+    // Nobody listens there any more.
+    let mut nobody = request(&imap);
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    nobody.account.incoming.as_mut().unwrap().port = port;
+    assert!(!run(&nobody));
+    // One that lets the run in says nothing of it.
+    assert!(!sync(&request(&server(1))).answered_no);
+}

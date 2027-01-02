@@ -70,16 +70,17 @@ pub struct SendingDriver {
     /// The shared mailboxes the owner pressed Send in, before it was known that it may not be sent
     /// from them yet.
     pressed: HashSet<Id>,
-    /// A piece of the mail run under way was refused: at its end, the marks of what it sent are
-    /// left for the next run to hold, not taken off.
-    doubt: bool,
+    /// The accounts a piece of whose mail run under way was refused: at its end, the marks of what it
+    /// sent are left for the next run to hold, not taken off. Each account's own: runs of several go
+    /// side by side, and one that begins or ends says nothing of another's.
+    doubt: HashSet<Id>,
     gate: Option<Gate>,
 }
 
 impl SendingDriver {
-    /// A piece of the mail run under way was refused: what it sent is held at the next run.
-    pub fn doubted(&mut self) {
-        self.doubt = true;
+    /// A piece of `account`'s mail run under way was refused: what it sent is held at the next run.
+    pub fn doubted(&mut self, account: Id) {
+        self.doubt.insert(account);
     }
 
     /// A Send/Receive that waited for the saver is let go of (called off, or its mailbox gone).
@@ -102,6 +103,7 @@ impl SendingDriver {
     pub fn forget_accounts(&mut self, gone: &HashSet<Id>) {
         self.waits.retain(|account| !gone.contains(account));
         self.pressed.retain(|account| !gone.contains(account));
+        self.doubt.retain(|account| !gone.contains(account));
         if self.gate.is_some_and(|gate| gone.contains(&gate.account)) {
             self.gate = None;
         }
@@ -114,7 +116,7 @@ impl Session {
     /// `Some(rev)`: a mark is new, and the mailbox (at state `rev`) is to be saved before the
     /// send leaves; `None`: nothing to wait for.
     pub fn send_marking(&mut self, account: Id, going: &[Id]) -> Option<u64> {
-        self.driver.sending.doubt = false;
+        self.driver.sending.doubt.remove(&account);
         if !graph_send::mark_sending(&mut self.mailbox, account, going) {
             return None;
         }
@@ -177,7 +179,7 @@ impl Session {
     /// filed and what it didn't send is known not to have gone, so no mark is left. A piece that
     /// was refused leaves them, for the next run to hold (AU3-26).
     pub fn send_run_answered(&mut self, account: Id) {
-        if std::mem::take(&mut self.driver.sending.doubt) {
+        if self.driver.sending.doubt.remove(&account) {
             log::warn!("send/receive: part of the answer was refused; what it sent is held at the next run");
         } else {
             self.sending_answered(account);

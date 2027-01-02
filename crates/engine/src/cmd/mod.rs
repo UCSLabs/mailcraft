@@ -328,6 +328,8 @@ mod snooze_servers_tests;
 #[cfg(test)]
 mod snooze_tests;
 pub mod sync_progress;
+#[cfg(test)]
+mod sync_progress_wait_tests;
 pub mod tasks;
 pub mod tasks_remote;
 #[cfg(test)]
