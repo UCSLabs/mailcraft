@@ -20,6 +20,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import uniffi.mailcraft_mobile.AttachmentCheck
 import uniffi.mailcraft_mobile.AttachmentRecord
 import uniffi.mailcraft_mobile.OpenVerdict
 
@@ -78,7 +79,8 @@ internal class FakeDevice : AttachmentDevice {
 }
 
 class ListedAttachmentsTest {
-    private fun record(index: UInt, name: String, inline: Boolean) = AttachmentRecord(index, name, "image/png", 2_048uL, inline)
+    private fun record(index: UInt, name: String, inline: Boolean, calendar: Boolean = false) =
+        AttachmentRecord(index, AttachmentCheck(OpenVerdict.OPEN, name, name, "", calendar), "image/png", 2_048uL, inline)
 
     @Test
     fun picturesTheBodyShowsAreNeverListedEvenWithNoOtherFile() {
@@ -89,7 +91,15 @@ class ListedAttachmentsTest {
     @Test
     fun aFileBesideThemIsListed() {
         val listed = listedRecords(listOf(record(0u, "image001.png", true), record(1u, "photo.png", false)))
-        assertEquals(listOf("photo.png"), listed.map { it.name })
+        assertEquals(listOf("photo.png"), listed.map { it.check.name })
+    }
+
+    @Test
+    fun aRowSaysWhatTheCoreSaidOfTheFileAndNothingOfItsOwn() {
+        // (A name cut short may end in another kind: only the core, which has all of it, judges.)
+        val (card, calendar) = listedAttachments(listOf(record(0u, "invite.ics", false), record(1u, "plan.pdf", false, calendar = true)))
+        assertEquals(AttachmentAction.Open, primaryOf(card))
+        assertEquals(AttachmentAction.AddToCalendar, primaryOf(calendar))
     }
 }
 

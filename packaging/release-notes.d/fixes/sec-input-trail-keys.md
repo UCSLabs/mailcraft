@@ -1,0 +1,1 @@
+- The window's record of its input, which a script of yours can read, no longer names the keys that type a character, and an agent isn't given it.

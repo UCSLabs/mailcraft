@@ -245,6 +245,8 @@ pub struct TextLink {
     pub underlined: bool,
     /// MailCraft made the link of an address in the text ([`Span::found`]).
     pub found: bool,
+    /// Whether it leads anywhere: not one taken off ([`Span::inert`]), whose address is only told.
+    pub leads: bool,
 }
 
 /// A picture: one of the message's own, or one from the web that the owner asked for.
@@ -799,7 +801,9 @@ fn text_job(
         let count = span.text.chars().count();
         if let Some(url) = &span.link {
             let underlined = !span.bare || span.underline;
-            links.push(TextLink { range: chars..chars + count, url: Arc::clone(url), ink, underlined, found: span.found });
+            links.push(TextLink { range: chars..chars + count, url: Arc::clone(url), ink, underlined, found: span.found, leads: true });
+        } else if let Some(url) = &span.inert {
+            links.push(TextLink { range: chars..chars + count, url: Arc::clone(url), ink, underlined: false, found: false, leads: false });
         }
         chars += count;
         job.append(&span.text, 0.0, format);
