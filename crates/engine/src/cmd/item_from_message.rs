@@ -69,13 +69,8 @@ fn item_from_message(s: &mut Session, v: &Value) -> CmdResult {
             if !from.is_valid() {
                 return Err(fail("the sender has no usable e-mail address"));
             }
-            // "First Last" splits at the last space; a single word is a first name (as
-            // `people.fromMessage` has it).
-            let name = mailcraft_names::incoming(&from.name, 200).unwrap_or_default();
-            let (first, last) = match name.rsplit_once(' ') {
-                Some((f, l)) => (f.trim().to_string(), l.trim().to_string()),
-                None => (name, String::new()),
-            };
+            // (As `people.fromMessage` has it.)
+            let (first, last) = super::sender_name::first_and_last(&mailcraft_names::incoming(&from.name, 200).unwrap_or_default());
             // An address cleaning would change is not the sender's: refused, never altered.
             let email = from.email.trim();
             if email.chars().count() > 254 || mailcraft_names::incoming(email, 254).as_deref() != Some(email) {
