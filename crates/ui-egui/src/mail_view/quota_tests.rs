@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! #2089: how full the mailbox is on its server: a line above the mail once it is nearly full,
-//! and what is left of the room on File › Info.
+//! #2089: how full the mailbox is on its server: a line above the mail once it is nearly full.
+//! (What is left of the room, on File › Accounts, is tested with that page.)
 
 use egui_kittest::kittest::Queryable as _;
 use serde_json::json;
@@ -10,7 +10,7 @@ use super::*;
 use crate::people_view::testing;
 
 #[test]
-fn a_nearly_full_mailbox_is_said_above_its_mail_and_on_info() {
+fn a_nearly_full_mailbox_is_said_above_its_mail() {
     const GB: u64 = 1 << 30;
     let mut w = testing::window("view.mail");
     let account = w.state().session.mailbox.accounts[0].id;
@@ -31,13 +31,6 @@ fn a_nearly_full_mailbox_is_said_above_its_mail_and_on_info() {
     assert!(w.query_by_label("The mailbox is nearly full: 9.0 GB of 10.0 GB").is_some());
     set(&mut w, Some(Quota { used: 11 * GB, limit: 10 * GB }));
     assert!(w.query_by_label("The mailbox is full: 11.0 GB of 10.0 GB").is_some());
-
-    set(&mut w, Some(Quota { used: 2 * GB, limit: 10 * GB }));
-    w.state_mut().execute("ui.backstage", json!({"value": true, "page": "info"})).unwrap();
-    w.run_steps(5);
-    assert!(w.query_by_label("8.0 GB free of 10.0 GB on the server").is_some());
-    set(&mut w, None);
-    assert!(w.query_by_label("8.0 GB free of 10.0 GB on the server").is_none());
 }
 
 /// In All Accounts the mailbox that is full is said by name, whichever account stands in for the

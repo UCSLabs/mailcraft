@@ -34,8 +34,8 @@ pub enum SharedPermission {
     Needed,
     /// The owner is being asked: the question, or the provider's page.
     Asking,
-    /// The question went away unanswered: not put again by itself in this session (File › Info's
-    /// line for the account it is opened through has Ask again).
+    /// The question went away unanswered: not put again by itself in this session (File ›
+    /// Accounts' General tab of the account it is opened through has Allow…).
     Declined,
     /// Asked, and no: why, in a few words.
     Refused(String),
@@ -340,7 +340,7 @@ pub struct CalendarTaken {
     /// window's own account of them).
     pub opened: Vec<Value>,
     /// The calendar and contacts of this (not shared) account need the owner's permission, as
-    /// of this answer: the owner is to be asked (File › Info), once.
+    /// of this answer: the owner is to be asked (File › Accounts' General tab has it too), once.
     pub consent_asked: bool,
     /// The events of the main calendar came and were taken in.
     pub taken: bool,
@@ -540,7 +540,7 @@ impl Session {
                             "A change to a shared mailbox's calendar was refused: this account may not edit it. It is tried once more, and then put back."
                         ));
                     } else if applied.denied && self.driver.calendar.consent_needed.insert(account) {
-                        out.status.push(said!("Changing the calendar needs your permission: File › Info › Connect calendar and contacts"));
+                        out.status.push(said!("Changing the calendar needs your permission: File › Accounts › General"));
                     }
                 }
                 Err(e) => out.errors.push(said!("The calendar changes couldn't be taken in: {error}", error = e.to_string())),

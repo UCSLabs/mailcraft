@@ -109,7 +109,7 @@ fn an_own_identity_provider_and_an_existing_account_are_not_asked() {
     assert!(!says(&h, "Your name"));
     let w = wizard_mut(&mut h);
     w.oauth = None;
-    w.edit = Some(Editing { id: 1, baseline: Default::default() });
+    w.edit = Some(Editing { id: 1, baseline: Default::default(), provider: None });
     h.run_steps(3);
     assert!(!says(&h, "Your name"));
 }

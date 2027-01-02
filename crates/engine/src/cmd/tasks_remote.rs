@@ -41,7 +41,7 @@ const MAX_SHOWN: usize = 200;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("tasks.sendLocal", "Send Local Tasks to To Do", "File › Info", send_local_command)
+        CommandSpec::new("tasks.sendLocal", "Send Local Tasks to To Do", "File › Accounts", send_local_command)
             .params(r#"{"account": number | null} — the owner's answer to "Send your local tasks to <account>'s To Do?": a Microsoft account sends the to-dos that exist only on this computer now to its default list at the next Send/Receive of tasks; null ("Not now") keeps them here. Until it is answered nothing local is sent, and a to-do the owner chose to keep here is never part of it. Answers {"sent": number (how many are to go), "keptHere": number}"#),
         CommandSpec::new("sync.taskChanges", "To-do Changes to Send", "Send / Receive", task_changes_command)
             .pure()

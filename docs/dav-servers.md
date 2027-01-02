@@ -8,8 +8,8 @@ try one. A preview, in the desktop app only.
 
 ## Setting one up
 
-File › Info › Calendars and Contacts, for a mail account. Type the addresses your provider gives, or let
-**Find** look for them. Nothing is asked of any server before that.
+File › Accounts › Connection, Calendar and contacts server, for a mail account. Type the addresses
+your provider gives, or let **Find** look for them. Nothing is asked of any server before that.
 
 Two ticks for each account say what is sent:
 
@@ -48,12 +48,13 @@ ticks say. `MAILCRAFT_DAV=0` turns all of it off.
   is nothing to keep: if the server still has it, it comes back and MailCraft says so.
 - A server that doesn't say which version of an event it has (no `ETag`, or only a weak one) can't be
   changed safely: MailCraft says so before you change anything.
-- An appointment that still waits has a small tray on it in the calendar, and File › Info counts what
-  waits. Stopping to use a server, or removing the account, asks first when something does
-  (what waits goes with a removed account; after stopping, what you wrote stays on this computer).
+- An appointment that still waits has a small tray on it in the calendar, and File › Accounts ›
+  Connection counts what waits. Stopping to use a server, or removing the account, asks first when
+  something does (what waits goes with a removed account; after stopping, what you wrote stays on
+  this computer).
 
-**Before you go back to an older version of MailCraft,** let everything be sent (File › Info shows
-nothing waiting): 0.18 can make a waiting new contact twice.
+**Before you go back to an older version of MailCraft,** let everything be sent (File › Accounts ›
+Connection shows nothing waiting): 0.18 can make a waiting new contact twice.
 
 ## Servers
 
@@ -87,8 +88,8 @@ second program on the same account to compare with (the server's own web page or
    ones: something may go wrong. Delete both when you are done.
 2. Fill them with invented things: two appointments, one weekly series, three contacts. Invite nobody
    but yourself, from a second address of your own (only for part F).
-3. In MailCraft: File › Info › Calendars and Contacts. Give the addresses, leave both ticks on, save. Wait
-   until the calendar and the address book show.
+3. In MailCraft: File › Accounts › Connection, Calendar and contacts server. Give the addresses,
+   leave both ticks on, save. Wait until the calendar and the address book show.
 4. Look in both places after each step below. "There" is the server's page or the phone, "here" is
    MailCraft. MailCraft sends within a few seconds and reads calendars about once a minute and contacts
    every quarter of an hour; Send/Receive reads at once.
@@ -127,7 +128,7 @@ second program on the same account to compare with (the server's own web page or
 
 | Do this | Look for this |
 |---|---|
-| Go offline. Make, change and delete an appointment. Close MailCraft, go online, start it | Before: a small tray on the ones that wait, and File › Info counts them. After: each went up once |
+| Go offline. Make, change and delete an appointment. Close MailCraft, go online, start it | Before: a small tray on the ones that wait, and File › Accounts › Connection counts them. After: each went up once |
 | Change an appointment and switch the network off in the same second. Do it a few times. Then go online | One appointment, with your change. No copy on this computer that nobody needs |
 | The same with a new appointment, a deleted one, a new contact and a changed contact | Once each, none twice |
 | Change an appointment and end MailCraft at once (end the task). Start it again | The same |

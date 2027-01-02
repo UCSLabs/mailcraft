@@ -246,6 +246,27 @@ fn the_address_typed_in_file_holds_an_agent_while_it_is_asked_for() {
     assert!(!agent_gate::held(app));
 }
 
+/// File › Accounts' Connection tab has the password fields of the Account Settings window: an agent
+/// is held while it is there, and not on the page's other tabs.
+#[test]
+fn the_connection_tab_in_file_holds_an_agent_while_it_is_shown() {
+    let mut h = window();
+    let id = own_server(h.state_mut());
+    h.state_mut().execute("ui.backstage", json!({"value": true, "page": "accounts", "account": id, "tab": "connection"})).unwrap();
+    h.run_steps(3);
+    assert!(agent_gate::held(h.state()));
+    for (method, params) in [("compose.new", json!({})), ("ui.dialog", json!({"name": "commands"}))] {
+        assert!(held(&all(h.state_mut(), method, params)), "{method}");
+    }
+    h.state_mut().execute("ui.backstage", json!({"value": true, "page": "accounts", "account": id, "tab": "general"})).unwrap();
+    h.run_steps(3);
+    h.state_mut().secret_at -= AFTER_SECRET_MS;
+    assert!(!agent_gate::held(h.state()));
+    h.state_mut().execute("ui.backstage", json!({"value": true, "page": "accounts", "account": id, "tab": "connection"})).unwrap();
+    h.state_mut().ui.backstage = false;
+    assert!(!agent_gate::held(h.state()), "File isn't open");
+}
+
 /// A clock that was put back doesn't keep an agent out.
 #[test]
 fn a_clock_put_back_holds_nobody() {

@@ -1090,7 +1090,7 @@ pub(crate) fn writable_for_new(s: &Session, calendar: Id) -> Result<(), CmdError
         ));
     }
     Err(failed!(
-        "Changes to the calendar \"{name}\" aren't sent to its server, so it can only be read: File › Info › Calendars and Contacts turns sending on for this account.",
+        "Changes to the calendar \"{name}\" aren't sent to its server, so it can only be read: File › Accounts › Connection turns sending on for this account.",
         name = c.name
     ))
 }

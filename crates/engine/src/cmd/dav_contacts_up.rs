@@ -135,7 +135,7 @@ const OTHER_VERSION: &str = "the address book doesn't take cards of the version 
 const MORE: &str = "its card has a photo, or something else that can't be moved to another kind of server and would be lost";
 const DESKTOP_ONLY: &str = "contacts on a contacts server can only be changed in the desktop app, and not when it is started with those servers off";
 const READ_ONLY: &str = "contacts on a contacts server can only be read: MailCraft was started so that nothing is sent to contacts servers";
-const OFF: &str = "changes to contacts are not sent to this account's server: File › Info › Calendars and Contacts turns that on";
+const OFF: &str = "changes to contacts are not sent to this account's server: File › Accounts › Connection turns that on";
 /// Why a change waits.
 const NO_ANSWER: &str = "the server's answer didn't come: what it has is looked at first";
 const NOT_SENT: &str = "the server couldn't be told yet";

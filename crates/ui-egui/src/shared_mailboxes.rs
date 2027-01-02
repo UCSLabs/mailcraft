@@ -44,7 +44,7 @@ pub(crate) fn can_open_shared(a: &Account) -> bool {
 }
 
 /// What the owner is told when Microsoft won't open the shared mailbox at `address` (S1).
-fn refused_words(why: SharedRefusal, address: &str) -> String {
+pub(crate) fn refused_words(why: SharedRefusal, address: &str) -> String {
     let words = match why {
         SharedRefusal::NoAccess => tl!("You don't have access to {address}. If access was just given, try again in an hour."),
         SharedRefusal::NoMailbox => tl!("There's no mailbox at {address}."),
@@ -55,12 +55,15 @@ fn refused_words(why: SharedRefusal, address: &str) -> String {
 }
 
 /// A line of the Send/Receive report about the shared mailbox at `address`: which one, and what
-/// happens next. A refusal is left alone until the owner asks (File › Info says why); anything
+/// happens next. A refusal is left alone until the owner asks (File › Accounts says why); anything
 /// else is tried again at the next Send/Receive (#539).
 fn shared_problem_words(address: &str, error: &str, refused: bool) -> String {
     let error = error.trim().trim_end_matches('.');
-    let words =
-        if refused { tl!("{address}: {error}. See File › Info.") } else { tl!("{address}: {error}. It will try again at the next Send/Receive.") };
+    let words = if refused {
+        tl!("{address}: {error}. See File › Accounts.")
+    } else {
+        tl!("{address}: {error}. It will try again at the next Send/Receive.")
+    };
     crate::i18n::fmt(words, &[("address", address), ("error", error)])
 }
 

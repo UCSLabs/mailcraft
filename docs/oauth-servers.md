@@ -77,7 +77,8 @@ provider's address, to check the name against.
 4. Enter the **Client ID** (and the client secret, if the provider gave one), then **Connect**:
    your browser opens the provider's page, you sign in there, and the account is added.
 
-**File › Info › Account Settings** shows every value the sign-in uses and lets you change them.
+**File › Accounts**, on the account's **Connection** tab under **Advanced**, shows every value the
+sign-in uses and lets you change them.
 For a Microsoft or Google account it shows their built-in values; only the application ID (and
 Microsoft's tenant) can change there, and **Use your own identity provider instead…** turns the
 account into one with its own provider, after a question, keeping its application ID but none of
@@ -92,7 +93,7 @@ but doesn't sign in. An identity provider of your own that such a company hosts 
 or Azure AD B2C, a server on Google's cloud) can still be used. A mail server of your own that takes
 tokens straight from your company's Microsoft Entra ID or from Google can't be set up this way: it
 needs a password or another identity provider. Another provider's addresses can be entered in
-Account Settings. To use a password instead, remove the account and add it again, after sending or
+File › Accounts, on the Connection tab under Advanced. To use a password instead, remove the account and add it again, after sending or
 copying anything kept only on this computer: removing an account also removes the drafts written in
 MailCraft that are only here. MailCraft's access can also be removed on that company's own account
 page.

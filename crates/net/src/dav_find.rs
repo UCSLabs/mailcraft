@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Finding an account's calendar and contacts servers (#209, D7): the host's side of
-//! `mailcraft_dav::discovery`, once the owner pressed Find in File › Info › Calendars and Contacts
+//! `mailcraft_dav::discovery`, once the owner pressed Find in File › Accounts › Connection
 //! and not before.
 //!
 //! The machine decides everything about where the password may go; this only does what it asks:

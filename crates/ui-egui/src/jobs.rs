@@ -124,6 +124,8 @@ impl MailApp {
                 JobKind::AdminConsent => self.forget_admin_consent(),
             }
         }
+        // The account File › Accounts shows, and its form, were the old mailbox's (#798).
+        crate::accounts_page::forget(self);
         self.server_searching = Default::default();
         // (And the sign-ins its jobs were started with, GHSA-m8gv-9w82-whgj.)
         self.job_sign_ins.clear();

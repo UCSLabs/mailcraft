@@ -51,8 +51,8 @@ impl MailApp {
         }
     }
 
-    /// The one question went away unanswered: nothing of it is put again by itself (File › Info
-    /// has Ask again). Calendars opened by address that were never read come off the list again.
+    /// The one question went away unanswered: nothing of it is put again by itself (File ›
+    /// Accounts has Allow…). Calendars opened by address that were never read come off the list again.
     pub(crate) fn shared_sync_not_now(&mut self, owner: Id) {
         for shared in self.shared_of(owner) {
             let perm = &mut self.session.driver.calendar.shared_perm;

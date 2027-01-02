@@ -162,7 +162,7 @@ fn nothing_goes_up_without_the_accounts_own_yes_and_what_waits_stays() {
     assert_eq!(mailcraft_engine::cmd::dav_sync::waiting(&d.s, d.id, None), (1, 0));
     let mine = d.named("Mine")[0].id;
     let why = d.s.run("calendar.edit", &json!({"id": mine, "title": "Again"})).unwrap_err().to_string();
-    assert!(why.contains("File › Info"), "{why}");
+    assert!(why.contains("File › Accounts"), "{why}");
     // Read only, whatever the account says; and off.
     mailcraft_engine::cmd::dav_account::answer_sending(&mut d.s, d.id, Some(true), None).unwrap();
     for said in ["read", "0"] {

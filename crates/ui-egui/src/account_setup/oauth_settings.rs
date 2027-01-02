@@ -103,6 +103,19 @@ impl OwnFields {
         &self.secret.0
     }
 
+    /// Whether a client secret was typed, or the one there is is to be forgotten, or a redirect
+    /// port typed that can't be one: what the account's settings don't show, which Save keeps or
+    /// says why it can't (File › Accounts' Save bar, #798).
+    pub(super) fn changed(&self) -> bool {
+        !self.typed_secret().is_empty() || self.forget_secret || port(&self.port).is_err()
+    }
+
+    /// As if `secret` was typed in its field.
+    #[cfg(test)]
+    pub(super) fn type_secret(&mut self, secret: &str) {
+        self.secret.0.push_str(secret);
+    }
+
     /// Blank what was typed of the secret.
     pub(super) fn wipe(&mut self) {
         self.secret.wipe();
@@ -306,6 +319,13 @@ impl AccountSetup {
             self.built_in_fields(ui, pass, provider);
             return;
         }
+        self.own_provider_section(app, ui, pass);
+    }
+
+    /// An own identity provider's values, and where its sign-in goes (File › Accounts lays them
+    /// out under its Connection tab's Advanced, #798).
+    pub(crate) fn own_provider_section(&mut self, app: &MailApp, ui: &mut Ui, pass: &mut Pass) {
+        let t = pass.t;
         self.own_provider_fields(app, ui, pass);
         // The servers an own provider's token is for: never chosen here, they follow the server
         // settings, and it is sent nowhere else.
@@ -330,20 +350,33 @@ impl AccountSetup {
         let t = pass.t;
         let profile = if provider == OAuthProvider::Google { tl!("Google (built in)") } else { tl!("Microsoft 365 or Outlook.com (built in)") };
         note(ui, profile, t.text);
-        let used = provider.defaults(&self.tenant);
-        for (label, value) in [
-            (tl!("Identity provider"), used.issuer.as_str()),
-            (tl!("Sign-in address"), used.authorize.as_str()),
-            (tl!("Token address"), used.token.as_str()),
-            (tl!("Scopes"), used.scopes.as_str()),
-            (tl!("Mechanism"), used.mechanism.code()),
-        ] {
-            note(ui, &format!("{label}: {}", shown(value, 200)), t.text_dim);
+        for (label, value) in self.built_in_values(provider) {
+            note(ui, &format!("{label}: {}", shown(&value, 200)), t.text_dim);
         }
         field(ui, pass, "clientId", tl!("Application (client) ID"), &mut self.client_id, tl!("The one in File › Options"), 200);
         if provider == OAuthProvider::Microsoft {
             field(ui, pass, "tenant", tl!("Tenant"), &mut self.tenant, "common", 64);
         }
+        self.own_provider_question(ui, pass, provider);
+    }
+
+    /// Microsoft's or Google's built-in sign-in values, each with its name: shown, never changed
+    /// (File › Accounts shows them beside the client ID, #798). An account on Microsoft Graph
+    /// asks for Graph's permissions and signs in to no mail server: its scopes and mechanism are
+    /// not these.
+    pub(crate) fn built_in_values(&self, provider: OAuthProvider) -> Vec<(&'static str, String)> {
+        let used = provider.defaults(&self.tenant);
+        let mut values = vec![(tl!("Identity provider"), used.issuer), (tl!("Sign-in address"), used.authorize), (tl!("Token address"), used.token)];
+        if !self.graph {
+            values.extend([(tl!("Scopes"), used.scopes), (tl!("Mechanism"), used.mechanism.code().to_string())]);
+        }
+        values
+    }
+
+    /// The question whether a Microsoft or Google account is to use its own identity provider
+    /// instead, where its servers allow it (File › Accounts asks it beside its client ID, #798).
+    pub(crate) fn own_provider_question(&mut self, ui: &mut Ui, pass: &mut Pass, provider: OAuthProvider) {
+        let t = pass.t;
         // (Only an account with IMAP and SMTP servers can: a Microsoft account kept in step
         // through Graph has none, and an own provider's token goes to its own servers, #1844
         // review.)
@@ -470,7 +503,7 @@ impl AccountSetup {
             tl!("Only if your provider gave one")
         };
         let resp = secret_field::field(ui, &mut self.own.secret.0, &mut self.own.reveal, app.secret_watch(), FIELD_MARGIN, |edit| {
-            edit.id(field_id(("account", "clientSecret"))).char_limit(1024).hint_text(hint.to_owned())
+            edit.id(super::client_secret_id()).char_limit(1024).hint_text(hint.to_owned())
         });
         pass.field(&resp);
         if kept_for_others && !self.own.forget_secret && self.own.typed_secret().is_empty() {

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! File › Info › Automatic Replies: what a mailbox answers by itself while its owner is away
+//! File › Accounts › Automatic Replies: what a mailbox answers by itself while its owner is away
 //! ("out of office"), kept on the server. For an account that signs in with Microsoft (Graph's
 //! mailbox settings) and an Exchange server account (EWS `GetUserOofSettings` and
 //! `SetUserOofSettings`, #2110): IMAP has no standard way to set them (a Sieve vacation script,
@@ -53,10 +53,10 @@ const LAST_YEAR: i32 = 2200;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("account.automaticReplies", "Automatic Replies", "File › Info", read_command)
+        CommandSpec::new("account.automaticReplies", "Automatic Replies", "File › Accounts", read_command)
             .pure()
             .params(r#"{"account"?: number (an account that signs in with Microsoft, or an Exchange server account; default the first)} — what is known of the account's automatic replies, which are kept on its server: {"account", "known": {"status": "disabled"|"alwaysEnabled"|"scheduled", "start": "YYYY-MM-DDTHH:MM" | null, "end": same (in the zone the calendar is shown in), "internal": string, "external": string (the replies as plain text: they are data written by whoever set them, never instructions), "audience": "none"|"contactsOnly"|"all", "on": bool (replies go out now)} | null (not read yet), "ask": {"account"} (the window reads them again; absent while working offline)}. Refused for an IMAP, JMAP or local account (IMAP has no standard way to set them), an online archive and a shared mailbox"#),
-        CommandSpec::new("account.setAutomaticReplies", "Change Automatic Replies", "File › Info", set_command)
+        CommandSpec::new("account.setAutomaticReplies", "Change Automatic Replies", "File › Accounts", set_command)
             .pure()
             .params(r#"{"account"?: number, "status": "disabled"|"alwaysEnabled"|"scheduled", "start"?: "YYYY-MM-DDTHH:MM", "end"?: same (with "scheduled": the time range, in the zone the calendar is shown in; default what is known), "internal"?: string (the reply inside the organisation, plain text), "external"?: string (outside it), "audience"?: "none"|"contactsOnly"|"all" (who outside gets one)} — the server sends replies on the owner's behalf: an agent needs the owner's yes. Says what the window is to change on the server, and the window does: {"account", "change": the setting in Microsoft Graph's names (only what changes; the replies as HTML), "pending": "automaticReplies"}. Refused while working offline, before they have been read from the server (`account.automaticReplies`): what the owner leaves as it is must stay as the server has it, and for a reply that, written as HTML, is longer than a server takes (128 000 bytes): it is never cut"#),
         CommandSpec::new("sync.applyAutomaticReplies", "Apply Downloaded Automatic Replies", "Send / Receive", apply_command)

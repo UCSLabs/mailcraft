@@ -1,6 +1,6 @@
 # Importing accounts from GNOME
 
-On Linux, **File › Info › Import accounts from GNOME…** reads the mail accounts enabled in
+On Linux, **File › Accounts › Import accounts from GNOME…** (under the list of accounts) reads the mail accounts enabled in
 GNOME Online Accounts (GOA). Nothing is linked automatically. The dialog shows an account card
 with its provider and availability, highlights your selection, and offers two choices:
 
@@ -37,10 +37,11 @@ OAuth in GOA, choose **Set up separately** to sign in through MailCraft.
 
 ## Changes, failures and removal
 
-File › Info identifies linked accounts as managed by GNOME. Connection settings and sign-in
+File › Accounts says on a linked account's Connection tab that GNOME manages it. Connection settings and sign-in
 cannot be changed in MailCraft. Removing a GOA account, disabling mail or losing its credentials
 stops new operations and directs you to GNOME Online Accounts. Other MailCraft accounts remain
-usable. You can change the local account name, sender display name, colour and signature.
+usable. You can change the local account name, sender display name, colour and signature, and,
+on the Connection tab, **Skip uploading sent copies**.
 The import tile checks for a running or activatable
 GOA service without listing accounts. MailCraft repeats that check every 30 seconds so
 a service that starts later becomes available for import and scheduled sync. Linked accounts get new mail on scheduled Send/Receive only: there

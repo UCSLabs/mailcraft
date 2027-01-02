@@ -354,11 +354,14 @@ pub(crate) mod kit {
         pub id: u64,
         /// The form has the height of its window, and fills it.
         pub fill: bool,
+        /// The host shows the form's Save and Cancel itself, in a bar of its own (File › Accounts,
+        /// #798): the form's bottom buttons aren't laid out.
+        pub bar: bool,
     }
 
     thread_local! {
         /// The host of the form that is being laid out.
-        static HOST: std::cell::Cell<Host> = const { std::cell::Cell::new(Host { id: 0, fill: false }) };
+        static HOST: std::cell::Cell<Host> = const { std::cell::Cell::new(Host { id: 0, fill: false, bar: false }) };
         /// Where the fields of the form being laid out end when it fills its window (a height
         /// on the page of its fields); not a number otherwise.
         static BODY_END: std::cell::Cell<f32> = const { std::cell::Cell::new(f32::NAN) };
@@ -969,6 +972,9 @@ pub(crate) mod kit {
     pub fn footer(ui: &mut Ui, ok_label: &str, ok_enabled: bool, delete: bool) -> Footer {
         let t = Tokens::get(ui.ctx());
         let mut out = Footer::default();
+        if host().bar {
+            return out;
+        }
         strip(ui, |ui| {
             out.cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0))).clicked();
             out.ok = primary_button(ui, ok_label, ok_enabled).clicked();
@@ -5053,7 +5059,7 @@ mod account {
 }
 
 /// The Categories dialog: recolour, rename, delete, add.
-mod categories {
+pub(crate) mod categories {
     use egui::{Ui, vec2};
     use mailcraft_engine::Session;
     use mailcraft_model::{AccountKind, Category, Id, Mailbox, Rgb};
@@ -5093,18 +5099,25 @@ mod categories {
         lists
     }
 
-    /// The Categories dialog.
+    /// The Categories dialog; File › Accounts' Categories tab lays out the same form its own way
+    /// (#798).
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
     pub struct CategoriesForm {
         /// The account whose list is in view; 0 for the list that accounts without their own share.
         account: Id,
         /// The name being retyped: the category it belongs to, and the text so far.
-        editing: Option<(String, String)>,
+        pub(crate) editing: Option<(String, String)>,
         /// What is typed to be added.
         pub new_name: String,
-        new_color: Rgb,
-        error: String,
-        focus: bool,
+        /// The colour a new category gets.
+        pub(crate) new_color: Rgb,
+        /// What the last command refused, shown under the list.
+        pub(crate) error: String,
+        /// The field for a name asks for the keyboard when it is next laid out.
+        pub(crate) focus: bool,
+        /// File › Accounts (#798): the field for a new category's name is open under the list
+        /// (the window always has it).
+        pub(crate) adding: bool,
     }
 
     impl CategoriesForm {
@@ -5127,6 +5140,19 @@ mod categories {
             Some(CategoriesForm { account, new_color, focus: true, ..Default::default() })
         }
 
+        /// The list of `account` (0: the one the accounts without their own share), to be laid out
+        /// on File › Accounts (#798); `None` as for [`CategoriesForm::new`].
+        pub fn on_page(s: &Session, account: Id) -> Option<CategoriesForm> {
+            let mut form = CategoriesForm::new(s, &json!({"account": account}))?;
+            form.focus = false;
+            Some(form)
+        }
+
+        /// The account whose list is in view; 0 for the one the accounts without their own share.
+        pub fn account(&self) -> Id {
+            self.account
+        }
+
         /// Put the list of `account` in view; nothing begun on the last one carries over.
         fn show_list(&mut self, mailbox: &Mailbox, account: Id) {
             self.account = account;
@@ -5147,6 +5173,48 @@ mod categories {
         /// The command that adds the category typed at the bottom.
         pub fn add_command(&self) -> (&'static str, Value) {
             ("category.set", self.on_list(json!({"name": self.new_name, "color": self.new_color.hex()})))
+        }
+
+        /// The command that gives the category `name` the colour `color`.
+        pub(crate) fn recolour_command(&self, name: &str, color: Rgb) -> (&'static str, Value) {
+            ("category.set", self.on_list(json!({"name": name, "color": color.hex()})))
+        }
+
+        /// The command that renames the category `from` to `to`.
+        pub(crate) fn rename_command(&self, from: &str, to: &str) -> (&'static str, Value) {
+            ("category.rename", self.on_list(json!({"from": from, "to": to})))
+        }
+
+        /// The command that deletes the category `name`.
+        pub(crate) fn remove_command(&self, name: &str) -> (&'static str, Value) {
+            ("category.remove", self.on_list(json!({"name": name})))
+        }
+
+        /// The command that sends the category `name`, kept on this computer only, to the list of
+        /// the Microsoft account `owner` (Add to Outlook).
+        pub(crate) fn add_to_outlook_command(name: &str, owner: Id) -> (&'static str, Value) {
+            ("category.addToOutlook", json!({"name": name, "account": owner}))
+        }
+
+        /// Ready for the next new category: no name typed, and a colour no category has yet.
+        pub(crate) fn ready_for_new(&mut self, mailbox: &Mailbox) {
+            self.new_name.clear();
+            self.new_color = free_in(palette_of(mailbox, self.account), mailbox.categories_of(self.account));
+        }
+
+        /// Run `command` as the form's own buttons do: what it refuses is shown on the form, and
+        /// goes when one goes through. Whether it went through.
+        pub(crate) fn carry_out(&mut self, app: &mut MailApp, (command, params): (&'static str, Value)) -> bool {
+            match app.execute(command, params) {
+                Ok(_) => {
+                    self.error.clear();
+                    true
+                }
+                Err(e) => {
+                    self.error = e;
+                    false
+                }
+            }
         }
 
         /// Lay out the form. Returns `true` when the dialog should close.
@@ -5216,7 +5284,7 @@ mod categories {
                     ui.horizontal(|ui| {
                         ui.add_enabled_ui(editable, |ui| {
                             if let Some(color) = swatch(ui, c.color, palette) {
-                                run = Some(("category.set", self.on_list(json!({"name": c.name, "color": color.hex()}))));
+                                run = Some(self.recolour_command(&c.name, color));
                             }
                             let mut text = match &self.editing {
                                 Some((name, text)) if *name == c.name => text.clone(),
@@ -5233,10 +5301,10 @@ mod categories {
                                 && let Some((from, to)) = self.editing.take_if(|e| e.0 == c.name)
                                 && to.trim() != from
                             {
-                                run = Some(("category.rename", self.on_list(json!({"from": from, "to": to}))));
+                                run = Some(self.rename_command(&from, &to));
                             }
                             if icon_button(ui, "delete", tl!("Delete this category"), 14.0, true).clicked() {
-                                run = Some(("category.remove", self.on_list(json!({"name": c.name}))));
+                                run = Some(self.remove_command(&c.name));
                             }
                         });
                     });
@@ -5249,7 +5317,7 @@ mod categories {
                                     ui.label(egui::RichText::new(tl!("Kept on this computer only")).small().color(t.text_dim)).on_hover_text(kept);
                                     let tip = tl!("Add this category to Outlook's list, in the nearest of Outlook's colours");
                                     if read_only.is_none() && ui.small_button(tl!("Add to Outlook")).on_hover_text(tip).clicked() {
-                                        run = Some(("category.addToOutlook", json!({"name": c.name, "account": owner})));
+                                        run = Some(CategoriesForm::add_to_outlook_command(&c.name, owner));
                                     }
                                 }
                                 None => {
@@ -5298,19 +5366,13 @@ mod categories {
             {
                 return true;
             }
-            if let Some((command, params)) = run {
-                match app.execute(command, params) {
-                    Ok(_) => {
-                        self.error.clear();
-                        if adding {
-                            // Ready for the next one.
-                            self.new_name.clear();
-                            self.new_color = free_in(palette, app.session.mailbox.categories_of(self.account));
-                            self.focus = true;
-                        }
-                    }
-                    Err(e) => self.error = e,
-                }
+            if let Some(run) = run
+                && self.carry_out(app, run)
+                && adding
+            {
+                // Ready for the next one.
+                self.ready_for_new(&app.session.mailbox);
+                self.focus = true;
             }
             error(ui, &self.error);
             close_button(ui)
@@ -6153,7 +6215,8 @@ pub(crate) mod rules {
         // A change the server isn't told of while MailCraft may not change its rules: the server
         // still has the rule as it was, and runs it so.
         if r.changed_here() && app.rules_held(r.account) {
-            return tl!("On the server, still as it was: your change waits for permission (File › Info)").to_string();
+            return tl!("On the server, still as it was: your change waits for permission (File › Accounts › General › Sync with Outlook)")
+                .to_string();
         }
         if let Some(server) = r.server.as_ref().filter(|_| r.on_server()) {
             return if !server.unknown.is_empty() {
@@ -6532,7 +6595,9 @@ pub(crate) mod rules {
         pub fn new(s: &Session, params: &Value) -> RulesForm {
             let first_category = s.mailbox.every_category().into_iter().next().map(|c| c.name).unwrap_or_default();
             let mut f = RulesForm { first_category, focus: true, ..Default::default() };
-            f.choose(&s.mailbox, account_in_view(s));
+            // The `account` asked for (File › Accounts, #798), while it has rules; else the one in view.
+            let asked = params.get("account").and_then(Value::as_u64).filter(|id| rule_accounts(&s.mailbox).iter().any(|(a, _)| a == id));
+            f.choose(&s.mailbox, asked.unwrap_or_else(|| account_in_view(s)));
             f.reset();
             // On an empty mailbox the builder is unfolded: there is nothing else to show.
             f.open = s.mailbox.rules.is_empty();
@@ -6545,6 +6610,12 @@ pub(crate) mod rules {
                 f.edit(&s.mailbox, edit_id);
             }
             f
+        }
+
+        /// The account whose rules are shown.
+        #[cfg(test)]
+        pub(crate) fn shown_account(&self) -> Id {
+            self.account
         }
 
         /// The page of rule `id`, filled in to be changed, in the lists' place (Edit Rule); nothing
@@ -6805,7 +6876,9 @@ pub(crate) mod rules {
             // (As the rules' words name a mailbox: an account with no address by its name.)
             let address = mb.account(r.account).map(mailbox_said).unwrap_or_default();
             let too = if app.rules_held(r.account) {
-                tl!("It is deleted on the server of {address} too, once MailCraft may change the server's rules (File › Info › Ask again).")
+                tl!(
+                    "It is deleted on the server of {address} too, once MailCraft may change the server's rules (File › Accounts › General › Sync with Outlook)."
+                )
             } else {
                 tl!("It is deleted on the server of {address} too.")
             };
@@ -7166,8 +7239,8 @@ pub(crate) mod rules {
                     if gone > 0 {
                         let said = tln!(
                             gone,
-                            "{n} rule deleted here is still on the server until MailCraft may change the server's rules (File › Info › Ask again).",
-                            "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
+                            "{n} rule deleted here is still on the server until MailCraft may change the server's rules (File › Accounts › General › Sync with Outlook).",
+                            "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Accounts › General › Sync with Outlook)."
                         );
                         ui.label(egui::RichText::new(said).color(t.orange).size(11.5));
                     }
@@ -7405,7 +7478,7 @@ pub(crate) mod rules {
                         true,
                     ),
                     None if ticked && held => (
-                        tl!("It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open.")
+                        tl!("It goes to the server once MailCraft may change the server's rules (File › Accounts › General › Sync with Outlook); until then it runs on this computer, while MailCraft is open.")
                             .to_string(),
                         true,
                     ),

@@ -6,7 +6,8 @@
 //! through Graph instead), and the owner is put the one question for an older sign-in once
 //! ([`crate::server_sync`], `ui.allowSync`), whose page asks for it. After the yes, the account's
 //! Send/Receive runs and the mail goes. A question that went away unanswered is not put again by
-//! itself in this session: the status line says the mail waits, and File › Info has Ask again.
+//! itself in this session: the status line says the mail waits, and the account's General tab in
+//! File › Accounts has Allow….
 
 use mailcraft_model::Id;
 use serde_json::json;
@@ -24,7 +25,7 @@ impl MailApp {
         }
         self.smtp_send_waits.insert(account);
         let asked = self.dialog.is_none() && self.signing_in.is_none() && self.ask_sync(account);
-        (!asked).then(|| tl!("Mail waits in the Outbox: sending it needs your permission. File › Info › Ask again").to_string())
+        (!asked).then(|| tl!("Mail waits in the Outbox: sending it needs your permission. File › Accounts › General › Allow…").to_string())
     }
 
     /// Whether `account`'s mail waits for the owner's permission to go over SMTP.
@@ -46,7 +47,7 @@ impl MailApp {
             return None;
         }
         if !given {
-            // (Not put again by itself at every Send/Receive: File › Info has Ask again.)
+            // (Not put again by itself at every Send/Receive: File › Accounts' General tab has Allow….)
             self.sync_declined.insert(account);
             return Some(tl!("Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox").to_string());
         }
@@ -62,7 +63,7 @@ impl MailApp {
         self.start_sync(&json!({"account": account})).err()
     }
 
-    /// Sending's part of File › Info's line about keeping in step with Outlook: `None` while
+    /// Sending's part of Sync with Outlook on File › Accounts' General tab: `None` while
     /// nothing waits for it.
     pub(crate) fn smtp_sync_part(&self, account: Id) -> Option<(String, bool, Perm)> {
         if !self.smtp_send_waiting(account) {

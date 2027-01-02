@@ -3098,7 +3098,7 @@ pub(crate) fn sized_window(
         .min_size(min)
         .show(ctx, |ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            crate::forms::kit::hosted(crate::forms::kit::Host { id: 0, fill: true }, || add(ui));
+            crate::forms::kit::hosted(crate::forms::kit::Host { id: 0, fill: true, bar: false }, || add(ui));
         });
     let outer = shown.map(|r| r.response.rect.size());
     // The owner's size is one they made by dragging one of egui's handles on the dialog's edges and
@@ -3730,7 +3730,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 if turned_down {
                     ui.label(
                         egui::RichText::new(tl!(
-                            "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+                            "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Accounts › Connection)."
                         ))
                         .color(t.orange),
                     );

@@ -641,47 +641,63 @@ fn the_password_is_remembered_with_the_system_when_the_owner_lets_it_be_and_read
 }
 
 #[test]
-fn file_info_shows_the_server_the_user_name_the_sign_in_and_the_trusted_certificate_with_forget() {
+fn file_accounts_shows_the_server_the_user_name_the_sign_in_and_the_trusted_certificate_with_forget() {
     let host = Host::default();
     let (mut a, id) = trusting(&host);
     a.session.mailbox.account_mut(id).unwrap().ews.as_mut().unwrap().username = "CORP\\ada".into();
     a.ews_signed_in.insert(id, "ntlm".into());
-    a.execute("ui.backstage", json!({"value": true, "page": "info"})).unwrap();
+    a.execute("ui.backstage", json!({"value": true, "page": "accounts", "account": id, "tab": "connection"})).unwrap();
     let mut h = window(a);
-    // (The card's own line is painted, not a label: read it as the card does.)
-    let card = crate::backstage::account_detail(h.state(), h.state().session.mailbox.account(id).unwrap());
-    assert_eq!(card, "Exchange server mail.example.org");
-    for shown in [
-        &format!("Server: {URL}"),
-        "User name: CORP\\ada",
-        "Signs in with: NTLM",
-        "Trusted certificate (SHA-256 fingerprint):",
-        &grouped(&"ab".repeat(32)),
-    ] {
+    // The Sign-in card's rows, each a label of its own (the page's header names the account, not
+    // its server or user name).
+    for shown in ["Server", "mail.example.org", "User name", "CORP\\ada"] {
+        assert!(h.query_all_by_label(shown).next().is_some(), "{shown}");
+    }
+    for shown in ["Trusted certificate (SHA-256 fingerprint):", &grouped(&"ab".repeat(32))] {
         assert!(says(&h, shown), "{shown}");
     }
     // "not kept in step yet: this part is not built" is gone.
     assert!(!says(&h, "this part is not built"));
-    h.get_by_role_and_label(Role::Link, "Forget").click();
-    h.run_steps(5);
+    // The whole address and how it signs in are under Advanced.
+    open_advanced(&mut h);
+    assert!(says(&h, URL) && says(&h, "NTLM"));
+    // Forget asks first.
+    h.get_by_role_and_label(Role::Button, "Forget…").scroll_to_me();
+    h.run_steps(3);
+    click(&mut h, "Forget…");
+    assert!(!h.state().session.mailbox.account(id).and_then(|a| a.ews.as_ref()).is_some_and(|e| e.trusted.is_empty()));
+    click(&mut h, "Forget Certificate");
     assert_eq!(h.state().session.mailbox.account(id).and_then(|a| a.ews.as_ref()).map(|e| e.trusted.clone()), Some(String::new()));
     assert!(!says(&h, "Trusted certificate (SHA-256 fingerprint):"));
 }
 
+/// Unfolds Advanced on File › Accounts' Connection tab.
+fn open_advanced(h: &mut Harness<'static, MailApp>) {
+    h.get_by_label_contains("the server's full address").scroll_to_me();
+    h.run_steps(3);
+    h.get_by_label_contains("the server's full address").click();
+    h.run_steps(3);
+}
+
 #[test]
-fn file_info_before_any_run_and_with_a_certificate_waiting() {
+fn file_accounts_before_any_run_and_with_a_certificate_waiting() {
     let host = Host::default();
     let (mut a, id) = trusting(&host);
     a.session.mailbox.account_mut(id).unwrap().ews.as_mut().unwrap().trusted.clear();
     a.ews_certificate.insert(id, "cd".repeat(32));
-    a.execute("ui.backstage", json!({"value": true, "page": "info"})).unwrap();
+    a.execute("ui.backstage", json!({"value": true, "page": "accounts", "account": id, "tab": "connection"})).unwrap();
     let mut h = window(a);
-    assert!(says(&h, "User name: ada@example.org") && says(&h, "Signs in with: not known until the first Send/Receive"));
+    assert!(h.query_all_by_label("User name").next().is_some() && says(&h, "Needs attention"));
+    assert!(h.query_all_by_label("ada@example.org").count() >= 2, "the user name, beside the account's name");
     let card = crate::backstage::account_detail(h.state(), h.state().session.mailbox.account(id).unwrap());
     assert_eq!(card, "Exchange server mail.example.org · the server's certificate needs your say");
-    assert!(says(&h, "The server shows a certificate that needs your say."));
+    assert!(says(&h, "mail.example.org shows a certificate MailCraft doesn't know."));
     assert!(!says(&h, "Trusted certificate"));
-    h.get_by_role_and_label(Role::Link, "Review certificate…").click();
+    open_advanced(&mut h);
+    assert!(says(&h, "not known until the first Send/Receive"));
+    h.get_by_role_and_label(Role::Button, "Review Certificate…").scroll_to_me();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "Review Certificate…").click();
     h.run_steps(5);
     assert_eq!(page(&h), Some(Page::ExchangeChecking));
     assert!(host.last(|job| job.certificate_only));

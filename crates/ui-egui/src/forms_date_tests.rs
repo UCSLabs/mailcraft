@@ -185,7 +185,7 @@ fn a_typing_in_another_window_does_not_hold_back_this_one() {
     // Each window's field has an id of its own, so one that is typed holds back only its own form.
     use crate::forms::kit::{Host, date_typing, field_id, hosted};
     let ctx = egui::Context::default();
-    let other = Host { id: 7, fill: true };
+    let other = Host { id: 7, fill: true, bar: false };
     let memory = hosted(other, || field_id("start_date")).with("typed");
     ctx.data_mut(|d| d.insert_temp(memory, ("10/28/2026".to_string(), "2026-10-28".to_string())));
     assert!(hosted(other, || date_typing(&ctx, "start_date", "2026-10-28")));

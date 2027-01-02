@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Find in File › Info › Calendars and Contacts (#209, D7): what the window asks of the host
+//! Find in File › Accounts › Connection (#209, D7): what the window asks of the host
 //! ([`DavFindJob`]) and what the host tells it ([`DavFindEvent`]).
 //!
 //! The window only collects; the host searches on a thread of its own, and nothing is sent before

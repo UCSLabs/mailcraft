@@ -102,7 +102,7 @@ fn a_new_signature_renamed_with_enter_keeps_the_name() {
 fn a_click_elsewhere_keeps_the_typed_name() {
     let mut w = signatures();
     type_new_name(&mut w, "Renamed");
-    let at = w.get_by_label("Choose default signatures").rect().center();
+    let at = w.get_by_label("Each account chooses its default signatures on its General tab in File › Accounts.").rect().center();
     testing::click(&mut w, at, egui::PointerButton::Primary, 1);
     w.run_steps(3);
     assert_eq!(names(&w), vec!["Renamed".to_string()]);

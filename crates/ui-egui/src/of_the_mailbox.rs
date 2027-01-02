@@ -359,6 +359,7 @@ impl MailApp {
             // sign-in it was asked with as it comes (`job_sign_in`).
             dialog: _,
             dialog_next: _,
+            accounts_page: _,
             asking: _,
             auto_replies: _,
             fetching: _,

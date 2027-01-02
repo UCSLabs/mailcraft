@@ -16,7 +16,7 @@
 //! doesn't cover it ([`RulesResult::consent_needed`]): nothing of the rules is sent, and the window
 //! asks the owner the one question of [`crate::server_sync`], then Microsoft's page. Until it is
 //! allowed the account's rules stay on this computer and run here, and the server's are still read
-//! and shown: only the changes wait. File › Info says where it stands, with Ask again.
+//! and shown: only the changes wait. File › Accounts says where it stands, with Allow….
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -259,7 +259,7 @@ impl MailApp {
     }
 
     /// The one question went away unanswered: the rules stay here, and nobody is asked again by
-    /// itself (File › Info has Ask again).
+    /// itself (File › Accounts has Allow…).
     pub(crate) fn rules_sync_not_now(&mut self, account: Id) {
         if matches!(self.session.driver.rules.perm.get(&account), Some(Permission::Needed | Permission::Asking)) {
             self.session.driver.rules.perm.insert(account, Permission::Declined);
@@ -280,7 +280,7 @@ impl MailApp {
         }
     }
 
-    /// The rules' part of File › Info's line about keeping in step with Outlook.
+    /// The rules' part of File › Accounts's line about keeping in step with Outlook.
     pub(crate) fn rules_sync_part(&self, account: Id) -> Option<(String, bool, crate::server_sync::Perm)> {
         use crate::server_sync::Perm;
         let (line, again) = self.rules_line(account)?;
@@ -304,14 +304,16 @@ impl MailApp {
     pub(crate) fn rules_wait_reason(&self, account: Id) -> String {
         match self.session.driver.rules.perm.get(&account) {
             Some(Permission::Needed | Permission::Asking) => tl!("waiting for your permission to change the rules on the server").to_string(),
-            Some(Permission::Declined | Permission::Denied) => tl!("not allowed on the server yet: File › Info › Ask again").to_string(),
+            Some(Permission::Declined | Permission::Denied) => {
+                tl!("not allowed on the server yet: File › Accounts › General › Sync with Outlook").to_string()
+            }
             Some(Permission::Refused(why)) => why.clone(),
             Some(Permission::SignInOver(_)) => tl!("Microsoft no longer takes the sign-in").to_string(),
             Some(Permission::Given) | None => tl!("it goes to the server at the next connection").to_string(),
         }
     }
 
-    /// What File › Info says under an account's card about its rules, and whether there is a way
+    /// What File › Accounts says under an account's card about its rules, and whether there is a way
     /// to ask again. `None` for an account whose server keeps no rules.
     pub(crate) fn rules_line(&self, account: Id) -> Option<(String, bool)> {
         self.services.graph_rules.as_ref()?;

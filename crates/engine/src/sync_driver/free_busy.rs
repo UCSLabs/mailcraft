@@ -214,7 +214,7 @@ impl Session {
             return Err(said!("You're working offline. Turn off Work Offline (Send / Receive) to connect.").in_lang(lang));
         }
         if self.driver.calendar.consent_needed.contains(&account.id) {
-            return Err(said!("Seeing when other people are busy needs your permission: File › Info › Connect calendar and contacts").in_lang(lang));
+            return Err(said!("Seeing when other people are busy needs your permission: File › Accounts › General").in_lang(lang));
         }
         Ok(account.clone())
     }

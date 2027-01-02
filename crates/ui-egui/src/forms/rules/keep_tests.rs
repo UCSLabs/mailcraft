@@ -684,7 +684,7 @@ fn delete_rules_question_says_the_server_too_only_for_a_rule_it_has() {
     assert_eq!(
         RulesForm::delete_said(&app, id).as_deref(),
         Some(
-            "The rule \"Club\" will be deleted. It is deleted on the server of noor@example.org too, once MailCraft may change the server's rules (File › Info › Ask again)."
+            "The rule \"Club\" will be deleted. It is deleted on the server of noor@example.org too, once MailCraft may change the server's rules (File › Accounts › General › Sync with Outlook)."
         )
     );
     let fixed = app.session.mailbox.rules.iter_mut().find(|r| r.id == id).unwrap().server.as_mut().unwrap();
