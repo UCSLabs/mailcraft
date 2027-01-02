@@ -343,6 +343,7 @@ impl MailApp {
             sync_outgoing_password,
             ews_ask_again,
             password_ask_again,
+            typed_passwords,
             shared_next,
             setup_sign_in,
             setup_client,
@@ -619,6 +620,7 @@ impl MailApp {
         if let Some(asks) = password_ask_again {
             asks.retain(|id| !gone(id, Forgotten));
         }
+        typed_passwords.retain(|typed| !gone(&typed.account, Forgotten));
         // (Each of these five is kept with the server and the user it is for, and used for no other.)
         older_passwords.retain(|(id, _), _| !gone(id, Kept));
         dav_passwords.retain(|(id, _), _| !gone(id, Kept));

@@ -208,7 +208,7 @@ impl MailApp {
             || self.run_under_way()
             || self.ews_extra_syncing()
             || self.send_gate.is_some()
-            || self.dialog.is_some()
+            || self.dialog_holds_runs()
             || self.calendar_job_for(account)
             || self.ews_calendar_reading()
         {

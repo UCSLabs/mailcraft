@@ -790,9 +790,11 @@ fn no_send_receive_starts_while_the_copy_is_written_and_then_it_goes_on() {
         let (mut app, account, dir) = app(&format!("copy-quiet-{n}"));
         let pending = copying_host(&mut app);
         let runs = slow_imap(&mut app);
+        // (A round is due from the moment the copy is being written.)
+        app.session.driver.set_auto_sync(false);
         let mut h = window(app);
-        assert!(runs.lock().unwrap().is_empty(), "the page is up");
         click(&mut h, "Switch");
+        h.state_mut().session.driver.set_auto_sync(true);
         h.state_mut().set_dialog(None);
         h.run_steps(8);
         assert!(runs.lock().unwrap().is_empty(), "a round started by itself");
@@ -807,7 +809,7 @@ fn no_send_receive_starts_while_the_copy_is_written_and_then_it_goes_on() {
             _ => drop(pending.lock().unwrap().take()),
         }
         h.run_steps(8);
-        // (Why it failed is in a message box, and a round waits for what is open to close.)
+        // (Why it failed is in a message box.)
         if end != "written" {
             click(&mut h, "OK");
             h.run_steps(4);
@@ -917,8 +919,11 @@ fn a_run_that_was_stopped_or_had_a_problem_doesnt_hold_a_switch_nothing_waits_fo
     for stop in [true, false] {
         let (mut app, account, dir) = app(&format!("run-over-{stop}"));
         let runs = slow_imap(&mut app);
+        // (The run is the owner's: a round by itself would start behind the page.)
+        app.session.driver.set_auto_sync(false);
         let mut h = window(app);
         h.state_mut().execute("ui.sync", json!({"account": account})).unwrap();
+        h.state_mut().session.driver.set_auto_sync(true);
         click(&mut h, "Switch");
         // The page, looked up meanwhile, says what it waits for and no more.
         h.state_mut().execute("ui.graphSwitch", json!({"account": account})).unwrap();
@@ -947,8 +952,10 @@ fn a_run_that_was_stopped_or_had_a_problem_doesnt_hold_a_switch_nothing_waits_fo
 fn a_run_called_off_for_what_waits_opens_no_page_and_the_switch_follows() {
     let (mut app, account, dir) = app("called-off");
     let runs = slow_imap(&mut app);
+    app.session.driver.set_auto_sync(false);
     let mut h = window(app);
     h.state_mut().execute("ui.sync", json!({"account": account})).unwrap();
+    h.state_mut().session.driver.set_auto_sync(true);
     let (req, tx) = runs.lock().unwrap().pop().unwrap();
     // It is bringing mail down.
     tx.send(brings(&req, "Late news", true)).unwrap();
