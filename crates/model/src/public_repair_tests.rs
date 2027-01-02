@@ -5247,13 +5247,16 @@ fn a_repaired_owner_is_not_renamed_twice_by_a_swap() {
 #[test]
 fn an_unsent_appointment_of_a_renumbered_account_still_goes_up() {
     use crate::remote::{EventChange, EventChangeKind};
-    for number in [8, OUT_OF_RANGE] {
+    // (With and without a calendar row of the renumbered account's own, CodeRabbit on #3184.)
+    for (number, row) in [(8, true), (OUT_OF_RANGE, true), (8, false), (OUT_OF_RANGE, false)] {
         let mut mb = Mailbox::default();
         let opened_public = vec![PublicFolder { id: "pf-holidays".into(), name: "Holidays".into(), kind: PublicFolderKind::Calendar }];
         mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, opened_public, ..Default::default() });
         mb.accounts.push(Account { id: number, email: "ben@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
         let own = Origin { account: number, id: "calendar".into(), ..Default::default() };
-        mb.calendars.push(Calendar { id: 40, name: "Calendar".into(), origin: own, ..Default::default() });
+        if row {
+            mb.calendars.push(Calendar { id: 40, name: "Calendar".into(), origin: own, ..Default::default() });
+        }
         let pick = Origin { account: 7, id: "pf-holidays".into(), ..Default::default() };
         mb.calendars.push(Calendar { id: 46, name: "Holidays".into(), group: PUBLIC_GROUP.into(), origin: pick, ..Default::default() });
         // (On the mirror, and in no calendar at all.)
@@ -5267,8 +5270,15 @@ fn an_unsent_appointment_of_a_renumbered_account_still_goes_up() {
         let ben = mb.accounts.iter().find(|a| a.email == "ben@example.org").unwrap().id;
         for event in [90, 91] {
             let kept = mb.event(event).expect("stands");
-            assert_eq!((kept.calendar, kept.origin.account), (40, ben), "account {number}, {event}: in its account's calendar");
-            assert!(mb.event_changes.iter().any(|c| c.event == event && c.account == ben), "account {number}, {event}: {:?}", mb.event_changes);
+            assert_eq!(kept.origin.account, ben, "account {number}, row {row}, {event}: still its account's");
+            if row {
+                assert_eq!(kept.calendar, 40, "account {number}, {event}: in its account's calendar");
+            }
+            assert!(
+                mb.event_changes.iter().any(|c| c.event == event && c.account == ben),
+                "account {number}, row {row}, {event}: {:?}",
+                mb.event_changes
+            );
         }
     }
 }

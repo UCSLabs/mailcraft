@@ -4,7 +4,7 @@
 //! held, Copy and Paste), the number of days in view, and how the calendar is drawn (its time
 //! scale, week numbers).
 
-use mailcraft_model::Event;
+use mailcraft_model::{Event, Id};
 use mailcraft_time::DateTime;
 use serde_json::{Value, json};
 
@@ -101,10 +101,7 @@ fn copy(s: &mut Session, v: &Value) -> CmdResult {
         };
         (start, end)
     };
-    let calendar = match p::id(v, "calendar") {
-        Some(c) => s.mailbox.calendar(c).map(|calendar| calendar.id).ok_or_else(|| failed!("no calendar with id {id}", id = c))?,
-        None => source.calendar,
-    };
+    let calendar = copy_destination(s, v, &source)?;
     let copy = Event {
         calendar,
         title: source.title.clone(),
@@ -125,6 +122,23 @@ fn copy(s: &mut Session, v: &Value) -> CmdResult {
     // A copy is the selection, and it replaces whatever typed set stood before.
     super::calendar::focus(s, made);
     Ok(json!({"id": made, "copyOf": id}))
+}
+
+/// The calendar a copy of `source` goes into: the one `calendar` names, else the original's.
+fn copy_destination(s: &Session, v: &Value, source: &Event) -> Result<Id, CmdError> {
+    match p::id(v, "calendar") {
+        Some(c) => s.mailbox.calendar(c).map(|calendar| calendar.id).ok_or_else(|| failed!("no calendar with id {id}", id = c)),
+        None => Ok(source.calendar),
+    }
+}
+
+/// The event `calendar.copy` with `v` copies and the calendar the copy goes into, read as
+/// [`copy`] reads them, for the agent gate: `None` when it names an event or a calendar the
+/// command would refuse.
+pub(crate) fn copy_into(s: &Session, v: &Value) -> Option<(Id, Id)> {
+    let id = p::id_strict(v, "id").ok()?.or(s.sel.event)?;
+    let source = s.mailbox.event(id)?;
+    Some((id, copy_destination(s, v, source).ok()?))
 }
 
 fn days(s: &mut Session, v: &Value) -> CmdResult {

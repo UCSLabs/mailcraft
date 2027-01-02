@@ -193,7 +193,7 @@ impl MailApp {
         if !self.ews_turned_down(account) {
             return false;
         }
-        let dialog = dialogs::Dialog::password_for_sync_with_browse(account, false, browse, false, true);
+        let dialog = dialogs::Dialog::password_for_sync_with_browse(self, account, false, browse, false, true);
         self.set_dialog(Some(dialog));
         self.dialog.is_some()
     }
@@ -214,8 +214,14 @@ impl MailApp {
     /// Not after a read that failed, until the owner asks ([`Self::archive_failed`]).
     pub(crate) fn read_archive(&mut self, archive: Id) {
         // (A run under way, a Graph job without a stream of pieces too, holds the run state this
-        // read would take: it waits, and a later frame tries again, #1834 review.)
-        if self.run_under_way() || self.offline() || self.archive_failed.contains(&archive) || self.ews_secret(archive).is_none() {
+        // read would take: it waits, and a later frame tries again, #1834 review. So does the copy
+        // written before a switch to Graph, #3335.)
+        if self.run_under_way()
+            || self.graph_switch_copy.is_some()
+            || self.offline()
+            || self.archive_failed.contains(&archive)
+            || self.ews_secret(archive).is_none()
+        {
             return;
         }
         let on_screen = self.archive_folder_on_screen().filter(|(_, account)| *account == archive).map_or(0, |(folder, _)| folder);
@@ -379,7 +385,7 @@ impl MailApp {
                 .then(|| self.session.public_folders.get(&account).filter(|listing| listing.asked).map(|listing| listing.browse_token))
                 .flatten();
             let refused = browse.is_some_and(|token| self.ews_refused.refused_browse(&holder, token));
-            let dialog = dialogs::Dialog::password_for_sync_with_browse(holder, false, browse, quiet, refused);
+            let dialog = dialogs::Dialog::password_for_sync_with_browse(self, holder, false, browse, quiet, refused);
             return self.ask_in(Some(dialog), "password");
         };
         // The owner asked, or typed a replacement: a password turned down before is tried again.
@@ -669,6 +675,21 @@ impl MailApp {
                             self.ews_refused.insert_browse(holder, token);
                         }
                     }
+                    // (Called off to be started again, as at a run's end and for a run beside the first:
+                    // the account goes back first in line, and the browse the run carried, or a piece
+                    // of it settled, is asked once more. Not after a refusal, which asks the owner first.)
+                    if current
+                        && !refused
+                        && let Some((whose, _, true, quiet)) = self.sync_run
+                    {
+                        self.sync_run = None;
+                        let settled = self.ews_browse_settled.take().filter(|(of, _, _)| *of == account).map(|(_, token, _)| token);
+                        if let Some(token) = browse.or(settled) {
+                            mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token);
+                        }
+                        self.session.driver.round.queue.push_front((whose, quiet));
+                        self.put_run_marks_back(whose);
+                    }
                     self.sync_sign_in_over();
                     if current {
                         if quiet_look {
@@ -894,7 +915,7 @@ impl MailApp {
                         self.ews_refused.insert_browse(holder, token);
                     }
                     if asked && self.dialog.is_none() {
-                        let dialog = dialogs::Dialog::password_for_sync_with_browse(holder, false, retry_browse, false, true);
+                        let dialog = dialogs::Dialog::password_for_sync_with_browse(self, holder, false, retry_browse, false, true);
                         self.set_dialog(Some(dialog));
                     } else if asked {
                         self.ews_ask_again = Some((holder, retry_browse));

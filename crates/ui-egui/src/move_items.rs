@@ -133,6 +133,13 @@ impl MoveItems {
         Some((if self.copy { "mail.copy" } else { "mail.move" }, params))
     }
 
+    /// The command OK runs, its messages named; before a folder is marked, as into the folder in view.
+    pub(crate) fn runs(&self, app: &MailApp) -> Option<(&'static str, Value)> {
+        let ids = self.ids.clone().unwrap_or_else(|| selected(app));
+        let folder = self.tree.marked().unwrap_or(app.session.view.folder);
+        Some((if self.copy { "mail.copy" } else { "mail.move" }, json!({"ids": ids, "folder": folder})))
+    }
+
     /// Runs the command with the folder marked: the dialog closes when it is done, and says why when
     /// it isn't.
     pub fn go(&mut self, app: &mut MailApp) -> Outcome {

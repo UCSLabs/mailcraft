@@ -51,6 +51,18 @@ impl Session {
         if self.compose.as_ref().is_some_and(|c| c.id == id) { self.compose.as_mut() } else { self.composing.iter_mut().find(|c| c.id == id) }
     }
 
+    /// Note that the message being written `compose` (its id as a command answers it; `null`: the
+    /// current one) was given something that the accounts `from` have ([`Compose::carries`]).
+    pub(crate) fn note_carried(&mut self, compose: &Value, from: impl IntoIterator<Item = mailcraft_model::Id>) {
+        let c = match compose.as_u64() {
+            Some(id) => self.composing_by_id_mut(id),
+            None => self.compose.as_mut(),
+        };
+        if let Some(c) = c {
+            c.carries.extend(from);
+        }
+    }
+
     /// The message being written that a call with `params` acts on: the one its `compose` id
     /// names (read as the command reads it, `3.0` too), else the current one. A `compose` that
     /// names none open is none.

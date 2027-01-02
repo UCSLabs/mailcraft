@@ -211,7 +211,8 @@ pub struct AddressRecord {
 pub struct AttachmentRecord {
     /// Its index among the message's attachments.
     pub index: u32,
-    pub name: String,
+    /// Its name made safe, and what may be done with it: what the core itself goes by.
+    pub check: crate::attachments::AttachmentCheck,
     pub mime: String,
     pub size: u64,
     /// Shown inside the body (a picture of it) rather than listed.

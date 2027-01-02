@@ -13,6 +13,8 @@ use crate::dav::{Limits, run};
 const ORIGIN: &str = "https://dav.example.org";
 const USER: &str = "owner@example.org";
 const PASSWORD: &str = "test-only-not-a-secret";
+/// The question for the owner alone: the listing asks for it beside the rest.
+const OWNER: &str = "<d:prop><d:owner/></d:prop>";
 
 fn meeting(answer: &str) -> String {
     format!(
@@ -133,17 +135,17 @@ fn an_owner_the_server_hides_or_puts_elsewhere_is_nobody_to_answer_for() {
     let elsewhere = "<d:owner><d:href>https://evil.example.net/p/</d:href></d:owner>";
     let principal = "<c:calendar-user-address-set><d:href>/dav/principals/owner/</d:href><d:href>urn:uuid:1</d:href></c:calendar-user-address-set>";
     for (of, with, said) in [
-        ("<d:owner/>", Some((207, elsewhere)), Some(false)),
-        ("<d:owner/>", Some((207, "")), Some(false)),
-        ("<d:owner/>", Some((403, "")), Some(false)),
-        ("<d:owner/>", Some((500, "")), None),
-        ("<d:owner/>", None, None),
+        (OWNER, Some((207, elsewhere)), Some(false)),
+        (OWNER, Some((207, "")), Some(false)),
+        (OWNER, Some((403, "")), Some(false)),
+        (OWNER, Some((500, "")), None),
+        (OWNER, None, None),
         ("calendar-user-address-set", Some((207, principal)), Some(false)),
         ("calendar-user-address-set", Some((404, "")), Some(false)),
         ("calendar-user-address-set", Some((503, "")), None),
         // (Answered, but for the one property: the server couldn't say just now.)
         (
-            "<d:owner/>",
+            OWNER,
             Some((
                 207,
                 "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat><d:propstat><d:prop><d:owner/></d:prop><d:status>HTTP/1.1 503 Busy</d:status></d:propstat><d:propstat><d:prop>",
@@ -192,10 +194,10 @@ fn an_answer_about_another_resource_is_none() {
     }
     let (calendar, principal) = ("/dav/cal/owner/work/", "/dav/principals/owner/");
     for (of, asked, says, said) in [
-        ("<d:owner/>", calendar, "/dav/cal/owner/other/", false),
-        ("<d:owner/>", calendar, "/dav/cal/owner/", false),
-        ("<d:owner/>", calendar, "/dav/cal/owner/work", true),
-        ("<d:owner/>", calendar, "/dav/cal/./owner/w%6Frk/", true),
+        (OWNER, calendar, "/dav/cal/owner/other/", false),
+        (OWNER, calendar, "/dav/cal/owner/", false),
+        (OWNER, calendar, "/dav/cal/owner/work", true),
+        (OWNER, calendar, "/dav/cal/./owner/w%6Frk/", true),
         ("calendar-user-address-set", principal, "/dav/principals/cy/", false),
         ("calendar-user-address-set", principal, "/dav/principals/owner", true),
     ] {
@@ -213,7 +215,7 @@ fn an_answer_about_another_query_is_none() {
     impl HttpExchange for Queried<'_> {
         fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
             let asked = String::from_utf8_lossy(request.body()).into_owned();
-            let (href, prop) = if request.field("authorization").is_some() && asked.contains("<d:owner/>") {
+            let (href, prop) = if request.field("authorization").is_some() && asked.contains(OWNER) {
                 (request.url().trim_start_matches(ORIGIN), "<d:owner><d:href>/dav/p?id=a</d:href></d:owner>".to_string())
             } else if asked.contains("calendar-user-address-set") && request.url().ends_with("/dav/p?id=a") {
                 let mine = format!("<c:calendar-user-address-set><d:href>mailto:{USER}</d:href></c:calendar-user-address-set>");
@@ -248,7 +250,7 @@ fn a_question_that_is_turned_away_says_nothing_of_the_password() {
             self.0.exchange(request)
         }
     }
-    for (method, body) in [(Method::Options, ""), (Method::Propfind, "<d:owner/>"), (Method::Propfind, "calendar-user-address-set")] {
+    for (method, body) in [(Method::Options, ""), (Method::Propfind, OWNER), (Method::Propfind, "calendar-user-address-set")] {
         let s = server(true);
         let plain = go(&s, &ask(true));
         let out = go(&Shut(&s, method, body), &ask(true));
@@ -413,11 +415,38 @@ fn a_server_error_for_the_resource_itself_is_no_answer() {
             Ok(HttpResponse::new(207, body.into_bytes()).with_field("content-type", "application/xml"))
         }
     }
-    for of in ["<d:owner/>", "calendar-user-address-set"] {
+    for of in [OWNER, "calendar-user-address-set"] {
         for (status, said) in [("503 Busy", None), ("507 Insufficient Storage", None), ("404 Not Found", Some(false))] {
             let s = server(true);
             let out = go(&Status(&s, of, status), &ask(true));
             assert_eq!((schedules(&out, "Work"), out.problem), (said, DavProblem::None), "{of} {status}");
         }
     }
+}
+
+/// Whose each calendar and address book is comes with the listing: the account's own, a
+/// colleague's, and nothing where the server doesn't say.
+#[test]
+fn the_listing_says_whose_a_calendar_is() {
+    let s = server(true);
+    s.add_calendar("cy", "Cy", false);
+    s.set_colleagues("cy");
+    let out = go(&s, &ask(true));
+    let theirs = |out: &DavDownload, name: &str| {
+        out.listing.as_ref().and_then(|l| l.calendars.iter().find(|c| c.name == name)).unwrap_or_else(|| panic!("no {name}")).theirs
+    };
+    assert_eq!((theirs(&out, "Work"), theirs(&out, "Cy")), (Some(false), Some(true)));
+    struct Silent<'a>(&'a StandIn);
+    impl HttpExchange for Silent<'_> {
+        fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let answer = self.0.exchange(request)?;
+            if answer.status() != 207 {
+                return Ok(answer);
+            }
+            let body = String::from_utf8_lossy(answer.body()).replace("d:owner", "d:nobody").into_bytes();
+            Ok(HttpResponse::new(answer.status(), body).with_field("content-type", "application/xml"))
+        }
+    }
+    let out = go(&Silent(&s), &DavAsk { scheduling: false, ..ask(true) });
+    assert_eq!(theirs(&out, "Work"), None);
 }

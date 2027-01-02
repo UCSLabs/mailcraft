@@ -430,7 +430,9 @@ fn dial(
 ) -> Result<TcpStream, NetError> {
     let failed = |reason: Text| NetError::Connect { host: host.to_string(), reason };
     let found: Vec<SocketAddr> = (host, port).to_socket_addrs().map_err(|_| failed(said!("the name couldn't be looked up")))?.collect();
-    let addresses = allowed(found, loopback_only, reach).map_err(failed)?;
+    let addresses =
+        allowed(found, loopback_only, reach, || nat64_answer(connect, left, || crate::pictures::system_addresses(crate::nat64::DISCOVERY_NAME, 0)))
+            .map_err(failed)?;
     let tcp = connect_first(&addresses, connect, left).map_err(failed)?;
     // No time at all would mean "wait for ever".
     let io = Some(io.max(Duration::from_millis(1)));
@@ -443,12 +445,39 @@ fn dial(
     Ok(tcp)
 }
 
-/// Those of the addresses a name has that may be connected to, or why none of them may.
-fn allowed(found: Vec<SocketAddr>, loopback_only: bool, reach: Reach) -> Result<Vec<SocketAddr>, Text> {
-    if reach == Reach::Public && !found.iter().all(|address| crate::pictures::is_public(address.ip())) {
-        return Err(said!("its address is on this computer or a private network"));
+/// Those of the addresses a name has that may be connected to, or why none of them may. With
+/// [`Reach::Public`], an IPv6 address is also judged by the IPv4 one it carries under a NAT64
+/// prefix of the network's own ([`crate::nat64`]), which `nat64` finds the addresses of
+/// `ipv4only.arpa` for; it is asked only when there is an IPv6 address to judge, and without an
+/// answer no IPv6 address is connected to.
+fn allowed(mut found: Vec<SocketAddr>, loopback_only: bool, reach: Reach, nat64: impl FnOnce() -> Vec<SocketAddr>) -> Result<Vec<SocketAddr>, Text> {
+    if reach == Reach::Public {
+        let inside = || said!("its address is on this computer or a private network");
+        if !found.iter().all(|address| crate::pictures::is_public(address.ip())) {
+            return Err(inside());
+        }
+        if found.iter().any(SocketAddr::is_ipv6) {
+            let answer = nat64();
+            if answer.is_empty() {
+                found.retain(SocketAddr::is_ipv4);
+                if found.is_empty() {
+                    return Err(said!("the name couldn't be looked up"));
+                }
+            }
+            let prefixes = crate::nat64::prefixes(&answer);
+            if found.iter().any(|address| crate::nat64::reaches_inside(&prefixes, address.ip())) {
+                return Err(inside());
+            }
+        }
     }
     Ok(found.into_iter().filter(|a| !loopback_only || a.ip().is_loopback()).take(MAX_ADDRESSES).collect())
+}
+
+/// The addresses `look` finds for [`crate::nat64::DISCOVERY_NAME`]; none when there are none, or when it
+/// doesn't say within `connect` and what is `left` of the caller's time (a few seconds of it at most).
+fn nat64_answer(connect: Duration, left: &dyn Fn() -> Duration, look: impl FnOnce() -> Vec<SocketAddr> + Send + 'static) -> Vec<SocketAddr> {
+    let patience = connect.min(left()).min(crate::pictures::NAT64_PATIENCE);
+    crate::pictures::within(patience, &crate::pictures::Cancel::new(), look).unwrap_or_default()
 }
 
 /// Connect using the bounded fallback loop shared with the deterministic regressions, within

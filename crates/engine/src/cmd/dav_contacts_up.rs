@@ -167,7 +167,31 @@ fn kept_card(file: Option<&Path>, note: &ContactChange) -> Result<String, CmdErr
         // (Made there, and its card not looked at yet: [`merge_contacts`].)
         return Err(fail(if etag.is_empty() && note.unsure.is_some() { STILL_SENT } else { NO_TAG }));
     }
-    file.and_then(|file| dav_cards::read(file, note.account, &note.remote, etag)).ok_or_else(|| fail(NO_CARD))
+    let Some(file) = file else { return Err(fail(NO_CARD)) };
+    dav_cards::read(file, note.account, &note.remote, etag)
+        .ok_or_else(|| dav_cards::elsewhere(file, note.account).map_or_else(|| fail(NO_CARD), |folder| super::dav_sync::no_folder(&folder)))
+}
+
+/// The changes whose card isn't beside the mailbox file `file`, where the mailbox is kept from now on: instead
+/// of being given up each has its card looked at on its server first ([`ContactChange::unsure`]). How many.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn wait_for_cards(s: &mut Session, file: &Path) -> usize {
+    let mut waiting = 0;
+    for at in 0..s.mailbox.contact_changes.len() {
+        let Some(note) = s.mailbox.contact_changes.get(at) else { break };
+        let etag = note.base.as_deref().map_or("", |b| b.origin.change_key.as_str());
+        let lost = note.kind == ContactChangeKind::Change
+            && note.unsure.is_none()
+            && s.mailbox.account(note.account).is_some_and(mailcraft_model::Account::contacts_in_dav)
+            && strong_entity_tag(etag)
+            && !dav_cards::in_the_way(file, note.account)
+            && dav_cards::read(file, note.account, &note.remote, etag).is_none();
+        if let Some(note) = s.mailbox.contact_changes.get_mut(at).filter(|_| lost) {
+            note.unsure = Some(Box::default());
+            waiting += 1;
+        }
+    }
+    waiting
 }
 
 /// The vCard version the address book takes alone, where it says so.
@@ -189,6 +213,14 @@ fn from_old(raw: &str, here: &Contact, only: Option<&str>) -> Result<String, Cmd
         return Err(fail(OTHER_VERSION));
     }
     edit_card(raw, here, &ContactField::ALL.into_iter().collect()).map_err(|_| cannot(raw))
+}
+
+/// Whether the cards [`card_of`] reads for `note` can't be read just now: its own account's, and, of a contact
+/// moved here, those of the account it is moved from.
+fn cards_away(s: &Session, note: &ContactChange, here: &Contact) -> bool {
+    let source = s.mailbox.contact_changes.iter().find(|n| here.moved_from != 0 && n.contact == here.moved_from);
+    let accounts = [Some(note.account), source.map(|n| n.account)];
+    s.path.as_deref().is_some_and(|file| accounts.into_iter().flatten().any(|account| dav_cards::in_the_way(file, account)))
 }
 
 /// The card `note` sends for the contact as it is here, and whether it is made from what is shown
@@ -317,6 +349,7 @@ pub fn waiting(s: &Session) -> impl Iterator<Item = Id> + '_ {
     let due = move |n: &&ContactChange| {
         n.next_try <= now
             && s.sends_contact_changes(n.account)
+            && !super::contacts_remote::from_file(&s.mailbox, n)
             && !(n.kind == ContactChangeKind::Delete && held.contains(&n.contact))
             && home(&s.mailbox, n.folder).is_some_and(|f| f.writable)
             && s.mailbox.account(n.account).is_some_and(mailcraft_model::Account::contacts_in_dav)
@@ -334,7 +367,8 @@ pub(super) fn writes(s: &mut Session, account: Id) -> Vec<DavWrite> {
     }
     let now = s.now();
     let held = super::contacts_move::held_deletions(&s.mailbox);
-    let notes: Vec<ContactChange> = s.mailbox.contact_changes.iter().filter(|n| n.account == account && n.next_try <= now).cloned().collect();
+    let due = |n: &&ContactChange| n.account == account && n.next_try <= now && !super::contacts_remote::from_file(&s.mailbox, n);
+    let notes: Vec<ContactChange> = s.mailbox.contact_changes.iter().filter(due).cloned().collect();
     let (mut writes, mut bytes, mut lost) = (Vec::new(), 0usize, Vec::new());
     for note in notes {
         if writes.len() >= MAX_WRITES || bytes >= MAX_SENT {
@@ -390,6 +424,8 @@ pub(super) fn writes(s: &mut Session, account: Id) -> Vec<DavWrite> {
                         }
                         write.raw = raw;
                     }
+                    // (It waits while the cards can't be read.)
+                    Err(_) if cards_away(s, &note, &here) => continue,
                     Err(why) => {
                         lost.push((note, why.to_string()));
                         continue;

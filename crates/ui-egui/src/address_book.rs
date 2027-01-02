@@ -177,6 +177,11 @@ impl Drop for Pending {
 }
 
 impl AddressBook {
+    /// The account whose address list it shows.
+    pub(crate) fn account(&self) -> Id {
+        self.account
+    }
+
     fn new(account: Id, opening: u64) -> Self {
         Self {
             account,
