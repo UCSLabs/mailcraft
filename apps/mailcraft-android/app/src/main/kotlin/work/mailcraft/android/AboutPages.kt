@@ -126,9 +126,39 @@ internal fun SpaceCard(texts: Texts, ask: SpaceAsk, actions: SettingsActions) {
     }
 }
 
+/** What a removal loses that no server has, a line for each kind there is, or that it could not be counted. */
+internal fun unsentLines(texts: Texts, unsent: Unsent): List<String> = listOfNotNull(
+    unsent.messages.takeIf { it > 0 }?.let {
+        texts.tn(
+            it.toULong(),
+            "{n} message in the Outbox has not been sent and will be lost.",
+            "{n} messages in the Outbox have not been sent and will be lost.",
+        )
+    },
+    unsent.changes.takeIf { it > 0 }?.let {
+        texts.tn(
+            it.toULong(),
+            "{n} change has not reached the server and will be lost.",
+            "{n} changes have not reached the server and will be lost.",
+        )
+    },
+    unsent.onlyHere.takeIf { it > 0 }?.let {
+        texts.tn(
+            it.toULong(),
+            "{n} item (mail, calendar, to-dos, contacts or notes) is kept on this phone alone and will be lost.",
+            "{n} items (mail, calendar, to-dos, contacts or notes) are kept on this phone alone and will be lost.",
+        )
+    },
+    if (unsent.counted) {
+        null
+    } else {
+        texts.t("What only this phone has could not be counted. Anything that has not reached a server will be lost.")
+    },
+)
+
 /** Asked before everything kept on the phone is removed. */
 @Composable
-internal fun RemoveDataCard(texts: Texts, removal: Removal, actions: SettingsActions) {
+internal fun RemoveDataCard(texts: Texts, removal: Removal, actions: SettingsActions, unsent: Unsent = Unsent()) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(modifier = Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gutter)) {
             Text(texts.t("Remove all local data?"), style = MaterialTheme.typography.titleMedium)
@@ -136,6 +166,9 @@ internal fun RemoveDataCard(texts: Texts, removal: Removal, actions: SettingsAct
                 texts.t("All mail and every account kept on this phone are removed, with every sign-in. Nothing is deleted from your mail provider's servers. This can't be undone."),
                 style = MaterialTheme.typography.bodyMedium,
             )
+            unsentLines(texts, unsent).forEach {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            }
             if (removal == Removal.Failed) {
                 Text(
                     texts.t("Not everything could be removed. Some of it is still here. Try again."),
@@ -143,7 +176,14 @@ internal fun RemoveDataCard(texts: Texts, removal: Removal, actions: SettingsAct
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            val working = removal == Removal.Working
+            if (removal == Removal.NotKept) {
+                Text(
+                    texts.t("Your choice to keep the rest could not be saved, so MailCraft may finish the removal when it starts again. Free some space on this phone, then choose Keep data again."),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            val working = removal == Removal.Working || removal == Removal.Keeping
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = actions.onRemoveCancel, enabled = !working) { Text(texts.t("Keep data")) }
                 TextButton(onClick = actions.onRemoveConfirm, enabled = !working) { Text(texts.t("Remove")) }
@@ -168,11 +208,13 @@ internal fun RemovalNoticeCard(texts: Texts, message: String, actions: SettingsA
 
 /** The questions that float over whatever Settings screen is showing. */
 @Composable
-internal fun RemovalDialogs(texts: Texts, removal: Removal, actions: SettingsActions) {
-    when (removal) {
-        Removal.Asking, Removal.Working, Removal.Failed ->
+internal fun RemovalDialogs(texts: Texts, ui: SettingsUi, actions: SettingsActions) {
+    when (val removal = ui.removal) {
+        Removal.Asking, Removal.Working, Removal.Failed, Removal.Keeping, Removal.NotKept ->
             Dialog(onDismissRequest = actions.onRemoveCancel) {
-                Box(modifier = Modifier.verticalScroll(rememberScrollState())) { RemoveDataCard(texts, removal, actions) }
+                Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    RemoveDataCard(texts, removal, actions, ui.unsent)
+                }
             }
         is Removal.Notice ->
             Dialog(onDismissRequest = actions.onRemoveNoticeRead) {

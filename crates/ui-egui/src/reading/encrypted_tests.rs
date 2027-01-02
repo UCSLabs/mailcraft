@@ -896,3 +896,114 @@ fn a_quoted_picture_of_a_deleted_encrypted_original_is_asked_about_first() {
     // In the reading pane the same picture says nothing of a quote.
     assert!(super::select::Pick::new(0, &shown).open_params(&app.session, super::Place::Pane, true).get("quote").is_none());
 }
+
+/// Every kind of link an opened message can have, in HTML and in text.
+const LINKED: [&str; 2] = [
+    "Content-Type: text/html; charset=utf-8\r\n\r\n<h1><a href=\"https://ev.example/?a\">Head</a></h1><p>Press <a href=\"https://ev.example/?b\">here</a> or https://ev.example/?c or \
+     <a href=\"mailto:x@ev.example?body=d\">write</a></p><ul><li><a href=\"tel:+15550100\">ring</a></li></ul>\
+     <table border=\"1\"><tr><td><a href=\"https://ev.example/?e\">cell</a></td></tr></table>\
+     <a href=\"https://ev.example/?f\"><img src=\"https://ev.example/p.png\" width=\"40\" height=\"40\" alt=\"pic\"></a>\r\n",
+    "Content-Type: text/plain; charset=utf-8\r\n\r\nPress https://ev.example/?g or write to x@ev.example\r\n",
+];
+
+/// How many links `blocks` has, on text and on pictures.
+fn links_in(blocks: &[mailcraft_html::Block]) -> usize {
+    use mailcraft_html::BlockKind;
+    let of = |b: &mailcraft_html::Block| {
+        b.spans.iter().filter(|s| s.link.is_some()).count()
+            + match &b.kind {
+                BlockKind::Image { link, .. } => usize::from(link.is_some()),
+                BlockKind::Table(t) => t.rows.iter().flat_map(|r| &r.cells).map(|c| links_in(&c.blocks)).sum(),
+                _ => 0,
+            }
+    };
+    blocks.iter().map(of).sum()
+}
+
+/// What an encryption that can't tell a change opened to has no link that leads anywhere, wherever it
+/// is shown; what any other opened to has them all.
+#[test]
+fn the_links_of_an_opened_message_lead_nowhere_unless_it_can_tell_it_was_not_changed() {
+    use super::{Place, view};
+    for entity in LINKED {
+        for authenticated in [true, false] {
+            let (mut app, ids, _) = app_with(1);
+            let job = app.session.begin_decrypt(ids[0]).unwrap();
+            let data = Zeroizing::new(entity.as_bytes().to_vec());
+            app.session.finish_decrypt(ids[0], job.token, Ok(Plain { data, inline: false, signatures: Vec::new(), authenticated }));
+            let view = app.session.decrypted_message(ids[0]).unwrap();
+            let ctx = egui::Context::default();
+            for place in [Place::Pane, Place::Window(7), Place::Quote, Place::Preview] {
+                let links = links_in(&view::doc_in(&ctx, &view, place, true, mailcraft_html::Env::default()).blocks);
+                assert_eq!(links > 0, authenticated, "{place:?}: {links}");
+                // (Where its words would have led is kept to be told, and laid out as no link.)
+                let doc = view::doc_in(&ctx, &view, place, true, mailcraft_html::Env::default());
+                let told = doc.blocks.iter().flat_map(|b| &b.spans).filter(|s| s.inert.is_some()).count();
+                assert!(told == 0 || !authenticated, "{place:?}");
+                assert!(entity != LINKED[0] || (told > 0) != authenticated, "{place:?}: {told}");
+            }
+            // The stored message is never marked, nor what it is written as.
+            assert!(!app.session.mailbox.message(ids[0]).unwrap().links_inert);
+        }
+    }
+}
+
+/// Every text painted in the last frame.
+fn painted(harness: &egui_kittest::Harness<'_, crate::MailApp>) -> String {
+    fn walk(shape: &egui::Shape, out: &mut String) {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
+            egui::Shape::Text(t) => out.extend([t.galley.text(), "\n"]),
+            _ => {}
+        }
+    }
+    let mut out = String::new();
+    harness.output().shapes.iter().for_each(|s| walk(&s.shape, &mut out));
+    out
+}
+
+/// A click on such a link opens nothing and writes no message; the same link in a message whose
+/// encryption tells a change opens.
+#[test]
+fn a_click_on_a_link_of_an_opened_message_opens_it_only_when_it_can_tell_it_was_not_changed() {
+    for authenticated in [true, false] {
+        let (mut app, ids, host) = app_with(1);
+        let id = ids[0];
+        app.run("mail.select", json!({"id": id})).unwrap();
+        let mut harness = super::tests::window(app, (1280.0, 1000.0));
+        harness.run_steps(4);
+        // (In real time: the dwell is the clock's.)
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        harness.run_steps(3);
+        for (_, tx) in host.answers.lock().unwrap().drain(..) {
+            let data = Zeroizing::new(LINKED[0].as_bytes().to_vec());
+            tx.send(Ok(Plain { data, inline: false, signatures: Vec::new(), authenticated })).unwrap();
+        }
+        harness.run_steps(6);
+        // (The pointer over it tells where it goes, or would have.)
+        let on = super::tests::gap(&harness, id, "Press ", 7) + egui::vec2(1.0, 0.0);
+        harness.event(egui::Event::PointerMoved(on));
+        harness.run_steps(4);
+        assert!(painted(&harness).contains("https://ev.example/?b"), "{authenticated}");
+        let mut asked = 0;
+        for at in [7, 15, 40] {
+            let on = super::tests::gap(&harness, id, "Press ", at) + egui::vec2(1.0, 0.0);
+            harness.event(egui::Event::PointerMoved(on));
+            harness.run_steps(2);
+            for pressed in [true, false] {
+                harness.event(egui::Event::PointerButton {
+                    pos: on,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+                harness.step();
+                asked += harness.output().platform_output.commands.iter().filter(|c| matches!(c, egui::OutputCommand::OpenUrl(_))).count();
+            }
+            // (Apart from the next, which would be a double click.)
+            harness.run_steps(40);
+        }
+        assert_eq!(asked > 0, authenticated, "{asked} links opened");
+        assert!(harness.state().session.compose.is_none());
+    }
+}

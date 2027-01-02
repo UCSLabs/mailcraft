@@ -271,14 +271,18 @@ fn calendar_form(message: &Message) -> Option<(usize, String)> {
         if !part.inline || !part.content_id.is_empty() || media::safe_media_type(&part.mime) != "text/calendar" {
             return None;
         }
-        let text = std::str::from_utf8(&part.data).ok()?;
-        let method = text.lines().take(100).find_map(|line| {
-            let (name, value) = line.split_once(':')?;
-            name.trim().eq_ignore_ascii_case("METHOD").then(|| value.trim())
-        })?;
-        let word = !method.is_empty() && method.len() <= 16 && method.bytes().all(|b| b.is_ascii_alphabetic());
-        word.then(|| (index, method.to_ascii_uppercase()))
+        calendar_method(&part.data).map(|method| (index, method))
     })
+}
+
+/// The `METHOD` of iCalendar `data`, in capitals: one plain word in its first lines.
+pub fn calendar_method(data: &[u8]) -> Option<String> {
+    let method = std::str::from_utf8(data).ok()?.lines().take(100).find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        name.trim().eq_ignore_ascii_case("METHOD").then(|| value.trim())
+    })?;
+    let word = !method.is_empty() && method.len() <= 16 && method.bytes().all(|b| b.is_ascii_alphabetic());
+    word.then(|| method.to_ascii_uppercase())
 }
 
 /// The body of `message` as the entity a Digital signature is made over (#30, RFC 8551 §3.1,

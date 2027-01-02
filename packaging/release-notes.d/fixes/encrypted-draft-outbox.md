@@ -1,0 +1,2 @@
+- A draft marked Encrypt that is moved into an Outbox no longer leaves as readable text when it can't be Encrypted: whatever the account, it is held there, and says to open it and send it.
+- A message marked Encrypt that isn't Encrypted yet is never put in a folder of another account by moving or copying it: its server would have had the readable text.

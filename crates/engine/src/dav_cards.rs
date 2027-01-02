@@ -68,6 +68,28 @@ pub(crate) fn read_any(mailbox_file: &Path, account: Id, href: &str) -> Option<(
     doc.split_once('\n').map(|(etag, raw)| (etag.to_string(), raw.to_string()))
 }
 
+/// Whether the cards of the account can't be read just now: none of them is gone for all that is known.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn in_the_way(mailbox_file: &Path, account: Id) -> bool {
+    crate::dav_raw::cards_in_the_way(mailbox_file, account)
+}
+
+/// What is in the place of the folder of the account's cards ([`crate::dav_raw::cards_elsewhere`]).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn elsewhere(mailbox_file: &Path, account: Id) -> Option<std::path::PathBuf> {
+    crate::dav_raw::cards_elsewhere(mailbox_file, account)
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn elsewhere(_: &Path, _: Id) -> Option<std::path::PathBuf> {
+    None
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn in_the_way(_: &Path, _: Id) -> bool {
+    false
+}
+
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn read(_: &Path, _: Id, _: &str, _: &str) -> Option<String> {
     None

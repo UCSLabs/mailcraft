@@ -505,7 +505,7 @@ pub(crate) fn held_outbox_counts(app: &MailApp) -> BTreeMap<Id, u64> {
     let mailbox = &app.session.mailbox;
     let mut held = BTreeMap::new();
     let mut count = |message: &Message| {
-        if !message.held.is_empty() {
+        if message.on_hold() {
             *held.entry(message.account).or_default() += 1;
         }
     };
@@ -520,7 +520,7 @@ pub(crate) fn held_outbox_counts(app: &MailApp) -> BTreeMap<Id, u64> {
     } else {
         #[cfg(test)]
         HELD_OUTBOX_SCANS.with(|scans| scans.set(scans.get() + 1));
-        for message in mailbox.messages.values().filter(|message| !message.held.is_empty()) {
+        for message in mailbox.messages.values().filter(|message| message.on_hold()) {
             if mailbox.folder(message.folder).is_some_and(|folder| folder.kind == FolderKind::Outbox) {
                 count(message);
             }
@@ -649,6 +649,8 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                     }
                     if let Some((msg, at)) = &app.status_msg
                         && crate::now_ms() - at < STATUS_MSG_MS
+                        // (It may name a file or a server, which `ui.inspect` doesn't give an agent either.)
+                        && !app.agents_picture_waits()
                     {
                         let shown = st_most(ui, msg, t.accent_text, full_w * STATUS_MSG_SHARE);
                         app.hit.add("statusMessage", 0, shown.rect);

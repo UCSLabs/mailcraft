@@ -47,6 +47,13 @@ zeroize = "1"
 epaint = { workspace = true, features = ["color_fonts"] }
 # The part of the settings file that names people and places is encrypted (`private_settings`).
 ring = { workspace = true }
+# A new folder in the temporary folder that only the owner opens (`own_temp`).
+tempfile = { workspace = true }
+
+# Whose a folder in the temporary folder is, before an old one is taken away (`own_temp`);
+# already in the tree under the engine.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1", default-features = false, features = ["std", "process"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # The browser clock (the std clocks panic on wasm32).
@@ -58,6 +65,8 @@ serde_json = { workspace = true }
 toml = "1"
 
 [dev-dependencies]
+# GIFs with a frame beside their screen, for the tests of what a picture may take.
+gif = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
 toml = "1"

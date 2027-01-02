@@ -3499,7 +3499,7 @@ fn gap_at(harness: &Window, place: Place, id: u64, start: &str, n: usize) -> (St
     .unwrap_or_else(|| panic!("nothing is laid out at {place:?}"))
 }
 
-fn gap(harness: &Window, id: u64, start: &str, n: usize) -> egui::Pos2 {
+pub(super) fn gap(harness: &Window, id: u64, start: &str, n: usize) -> egui::Pos2 {
     gap_at(harness, Place::Pane, id, start, n).1
 }
 
@@ -5610,5 +5610,88 @@ fn a_spacer_row_at_the_foot_of_a_column_keeps_its_room_in_the_pane() {
             in_frame(false, |ctx| find(&lay_out(ctx, &m, 700.0), "After the signature").rect.min.y)
         };
         assert!(after(foot) - after("") >= 29.0, "{table}");
+    }
+}
+
+/// A lossless WebP of over a megabyte, as a screenshot is: shown in the pane, as a contact's picture
+/// and in a signature.
+#[test]
+fn a_large_lossless_webp_is_shown() {
+    let noisy = |w: u32, h: u32| {
+        let mut seed = 7u32;
+        let image = image::RgbImage::from_fn(w, h, |x, _| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            image::Rgb([24, 16, 8].map(|by| (x / 8) as u8 ^ (seed >> by) as u8 & 7))
+        });
+        encode(image::DynamicImage::ImageRgb8(image), image::ImageFormat::WebP)
+    };
+    let wide = noisy(1920, 1080);
+    assert!(wide.len() > 1_000_000, "{}", wide.len());
+    assert_eq!(super::images::decode(&wide, 1920, 1920).unwrap().size, [1920, 1080]);
+    assert!(super::images::decode_raster_within(&wide, 2048, 64, 64).is_some());
+    assert!(super::images::decode_raster_within(&noisy(2048, 2048), 2048, 64, 64).is_some());
+}
+
+/// A lossy WebP as small as an icon or a dividing line: shown in the pane and as a contact's picture.
+#[test]
+fn a_small_lossy_webp_is_shown() {
+    for (w, h) in [(1u16, 1u16), (18, 18), (24, 24), (600, 4)] {
+        // A frame of zeros: 1000 bytes of it are its first part.
+        let frame = [&[0x10, 0x7D, 0, 0x9D, 0x01, 0x2A][..], &w.to_le_bytes(), &h.to_le_bytes(), &[0; 2000]].concat();
+        let size = frame.len() as u32;
+        let webp = [&b"RIFF"[..], &(size + 12).to_le_bytes(), b"WEBPVP8 ", &size.to_le_bytes(), &frame].concat();
+        assert_eq!(super::images::probe(&webp), Some([w, h].map(u32::from)));
+        assert!(super::images::decode(&webp, 1920, 1920).is_some(), "{w} x {h}");
+        assert!(super::images::decode_raster_within(&webp, 2048, 64, 64).is_some(), "{w} x {h}");
+    }
+}
+
+/// The pictures of a message are looked at together while it is laid out: what that takes has one limit
+/// for all of them, and those over it aren't shown. Another message has it anew.
+#[test]
+fn looking_at_the_pictures_of_a_message_has_a_limit_for_all() {
+    // 2048 x 2048 pixels, with a picture of 512 x 512 in two colours in its headers.
+    let webp = |n: u8| {
+        let mut bits: Vec<bool> = Vec::new();
+        let mut put = |value: u32, count: u32| bits.extend((0..count).map(|i| value >> i & 1 == 1));
+        for (value, count) in [(0x2F, 8), (2047, 14), (2047, 14), (0, 4), (1, 7), (1, 4), (0b111, 3), (0, 16), (0x111, 12)] {
+            put(value, count);
+        }
+        for _ in 0..512 * 16 {
+            put(0, 32);
+        }
+        for (value, count) in [(0, 3), (0x11111, 20), (0, 32), (u32::from(n), 8)] {
+            put(value, count);
+        }
+        let stream: Vec<u8> = bits.chunks(8).map(|byte| byte.iter().rev().fold(0, |sum, bit| sum << 1 | u8::from(*bit))).collect();
+        let size = stream.len() as u32;
+        std::sync::Arc::new([&b"RIFF"[..], &(size + 12).to_le_bytes(), b"WEBPVP8L", &size.to_le_bytes(), &stream].concat())
+    };
+    let all: Vec<_> = (0..20).map(webp).collect();
+    let fit = (super::images::ALL_ROUNDS / (512 * 512)) as usize;
+    let (mut pane, mut list) = (super::images::Pictures::default(), super::attachment_pictures::Thumbs::default());
+    for (n, data) in all.iter().enumerate() {
+        let shown = (n < fit).then_some([2048, 2048]);
+        assert_eq!(pane.size(data, 5), shown, "{n}");
+        assert_eq!(list.size(data, 5), shown, "{n}, in the list");
+    }
+    assert_eq!(pane.rounds_left(5), 0);
+    assert!(pane.size(&std::sync::Arc::new(png(24, 16)), 5).is_some(), "what takes nothing is shown");
+    assert!(pane.size(&webp(99), 9).is_some(), "another message");
+}
+
+/// A GIF that plays is decoded within a limit of its own.
+#[test]
+fn a_gif_too_large_to_play_is_not_decoded() {
+    for (side, frames) in [(64u16, 1), (6000, 0)] {
+        // (Its screen, which the frame is a part of.)
+        let mut bytes = gif(64, 64);
+        bytes[6..10].copy_from_slice(&[side.to_le_bytes(), side.to_le_bytes()].concat());
+        let mut taken = 0;
+        super::gif::round(&bytes, [8, 8], &mut |_| {
+            taken += 1;
+            true
+        });
+        assert_eq!(taken, frames, "{side}");
     }
 }

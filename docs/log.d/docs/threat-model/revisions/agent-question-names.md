@@ -1,0 +1,1 @@
+| 2027-01-01 | patch | An agent's question names what it is about and can't be written into by the text it quotes; what is asked goes by where the owner's data ends up, and a place nobody said is the account's own counts as others' |

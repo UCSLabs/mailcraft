@@ -149,11 +149,13 @@ fn a_question_names_the_event_a_command_acts_on_not_a_message_beside_it() {
     let subject = s.mailbox.message(message).map(|m| m.subject.clone()).unwrap();
     s.sel.event = None;
     // `calendar.forward` and `calendar.delete` act on `id` and don't read `message`: the question
-    // names the event, never the mail a `message` beside it names.
+    // is about the event, and the mail a `message` beside it names is only said to be given too.
     for command in ["calendar.forward", "calendar.delete"] {
         let said = describe(&s, command, &json!({"id": event, "message": message, "to": "x@example.org", "send": true}));
         assert!(said.contains(&title), "{command}: {said}");
-        assert!(!said.contains("meeting request") && !said.contains(&subject), "{command}: {said}");
+        assert!(!said.contains("meeting request"), "{command}: {said}");
+        let at = |text: &str| said.find(text);
+        assert!(at(&subject).is_none() || (at(&title) < at("; with ") && at("; with ") < at(&subject)), "{command}: {said}");
     }
     // An answer to a request in the mail still names the request.
     let said = describe(&s, "calendar.respond", &json!({"message": message, "response": "accept"}));

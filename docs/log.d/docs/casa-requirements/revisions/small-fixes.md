@@ -1,0 +1,1 @@
+| 2027-01-01 | patch | CASA-5.1.5, DASA-1.4.3 and DASA-1.4.4 name the checks of NAT64 addresses, of the folder an agent may use and of what decoding a picture takes, with their tests; no status changed |
