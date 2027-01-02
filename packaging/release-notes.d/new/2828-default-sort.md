@@ -1,0 +1,1 @@
+- Choose a default sort in File > Options: every mail folder is arranged by it until you sort that folder yourself ([#2828](https://github.com/UCSLabs/mailcraft/issues/2828)).

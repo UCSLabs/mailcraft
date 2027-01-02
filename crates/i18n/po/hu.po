@@ -2824,6 +2824,12 @@ msgstr "A címzettek ezt fogják látni"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Ascending"
+msgstr "Növekvő"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ask again"
 msgstr "Újbóli engedélykérés"
 
@@ -6044,6 +6050,12 @@ msgstr "Alapértelmezett fiók"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Default sort"
+msgstr "Alapértelmezett rendezés"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default spelling language"
 msgstr "A helyesírás-ellenőrzés alapértelmezett nyelve"
 
@@ -6260,6 +6272,12 @@ msgstr "A szervező nem mondta, hogy nem jön el, és a többi meghívott még m
 #, fuzzy
 msgid "Department"
 msgstr "Osztály"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Descending"
+msgstr "Csökkenő"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -23517,6 +23535,12 @@ msgstr "A kulcs, ami ezt tette, nem lehet, hogy aláírja."
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "A kulcsot eltávolították a számítógépről."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The last one picked"
+msgstr "Az utoljára választott"
 
 #. ribbon location
 #: crates/ui-egui/src/lib.rs

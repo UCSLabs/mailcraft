@@ -2837,6 +2837,12 @@ msgstr "Kot vidijo prejemniki"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Ascending"
+msgstr "Naraščajoče"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ask again"
 msgstr "Vprašaj znova"
 
@@ -6065,6 +6071,12 @@ msgstr "Privzeti račun"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Default sort"
+msgstr "Privzeto razvrščanje"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default spelling language"
 msgstr "Privzeti jezik črkovanja"
 
@@ -6285,6 +6297,12 @@ msgstr "Z brisanjem ga odstranite samo iz svojega koledarja. Organizator ne izve
 #, fuzzy
 msgid "Department"
 msgstr "Oddelek"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Descending"
+msgstr "Padajoče"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -23630,6 +23648,12 @@ msgstr "Ključ, ki ga je ustvaril, ni tak, ki sme podpisovati."
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "Ključ je bil odstranjen s tega računalnika."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The last one picked"
+msgstr "Nazadnje izbrano"
 
 #. ribbon location
 #: crates/ui-egui/src/lib.rs

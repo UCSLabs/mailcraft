@@ -2828,6 +2828,12 @@ msgstr "Alıcıların gördüğü gibi"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Ascending"
+msgstr "Artan"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ask again"
 msgstr "Yeniden sor"
 
@@ -6054,6 +6060,12 @@ msgstr "Varsayılan hesap"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Default sort"
+msgstr "Varsayılan sıralama"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default spelling language"
 msgstr "Varsayılan yazım dili"
 
@@ -6272,6 +6284,12 @@ msgstr "Silmek, toplantıyı yalnızca takviminizden kaldırır. Düzenleyene ge
 #, fuzzy
 msgid "Department"
 msgstr "Bölüm"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Descending"
+msgstr "Azalan"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -23553,6 +23571,12 @@ msgstr "Bunu oluşturan anahtar imzalama yetkisine sahip değil."
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "Anahtar bu bilgisayardan kaldırıldı."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The last one picked"
+msgstr "Son seçilen"
 
 #. ribbon location
 #: crates/ui-egui/src/lib.rs

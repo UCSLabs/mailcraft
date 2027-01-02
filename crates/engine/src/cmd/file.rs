@@ -45,7 +45,7 @@ pub fn specs() -> Vec<CommandSpec> {
             r#"{} — whether the mailbox file is encrypted (`encrypted`), how many files in the clear MailCraft kept beside it, older copies of it and reports of imports (`plainCopies`), and whether something of before its encryption changed is still there (`unfinished`), and doesn't fit the mailbox file (`leftAlone`), the paths of what isn't encrypted beside an encrypted one (`inTheClear`), and of what a change of its encryption left (`left`), which stays until the owner removes it or moves it aside, and the folders that were moved aside (`aside`), which may hold mail that is missing. Doing that, turning it on or off, and seeing the recovery key, are the owner's own clicks in the window (File › Info)"#,
         ),
         CommandSpec::new("file.options", "Options", "File", options).pure().params(
-            r#"{"clock"?: "auto" (the interface language's) | "12" | "24" (independent of the language), "twelveHour"?: bool, "listDates"?: "auto" | "date" | "dateTime" | "custom" (when each message in the message list came: as short as says it, or always the whole date, or the whole date and the time, or as listDateFormat writes it), "listDateFormat"?: text of at most 40 characters for "custom": d dd ddd dddd, M MM MMM MMMM, yy yyyy, h hh H HH, mm, tt, other text in quotes; it needs a day and a month, "weekStart"?: "sun"|"mon"|…, "workDays"?: ["mon",…], "workStart"?: 0-23, "workEnd"?: 1-24, "markReadOnOpen"?: bool, "afterRemoval"?: "below" | "above" | "heading" (which message is selected after the selected one is archived, deleted or moved; "heading": the way the arrow keys last went, below after a click), "readDelay"?: 0-999 (seconds a message stays in the reading pane before it is marked read; 0: at once), "defaultReminder"?: minutes | null, "quoteOnReply"?: bool, "editOriginal"?: bool, "autoLists"?: bool, "autoCapitalize"?: bool, "previewLines"?: 0-3, "syncLimit"?: number, "syncMinutes"?: 0-1440 (0: only when asked)}"#,
+            r#"{"clock"?: "auto" (the interface language's) | "12" | "24" (independent of the language), "twelveHour"?: bool, "listDates"?: "auto" | "date" | "dateTime" | "custom" (when each message in the message list came: as short as says it, or always the whole date, or the whole date and the time, or as listDateFormat writes it), "listDateFormat"?: text of at most 40 characters for "custom": d dd ddd dddd, M MM MMM MMMM, yy yyyy, h hh H HH, mm, tt, other text in quotes; it needs a day and a month, "weekStart"?: "sun"|"mon"|…, "workDays"?: ["mon",…], "workStart"?: 0-23, "workEnd"?: 1-24, "markReadOnOpen"?: bool, "afterRemoval"?: "below" | "above" | "heading" (which message is selected after the selected one is archived, deleted or moved; "heading": the way the arrow keys last went, below after a click), "defaultSort"?: {"by", "descending"?, "then"?} | null (the sort a folder has until one is picked in it, as `view.sort` reads its params; null: the last one picked stays, #2828), "readDelay"?: 0-999 (seconds a message stays in the reading pane before it is marked read; 0: at once), "defaultReminder"?: minutes | null, "quoteOnReply"?: bool, "editOriginal"?: bool, "autoLists"?: bool, "autoCapitalize"?: bool, "previewLines"?: 0-3, "syncLimit"?: number, "syncMinutes"?: 0-1440 (0: only when asked)}"#,
         ),
     ]
 }
@@ -897,6 +897,13 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
         Some(Value::String(w)) if w == "heading" => prefs.after_removal = crate::session::AfterRemoval::Heading,
         Some(_) => return Err(bad("`afterRemoval` is \"below\", \"above\" or \"heading\"")),
     }
+    // The sort a folder has when none was picked in it (#2828); null: the last one picked stays.
+    match v.get("defaultSort") {
+        None => {}
+        Some(Value::Null) => prefs.default_sort = None,
+        Some(spec) if spec.is_object() => prefs.default_sort = Some(super::view::sort_spec(spec)?),
+        Some(_) => return Err(bad("`defaultSort` is {by, descending, then}, or null")),
+    }
     if let Some(d) = v.get("readDelay") {
         let secs = d.as_u64().ok_or_else(|| bad("`readDelay` is a whole number of seconds"))?;
         prefs.read_delay = secs.min(u64::from(crate::session::READ_DELAY_MAX)) as u32;
@@ -930,6 +937,12 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(n) = p::u64(v, "syncMinutes") {
         prefs.sync_minutes = n.min(1440) as u32;
     }
+    let sort_changed = prefs.default_sort != s.prefs.default_sort;
     s.prefs = prefs;
+    // A new default starts every folder over, the one in view too: the owner just chose it.
+    if sort_changed {
+        s.own_sorts.clear();
+        s.use_folder_sort();
+    }
     serde_json::to_value(&s.prefs).map_err(|e| fail(e.to_string()))
 }

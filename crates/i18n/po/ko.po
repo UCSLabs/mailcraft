@@ -2820,6 +2820,12 @@ msgstr "받는 사람이 보는 대로"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Ascending"
+msgstr "오름차순"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ask again"
 msgstr "다시 묻기"
 
@@ -6045,6 +6051,12 @@ msgstr "기본 계정"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Default sort"
+msgstr "기본 정렬"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default spelling language"
 msgstr "기본 맞춤법 언어"
 
@@ -6262,6 +6274,12 @@ msgstr "삭제하면 캘린더에서만 삭제됩니다. 주최자에게 귀하�
 #, fuzzy
 msgid "Department"
 msgstr "부서"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Descending"
+msgstr "내림차순"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -23510,6 +23528,12 @@ msgstr "그것을 만든 열쇠는 서명할 수 있는 열쇠가 아닙니다."
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "키가 이 컴퓨터에서 제거되었습니다."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The last one picked"
+msgstr "마지막으로 선택한 것"
 
 #. ribbon location
 #: crates/ui-egui/src/lib.rs

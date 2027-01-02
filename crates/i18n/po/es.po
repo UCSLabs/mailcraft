@@ -2824,6 +2824,12 @@ msgstr "Tal como lo ven los destinatarios"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Ascending"
+msgstr "Ascendente"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ask again"
 msgstr "Volver a preguntar"
 
@@ -6046,6 +6052,12 @@ msgstr "Cuenta predeterminada"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Default sort"
+msgstr "Orden predeterminado"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default spelling language"
 msgstr "Idioma predeterminado de revisión ortográfica"
 
@@ -6264,6 +6276,12 @@ msgstr "Al eliminarla solo se quita de su calendario. No se avisa al organizador
 #, fuzzy
 msgid "Department"
 msgstr "Departamento"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Descending"
+msgstr "Descendente"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -23524,6 +23542,12 @@ msgstr "La clave que lo creó no es una que pueda firmar."
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "La clave se quitó de este equipo."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The last one picked"
+msgstr "El último elegido"
 
 #. ribbon location
 #: crates/ui-egui/src/lib.rs

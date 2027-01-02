@@ -2828,6 +2828,12 @@ msgstr "Kuten vastaanottajat näkevät sen"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Ascending"
+msgstr "Nouseva"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Ask again"
 msgstr "Kysy uudelleen"
 
@@ -6054,6 +6060,12 @@ msgstr "Oletustili"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Default sort"
+msgstr "Oletuslajittelu"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default spelling language"
 msgstr "Oikeinkirjoituksen oletuskieli"
 
@@ -6272,6 +6284,12 @@ msgstr "Poistaminen poistaa sen vain omasta kalenteristasi. Järjestäjälle ei 
 #, fuzzy
 msgid "Department"
 msgstr "Osasto"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Descending"
+msgstr "Laskeva"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -23548,6 +23566,12 @@ msgstr "Sen tehnyt avain ei ole allekirjoitukseen sallittu."
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "Avain poistettiin tästä tietokoneesta."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The last one picked"
+msgstr "Viimeksi valittu"
 
 #. ribbon location
 #: crates/ui-egui/src/lib.rs

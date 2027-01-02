@@ -256,6 +256,8 @@ mod compose_signing_tests;
 #[cfg(test)]
 mod dates_numeric_tests;
 #[cfg(test)]
+mod folder_sort_tests;
+#[cfg(test)]
 mod folders_view_tests;
 /// The fonts of this computer that text is drawn in: what a message asks for and what the
 /// composer offers, the index of what is installed and the faces read for it.
@@ -1563,6 +1565,13 @@ pub struct UiState {
     pub rules_height: f32,
     /// Folders shown collapsed in the folder pane.
     pub collapsed_folders: Vec<Id>,
+    /// The arrangement picked in each mail folder, while File › Options has a default sort (#2828).
+    #[serde(deserialize_with = "mailcraft_engine::lenient_folder_sorts")]
+    pub folder_sorts: Vec<mailcraft_engine::FolderSort>,
+    /// Which mailbox file `folder_sorts` belong to (folder ids repeat between mailboxes): a hash,
+    /// as this field isn't sealed and a path names people and places. Empty with no folder sorts,
+    /// or no file.
+    pub folder_sorts_mailbox: String,
     /// The pin on the Favorites heading: on, All Accounts and the Favorites stay in view at the top
     /// of the folder pane while the folders under them scroll; off, all scroll together. Kept as
     /// `pinFavorites`.
@@ -1737,6 +1746,8 @@ impl Default for UiState {
             rules_width: 0.0,
             rules_height: 0.0,
             collapsed_folders: Vec::new(),
+            folder_sorts: Vec::new(),
+            folder_sorts_mailbox: String::new(),
             pin_favorites: false,
             show_all_accounts: true,
             recent: Vec::new(),
@@ -3505,12 +3516,23 @@ impl MailApp {
         }
     }
 
+    /// The mailbox file as `ui.json` names it: the SHA-256 of its path.
+    fn mailbox_name(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let Some(path) = self.session.path.as_ref() else { return String::new() };
+        Sha256::digest(path.as_os_str().as_encoded_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+    }
+
     /// Preferences to save between runs: the UI state plus the engine's preferences and view.
     pub fn prefs(&self) -> UiState {
         let mut ui = self.ui.clone();
         ui.window = ui.window.map(|window| window.scaled(ui.interface_size.zoom_factor().recip()));
         ui.options = self.session.prefs.clone();
         ui.view = self.session.view.clone();
+        // ponytail: one mailbox's folder sorts are kept, the one last open; a map by mailbox if
+        // switching between mailboxes should keep each one's.
+        ui.folder_sorts = self.session.folder_sorts();
+        ui.folder_sorts_mailbox = if ui.folder_sorts.is_empty() { String::new() } else { self.mailbox_name() };
         // All Accounts only while it is what the list shows (#625).
         ui.view.unified = mailcraft_engine::unified::of(&self.session);
         ui.task_account_address = self.choice_address(ui.view.task_account);
@@ -3597,6 +3619,12 @@ impl MailApp {
         {
             (v.folder, v.unified) = (anchor, Some(kind));
         }
+        // A default sort of File › Options is how the list opens (#2828), a folder's own sort kept from the last run first.
+        let saved = std::mem::take(&mut self.ui.folder_sorts);
+        if self.ui.folder_sorts_mailbox == self.mailbox_name() {
+            self.session.restore_folder_sorts(saved);
+        }
+        self.session.use_folder_sort();
     }
 
     /// Whether every account's folders of `kind` can be put in view (#625): while the folder pane
