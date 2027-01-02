@@ -142,8 +142,7 @@ pub(crate) fn answers(mailbox: &Mailbox) -> Option<String> {
         (a.id, a.sign_in_server(false), a.graph_switch, a.keep_categories.clone(), dav)
     };
     let all: Vec<_> = mailbox.each_account().map(of).collect();
-    let lists: Vec<_> =
-        mailbox.each_account().filter(|a| !a.trusted_servers.is_empty()).map(|a| (a.id, a.trusted_servers.as_slice())).collect();
+    let lists: Vec<_> = mailbox.each_account().filter(|a| !a.trusted_servers.is_empty()).map(|a| (a.id, a.trusted_servers.as_slice())).collect();
     let bytes = if lists.is_empty() { serde_json::to_vec(&all) } else { serde_json::to_vec(&(all, lists)) };
     Some(Digest::of(&bytes.ok()?).hex())
 }
