@@ -350,8 +350,13 @@ fn original_instant(remote: &RemoteEvent, at: Timestamp, offset_at: &dyn Fn(Time
     if !remote.all_day || midnight(&DateTime::from_timestamp(at, 0)) {
         return at;
     }
-    // (A day of a series with hours that is a whole day only now keeps the instant it had.)
-    there.filter(midnight).or_else(|| Some(here()).filter(midnight)).map_or(at, |day| DateTime::at_midnight(day.date).to_timestamp(0))
+    // (A day of a series with hours that is a whole day only now keeps the instant it had: where
+    // its zone is known, no midnight of the zone here makes it a day (CodeRabbit on #3184).)
+    let named = match there {
+        Some(there) => Some(there).filter(midnight),
+        None => Some(here()).filter(midnight),
+    };
+    named.map_or(at, |day| DateTime::at_midnight(day.date).to_timestamp(0))
 }
 
 /// The wall-clock times here of an event as a server has it: [`local_times`], with the days of a

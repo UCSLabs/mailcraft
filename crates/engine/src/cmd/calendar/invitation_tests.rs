@@ -768,7 +768,10 @@ fn a_whole_day_that_names_no_series_is_told_by_its_day() {
         (day.calendar, day.origin.account) = (9_001, ex);
         let public = s.mailbox.add_event(day).unwrap();
         let hours = RemoteEvent { original: Some(at(15, 14)), ..remote };
-        assert_eq!(crate::cmd::remote::event_from_remote(&hours, "", &|_| 0).origin.original, Some(at(15, 14)));
+        // (Wherever this computer is: 14:00 UTC is midnight ten hours east of it.)
+        for offset in [0, 10 * 60] {
+            assert_eq!(crate::cmd::remote::event_from_remote(&hours, "", &|_| offset).origin.original, Some(at(15, 14)), "{offset}");
+        }
         let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
         // Named by its date, or by the time that is midnight where the meeting is: in UTC, by
         // its own zone's clock or by another's. A time up to noon is of the date it says, and

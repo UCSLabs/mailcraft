@@ -196,6 +196,29 @@ fn forwarding_a_public_item_leaves_an_unsaved_form_open() {
     );
 }
 
+/// So with the Public Folders dialog for an account that can't have any (CodeRabbit on #3184).
+#[test]
+fn the_public_folders_dialog_that_stays_shut_leaves_an_unsaved_form_open() {
+    let mut a = app();
+    let ews = mailcraft_model::EwsServer { url: "https://exchange.example.org/EWS/Exchange.asmx".into(), ..Default::default() };
+    let mb = &mut a.session.mailbox;
+    let exchange = mb.accounts[0].id;
+    {
+        let owner = mb.account_mut(exchange).unwrap();
+        owner.kind = AccountKind::Exchange;
+        owner.ews = Some(ews);
+    }
+    let mut w = crate::people_view::testing::window_on(mb.clone(), "view.people");
+    w.state_mut().session.driver.set_auto_sync(false);
+    let local = w.state_mut().session.run("account.add", &json!({"email": "plain@example.org"})).unwrap()["id"].as_u64().unwrap();
+    w.state_mut().execute("ui.dialog", json!({"name": "contact"})).unwrap();
+    w.run_steps(3);
+    crate::people_view::testing::text(&mut w, "Ada");
+    let refused = w.state_mut().run("publicFolders.list", json!({"account": local}));
+    assert!(refused.is_err(), "the engine's refusal comes back: {refused:?}");
+    assert!(matches!(&w.state().dialog, Some(crate::dialogs::Dialog::Form(form)) if form.changed()), "the form stays");
+}
+
 /// An unchanged dialog is not an unsaved form: the old close-and-say path still applies, so the
 /// owner sees the command's refusal in a box instead of leaving the old dialog over it.
 #[test]

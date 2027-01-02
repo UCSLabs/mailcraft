@@ -845,6 +845,11 @@ fn the_event_budget_counts_events_and_everything_kept_of_them() {
     assert!(EventsRoom { events: 10, bytes: 0, ..EventsRoom::new() }.spent());
     assert!(EventsRoom { events: 10, bytes: event_bytes(&small) - 1, ..EventsRoom::new() }.spent());
     assert!(!EventsRoom { events: 10, bytes: event_bytes(&small), ..EventsRoom::new() }.spent());
+    // A master that can't take its place back is a budget stop, though a smaller event would
+    // still fit (CodeRabbit on #3184); one that fits takes it back past a stop already said.
+    let mut room = EventsRoom { events: 10, bytes: event_bytes(&small), ..EventsRoom::new() };
+    assert!(!room.restore(&invited(1)) && room.spent());
+    assert!(room.restore(&small));
 }
 
 /// A calendar's download cut to what a download is taken with is not whole: what was cut is

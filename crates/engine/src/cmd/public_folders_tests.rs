@@ -1915,6 +1915,10 @@ fn undone_after_the_folder_turned(clock_moves: bool) {
         ..Default::default()
     });
     let made = s.mailbox.add_event(mailcraft_model::Event { calendar: 500, title: "Mine".into(), ..Default::default() }).unwrap();
+    // (And one a damaged file left there that is another account's, on that one's server.)
+    let other = s.mailbox.add_account(Account { email: "bo@example.org".into(), ..Default::default() });
+    let theirs = Origin { account: other, id: "ev-bo".into(), ..Default::default() };
+    s.mailbox.add_event(mailcraft_model::Event { calendar: 500, title: "Theirs".into(), origin: theirs.clone(), ..Default::default() }).unwrap();
     s.mailbox.zone = s.zone().id().to_owned();
     s.run("account.edit", &json!({"id": account, "name": "Ada L."})).unwrap();
     crate::cmd::remote::apply_calendars(
@@ -1940,6 +1944,9 @@ fn undone_after_the_folder_turned(clock_moves: bool) {
     let kept = s.mailbox.events.values().find(|e| e.title == "Mine");
     let kept = kept.unwrap_or_else(|| panic!("the appointment made here is gone"));
     assert!(s.mailbox.calendars.iter().any(|c| c.id == kept.calendar), "and it stands on a calendar: {}", kept.calendar);
+    let other = s.mailbox.events.values().find(|e| e.title == "Theirs");
+    let other = other.unwrap_or_else(|| panic!("the other account's appointment is gone (CodeRabbit on #3184)"));
+    assert_eq!((&other.origin, other.calendar), (&theirs, kept.calendar), "still that account's");
     if !clock_moves {
         let own: Vec<u64> = s.mailbox.calendars.iter().filter(|c| c.is_own()).map(|c| c.id).collect();
         assert_eq!(own, [kept.calendar], "one calendar of the mailbox's own, with the appointment in it");

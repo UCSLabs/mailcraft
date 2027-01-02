@@ -78,10 +78,20 @@ pub(super) fn apply(e: &mut Event, v: &Value) -> Result<(), CmdError> {
 /// Why a Teams meeting can't be made in `calendar`; `None` when one can, as far as is known
 /// here (the server may still refuse, which is then said).
 pub fn teams_refusal(s: &Session, calendar: Id) -> Option<String> {
+    refusal_in(s, calendar, None)
+}
+
+/// [`teams_refusal`], for an appointment of `account` that is in `calendar` already: where a
+/// damaged file left two rows under the number, that account's says what can be made.
+fn refusal_in(s: &Session, calendar: Id, account: Option<Id>) -> Option<String> {
     if !served(s, calendar) {
         return Some("A Teams meeting is made by an account's server, and this calendar is kept on this computer only.".into());
     }
-    match s.mailbox.calendar(calendar) {
+    let row = match account {
+        Some(account) => remote::row_of(&s.mailbox, calendar, account),
+        None => s.mailbox.calendar(calendar),
+    };
+    match row {
         Some(c) if !c.allows_teams() => Some(format!("The account of the calendar \"{}\" can't make Teams meetings.", c.name)),
         _ => None,
     }
@@ -101,7 +111,8 @@ pub(super) fn online_fits(s: &Session, e: &Event, before: Option<&Event>) -> Res
                     who
                 ));
             }
-            match teams_refusal(s, e.calendar) {
+            let kept_in = before.filter(|before| before.calendar == e.calendar).map(|before| before.origin.account);
+            match refusal_in(s, e.calendar, kept_in) {
                 Some(why) => Err(fail(why)),
                 None => Ok(()),
             }

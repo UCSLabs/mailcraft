@@ -1037,17 +1037,28 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
         // a change of clock the events stay as the snapshot has them, this one with them. It goes
         // to a calendar of the mailbox's own, as when the folder is closed, CodeRabbit on #3184.)
         let unsent = made_here(out, account);
-        let (mine, events): (Vec<&std::sync::Arc<mailcraft_model::Event>>, Vec<_>) =
-            out.events.values().filter(|e| doomed.contains(&e.calendar) && !surviving.contains(&e.calendar)).partition(|e| unsent(e));
-        let mine: Vec<Id> = mine.iter().map(|e| e.id).collect();
-        let events: Vec<Id> = events.iter().map(|e| e.id).collect();
+        // (Neither is another account's appointment left under the mirror's number the folder's:
+        // it moves as this mailbox's own do, and stays its account's with what waits to be sent
+        // of it, as when the folder is closed (CodeRabbit on #3184).)
+        let others = of_another_account(out, account);
+        let (mut mine, mut theirs, mut events) = (Vec::new(), Vec::new(), Vec::new());
+        for e in out.events.values().filter(|e| doomed.contains(&e.calendar) && !surviving.contains(&e.calendar)) {
+            let to = if unsent(e) {
+                &mut mine
+            } else if others(e) {
+                &mut theirs
+            } else {
+                &mut events
+            };
+            to.push(e.id);
+        }
         let left: std::collections::HashSet<Id> = events.iter().copied().collect();
         for event in events {
             let _ = out.remove_event(event);
         }
         out.event_changes.retain(|c| c.kind != mailcraft_model::remote::EventChangeKind::Delete || !left.contains(&c.event));
         out.calendars.retain(|c| !is_flip(c));
-        for event in mine {
+        for (event, ours) in mine.into_iter().map(|id| (id, true)).chain(theirs.into_iter().map(|id| (id, false))) {
             // (Where the mailbox holds it now is where the merge of the events would bring it
             // from: no second calendar of the mailbox's own is made beside that one.)
             let home = now
@@ -1061,11 +1072,20 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
                     if !out.calendars.iter().any(|c| c.id == number) {
                         out.calendars.push(home);
                     }
-                    out.event_mut(event).map(|e| (e.calendar, e.origin) = (number, Default::default())).is_ok()
+                    out.event_mut(event)
+                        .map(|e| {
+                            e.calendar = number;
+                            if ours {
+                                e.origin = Default::default();
+                            }
+                        })
+                        .is_ok()
                 }
-                None => super::remote::keep_on_this_computer(out, event),
+                None if ours => super::remote::keep_on_this_computer(out, event),
+                // (The mirrors that just left freed the room a new calendar takes.)
+                None => super::remote::own_home(out).is_some_and(|own| out.event_mut(event).map(|e| e.calendar = own).is_ok()),
             };
-            if kept {
+            if kept && ours {
                 out.event_changes.retain(|c| c.kind != mailcraft_model::remote::EventChangeKind::Create || c.event != event);
             }
         }

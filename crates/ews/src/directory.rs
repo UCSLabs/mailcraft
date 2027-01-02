@@ -216,7 +216,14 @@ impl FindItems {
         let node = message.ok()?;
         let root = node.child_in(MESSAGES, "RootFolder").ok_or(Error::Unexpected)?;
         let mut page = ItemsPage::default();
-        if let Some(items) = root.child_in(TYPES, "Items") {
+        // (Two containers are two answers in one: reading the first alone would call a list whole
+        // that left out what the second holds (CodeRabbit on #3184).)
+        let mut containers = root.children.iter().filter(|child| child.is(TYPES, "Items"));
+        let items = containers.next();
+        if containers.next().is_some() {
+            return Err(Error::Unexpected);
+        }
+        if let Some(items) = items {
             for item in &items.children {
                 if *item.namespace != *TYPES {
                     continue;
