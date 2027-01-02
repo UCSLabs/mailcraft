@@ -539,6 +539,21 @@ fn a_reload_keeps_the_unchanged_account_s_listing_and_drops_the_changed_one() {
     assert!(!s.public_folders.contains_key(&77), "the changed account's listing went with its old server");
 }
 
+/// The file read back may write the account's address in another case: it is the same account
+/// still, as `account.edit` has it, and its listing stands (#3287 review).
+#[test]
+fn a_reload_with_the_address_in_another_case_keeps_the_listing() {
+    let (mut s, account) = session();
+    s.path = Some("mailbox.mailcraft".into());
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    let mut recased = s.mailbox.clone();
+    let email = &mut recased.account_mut(account).unwrap().email;
+    *email = email.to_uppercase();
+    let path = s.path.clone();
+    s.replace_mailbox(recased, path);
+    assert!(s.public_folders.contains_key(&account), "the same account, whatever the case of its address");
+}
+
 /// A file.open refused part-way back brings the mailbox from the run's snapshot — and with it
 /// the public listing the swap had set aside: the refusal says nothing happened, and the
 /// listing was read by the accounts that stand again (#1270 review).

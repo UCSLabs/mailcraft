@@ -573,7 +573,7 @@ fn a_public_tree_fuller_than_the_listing_keeps_says_it_was_cut() {
             after.split('"').next().unwrap_or_default().to_owned()
         })
         .collect();
-    assert_eq!(pages, ["0", "200"], "one page at the seam, none of it twice: {pages:?}");
+    assert_eq!(pages, ["0", "199"], "one page at the seam, from the last folder of the first: {pages:?}");
     nothing_written(&server);
 }
 
@@ -608,10 +608,10 @@ fn a_page_that_lists_nothing_without_an_end_leaves_the_tree_partial() {
 /// it. The folders found stay; an unmoved listing stays whole (#1270 review).
 #[test]
 fn a_total_that_changes_between_the_pages_of_a_parent_makes_the_listing_partial() {
-    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "3", false), (2, &[], "2", true)] });
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "3", false), (1, &["pf-b"], "2", true)] });
     assert_eq!(found, ["pf-a", "pf-b"], "what the first page brought stands");
     assert!(cut, "the count fell between the pages: a folder was stepped over");
-    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "3", false), (2, &["pf-c"], "3", true)] });
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "3", false), (1, &["pf-b", "pf-c"], "3", true)] });
     assert_eq!(found.len(), 3);
     assert!(!cut, "an unchanged count leaves the listing whole");
 }
@@ -621,12 +621,23 @@ fn a_total_that_changes_between_the_pages_of_a_parent_makes_the_listing_partial(
 /// that hold still end the listing whole (#1270 review).
 #[test]
 fn a_folder_repeated_across_pages_makes_the_listing_partial() {
-    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "4", false), (2, &["pf-b", "pf-d"], "4", true)] });
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "4", false), (1, &["pf-b", "pf-a", "pf-d"], "4", true)] });
     assert_eq!(found, ["pf-a", "pf-b", "pf-d"], "each folder once");
     assert!(cut, "the repeat shows the listing moved: C may never have been seen");
-    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "4", false), (2, &["pf-c", "pf-d"], "4", true)] });
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "4", false), (1, &["pf-b", "pf-c", "pf-d"], "4", true)] });
     assert_eq!(found, ["pf-a", "pf-b", "pf-c", "pf-d"]);
     assert!(!cut, "a stable second page leaves the listing whole");
+}
+
+/// A folder already read is deleted and another made between two pages: the count stands and no id
+/// repeats, but the one at the seam moved up and was stepped over. The next page doesn't lead with
+/// the entry it was asked from, which says so (#3287 review).
+#[test]
+fn a_listing_that_shifts_between_two_pages_is_partial() {
+    let pages = &[(0, &["pf-a", "pf-b"] as &[_], "3", false), (1, &["pf-c", "pf-d"], "3", true), (2, &["pf-d"], "3", true)];
+    let (found, cut) = walk_folders(&FolderPager { pages });
+    assert!(cut, "the page after didn't lead with pf-b: {found:?}");
+    assert_eq!(found, ["pf-a", "pf-b", "pf-c", "pf-d"], "and what moved up is asked for");
 }
 
 /// A terminal page that says `TotalItemsInView="bad"` and brings no folder is not an empty tree:
@@ -648,10 +659,10 @@ fn an_unreadable_total_is_not_an_empty_tree() {
 /// one count spoke of ends whole on a silent last page (#1270 review round 20).
 #[test]
 fn a_final_page_without_a_total_is_still_held_to_the_one_the_walk_heard() {
-    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "3", false), (2, &[], "", true)] });
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "3", false), (1, &["pf-b"], "", true)] });
     assert_eq!(found, ["pf-a", "pf-b"], "what the first page brought stands");
     assert!(cut, "the count was three, the walk reached two, and the last page went silent");
-    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "2", false), (2, &[], "", true)] });
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "2", false), (1, &["pf-b"], "", true)] });
     assert_eq!(found, ["pf-a", "pf-b"]);
     assert!(!cut, "the walk reached every folder the count spoke of; a silent last page ends it whole");
 }

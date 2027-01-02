@@ -5858,7 +5858,9 @@ impl Session {
                 .map(|a| {
                     let server = crate::cmd::public_folders::server_of(&a).map_or(String::new(), |(u, w)| format!("{u}\u{1}{w}"));
                     let eligible = crate::cmd::public_folders::eligible(&a);
-                    (a.id, (a.email.clone(), format!("{:?}\u{1}{eligible}\u{1}{server}", a.kind)))
+                    // (The address as `listed_with` has it: one written in another case is the
+                    // same account's (#3287 review).)
+                    (a.id, (a.email.trim().to_lowercase(), format!("{:?}\u{1}{eligible}\u{1}{server}", a.kind)))
                 })
                 .collect()
         };
