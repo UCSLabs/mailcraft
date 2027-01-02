@@ -960,3 +960,35 @@ fn listings_of_later_runs_share_the_budget_of_basic_tries() {
     }
     assert_eq!(tries, [2, 2, 1]);
 }
+
+/// Once the account's own requests were turned down, a listing whose sign-in was taken before that
+/// sends the password no second time (CodeRabbit on #1270).
+#[test]
+fn a_listing_tries_nothing_once_the_accounts_history_has_the_password_refused() {
+    for mode in MODES {
+        let server = serve(mode);
+        server.misbehaves.lock().unwrap().one_request_per_sign_in = true;
+        let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+        let known = Arc::<SignIns>::default();
+        let run = || {
+            let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+            transport.known = known.clone();
+            transport
+        };
+        let inbox = client.request(&mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::Inbox]).element()).unwrap();
+        let root = mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::PublicFoldersRoot]);
+        let root = client.request(&root.element()).unwrap();
+        let listing = run();
+        assert_eq!(listing.send(&inbox).unwrap().status(), 200, "the listing's sign-in is taken");
+        server.misbehaves.lock().unwrap().stray = 2;
+        assert_eq!(run().send(&inbox).unwrap().status(), 401, "the mail's is turned down since");
+        assert_eq!(refused(&server), 2);
+        {
+            let mut misbehaves = server.misbehaves.lock().unwrap();
+            (misbehaves.stray, misbehaves.stray_of) = (4, Some("publicfoldersroot"));
+        }
+        listing.isolate_sign_in(true);
+        assert_eq!(listing.send(&root).unwrap().status(), 401);
+        assert_eq!(refused(&server), 1, "no second try for a password the account has refused");
+    }
+}
