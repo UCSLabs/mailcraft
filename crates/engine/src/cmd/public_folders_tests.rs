@@ -8286,3 +8286,43 @@ fn a_mirror_does_not_stand_in_for_the_ordinary_calendar_removed_beside_it() {
     let stay = super::staying_calendars(&then, &now, &crate::undo::Touched::default());
     assert_eq!(stay.iter().map(|c| c.id).collect::<Vec<_>>(), [601]);
 }
+
+/// The same through a real undo of an unrelated step: the removed row's place goes to the other
+/// shown folder's mirror, and what was downloaded into it is still there (#3184 review).
+#[test]
+fn undoing_an_unrelated_step_keeps_the_download_that_takes_the_removed_calendars_place() {
+    let max = crate::cmd::remote::MAX_CALENDARS;
+    let (mut s, account) = session();
+    for (id, name) in [("pf-x", "Team"), ("pf-y", "Rooms")] {
+        let pick = PublicFolder { id: id.into(), name: name.into(), kind: PublicFolderKind::Calendar };
+        s.mailbox.account_mut(account).unwrap().opened_public.push(pick);
+    }
+    let row = |id: u64, group: &str, folder: &str| Calendar {
+        id,
+        name: folder.into(),
+        group: group.into(),
+        origin: Origin { account, id: folder.into(), ..Default::default() },
+        ..Default::default()
+    };
+    s.mailbox.calendars.push(row(700, "", "pf-x"));
+    s.mailbox.calendars.push(row(710, mailcraft_model::PUBLIC_GROUP, "pf-x"));
+    while s.mailbox.calendars.len() < max {
+        let id = 100_000 + s.mailbox.calendars.len() as u64;
+        s.mailbox.calendars.push(Calendar { id, name: format!("Own {id}"), ..Default::default() });
+    }
+    s.run("junk.add", &json!({"list": "safe", "entry": "z@example.org"})).unwrap();
+    // (What a sync does after the step, outside any step of its own.)
+    s.mailbox.calendars.retain(|c| c.id != 700);
+    s.mailbox.calendars.push(row(601, mailcraft_model::PUBLIC_GROUP, "pf-y"));
+    let cached = s
+        .mailbox
+        .add_event(mailcraft_model::Event {
+            calendar: 601,
+            origin: Origin { account, id: "ev-y".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == 601), "the downloaded mirror stays");
+    assert_eq!(s.mailbox.events.get(&cached).map(|e| e.calendar), Some(601), "with its appointment");
+}
