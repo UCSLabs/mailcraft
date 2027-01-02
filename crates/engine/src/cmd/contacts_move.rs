@@ -24,7 +24,7 @@
 use std::collections::{HashMap, HashSet};
 
 use mailcraft_model::contact_sync::{ContactChangeKind, Unsure};
-use mailcraft_model::{Contact, Id, Mailbox, Origin};
+use mailcraft_model::{AccountKind, Contact, Id, Mailbox, Origin};
 use serde_json::{Value, json};
 
 use super::contacts_remote::{called, home, note_contact, server_copy};
@@ -139,6 +139,11 @@ fn move_one(mailbox: &mut Mailbox, id: Id, to: Id) -> Result<Option<Id>, CmdErro
     let mut moved =
         Contact { id: 0, folder: to, origin: Origin { account, ..Default::default() }, moved_from: if to == 0 { 0 } else { id }, unlisted: 0, ..c };
     moved.addresses.iter_mut().for_each(|a| *a = a.text());
+    // (`business` is an Exchange server's own word for work, not a label the owner typed.)
+    if account != c.origin.account && mailbox.account(c.origin.account).is_some_and(|a| a.kind == AccountKind::Exchange) {
+        let labels = moved.phones.iter_mut().map(|p| &mut p.label).chain(moved.addresses.iter_mut().map(|a| &mut a.label));
+        labels.filter(|label| *label == "business").for_each(|label| *label = "work".into());
+    }
     let new = mailbox.add_contact(moved);
     mailbox.remove_contact(id)?;
     // (Made from the card its contacts server has: more is in it than is kept here, perhaps.)

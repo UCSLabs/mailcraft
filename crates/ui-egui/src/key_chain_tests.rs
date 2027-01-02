@@ -742,6 +742,9 @@ fn escape_and_enter_are_read_through_the_gate_only() {
         // The search box of the Move menu, a list that is open: Escape clears it, Enter moves.
         ("ribbon.rs", "i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),"),
         ("ribbon.rs", "searching && i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),"),
+        // The field for a label of the owner's own in a contact's label menu, a list that is open:
+        // Enter closes it.
+        ("forms.rs", "if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {"),
         // A text's menu in a drop-down: the list's Escape, asked of the gate, closes the menu only
         // (egui would close the drop-down on it too).
         ("text_menu.rs", "if crate::keys::list_escape(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {"),

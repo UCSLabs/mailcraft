@@ -670,3 +670,23 @@ fn a_moved_contacts_addresses_forget_which_server_entry_they_were() {
     r.mv(&[gus], team);
     assert_eq!(r.s.mailbox.contact(gus).unwrap().addresses, [PostalAddress { key: String::new(), ..home }]);
 }
+
+/// An Exchange server's word for work is work elsewhere; what the owner typed stays as it is.
+#[test]
+fn an_exchange_servers_business_is_work_where_it_goes() {
+    for (exchange, label) in [(true, "work"), (false, "business")] {
+        let mut r = Rig::new();
+        if exchange {
+            r.s.mailbox.account_mut(r.ada).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+        }
+        let bo = r.called("Bo");
+        let c = r.s.mailbox.contact_mut(bo).unwrap();
+        c.phones = vec![Labeled::new("business", "+44 20 7946 0000"), Labeled::new("Business", "+44 20 7946 0001")];
+        c.addresses = vec![PostalAddress { label: "business".into(), city: "London".into(), ..Default::default() }];
+        let eve = r.main(r.eve);
+        let moved = r.mv(&[bo], eve)["moved"][0]["id"].as_u64().unwrap();
+        let c = r.s.mailbox.contact(moved).unwrap();
+        let said = [&c.phones[0].label, &c.phones[1].label, &c.addresses[0].label];
+        assert_eq!(said, [label, "Business", label]);
+    }
+}
