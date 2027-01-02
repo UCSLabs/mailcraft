@@ -23,6 +23,10 @@
 //! with why: it is never sent in the clear (and every path that sends refuses one that isn't,
 //! `mailcraft_mime_model::encryption_missing`).
 
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use mailcraft_engine::cmd::encrypting::{NotSealed, OwnKey};
 use mailcraft_model::digital_signature::SignatureFormat;
 use mailcraft_model::encrypting::BlindCopy;
 use mailcraft_model::{Message, Original};
@@ -53,9 +57,18 @@ pub(crate) fn encrypt_with(
     m.blind_copies.clear();
     let Some(plan) = m.encrypt_with.clone() else {
         // Asked for and nothing decided what it is encrypted to: never sent in the clear.
-        return if mailcraft_mime_model::encryption_missing(m) { Err("it wasn't decided whom it is encrypted to".into()) } else { Ok(()) };
+        return if mailcraft_mime_model::encryption_missing(m) {
+            Err("the keys it was to be Encrypted to can't be used any more, or which key is somebody's, or your own, isn't known for sure: open the message and press Send to see which".into())
+        } else {
+            Ok(())
+        };
     };
-    let plan = plan.checked().ok_or_else(|| "what it is to be encrypted to can't be read".to_string())?;
+    // (One with no key is for a message to the owner alone, whose own key is found here.)
+    let own_alone = || m.to.iter().chain(&m.cc).all(|a| a.email.trim().eq_ignore_ascii_case(&plan.own_address));
+    let plan = plan
+        .checked()
+        .filter(|plan| !plan.recipients.is_empty() || own_alone())
+        .ok_or_else(|| "what it is to be encrypted to can't be read".to_string())?;
     if m.sign_with.is_none() {
         // (Whatever bytes it held before are let go of: made again from the message as it is.)
         m.original = None;
@@ -143,7 +156,7 @@ pub(crate) fn own_key(format: SignatureFormat, address: &str, signing: Option<&s
         SignatureFormat::OpenPgp => own_openpgp(address, signing, now),
     };
     found.ok_or_else(|| {
-        "none of your own keys for this account could be found to encrypt to as well, so Sent Items couldn't be read: import your certificate or key as a Public key (File › Options › Security), or turn Encrypt off".to_string()
+        "none of your own keys for this account could be found to encrypt to as well, so Sent Items couldn't be read: import your certificate or key as a Public key and choose Confirm address beside it (File › Options › Security), or turn Encrypt off".to_string()
     })
 }
 
@@ -177,58 +190,122 @@ pub(crate) fn still_usable(format: SignatureFormat, key: &[u8], now: i64) -> boo
     }
 }
 
-/// How long the owner's own key found for an address is kept (a draft is saved every few seconds,
-/// and finding an OpenPGP key asks GnuPG).
-const OWN_KEY_KEPT: std::time::Duration = std::time::Duration::from_secs(300);
-/// How long a look for it that found none is kept: saves in between are refused at once, not each
-/// kept waiting on GnuPG again (#2222).
-// lean: the first look of each spell still runs on the save; off the UI thread if that is slow.
-const NOT_FOUND_KEPT: std::time::Duration = std::time::Duration::from_secs(60);
+/// How long the owner's own key found for an address is kept before it is looked for again (a draft is
+/// saved every few seconds, and finding an OpenPGP key asks GnuPG).
+const OWN_KEY_KEPT: Duration = Duration::from_secs(300);
+/// How long a look for it that found none is kept (#2222).
+const NOT_FOUND_KEPT: Duration = Duration::from_secs(60);
+/// How long an answer is waited for: past it there is no own key at that address, until the look ends after all.
+const LOOK_LASTS: Duration = Duration::from_secs(120);
 
 /// What looking for the owner's own key does ([`own_key`]).
 type Look = fn(SignatureFormat, &str, Option<&str>, i64) -> Result<Vec<u8>, String>;
 
+/// What is known of the owner's own key in one form for one address.
+struct Known {
+    format: SignatureFormat,
+    address: String,
+    /// Since when a look for it is going on.
+    looking: Option<Instant>,
+    /// What the last one came to, and when.
+    found: Option<(Instant, Result<Vec<u8>, String>)>,
+}
+
+/// A look going on: whatever way it ends, a panic included, what it came to is kept and the window drawn.
+struct Going {
+    known: Arc<Mutex<Vec<Known>>>,
+    wake: Arc<dyn Fn() + Send + Sync>,
+    format: SignatureFormat,
+    address: String,
+    found: Result<Vec<u8>, String>,
+}
+
+impl Drop for Going {
+    fn drop(&mut self) {
+        let found = std::mem::replace(&mut self.found, Err(String::new()));
+        if let Ok(mut known) = self.known.lock()
+            && let Some(k) = known.iter_mut().find(|k| k.format == self.format && k.address == self.address)
+        {
+            (k.looking, k.found) = (None, Some((Instant::now(), found)));
+        }
+        (self.wake)();
+    }
+}
+
 /// Keeps a draft that is to be Encrypted Encrypted (#30 part 7): to the owner's own key alone, with
-/// the operating system's random numbers.
+/// the operating system's random numbers. That key is looked for on a thread of its own: GnuPG and the
+/// system's store may take their time, and who asks is the window's thread.
 pub(crate) struct DraftSealer {
-    found: std::sync::Mutex<Vec<(SignatureFormat, String, std::time::Instant, Result<Vec<u8>, String>)>>,
+    known: Arc<Mutex<Vec<Known>>>,
     look: Look,
+    pub(crate) lasts: Duration,
+    /// Draws the window again once a look is done.
+    wake: Arc<dyn Fn() + Send + Sync>,
 }
 
 impl DraftSealer {
-    pub(crate) fn new() -> DraftSealer {
-        DraftSealer::looking_with(own_key)
+    pub(crate) fn new(wake: Arc<dyn Fn() + Send + Sync>) -> DraftSealer {
+        DraftSealer::looking_with(own_key, wake)
     }
 
     /// One that finds the owner's own key with `look`.
-    pub(crate) fn looking_with(look: Look) -> DraftSealer {
-        DraftSealer { found: std::sync::Mutex::new(Vec::new()), look }
+    pub(crate) fn looking_with(look: Look, wake: Arc<dyn Fn() + Send + Sync>) -> DraftSealer {
+        DraftSealer { known: Arc::default(), look, lasts: LOOK_LASTS, wake }
+    }
+
+    /// The owner's own key in `format` for `address`, or why there is none, from a look a while ago;
+    /// `None` while it is being looked for, for as long as [`LOOK_LASTS`]. One kept a while is looked for
+    /// again meanwhile. One look at a time for each address and form, so that only one that was looked for is
+    /// ever not found: a store that never answers holds a thread for each of the owner's accounts.
+    fn key(&self, format: SignatureFormat, address: &str, now: i64) -> Option<Result<Vec<u8>, String>> {
+        let mut known = self.known.lock().ok()?;
+        let at = match known.iter().position(|k| k.format == format && k.address == address) {
+            Some(at) => at,
+            None => {
+                known.push(Known { format, address: address.to_string(), looking: None, found: None });
+                known.len().saturating_sub(1)
+            }
+        };
+        let k = known.get_mut(at)?;
+        let kept = |found: &Result<Vec<u8>, String>| if found.is_ok() { OWN_KEY_KEPT } else { NOT_FOUND_KEPT };
+        // (One kept is checked again at `now`: it may have expired since, CodeRabbit on #1116.)
+        let holds = k
+            .found
+            .as_ref()
+            .filter(|(at, found)| at.elapsed() < kept(found).saturating_mul(2) && found.as_ref().map_or(true, |key| still_usable(format, key, now)));
+        let fresh = holds.is_some_and(|(at, found)| at.elapsed() < kept(found));
+        let answer = holds.map(|(_, found)| found.clone());
+        if fresh {
+            return answer;
+        }
+        let since = k.looking.unwrap_or_else(Instant::now);
+        if k.looking.is_none() {
+            k.looking = Some(since);
+            let (known, look, wake, address) = (self.known.clone(), self.look, self.wake.clone(), address.to_string());
+            let looking = std::thread::Builder::new().name("own-key".into()).spawn(move || {
+                let mut going = Going { known, wake, format, address, found: Err("the look for your own key broke off".into()) };
+                going.found = look(format, &going.address, None, now);
+            });
+            if let Err(e) = looking {
+                log::warn!("no thread to look for your own key on: {e}");
+                (k.looking, k.found) = (None, Some((Instant::now(), Err(e.to_string()))));
+            }
+        }
+        answer.or_else(|| (since.elapsed() >= self.lasts).then(|| Err("your own key wasn't found in time".to_string())))
     }
 }
 
 impl mailcraft_engine::cmd::encrypting::Sealer for DraftSealer {
-    fn seal(&self, format: SignatureFormat, address: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, String> {
-        // (One kept is checked again at `now`: it may have expired since, CodeRabbit on #1116.)
-        let kept = self.found.lock().ok().and_then(|f| {
-            f.iter()
-                .find(|(fm, a, at, found)| *fm == format && a == address && at.elapsed() < if found.is_ok() { OWN_KEY_KEPT } else { NOT_FOUND_KEPT })
-                .map(|(_, _, _, found)| found.clone())
-        });
-        let kept = kept.filter(|found| match found {
-            Ok(key) => still_usable(format, key, now),
-            Err(_) => true,
-        });
-        let key = match kept {
-            Some(found) => found?,
-            None => {
-                let found = (self.look)(format, address, None, now);
-                if let Ok(mut f) = self.found.lock() {
-                    f.retain(|(fm, a, _, _)| !(*fm == format && a == address));
-                    f.push((format, address.to_string(), std::time::Instant::now(), found.clone()));
-                }
-                found?
-            }
-        };
-        seal(format, entity, &[key], now, &mut random)
+    fn seal(&self, format: SignatureFormat, address: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, NotSealed> {
+        let key = self.key(format, address, now).ok_or(NotSealed::LookingUp)??;
+        Ok(seal(format, entity, &[key], now, &mut random)?)
+    }
+
+    fn finds_own_key(&self, format: SignatureFormat, address: &str, now: i64) -> OwnKey {
+        match self.key(format, address, now) {
+            Some(Ok(_)) => OwnKey::Found,
+            Some(Err(_)) => OwnKey::NotFound,
+            None => OwnKey::LookingUp,
+        }
     }
 }

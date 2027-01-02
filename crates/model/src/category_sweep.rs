@@ -114,7 +114,7 @@ impl Mailbox {
     /// order they were made, so that a chain of renames ends on its last name.
     fn next_rename(&self, owner: Id, mail: bool) -> Option<CategoryRename> {
         let waits = |s: &&CategorySweep| !(if mail { s.mail_done } else { s.events_done }) && self.sweep_stands(owner, s);
-        let s = self.category_sweeps.get(&owner)?.iter().find(waits)?;
+        let s = self.category_sweeps.get(&owner).filter(|_| !self.from_file.mail)?.iter().find(waits)?;
         self.sweep_ready(owner, s).then(|| CategoryRename { from: s.from.clone(), to: s.to.clone(), calendars: Vec::new() })
     }
 

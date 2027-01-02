@@ -109,7 +109,6 @@ fn a_save_appends_what_changed_and_nothing_else() {
     let task = *mb.tasks.keys().last().unwrap();
     mb.task_mut(task).unwrap().title = "Done soon".into();
     mb.add_contact(mailcraft_model::Contact { display_name: "Newcomer".into(), ..Default::default() });
-    mb.messages.remove(&ids[3]);
     let inbox = mb.inbox().unwrap();
     mb.add_message(Message {
         folder: inbox,
@@ -122,6 +121,10 @@ fn a_save_appends_what_changed_and_nothing_else() {
     let many = save(&path, &mb).unwrap();
     assert!(!many.compacted && many.blobs == 1 && many.bytes < 20_000, "{many:?}");
     assert!(peek(&path) == mb);
+    assert!(whole(&path) == mb);
+    // A message gone is added to the file too, which is then written whole, so that none of it stays there.
+    mb.messages.remove(&ids[3]);
+    assert!(save(&path, &mb).unwrap().compacted);
     assert!(whole(&path) == mb);
 
     // Saved again, the same state writes nothing; a change written and then undone is two.

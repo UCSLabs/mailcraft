@@ -90,6 +90,28 @@ private class FakeSettings(var free: Long = 50 * GIB) : SettingsApi {
         return storage
     }
 
+    var unsent: Unsent? = Unsent()
+    var leftAlone = 0
+
+    var counted: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    override suspend fun notSent(): Unsent? {
+        counts += 1
+        counted?.await()
+        return unsent
+    }
+
+    var counts = 0
+
+    var keepGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    var keepWorks = true
+
+    override suspend fun keepTheRest(): Boolean {
+        leftAlone++
+        keepGate?.await()
+        return keepWorks
+    }
+
     override suspend fun removeData(): DataRemoval? {
         removals++
         return removal
@@ -502,6 +524,108 @@ class SettingsControllerTest {
         c.actions().onRemoveConfirm()
         assertEquals(2, api.removals)
         assertEquals(Removal.Done, c.ui.value.removal)
+    }
+
+    @Test
+    fun theQuestionBeforeARemovalSaysWhatWasNotSent() {
+        val api = FakeSettings().apply { unsent = Unsent(messages = 2, changes = 1) }
+        val c = controller(api)
+        c.actions().onRemoveAsk()
+        assertEquals(
+            listOf("2 messages in the Outbox have not been sent and will be lost.", "1 change has not reached the server and will be lost."),
+            unsentLines(EnglishTexts, c.ui.value.unsent),
+        )
+        // Counted again each time it is asked.
+        c.actions().onRemoveCancel()
+        api.unsent = Unsent()
+        c.actions().onRemoveAsk()
+        assertEquals(Removal.Asking, c.ui.value.removal)
+        assertTrue(unsentLines(EnglishTexts, c.ui.value.unsent).isEmpty())
+        // What is on this phone alone is said too, and so is that nothing could be counted.
+        c.actions().onRemoveCancel()
+        api.unsent = Unsent(onlyHere = 3)
+        c.actions().onRemoveAsk()
+        assertEquals(
+            listOf("3 items (mail, calendar, to-dos, contacts or notes) are kept on this phone alone and will be lost."),
+            unsentLines(EnglishTexts, c.ui.value.unsent),
+        )
+        c.actions().onRemoveCancel()
+        api.unsent = null
+        c.actions().onRemoveAsk()
+        assertEquals(
+            listOf("What only this phone has could not be counted. Anything that has not reached a server will be lost."),
+            unsentLines(EnglishTexts, c.ui.value.unsent),
+        )
+    }
+
+    @Test
+    fun aCountThatTakesLongIsShownAndMadeOnce() {
+        val api = FakeSettings().apply { counted = kotlinx.coroutines.CompletableDeferred() }
+        val c = controller(api)
+        val before = api.counts
+        c.actions().onRemoveAsk()
+        c.actions().onRemoveAsk()
+        assertTrue(c.ui.value.counting)
+        assertEquals(Removal.Idle, c.ui.value.removal)
+        assertEquals(before + 1, api.counts)
+        api.counted?.complete(Unit)
+        assertEquals(Removal.Asking, c.ui.value.removal)
+        assertFalse(c.ui.value.counting)
+    }
+
+    @Test
+    fun theSecondQuestionSaysWhatIsLeft() {
+        val api = FakeSettings().apply {
+            removal = null
+            unsent = Unsent(messages = 2)
+        }
+        val c = controller(api)
+        c.actions().onRemoveAsk()
+        api.unsent = Unsent(onlyHere = 1)
+        c.actions().onRemoveConfirm()
+        assertEquals(Unsent(onlyHere = 1), c.ui.value.unsent)
+        // One that the last start left unfinished too.
+        assertEquals(Unsent(onlyHere = 1), SettingsController(api, app, Removal.Failed).ui.value.unsent)
+    }
+
+    @Test
+    fun theRestIsKeptOnceThatIsOnDiskAndTheQuestionStandsUntilThen() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val api = FakeSettings().apply {
+            keepWorks = false
+            keepGate = gate
+        }
+        val c = SettingsController(api, app, Removal.Failed)
+        c.actions().onRemoveCancel()
+        assertEquals(Removal.Keeping, c.ui.value.removal)
+        // Neither answer is taken while it is being written.
+        c.actions().onRemoveConfirm()
+        c.actions().onRemoveCancel()
+        assertEquals(0 to 1, api.removals to api.leftAlone)
+        gate.complete(Unit)
+        assertEquals(Removal.NotKept, c.ui.value.removal)
+        api.keepWorks = true
+        c.actions().onRemoveCancel()
+        assertEquals(Removal.Idle, c.ui.value.removal)
+        // Or removed after all.
+        val other = SettingsController(FakeSettings().apply { keepWorks = false }, app, Removal.Failed)
+        other.actions().onRemoveCancel()
+        other.actions().onRemoveConfirm()
+        assertEquals(Removal.Done, other.ui.value.removal)
+    }
+
+    @Test
+    fun aRemovalFinishedAtTheStartIsSaidAndWhatItLeftIsTheOwners() {
+        assertEquals(Removal.Done, SettingsController(FakeSettings(), app, Removal.Done).ui.value.removal)
+        val api = FakeSettings()
+        val c = SettingsController(api, app, Removal.Failed)
+        c.actions().onRemoveCancel()
+        assertEquals(Removal.Idle, c.ui.value.removal)
+        assertEquals("not tried again by itself", 1, api.leftAlone)
+        // A no to the question leaves no such word: nothing was begun.
+        c.actions().onRemoveAsk()
+        c.actions().onRemoveCancel()
+        assertEquals(1, api.leftAlone)
     }
 
     @Test

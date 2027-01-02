@@ -243,6 +243,7 @@ impl MailApp {
             calendar: None,
             cut: None,
             listing: None,
+            message: None,
         };
         self.sync_mark_asking(account);
         self.set_dialog(Some(Dialog::Confirm { command: "ui.allowSync".to_string(), params: json!({"account": account}), ask: Box::new(ask) }));

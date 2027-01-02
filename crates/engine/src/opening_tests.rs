@@ -277,6 +277,13 @@ const TABLE: &[(&str, Verdict)] = &[
 ];
 
 #[test]
+fn a_name_is_one_line() {
+    for separator in ['\u{2028}', '\u{2029}', '\u{85}', '\n'] {
+        assert_eq!(crate::opening::file_name(&format!("plan{separator}for Ada.pdf")), "plan_for Ada.pdf");
+    }
+}
+
+#[test]
 fn names_get_their_verdicts() {
     // Where the computer goes by the name alone (Linux and the BSDs: `opening_kind_tests`).
     for (name, want) in TABLE {

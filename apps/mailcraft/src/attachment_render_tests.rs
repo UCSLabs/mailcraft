@@ -145,3 +145,16 @@ fn a_slow_helper_is_terminated() {
     // takes the system seconds when the machine is busy, so the bound is the helper's, not ours.
     assert!(now.elapsed() < Duration::from_secs(60), "the helper ran its course: {:?}", now.elapsed());
 }
+
+/// The folder an attachment waits in for its helper is in the temporary folder, which other people
+/// who use the computer can list: nobody else opens it, whatever the umask leaves them.
+#[cfg(unix)]
+#[test]
+fn nobody_else_opens_the_folder_an_attachment_is_previewed_in() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = workspace().unwrap();
+    assert_eq!(fs::symlink_metadata(dir.path()).unwrap().permissions().mode() & 0o777, 0o700);
+    let kept = dir.path().to_path_buf();
+    drop(dir);
+    assert!(!kept.exists(), "it goes with the preview");
+}
