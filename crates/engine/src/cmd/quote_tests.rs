@@ -321,6 +321,7 @@ fn a_draft_quoted_in_any_shipped_language_reopens_with_its_quote() {
         (Lang::PortuguesePortugal, "-----Mensagem original-----", "De: "),
         (Lang::Turkish, "-----Özgün İleti-----", "Kimden: "),
         (Lang::Finnish, "-----Alkuperäinen viesti-----", "Lähettäjä: "),
+        (Lang::Korean, "-----원본 메시지----", "보낸 사람: "),
         (Lang::Estonian, "-----Algne kiri-----", "Kellelt: "),
     ];
     for (lang, marker, from) in markers {

@@ -491,6 +491,7 @@ fn auto_capitalization_preserves_additional_ordinal_dates_in_typed_prose() {
         ("nn_NO", "Vi møtest den 18. november "),
         ("no", "Vi møtes den 18. november "),
         ("fi-FI", "Tapaamme 18. marraskuuta "),
+        ("et-EE", "Kohtume 18. novembril "),
         ("sk-SK", "Stretneme sa 18. novembra "),
     ] {
         let mut body = RichBody::default();
