@@ -176,8 +176,9 @@ fn a_subscription_says_when_its_address_changes() {
 #[test]
 fn a_snooze_says_when_as_a_time() {
     let mut s = Session::new(crate::sample::mailbox(1_791_993_600, 0));
+    s.clock.zone = mailcraft_time::Zone::named("America/New_York");
     let account = s.mailbox.accounts[0].id;
     let m = mail(&mut s, account, "Contract");
     let what = describe(&s, "mail.snooze", &json!({"ids": [m], "until": 1_900_000_000i64}));
-    assert!(what.contains("2030-03-17 17:46") && !what.contains("1900000000"), "{what}");
+    assert!(what.contains("2030-03-17 13:46") && !what.contains("1900000000"), "{what}");
 }
