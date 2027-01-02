@@ -1787,7 +1787,7 @@ fn the_server_files(rig: &Rig, own_id: bool, backwards: bool) {
                     _ => line.to_string(),
                 })
                 .collect();
-            sent.messages.push(fake::FakeMessage {
+            sent.messages.push(FakeMessage {
                 uid,
                 flags: "\\Seen".into(),
                 internal_date: " 7-Jul-2025 09:00:00 +0000".into(),
@@ -1914,7 +1914,7 @@ fn messages_that_look_alike_are_never_taken_for_one() {
         let own = rig.message(id).message_id.trim_matches(['<', '>']).to_string();
         let theirs = theirs.replace(&own, "another@example.org");
         assert!(theirs.contains("another@example.org"));
-        rig.imap.world().mailbox("Sent").messages.push(fake::FakeMessage {
+        rig.imap.world().mailbox("Sent").messages.push(FakeMessage {
             uid: 70,
             flags: "\\Seen".into(),
             internal_date: " 7-Jul-2025 09:00:00 +0000".into(),
@@ -1973,7 +1973,7 @@ fn a_reply_to_a_message_filed_under_another_message_id_is_known() {
         "From: kit@example.org\r\nTo: ada@example.org\r\nSubject: Re: Its own id\r\nDate: Mon, 7 Jul 2025 09:00:00 +0000\r\n\
          Message-ID: <back@example.org>\r\nIn-Reply-To: <{went}>\r\n\r\nYes.\r\n"
     );
-    rig.imap.world().mailbox("INBOX").messages.push(fake::FakeMessage::new(1, "", reply));
+    rig.imap.world().mailbox("INBOX").messages.push(FakeMessage::new(1, "", reply));
     rig.sync();
     let back = rig.titled("Re: Its own id");
     let together = rig.s.conversation(id).contains(&back);
@@ -1998,7 +1998,7 @@ fn a_message_sent_to_oneself_is_known_when_it_arrives() {
         rig.sync();
         let data = rig.smtp.world().delivered[0].data.clone();
         let data = if forged { data.replace("bread", "money") } else { data };
-        rig.imap.world().mailbox("INBOX").messages.push(fake::FakeMessage::new(1, "", data));
+        rig.imap.world().mailbox("INBOX").messages.push(FakeMessage::new(1, "", data));
         rig.sync();
         let inbox = rig.folder_named("Inbox");
         let here = rig.s.mailbox.messages.values().find(|m| m.folder == inbox).unwrap().id;
@@ -2043,7 +2043,7 @@ fn a_copy_that_may_be_anothers_is_taken_for_nobodys() {
             assert!(sent.contains(from), "{sent}");
             let own = sent.split("\r\n").find(|line| line.starts_with("Message-ID: ")).unwrap().to_string();
             let theirs = sent.replace(from, to).replace(&own, "Message-ID: <another@example.org>");
-            world.mailbox("Sent").messages.push(fake::FakeMessage::new(70, "\\Seen", theirs));
+            world.mailbox("Sent").messages.push(FakeMessage::new(70, "\\Seen", theirs));
         };
         rig.imap.world().meanwhile = vec![("LIST".into(), Box::new(file_it))];
         rig.sync();
@@ -2153,7 +2153,7 @@ fn moved_messages_that_nothing_tells_apart_are_there_once_each() {
             "From: kit@example.org\r\nTo: ada@example.org\r\nSubject: Same\r\nDate: Mon, 7 Jul 2025 09:00:00 +0000\r\n\
              MIME-Version: 1.0\r\nContent-Type: text/html\r\n\r\n<p><{mark}>Hello</{mark}></p>\r\n"
         );
-        rig.imap.world().mailbox("INBOX").messages.push(fake::FakeMessage::new(uid, "", mail));
+        rig.imap.world().mailbox("INBOX").messages.push(FakeMessage::new(uid, "", mail));
     }
     assert_eq!(rig.sync(), Vec::<String>::new());
     let ids: Vec<Id> = rig.s.mailbox.messages.values().filter(|m| m.subject == "Same").map(|m| m.id).collect();
