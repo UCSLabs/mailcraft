@@ -44,7 +44,7 @@ pub(crate) struct Misbehaviour {
     drop_answer_of: Option<&'static str>,
     /// An NTLM sign-in covers the one request it came with (IIS `Persistent-Auth: false`): the
     /// answer says so, and the next request on the connection without credentials gets 401.
-    one_request_per_sign_in: bool,
+    pub(crate) one_request_per_sign_in: bool,
     /// The connection is dropped after the answer to its first request, with no word of it in the
     /// answer (a server or a proxy that closes it while the client is already sending the next).
     close_after_first_answer: bool,

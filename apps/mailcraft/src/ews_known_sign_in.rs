@@ -205,15 +205,15 @@ impl SignIns {
         self.refused_within(asked, certificate, basic, at, || true)
     }
 
-    /// [`SignIns::refused`], where a try with Basic also needs room in a budget kept elsewhere:
-    /// `room` is asked only when the try would be made, and books it there.
+    /// [`SignIns::refused`], where the try also needs the leave of a history kept elsewhere: `may`
+    /// is asked only when the try would be made, and books it there.
     pub(crate) fn refused_within(
         self: &Arc<Self>,
         asked: &Asked,
         certificate: Option<&[u8]>,
         basic: bool,
         at: Instant,
-        room: impl FnOnce() -> bool,
+        may: impl FnOnce() -> bool,
     ) -> Refusal {
         let mut kept = self.kept();
         let now = kept.now.saturating_add(1);
@@ -233,7 +233,7 @@ impl SignIns {
         let Some(shown) = shown else { return Refusal::Counts };
         let same = certificate == Some(shown.as_slice());
         known.basic.retain(|tried| at.saturating_duration_since(*tried) < BASIC_WINDOW);
-        if !known.good || !same || (basic && (known.basic.len() >= MOST_BASIC_TRIES || !room())) {
+        if !known.good || !same || (basic && known.basic.len() >= MOST_BASIC_TRIES) || !may() {
             known.good = false;
             (known.refused, known.turned_down) = (now, now);
             kept.now = now;
@@ -248,6 +248,12 @@ impl SignIns {
         let began = known.began;
         drop(kept);
         Refusal::TryOnce(Trial { known: self.clone(), asked: asked.clone(), certificate: shown, began, became: Became::Nothing })
+    }
+
+    /// Whether the sign-in of `asked` was refused since it was last taken, or is being tried once
+    /// more just now: nothing kept apart from this history may try it again then.
+    pub(crate) fn refused_since_taken(&self, asked: &Asked) -> bool {
+        self.kept().known.get(&asked.sign_in).is_some_and(|known| known.trying || known.refused.max(known.turned_down) > known.taken)
     }
 
     /// Books a try with Basic of the sign-in of `asked` that is kept apart from this one's state (a
