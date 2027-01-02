@@ -416,9 +416,14 @@ impl MailApp {
                 self.fetch_now(account, &[m]);
             }
         }
-        // The background, a few at a time.
+        // The background, a few at a time. (None while the copy before a switch to Graph is written:
+        // each would put it out of date, #3335. What the owner opens comes all the same.)
         let now = now_ms();
-        if self.fetching.background.is_some() || self.fetching.leftover.is_some() || !self.session.fetch_background_due(now) {
+        if self.graph_switch_copy.is_some()
+            || self.fetching.background.is_some()
+            || self.fetching.leftover.is_some()
+            || !self.session.fetch_background_due(now)
+        {
             return;
         }
         // A frame that has spent its time on what came starts the next batch in the next one (the

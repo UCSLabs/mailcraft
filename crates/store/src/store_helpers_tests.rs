@@ -19,6 +19,16 @@ pub use super::convert::UNREMOVABLE;
 pub const PLAIN: &str = super::PLAIN;
 pub const SEALED_DAV: &str = super::SEALED_DAV;
 
+/// What names content of these bytes outside memory.
+pub fn content_ref(bytes: &[u8]) -> ContentRef {
+    Ref::of(bytes).to_model()
+}
+
+/// What message `m` keeps outside memory.
+pub fn kept_refs(m: &Message) -> Vec<ContentRef> {
+    super::kept_refs(m)
+}
+
 /// What is beside the mailbox file `path` under its name and `end`.
 pub fn beside(path: &Path, end: &str) -> PathBuf {
     super::beside(path, end)

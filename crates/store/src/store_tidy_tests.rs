@@ -328,27 +328,6 @@ fn whatever_is_written_beside_a_mailbox_is_encrypted_removed_or_told() {
     }
 }
 
-/// An encrypted mailbox with a body gone still gets the copy made before a switch to Graph.
-#[test]
-fn a_missing_body_is_no_reason_to_have_no_copy() {
-    let t = Temp::new("tidy-backup");
-    let path = t.file();
-    let mb = secret_mailbox(4);
-    save(&path, &mb).unwrap();
-    let sealed = Sealed::new();
-    sealed.encrypt(&path);
-    let html = Ref::of(mb.messages.values().next().unwrap().body.html.as_ref().unwrap().as_bytes());
-    fs::remove_file(blob_path(&blob_dir(&path), &html.hash).unwrap().1).unwrap();
-    clear_cache();
-    let opened = open_for_window(&path, &OpenProgress::default()).unwrap();
-    let copy = t.0.join("mailbox (backup 2026-10-16).mailcraft");
-    save_copy(&path, &copy, &opened.mailbox).unwrap();
-    assert!(sealed_id(&copy).unwrap().is_some());
-    clear_cache();
-    let copied = open(&copy).unwrap();
-    assert_eq!((copied.unavailable, copied.mailbox.messages.len()), (1, 4));
-}
-
 /// Turned off with something that couldn't be removed; the encrypted file comes back, gets new mail,
 /// and then the file in the clear is put back: what only the encrypted folder has stays.
 #[test]

@@ -65,6 +65,11 @@ mod unreadable;
 #[path = "stored_sealed_tests.rs"]
 mod sealed;
 
+/// The copy made before a switch to Graph, with why there is none in English.
+fn save_copy(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<u64, String> {
+    crate::cmd::graph_switch::save_copy(from, to, mailbox).map_err(|e| e.to_string())
+}
+
 /// #649: Save As onto the file the mailbox is kept in (the dialog suggests its name) must be a
 /// save, not the one-file form written over it.
 #[test]

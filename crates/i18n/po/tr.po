@@ -254,7 +254,7 @@ msgid "(no recipients)"
 msgstr "(alıcı yok)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(konu yok)"
@@ -750,6 +750,12 @@ msgstr "Bir kopyası indirilir. Diğer posta kutusu bu pencerede açılır; Sakl
 #, fuzzy
 msgid "A copy of the mailbox is being saved for a switch already: wait for it to finish."
 msgstr "Geçiş için posta kutusunun bir kopyası zaten kaydediliyor: tamamlanmasını bekleyin."
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "A copy of your mailbox is being saved before the switch to Microsoft Graph. Send/Receive can start once it is saved."
+msgstr "Microsoft Graph'a geçmeden önce posta kutunuzun bir kopyası kaydediliyor. Gönder/Al, kopya kaydedildikten sonra başlayabilir."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -19357,6 +19363,12 @@ msgid "Send/Receive is already running"
 msgstr "Gönder/Al zaten çalışıyor"
 
 #. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "Send/Receive or a sign-in is under way: wait for it to end, or stop it, then switch to Microsoft Graph again."
+msgstr "Gönder/Al veya bir oturum açma işlemi sürüyor: bitmesini bekleyin ya da durdurun, sonra yeniden Microsoft Graph'a geçin."
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Send/Receive problems"
@@ -30316,8 +30328,8 @@ msgstr "tamamlanmadan durdu"
 msgid "it stopped before it was done; the mailbox is whole, as it was or as it was to be"
 msgstr "tamamlanmadan durdu; posta kutusu bütün: ya eski hâlinde ya da olması gereken yeni hâlinde"
 
-#. interface
-#: crates/ui-egui/src/graph_switch.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_tree.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/graph_switch.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "it stopped unexpectedly"
 msgstr "beklenmedik biçimde durdu"
@@ -31152,6 +31164,18 @@ msgstr "süresi geçmiş"
 msgid "owner"
 msgstr "sahip"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently"
+msgstr "{account} hesabının {folder} klasöründeki \"{subject}\" iletisinin bir bölümü okunamıyor, bu nedenle hiçbir şey değiştirilmedi. İletiyi kalıcı olarak sildikten sonra geçebilirsiniz"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it"
+msgstr "{account} hesabının {folder} klasöründeki \"{subject}\" iletisinin bir bölümü okunamıyor, bu nedenle hiçbir şey değiştirilmedi. İletiyi kalıcı olarak sildikten sonra geçebilirsiniz, ancak bu, tamamı hâlâ orada olabilecek posta sunucusundan da siler"
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -31975,6 +31999,12 @@ msgstr "konuşma kapalı"
 msgid "the conversation is open"
 msgstr "konuşma açık"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "the copy of the mailbox couldn't be written, so nothing was changed ({why})"
+msgstr "posta kutusunun kopyası yazılamadı, bu nedenle hiçbir şey değiştirilmedi ({why})"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/graph_drafts.rs crates/ui-egui/src/encryption.rs
 #, fuzzy
@@ -32400,6 +32430,12 @@ msgstr "klasör okunurken posta kutusu başka bir dosyaya taşındı, bu yüzden
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "posta kutusu açılmadı"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "\"{subject}\" iletisi önce kaydedilen kopya için çok büyük, bu nedenle hiçbir şey değiştirilmedi. Varsa eklerini bir klasöre kaydedip iletiden kaldırın veya iletiyi kalıcı olarak silin, sonra yeniden geçin"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34005,6 +34041,18 @@ msgstr "kimlik sağlayıcınız istenenleri vermiyor: OAuth ayarlarındaki ek ka
 msgid "your identity provider's addresses must start with https://"
 msgstr "kimlik sağlayıcınızın adresleri https:// ile başlamalıdır"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "posta kutunuz önce kaydedilen kopya için çok büyük, bu nedenle hiçbir şey değiştirilmedi"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "kopya kaydedilirken posta kutunuz değişmeye devam etti, bu nedenle hesap IMAP üzerinde kalıyor. Daha sakin bir zamanda yeniden deneyin"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
@@ -34042,6 +34090,18 @@ msgstr[1] "{account} artık Microsoft Graph kullanıyor ve postaları yeniden in
 #, fuzzy
 msgid "{account} stays on IMAP for now. To switch later, search the commands for \"Switch to Microsoft Graph\"."
 msgstr "{account} şimdilik IMAP üzerinde kalıyor. Daha sonra geçmek için komutlarda \"Microsoft Graph'a Geç\" aramasını yapın."
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "{account} switches to Microsoft Graph as soon as the Send/Receive or sign-in under way has ended."
+msgstr "Süren Gönder/Al veya oturum açma işlemi biter bitmez {account} Microsoft Graph'a geçecek."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "{account}, Gönder/Al sürerken değiştirildi: o çalıştırmanın getirmeye devam ettikleri dışarıda bırakıldı, bir sonraki şimdi kullanılan sunucudakileri getirecek."
 
 #. interface
 #: crates/ui-egui/src/nav.rs

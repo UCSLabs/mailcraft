@@ -242,7 +242,7 @@ msgid "(no recipients)"
 msgstr "(keine Empfänger)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 msgid "(no subject)"
 msgstr "(kein Betreff)"
 
@@ -708,6 +708,12 @@ msgstr "Eine Kopie davon ist heruntergeladen. Das andere Postfach wird in diesem
 #, fuzzy
 msgid "A copy of the mailbox is being saved for a switch already: wait for it to finish."
 msgstr "Für einen Wechsel wird bereits eine Kopie des Postfachs gespeichert: Warten Sie, bis sie fertig ist."
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "A copy of your mailbox is being saved before the switch to Microsoft Graph. Send/Receive can start once it is saved."
+msgstr "Vor dem Wechsel zu Microsoft Graph wird eine Kopie Ihres Postfachs gespeichert. Senden/Empfangen kann beginnen, sobald sie gespeichert ist."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -18448,6 +18454,12 @@ msgid "Send/Receive is already running"
 msgstr "Senden/Empfangen läuft bereits"
 
 #. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "Send/Receive or a sign-in is under way: wait for it to end, or stop it, then switch to Microsoft Graph again."
+msgstr "Senden/Empfangen oder eine Anmeldung läuft gerade: Warten Sie, bis das beendet ist, oder brechen Sie es ab, und wechseln Sie dann erneut zu Microsoft Graph."
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Send/Receive problems"
@@ -28963,8 +28975,8 @@ msgstr "der Vorgang wurde abgebrochen, bevor er fertig war"
 msgid "it stopped before it was done; the mailbox is whole, as it was or as it was to be"
 msgstr "der Vorgang wurde abgebrochen, bevor er fertig war; das Postfach ist vollständig, entweder wie es war oder wie es werden sollte"
 
-#. interface
-#: crates/ui-egui/src/graph_switch.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_tree.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/graph_switch.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "it stopped unexpectedly"
 msgstr "es wurde unerwartet abgebrochen"
@@ -29763,6 +29775,18 @@ msgstr "überfällig"
 #, fuzzy
 msgid "owner"
 msgstr "Besitzer"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently"
+msgstr "ein Teil der Nachricht \"{subject}\" in {folder} von {account} kann nicht gelesen werden, daher wurde nichts geändert. Sie können wechseln, sobald Sie sie endgültig gelöscht haben"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it"
+msgstr "ein Teil der Nachricht \"{subject}\" in {folder} von {account} kann nicht gelesen werden, daher wurde nichts geändert. Sie können wechseln, sobald Sie sie endgültig gelöscht haben, aber damit wird sie auch auf ihrem Mailserver gelöscht, der sie vielleicht noch vollständig hat"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -30563,6 +30587,12 @@ msgstr "die Unterhaltung ist zugeklappt"
 msgid "the conversation is open"
 msgstr "die Unterhaltung ist aufgeklappt"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "the copy of the mailbox couldn't be written, so nothing was changed ({why})"
+msgstr "die Kopie des Postfachs konnte nicht geschrieben werden, daher wurde nichts geändert ({why})"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/graph_drafts.rs crates/ui-egui/src/encryption.rs
 #, fuzzy
@@ -30975,6 +31005,12 @@ msgstr "das Postfach wurde in eine andere Datei verschoben, während der Ordner 
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "das Postfach wurde nicht geöffnet"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "die Nachricht \"{subject}\" ist zu groß für die Kopie, die zuerst gespeichert wird, daher wurde nichts geändert. Speichern Sie ihre Anlagen, falls sie welche hat, in einem Ordner und entfernen Sie sie aus der Nachricht, oder löschen Sie die Nachricht endgültig, und wechseln Sie dann erneut"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -32526,6 +32562,18 @@ msgstr "Ihr Identitätsanbieter gewährt nicht, was angefragt wurde: Prüfen Sie
 msgid "your identity provider's addresses must start with https://"
 msgstr "die Adressen Ihres Identitätsanbieters müssen mit https:// beginnen"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "Ihr Postfach ist zu groß für die Kopie, die zuerst gespeichert wird, daher wurde nichts geändert"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "Ihr Postfach hat sich ständig geändert, während die Kopie gespeichert wurde, daher bleibt das Konto bei IMAP. Versuchen Sie es zu einem ruhigeren Zeitpunkt erneut"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
@@ -32563,6 +32611,18 @@ msgstr[1] "{account} verwendet jetzt Microsoft Graph, und seine E-Mails werden e
 #, fuzzy
 msgid "{account} stays on IMAP for now. To switch later, search the commands for \"Switch to Microsoft Graph\"."
 msgstr "{account} bleibt vorerst bei IMAP. Um später zu wechseln, suchen Sie in den Befehlen nach „Zu Microsoft Graph wechseln“."
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "{account} switches to Microsoft Graph as soon as the Send/Receive or sign-in under way has ended."
+msgstr "{account} wechselt zu Microsoft Graph, sobald das laufende Senden/Empfangen oder die laufende Anmeldung beendet ist."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "{account} wurde geändert, während Senden/Empfangen lief: Was dieser Durchgang noch brachte, wurde ausgelassen; der nächste bringt, was auf dem jetzt verwendeten Server liegt."
 
 #. interface
 #: crates/ui-egui/src/nav.rs

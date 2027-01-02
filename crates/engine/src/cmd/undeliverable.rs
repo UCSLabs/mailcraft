@@ -103,11 +103,17 @@ impl<'a> Reports<'a> {
             if sent.contains(&m.folder) {
                 for_each_sent_address(m, |lower| {
                     let Some(reported) = by_address.get_mut(lower) else { return };
-                    let mut told = false;
+                    let (mut told, mut failed) = (false, false);
                     for id in [&m.message_id, &m.sent_id] {
                         if let Some(about) = reported.about.get_mut(id.as_str()) {
-                            about.sent(m.date);
+                            failed |= about.failed(m.date);
                             told = true;
+                        }
+                    }
+                    // (One that failed by a report of either id didn't arrive by one of the other.)
+                    for id in [&m.message_id, &m.sent_id].into_iter().filter(|_| !failed) {
+                        if let Some(about) = reported.about.get_mut(id.as_str()) {
+                            about.sent = about.sent.max(Some(m.date));
                         }
                     }
                     if !told {
@@ -151,16 +157,17 @@ struct About {
     came: BTreeSet<i64>,
     /// The latest that came within [`REPORT_WITHIN`] of a message sent to the address.
     counts: Option<i64>,
-    /// When the latest message was sent to the address.
+    /// When the latest message was sent to the address that no report that counts is about.
     sent: Option<i64>,
 }
 
 impl About {
-    /// Takes in a message sent to the address at `date`.
-    fn sent(&mut self, date: i64) {
-        self.sent = self.sent.max(Some(date));
+    /// Whether a report counts for a message sent to the address at `date`, which is noted.
+    fn failed(&mut self, date: i64) -> bool {
         let latest = self.came.range(..=date.saturating_add_unsigned(REPORT_WITHIN)).next_back().copied();
-        self.counts = self.counts.max(latest.filter(|at| at.abs_diff(date) <= REPORT_WITHIN));
+        let counts = latest.filter(|at| at.abs_diff(date) <= REPORT_WITHIN);
+        self.counts = self.counts.max(counts);
+        counts.is_some()
     }
 }
 

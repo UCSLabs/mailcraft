@@ -254,7 +254,7 @@ msgid "(no recipients)"
 msgstr "(수신자 없음)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(제목 없음)"
@@ -747,6 +747,12 @@ msgstr "사본이 다운로드됩니다. 다른 사서함은 이 창에서 열�
 #, fuzzy
 msgid "A copy of the mailbox is being saved for a switch already: wait for it to finish."
 msgstr "스위치에 대한 사서함 사본이 이미 저장되고 있습니다. 완료될 때까지 기다리십시오."
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "A copy of your mailbox is being saved before the switch to Microsoft Graph. Send/Receive can start once it is saved."
+msgstr "Microsoft Graph로 전환하기 전에 사서함 사본을 저장하고 있습니다. 저장이 끝나면 보내기/받기를 시작할 수 있습니다."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -19322,6 +19328,12 @@ msgid "Send/Receive is already running"
 msgstr "보내기/받기가 이미 실행 중입니다."
 
 #. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "Send/Receive or a sign-in is under way: wait for it to end, or stop it, then switch to Microsoft Graph again."
+msgstr "보내기/받기 또는 로그인이 진행 중입니다. 끝날 때까지 기다리거나 중지한 다음 Microsoft Graph로 다시 전환하세요."
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Send/Receive problems"
@@ -30246,8 +30258,8 @@ msgstr "완료되기 전에 중단되었습니다"
 msgid "it stopped before it was done; the mailbox is whole, as it was or as it was to be"
 msgstr "완료되기 전에 중단되었습니다. 사서함은 이전 상태 또는 변경될 상태 그대로 온전합니다"
 
-#. interface
-#: crates/ui-egui/src/graph_switch.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_tree.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/graph_switch.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "it stopped unexpectedly"
 msgstr "예기치 않게 멈췄습니다"
@@ -31081,6 +31093,18 @@ msgstr "기한이 지난"
 msgid "owner"
 msgstr "소유자"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently"
+msgstr "{account}의 {folder}에 있는 메시지 \"{subject}\"의 일부를 읽을 수 없으므로 아무것도 변경되지 않았습니다. 이 메시지를 영구적으로 삭제하면 전환할 수 있습니다"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it"
+msgstr "{account}의 {folder}에 있는 메시지 \"{subject}\"의 일부를 읽을 수 없으므로 아무것도 변경되지 않았습니다. 이 메시지를 영구적으로 삭제하면 전환할 수 있습니다. 하지만 메일 서버에서도 삭제되며, 서버에는 아직 전체가 남아 있을 수 있습니다"
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -31903,6 +31927,12 @@ msgstr "대화가 종료되었습니다"
 msgid "the conversation is open"
 msgstr "대화가 열려있습니다"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "the copy of the mailbox couldn't be written, so nothing was changed ({why})"
+msgstr "사서함 복사본을 쓸 수 없어 아무것도 변경되지 않았습니다 ({why})"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/graph_drafts.rs crates/ui-egui/src/encryption.rs
 #, fuzzy
@@ -32328,6 +32358,12 @@ msgstr "폴더를 읽는 동안 사서함이 다른 파일로 옮겨져 아무�
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "사서함이 열리지 않았습니다"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "메시지 \"{subject}\"이(가) 너무 커서 먼저 저장하는 복사본에 담을 수 없으므로 아무것도 변경되지 않았습니다. 첨부 파일이 있으면 폴더에 저장하고 메시지에서 제거하거나, 메시지를 영구적으로 삭제한 다음 다시 전환하세요"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -33931,6 +33967,18 @@ msgstr "ID 공급자가 요청한 것을 제공하지 않습니다. OAuth 설정
 msgid "your identity provider's addresses must start with https://"
 msgstr "ID 공급자의 주소는 https://로 시작해야 합니다"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "사서함이 너무 커서 먼저 저장하는 복사본을 만들 수 없으므로 아무것도 변경되지 않았습니다"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "복사본을 저장하는 동안 사서함이 계속 변경되어 계정이 IMAP을 유지합니다. 변경이 적을 때 다시 시도하세요"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
@@ -33967,6 +34015,18 @@ msgstr[0] "{account}는 이제 Microsoft Graph를 사용하며 메일이 다시 
 #, fuzzy
 msgid "{account} stays on IMAP for now. To switch later, search the commands for \"Switch to Microsoft Graph\"."
 msgstr "{account}은(는) 현재 IMAP을 유지합니다. 나중에 전환하려면 \"Microsoft Graph로 전환\" 명령을 검색하세요."
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "{account} switches to Microsoft Graph as soon as the Send/Receive or sign-in under way has ended."
+msgstr "진행 중인 보내기/받기 또는 로그인이 끝나는 대로 {account}은(는) Microsoft Graph로 전환됩니다."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "보내기/받기가 진행되는 동안 {account} 계정이 변경되었습니다. 그 실행이 마저 가져온 것은 제외되었으며 다음 보내기/받기에서는 지금 사용하는 서버에 있는 것을 가져옵니다."
 
 #. interface
 #: crates/ui-egui/src/nav.rs

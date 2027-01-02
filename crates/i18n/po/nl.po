@@ -250,7 +250,7 @@ msgid "(no recipients)"
 msgstr "(geen ontvangers)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(geen onderwerp)"
@@ -744,6 +744,12 @@ msgstr "Er wordt een kopie van gedownload. Het andere postvak opent in dit venst
 #, fuzzy
 msgid "A copy of the mailbox is being saved for a switch already: wait for it to finish."
 msgstr "Er wordt al een kopie van het postvak opgeslagen voor een overstap: wacht tot die klaar is."
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "A copy of your mailbox is being saved before the switch to Microsoft Graph. Send/Receive can start once it is saved."
+msgstr "Vóór de overstap naar Microsoft Graph wordt een kopie van uw postvak opgeslagen. Verzenden/ontvangen kan beginnen zodra die is opgeslagen."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -18815,6 +18821,12 @@ msgid "Send/Receive is already running"
 msgstr "Verzenden/ontvangen is al bezig"
 
 #. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "Send/Receive or a sign-in is under way: wait for it to end, or stop it, then switch to Microsoft Graph again."
+msgstr "Verzenden/ontvangen of een aanmelding is bezig: wacht tot dat klaar is, of stop het, en schakel dan opnieuw over naar Microsoft Graph."
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Send/Receive problems"
@@ -29658,8 +29670,8 @@ msgstr "het is gestopt voordat het klaar was"
 msgid "it stopped before it was done; the mailbox is whole, as it was or as it was to be"
 msgstr "het is gestopt voordat het klaar was; het postvak is heel, zoals het was of zoals het moest worden"
 
-#. interface
-#: crates/ui-egui/src/graph_switch.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_tree.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/graph_switch.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "it stopped unexpectedly"
 msgstr "het is onverwacht gestopt"
@@ -30494,6 +30506,18 @@ msgstr "te laat"
 msgid "owner"
 msgstr "eigenaar"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently"
+msgstr "een deel van het bericht \"{subject}\" in {folder} van {account} kan niet worden gelezen, dus er is niets gewijzigd. U kunt overschakelen zodra u het definitief hebt verwijderd"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it"
+msgstr "een deel van het bericht \"{subject}\" in {folder} van {account} kan niet worden gelezen, dus er is niets gewijzigd. U kunt overschakelen zodra u het definitief hebt verwijderd, maar daarmee wordt het ook verwijderd op zijn mailserver, die het misschien nog helemaal heeft"
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -31315,6 +31339,12 @@ msgstr "het gesprek is samengevouwen"
 msgid "the conversation is open"
 msgstr "het gesprek is uitgevouwen"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "the copy of the mailbox couldn't be written, so nothing was changed ({why})"
+msgstr "de kopie van het postvak kon niet worden geschreven, dus er is niets gewijzigd ({why})"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/graph_drafts.rs crates/ui-egui/src/encryption.rs
 #, fuzzy
@@ -31739,6 +31769,12 @@ msgstr "het postvak is naar een ander bestand verplaatst terwijl de map werd gel
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "de mailbox is niet geopend"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "het bericht \"{subject}\" is te groot voor de kopie die eerst wordt opgeslagen, dus er is niets gewijzigd. Sla de eventuele bijlagen op in een map en verwijder ze uit het bericht, of verwijder het bericht definitief, en schakel dan opnieuw over"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -33339,6 +33375,18 @@ msgstr "uw identiteitsprovider geeft niet wat is gevraagd: controleer de extra b
 msgid "your identity provider's addresses must start with https://"
 msgstr "de adressen van uw identiteitsprovider moeten beginnen met https://"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "uw postvak is te groot voor de kopie die eerst wordt opgeslagen, dus er is niets gewijzigd"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "uw postvak bleef veranderen terwijl de kopie werd opgeslagen, dus het account blijft op IMAP. Probeer het opnieuw op een rustiger moment"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
@@ -33376,6 +33424,18 @@ msgstr[1] "{account} gebruikt nu Microsoft Graph, en de e-mail wordt opnieuw ged
 #, fuzzy
 msgid "{account} stays on IMAP for now. To switch later, search the commands for \"Switch to Microsoft Graph\"."
 msgstr "{account} blijft voorlopig op IMAP. Om later over te schakelen, zoekt u in de opdrachten naar „Overschakelen naar Microsoft Graph”."
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "{account} switches to Microsoft Graph as soon as the Send/Receive or sign-in under way has ended."
+msgstr "{account} schakelt over naar Microsoft Graph zodra het verzenden/ontvangen of de aanmelding die bezig is, klaar is."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "{account} is gewijzigd terwijl verzenden/ontvangen bezig was: wat die ronde nog bracht, is weggelaten en de volgende brengt wat er staat op de server die het account nu gebruikt."
 
 #. interface
 #: crates/ui-egui/src/nav.rs

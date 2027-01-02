@@ -907,7 +907,9 @@ pub fn message_json(s: &Session, m: &Message) -> Value {
         if m.parts_cut {
             o.insert("partsCut".into(), json!(true));
         }
-        o.insert("conversation".into(), json!(s.mailbox.conversation(m.id)));
+        // (As the reading pane has it: one sent to oneself is there once.)
+        let threads = mailcraft_model::ThreadIndex::build(s.mailbox.messages.values().map(AsRef::as_ref).filter(|x| x.account == m.account));
+        o.insert("conversation".into(), json!(s.mailbox.conversation_in(&threads, m.id, &s.words_digest())));
     }
     v
 }

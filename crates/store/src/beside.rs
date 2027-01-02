@@ -17,6 +17,16 @@ pub(crate) fn parts_of_backups(path: &std::path::Path, ends: &[&str]) -> Vec<std
     called_as_backups(path, |name| ends.iter().find_map(|end| name.strip_suffix(end)))
 }
 
+/// What was written of such copies and never finished (MailCraft was closed, or stopped, meanwhile):
+/// the temporary files that go by their names.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn unfinished_backups(path: &std::path::Path) -> Vec<std::path::PathBuf> {
+    called_as_backups(path, |name| {
+        let (backup, _) = name.strip_suffix(".tmp")?.rsplit_once('.')?;
+        crate::store::is_temp_of(name, backup).then_some(backup)
+    })
+}
+
 /// The entries beside the mailbox file at `path` whose names, by what `of` makes of them, are those
 /// of its backups.
 #[cfg(not(target_arch = "wasm32"))]

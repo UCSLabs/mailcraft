@@ -2643,6 +2643,25 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
     if !result.email.is_empty() && !a.email.trim().eq_ignore_ascii_case(result.email.trim()) {
         return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.shown_name(120)));
     }
+    // A run's answer is about the mailbox on the server it began with. Once the account has another
+    // server or sign-in name, or went over to Microsoft Graph, its folders, mail and what it pushed
+    // say nothing of what the account is now: taken in, the mail would be here twice (#3335).
+    // (An answer that names no server is a host's word of what went another way, through Graph say.)
+    let mut left_out = Vec::new();
+    if !result.server.is_empty() && (a.kind != AccountKind::Imap || result.server != a.sign_in_server(false)) {
+        let (imap, name) = (a.kind == AccountKind::Imap, a.shown_name(120));
+        let line = mailcraft_i18n::fmt(
+            s.interface_language.t(
+                "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now.",
+            ),
+            &[("account", &name)],
+        );
+        result = what_it_sent(result, imap);
+        run.problems = true;
+        if !run.errors.contains(&line) {
+            left_out.push(line);
+        }
+    }
     // A host that says only the numbers has its line made of them.
     let progress = match (&result.step, result.progress.is_empty()) {
         (Some(step), true) => step.line_in(s.interface_language),
@@ -2723,7 +2742,7 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
     run.updated += counts.updated;
     run.matched += counts.matched;
     run.pushed += pushed;
-    run.errors.extend(result.errors.iter().cloned());
+    run.errors.extend(result.errors.iter().chain(&left_out).cloned());
     if result.smtp_auth_refused == Some(true) {
         run.smtp_auth_refused = Some(true);
     }
@@ -2750,7 +2769,7 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
     } else if !progress.is_empty() {
         s.sync_status = progress.clone();
     }
-    Ok(json!({
+    let mut answer = Ok(json!({
         "new": counts.new,
         "sent": sent,
         "removed": counts.removed,
@@ -2771,7 +2790,34 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
             "pushed": run.pushed,
             "errors": run.errors,
         },
-    }))
+    }));
+    super::snooze::tell(&mut answer, left_out);
+    answer
+}
+
+/// What still holds of a run's answer when the account isn't the one it began with: what became of
+/// the messages of its Outbox. Only the run knows it, and without it one that went would be sent
+/// again or held. The copies the run was putting in the old server's sent mail wait for the account's
+/// own while it is an `imap` one.
+fn what_it_sent(result: SyncResult, imap: bool) -> SyncResult {
+    let (filing, signed_filing) = if imap { (result.filing, result.signed_filing) } else { Default::default() };
+    SyncResult {
+        account: result.account,
+        email: result.email,
+        sent: result.sent,
+        filing,
+        signed_filing,
+        unsure: result.unsure,
+        blind_sent: result.blind_sent,
+        unsigned: result.unsigned,
+        refused: result.refused,
+        refused_unsent: result.refused_unsent,
+        errors: result.errors,
+        partial: result.partial,
+        progress: result.progress,
+        stopped: result.stopped,
+        ..Default::default()
+    }
 }
 
 /// Take in what a result has for the mailbox. Returns what that changed, and how many messages
@@ -2891,11 +2937,9 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
         mark_unlisted(mb, account, result);
     }
     // The list carries the figure the run began with and a later piece the new one; a limit of
-    // nothing says the server no longer tells (#2089). Not of a server or sign-in name the
-    // account has left since the run began.
+    // nothing says the server no longer tells (#2089).
     if (!result.listed.is_empty() || result.quota.is_some())
         && let Ok(a) = mb.account_mut(account)
-        && (result.server.is_empty() || result.server == a.sign_in_server(false))
     {
         a.quota = result.quota.filter(|quota| quota.limit > 0);
     }
