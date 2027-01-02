@@ -252,6 +252,17 @@ mod tests {
         assert_eq!(bare.params.len(), 2);
         assert_eq!(bare.param("FLAG"), None);
         assert_eq!(bare.param("EMPTY"), Some(""));
+        // One without a name is left out.
+        assert_eq!(ContentLine::parse("X-TEST;=x;;A=1:v").unwrap().params, [Param { name: "A".into(), values: vec!["1".into()] }]);
+    }
+
+    #[test]
+    fn parameters_and_their_values_are_capped() {
+        for many in [MAX_PARAMS, MAX_PARAMS + 1, 10 * MAX_PARAMS] {
+            let values = ContentLine::parse(&format!("X-TEST;MEMBER={}:v", vec!["a"; many].join(","))).unwrap();
+            let params = ContentLine::parse(&format!("X-TEST{}:v", ";A=1".repeat(many))).unwrap();
+            assert_eq!((values.params[0].values.len(), params.params.len(), params.value.as_str()), (MAX_PARAMS, MAX_PARAMS, "v"), "{many}");
+        }
     }
 
     #[test]
@@ -266,7 +277,9 @@ mod tests {
         assert_eq!(param_value("Ada Lovelace"), "Ada Lovelace");
         assert_eq!(param_value("Lovelace, Ada"), "\"Lovelace, Ada\"");
         assert_eq!(param_value("Ada \"the Countess\" ^1\nLine\r\u{7}"), "Ada ^'the Countess^' ^^1^nLine");
-        for name in ["Ada", "Lovelace, Ada", "a\"b^c\nd", "x:y;z", "^n^'^^", "Zoë — 東京"] {
+        // A space at either end is there to stay.
+        assert_eq!([param_value(" Ada"), param_value("Ada ")], ["\" Ada\"", "\"Ada \""]);
+        for name in ["Ada", "Lovelace, Ada", "a\"b^c\nd", "x:y;z", "^n^'^^", "Zoë — 東京", " Ada", "Ada "] {
             let l = ContentLine::parse(&format!("ORGANIZER;CN={}:mailto:a@example.org", param_value(name))).unwrap();
             assert_eq!(l.param("CN"), Some(name));
         }

@@ -468,6 +468,12 @@ mod tests {
         assert_eq!(parse_rrule("FREQ=YEARLY"), Some(rule(Freq::Yearly)));
         // The property name and stray spaces are let through.
         assert_eq!(parse_rrule(" RRULE:FREQ=DAILY; INTERVAL = 4 ;"), Some(Recurrence { interval: 4, ..rule(Freq::Daily) }));
+        // The first day of the week means nothing to days.
+        assert_eq!(parse_rrule("FREQ=DAILY;INTERVAL=2;WKST=SU"), Some(Recurrence { interval: 2, ..rule(Freq::Daily) }));
+        // One time of day is the start's, as far as the rule alone says; lists that name nothing say nothing.
+        assert_eq!(parse_rrule("FREQ=DAILY;BYHOUR=9;BYMINUTE=30;BYSECOND=0"), Some(rule(Freq::Daily)));
+        assert_eq!(parse_rrule("FREQ=DAILY;BYHOUR=9,15"), None);
+        assert_eq!(parse_rrule("FREQ=YEARLY;BYWEEKNO=;BYYEARDAY="), Some(rule(Freq::Yearly)));
     }
 
     #[test]
@@ -558,23 +564,40 @@ mod tests {
         assert_eq!(parse_rrule(&long).unwrap().by_day, [Weekday::Mon]);
     }
 
+    /// The last of as many parts, days or numbers as are read counts, and one after it doesn't.
+    #[test]
+    fn rules_are_read_up_to_their_limits() {
+        for (before, last_counts) in [(MAX_PARTS - 1, true), (MAX_PARTS, false)] {
+            let parts = format!("FREQ=DAILY;{}COUNT=3", "X=1;".repeat(before - 1));
+            assert_eq!(parse_rrule(&parts).unwrap().count.is_some(), last_counts, "{before} parts");
+            let days = format!("FREQ=WEEKLY;BYDAY={}TU", "MO,".repeat(before));
+            assert_eq!(parse_rrule(&days).unwrap().by_day.contains(&Weekday::Tue), last_counts, "{before} days");
+            // (The 5th and the 6th of the month are more than a rule here can hold.)
+            let numbers = format!("FREQ=MONTHLY;BYMONTHDAY={}6", "5,".repeat(before));
+            assert_eq!(parse_rrule(&numbers).is_none(), last_counts, "{before} numbers");
+        }
+    }
+
     #[test]
     fn formats_rules() {
-        assert_eq!(format_rrule(&rule(Freq::Daily)), "FREQ=DAILY");
-        assert_eq!(
-            format_rrule(&Recurrence { interval: 2, by_day: vec![Weekday::Mon, Weekday::Wed, Weekday::Mon], ..rule(Freq::Weekly) }),
-            "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE"
-        );
-        assert_eq!(format_rrule(&Recurrence { count: Some(10), ..rule(Freq::Yearly) }), "FREQ=YEARLY;COUNT=10");
-        assert_eq!(format_rrule(&Recurrence { until: Some(d(2026, 12, 31)), ..rule(Freq::Monthly) }), "FREQ=MONTHLY;UNTIL=20261231");
-        assert_eq!(format_rrule(&Recurrence { by_day: vec![Weekday::Tue], nth: Some(2), ..rule(Freq::Monthly) }), "FREQ=MONTHLY;BYDAY=2TU");
-        assert_eq!(
-            format_rrule(&Recurrence { by_day: vec![Weekday::Mon, Weekday::Fri], nth: Some(-1), ..rule(Freq::Monthly) }),
-            "FREQ=MONTHLY;BYDAY=-1MO,-1FR"
-        );
-        assert_eq!(format_rrule(&Recurrence { nth: Some(3), ..rule(Freq::Monthly) }), "FREQ=MONTHLY;BYSETPOS=3");
-        // Interval 0 reads as 1, and the model ignores the days of a monthly rule without a position.
-        assert_eq!(format_rrule(&Recurrence { interval: 0, by_day: vec![Weekday::Mon], nth: Some(0), ..rule(Freq::Monthly) }), "FREQ=MONTHLY");
+        use Weekday::{Fri, Mon, Sun, Tue, Wed};
+        let (daily, weekly, monthly, yearly) = (rule(Freq::Daily), rule(Freq::Weekly), rule(Freq::Monthly), rule(Freq::Yearly));
+        for (rule, text) in [
+            (daily.clone(), "FREQ=DAILY"),
+            (Recurrence { interval: 2, by_day: vec![Mon, Wed, Mon], ..weekly.clone() }, "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE"),
+            (Recurrence { count: Some(10), ..yearly }, "FREQ=YEARLY;COUNT=10"),
+            (Recurrence { until: Some(d(2026, 12, 31)), ..monthly.clone() }, "FREQ=MONTHLY;UNTIL=20261231"),
+            (Recurrence { by_day: vec![Tue], nth: Some(2), ..monthly.clone() }, "FREQ=MONTHLY;BYDAY=2TU"),
+            (Recurrence { by_day: vec![Mon, Fri], nth: Some(-1), ..monthly.clone() }, "FREQ=MONTHLY;BYDAY=-1MO,-1FR"),
+            (Recurrence { nth: Some(3), ..monthly.clone() }, "FREQ=MONTHLY;BYSETPOS=3"),
+            // Interval 0 reads as 1, and the model ignores the days of a monthly rule without a position.
+            (Recurrence { interval: 0, by_day: vec![Mon], nth: Some(0), ..monthly }, "FREQ=MONTHLY"),
+            // The first day of the week is said where the weeks hang on it, and only there.
+            (Recurrence { interval: 2, by_day: vec![Tue, Sun], week_start: Sun, ..weekly }, "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,SU;WKST=SU"),
+            (Recurrence { interval: 2, by_day: vec![Tue, Sun], week_start: Sun, ..daily }, "FREQ=DAILY;INTERVAL=2;BYDAY=TU,SU"),
+        ] {
+            assert_eq!(format_rrule(&rule), text);
+        }
     }
 
     #[test]

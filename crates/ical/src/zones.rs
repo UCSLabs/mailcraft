@@ -650,11 +650,12 @@ TZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n";
     #[test]
     fn definitions_of_every_shape_are_read() {
         // Listed dates, a rule that ends, a rule by the day of the month, a part with no rule.
-        let text = "BEGIN:VTIMEZONE\nTZID:Example/Odd\nX-LIC-LOCATION:Europe/Berlin\n\
+        // (Of a name, a place or a rule given twice, the first counts.)
+        let text = "BEGIN:VTIMEZONE\nTZID:Example/Odd\nTZID:Example/Second\nX-LIC-LOCATION:Europe/Berlin\nX-LIC-LOCATION:Asia/Tokyo\n\
 BEGIN:STANDARD\nDTSTART:19700101T000000\nTZOFFSETFROM:+0100\nTZOFFSETTO:+0100\nEND:STANDARD\n\
 BEGIN:DAYLIGHT\nDTSTART:20200329T020000\nRDATE:20210328T020000,20220327T020000\nTZOFFSETFROM:+0100\nTZOFFSETTO:+0200\nEND:DAYLIGHT\n\
 BEGIN:STANDARD\nDTSTART:20201025T030000\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU;UNTIL=20221030T010000Z\nTZOFFSETFROM:+0200\nTZOFFSETTO:+0100\nEND:STANDARD\n\
-BEGIN:DAYLIGHT\nDTSTART:20240401T000000\nRRULE:FREQ=YEARLY;BYMONTHDAY=1;BYMONTH=4;COUNT=2\nTZOFFSETFROM:+0100\nTZOFFSETTO:+0130\nEND:DAYLIGHT\n\
+BEGIN:DAYLIGHT\nDTSTART:20240401T000000\nRRULE:FREQ=YEARLY;BYMONTHDAY=1;BYMONTH=4;COUNT=2\nRRULE:FREQ=YEARLY;BYMONTHDAY=1;BYMONTH=4\nTZOFFSETFROM:+0100\nTZOFFSETTO:+0130\nEND:DAYLIGHT\n\
 BEGIN:STANDARD\nDTSTART:20241001T000000\nRRULE:FREQ=YEARLY\nTZOFFSETFROM:+0130\nTZOFFSETTO:+0100\nEND:STANDARD\n\
 END:VTIMEZONE\n";
         let odd = only(text);
@@ -669,6 +670,25 @@ END:VTIMEZONE\n";
         assert_eq!(offset(at(2025, 7, 1, 12, 0)), 90);
         assert_eq!(offset(at(2025, 12, 1, 12, 0)), 60);
         assert_eq!(offset(at(2026, 7, 1, 12, 0)), 60);
+        // No summer time before the first one, nor after the last one that its rule's end lets in; and
+        // a rule holds in the year it starts, also where its start isn't one of its days.
+        let begun = only(
+            "BEGIN:VTIMEZONE\nTZID:Example/Begun\n\
+BEGIN:STANDARD\nDTSTART:20200101T000000\nTZOFFSETFROM:+0100\nTZOFFSETTO:+0100\nEND:STANDARD\n\
+BEGIN:DAYLIGHT\nDTSTART:20260601T020000\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU;UNTIL=20280326T010000Z\nTZOFFSETFROM:+0100\nTZOFFSETTO:+0200\nEND:DAYLIGHT\n\
+BEGIN:STANDARD\nDTSTART:20260101T030000\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\nTZOFFSETFROM:+0200\nTZOFFSETTO:+0100\nEND:STANDARD\n\
+END:VTIMEZONE\n",
+        );
+        for (when, minutes) in [
+            (at(2026, 5, 1, 12, 0), 60),
+            (at(2026, 7, 1, 12, 0), 120),
+            (at(2026, 12, 1, 12, 0), 60),
+            (at(2027, 5, 1, 12, 0), 120),
+            (at(2028, 7, 1, 12, 0), 120),
+            (at(2029, 7, 1, 12, 0), 60),
+        ] {
+            assert_eq!(begun.offset_for_wall(when) / 60, minutes, "{}", when.iso());
+        }
         // It says where it is.
         let zones = FileZones::collect(text);
         assert!(matches!(zones.source("Example/Odd"), Source::File(_, Some(named)) if named == zone("Europe/Berlin")));
@@ -694,8 +714,23 @@ END:VTIMEZONE\n";
         }
         assert_eq!(utc_offset("+053000"), Some(5 * 3600 + 30 * 60));
         assert_eq!(utc_offset("-00:30"), Some(-30 * 60));
-        for bad in ["", "0100", "+1", "+01", "+0160", "+010060", "+2400", "+١٢٠٠", "++0100"] {
+        assert_eq!(utc_offset("+1800"), Some(MAX_OFFSET));
+        for bad in ["", "0100", "+1", "+01", "+01000", "+01+5", "+0160", "+010060", "+180001", "+2400", "+١٢٠٠", "++0100"] {
             assert_eq!(utc_offset(bad), None, "{bad}");
+        }
+        // Rules that no change of clocks here can follow.
+        let march = "BYMONTH=3;BYDAY=2SU";
+        assert!(yearly(&format!("FREQ=YEARLY;INTERVAL=1;{march}"), at(2026, 3, 8, 2, 0)).is_some());
+        for bad in [
+            &format!("FREQ=MONTHLY;{march}"),
+            march,
+            &format!("FREQ=YEARLY;INTERVAL=2;{march}"),
+            "FREQ=YEARLY;BYMONTH=3;BYDAY=SU",
+            "FREQ=YEARLY;BYMONTH=3;BYDAY=0SU",
+            "FREQ=YEARLY;BYMONTH=3;BYDAY=6SU",
+            "FREQ=YEARLY;BYMONTH=3;BYDAY=-6SU",
+        ] {
+            assert_eq!(yearly(bad, at(2026, 3, 8, 2, 0)), None, "{bad}");
         }
         // A megabyte of name, hundreds of zones, thousands of parts and dates: all bounded.
         let long = format!(
@@ -779,6 +814,42 @@ END:VTIMEZONE\n";
         assert!(said.unwrap().contains("is like none that is known: its times are kept at UTC+03:17."));
     }
 
+    /// All of the work a file may cost can be spent, and nothing once it is.
+    #[test]
+    fn the_work_a_file_costs_ends_at_its_budget() {
+        let zones = FileZones::default();
+        assert!(zones.spend(WORK_BUDGET - 1) && zones.spend(1) && zones.stopped_note().is_none());
+        assert!(!zones.spend(1) && !zones.spend(0) && zones.stopped_note().is_some());
+    }
+
+    /// A yearly rule is found only for changes that all follow one.
+    #[test]
+    fn changes_of_clocks_follow_one_rule_or_none() {
+        // The second Sunday of March, 2026 to 2028.
+        let second = [(at(2026, 3, 8, 2, 0), 0, 3600), (at(2027, 3, 14, 2, 0), 0, 3600), (at(2028, 3, 12, 2, 0), 0, 3600)];
+        assert_eq!(yearly_rule(&second), Some(Yearly::Nth { month: 3, nth: 2, weekday: Weekday::Sun }));
+        for (what, other) in [
+            ("another month", (at(2027, 4, 11, 2, 0), 0, 3600)),
+            ("another weekday", (at(2027, 3, 13, 2, 0), 0, 3600)),
+            ("another week", (at(2027, 3, 21, 2, 0), 0, 3600)),
+            ("another time", (at(2027, 3, 14, 3, 0), 0, 3600)),
+            ("another offset", (at(2027, 3, 14, 2, 0), 0, 1800)),
+        ] {
+            assert_eq!(yearly_rule(&[second[0], other, second[2]]), None, "{what}");
+        }
+        // The 24th of March is the fourth Sunday, and a fifth follows; the 25th is the last.
+        assert_eq!(yearly_rule(&[(at(2024, 3, 24, 2, 0), 0, 3600)]), Some(Yearly::Nth { month: 3, nth: 4, weekday: Weekday::Sun }));
+        assert_eq!(yearly_rule(&[(at(2029, 3, 25, 2, 0), 0, 3600)]), Some(Yearly::Nth { month: 3, nth: -1, weekday: Weekday::Sun }));
+    }
+
+    #[test]
+    fn offsets_are_written_to_the_second() {
+        for (seconds, text) in [(0, "+0000"), (3600, "+0100"), (-34200, "-0930"), (17762, "+045602"), (-17762, "-045602")] {
+            assert_eq!(format_offset(seconds), text);
+            assert_eq!(utc_offset(text), Some(seconds));
+        }
+    }
+
     /// What a written definition says, read back.
     fn written(zone: Zone, from: i32, to: i32) -> (String, FileZone) {
         let mut out = String::new();
@@ -814,6 +885,8 @@ END:VTIMEZONE\n"
         // The year the United States changed its rule: written out change by change.
         let (text, read) = written(zone("America/New_York"), 2006, 2007);
         assert!(!text.contains("RRULE") && text.contains("DTSTART:20060402T020000") && text.contains("DTSTART:20070311T020000"), "{text}");
+        // (From the year before on; what held before the first change is one more part.)
+        assert_eq!((text.matches("BEGIN:DAYLIGHT").count(), text.matches("BEGIN:STANDARD").count()), (3, 4), "{text}");
         assert_eq!(read.instant(at(2006, 3, 20, 9, 0)), zone("America/New_York").instant(at(2006, 3, 20, 9, 0)));
         // Hostile years are years.
         for (from, to) in [(i32::MIN, i32::MAX), (9_999, 1), (0, 0)] {

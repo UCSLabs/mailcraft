@@ -135,6 +135,19 @@ DTSTART;TZID=W. Europe Standard Time:20261110T100000\r\nDTEND;TZID=W. Europe Sta
     assert_eq!(late.exceptions, [d(2026, 10, 11)]);
     let seen: Vec<String> = late.occurrences_in(d(2026, 10, 1), d(2026, 11, 10), &here).into_iter().map(|o| o.start.iso()).collect();
     assert_eq!(seen, ["2026-10-04T18:00:00", "2026-10-18T18:00:00", "2026-10-25T18:00:00", "2026-11-01T17:00:00", "2026-11-08T17:00:00"]);
+    // A day left out is by the series' clock too when it is named without a zone, or only as a day;
+    // and a day beside one of the series takes none of its days out.
+    for (exdate, day) in [
+        ("EXDATE:20261012T080000", d(2026, 10, 11)),
+        ("EXDATE;VALUE=DATE:20261012", d(2026, 10, 11)),
+        ("EXDATE;TZID=Asia/Tokyo:20261013T080000", d(2026, 10, 12)),
+    ] {
+        let late = event_in(&format!("DTSTART;TZID=Asia/Tokyo:20261005T080000\r\nRRULE:FREQ=WEEKLY;BYDAY=MO\r\n{exdate}"), chicago);
+        assert_eq!(late.exceptions, [day], "{exdate}");
+    }
+    // Midnight in UTC is the evening before here, for a series without a zone.
+    let evenings = event_in("DTSTART:20261005T190000\r\nRRULE:FREQ=DAILY\r\nEXDATE:20261013T000000Z", chicago);
+    assert_eq!(evenings.exceptions, [d(2026, 10, 12)]);
 
     // Read in Berlin itself, it is at four, and still says by whose clock it repeats (the
     // changed occurrence, which happens once where the clock is the same, has nothing to say).
@@ -187,6 +200,16 @@ fn zones_nobody_knows_are_said_and_nothing_is_guessed() {
     let many: String = (0..500).map(|n| format!("BEGIN:VEVENT\r\nDTSTART;TZID=Nowhere {n}:20261012T160000\r\nEND:VEVENT\r\n")).collect();
     let file = read_in(&many, chicago);
     assert_eq!((file.events.len(), file.notes.len()), (500, 20));
+}
+
+/// What there is to say about a zone is said once, however often the zone is named, and doesn't keep
+/// out what there is to say about another.
+#[test]
+fn each_zone_nobody_knows_is_said_once() {
+    let skips = |zone: &str| format!("EXDATE;TZID={zone}:20261013T160000\r\n");
+    let text = format!("BEGIN:VEVENT\r\nDTSTART:20261012T160000\r\n{}{}END:VEVENT\r\n", skips("Nowhere A").repeat(30), skips("Nowhere B"));
+    let file = read_in(&text.repeat(2), Zone::UTC);
+    assert_eq!((file.events.len(), file.notes.len()), (2, 2), "{:?}", file.notes);
 }
 
 #[test]
@@ -244,6 +267,20 @@ fn what_is_written_in_zones_is_what_other_programs_read() {
         assert!(lines.contains(&want), "{want} in\n{text}");
     }
     assert_eq!(text.matches("BEGIN:VTIMEZONE").count(), 2);
+    // A flight ends by the clock where it lands; a series by the clock it starts by. A day left out
+    // of a series in UTC is named in UTC.
+    let flight = Event { start_zone: "America/Chicago".into(), end_zone: "Asia/Tokyo".into(), ..meeting.clone() };
+    let daily = Some(Recurrence::every(Freq::Daily));
+    let flights = Event { recurrence: daily.clone(), ..flight.clone() };
+    let in_utc = Event { recurrence: daily, exceptions: vec![d(2026, 10, 13)], ..utc.clone() };
+    for (event, want) in [
+        (&flight, "DTEND;TZID=Asia/Tokyo:20261013T000000"),
+        (&flights, "DTEND;TZID=America/Chicago:20261012T100000"),
+        (&in_utc, "EXDATE:20261013T140000Z"),
+    ] {
+        let text = write_in(&[event], &[], &options(), Some(chicago));
+        assert!(text.contains(&format!("\r\n{want}\r\n")), "{want} in\n{text}");
+    }
     assert!(text.find("END:VTIMEZONE").unwrap() < text.find("BEGIN:VEVENT").unwrap());
     // Read back here: the same events. Read elsewhere: the same instants.
     let uid = |e: &Event| if e.uid.is_empty() { format!("mailcraft-{}@mailcraft.local", e.id) } else { e.uid.clone() };
@@ -288,6 +325,16 @@ fn what_the_clock_cannot_say_is_written_exactly() {
     assert!(text.contains("DTSTART:20261025T013000Z\r\nDTEND:20261025T023000Z\r\n"), "{text}");
     let back = read_in(&text, chicago).events.remove(0);
     assert_eq!((back.start, back.end, back.start_zone.as_str()), (starts.start, starts.end, ""));
+    // A series that starts there is written by the clock its rule goes by.
+    let series = Event { recurrence: Some(Recurrence::every(Freq::Daily)), ..starts.clone() };
+    let text = write_in(&[&series], &[], &options(), Some(chicago));
+    assert!(text.contains("DTSTART;TZID=Europe/Berlin:20261025T023000\r\n"), "{text}");
+    // Read where the clock is Berlin's, from the first 2:30 to the second is an hour.
+    for end in ["DTEND:20261025T013000Z", "DURATION:PT1H"] {
+        let hour = event_in(&format!("DTSTART:20261025T003000Z\r\n{end}"), berlin);
+        let (from, to) = hour.instants(&|instant| berlin.offset_at(instant));
+        assert_eq!((hour.start, to - from), (at(2026, 10, 25, 2, 30), 3600), "{end}");
+    }
     // The first 2:30 is 2:30.
     let first = event(at(2026, 10, 24, 19, 30), 30);
     let text = write_in(&[&first], &[], &options(), Some(chicago));
@@ -416,6 +463,24 @@ fn a_series_that_ends_on_the_day_the_clocks_skip_its_last_hour_ends_that_day() {
         // The 27th's occurrence is still the last.
         let last = |e: &Event| e.series_days(d(2027, 3, 20), d(2027, 4, 5), &offset_at).last().copied();
         assert_eq!(last(&back.events[0]), last(&event), "{}", here.id());
+    }
+}
+
+/// Where the midnight after a series' last day is one the clocks skip, the series ends with the last
+/// second the clock showed before it.
+#[test]
+fn a_series_that_ends_before_a_skipped_midnight_ends_with_its_last_day() {
+    for (name, last, until) in [
+        // The 28th begins at 1:00 in Beirut; there was no 30 December 2011 in Apia.
+        ("Asia/Beirut", d(2027, 3, 27), "20270327T215959Z"),
+        ("Pacific/Apia", d(2011, 12, 29), "20111230T095959Z"),
+    ] {
+        let start = DateTime::new(last.add_days(-7), 9, 0, 0).unwrap();
+        let rule = Recurrence { until: Some(last), ..Recurrence::every(Freq::Daily) };
+        let event = Event { uid: "u@example.org".into(), start, end: start, recurrence: Some(rule.clone()), ..Default::default() };
+        let text = write_in(&[&event], &[], &options(), Some(zone(name)));
+        assert!(text.contains(&format!("UNTIL={until}\r\n")), "{name}\n{text}");
+        assert_eq!(read_in(&text, zone(name)).events[0].recurrence, Some(rule), "{name}");
     }
 }
 

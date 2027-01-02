@@ -235,18 +235,24 @@ mod tests {
 
     #[test]
     fn dates_and_times() {
-        assert_eq!(When::parse("20261012"), Some(When::Date(d(2026, 10, 12))));
-        assert_eq!(When::parse("20261012T090000"), Some(When::Local(at(2026, 10, 12, 9, 0, 0))));
-        assert_eq!(When::parse(" 20261012T133015Z "), Some(When::Utc(at(2026, 10, 12, 13, 30, 15))));
-        assert_eq!(When::parse("20261012t0900z"), Some(When::Utc(at(2026, 10, 12, 9, 0, 0))));
-        assert_eq!(When::parse("2026-10-12T09:00:00Z"), Some(When::Utc(at(2026, 10, 12, 9, 0, 0))));
-        // A leap second.
-        assert_eq!(When::parse("20161231T235960Z"), Some(When::Utc(at(2016, 12, 31, 23, 59, 59))));
-    }
-
-    #[test]
-    fn junk_dates_are_none() {
+        let nine = at(2026, 10, 12, 9, 0, 0);
+        // (As long as a value may be.)
+        let longest = format!("20261012T0900{}", ":".repeat(19));
+        assert_eq!(longest.len(), 32);
+        for (text, want) in [
+            ("20261012", When::Date(d(2026, 10, 12))),
+            ("20261012T090000", When::Local(nine)),
+            (" 20261012T133015Z ", When::Utc(at(2026, 10, 12, 13, 30, 15))),
+            ("20261012t0900z", When::Utc(nine)),
+            ("2026-10-12T09:00:00Z", When::Utc(nine)),
+            // A leap second.
+            ("20161231T235960Z", When::Utc(at(2016, 12, 31, 23, 59, 59))),
+            (&longest, When::Local(nine)),
+        ] {
+            assert_eq!(When::parse(text), Some(want), "{text}");
+        }
         for bad in [
+            &format!("{longest}:"),
             "",
             "tomorrow",
             "2026101",
@@ -258,6 +264,8 @@ mod tests {
             "20261012T25",
             "20261012T240000",
             "20261012T0960",
+            "20261012T09000",
+            "20261012T09+5",
             "20261012T090000+0200",
             "２０２６１０１２",
             "20261012T09000000000000000000000000000000000000",
@@ -290,16 +298,40 @@ mod tests {
 
     #[test]
     fn durations() {
-        assert_eq!(parse_duration("PT15M"), Some(900));
-        assert_eq!(parse_duration("-PT15M"), Some(-900));
-        assert_eq!(parse_duration("+PT1H30M"), Some(5400));
-        assert_eq!(parse_duration("P1D"), Some(DAY));
-        assert_eq!(parse_duration("P1DT12H"), Some(DAY + 12 * 3600));
-        assert_eq!(parse_duration("P2W"), Some(14 * DAY));
-        assert_eq!(parse_duration("pt0s"), Some(0));
-        assert_eq!(parse_duration("-PT0M"), Some(0));
-        assert_eq!(parse_duration("PT1H2M3S"), Some(3723));
-        for bad in ["", "P", "PT", "15M", "PT15", "P15M", "PT1D", "PTM", "P1X", "P-1D", "P99999999999999999999D", "P9999999999W", "PT1H T"] {
+        for (text, want) in [
+            ("PT15M", 900),
+            ("-PT15M", -900),
+            ("+PT1H30M", 5400),
+            ("P1D", DAY),
+            ("P1DT12H", DAY + 12 * 3600),
+            ("P2W", 14 * DAY),
+            ("pt0s", 0),
+            ("-PT0M", 0),
+            ("PT1H2M3S", 3723),
+            // As long as one may be; a second more is none.
+            ("P3660000D", MAX_DURATION),
+        ] {
+            assert_eq!(parse_duration(text), Some(want), "{text}");
+        }
+        for bad in [
+            "",
+            "P",
+            "PT",
+            "15M",
+            "PT15",
+            "PT1H15",
+            "P15M",
+            "PT1D",
+            "PTM",
+            "P1T5M",
+            "PT1T5M",
+            "P1X",
+            "P-1D",
+            "P3660000DT1S",
+            "P99999999999999999999D",
+            "P9999999999W",
+            "PT1H T",
+        ] {
             assert_eq!(parse_duration(bad), None, "{bad}");
         }
     }
@@ -334,6 +366,7 @@ mod tests {
         // What other writers escape without being asked to, and what isn't an escape at all.
         assert_eq!(unescape_text("10\\:30 \\\"quoted\\\" C:\\Users\\x tail\\"), "10:30 \"quoted\" C:\\Users\\x tail\\");
         assert_eq!(unescape_text("a\u{0}b\u{1b}c\td"), "abc\td");
+        assert_eq!(unescape_text("a\\\u{7}b\\\tc"), "a\\b\\\tc");
     }
 
     /// A line break as some servers write a Windows one: `\r\n`, in characters.
@@ -352,6 +385,7 @@ mod tests {
         assert_eq!(split_list("", 10), [""]);
         assert_eq!(split_list("a,b,c,d", 2), ["a", "b"]);
         assert_eq!(split_list("a,b", 2), ["a", "b"]);
+        assert_eq!(split_list("a,", 1), ["a"]);
         assert!(split_list("a,b", 0).is_empty());
     }
 

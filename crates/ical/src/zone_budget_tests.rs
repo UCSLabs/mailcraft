@@ -31,29 +31,18 @@ fn timed(text: &str) -> (IcsFile, Duration) {
 }
 
 #[test]
-fn many_parts_and_many_exdates_are_fast() {
-    let (file, took) = timed(&hostile(400, 0, 5000));
-    assert!(took < Duration::from_secs(5), "{took:?}");
-    assert_eq!(file.events.len(), 1);
-}
-
-#[test]
-fn many_parts_with_many_dates_are_fast() {
-    let (file, took) = timed(&hostile(250, 400, 5000));
-    assert!(took < Duration::from_secs(5), "{took:?}");
-    assert_eq!(file.events.len(), 1);
-}
-
-#[test]
-fn over_budget_keeps_the_event_and_says_so() {
-    let (file, _) = timed(&hostile(64, 64, 5000));
-    assert_eq!(file.events.len(), 1);
-    assert!(file.notes.iter().any(|note| note.starts_with("Time zone work stopped after")), "{:?}", file.notes);
-}
-
-#[test]
-fn a_realistic_zone_is_not_cut_short() {
-    let (file, _) = timed(&hostile(20, 2, 500));
-    assert_eq!(file.events.len(), 1);
-    assert!(!file.notes.iter().any(|note| note.starts_with("Time zone work stopped")), "{:?}", file.notes);
+fn zones_of_any_size_are_fast_and_keep_the_event() {
+    for (what, parts, dates, exdates, stopped) in [
+        ("many parts and many days left out", 400, 0, 5000, None),
+        ("many parts with many dates", 250, 400, 5000, None),
+        ("more work than a file may cost: it is said", 64, 64, 5000, Some(true)),
+        ("a zone as there are: all of it is done", 20, 2, 500, Some(false)),
+    ] {
+        let (file, took) = timed(&hostile(parts, dates, exdates));
+        assert!(took < Duration::from_secs(5), "{what}: {took:?}");
+        assert_eq!(file.events.len(), 1, "{what}");
+        if let Some(stopped) = stopped {
+            assert_eq!(file.notes.iter().any(|note| note.starts_with("Time zone work stopped after")), stopped, "{what}: {:?}", file.notes);
+        }
+    }
 }
