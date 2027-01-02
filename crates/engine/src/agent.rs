@@ -3939,7 +3939,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 "have {} replaced with {} as you type it, in the autocorrect list{}",
                 quoted(st("replace")),
                 // (All of it: what goes in may be longer than what a question says of a title.)
-                format_args!("\u{201c}{}\u{201d}", clip(st("with"), mailcraft_model::auto_correct::MAX_WITH)),
+                format_args!("\u{201c}{}\u{201d}", plain(st("with"))),
                 was.map(|was| format!(", and take {} out of the list", quoted(was))).unwrap_or_default()
             )
         }
