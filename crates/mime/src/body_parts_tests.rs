@@ -285,6 +285,14 @@ fn thousands_of_parts_are_read_quickly_and_none_is_lost() {
 }
 
 #[test]
+fn a_look_that_finds_only_pieces_of_words_stays_in_bounds() {
+    let mut pieces = Pieces::default();
+    pieces.searched = MAX_SEARCHED - 10;
+    assert_eq!(pieces.after(&"a".repeat(40), "a", true), None);
+    assert_eq!(pieces.searched, MAX_SEARCHED);
+}
+
+#[test]
 fn looking_for_many_parts_in_a_long_text_is_bounded() {
     let small: Vec<String> = (0..900).map(|i| format!("part{i}.")).collect();
     let backwards: Vec<String> = small.iter().rev().cloned().collect();
