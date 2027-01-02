@@ -589,7 +589,10 @@ impl Transport {
             Refusal::Counts => Ok(None),
             // (The server did nothing with the request.)
             Refusal::Unclear => Err(TransportError::Unreachable),
-            Refusal::TryOnce(trial) => {
+            Refusal::TryOnce(mut trial) => {
+                if let Some(shared) = shared {
+                    trial.lent_by(self.known.clone(), shared.clone());
+                }
                 log::info!("exchange: a sign-in this server took before was refused; it is tried once more on a new connection");
                 Ok(Some(trial))
             }
