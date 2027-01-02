@@ -1,1 +1,0 @@
-| 2027-01-02 | #ISSUE: each engine command says what an agent may do with it where it is defined (its class, the param that names a file, whether it needs its messages named, the params its question says in words), in place of hand-kept lists of ids; the window's commands are one table. No command's class changed |
