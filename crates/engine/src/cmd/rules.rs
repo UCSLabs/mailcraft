@@ -17,7 +17,6 @@ use mailcraft_model::{
 };
 use serde_json::{Value, json};
 
-use super::account::{RefusedRules, refused_rules_said, rule_refused};
 use super::{bad, fail, needs_message};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
@@ -843,6 +842,29 @@ impl Running {
     pub(crate) fn runs(self, r: &Rule, ruled: Id) -> bool {
         r.enabled && r.is_for(ruled) && self.takes(r)
     }
+}
+
+/// Rules that couldn't move messages where they say, by their ids (two may have one name), each with
+/// its name, how many and why (of the first).
+pub(super) type RefusedRules = Vec<(Id, String, usize, String)>;
+
+/// Another message the rule `rule`, called `name`, couldn't move, in `refused`.
+pub(super) fn rule_refused(refused: &mut RefusedRules, (rule, name, why): (Id, String, String)) {
+    match refused.iter_mut().find(|(id, ..)| *id == rule) {
+        Some((_, _, count, _)) => *count = count.saturating_add(1),
+        None => refused.push((rule, name, 1, why)),
+    }
+}
+
+/// The line that tells the owner of each of `refused`.
+pub(super) fn refused_rules_said(refused: RefusedRules, lang: mailcraft_i18n::Lang) -> Vec<String> {
+    let said = |(_, rule, count, why): (Id, String, usize, String)| {
+        let n = u64::try_from(count).unwrap_or(u64::MAX);
+        let text =
+            lang.tn(n, "The rule \"{rule}\" couldn't move {n} message: {why}", "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}");
+        mailcraft_i18n::fmt(text, &[("rule", &rule), ("n", &n.to_string()), ("why", lang.t(&why))])
+    };
+    refused.into_iter().map(said).collect()
 }
 
 /// Run the enabled rules `running` takes for the folder's account on the messages of `folder`,

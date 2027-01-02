@@ -22,6 +22,7 @@ use mailcraft_model::{
 use serde_json::{Map, Value, json};
 
 use super::gone_folders::GONE_AFTER;
+use super::rules::{RefusedRules, refused_rules_said, rule_refused};
 use super::sync_progress::{self, Piece};
 use super::{bad, fail};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
@@ -3073,29 +3074,6 @@ struct Counts {
     /// New here but not new mail: of a folder's first download, one numbered anew, or older mail
     /// a raised limit brings ([`crate::Session::filled`]).
     filled: Vec<Id>,
-}
-
-/// Rules that couldn't move messages where they say, by their ids (two may have one name), each with
-/// its name, how many and why (of the first).
-pub(super) type RefusedRules = Vec<(Id, String, usize, String)>;
-
-/// Another message the rule `rule`, called `name`, couldn't move, in `refused`.
-pub(super) fn rule_refused(refused: &mut RefusedRules, (rule, name, why): (Id, String, String)) {
-    match refused.iter_mut().find(|(id, ..)| *id == rule) {
-        Some((_, _, count, _)) => *count = count.saturating_add(1),
-        None => refused.push((rule, name, 1, why)),
-    }
-}
-
-/// The line that tells the owner of each of `refused`.
-pub(super) fn refused_rules_said(refused: RefusedRules, lang: mailcraft_i18n::Lang) -> Vec<String> {
-    let said = |(_, rule, count, why): (Id, String, usize, String)| {
-        let n = u64::try_from(count).unwrap_or(u64::MAX);
-        let text =
-            lang.tn(n, "The rule \"{rule}\" couldn't move {n} message: {why}", "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}");
-        mailcraft_i18n::fmt(text, &[("rule", &rule), ("n", &n.to_string()), ("why", lang.t(&why))])
-    };
-    refused.into_iter().map(said).collect()
 }
 
 /// What is known, while a result is taken in, about where the server has the account's messages.

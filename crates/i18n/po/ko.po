@@ -24269,7 +24269,7 @@ msgid "The rule \"{name}\" will be deleted."
 msgstr "규칙 \"{name}\"이(가) 삭제됩니다."
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "The rule \"{rule}\" couldn't move {n} message: {why}"
 msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}"
