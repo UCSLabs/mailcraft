@@ -70,6 +70,13 @@ fn pending_sign_in(a: &mut MailApp, id: Id, refresh: String) -> (mpsc::Sender<Re
     (tx, a.signing_in.as_ref().unwrap().cancel.clone())
 }
 
+/// Wait for the store to have answered every removal the window asked of it in the background,
+/// and for the read of it to have come in.
+fn forgotten(a: &mut MailApp) {
+    crate::secret_write::tests::settle(a);
+    crate::secret_read_tests::settle(a);
+}
+
 fn record_sync(a: &mut MailApp) -> Arc<Mutex<Vec<SyncRequest>>> {
     let requests = Arc::new(Mutex::new(Vec::new()));
     let recorded = requests.clone();
@@ -105,6 +112,7 @@ fn google_security_tokens_never_enter_mailbox_ui_files_diagnostics_or_debug() {
         }
     }
     let key = MailApp::secret_key("refresh", a.session.mailbox.account(id).unwrap());
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.get(&key).as_deref(), Some(given.refresh.as_str()));
 
     // Save a synthetic sample mailbox to a test-only file and inspect the actual persisted bytes.
@@ -126,23 +134,29 @@ fn google_security_only_passwords_and_refresh_tokens_may_reach_the_store() {
     let id = add_google(&mut a, "one@example.org");
     a.adopt_tokens(id, tokens("one@example.org", "remembered"));
     let access = a.tokens.get(&id).unwrap().access.clone();
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.0.lock().unwrap().values().all(|v| v != access.as_str()));
 
     // Even if a future caller passes the wrong kind, the storage boundary fails closed.
     a.remember("access", a.account_at("one@example.org").map_or(0, |x| x.id), "do-not-persist-an-access-token");
     a.remember("bearer", a.account_at("one@example.org").map_or(0, |x| x.id), "also-not-allowed");
     assert!(a.remembered("access", a.account_at("one@example.org").map_or(0, |x| x.id)).is_none());
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.0.lock().unwrap().keys().all(|key| key.starts_with("refresh:")));
     assert!(!store.0.lock().unwrap().values().any(|value| value.contains("do-not-persist")));
 
     a.execute("ui.rememberSignIn", json!({"value": false})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.0.lock().unwrap().is_empty());
     a.adopt_tokens(id, tokens("one@example.org", "memory-only"));
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.0.lock().unwrap().is_empty());
     assert_eq!(a.tokens.get(&id).map(|t| t.refresh.as_str()), Some("audit-refresh-memory-only-unique"));
     a.execute("ui.rememberSignIn", json!({"value": true})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.0.lock().unwrap().is_empty(), "re-enabling Remember cannot write old in-memory credentials");
     a.adopt_tokens(id, tokens("one@example.org", "new"));
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.0.lock().unwrap().len(), 1);
     assert!(store.0.lock().unwrap().values().all(|v| v == "audit-refresh-new-unique"));
 }
@@ -160,9 +174,11 @@ fn google_security_orphan_adoption_and_missing_google_identity_never_create_cred
     // during account setup; renewal grants are handled separately by poll_sign_in.
     a.adopt_tokens(first, Tokens { email: String::new(), ..tokens("one@example.org", "unknown") });
     assert!(!a.tokens.contains_key(&first));
+    crate::secret_write::tests::settle(&mut a);
     a.execute("account.remove", json!({"id":first})).unwrap();
     a.adopt_tokens(first, tokens("one@example.org", "orphan"));
     assert!(!a.tokens.contains_key(&first));
+    crate::secret_write::tests::settle(&mut a);
     assert!(!store.0.lock().unwrap().values().any(|v| v.contains("orphan") || v.contains("unknown")));
     assert_eq!(store.get(&second_key).as_deref(), Some("audit-refresh-unrelated-unique"));
 }
@@ -197,6 +213,7 @@ fn google_security_an_account_edit_cancels_a_pending_refresh_before_it_can_be_re
     assert!(sender.lock().unwrap().take().unwrap().send(Ok(tokens("one@example.org", "late"))).is_err());
     a.poll_sign_in();
     assert!(!a.tokens.contains_key(&first));
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.get(&first_key).is_none());
     assert_eq!(store.get(&second_key).as_deref(), Some("audit-refresh-old-two-unique"));
 }
@@ -231,6 +248,7 @@ fn google_security_edits_cancel_and_only_another_user_erases_kept_credentials() 
         assert!(a.session.sync_status.is_empty(), "{name}");
         assert!(tx.send(Ok(tokens("one@example.org", "late-edit"))).is_err(), "{name}");
         a.poll_sign_in();
+        crate::secret_write::tests::settle(&mut a);
 
         if name == "login" {
             // What one user signed in with is not the next one's.
@@ -264,6 +282,7 @@ fn google_security_removal_cancels_pending_sign_in_and_clears_waiting_status() {
     // An answer already queued must disappear with the account too.
     tx.send(Ok(tokens("", "queued-removal"))).unwrap();
 
+    crate::secret_write::tests::settle(&mut a);
     a.execute("account.remove", json!({"id":first})).unwrap();
 
     assert!(!a.signing_in());
@@ -273,6 +292,7 @@ fn google_security_removal_cancels_pending_sign_in_and_clears_waiting_status() {
     a.poll_sign_in();
     assert!(!a.tokens.contains_key(&first));
     assert!(!a.graph_tokens.contains_key(&first));
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.get(&first_key).is_none());
     assert_eq!(store.get(&second_key).as_deref(), Some(other.refresh.as_str()));
     assert_eq!(a.tokens.get(&second).map(|t| t.access.as_str()), Some(other.access.as_str()));
@@ -294,12 +314,14 @@ fn google_security_other_account_edit_and_removal_leave_pending_sign_in_untouche
     let waiting = a.session.sync_status.clone();
     assert!(!waiting.is_empty());
 
+    crate::secret_write::tests::settle(&mut a);
     for (command, params) in [("account.edit", json!({"id":second,"username":"alias@example.org"})), ("account.remove", json!({"id":second}))] {
         a.execute(command, params).unwrap();
         assert!(a.signing_in(), "{command}");
         assert!(!cancel.load(Ordering::Relaxed), "{command}");
         assert_eq!(a.session.sync_status, waiting, "{command}");
         assert_eq!(a.tokens.get(&first).map(|t| t.access.as_str()), Some(kept.access.as_str()), "{command}");
+        crate::secret_write::tests::settle(&mut a);
         assert_eq!(store.get(&key).as_deref(), Some(kept.refresh.as_str()), "{command}");
     }
 
@@ -307,6 +329,7 @@ fn google_security_other_account_edit_and_removal_leave_pending_sign_in_untouche
     tx.send(Ok(given.clone())).unwrap();
     a.poll_sign_in();
     assert_eq!(a.tokens.get(&first).map(|t| t.access.as_str()), Some(given.access.as_str()));
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.get(&key).as_deref(), Some(given.refresh.as_str()));
     let requests = requests.lock().unwrap();
     assert_eq!(requests.len(), 1);
@@ -349,6 +372,7 @@ fn google_security_unrelated_account_edits_accept_pending_sign_in_and_sync() {
 
         assert!(!a.signing_in());
         assert_eq!(a.tokens.get(&id).map(|t| t.access.as_str()), Some(given.access.as_str()), "direct engine edit: {direct}");
+        crate::secret_write::tests::settle(&mut a);
         assert_eq!(store.get(&MailApp::secret_key("refresh", &edited)).as_deref(), Some(given.refresh.as_str()));
         assert_eq!(a.session.mailbox.account(id), Some(&edited));
         let requests = requests.lock().unwrap();
@@ -395,6 +419,7 @@ fn google_security_credential_edits_reject_identityless_pending_refresh() {
         assert!(!a.signing_in(), "{name}");
         assert!(!a.tokens.contains_key(&id), "{name}");
         assert!(!a.graph_tokens.contains_key(&id), "{name}");
+        crate::secret_write::tests::settle(&mut a);
         assert!(!store.0.lock().unwrap().values().any(|value| value.contains("stale-identity")), "{name}");
         assert!(requests.lock().unwrap().is_empty(), "{name}");
     }
@@ -420,6 +445,7 @@ fn google_security_removed_or_reassigned_accounts_reject_pending_refresh() {
         assert!(!a.signing_in());
         assert!(!a.tokens.contains_key(&id), "reassigned id: {reuse_id}");
         assert!(!a.graph_tokens.contains_key(&id));
+        crate::secret_write::tests::settle(&mut a);
         assert!(!store.0.lock().unwrap().values().any(|value| value.contains("late-removed")));
         assert!(requests.lock().unwrap().is_empty());
     }
@@ -445,6 +471,7 @@ fn google_security_direct_engine_edit_cannot_accept_stale_async_tokens() {
     sender.lock().unwrap().take().unwrap().send(Ok(tokens("one@example.org", "stale"))).unwrap();
     a.poll_sign_in();
     assert!(!a.tokens.contains_key(&first));
+    crate::secret_write::tests::settle(&mut a);
     assert!(!store.0.lock().unwrap().values().any(|v| v.contains("stale")));
 }
 
@@ -452,6 +479,9 @@ fn google_security_direct_engine_edit_cannot_accept_stale_async_tokens() {
 fn google_security_revoked_refresh_deletes_only_its_own_key_not_another_account() {
     let store = Store::default();
     let mut a = app(&store);
+    // (Otherwise the first read of the store migrates the entry kept under the old name into the
+    // current one, which has nothing to do with what the removal of a refused grant may do.)
+    a.ui.sign_ins_bound = true;
     let (first, second) = (add_google(&mut a, "one@example.org"), add_google(&mut a, "two@example.org"));
     a.adopt_tokens(first, tokens("one@example.org", "revoked"));
     a.adopt_tokens(second, tokens("two@example.org", "still-valid"));
@@ -468,8 +498,11 @@ fn google_security_revoked_refresh_deletes_only_its_own_key_not_another_account(
     a.begin_sign_in(first, oauth, "one@example.org", "audit-refresh-revoked-unique".into(), true, false).unwrap();
     a.poll_sign_in();
     assert!(!a.tokens.contains_key(&first));
-    assert!(store.get(&key_one).is_none());
-    assert!(store.get("refresh:one@example.org").is_none());
+    forgotten(&mut a);
+    assert!(store.get(&key_one).is_none(), "the store held {:?}", store.0.lock().unwrap());
+    // The legacy name holds another grant, which was never tried: the removal asks for the
+    // refused one alone, so this one stays (until the account's settings forget it wholesale).
+    assert_eq!(store.get("refresh:one@example.org").as_deref(), Some("old-legacy-refresh"));
     assert_eq!(store.get(&key_two).as_deref(), Some("audit-refresh-still-valid-unique"));
     assert_eq!(a.tokens.get(&second).map(|t| t.refresh.as_str()), Some("audit-refresh-still-valid-unique"));
 
@@ -478,6 +511,31 @@ fn google_security_revoked_refresh_deletes_only_its_own_key_not_another_account(
     for private in ["audit-access-revoked-unique", "audit-refresh-revoked-unique", "audit-refresh-still-valid-unique", "old-legacy-refresh"] {
         assert!(!text.contains(private));
     }
+}
+
+#[test]
+fn google_security_revoked_refresh_keeps_a_newer_grant_the_store_holds() {
+    let store = Store::default();
+    let mut a = app(&store);
+    let first = add_google(&mut a, "one@example.org");
+    a.adopt_tokens(first, tokens("one@example.org", "spent"));
+    let owner = a.session.mailbox.account(first).unwrap().clone();
+    let key = MailApp::secret_key("refresh", &owner);
+    crate::secret_write::tests::settle(&mut a);
+    // Another window signs this account in again meanwhile: the store now holds a newer grant.
+    store.set(&key, "newer-window-refresh").unwrap();
+    a.services.sign_in = Some(Box::new(|_req| {
+        let (tx, rx) = mpsc::channel();
+        tx.send(Err(crate::approval::GOOGLE_REAUTH_REQUIRED.into())).unwrap();
+        rx
+    }));
+    a.begin_sign_in(first, owner.oauth.unwrap(), "one@example.org", "audit-refresh-spent-unique".into(), true, false).unwrap();
+    a.poll_sign_in();
+    forgotten(&mut a);
+    assert_eq!(store.get(&key).as_deref(), Some("newer-window-refresh"), "a newer sign-in keeps its grant");
+    assert!(!a.tokens.contains_key(&first));
+    // A read of the store may bring the newer grant back into the cache; the spent one may not.
+    assert_ne!(a.secret_cache.get(&key).map(|s| s.as_str()), Some("audit-refresh-spent-unique"));
 }
 
 #[test]
@@ -498,6 +556,7 @@ fn google_security_network_failure_keeps_refresh_grant_but_discards_spent_access
     let kept = a.tokens.get(&first).unwrap();
     assert!(kept.access.is_empty());
     assert_eq!(kept.refresh, "audit-refresh-retain-unique");
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.get(&key).as_deref(), Some("audit-refresh-retain-unique"));
 }
 
@@ -520,11 +579,12 @@ fn google_security_store_failure_keeps_tokens_only_in_memory_without_diagnostic_
     a.services.secrets = Some(Arc::new(RejectStore));
     let given = tokens("one@example.org", "rejected-secret");
     a.adopt_tokens(id, given.clone());
+    crate::secret_write::tests::settle(&mut a);
     // Copy Diagnostics replaces this status, so check the store failure before that command.
-    if let Some((status, _)) = &a.status_msg {
-        assert!(!status.contains(given.access.as_str()));
-        assert!(!status.contains(given.refresh.as_str()));
-    }
+    let (status, _) = a.status_msg.as_ref().unwrap();
+    assert!(status.contains("could not be saved"), "{status}");
+    assert!(!status.contains(given.access.as_str()));
+    assert!(!status.contains(given.refresh.as_str()));
     assert_eq!(a.tokens.get(&id).map(|t| t.access.as_str()), Some(given.access.as_str()));
     assert_eq!(a.tokens.get(&id).map(|t| t.refresh.as_str()), Some(given.refresh.as_str()));
     let report = a.execute("ui.copyDiagnostics", json!({})).unwrap();
@@ -620,6 +680,7 @@ fn google_security_microsoft_command_rejects_explicit_google_before_side_effects
         let kept = tokens("google@example.org", "microsoft-command-kept");
         a.adopt_tokens(google, kept.clone());
         let owner = a.session.mailbox.account(google).unwrap().clone();
+        crate::secret_write::tests::settle(&mut a);
         let stored = store.0.lock().unwrap().clone();
         let cache = a.secret_cache.clone();
         let pending = already_waiting.then(|| pending_sign_in(&mut a, google, String::new()));

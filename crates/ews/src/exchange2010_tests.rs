@@ -85,6 +85,34 @@ impl HttpExchange for NoVersion {
     }
 }
 
+/// [`NoVersion`], noting how often the transport had heard of an answer of the service when each
+/// request went out.
+struct Heard {
+    server: NoVersion,
+    told: Cell<u32>,
+    told_before: std::cell::RefCell<Vec<u32>>,
+}
+
+impl HttpExchange for Heard {
+    fn sign_in_answered(&self) {
+        self.told.set(self.told.get() + 1);
+    }
+
+    fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+        self.told_before.borrow_mut().push(self.told.get());
+        self.server.exchange(request)
+    }
+}
+
+/// A refusal of the request asked again in an older version is not the account's first: the
+/// transport has heard of the fault before it goes out (CodeRabbit on #3184).
+#[test]
+fn the_transport_hears_of_an_unknown_version_before_the_request_is_asked_again() {
+    let server = Heard { server: NoVersion { asked: Cell::new(0) }, told: Cell::new(0), told_before: Default::default() };
+    assert_eq!(block_on(client().check(&server)).unwrap(), Err(Error::Server(ResponseCode::InvalidServerVersion)));
+    assert_eq!(*server.told_before.borrow(), [0, 1]);
+}
+
 #[test]
 fn the_version_steps_down_one_step_and_no_further() {
     let server = NoVersion { asked: Cell::new(0) };

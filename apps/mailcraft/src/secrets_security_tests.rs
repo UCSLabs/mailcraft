@@ -127,6 +127,80 @@ impl keyring_core::api::CredentialStoreApi for Counting {
     }
 }
 
+/// keyring's mock store, whose writes fail with `why` from the one after the first `.1` of them on.
+#[derive(Debug)]
+struct Failing(Arc<CredentialStore>, usize, fn() -> Error, Arc<std::sync::atomic::AtomicUsize>);
+
+#[derive(Debug)]
+struct FailingEntry(keyring_core::Entry, usize, fn() -> Error, Arc<std::sync::atomic::AtomicUsize>);
+
+impl keyring_core::api::CredentialApi for FailingEntry {
+    fn set_secret(&self, secret: &[u8]) -> keyring_core::Result<()> {
+        if self.3.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= self.1 { Err((self.2)()) } else { self.0.set_secret(secret) }
+    }
+    fn get_secret(&self) -> keyring_core::Result<Vec<u8>> {
+        self.0.get_secret()
+    }
+    fn delete_credential(&self) -> keyring_core::Result<()> {
+        self.0.delete_credential()
+    }
+    fn get_credential(&self) -> keyring_core::Result<Option<Arc<keyring_core::Credential>>> {
+        Ok(None)
+    }
+    fn get_specifiers(&self) -> Option<(String, String)> {
+        self.0.get_specifiers()
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+impl keyring_core::api::CredentialStoreApi for Failing {
+    fn vendor(&self) -> String {
+        "failing".into()
+    }
+    fn id(&self) -> String {
+        "failing".into()
+    }
+    fn build(
+        &self,
+        service: &str,
+        user: &str,
+        modifiers: Option<&std::collections::HashMap<&str, &str>>,
+    ) -> keyring_core::Result<keyring_core::Entry> {
+        let entry = FailingEntry(self.0.build(service, user, modifiers)?, self.1, self.2, self.3.clone());
+        Ok(keyring_core::Entry::new_with_credential(Arc::new(entry)))
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// A write says that nothing of the secret was written only where that is sure: the store couldn't be
+/// opened, or was locked at the first piece. Not once a piece is there, nor where the store stopped
+/// answering, which may have taken it all the same (#3285).
+#[test]
+fn a_write_says_nothing_was_written_only_where_that_is_sure() {
+    use mailcraft_host::SecretError;
+    let io = || Box::new(std::io::Error::other("invented"));
+    let locked = || Error::NoStorageAccess(Box::new(std::io::Error::other("dismissed")));
+    let silent = || Error::PlatformFailure(Box::new(std::io::Error::other("no reply")));
+    let key = "refresh:one@example.org";
+    for (written, why, says) in [
+        (0, locked as fn() -> Error, SecretError::Untouched),
+        (1, locked, SecretError::Refused),
+        (2, locked, SecretError::Refused),
+        (0, silent, SecretError::Refused),
+    ] {
+        let failing: Arc<CredentialStore> = Arc::new(Failing(mock::Store::new().unwrap(), written, why, Arc::default()));
+        let store = OsStore::with(Box::new(move || Ok(failing.clone())));
+        // (Two pieces and their number.)
+        assert_eq!(store.set(key, &"x".repeat(super::PIECE + 1)), Err(says), "after {written}: {:?}", why());
+    }
+    let none = OsStore::with(Box::new(move || Err(Error::PlatformFailure(io()))));
+    assert_eq!(none.set(key, "invented"), Err(SecretError::Untouched), "there is no store");
+}
+
 /// Looking up a name nothing is found under is one search: all a store that is shut is asked,
 /// since each may open a dialog (#3186).
 #[test]

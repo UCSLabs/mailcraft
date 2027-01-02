@@ -386,7 +386,7 @@ fn a_reminder_put_off_in_one_mailbox_is_not_put_off_in_another() {
 fn what_is_kept_for_an_account_is_decided_for_one_removed_and_for_one_changed() {
     for removed in [true, false] {
         let (mut a, owner, shared) = with_shared();
-        a.ews_ask_again = Some(owner);
+        a.ews_ask_again = Some((owner, None));
         a.password_ask_again = Some([owner, 0].into());
         a.shared_next = Some(shared[0]);
         a.shared_page_given.insert(owner);

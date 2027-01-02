@@ -162,6 +162,7 @@ fn failed_store_write_keeps_rotated_refresh_in_native_session() {
     assert_eq!(one.try_recv().unwrap().unwrap(), "fresh-access");
     assert_eq!(app.tokens[&a].refresh, "rotated-refresh");
     assert_eq!(app.graph_tokens[&a].refresh, "rotated-refresh");
+    crate::secret_write::tests::settle(&mut app);
     assert!(app.remembered("refresh", a).is_none());
     let status = &app.status_msg.as_ref().unwrap().0;
     assert!(status.contains("could not be saved") && !status.contains("rotated-refresh"));
@@ -297,6 +298,7 @@ fn a_blocked_first_account_does_not_hold_an_eligible_waiter() {
         browser: false,
         opening: app.session.openings(),
         client: String::new(),
+        renewed: String::new(),
         rx,
         cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
     });

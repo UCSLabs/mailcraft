@@ -244,6 +244,9 @@ impl MailApp {
         let graph = self.services.graph.as_ref()?;
         let cancel = if check { Arc::new(AtomicBool::new(false)) } else { self.services.sync_cancel.begin() };
         ask.cancel = cancel.clone();
+        if !check {
+            self.sync_stopped = false;
+        }
         let opening = self.session.openings();
         let job = graph(ask);
         // (It only reads: what an earlier run left with is not this one's.)

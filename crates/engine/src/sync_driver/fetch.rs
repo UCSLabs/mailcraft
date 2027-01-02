@@ -21,7 +21,7 @@ use crate::cmd::{compose, ews_mail, graph_mail, imap_fetch, jmap_mail};
 pub const BATCH: usize = 10;
 
 /// What the driver remembers of fetching messages whole.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct FetchDriver {
     /// The background looks again at this time (milliseconds), not before.
     pub idle_until: f64,

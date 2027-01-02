@@ -241,6 +241,7 @@ fn an_outgoing_password_the_check_accepted_is_remembered() {
     wizard_mut(&mut h).outgoing_password.0 = "relay-secret".into();
     click(&mut h, "Connect");
     h.run();
+    crate::secret_write::tests::settle(h.state_mut());
     let app = h.state();
     let account = app.session.mailbox.accounts.iter().find(|a| a.email == "noor@lumen.example").unwrap();
     assert!(account.outgoing_own_sign_in);
@@ -263,6 +264,7 @@ fn an_outgoing_password_nobody_checked_is_not_remembered_yet() {
     wizard_mut(&mut h).outgoing_password.0 = "relay-secret".into();
     click(&mut h, "Connect");
     h.run();
+    crate::secret_write::tests::settle(h.state_mut());
     let app = h.state();
     let account = app.session.mailbox.accounts.iter().find(|a| a.email == "noor@lumen.example").unwrap();
     assert_eq!(kept.get(&MailApp::secret_key("smtp", account)), None);

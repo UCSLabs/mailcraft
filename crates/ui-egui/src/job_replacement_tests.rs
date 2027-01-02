@@ -296,6 +296,7 @@ fn row(kind: JobKind, way: Way) {
     assert!(app.job_running(kind), "{kind:?}: the job is under way");
     // B takes A's place.
     app.session.replace_mailbox(twin, None);
+    crate::secret_write::tests::settle(&mut app);
     let before = bytes(&app);
     let writes = store.writes();
     if way == Way::Frame {
@@ -414,6 +415,7 @@ fn row(kind: JobKind, way: Way) {
         }
     }
     assert!(bytes(&app) == before, "{kind:?} ({way:?}): the mailbox that took A's place is as it was");
+    crate::secret_write::tests::settle(&mut app);
     assert_eq!(store.writes(), writes, "{kind:?} ({way:?}): nothing of A's answer is remembered");
     let kept_stale = app.tokens.values().chain(app.graph_tokens.values()).any(|t| t.access == STALE);
     assert!(!kept_stale, "{kind:?} ({way:?}): A's sign-in is not kept for B's accounts");
@@ -871,8 +873,10 @@ fn a_shared_mailbox_run_keeps_only_its_owners_sign_in() {
         drop(request.mail_pieces.take());
         let someone = Tokens { email: "mallory@example.net".into(), ..tokens(STALE, "someone-elses-refresh") };
         let _ = tx.send(GraphResult { account: ids.shared, tokens: Some(someone), ..Default::default() });
+        crate::secret_write::tests::settle(&mut app);
         let writes = store.writes();
         poll_run(&mut app);
+        crate::secret_write::tests::settle(&mut app);
         assert_eq!(store.writes(), writes, "inbox pass: {inbox}: nothing remembered");
         let kept_stale = app.tokens.values().chain(app.graph_tokens.values()).any(|t| t.access == STALE);
         assert!(!kept_stale, "inbox pass: {inbox}: somebody else's sign-in isn't kept");

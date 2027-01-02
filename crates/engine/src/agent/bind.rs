@@ -142,6 +142,10 @@ pub fn object(id: &str) -> Option<Object> {
         | "account.archive.show"
         | "account.removeSharedMailbox"
         | "account.setSenderAddresses"
+        // A calendar or an address book of the public folders (#1263): read with the owner's
+        // sign-in. Asking for the listing starts a browse at the next send and receive, so it
+        // stands with them (#1270 review).
+        | "publicFolders.list"
         | "account.thinOffline"
         | "account.deviceLimits"
         | "account.trimDevice"
@@ -286,6 +290,15 @@ pub struct Shown {
     /// since the question changes it without changing the message, and the yes is then for another
     /// send (CodeRabbit on #1116, #2424).
     encryption: u64,
+    /// Which Exchange server, sign-in and address the account a `publicFolders.list` question
+    /// resolves to had when the question was asked (#1270 review): another server's listing can hold
+    /// folders with the same ids, and a yes given over the old server must not browse the new one,
+    /// nor ask about another address.
+    public_listed: Option<((String, String), String)>,
+    /// The account a `publicFolders.list` question resolves to: the listing is asked of this
+    /// account's server, so a fallback that comes to name another account while the question
+    /// waits, or a server or sign-in changed under it, binds no yes (#1270 review).
+    public_account: Option<Id>,
     /// The time zones the question was asked by: a time in it is another moment by others, whether
     /// its words change with them or not.
     clocks: Clocks,
@@ -432,6 +445,14 @@ impl Shown {
         }
         let move_destination = if PLACES.contains(&id) { Some(move_destination(&keys, s, params)?) } else { None };
         let encryption = encryption(&keys, s, id, params);
+        // (The listing question binds the account its browse will be asked of: no folder to
+        // resolve, but the account — named or come to by the fallback — and its server must
+        // stand when the question is answered (#1270 review).)
+        let public_account = (id == "publicFolders.list").then(|| crate::cmd::public_folders::account_of(s, params)).and_then(|got| got.ok());
+        if id == "publicFolders.list" && public_account.is_none() {
+            return None;
+        }
+        let public_listed = public_account.and_then(|account| s.mailbox.account(account)).and_then(crate::cmd::public_folders::listed_with);
         let answer = answer(&keys, s, id, params);
         Some(Shown {
             object,
@@ -452,6 +473,8 @@ impl Shown {
             move_destination,
             messages: messages(s, object, params),
             encryption,
+            public_listed,
+            public_account,
             clocks: Clocks::now(s, params),
         })
     }
@@ -501,6 +524,18 @@ impl Shown {
                 return changed();
             }
             return Ok(Reach::All);
+        }
+        if let Some(account) = self.public_account {
+            // (The browse stands where the owner's yes put it: the same account still resolving
+            // — a fallback that came to name another is another account's folders — and the same
+            // server and sign-in, whose listing the ids of the browse belong to, asked about the
+            // same address (#1270 review).)
+            if crate::cmd::public_folders::account_of(s, params).ok() != Some(account) {
+                return changed();
+            }
+            if s.mailbox.account(account).and_then(crate::cmd::public_folders::listed_with) != self.public_listed {
+                return changed();
+            }
         }
         // A folder's messages are bound by the folder and the messages themselves, below: the
         // command reads nothing else of the window but the folder in view.

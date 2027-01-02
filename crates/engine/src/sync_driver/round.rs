@@ -36,7 +36,7 @@ pub struct Waiting {
 }
 
 /// The round's state: in memory only, never saved.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct RoundDriver {
     /// Accounts waiting their turn in a round, and whether nobody asked for it.
     pub queue: VecDeque<(Id, bool)>,
@@ -61,8 +61,8 @@ pub struct RoundDriver {
 impl RoundDriver {
     /// Another mailbox took the place of the open one: its accounts are not these. What the clock
     /// says of the last look is the window's and stays.
-    pub fn reset(&mut self) {
-        *self = RoundDriver { last_auto: self.last_auto, push_checked: self.push_checked, ..RoundDriver::default() };
+    pub fn emptied(&self) -> RoundDriver {
+        RoundDriver { last_auto: self.last_auto, push_checked: self.push_checked, ..RoundDriver::default() }
     }
 
     /// Accounts were removed: they wait for nothing.
@@ -88,10 +88,31 @@ impl RoundDriver {
         self.queue.iter().any(|(a, _)| *a == account)
     }
 
-    /// Put `account` back first in line, as it was asked for, unless it is there.
+    /// Put `account` back first in line, as it was asked for. One that is there keeps its place; a
+    /// turn nobody asked for becomes the owner's when he asked for this one, so that it may put a
+    /// question to him (his password) rather than be left out.
     pub fn put_back(&mut self, account: Id, quiet: bool) {
-        if !self.is_queued(account) {
-            self.queue.push_front((account, quiet));
+        match self.queue.iter_mut().find(|(a, _)| *a == account) {
+            Some((_, unasked)) => *unasked &= quiet,
+            None => self.queue.push_front((account, quiet)),
+        }
+    }
+
+    /// Put `accounts` first in line, in this order, as they were asked for. One already waiting
+    /// comes out of wherever it was rather than keeping its place as in [`put_back`]; a turn nobody
+    /// asked for becomes the owner's when `quiet` is false, so that it may put a question to them
+    /// (their password) rather than be left out. An account named twice counts where first named.
+    pub fn put_first(&mut self, accounts: &[Id], quiet: bool) {
+        for (at, account) in accounts.iter().enumerate().rev() {
+            if accounts.iter().take(at).any(|earlier| earlier == account) {
+                continue;
+            }
+            let waiting = self.queue.iter().position(|(a, _)| a == account);
+            let unasked = match waiting.and_then(|at| self.queue.remove(at)) {
+                Some((_, was)) => was && quiet,
+                None => quiet,
+            };
+            self.queue.push_front((*account, unasked));
         }
     }
 

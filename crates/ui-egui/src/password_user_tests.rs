@@ -14,6 +14,7 @@ use mailcraft_model::{Id, Mailbox};
 use serde_json::{Value, json};
 
 use crate::secret_read_tests::settle;
+use crate::secret_write::tests::settle as written;
 use crate::{MailApp, SecretError, SecretStore, Services, StoreState, StoreTrouble};
 
 const NOW: i64 = 1_791_993_600;
@@ -120,6 +121,7 @@ fn signed_in(own_outgoing: bool) -> (MailApp, Went, Store, Id) {
         a.adopt_outgoing_password(id, "of-the-relay".into());
         a.remember("smtp", id, "of-the-relay");
     }
+    written(&mut a);
     (a, went, store, id)
 }
 
@@ -241,6 +243,7 @@ fn what_a_locked_store_kept_for_one_user_is_not_given_to_another() {
             a.adopt_password(id, OF_ADA.into());
             a.remember("password", id, OF_ADA);
         }
+        written(&mut a);
         store.lock(true);
         let mut mailbox = a.session.mailbox.clone();
         if here {
@@ -249,6 +252,7 @@ fn what_a_locked_store_kept_for_one_user_is_not_given_to_another() {
         } else {
             mailbox.account_mut(id).unwrap().username = "grace".into();
         }
+        written(&mut a);
         store.lock(false);
         assert_eq!(store.holds(OF_ADA), 1, "the store let go of nothing");
         let next = |mailbox: Mailbox| {
@@ -325,11 +329,14 @@ fn nothing_an_account_ever_kept_stays_after_it_is_changed_or_removed() {
                 let mut params = change.clone();
                 params["id"] = json!(id);
                 a.execute("account.edit", params).unwrap();
+                written(&mut a);
                 store.lock(false);
                 a.adopt_password(id, "of-the-later".into());
                 a.remember("password", id, "of-the-later");
+                written(&mut a);
                 assert_eq!(store.holds(OF_ADA), usize::from(locked));
                 a.execute(end, if end == "edit.undo" { json!({}) } else { json!({"id": id}) }).unwrap();
+                written(&mut a);
                 assert_eq!(store.holds("of-the-later"), 0, "{change} {end} {locked}");
                 if end == "account.remove" {
                     assert!(store.kept.lock().unwrap().is_empty() && a.ui.remembered_keys.is_empty(), "{change} {locked}");
@@ -348,6 +355,7 @@ fn nothing_an_account_ever_kept_stays_after_it_is_changed_or_removed() {
     store.set(&old, "of-the-second-once").unwrap();
     a.ui.remembered_keys.push(old);
     a.execute("account.remove", json!({"id": id})).unwrap();
+    written(&mut a);
     assert_eq!((store.holds(OF_ADA), store.holds("of-the-second"), store.holds("of-the-second-once")), (0, 1, 1));
     // Nor does an account whose adding is undone leave its own.
     let store = Store::default();
@@ -356,6 +364,7 @@ fn nothing_an_account_ever_kept_stays_after_it_is_changed_or_removed() {
     let id = a.execute("account.add", account(false)).unwrap()["id"].as_u64().unwrap();
     a.remember("password", id, OF_ADA);
     a.execute("edit.undo", json!({})).unwrap();
+    written(&mut a);
     assert!(a.session.mailbox.account(id).is_none() && store.kept.lock().unwrap().is_empty());
 }
 
@@ -438,6 +447,7 @@ fn the_case_of_an_address_is_no_other_user_and_that_of_a_name_is() {
         a.adopt_password(id, "of-the-first".into());
         a.remember("password", id, "of-the-first");
         a.execute("account.edit", json!({"id": id, "username": then})).unwrap();
+        written(&mut a);
         assert_eq!((a.passwords.contains_key(&id), store.holds("of-the-first")), (stays, usize::from(stays)), "{then}");
     }
 }

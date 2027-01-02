@@ -271,7 +271,8 @@ impl eframe::App for App {
         if let Some(guard) = &self.4
             && !self.0.is_opening()
         {
-            guard.follow_mailbox(&mut self.0.session, ctx);
+            let writing = self.0.writes_sign_ins();
+            guard.follow_mailbox(&mut self.0.session, writing, ctx);
         }
         save_prefs_when_changed(&self.0, ctx);
         self.3.show(frame);
@@ -343,8 +344,10 @@ impl eframe::App for App {
         if let Err(e) = self.0.save_on_exit() {
             log::error!("saving the mailbox on exit failed: {e}");
         }
+        // A sign-in the system's credential store is still to keep (a locked one isn't waited for long).
+        let noted = self.0.finish_secret_writes();
         // (Where it was kept instead, for the next start to say.)
-        if !self.0.is_opening() && !self.0.ui.kept_unsaved.is_empty() {
+        if !self.0.is_opening() && (noted || !self.0.ui.kept_unsaved.is_empty()) {
             save_prefs(&self.0);
         }
         // The attachments opened in this run (#126).

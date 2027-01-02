@@ -293,7 +293,7 @@ fn another_mailbox_in_the_window_takes_its_lock_before_the_old_one_goes() {
 
     // B is another window's: refused, and A stays this window's, with its lock and `.instance`.
     assert!(!claimer.claim(&b));
-    mine.follow(Some(&a), None);
+    mine.follow(Some(&a), None, false);
     assert!(matches!(start_within(&a, &[], Duration::from_millis(500)), Start::Handed));
     assert_eq!(mine.handed_over(), Some(Handed::default()));
 
@@ -307,18 +307,124 @@ fn another_mailbox_in_the_window_takes_its_lock_before_the_old_one_goes() {
     assert!(matches!(start_within(&b, &[], Duration::from_millis(300)), Start::Unreachable(_)), "nobody opens B meanwhile");
 
     // The window has B open: later starts on B reach it, and A is free.
-    mine.follow(Some(&b), None);
+    mine.follow(Some(&b), None, false);
     assert!(beside(&b, "instance").exists() && !beside(&a, "instance").exists());
     assert!(matches!(start_within(&b, &[], Duration::from_millis(500)), Start::Handed));
     assert_eq!(mine.handed_over(), Some(Handed::default()));
     drop(first_of(start(&a, &[])));
 
     // File › New keeps nothing in a file: nothing is held.
-    mine.follow(None, None);
+    mine.follow(None, None, false);
     assert!(!beside(&b, "instance").exists());
     drop(first_of(start(&b, &[])));
     drop(mine);
     let _ = std::fs::remove_dir_all(a.parent().unwrap());
+}
+
+/// While the window still writes sign-ins to the credential store, the mailbox it had open before stays
+/// locked: another window that opened it could have its own newer sign-in written over (CodeRabbit on
+/// #3287). The window itself can go back to it.
+#[test]
+fn a_mailbox_left_stays_locked_until_its_sign_ins_are_written() {
+    let a = temp_mailbox("writing");
+    let b = a.with_file_name("other.mailcraft");
+    let mine = first_of(start(&a, &[]));
+    let elsewhere = |mailbox: &Path| matches!(start_within(mailbox, &[], Duration::from_millis(300)), Start::Unreachable(_));
+    assert!(mine.claimer().claim(&b));
+    assert!(mine.follow(Some(&b), None, true), "the one before is still held");
+    assert!(mine.follow(Some(&b), None, true), "and in the next frame");
+    assert!(elsewhere(&a));
+
+    // Back to it, and on again: each is held once, and the one that is open is no longer one left.
+    for _ in 0..3 {
+        assert!(mine.claimer().claim(&a), "it is this window's still");
+        assert!(mine.follow(Some(&a), None, true));
+        assert!(mine.claimer().claim(&b));
+        assert!(mine.follow(Some(&b), None, true));
+    }
+    assert_eq!(mine.held().left.len(), 1);
+
+    // File › New: nothing is open, and both are held.
+    assert!(mine.follow(None, None, true));
+    assert!(elsewhere(&a) && elsewhere(&b));
+    assert!(mine.claimer().claim(&b));
+    assert!(mine.follow(Some(&b), None, true));
+
+    // Written: it is free, and the one that is open isn't.
+    assert!(!mine.follow(Some(&b), None, false));
+    drop(first_of(start(&a, &[])));
+    assert!(matches!(start_within(&b, &[], Duration::from_millis(500)), Start::Handed));
+    drop(mine);
+    let _ = std::fs::remove_dir_all(a.parent().unwrap());
+}
+
+/// A link and the mailbox it leads to are one file to the lock: the mailbox this window left
+/// behind, still locked for its sign-ins, is claimed and opened by the link as the very same one
+/// (CodeRabbit on #3287). Two spellings must never let two windows open one mailbox.
+#[cfg(unix)]
+#[test]
+fn a_left_mailbox_is_claimed_by_its_link_as_the_same_one() {
+    let a = temp_mailbox("claim-link");
+    let b = a.with_file_name("other.mailcraft");
+    let mine = first_of(start(&a, &[]));
+    assert!(mine.claimer().claim(&b));
+    assert!(mine.follow(Some(&b), None, true), "a stays behind, locked");
+    let link = b.with_file_name("a-by-link.mailcraft");
+    std::os::unix::fs::symlink(&a, &link).unwrap();
+    assert!(mine.claimer().claim(&link), "the link leads to this window's mailbox");
+    assert!(mine.follow(Some(&link), None, true), "opening by the link takes the held lock");
+    assert_eq!(mine.held().left.len(), 1, "only b is left behind now");
+    assert!(!mine.follow(Some(&b), None, false), "sign-ins written: nothing is held on");
+    drop(mine);
+    let _ = std::fs::remove_dir_all(a.parent().unwrap());
+}
+
+/// The lock follows the window every frame: what a path leads to is asked of the file system only
+/// when the window has another path than before, or a share that doesn't answer would hold the
+/// window (CodeRabbit on #3287). Here the link is turned behind its back, and nothing looks.
+#[cfg(unix)]
+#[test]
+fn a_mailbox_that_stays_is_not_looked_up_again() {
+    let a = temp_mailbox("looked-up");
+    let dir = a.parent().unwrap().to_path_buf();
+    std::fs::create_dir_all(&dir).unwrap();
+    let (b, link) = (dir.join("other.mailcraft"), dir.join("by-link.mailcraft"));
+    std::fs::write(&a, "a").unwrap();
+    std::fs::write(&b, "b").unwrap();
+    std::os::unix::fs::symlink(&a, &link).unwrap();
+    let mine = first_of(start(&link, &[]));
+    assert!(!mine.follow(Some(&link), None, false));
+    let held = |mine: &Guard| mine.held().open.as_ref().map(|(path, _)| path.clone());
+    let had = held(&mine);
+    std::fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink(&b, &link).unwrap();
+    assert!(!mine.follow(Some(&link), None, false));
+    assert_eq!(held(&mine), had);
+    drop(mine);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A mailbox not written yet is spelled as it will be once it is there: the lock taken for it
+/// stays the one held when its first save makes it a file, also below a linked folder.
+#[cfg(unix)]
+#[test]
+fn a_mailbox_keeps_its_lock_when_its_first_save_writes_it() {
+    let real = temp_mailbox("first-save");
+    let dir = real.parent().unwrap().to_path_buf();
+    std::fs::create_dir_all(&dir).unwrap();
+    let linked = dir.with_file_name(format!("{}-by-link", dir.file_name().unwrap().to_string_lossy()));
+    let _ = std::fs::remove_file(&linked);
+    std::os::unix::fs::symlink(&dir, &linked).unwrap();
+    let mailbox = linked.join("mailbox.mailcraft");
+    let mine = first_of(start(&mailbox, &[]));
+    assert!(!mine.follow(Some(&mailbox), None, false));
+    std::fs::write(&mailbox, "saved").unwrap();
+    assert!(!mine.follow(Some(&mailbox), None, false));
+    assert!(mine.held().open.as_ref().is_some_and(|(_, lock)| lock.is_some()), "the lock is still held");
+    assert!(matches!(start_within(&mailbox, &[], Duration::from_millis(500)), Start::Handed));
+    drop(mine);
+    let _ = std::fs::remove_file(&linked);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A lock taken for a mailbox the window then didn't open (it couldn't be read, the owner changed
@@ -330,12 +436,12 @@ fn a_lock_for_a_mailbox_not_opened_goes_and_the_sample_holds_one_without_listeni
     let b = a.with_file_name("other.mailcraft");
     let mine = first_of(start(&a, &[]));
     assert!(mine.claimer().claim(&b));
-    mine.follow(Some(&a), None);
+    mine.follow(Some(&a), None, false);
     first_of(start(&b, &[])).close();
 
     let sample = none();
     assert!(sample.claimer().claim(&b));
-    sample.follow(Some(&b), None);
+    sample.follow(Some(&b), None, false);
     assert!(!beside(&b, "instance").exists());
     assert!(matches!(start_within(&b, &[], Duration::from_millis(300)), Start::Unreachable(_)));
     assert!(!sample.claimer().claim(&a), "the first window's");
@@ -440,14 +546,14 @@ fn the_previous_mailbox_stays_locked_until_its_index_worker_exits() {
     session.path = Some(current.clone());
     let parked = session.let_go_of_words();
     let ctx = egui::Context::default();
-    guard.follow_mailbox(&mut session, &ctx);
+    guard.follow_mailbox(&mut session, false, &ctx);
     let previous_still_locked = mailbox_lock::lock(&previous).is_err();
     let current_locked = mailbox_lock::lock(&current).is_err();
 
     // Release the old reader before asserting, so a failure can drop the session.
     go_on.send(()).unwrap();
     session.wait_for_word_index();
-    guard.follow_mailbox(&mut session, &ctx);
+    guard.follow_mailbox(&mut session, false, &ctx);
     let previous_released = mailbox_lock::lock(&previous).is_ok_and(|lock| lock.is_some());
 
     drop((session, guard));
@@ -464,7 +570,7 @@ fn a_launch_rechecks_the_lock_when_the_previous_mailbox_is_released() {
     let current = previous.with_file_name("current.mailcraft");
     let guard = first_of(start(&previous, &[]));
     assert!(guard.claimer().claim(&current));
-    guard.follow(Some(&current), Some(&previous));
+    guard.follow(Some(&current), Some(&previous), false);
     assert!(!beside(&previous, "instance").exists());
     assert!(lock(&previous).is_err(), "the old mailbox is still locked");
 
@@ -472,7 +578,7 @@ fn a_launch_rechecks_the_lock_when_the_previous_mailbox_is_released() {
     let (opened, reopening) = channel();
     let other = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(200));
-        guard.follow(Some(&current_in_window), None);
+        guard.follow(Some(&current_in_window), None, false);
         reopening.recv_timeout(Duration::from_secs(5)).unwrap();
         guard.close();
     });
@@ -502,10 +608,10 @@ fn reopening_the_retained_mailbox_through_a_link_reuses_its_lock() {
     let guard = first_of(start(&previous, &[]));
     let claimer = guard.claimer();
     assert!(claimer.claim(&current));
-    guard.follow(Some(&current), Some(&previous));
+    guard.follow(Some(&current), Some(&previous), false);
     assert!(lock(&previous).is_err(), "other launches must still be excluded");
     assert!(claimer.claim(&alias), "the same window should reuse the retained mailbox lock");
-    guard.follow(Some(&alias), Some(&previous));
+    guard.follow(Some(&alias), Some(&previous), false);
     assert!(lock(&previous).is_err(), "promotion keeps the existing lock held");
     assert!(lock(&current).is_ok_and(|file| file.is_some()));
     assert!(beside(&previous, "instance").exists(), "later starts can hand over");
@@ -686,14 +792,14 @@ fn unchanged_mailbox_paths_do_not_need_another_lock_lookup() {
     let current = previous.with_file_name("current.mailcraft");
     let guard = first_of(start_within(&previous, &[], REACH));
     assert!(guard.claimer().claim(&current));
-    guard.follow(Some(&current), Some(&previous));
+    guard.follow(Some(&current), Some(&previous), false);
     let before = LOCK_IDENTITY_LOOKUPS.with(std::cell::Cell::get);
     for _ in 0..5 {
-        guard.follow(Some(&current), Some(&previous));
+        guard.follow(Some(&current), Some(&previous), false);
     }
     let after = LOCK_IDENTITY_LOOKUPS.with(std::cell::Cell::get);
     assert!(lock(&previous).is_err(), "the retiring mailbox is still locked");
-    guard.follow(Some(&current), None);
+    guard.follow(Some(&current), None, false);
     assert!(matches!(lock(&previous), Ok(Some(_))), "the lock is released when retirement ends");
     guard.close();
     drop(guard);
@@ -723,7 +829,7 @@ fn what_another_window_tells_of_itself_stays() {
         } else {
             let other = dir.join("other.mailcraft");
             assert!(guard.claimer().claim(&other));
-            guard.follow(Some(&other), None);
+            guard.follow(Some(&other), None, false);
             assert!(beside(&other, "instance").is_file());
             guard.close();
             assert!(!beside(&other, "instance").exists(), "its own goes");

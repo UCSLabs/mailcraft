@@ -76,10 +76,12 @@ fn ews_account(mb: &Mailbox, account: Id) -> Result<(&Account, &Account, &EwsSer
 pub fn read_as_now(mb: &Mailbox, account: Id, result: &EwsDirectoryResult) -> bool {
     // (Without a user name a run signs in as the address it was asked for, the account's own.)
     let Ok((a, _, server)) = ews_account(mb, account) else { return false };
-    let who = |username: &str, email: &str| if username.trim().is_empty() { email.trim().to_owned() } else { username.trim().to_owned() };
+    // (The same fold the edit guard and the public-folder identity use: a sign-in that differs
+    // only in the case of a letter beyond ASCII is the same sign-in here too, and a genuinely
+    // different name is still refused (#1270 review round 26).)
+    let who = |username: &str, email: &str| if username.trim().is_empty() { email.trim() } else { username.trim() }.to_lowercase();
     (result.url.is_empty() || result.url.trim() == server.url.trim())
-        && who(&result.username, if result.email.trim().is_empty() { &a.email } else { &result.email })
-            .eq_ignore_ascii_case(&who(&server.username, &a.email))
+        && who(&result.username, if result.email.trim().is_empty() { &a.email } else { &result.email }) == who(&server.username, &a.email)
 }
 
 /// The days on screen and [`MARGIN_DAYS`] either side, as instants.
@@ -271,6 +273,11 @@ pub fn ews_directory_request(
             })
             .collect()
     });
+    // (The listing asked for rides the account's next full run; a call while one is on its way
+    // joins that browse, and the run echoes its number on whatever listing it brings — only
+    // that listing settles this browse (#1270 review round 29).)
+    let browse_public = whole && s.public_folders.get(&account).is_some_and(|listing| listing.asked);
+    let browse_token = if browse_public { s.public_folders.get(&account).map_or(0, |listing| listing.browse_token) } else { 0 };
     Ok(EwsDirectoryRequest {
         account,
         email: a.email.clone(),
@@ -284,6 +291,8 @@ pub fn ews_directory_request(
         contacts: whole && a.keeps_contacts(),
         from,
         to,
+        browse_public,
+        browse_token,
         changes,
         contact_changes,
         contact_held,
@@ -683,6 +692,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     }
     s.ews_books_read.insert(account, taken);
     s.ews_books_read.retain(|account, _| s.mailbox.account_row(*account).is_some());
+    super::public_folders::after_run(s, result);
     // (What was found unchanged leaves the mailbox as it is, and nothing to save. The list of
     // calendars and a folder's new name or rights have said so themselves when they changed
     // anything, #3027 review.)

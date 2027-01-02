@@ -44,6 +44,8 @@ pub(crate) fn of_the_mailbox(dialog: &Dialog) -> bool {
         | Dialog::DateTime { .. }
         | Dialog::WordCount { .. }
         | Dialog::Password { .. }
+        // The account it lists for, and the error it shows.
+        | Dialog::PublicFolders { .. }
         | Dialog::DiscardDraft { .. }
         | Dialog::Confirm { .. }
         | Dialog::GraphSwitch { .. }
@@ -320,7 +322,9 @@ impl MailApp {
             dav_passwords,
             client_secrets,
             secret_cache,
+            secret_writes,
             read_forgotten,
+            read_turned_down,
             sync_after_secrets,
             signed_in_grant,
             sync_asking,
@@ -343,6 +347,7 @@ impl MailApp {
             sync_outgoing_password,
             ews_ask_again,
             password_ask_again,
+            public_folders_sync,
             shared_next,
             setup_sign_in,
             setup_client,
@@ -394,6 +399,10 @@ impl MailApp {
             graph_pieces: _,
             send_gate: _,
             sync_run: _,
+            // About the run under way too: the browse it settled, and the owner's Stop. Another
+            // mailbox takes the first in `drop_secrets_if_replaced`.
+            ews_browse_settled: _,
+            sync_stopped: _,
             inbox_run: _,
             inbox_check: _,
             idle: _,
@@ -613,7 +622,8 @@ impl MailApp {
         shared_page_given.retain(|id| !gone(id, Forgotten));
         archive_reads.retain(|id, _| !gone(id, Forgotten));
         archive_failed.retain(|id| !gone(id, Forgotten));
-        ews_ask_again.take_if(|id| gone(id, Forgotten));
+        ews_ask_again.take_if(|(id, _)| gone(id, Forgotten));
+        public_folders_sync.take_if(|id| gone(id, Forgotten));
         shared_next.take_if(|id| gone(id, Forgotten));
         address_book.take_if(|book| gone(&book.account(), Forgotten));
         if let Some(asks) = password_ask_again {
@@ -646,6 +656,9 @@ impl MailApp {
         // takes an account's out.
         secret_cache.clear();
         read_forgotten.clear();
+        read_turned_down.clear();
+        // (What is still to be written for the old mailbox is written; what comes of it stays with it.)
+        secret_writes.mailbox_replaced();
         // The read of the store and the run under way: what comes of them is compared as it comes.
         (*secret_read, *secrets_asked, *sync_password, *sync_outgoing_password) = (None, None, None, None);
         // An account being set up, which is in no mailbox yet, and its next sign-in.

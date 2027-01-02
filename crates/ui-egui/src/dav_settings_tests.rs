@@ -1619,6 +1619,7 @@ fn an_appointment_that_stays_leaves_the_word_of_a_sign_in_that_may_have_stayed()
     a.services.secrets = Some(std::sync::Arc::new(Stuck));
     a.ui.remember_sign_in = true;
     a.remember("password", id, "invented");
+    crate::secret_write::tests::settle(&mut a);
     undone_deletion(&mut a, id);
     a.execute("account.remove", json!({"id": id})).unwrap();
     let said = a.status_msg.clone().map(|(text, _)| text).unwrap_or_default();

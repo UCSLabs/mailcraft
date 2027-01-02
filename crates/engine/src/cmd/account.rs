@@ -1253,6 +1253,10 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         return Err(fail(super::zimbra_mail::SWITCHED_OFF));
     }
     let was_cloud = before.ews.as_ref().is_some_and(|e| e.cloud_archive);
+    // (A public folder's id belongs to the Exchange server and the sign-in that listed it — the
+    // address is that sign-in when the server names no user name; taken before `before` gives up
+    // its fields.)
+    let listed_before = super::public_folders::listed_with(&before);
     apply_fields(&mut a, v)?;
     check_address(&a, Some(&before))?;
     if before.goa.is_some()
@@ -1470,6 +1474,21 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         super::dav_sync::forget_server(s, id);
         s.mailbox.keep_dav_as_own(id, &collections);
     }
+    // (A changed Exchange server or user name leaves no public-folder listing standing — the
+    // new server would be asked with ids that were never its (#1365 review). Nor does a changed
+    // address, which the lookup of where they are names (CodeRabbit on #1270).)
+    if s.mailbox.account(id).and_then(super::public_folders::listed_with) != listed_before {
+        // (Put aside before it goes, as a removal does: this run can still be refused after the
+        // mailbox is changed — an agent taking what the owner is changing, say — and a refused
+        // step says nothing was changed, listing and pending browse included. An edit that goes
+        // through lets the listing go: the aside only ever comes back with a failure. A swap of
+        // this run that already put the earlier listings aside keeps them: the first snapshot is
+        // what a refusal brings back (#1270 review).)
+        if s.public_folders.contains_key(&id) {
+            s.public_aside.get_or_insert_with(|| s.public_folders.clone());
+        }
+        s.public_folders.remove(&id);
+    }
     let messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);
     // Its online archive goes by its address, name and colour (#1834 review).
     s.mailbox.refresh_archive_of(id);
@@ -1676,9 +1695,20 @@ pub(crate) fn remove_within(s: &mut Session, id: Id, budget: u64) -> Result<(usi
     }
     // (Their mailbox's working hours go once the removal has gone through: `Session::run`.)
     s.mailbox.remove_account(id)?;
+    // (Put aside before they go: this run can still be refused after the mailbox is changed —
+    // an agent taking what the owner is changing, say — and a refused step says nothing was
+    // changed, listings included. A removal that goes through lets them go: the aside only
+    // ever comes back with a failure; a snapshot put aside earlier in the run stands (#1270
+    // review).)
+    if s.public_folders.keys().any(|account| going.contains(account)) {
+        s.public_aside.get_or_insert_with(|| s.public_folders.clone());
+    }
+    s.public_folders.retain(|account, _| !going.contains(account));
     // Where the sync driver's jobs and permissions stood for them goes too (to-dos, rules,
     // automatic replies, the calendar, the Favorites, free and busy times, what waited to be
-    // sent): nobody is to be asked about an account that isn't there.
+    // sent): nobody is to be asked about an account that isn't there. (Put aside too, as the
+    // listings are above.)
+    s.driver_aside.get_or_insert_with(|| Box::new(s.driver.clone()));
     s.driver.forget_accounts(&going);
     // What its server was asked for, for mail moved out of it, nothing will answer now (#30).
     super::mail::check_again::settle(&mut s.mailbox);

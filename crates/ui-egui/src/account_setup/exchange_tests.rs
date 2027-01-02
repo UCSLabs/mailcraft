@@ -609,6 +609,7 @@ fn the_password_is_remembered_with_the_system_when_the_owner_lets_it_be_and_read
     // In the system's store under the name that holds the server and the user name ...
     let key = MailApp::secret_key("password", &account(&h));
     assert_eq!(key, format!("password:{ME}|ews={URL}|user=corp\\ada"));
+    crate::secret_write::tests::settle(h.state_mut());
     assert_eq!(store.get(&key).as_deref(), Some(TYPED));
     // ... and used by the first Send/Receive, which is under way.
     assert_eq!(secrets.lock().unwrap().as_slice(), [TYPED]);
@@ -636,6 +637,7 @@ fn the_password_is_remembered_with_the_system_when_the_owner_lets_it_be_and_read
     click(&mut h, "Connect");
     host.end(works(URL, "basic"));
     h.run_steps(5);
+    crate::secret_write::tests::settle(h.state_mut());
     assert!(store.0.lock().unwrap().is_empty());
     assert_eq!(h.state().passwords.get(&account(&h).id).map(|s| s.as_str()), Some(TYPED), "kept in memory for the session");
 }
@@ -832,20 +834,24 @@ fn removing_the_account_deletes_its_entry_in_the_store_and_a_new_server_forgets_
     h.run_steps(5);
     let acct = account(&h);
     let key = MailApp::secret_key("password", &acct);
+    crate::secret_write::tests::settle(h.state_mut());
     assert_eq!(store.get(&key).as_deref(), Some(TYPED));
     // A new server address: the password kept for the old one is gone.
     let moved = "https://exch02.example.org/EWS/Exchange.asmx";
     h.state_mut().execute("account.edit", json!({"id": acct.id, "ews": {"url": moved}})).unwrap();
+    crate::secret_write::tests::settle(h.state_mut());
     assert_eq!(store.get(&key), None, "the old server's entry is deleted");
     assert!(store.0.lock().unwrap().values().all(|v| v != TYPED) || !h.state().passwords.contains_key(&acct.id));
     // Another user name: likewise, and removing the account leaves nothing of it.
     store.set(&MailApp::secret_key("password", &account(&h)), TYPED).unwrap();
     let before = MailApp::secret_key("password", &account(&h));
     h.state_mut().execute("account.edit", json!({"id": acct.id, "ews": {"username": "CORP\\ada"}})).unwrap();
+    crate::secret_write::tests::settle(h.state_mut());
     assert_eq!(store.get(&before), None, "a new user name forgets the old entry");
     let current = MailApp::secret_key("password", &account(&h));
     store.set(&current, TYPED).unwrap();
     h.state_mut().execute("account.remove", json!({"id": acct.id})).unwrap();
+    crate::secret_write::tests::settle(h.state_mut());
     assert!(store.0.lock().unwrap().is_empty(), "{:?}", store.0.lock().unwrap().keys().collect::<Vec<_>>());
 }
 

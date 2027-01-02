@@ -36,8 +36,10 @@
 //! ([`Claimer::claim`]); when another MailCraft has it, the window refuses and its own mailbox
 //! stays open and locked. Once the window has the other file open ([`Guard::follow`], once a
 //! frame), that file is the one later starts are told of (its `.instance`, with the same port and
-//! key), and then the lock of the one before is let go of, so a start on that one opens it. After
-//! File › New, which keeps nothing in a file, nothing is held. A run that started without a lock
+//! key), and then the lock of the one before is let go of, so a start on that one opens it; not
+//! before the window's sign-ins are in the system's credential store, though (#3285): until then a
+//! start on that one says it is open elsewhere. After File › New, which keeps nothing in a file,
+//! nothing more is held. A run that started without a lock
 //! (the sample) takes one the same way but doesn't listen: a later start on that file says it is
 //! open elsewhere.
 //! A lock left by a run that crashed was let go of by the system; its `.instance` file names a
@@ -168,6 +170,8 @@ struct Held {
     /// Locks taken for mailboxes being opened or saved to, and the lock an old index worker
     /// still needs after its mailbox has closed.
     claimed: Vec<(PathBuf, Option<Lock>)>,
+    /// Mailboxes the window had open before, whose sign-ins it is still writing ([`Guard::follow`]).
+    left: Vec<(PathBuf, Option<Lock>)>,
     /// The `.instance` file later starts read, while there is one.
     info: Option<PathBuf>,
     /// What it says (the port and the key), where this window listens.
@@ -186,6 +190,11 @@ impl Claimer {
         let identity = lock_identity(path);
         let mut held = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if held.open.as_ref().is_some_and(|(p, _)| *p == identity) || held.claimed.iter().any(|(p, _)| *p == identity) {
+            return true;
+        }
+        // (Held still, from when the window had it open.)
+        if let Some(left) = held.left.iter().find(|(p, _)| *p == identity).cloned() {
+            held.claimed.push(left);
             return true;
         }
         match lock(path) {
@@ -258,12 +267,16 @@ impl Guard {
         Claimer(self.held.clone())
     }
 
-    pub fn follow_mailbox(&self, session: &mut mailcraft_engine::Session, ctx: &egui::Context) {
+    /// [`Self::follow`], and a look again soon while a lock of a mailbox before is kept, also when
+    /// nothing else happens in the window.
+    pub fn follow_mailbox(&self, session: &mut mailcraft_engine::Session, writing: bool, ctx: &egui::Context) {
         let retiring = session.retiring_word_index_mailbox().map(Path::to_path_buf);
         if retiring.is_some() {
             ctx.request_repaint_after(Duration::from_millis(250));
         }
-        self.follow(session.path.as_deref(), retiring.as_deref());
+        if self.follow(session.path.as_deref(), retiring.as_deref(), writing) {
+            ctx.request_repaint_after(Duration::from_secs(1));
+        }
     }
 
     /// Once a frame: `now` is the mailbox file the window has open (`None`: one kept in no file).
@@ -271,9 +284,21 @@ impl Guard {
     /// one held and later starts are told of it, and then the one before is let go of. Locks taken
     /// for a mailbox the window didn't open (it couldn't be read, it was a copy, the owner changed
     /// their mind) are let go of too. Keep the lock named by `retiring` while its worker exits.
-    fn follow(&self, now: Option<&Path>, retiring: Option<&Path>) {
-        let mut locked = self.held();
-        let held = &mut *locked;
+    ///
+    /// `writing`: sign-ins are still being written to the system's credential store. They have the
+    /// same names there in any window, so the lock of the mailbox before is kept until they are
+    /// through: a window that opened it meanwhile could have its newer sign-in written over
+    /// (CodeRabbit on #3287). Gives whether one is.
+    fn follow(&self, now: Option<&Path>, retiring: Option<&Path>, writing: bool) -> bool {
+        let mut held = self.held();
+        Self::follow_to(&mut held, now, retiring);
+        if !writing {
+            held.left.clear();
+        }
+        !held.left.is_empty()
+    }
+
+    fn follow_to(held: &mut Held, now: Option<&Path>, retiring: Option<&Path>) {
         if held.retiring.as_ref().map(|(path, _)| path.as_path()) != retiring {
             held.retiring = retiring.map(|path| (path.to_path_buf(), lock_identity(path)));
         }
@@ -289,8 +314,9 @@ impl Guard {
             held.claimed.retain(|(path, _)| Some(path) == retiring);
             return;
         }
-        let taken = now.zip(identity).map(|(path, identity)| match held.claimed.iter().position(|(p, _)| *p == identity) {
-            Some(i) => held.claimed.swap_remove(i),
+        let had = held.claimed.iter().chain(&held.left).find(|(p, _)| Some(p) == identity.as_ref()).cloned();
+        let taken = now.map(|path| match had {
+            Some(had) => had,
             // Not asked for first: taken now if it can be (the window has it open already).
             None => {
                 let file = lock(path).unwrap_or_else(|Taken| {
@@ -318,10 +344,14 @@ impl Guard {
         if let (Some(old), Some(told)) = (std::mem::replace(&mut held.info, info), &held.told) {
             tell_no_more(&old, told);
         }
-        // Keep the old lock only while the index worker can still write to that mailbox.
-        if let Some(old) = std::mem::replace(&mut held.open, taken).filter(|(path, _)| Some(path) == retiring) {
-            held.claimed.push(old);
+        // Keep the old lock only while the index worker can still write to that mailbox, or sign-ins
+        // are still being written ([`Self::follow`] lets go of those).
+        let before = std::mem::replace(&mut held.open, taken);
+        if let Some(old) = before.as_ref().filter(|(path, _)| Some(path) == retiring) {
+            held.claimed.push(old.clone());
         }
+        held.left.retain(|(p, _)| held.open.as_ref().is_none_or(|(open, _)| open != p));
+        held.left.extend(before);
     }
 }
 

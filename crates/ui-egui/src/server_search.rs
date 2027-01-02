@@ -212,11 +212,6 @@ impl MailApp {
         // The native calendar, tasks and rules jobs also use the session's sign-in cache.
         // Do not create a mail-protocol access token from the Graph token.
         self.tokens.entry(account).or_default().refresh.clone_from(&refresh);
-        // The native session can use the renewed sign-in even when the OS store
-        // could not save it. Report the persistence failure without discarding it.
-        if self.ui.remember_sign_in && self.services.secrets.is_some() && self.remembered("refresh", account).as_deref() != Some(refresh.as_str()) {
-            self.status(tl!("The renewed sign-in could not be saved. It is kept for this session only."));
-        }
         Ok(())
     }
 

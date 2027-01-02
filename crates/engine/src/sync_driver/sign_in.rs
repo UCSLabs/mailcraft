@@ -65,7 +65,7 @@ struct WatchNo {
 pub type SignedInAs = [(String, u32); 2];
 
 /// What the driver remembers of sign-ins, in memory only.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct SignInDriver {
     watch: HashMap<Id, WatchNo>,
     /// How many times a password was typed for an account's incoming server, or its outgoing one.

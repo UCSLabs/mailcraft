@@ -46,7 +46,7 @@ pub fn consent_wait(shared: bool) -> &'static str {
 }
 
 /// What the driver remembers of keeping the calendar current.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct CalendarDriver {
     /// When each account's calendar was last asked for, the failures since the last answer and
     /// the changes waiting.

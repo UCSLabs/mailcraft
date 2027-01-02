@@ -57,8 +57,10 @@ pub enum StoreState {
 /// anything a platform said (platform errors may echo what was being stored).
 #[derive(Clone, PartialEq, Eq)]
 pub enum SecretError {
-    /// The store refused or failed to keep it.
+    /// The store refused or failed to keep it. A part of it may be there.
     Refused,
+    /// The store refused before anything of the secret was written: it is locked, or there is none.
+    Untouched,
     /// The secret is longer than the store can keep.
     TooLong,
     /// Some other reason, in our own words (a fixed phrase written here, never text the system
@@ -69,7 +71,7 @@ pub enum SecretError {
 impl fmt::Display for SecretError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            SecretError::Refused => f.write_str("the system's credential store could not keep this sign-in"),
+            SecretError::Refused | SecretError::Untouched => f.write_str("the system's credential store could not keep this sign-in"),
             SecretError::TooLong => f.write_str("it is too long for the system's credential store"),
             SecretError::Other(why) => f.write_str(why),
         }
@@ -80,6 +82,7 @@ impl fmt::Debug for SecretError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             SecretError::Refused => f.write_str("Refused"),
+            SecretError::Untouched => f.write_str("Untouched"),
             SecretError::TooLong => f.write_str("TooLong"),
             SecretError::Other(_) => f.write_str("Other(..)"),
         }

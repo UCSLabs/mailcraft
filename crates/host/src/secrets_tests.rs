@@ -11,6 +11,8 @@ fn errors_say_nothing_of_the_secret() {
     assert_eq!(e.to_string(), "could not keep it");
     assert_eq!(format!("{e:?}"), "Other(..)");
     assert_eq!(format!("{:?}", SecretError::Refused), "Refused");
+    assert_eq!(format!("{:?}", SecretError::Untouched), "Untouched");
+    assert_eq!(SecretError::Untouched.to_string(), SecretError::Refused.to_string());
     assert!(SecretError::TooLong.to_string().contains("too long"));
 }
 
