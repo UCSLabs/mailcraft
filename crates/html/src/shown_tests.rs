@@ -5,7 +5,7 @@
 
 use std::borrow::Cow;
 
-use crate::{is_offered, parse, shown_text, shows_html};
+use crate::{is_offered, never_shows_text_part, parse, shown_text, shows_html};
 
 const NO_PART: fn(&str) -> Option<bool> = |_| None;
 /// A 1×1 PNG, written into the message.
@@ -216,4 +216,16 @@ fn a_picture_says_to_everyone_what_its_stand_in_says() {
     assert_eq!(stand_in_label("  Menu "), Some("Menu"));
     assert_eq!(stand_in_label(""), None);
     assert_eq!(stand_in_label(&"\u{e9}".repeat(130)).map(|l| l.chars().count()), Some(MAX_STAND_IN_CHARS));
+}
+
+/// Whatever becomes of a message's pictures, its text part isn't shown only where every look of its
+/// HTML has words.
+#[test]
+fn the_text_part_is_never_shown_only_beside_words_in_every_look() {
+    let narrow = |words: &str| format!("<style>@media (max-width:400px){{.w{{display:none}}}}</style><p class=w>{words}</p>");
+    assert!(never_shows_text_part("<p>Words</p>"));
+    assert!(never_shows_text_part(&format!("{}<p>Always</p>", narrow("Wide"))));
+    for shown in ["", "<img src=\"cid:a\" alt=\"Words\">", "<hr>", &narrow("Wide"), &narrow("x")] {
+        assert!(!never_shows_text_part(shown), "{shown}");
+    }
 }

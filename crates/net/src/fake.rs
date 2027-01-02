@@ -432,6 +432,8 @@ pub struct ImapWorld {
     /// adds a label and leaves the message in it; a move to `\Trash` takes the message out of
     /// every other mailbox; and a message expunged from a label is still in `\All`.
     pub gmail: bool,
+    /// Say it is Coremail's (`X-CM-EXT-1`), whose servers file what is sent through them themselves.
+    pub coremail: bool,
     /// For a server that behaves as Gmail does: the mailbox, the UID and the word Gmail's search
     /// finds it by after `category:` (`social`) of each message that is in one of Gmail's
     /// categories other than Primary. Such a server answers `UID SEARCH UID <set> UNDELETED
@@ -472,6 +474,11 @@ pub struct ImapWorld {
     pub idles: usize,
     /// The mailboxes subscribed to.
     pub subscribed: Vec<String>,
+    /// Mailboxes the client makes are another person's, who alone has access to them: they go to
+    /// [`ImapWorld::hidden`], and the client is told there are none such.
+    pub hide_made: bool,
+    /// The mailboxes that are there without the client having access to them.
+    pub hidden: Vec<String>,
     /// Personal IMAP namespace `(prefix, delimiter)` to advertise via `NAMESPACE`.
     pub namespace: Option<(String, String)>,
     /// What follows the personal namespace in the `NAMESPACE` answer: the other users' and the
@@ -510,11 +517,12 @@ impl ImapWorld {
         let can_move = if self.can_move { " MOVE" } else { "" };
         let uidplus = if self.uidplus { " UIDPLUS" } else { "" };
         let gmail = if self.gmail { " X-GM-EXT-1" } else { "" };
+        let coremail = if self.coremail { " X-CM-EXT-1" } else { "" };
         let idle = if self.idle { " IDLE" } else { "" };
         let namespace = if self.namespace.is_some() { " NAMESPACE" } else { "" };
         let quota = if self.quota.is_empty() { "" } else { " QUOTA QUOTA=RES-STORAGE" };
         let no_login = if self.login_disabled { " LOGINDISABLED" } else { "" };
-        format!("IMAP4rev1 SPECIAL-USE{xoauth2}{plain}{sasl_ir}{starttls}{can_move}{uidplus}{gmail}{idle}{namespace}{quota}{no_login}")
+        format!("IMAP4rev1 SPECIAL-USE{xoauth2}{plain}{sasl_ir}{starttls}{can_move}{uidplus}{gmail}{coremail}{idle}{namespace}{quota}{no_login}")
     }
 
     pub fn mailbox(&mut self, raw: &str) -> &mut FakeMailbox {
@@ -1169,6 +1177,11 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                 let name = words(args).into_iter().next().unwrap_or_default();
                 if name.is_empty() || world.mailboxes.iter().any(|m| m.raw.eq_ignore_ascii_case(&name)) {
                     reply.extend(format!("{tag} NO [ALREADYEXISTS] there is such a mailbox\r\n").bytes());
+                } else if world.hidden.contains(&name) {
+                    reply.extend(format!("{tag} NO [CONTACTADMIN] that key is taken\r\n").bytes());
+                } else if world.hide_made {
+                    world.hidden.push(name);
+                    reply.extend(format!("{tag} OK made\r\n").bytes());
                 } else {
                     let uid_validity = 900 + world.mailboxes.len() as u32;
                     world.mailboxes.push(FakeMailbox {
@@ -1184,8 +1197,12 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
             }
             "SUBSCRIBE" => {
                 let name = words(args).into_iter().next().unwrap_or_default();
-                world.subscribed.push(name);
-                reply.extend(format!("{tag} OK done\r\n").bytes());
+                if world.hidden.contains(&name) {
+                    reply.extend(format!("{tag} NO [NONEXISTENT] no such mailbox\r\n").bytes());
+                } else {
+                    world.subscribed.push(name);
+                    reply.extend(format!("{tag} OK done\r\n").bytes());
+                }
             }
             "APPEND" => {
                 // `"name" (flags) "date" {size}`, flags and date as the client likes: the message

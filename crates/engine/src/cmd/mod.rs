@@ -18,6 +18,8 @@ mod after_removal_read_tests;
 #[cfg(test)]
 mod after_removal_tests;
 #[cfg(test)]
+mod agent_draft_copy_tests;
+#[cfg(test)]
 mod agent_leaves_compose_tests;
 #[cfg(test)]
 mod agent_owners_message_tests;
@@ -54,6 +56,8 @@ pub mod compose;
 #[cfg(test)]
 mod compose_send_counts_tests;
 #[cfg(test)]
+mod compose_sent_files_tests;
+#[cfg(test)]
 mod compose_subject_tests;
 #[cfg(test)]
 mod compose_suggest_names_tests;
@@ -68,6 +72,9 @@ mod conversation_thread_tests;
 pub mod dav_account;
 #[cfg(test)]
 mod dav_account_tests;
+pub mod dav_answers;
+#[cfg(test)]
+mod dav_answers_tests;
 #[cfg(test)]
 mod dav_aside_tests;
 #[cfg(test)]
@@ -93,7 +100,7 @@ pub mod device_limits;
 #[cfg(test)]
 mod device_limits_relist_tests;
 #[cfg(test)]
-mod device_limits_tests;
+pub(crate) mod device_limits_tests;
 #[cfg(test)]
 mod draft_line_tests;
 #[cfg(test)]
@@ -143,12 +150,13 @@ mod forward_attachment_headers_tests;
 mod forward_attachment_tests;
 #[cfg(test)]
 mod forward_several_tests;
+pub mod from_file;
 #[cfg(test)]
 mod full_count_tests;
 pub mod gmail_move;
 #[cfg(test)]
 mod gmail_move_tests;
-mod gone_folders;
+pub(crate) mod gone_folders;
 #[cfg(test)]
 mod gone_folders_tests;
 pub mod graph_down;
@@ -193,6 +201,8 @@ mod junk_tests;
 mod keyboard_selection_tests;
 pub mod keys;
 #[cfg(test)]
+mod keys_scope_tests;
+#[cfg(test)]
 mod keys_tests;
 #[cfg(test)]
 mod leave_compose_tests;
@@ -235,6 +245,8 @@ pub mod picture;
 mod picture_link_tests;
 #[cfg(test)]
 mod picture_tests;
+#[cfg(test)]
+mod preview_only_tests;
 #[cfg(test)]
 mod protected_moves_tests;
 #[cfg(test)]
@@ -324,6 +336,8 @@ mod tasks_remote_tests;
 mod tasks_repeat_tests;
 #[cfg(test)]
 mod tasks_tests;
+#[cfg(test)]
+mod text_after_file_tests;
 mod thread_ids;
 pub mod todo;
 #[cfg(test)]
@@ -334,6 +348,8 @@ mod trusted_servers_tests;
 mod undeliverable;
 #[cfg(test)]
 mod undeliverable_tests;
+#[cfg(test)]
+mod undo_outbox_tests;
 mod unmarked_drafts;
 #[cfg(test)]
 mod unmarked_drafts_tests;
@@ -429,6 +445,7 @@ pub fn registry() -> Registry {
     v.extend(graph_switch::specs());
     v.extend(graph_send::specs());
     v.extend(remote::specs());
+    v.extend(from_file::specs());
     v.extend(tasks_remote::specs());
     v.extend(contacts_remote::specs());
     v.extend(contacts_move::specs());
@@ -834,6 +851,15 @@ pub fn message_summary_within(s: &Session, m: &Message, budget: &mut mailcraft_m
 /// Why `body` is empty when the message's HTML is kept on disk and couldn't be read from there.
 pub const BODY_NOT_READ: &str = "the message's HTML couldn't be read from where the mailbox keeps it; none of its words are here";
 
+/// Why `body` is only the beginning of the message: its server's preview, the rest still on the
+/// server (downloaded when the message is opened in the window, or read by an agent through it).
+pub const BODY_PREVIEW_ONLY: &str =
+    "only the server's preview of this message is here: the rest of its text and its attachments are on its server and haven't been downloaded";
+
+/// Why `body` is only the beginning of the message, for good: its server's copy went before it
+/// could be downloaded.
+pub const BODY_PREVIEW_GONE: &str = "only the server's preview of this message is here, and its server no longer has the rest";
+
 /// A message in full.
 pub fn message_json(s: &Session, m: &Message) -> Value {
     let mut v = message_summary(s, m);
@@ -847,7 +873,15 @@ pub fn message_json(s: &Session, m: &Message) -> Value {
         o.insert("body".into(), json!(shown.text));
         // Words the wide pane shows that aren't in `body` (they differ from one pane width or
         // theme to another): said, so that an agent knows it hasn't the whole of the message.
-        if let Some(withheld) = shown.withheld {
+        // Only its headers and the server's preview are here (older than its account's mail to
+        // keep offline, or not downloaded yet): `body` is that preview, and its attachments aren't
+        // listed. Said first, so that an agent never takes the preview for the whole message.
+        if m.preview_only() {
+            o.insert("bodyWithheld".into(), json!(if m.incomplete { BODY_PREVIEW_GONE } else { BODY_PREVIEW_ONLY }));
+            if m.attachments_on_server {
+                o.insert("attachmentsOnServer".into(), json!(true));
+            }
+        } else if let Some(withheld) = shown.withheld {
             o.insert("bodyWithheld".into(), json!(withheld.reason()));
         } else if m.html_kept() {
             o.insert("bodyWithheld".into(), json!(BODY_NOT_READ));
@@ -885,7 +919,9 @@ pub fn message_json(s: &Session, m: &Message) -> Value {
         if m.parts_cut {
             o.insert("partsCut".into(), json!(true));
         }
-        o.insert("conversation".into(), json!(s.mailbox.conversation(m.id)));
+        // (As the reading pane has it: one sent to oneself is there once.)
+        let threads = mailcraft_model::ThreadIndex::build(s.mailbox.messages.values().map(AsRef::as_ref).filter(|x| x.account == m.account));
+        o.insert("conversation".into(), json!(s.mailbox.conversation_in(&threads, m.id, &s.words_digest())));
     }
     v
 }

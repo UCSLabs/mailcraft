@@ -242,6 +242,54 @@ impl Form {
         self.event().is_some_and(event::EventForm::waiting)
     }
 
+    /// All that its buttons and keys run ([`crate::dialogs::Dialog::runs`]), with what it is filled in with
+    /// now: what a command needs of the owner goes by that.
+    pub(crate) fn runs(&self, s: &mailcraft_engine::Session) -> Vec<(&'static str, Value)> {
+        let all = |ids: &[&'static str]| ids.iter().map(|id| (*id, Value::Null)).collect::<Vec<_>>();
+        let (mut runs, delete) = match self {
+            Form::Event(f) => (vec![f.command(), ("calendar.newMeeting", serde_json::json!({"send": true}))], "calendar.delete"),
+            Form::Contact(f) => (vec![f.command()], "people.delete"),
+            Form::Task(f) => (vec![f.command()], "tasks.delete"),
+            Form::Account(_) | Form::GnomeAccounts(_) => {
+                let mut runs = all(&["account.add", "account.edit", "account.remove", "signature.defaults", "ui.keepOffline"]);
+                if let Form::Account(f) = self {
+                    runs.extend(f.add_command("").into_iter().chain(f.edit_command()));
+                }
+                return runs;
+            }
+            Form::Categories(f) => {
+                let mut runs = all(&["category.addToOutlook", "category.rename", "category.remove"]);
+                runs.push(f.add_command());
+                return runs;
+            }
+            // (And the buttons of each rule in the list.)
+            Form::Rules(f) => {
+                let listed = ["rules.enable", "rules.move", "rules.keepOnServer", "rules.remove", "rules.run"];
+                let mut runs = vec![f.command()];
+                runs.extend(all(&listed));
+                runs.extend(s.mailbox.rules.iter().flat_map(|r| listed.map(|id| (id, serde_json::json!({"id": r.id})))));
+                return runs;
+            }
+            Form::Junk(f) => {
+                let mut runs = vec![f.add_command()];
+                runs.extend(all(&["junk.remove"]));
+                runs.extend(f.remove_command());
+                return runs;
+            }
+        };
+        if let Some(id) = self.editing() {
+            runs.push((delete, serde_json::json!({"id": id})));
+        }
+        runs
+    }
+
+    /// Delete Rule's question, when it is open, goes unanswered.
+    pub(crate) fn stop_asking(&mut self) {
+        if let Form::Rules(f) = self {
+            f.stop_asking();
+        }
+    }
+
     /// Whether the form has a dialog of its own open over it (the recurrence editor, Delete
     /// Rule's question).
     pub(crate) fn modal(&self) -> bool {
@@ -1105,6 +1153,11 @@ pub(crate) mod kit {
                 .add(Shape::line(vec![pos2(c.x - 2.75, c.y - 1.0), pos2(c.x, c.y + 1.25), pos2(c.x + 2.75, c.y - 1.0)], Stroke::new(1.1, color)));
         }
 
+        /// Where the bar leaves what its Send said in this frame, for [`crate::agent_gate::send_pressed`].
+        pub fn send_id(window: u64) -> egui::Id {
+            egui::Id::unique(("window_bar_send", window))
+        }
+
         /// Lay the bar out across `ui`, for the window numbered `window`. `menu` lists what is
         /// under the `▾` of the button with the key it is given. Answers the key of the button
         /// that was clicked.
@@ -1131,6 +1184,7 @@ pub(crate) mod kit {
             };
             let (shown, more) = fit(items, &width, area.width());
             let mut clicked = None;
+            ui.data_mut(|d| d.remove::<egui::Response>(send_id(window)));
             let mut x = area.min.x;
             let mut before: Option<u8> = None;
             for (i, labelled) in &shown {
@@ -1176,8 +1230,13 @@ pub(crate) mod kit {
                         ui.set_min_width(200.0);
                         menu(ui, item.key);
                     });
-                } else if resp.clicked() && item.on {
-                    clicked = Some(item.key);
+                } else {
+                    if resp.clicked() && item.on {
+                        clicked = Some(item.key);
+                    }
+                    if item.key == "send" {
+                        ui.data_mut(|d| d.insert_temp(send_id(window), resp));
+                    }
                 }
                 x += w;
                 before = Some(item.section);
@@ -1200,12 +1259,16 @@ pub(crate) mod kit {
                         before = Some(item.section);
                         if item.menu {
                             ui.menu_button(item.tip.as_str(), |ui| menu(ui, item.key));
-                        } else if ui
-                            .add_enabled(item.on, egui::Button::new(item.tip.as_str()).selected(item.checked).min_size(vec2(190.0, 0.0)))
-                            .clicked()
-                        {
-                            clicked = Some(item.key);
-                            ui.close();
+                        } else {
+                            let resp =
+                                ui.add_enabled(item.on, egui::Button::new(item.tip.as_str()).selected(item.checked).min_size(vec2(190.0, 0.0)));
+                            if resp.clicked() {
+                                clicked = Some(item.key);
+                                ui.close();
+                            }
+                            if item.key == "send" {
+                                ui.data_mut(|d| d.insert_temp(send_id(window), resp));
+                            }
                         }
                     }
                 });
@@ -1228,6 +1291,8 @@ mod event {
     use mailcraft_model::{Address, Freq, Id, Importance, Recurrence, ResponseOptions, ShowAs, format_list};
     use mailcraft_time::{Date, DateTime, Weekday, Zone, month_name, time_short};
     use serde_json::{Map, Value, json};
+
+    use crate::agent_gate::{Item, Press, send_pressed};
 
     use super::kit::{
         self, Pass, bar, body_sized, category_chips, changes, chip, date_note, date_ok, day_chip, error, error_room, footer, multiline_rest, object,
@@ -1571,7 +1636,7 @@ mod event {
                     return a;
                 }
                 let typed = a.email.clone();
-                let mut hits = s.mailbox.contacts.values().filter(|k| k.matches(&typed)).filter_map(|k| k.address()).filter(Address::is_valid);
+                let mut hits = s.mailbox.contacts.values().filter(|k| k.matches(&typed)).filter_map(|k| k.owners_address()).filter(Address::is_valid);
                 match (hits.next(), hits.next()) {
                     (Some(one), None) => one,
                     _ => {
@@ -2373,9 +2438,7 @@ mod event {
                 // And it doesn't take the day up.
                 show_as: p.get("showAs").and_then(Value::as_str).and_then(ShowAs::parse).unwrap_or(if all_day { ShowAs::Free } else { ShowAs::Busy }),
                 // The calendar being worked in, unless another is named.
-                calendar: p
-                    .get("calendar")
-                    .and_then(Value::as_u64)
+                calendar: mailcraft_engine::p::u64(p, "calendar")
                     .filter(|c| s.mailbox.calendar(*c).is_some())
                     .unwrap_or_else(|| mailcraft_engine::cmd::calendar::current_calendar(s)),
                 categories: p
@@ -3544,6 +3607,14 @@ mod event {
                 Ask::Send => Act::Save { close: true },
             });
             let mut asked = if windowed { self.bar(app, ui) } else { None };
+            let about = Item::Window(kit::window());
+            let press = match ui.data(|d| d.get_temp::<egui::Response>(bar::send_id(kit::window()))) {
+                Some(button) if windowed => send_pressed(app, "meeting", about, &button),
+                _ => Press::No,
+            };
+            if asked == Some("send") && press == Press::No {
+                asked = None;
+            }
             // In a window of its own the fields go down to the window's foot, less the room for
             // what a command refused.
             let margin = if windowed { MARGIN } else { 0 };
@@ -3576,7 +3647,8 @@ mod event {
             }
             match asked {
                 Some("save") => act = Some(Act::Save { close: true }),
-                Some("send") => act = Some(Act::Send { pressed: true }),
+                // (Not pressed by the owner, or too soon to have been meant: as by a key, it is asked about.)
+                Some("send") => act = Some(Act::Send { pressed: press == Press::Sends }),
                 Some("delete") => act = Some(Act::Delete),
                 Some("appointment") => self.page = Page::Appointment,
                 Some("scheduling") => self.page = Page::Scheduling,
@@ -3675,7 +3747,12 @@ mod event {
                     (command, params, After::Close)
                 }
             };
-            self.run(app, command, params, after)
+            let verdict = self.run(app, command, params, after);
+            // (A question about what an agent filled in waits until it can have been read.)
+            if self.waiting.is_some() && crate::agent_gate::is_agents(app, about) {
+                app.question_by_hand = None;
+            }
+            verdict
         }
 
         /// Run a command of the form. A change that reaches further than it looks (which of a
@@ -4172,7 +4249,7 @@ mod contact {
 
         /// The form for an existing contact: the one `p.id` names, else the selected one.
         pub fn edit(s: &Session, p: &Value) -> Option<ContactForm> {
-            let id = p.get("id").and_then(Value::as_u64).filter(|i| *i != 0).or(s.sel.contact)?;
+            let id = mailcraft_engine::p::id(p, "id").or(s.sel.contact)?;
             let c = s.mailbox.contact(id)?;
             let rows = |list: &[Labeled], label: &str| if list.is_empty() { vec![Labeled::new(label, "")] } else { list.to_vec() };
             let mut f = ContactForm {
@@ -4573,7 +4650,7 @@ mod task {
             let text = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
             (f.title, f.due, f.start, f.notes) = (text("title"), text("due"), text("start"), text("notes"));
             f.importance = p.get("importance").and_then(Value::as_str).and_then(Importance::parse).unwrap_or_default();
-            f.place = p.get("account").and_then(Value::as_u64).or_else(|| tasks::new_task_place(s));
+            f.place = mailcraft_engine::p::u64(p, "account").or_else(|| tasks::new_task_place(s));
             f.opened_place = f.place;
             f.followed = Date::parse_iso(&f.due);
             f.opened = f.fields();
@@ -4582,7 +4659,7 @@ mod task {
 
         /// The form for an existing task: the one `p.id` names, else the selected one.
         pub fn edit(s: &Session, p: &Value) -> Option<TaskForm> {
-            let id = p.get("id").and_then(Value::as_u64).filter(|i| *i != 0).or(s.sel.task)?;
+            let id = mailcraft_engine::p::id(p, "id").or(s.sel.task)?;
             let t = s.mailbox.task(id)?;
             let reminder = t.reminder.map(|r| s.local(r));
             let mut f = TaskForm {
@@ -5038,7 +5115,7 @@ mod categories {
         pub fn new(s: &Session, params: &Value) -> Option<CategoriesForm> {
             let named = match params.get("account") {
                 None | Some(Value::Null) => None,
-                Some(a) if a.as_u64() == Some(0) => Some(0),
+                Some(a) if mailcraft_engine::p::whole(a) == Some(0) => Some(0),
                 Some(_) => Some(mailcraft_engine::cmd::category::list_account(s, params).ok()?),
             };
             let account = named
@@ -6459,12 +6536,12 @@ pub(crate) mod rules {
             f.reset();
             // On an empty mailbox the builder is unfolded: there is nothing else to show.
             f.open = s.mailbox.rules.is_empty();
-            if let Some(folder) = params.get("folder").and_then(Value::as_u64) {
-                f.fill_from_message(s, folder, params.get("id").and_then(Value::as_u64).or(s.reading()));
-            } else if let Some(message) = params.get("message").and_then(Value::as_u64) {
+            if let Some(folder) = mailcraft_engine::p::u64(params, "folder") {
+                f.fill_from_message(s, folder, mailcraft_engine::p::u64(params, "id").or(s.reading()));
+            } else if let Some(message) = mailcraft_engine::p::u64(params, "message") {
                 f.offer_from_message(s, message);
             }
-            if let Some(edit_id) = params.get("edit").and_then(Value::as_u64) {
+            if let Some(edit_id) = mailcraft_engine::p::u64(params, "edit") {
                 f.edit(&s.mailbox, edit_id);
             }
             f
@@ -6710,6 +6787,11 @@ pub(crate) mod rules {
             self.deleting.is_some()
         }
 
+        /// That question goes, as Cancel makes it go.
+        pub(crate) fn stop_asking(&mut self) {
+            self.deleting = None;
+        }
+
         /// What Delete Rule's question says of rule `id`: its name, and for one its server has,
         /// or may have (sent with no answer yet), that the server's goes too, and when. `None`
         /// when it is gone or can't be deleted (a server's answer meanwhile): nothing is asked.
@@ -6741,7 +6823,8 @@ pub(crate) mod rules {
             let width = (ctx.content_rect().width() - 48.0).clamp(120.0, 420.0);
             let layer = crate::keys::modal_layer(egui::Id::unique("rule-delete-question"));
             let escape = crate::keys::take_escape(ctx, layer);
-            let mut answer = None;
+            let (mut answer, mut places) = (None, Vec::new());
+            let ready = crate::agent_gate::inline_ready(ctx, layer);
             egui::Modal::new(layer.id).frame(frame).backdrop_color(t.scrim).show(ctx, |ui| {
                 ui.set_width(width);
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
@@ -6751,7 +6834,8 @@ pub(crate) mod rules {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
                     // (Red as the maintainer asked, though Undo brings the rule back.)
-                    let delete = crate::widgets::danger_button(ui, tl!("Delete"), vec2(72.0, 26.0));
+                    let delete = ui.add_enabled_ui(ready, |ui| crate::widgets::danger_button(ui, tl!("Delete"), vec2(72.0, 26.0))).inner;
+                    places = vec![cancel.rect, delete.rect];
                     app.hit.add("questionCancel", 0, cancel.rect);
                     app.hit.add("questionAction", 0, delete.rect);
                     if cancel.clicked() {
@@ -6761,7 +6845,9 @@ pub(crate) mod rules {
                     }
                 });
             });
-            answer.or(escape.then_some(false))
+            let answer = answer.or(escape.then_some(false));
+            let stood = crate::agent_gate::inline_stood(ctx, layer, places, crate::agent_gate::work(app), answer.is_some());
+            answer.filter(|yes| stood || !yes)
         }
 
         fn fresh_action(&self) -> Act {
@@ -6921,7 +7007,7 @@ pub(crate) mod rules {
             }
             // Delete Rule asks first, over the lists: only the question's Delete deletes.
             if let Some(("rules.remove", params)) = &run {
-                self.deleting = params.get("id").and_then(Value::as_u64);
+                self.deleting = mailcraft_engine::p::u64(params, "id");
                 run = None;
             }
             match self.deleting.filter(|_| !self.open).map(|id| (id, Self::delete_question(app, ui.ctx(), id))) {

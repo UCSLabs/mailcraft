@@ -105,8 +105,10 @@ internal class OpenedFiles(private val context: Context) {
         val safe = safeFileName(name)
         refuseUnlessOpenable(safe, bytes.size)
         val file = stagedFile(root, UUID.randomUUID().toString(), safe)
-        file.parentFile?.let { if (!it.mkdirs() && !it.isDirectory) throw IOException("no folder") }
-        file.writeBytes(bytes)
+        cacheGate.write {
+            file.parentFile?.let { if (!it.mkdirs() && !it.isDirectory) throw IOException("no folder") }
+            file.writeBytes(bytes)
+        } ?: throw IOException("the data on this phone is being removed")
         return FileProvider.getUriForFile(context, authority(context), file) to safe
     }
 

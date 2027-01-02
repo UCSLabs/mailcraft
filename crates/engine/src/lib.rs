@@ -52,6 +52,9 @@ pub mod import_mbox;
 pub mod import_pst;
 pub mod import_tree;
 pub mod io;
+#[cfg(test)]
+#[cfg(unix)]
+mod io_itself_tests;
 pub mod keys;
 #[cfg(test)]
 mod keys_tests;
@@ -122,6 +125,10 @@ mod unified_tests;
 mod unpushed_cache;
 #[cfg(test)]
 mod unpushed_cache_tests;
+pub mod within;
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
+mod within_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod words;
 
@@ -357,8 +364,26 @@ pub mod p {
         v.get(k).and_then(whole)
     }
     /// A whole number, as a number (`12` or `12.0`, never `"12"`).
-    fn whole(x: &Value) -> Option<u64> {
+    pub fn whole(x: &Value) -> Option<u64> {
         x.as_u64().or_else(|| x.as_f64().filter(|f| *f >= 0.0 && f.is_finite() && f.fract() == 0.0 && *f < 9.1e15).map(|f| f as u64))
+    }
+    /// `v` with every whole number in it written plainly (`12.0` is `12`), so that whoever reads an
+    /// id with `as_u64` reads the one that was named.
+    pub fn plain_numbers(mut v: Value) -> Value {
+        let mut left = vec![&mut v];
+        while let Some(x) = left.pop() {
+            match x {
+                Value::Array(all) => left.extend(all),
+                Value::Object(all) => left.extend(all.values_mut()),
+                Value::Number(n) if n.is_f64() => {
+                    if let Some(plain) = whole(x) {
+                        *x = plain.into();
+                    }
+                }
+                _ => {}
+            }
+        }
+        v
     }
     pub fn i64(v: &Value, k: &str) -> Option<i64> {
         v.get(k).and_then(|x| x.as_i64().or_else(|| x.as_f64().filter(|f| f.is_finite() && f.abs() < 9.1e15).map(|f| f as i64)))

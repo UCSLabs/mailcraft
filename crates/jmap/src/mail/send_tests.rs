@@ -558,9 +558,11 @@ fn a_message_to_be_encrypted_is_held_before_anything_is_uploaded() {
         recipients: Vec::new(),
         own_address: String::new(),
     });
-    let pieces = send(&stand_in, vec![outbox(41, asked), outbox(43, decided), simple(42)]);
+    // (A draft moved into the Outbox too.)
+    let draft = Message { draft: true, ..asked.clone() };
+    let pieces = send(&stand_in, vec![outbox(41, asked), outbox(43, decided), outbox(44, draft), simple(42)]);
     let not = held(mailcraft_mime_model::NOT_ENCRYPTED);
-    assert_eq!(sent_of(&pieces), [is(41, not.clone()), is(43, not), is(42, SendOutcome::Sent)]);
+    assert_eq!(sent_of(&pieces), [is(41, not.clone()), is(43, not.clone()), is(44, not), is(42, SendOutcome::Sent)]);
     assert_eq!(uploads(&stand_in), 1, "only the clear one was uploaded");
 }
 

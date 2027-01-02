@@ -3,7 +3,7 @@
 //! Attach Item and Contact Card: a message from the mailbox, or a contact, attached to the
 //! message being written.
 
-use mailcraft_model::Attachment;
+use mailcraft_model::{Attachment, Id};
 use serde_json::{Value, json};
 
 use super::{MAX_ATTACHMENT, MAX_ATTACHMENTS, compose_mut, eml_attachment, numbered};
@@ -30,8 +30,9 @@ pub(super) fn attach_item(s: &mut Session, v: &Value) -> CmdResult {
             subject = super::subject_of(m)
         ));
     }
+    let from = m.account;
     let a = eml_attachment(s, id)?;
-    add(s, a)
+    add(s, a, from)
 }
 
 /// Contact Card: contact `id` as a vCard file.
@@ -40,10 +41,12 @@ pub(super) fn business_card(s: &mut Session, v: &Value) -> CmdResult {
     let contact = s.mailbox.contact(id).ok_or_else(|| failed!("no contact with id {id}", id))?;
     let name = crate::opening::export_name_or(&contact.name(), "vcf", "contact");
     let bytes = crate::cmd::people::cards(s, &[contact]).into_bytes();
-    add(s, Attachment::new(name, "text/vcard", bytes))
+    let from = s.mailbox.contact_folder(contact.folder).map_or(0, |f| f.account);
+    add(s, Attachment::new(name, "text/vcard", bytes), from)
 }
 
-fn add(s: &mut Session, a: Attachment) -> CmdResult {
+/// Attach `a`, which comes from the account `from` (0: this computer).
+fn add(s: &mut Session, a: Attachment, from: Id) -> CmdResult {
     if a.size() > MAX_ATTACHMENT {
         return Err(failed!("{name} is larger than {mb} MB", name = a.name, mb = MAX_ATTACHMENT >> 20));
     }
@@ -55,5 +58,6 @@ fn add(s: &mut Session, a: Attachment) -> CmdResult {
     let size = a.size();
     c.attachments.push(Attachment { name: name.clone(), ..a });
     c.dirty = true;
+    c.carries.insert(from);
     Ok(json!({"name": name, "size": size, "attachments": c.attachments.len()}))
 }
