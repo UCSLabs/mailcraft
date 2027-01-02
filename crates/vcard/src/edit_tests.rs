@@ -745,3 +745,18 @@ fn replacing_a_preferred_email_keeps_every_unshown_address() {
     assert!(out.contains("EMAIL:person50@example.org"), "{out}");
     assert!(!out.contains(":preferred@example.org"), "{out}");
 }
+
+#[test]
+fn replacing_a_displayed_preferred_email_keeps_its_other_parameters() {
+    let raw = concat!(
+        "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Quinn Example\r\n",
+        "EMAIL;TYPE=work:a@example.org\r\n",
+        "EMAIL;TYPE=home;PREF=1;X-SOURCE=server:b@example.org\r\n",
+        "END:VCARD\r\n",
+    );
+    assert_eq!(of(raw).primary_email(), Some("b@example.org"));
+    let (out, _, _) = edit(raw, |c| c.emails[0].value = "b2@example.org".into());
+    assert_eq!(of(&out).primary_email(), Some("b2@example.org"), "{out}");
+    assert!(out.contains("EMAIL;TYPE=home;PREF=1;X-SOURCE=server:b2@example.org"), "{out}");
+    assert!(out.contains("EMAIL;TYPE=work:a@example.org"), "{out}");
+}

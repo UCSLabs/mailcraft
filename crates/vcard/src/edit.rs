@@ -802,16 +802,22 @@ impl Doc {
                 .map(|(at, _)| at);
             if let Some(index) = preferred_at.and_then(|at| slots.iter().position(|(row, _)| *row == at))
                 && shown > 0
-                && index >= shown
             {
-                // This line is displayed first even though it lies beyond the usual shown
-                // range. Match edits against that displayed set, including replacements.
-                displayed.extend(slots.iter().take(shown - 1).cloned());
-                displayed.insert(0, slots[index].clone());
-                promoted = true;
+                // Match edits against the reader's displayed order, even when the preferred
+                // line is already inside the shown range. Keep each source row in it once.
+                displayed.extend(slots.iter().take(shown).cloned());
+                if index >= shown {
+                    displayed.pop();
+                    displayed.insert(0, slots[index].clone());
+                    promoted = true;
+                } else {
+                    let preferred = displayed.remove(index);
+                    displayed.insert(0, preferred);
+                    slots.truncate(shown);
+                }
             }
         }
-        if !promoted {
+        if displayed.is_empty() {
             slots.truncate(shown);
             displayed = slots.clone();
         }
