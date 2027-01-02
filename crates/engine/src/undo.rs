@@ -848,7 +848,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     // (Mirrors that hold an appointment made here which no other calendar can take: they stay, and
     // the table is over its limit until there is room, rather than the appointment gone.)
     let mut holding: HashSet<(Id, String)> = HashSet::new();
-    while out.calendars.len() > crate::cmd::remote::MAX_CALENDARS {
+    while out.calendars.len() > crate::calendar_rows::MAX_CALENDARS {
         // (A server's calendar a sync removed since the snapshot gives up its place before a
         // public mirror does: the server no longer has it, and the pick is the owner's. Never
         // one the step took away or whose events it touched, which the undo brings back, and
@@ -859,7 +859,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
             .find(|c| crate::cmd::public_folders::place_free(&out, now, touched, c) && out.calendars.iter().filter(|o| o.id == c.id).count() == 1)
             .map(|c| c.id);
         if let Some(id) = spare {
-            crate::cmd::remote::give_up_calendar(&mut out, id);
+            crate::calendar_rows::give_up_calendar(&mut out, id);
             continue;
         }
         let victim = out
@@ -890,8 +890,8 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
         // (Beside a subscription's too, whose next read takes what isn't in it.)
         let alone = out.calendars.iter().filter(|c| c.id == id && !c.is_subscribed()).count() == 1;
         let stranded: Vec<Id> = out.events.values().filter(|e| alone && e.calendar == id && others(e)).map(|e| e.id).collect();
-        let homeless = !(made_here.is_empty() && stranded.is_empty()) && crate::cmd::remote::own_alone(&out).is_none();
-        if homeless || !made_here.iter().all(|event| crate::cmd::remote::keep_on_this_computer(&mut out, *event)) {
+        let homeless = !(made_here.is_empty() && stranded.is_empty()) && crate::calendar_rows::own_alone(&out).is_none();
+        if homeless || !made_here.iter().all(|event| crate::calendar_rows::keep_on_this_computer(&mut out, *event)) {
             holding.insert((account, origin));
             continue;
         }
@@ -899,7 +899,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
         out.event_changes.retain(|c| !matches!(c.kind, Create | Update) || !made_here.contains(&c.event));
         waiting.push(name);
         if !stranded.is_empty()
-            && let Some(home) = crate::cmd::remote::own_home(&mut out)
+            && let Some(home) = crate::calendar_rows::own_home(&mut out)
         {
             for event in stranded {
                 if let Ok(event) = out.event_mut(event) {
@@ -908,7 +908,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
             }
         }
         if exclusive {
-            crate::cmd::remote::forget_calendars(&mut out, &[id]);
+            crate::calendar_rows::forget_calendars(&mut out, &[id]);
         } else {
             // (A shared number leaves the chosen row and nothing else: events naming it may be
             // the sharer's, and an ambiguous owner is no licence to delete. The public group is
@@ -1252,7 +1252,7 @@ fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
     let clock_open = out.zone != now.zone && now.has_times();
     if clock_open {
         if !(out.zone.is_empty() && out.events.is_empty())
-            || !now.events.values().any(|e| !mine(&e.id) && crate::cmd::public_folders::holds_on_mirror(now, e))
+            || !now.events.values().any(|e| !mine(&e.id) && crate::calendar_rows::holds_on_mirror(now, e))
         {
             return;
         }
@@ -1295,7 +1295,7 @@ fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
     let mut calendars: BTreeSet<Id> = out.calendars.iter().map(|c| c.id).collect();
     for (id, e) in since {
         match e {
-            Some(e) if clock_open && !crate::cmd::public_folders::holds_on_mirror(now, &e) => {}
+            Some(e) if clock_open && !crate::calendar_rows::holds_on_mirror(now, &e) => {}
             Some(e) if calendars.contains(&e.calendar) => {
                 out.events.insert(id, e);
             }
@@ -1443,7 +1443,7 @@ pub(crate) fn event_as_then(then: &Mailbox, touched: &Touched, now: &Mailbox, id
     // (The clock rule of #1674, with the one case that can't mix clocks: a `then` whose clock was
     // never set has no times of its own, and [`events_stay`] brings a shown public folder's event
     // over together with the clock it came in on (#1270 review).)
-    let clock_open = then.zone.is_empty() && then.events.is_empty() && crate::cmd::public_folders::holds_on_mirror(now, e);
+    let clock_open = then.zone.is_empty() && then.events.is_empty() && crate::calendar_rows::holds_on_mirror(now, e);
     if then.zone != now.zone && !clock_open {
         return true;
     }

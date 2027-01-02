@@ -6341,7 +6341,7 @@ impl Session {
             if was.categories != *left
                 || is.categories == was.categories
                 || !touched.told_event(*id)
-                || crate::cmd::remote::writable_of(now, was.calendar, was.origin.account).is_err()
+                || crate::calendar_rows::writable_of(now, was.calendar, was.origin.account).is_err()
             {
                 continue;
             }

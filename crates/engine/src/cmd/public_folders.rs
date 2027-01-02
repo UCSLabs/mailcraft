@@ -21,6 +21,8 @@ use mailcraft_model::{Account, AccountKind, Calendar, Id, MAX_PUBLIC_FOLDERS, Ma
 use serde_json::{Value, json};
 
 use super::{bad, fail};
+pub(crate) use crate::calendar_rows::is_mirror_row;
+pub use crate::calendar_rows::{holds_on_mirror, is_mirror};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// What the session knows of an account's public folders.
@@ -756,41 +758,6 @@ pub(crate) fn closed_by(before: &Mailbox, after: &Mailbox, account: Id) -> Vec<S
 /// stays, as [`after_server_swap`] does.
 pub(crate) fn after_open_swap(mb: &mut Mailbox, account: Id) -> Vec<CmdError> {
     forget_unshown(mb, account)
-}
-
-/// Whether the calendar `id` is a public folder's, whatever its rights say at the moment: it is
-/// only read. The window asks before opening a dialog that would promise a write to it (#1270
-/// review); the engine guards the command itself.
-pub fn is_mirror(mb: &Mailbox, id: Id) -> bool {
-    mb.calendars.iter().any(|c| c.id == id && is_mirror_row(mb, c))
-}
-
-/// Whether this row of the calendars is a public folder's ([`is_mirror`]).
-pub(crate) fn is_mirror_row(mb: &Mailbox, c: &mailcraft_model::Calendar) -> bool {
-    c.group == mailcraft_model::PUBLIC_GROUP && c.origin.account != 0 && mb.account(c.origin.account).is_none_or(|a| a.kind == AccountKind::Exchange)
-}
-
-/// Whether the appointment sits on a public folder's mirror. The number alone says only that a
-/// mirror stands under it: a repair can leave an ordinary calendar under the same number, and an
-/// appointment whose account names exactly one ordinary row belongs to that row, not to the
-/// mirror (#1270 review round 40). So does one made on this computer, which no server ever named,
-/// beside the mailbox's own row, or several of them (CodeRabbit on #3243 and #3184). An appointment with a server's name but no
-/// account, or whose account names no single ordinary row, can't be told from the mirror's and
-/// waits out the refusal.
-pub fn holds_on_mirror(mb: &Mailbox, e: &mailcraft_model::Event) -> bool {
-    if !is_mirror(mb, e.calendar) {
-        return false;
-    }
-    if e.origin.account == 0 && !(e.origin.id.is_empty() && e.origin.series.is_empty()) {
-        return true;
-    }
-    let ordinary = mb.calendars.iter().filter(|c| c.id == e.calendar && c.origin.account == e.origin.account).filter(|c| !is_mirror_row(mb, c));
-    match ordinary.take(2).count() {
-        0 => true,
-        1 => false,
-        // (Which of them it is in can't be said. One made here is in none but the mailbox's own.)
-        _ => e.origin.account != 0,
-    }
 }
 
 /// How many calendars going back to `then` ends with before any public one is added: the
