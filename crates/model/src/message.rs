@@ -336,6 +336,19 @@ pub struct KeptSignature {
     pub at: usize,
 }
 
+/// Where the original quoted in the text of a draft is ([`Message::quoted_at`]). A mailbox file
+/// or a server can have changed the text since: it holds only while the line there is the one it was.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct QuotedAt {
+    /// How many lines of the text stand above it, those of the signature not counted.
+    pub line: usize,
+    /// A fingerprint of its first line, by which it is known again (never the words themselves).
+    pub first: u64,
+    /// How many lines of it stand below that one: what the owner wrote under it isn't the original's.
+    pub below: usize,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Message {
@@ -755,6 +768,12 @@ pub struct Message {
     /// filed as sent.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub signature: Option<Box<KeptSignature>>,
+    /// Where the original quoted in its text starts, for a draft and a message waiting to be sent
+    /// (#2872): opened to be written again, a signature put in goes above that original. Read here
+    /// alone and dropped once it is sent ([`Message::forget_writing`]): written to no message, given to
+    /// no server.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub quoted_at: Option<Box<QuotedAt>>,
     /// Encrypt (#30 R16a), as the owner set it for this message: `None` while they haven't, and
     /// the account's Encrypt when every recipient has a key holds. A reply to an Encrypted message
     /// is begun with it on. Kept with a draft.
@@ -1014,7 +1033,12 @@ impl Message {
     pub fn no_longer_draft(&mut self) {
         self.draft = false;
         self.server_draft = None;
-        self.signature = None;
+        self.forget_writing();
+    }
+
+    /// Let go of what is kept to write it again with: its signature, and where its original starts.
+    pub fn forget_writing(&mut self) {
+        (self.signature, self.quoted_at) = (None, None);
     }
 
     /// Take this message out of its hold: the reason and the "nothing went" fact go together

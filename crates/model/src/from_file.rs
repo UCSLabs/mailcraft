@@ -654,6 +654,7 @@ fn claims(m: &Message, noted: bool) -> bool {
         stale: _,
         rules_waiting: _,
         signature: _,
+        quoted_at: _,
         kept: _,
         rule_alert: _,
         original: _,

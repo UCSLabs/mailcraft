@@ -2306,7 +2306,7 @@ fn hold_if_put_in_outbox(m: &mut Message, into_outbox: bool) {
     m.sent_here = false;
     m.unsigned_at_send = false;
     if !m.draft {
-        m.signature = None;
+        m.forget_writing();
     }
     m.no_longer_let_go();
     // (That ends by itself, and a message moved in isn't to go by itself.)

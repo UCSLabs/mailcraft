@@ -118,7 +118,7 @@ fields! {
         read_header read_header_cut fresh_stamps hops_kept results_ends_kept results_asides_kept
         headers_cut parts_cut categories_cut parts_sealed sealed_listing
         not_downloaded unfetched refetch refetched incomplete stale
-        signature local_only answers
+        signature quoted_at local_only answers
         parts_removed original_wanted original_asked original_tries original_refused original_retry
         original_no_room original_placed;
     sent:
