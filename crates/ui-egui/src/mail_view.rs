@@ -775,7 +775,10 @@ fn list_notices(app: &mut MailApp, ui: &mut Ui) {
         }
     }
     // While the word index is being built, what it hasn't got yet is searched more slowly (R6.2).
-    if !app.session.view.search.trim().is_empty() && matches!(app.session.word_index(), mailcraft_engine::WordIndex::Building { .. }) {
+    // (Not while its file is read back, a moment.)
+    if !app.session.view.search.trim().is_empty()
+        && matches!(app.session.word_index(), mailcraft_engine::WordIndex::Building { total, .. } if total > 0)
+    {
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
         ui.painter().rect_filled(r, 0.0, t.panel);
         let text = tl!("Still indexing: some older mail is searched more slowly");

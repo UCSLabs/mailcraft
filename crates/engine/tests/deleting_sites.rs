@@ -190,6 +190,7 @@ const PARTS: &[&str] = &["blob_dir(", "dav_dir(", "dav_dir_at(", "words_file(", 
 /// The file, how many calls of [`PARTS`] it has outside its tests, and where the mailbox file comes from.
 const NAMING: &[(&str, usize, &str)] = &[
     ("crates/engine/src/dav_raw.rs", 8, "by place_of or kept_at; bring, of the file being opened; and to say which folder is in the way"),
+    ("crates/engine/src/session.rs", 2, "the word index, to read: whether it may stay on the disk, and whether there is one to come back"),
     ("crates/engine/src/store.rs", 38, "of the file standing gives, or place_of; to read, of the one resolve gives"),
     ("crates/engine/src/store_convert.rs", 1, "of the file standing gives"),
     ("crates/engine/src/store_stream.rs", 2, "by kept_at; of the file being opened"),
@@ -238,7 +239,7 @@ const MAKING: &[(&str, usize, &str)] = &[
     ("crates/engine/src/store_pack.rs", 6, "in the folder it is given by a save"),
     ("crates/engine/src/store_stream.rs", 5, "in the folder of kept_at, or of the file being opened"),
     ("crates/engine/src/store_own.rs", 2, "the folder of those notes, and the mark of the first start, in MailCraft's own settings"),
-    ("crates/engine/src/words.rs", 3, "the word index, where keeps_words says yes"),
+    ("crates/engine/src/words.rs", 4, "the word index, where keeps_words says yes; to read, whether it may stay as it is"),
     ("crates/mobile/src/keep.rs", 2, "the app's own folder, given by the phone's system"),
     ("crates/net/src/update_download.rs", 2, "the download"),
     ("crates/ui-egui/src/drag_out.rs", 2, "in the temporary folder"),

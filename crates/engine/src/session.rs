@@ -37,6 +37,11 @@ const SEARCH_TIME: std::time::Duration = std::time::Duration::from_secs(2);
 // lean: one figure for every machine; measure the rate as it reads if slow machines need less.
 pub const SEARCH_WORK: u64 = 64 << 20;
 
+/// How long a search waits at most for a word index let go of to be read again
+/// ([`Session::let_go_of_words`]); past it, it is answered as while the index is being built.
+#[cfg(not(target_arch = "wasm32"))]
+const WORDS_BACK: std::time::Duration = std::time::Duration::from_millis(if cfg!(test) { 30_000 } else { 250 });
+
 /// Most bytes of bodies and attachments a session keeps in its messages after bringing them in
 /// ([`Session::load_where`]), beyond what the mailbox brought in when it opened: past it, what
 /// was used longest ago and is safely on disk goes back to being named only (128 MB).
@@ -2226,6 +2231,28 @@ pub struct Session {
     /// [`Session::wake_words`].
     #[cfg(not(target_arch = "wasm32"))]
     words_parked: Option<(std::path::PathBuf, Vec<Id>, String)>,
+    /// The index was called back before anything was searched for ([`Session::wake_words`]): the first
+    /// search after that waits for it too.
+    #[cfg(not(target_arch = "wasm32"))]
+    words_woken: Option<(std::path::PathBuf, Vec<Id>)>,
+    /// How many times the word index was asked by a search ([`Session::searches`]).
+    searches: u64,
+    /// How far the look at the index left on disk is ([`Session::leave_words_on_disk`]), and the
+    /// mailbox file it is of.
+    #[cfg(not(target_arch = "wasm32"))]
+    words_check: Option<(std::path::PathBuf, WordsCheck)>,
+}
+
+/// The look at whether the word index may stay on disk unread, and what follows when it may not.
+#[cfg(not(target_arch = "wasm32"))]
+enum WordsCheck {
+    /// Looked at on a thread of its own, which gives back the messages and the online archives it
+    /// went by when the index may stay there.
+    Looking(std::thread::JoinHandle<Option<(mailcraft_model::Messages, Vec<Id>)>>),
+    /// It may not: it is being read, and compared with the mailbox.
+    Reading,
+    /// It was brought in step once compared; the background still reads in what it lacked.
+    Ending,
 }
 
 /// Message `id` was `old` and is `new`, the same message with more or less of it in memory.
@@ -2518,6 +2545,11 @@ impl Session {
             words_retiring: None,
             #[cfg(not(target_arch = "wasm32"))]
             words_parked: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            words_woken: None,
+            searches: 0,
+            #[cfg(not(target_arch = "wasm32"))]
+            words_check: None,
         };
         s.view.date = s.today();
         s.normalize();
@@ -3635,6 +3667,7 @@ impl Session {
         {
             words.cancel();
             self.words_retiring = Some(words);
+            self.words_woken = None;
             self.list_cache = None;
         }
         if self.words_retiring.as_ref().is_some_and(crate::words::Words::worker_running) {
@@ -3666,21 +3699,46 @@ impl Session {
         }
         let Some(path) = self.path.clone().filter(|_| self.index_words) else {
             self.words_parked = None;
+            self.words_woken = None;
             return;
         };
+        if search {
+            self.searches = self.searches.wrapping_add(1);
+        }
+        let mut back = false;
+        // (The accounts it was let go of with: one removed since is known by them.)
+        let mut knew = self.words_woken.clone().filter(|(of, _)| *of == path).map(|(_, accounts)| accounts);
         if let Some((parked_path, accounts, searched)) = &self.words_parked {
             let account_gone = accounts.iter().any(|a| self.mailbox.account(*a).is_none());
             // The search left in the box when it was parked is answered without it (a rule or a
-            // command working the list out again): only a new one brings it back (#2883 review).
+            // command working the list out again): only a new one brings it back (#3547 review).
             let search = search && *searched != self.view.search;
             if !search && !account_gone && *parked_path == path && self.words.is_none() {
                 return;
             }
+            knew = (*parked_path == path).then(|| accounts.clone());
             self.words_parked = None;
+            back = search;
         }
+        // (Called back as the box was given the keyboard: what is typed next waits for what is left.)
+        let called = back || self.words_woken.is_some();
+        back |= search && self.words_woken.take().is_some();
         let mut words = self.words.take().unwrap_or_else(|| {
-            crate::words::Words::open(&path, self.mailbox.messages.values().filter(|m| crate::words::on_disk(&self.mailbox, m)).cloned().collect())
+            let mut words = crate::words::Words::open_of(&path, &self.mailbox);
+            words.knew(knew.unwrap_or_default());
+            words
         });
+        if search {
+            words.in_use();
+        }
+        // Brought back for this search: its file is read in a fraction of a second, and without it
+        // the search would read the messages themselves, for longer.
+        if called {
+            words.in_the_background();
+        }
+        if back {
+            words.wait_at_most(WORDS_BACK);
+        }
         // Also once the background is done: what came while it read is looked at then.
         if search || words.account_gone(&self.mailbox) || (!words.building() && !words.complete()) {
             words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
@@ -3850,7 +3908,7 @@ impl Session {
                 && self.path.as_ref() == Some(parked_path)
             {
                 if accounts.iter().any(|a| self.mailbox.account(*a).is_none()) {
-                    self.words_parked = None;
+                    // (Still parked: what it was let go of with says which account is gone.)
                     self.list_cache = None;
                     self.words_in_step(false);
                 } else {
@@ -3866,11 +3924,12 @@ impl Session {
             if self.words.as_ref().is_some_and(crate::words::Words::building) {
                 return false;
             }
-            if let Some(mut words) = self.words.take()
-                && (!words.complete() || words.account_gone(&self.mailbox))
-            {
+            // (Mail deleted since the last search takes its words off the disk now, in the background:
+            // not at the next search, which would wait for it.)
+            if let Some(mut words) = self.words.take() {
+                words.leaving();
                 words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
-                if words.building() || !words.complete() || words.account_gone(&self.mailbox) {
+                if words.building() || !words.complete() || words.account_gone(&self.mailbox) || words.tidies() {
                     self.words = Some(words);
                     return false;
                 }
@@ -3888,14 +3947,117 @@ impl Session {
         }
     }
 
+    /// Leaves the word index of a mailbox just opened on disk until something is searched for, as
+    /// [`Session::let_go_of_words`] does once nothing was for a while: reading it goes over every
+    /// message and takes tens of megabytes (#3547). One that isn't on disk yet, wasn't finished, or holds
+    /// the words of mail that is gone is read or made as ever ([`crate::words::keeps_well`]): that is
+    /// found out on a thread of its own, and [`Session::words_checked`] takes it in.
+    pub fn leave_words_on_disk(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.words.is_none()
+            && self.words_parked.is_none()
+            && self.view.search.trim().is_empty()
+            && self.words_come_back()
+            && let Some(path) = self.path.clone()
+        {
+            let (file, messages, archives) = (crate::store::words_file(&path), self.mailbox.messages.clone(), self.mailbox.online_archives());
+            let check = move || crate::words::keeps_well(&file, &messages, &archives).then_some((messages, archives));
+            // (Without a thread for it, the index is read as ever. So it is when it can't be let go of
+            // now, the one of the mailbox before still at work: what is found is taken in all the same.)
+            if let Ok(check) = std::thread::Builder::new().name("word index check".into()).spawn(check) {
+                self.let_go_of_words();
+                self.words_check = Some((path, WordsCheck::Looking(check)));
+            }
+        }
+    }
+
+    /// Takes in whether the word index left on disk may stay there ([`Session::leave_words_on_disk`]):
+    /// one that may not is read now, brought in step as soon as it was, and once more when the
+    /// background is done with it. Whether that is over.
+    pub fn words_checked(&mut self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some((path, check)) = self.words_check.take() {
+            let next = match check {
+                WordsCheck::Looking(check) if !check.is_finished() => Some(WordsCheck::Looking(check)),
+                _ if self.path.as_ref() != Some(&path) => None,
+                WordsCheck::Looking(check) => {
+                    // (Mail deleted while it was looked at takes its words along, as mail gone before
+                    // does; so does an account that became an online archive.)
+                    let stays = check.join().ok().flatten().is_some_and(|(messages, archives)| {
+                        archives == self.mailbox.online_archives() && !crate::words::gone_since(&messages, &self.mailbox.messages)
+                    });
+                    if !stays {
+                        self.wake_words();
+                        self.words_in_step(false);
+                    }
+                    (!stays).then_some(WordsCheck::Reading)
+                }
+                // (Let go of meanwhile, it was brought in step for that.)
+                _ if !self.index_words || self.words_parked.is_some() => None,
+                reading => self.words_read_back(reading),
+            };
+            self.words_check = next.map(|next| (path, next));
+            return self.words_check.is_none();
+        }
+        true
+    }
+
+    /// The index that may not stay on disk as it is, a step further: brought in step once it was
+    /// compared with the mailbox, and again once nothing reads into it any more, as the background
+    /// may have written mail deleted meanwhile; then its file is written again without what went.
+    /// Here, not at the next list: with the window out of sight none is drawn. What is still to wait for, if anything.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn words_read_back(&mut self, reading: WordsCheck) -> Option<WordsCheck> {
+        // (Another mailbox's index, shown meanwhile, is never brought in step with this one.)
+        if !self.retire_previous_words() {
+            return Some(reading);
+        }
+        let Some(mut words) = self.words.take() else {
+            // (The index of the mailbox before was still at work.)
+            self.words_in_step(false);
+            return Some(WordsCheck::Reading);
+        };
+        let done = !words.building();
+        let due = done || (matches!(reading, WordsCheck::Reading) && words.compared());
+        // (What went is taken off the disk in the background, below.)
+        words.in_the_background();
+        if due {
+            words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
+        }
+        let over = done && !words.building() && !words.tidies();
+        if over {
+            words.in_use();
+        }
+        self.words = Some(words);
+        if over {
+            None
+        } else if due {
+            Some(WordsCheck::Ending)
+        } else {
+            Some(reading)
+        }
+    }
+
+    /// Counts the searches the word index was asked to answer, the owner's and an agent's.
+    pub fn searches(&self) -> u64 {
+        self.searches
+    }
+
     /// Allow a word index parked by [`Session::let_go_of_words`] to reopen on the next step.
     /// Invalidates the cached list only when transitioning from parked to awake so visible frames
     /// do not rebuild the list unnecessarily.
     pub fn wake_words(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
-        if self.words_parked.take().is_some() {
+        if let Some((path, accounts, _)) = self.words_parked.take() {
+            self.words_woken = Some((path, accounts));
             self.list_cache = None;
         }
+    }
+
+    /// Whether the next search waits for the index called back.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn words_woken(&self) -> bool {
+        self.words_woken.is_some()
     }
 
     /// Counts the times the word index's background finished: a list searched before it did is
@@ -3909,6 +4071,12 @@ impl Session {
     }
 
     /// The word index this session keeps, if any.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn words_mut(&mut self) -> Option<&mut crate::words::Words> {
+        self.words.as_mut()
+    }
+
+    /// The same, to read.
     #[cfg(all(test, not(target_arch = "wasm32")))]
     pub(crate) fn words(&self) -> Option<&crate::words::Words> {
         self.words.as_ref()
@@ -5109,6 +5277,15 @@ impl Session {
             !goes
         });
         self.resident_bytes = self.resident_bytes.saturating_sub(freed);
+    }
+
+    /// Whether the word index has a file to be read back from once it is let go of
+    /// ([`Session::let_go_of_words`]): an encrypted mailbox's is only in memory.
+    pub fn words_come_back(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.path.as_ref().is_some_and(|path| crate::store::keeps_words(&crate::store::words_file(path)));
+        #[cfg(target_arch = "wasm32")]
+        false
     }
 
     /// Let go of the content brought into messages, from the message after `from` (from the

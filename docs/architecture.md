@@ -194,7 +194,12 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   (they call a format-3 file not a mailbox); a file that begins as ours but in a form newer than
   this program reads is said to be from a newer MailCraft. A self-contained single file is still what the browser, exports
   and `file.saveAs` use. Everything is in memory while the app runs, which is the next limit
-  (R6.1, see `docs/gaps.md`). An account of a kind this program doesn't know (one a newer
+  (R6.1, see `docs/gaps.md`). The window lets go of the word index after two minutes
+  without a search, and it is read back from its file, on a thread of its own, once the search box is
+  given the keyboard or something is searched for (#3547). Whether it may stay on disk as the mailbox
+  opens (it holds no message that is gone, and lacks few that are there) is looked at on a thread too
+  (`words::keeps_well`). The words of mail deleted since leave the file as the index is let go of,
+  or after that look, written again by the background (`Words::tidies`). An account of a kind this program doesn't know (one a newer
   MailCraft added: `AccountKind::Unknown`) doesn't stop the file from opening: only what says
   which account it is is read, the rest is kept as the file has it (`Account::as_written`) and
   written back so in every form, and nothing here sends, receives or changes its settings: going

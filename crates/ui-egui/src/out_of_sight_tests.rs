@@ -7,7 +7,7 @@ use mailcraft_engine::Session;
 use mailcraft_model::{Address, Attachment, Body, Mailbox, Message};
 use serde_json::json;
 
-use crate::out_of_sight::{AFTER, tick_at, wait_from, window_out_of_sight};
+use crate::out_of_sight::{AFTER, UNSEARCHED, tick_at, unsearched, wait_from, window_out_of_sight};
 use crate::reading::images::Pictures;
 use crate::{MailApp, Services};
 
@@ -182,7 +182,7 @@ fn out_of_sight_releases_the_word_index_and_search_reloads_it() {
     app.session.wait_for_word_index();
     assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
 
-    // Coming back into sight resets out_of_sight and wakes the word index.
+    // Coming back into sight resets out_of_sight and wakes the word index for a search in the box.
     assert!(app.session.let_go_of_words());
     assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off);
     let mut raw = egui::RawInput::default();
@@ -192,8 +192,28 @@ fn out_of_sight_releases_the_word_index_and_search_reloads_it() {
     );
     let _ = ctx.run_logic(&raw, |ctx| crate::out_of_sight::tick(&mut app, ctx));
     assert!(!app.out_of_sight.done());
-    app.session.view.search.clear();
     let _ = app.session.rows();
+    assert_ne!(app.session.word_index(), mailcraft_engine::WordIndex::Off, "opened again before it is waited for");
+    app.session.wait_for_word_index();
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
+
+    // In sight, it goes once nothing was searched for a while, and not while something is in the box.
+    let quiet = UNSEARCHED * 1000.0;
+    unsearched(&mut app, &ctx, 100_000.0);
+    unsearched(&mut app, &ctx, 100_000.0 + 2.0 * quiet);
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
+    app.session.view.search.clear();
+    unsearched(&mut app, &ctx, 100_000.0 + 2.5 * quiet);
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
+    unsearched(&mut app, &ctx, 100_000.0 + 3.1 * quiet);
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off);
+    let _ = app.session.rows();
+    unsearched(&mut app, &ctx, 100_000.0 + 9.0 * quiet);
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off, "it stays away");
+    // The next search is answered from it, whole, at once.
+    app.session.view.search = "zymurgy".into();
+    assert_eq!(app.session.rows().iter().map(|r| r.id).collect::<Vec<_>>(), vec![id]);
+    assert_ne!(app.session.word_index(), mailcraft_engine::WordIndex::Off, "opened again before it is waited for");
     app.session.wait_for_word_index();
     assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete);
 
@@ -255,7 +275,7 @@ fn out_of_sight_clears_content_cache_after_word_index_maintenance() {
 }
 
 /// An account removed while the window stays out of sight has its words taken off the disk then,
-/// not once the window is back (#2883 review).
+/// not once the window is back (#3547 review).
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn out_of_sight_an_account_removed_has_its_words_taken_off_the_disk() {
@@ -314,7 +334,7 @@ fn out_of_sight_an_account_removed_has_its_words_taken_off_the_disk() {
 }
 
 /// A search left in the box, answered while out of sight without the index (bodies read for it),
-/// holds nothing back: an account removed then still has its words taken off the disk (#2883
+/// holds nothing back: an account removed then still has its words taken off the disk (#3547
 /// review).
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
@@ -381,5 +401,49 @@ fn out_of_sight_a_search_left_in_the_box_holds_back_no_removed_account() {
     assert!(app.out_of_sight.done());
     assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Off, "let go of again");
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Whether the index can come back, for which the mailbox file is opened, is asked once the time is over:
+/// one that couldn't stays, and is asked about after as long again, not at the next frame (#3600 review).
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn in_sight_an_index_that_couldnt_come_back_stays_for_as_long_again() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-in-sight-asked-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("mailbox.mailcraft");
+    let mailbox = Mailbox::with_local_account("Avery Quinn", "avery@lumen-works.example");
+    mailcraft_engine::store::save(&path, &mailbox).unwrap();
+    let mut session = Session::at(mailbox, NOW, 0);
+    session.path = Some(path.clone());
+    session.index_words = true;
+    session.wait_for_word_index();
+    // No index may be written beside what can't be read as a plain mailbox.
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(!session.words_come_back());
+
+    let mut app = MailApp::new(session, Services::default());
+    app.autosave = false;
+    app.session.driver.set_auto_sync(false);
+    let ctx = egui::Context::default();
+    let quiet = UNSEARCHED * 1000.0;
+    unsearched(&mut app, &ctx, 1_000.0);
+    unsearched(&mut app, &ctx, 2_000.0);
+    assert_eq!(app.out_of_sight.waits_from(), Some(1_000.0), "the time runs");
+    unsearched(&mut app, &ctx, 2_000.0 + quiet);
+    assert_eq!(app.session.word_index(), mailcraft_engine::WordIndex::Complete, "it stays");
+    assert_eq!(app.out_of_sight.waits_from(), Some(2_000.0 + quiet), "and is asked about after as long again");
+    // A frame is asked for then, should nothing else bring one (#3600 review).
+    for _ in 0..4 {
+        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+    }
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let heard = asked.clone();
+    ctx.set_request_repaint_callback(move |info| heard.lock().unwrap().push(info.delay));
+    unsearched(&mut app, &ctx, 2_000.0 + quiet * 2.0);
+    let asked = asked.lock().unwrap();
+    assert!(!asked.is_empty() && asked.iter().all(|wait| *wait <= std::time::Duration::from_secs_f64(UNSEARCHED)), "{asked:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
