@@ -41,21 +41,35 @@ struct Worked {
 /// How long a frame may look through contacts servers' cards.
 const LOOK: std::time::Duration = std::time::Duration::from_millis(8);
 
-/// How many contacts have exact copies and how many those are, counted again only when the contacts
-/// or what waits to go to their servers changed: a count compares every one of them. The cards of a
-/// contacts server are files, looked at over as many frames as it takes.
+/// How many contacts have exact copies and how many those are, counted again only when the contacts,
+/// what waits to go to their servers, or which folders may be changed is another: a count compares
+/// every one of them. The cards of a contacts server are files, looked at over as many frames as it
+/// takes.
 struct Exact {
     rev: u64,
     contacts: BTreeMap<Id, Arc<Contact>>,
     waiting: Vec<ContactChange>,
+    /// The contacts folders, and whether each may be changed.
+    folders: Vec<(Id, bool)>,
     search: people_exact::Search,
     /// None until the count is through.
     counted: Option<(usize, usize)>,
 }
 
+fn folders(app: &MailApp) -> Vec<(Id, bool)> {
+    app.session.mailbox.contact_folders.iter().map(|f| (f.id, f.writable)).collect()
+}
+
 impl Exact {
     fn new(app: &MailApp) -> Exact {
-        let mut exact = Exact { rev: 0, contacts: BTreeMap::new(), waiting: Vec::new(), search: people_exact::Search::default(), counted: None };
+        let mut exact = Exact {
+            rev: 0,
+            contacts: BTreeMap::new(),
+            waiting: Vec::new(),
+            folders: Vec::new(),
+            search: people_exact::Search::default(),
+            counted: None,
+        };
         exact.start(app);
         exact.go_on(app);
         exact
@@ -64,6 +78,7 @@ impl Exact {
     fn start(&mut self, app: &MailApp) {
         let now = &app.session.mailbox;
         (self.rev, self.contacts, self.waiting) = (app.session.rev(), now.contacts.clone(), now.contact_changes.clone());
+        self.folders = folders(app);
         self.counted = None;
         self.search.start(&app.session);
     }
@@ -81,7 +96,7 @@ impl Exact {
             self.rev = app.session.rev();
             let now = &app.session.mailbox;
             let same = self.contacts.len() == now.contacts.len() && self.contacts.values().zip(now.contacts.values()).all(|(a, b)| Arc::ptr_eq(a, b));
-            if !same || self.waiting != now.contact_changes {
+            if !same || self.waiting != now.contact_changes || self.folders != folders(app) {
                 self.start(app);
             }
         }

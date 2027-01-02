@@ -117,7 +117,8 @@ pub(super) fn spelled_all(s: &mut Session, account: Id, given: &[String], had: &
     spelled_all_in(&mut s.mailbox, account, given, had, had_account)
 }
 
-fn spelled_all_in(mb: &mut Mailbox, account: Id, given: &[String], had: &[String], had_account: Id) -> Result<Vec<String>, CmdError> {
+/// [`spelled_all`] in a mailbox that may be a copy.
+pub(super) fn spelled_all_in(mb: &mut Mailbox, account: Id, given: &[String], had: &[String], had_account: Id) -> Result<Vec<String>, CmdError> {
     use std::collections::{HashMap, HashSet};
     // Names are compared as `same_category` compares them (any capitals, as the lists do), through
     // maps made once, so that a long list given against a long list had is no slower than the two

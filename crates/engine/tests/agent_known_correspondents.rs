@@ -504,6 +504,56 @@ fn agents_contact_moved_onto_a_server_needs_send_too() {
     assert!(ran.is_ok(), "{ran:?}");
 }
 
+/// A merge is asked about for all it will be held to, wherever the contacts are and whichever of them
+/// an agent made: with the owner's yes to what the question named it runs, and with less it doesn't
+/// where a server would be told of what the agent made.
+#[test]
+fn a_merge_asks_for_what_it_is_held_to() {
+    let (mut s, a, _, _) = owner();
+    let (folder, jane) = served(&mut s, a);
+    let mut new = |agent: bool, first: &str, more: Value| {
+        let mut params = json!({"first": first, "last": "Doe"});
+        params.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        s.agent = agent.then(|| vec![Class::Send]);
+        let id = s.run("people.new", &params).unwrap()["id"].as_u64().unwrap();
+        s.agent = None;
+        id
+    };
+    let owners = new(false, "Jan", json!({"email": "jan@harbor.example", "folder": folder}));
+    let agents = new(true, "Jane", json!({"email": LOOKALIKE, "folder": folder}));
+    let bare = new(true, "Jane", json!({"folder": folder}));
+    let here = new(true, "Jane", json!({"email": LOOKALIKE, "folder": 0}));
+    let all = |keep: Id, others: &[Id]| json!({"keep": keep, "others": others});
+    for (params, told, asked) in [
+        (all(jane, &[agents]), true, true),
+        (all(jane, &[owners, agents]), true, true),
+        // The kept one is the agent's, and is given what the owner wrote.
+        (all(agents, &[owners]), true, true),
+        (all(jane, &[here]), true, true),
+        // Nothing of the agent's goes up: a delete, as the owner's own are.
+        (all(jane, &[bare]), false, false),
+        (json!({"keep": jane, "others": [agents], "fields": {"emails": jane}}), false, false),
+        (all(jane, &[owners]), false, false),
+        (all(here, &[agents]), false, false),
+        // (One from elsewhere is asked about though it changes nothing there.)
+        (json!({"keep": jane, "others": [here], "fields": {"emails": jane}}), false, true),
+    ] {
+        let id = "people.merge";
+        let more = agent::also(&s, id, &params, Class::Delete);
+        assert_eq!(more, if asked { vec![Class::Send] } else { vec![] }, "{params}");
+        let said = agent::describe(&s, id, &params);
+        assert_eq!(["an agent made or changed", "avery@mail.example", "other devices"].iter().all(|w| said.contains(w)), asked, "{said}");
+        assert_eq!(said.contains(LOOKALIKE), asked, "{said}");
+        for allow in [vec![Class::Delete], [vec![Class::Delete], more].concat()] {
+            let mut s = Session::new(s.mailbox.clone());
+            let enough = !told || allow.contains(&Class::Send);
+            s.agent = Some(allow);
+            let ran = s.run(id, &params);
+            assert_eq!(ran.is_ok(), enough, "{params} {:?}: {ran:?}", s.agent);
+        }
+    }
+}
+
 /// An undo or a redo that would put such mail or such a contact back asks too.
 #[test]
 fn agent_undo_that_reaches_a_server_needs_the_owner() {

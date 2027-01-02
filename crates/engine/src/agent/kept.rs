@@ -19,7 +19,7 @@ use mailcraft_model::{AccountKind, Contact, FolderKind, Id, Mailbox, Message};
 use serde_json::Value;
 
 use super::{Access, Class, access, address, all, each_address, quoted, servers_named, taken};
-use crate::cmd::{contacts_remote, people};
+use crate::cmd::{contacts_remote, people, people_merge};
 use crate::{Session, p};
 
 /// The folders of `mb` that are Sent Items of an account a server keeps: any account's but this
@@ -99,10 +99,17 @@ pub(super) fn asks(s: &Session, id: &str, params: &Value) -> bool {
     !into_sent(s, id, params).is_empty() || contact_asked(s, id, params).is_some()
 }
 
-/// The contacts an agent made or changed ([`Contact::by_agent`]) that Move to Folder puts on a
-/// server, by name with the addresses the owner never gave them, and the account; `None` when there
-/// are none. It is asked about as a deletion, which says nothing of this, so it needs Send as well
-/// ([`super::also`]). (Merge Contacts refuses a contact a server keeps.)
+/// Whether the merge has a server told of a contact that is an agent's making: worked out as the
+/// command does it, on a copy, and judged as [`overstep`] judges what it did.
+fn merge_tells(s: &Session, params: &Value) -> bool {
+    let mut after = s.mailbox.clone();
+    people_merge::merge_in(&mut after, params).is_ok() && reached(&s.mailbox, &after).agents
+}
+
+/// The contacts an agent made or changed ([`Contact::by_agent`]) that Move to Folder or Merge
+/// Contacts puts on a server, by name with the addresses the owner never gave them, and the account;
+/// `None` when there are none. It is asked about as a deletion, which says nothing of this, so it
+/// needs Send as well ([`super::also`]).
 fn carried(s: &Session, id: &str, params: &Value) -> Option<(Id, Vec<String>)> {
     let mb = &s.mailbox;
     // (One merged into a server's contact goes up with it.)
@@ -112,12 +119,18 @@ fn carried(s: &Session, id: &str, params: &Value) -> Option<(Id, Vec<String>)> {
         _ => return None,
     };
     let account = contacts_remote::home(mb, into)?.account;
-    let ids: Vec<Id> = match params.get(named).and_then(Value::as_array) {
+    let mut ids: Vec<Id> = match params.get(named).and_then(Value::as_array) {
         Some(ids) => ids.iter().filter_map(p::whole).collect(),
         None => s.sel.contact.into_iter().collect(),
     };
+    // (A merge changes the kept contact there by what is in its folder already, too, and by what an
+    // agent had made of itself.)
+    let told = id == "people.merge" && merge_tells(s, params);
+    if told {
+        ids.extend(p::id(params, "keep"));
+    }
     let mut who = Vec::new();
-    for c in ids.into_iter().filter_map(|c| mb.contact(c)).filter(|c| c.by_agent && c.folder != into) {
+    for c in ids.into_iter().filter_map(|c| mb.contact(c)).filter(|c| c.by_agent && (told || c.folder != into)) {
         let owners = c.known_addresses();
         let agents: Vec<String> = emails(c).into_iter().filter(|e| !owners.iter().any(|(o, _)| o.eq_ignore_ascii_case(e.trim()))).collect();
         who.push(if agents.is_empty() { quoted(&c.name()) } else { format!("{} ({})", quoted(&c.name()), all(&each_address(&agents))) });

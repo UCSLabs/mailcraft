@@ -172,21 +172,46 @@ fn contacts_whose_server_may_have_more_are_no_exact_copies() {
 /// waits: the contact is back, and isn't made on a server until the owner says so.
 #[test]
 fn a_contact_a_file_brings_back_from_a_merge_waits_for_the_owner() {
-    for held in [false, true] {
+    // (One whose id in the file is out of range has none any more, and is given another.)
+    for (held, numbered) in [(false, true), (true, true), (false, false), (true, false)] {
         let mut r = Rig::new();
         let cy = r.called("Cy");
         merge(&mut r, "Bo", &["Cy"]);
         let bo = r.called("Bo");
         r.s.mailbox.contact_changes.clear();
         // (As no server had it: it would be made there.)
-        r.s.mailbox.contact_mut(bo).unwrap().merge_hold.as_mut().unwrap().copies[0].origin = Default::default();
+        let copy = &mut r.s.mailbox.contact_mut(bo).unwrap().merge_hold.as_mut().unwrap().copies[0];
+        (copy.origin, copy.id) = (Default::default(), if numbered { cy } else { u64::MAX });
+        r.s.mailbox.repair();
         if held {
             r.s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
         }
         crate::cmd::contacts_merge::settle(&mut r.s.mailbox);
-        assert!(r.s.mailbox.contact(cy).is_some(), "it is back");
-        assert!(r.s.mailbox.contact_changes.iter().any(|c| c.contact == cy && c.kind == ContactChangeKind::Create));
+        let back = r.called("Cy");
+        assert!(r.s.mailbox.contact_changes.iter().any(|c| c.contact == back && c.kind == ContactChangeKind::Create));
         assert_eq!(crate::cmd::contacts_remote::contacts_due(&r.s.mailbox, r.ada, i64::MAX), !held);
         assert_eq!(r.s.mailbox.held_count(), usize::from(held), "the owner is asked about it");
+    }
+}
+
+/// A mailbox an agent opens says that a contact was merged into another and that nothing of it waits:
+/// the contact that comes back is nobody the owner is known to know, as every other one of that file.
+#[test]
+fn a_contact_back_from_a_merge_in_a_file_an_agent_opened_is_in_doubt() {
+    let mut r = Rig::new();
+    let address = r.s.mailbox.contact(r.called("Cy")).unwrap().emails[0].value.clone();
+    merge(&mut r, "Bo", &["Cy"]);
+    r.s.mailbox.contact_changes.clear();
+    let data = mailcraft_charset::base64::STANDARD.encode(crate::io::write_mailbox(&r.s.mailbox).unwrap());
+    for agent in [false, true] {
+        let mut s = Session::empty();
+        s.agent = agent.then(|| vec![crate::agent::Class::Mailbox]);
+        run(&mut s, "file.open", json!({"name": "made.mailcraft", "data": data}));
+        s.agent = None;
+        crate::cmd::contacts_merge::settle(&mut s.mailbox);
+        let back = s.mailbox.contacts.values().find(|c| c.first == "Cy").unwrap();
+        let known = back.known_addresses().iter().any(|(known, _)| *known == address.to_lowercase());
+        let doubted = back.doubted_addresses().iter().any(|(doubted, _)| *doubted == address.to_lowercase());
+        assert_eq!((back.by_agent, known, doubted), (agent, !agent, agent));
     }
 }

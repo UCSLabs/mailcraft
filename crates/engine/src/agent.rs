@@ -5280,41 +5280,45 @@ pub(crate) fn overstep(id: &str, before: &Mailbox, after: &Mailbox, writing: Opt
 /// file). A merge also preserves any existing mark, even when the owner runs it.
 /// [`Session::run`](crate::Session::run) checks what agents do.
 /// `opened`: another mailbox is in view, whose contacts nobody marked may well be the owner's: what
-/// they tell is in doubt, so that it raises the warnings and quiets none.
+/// they tell is in doubt, so that it raises the warnings and quiets none. So are those merged into
+/// another there, which come back when its server hasn't the merge.
 pub(crate) fn mark_agent_contacts(before: &Mailbox, after: &mut Mailbox, opened: bool) {
     // What it tells the warnings: the addresses, each with the contact's name.
     let tells = |c: &mailcraft_model::Contact| -> std::collections::BTreeSet<(String, String)> {
         c.known_addresses().into_iter().filter(|(address, _)| !address.is_empty()).collect()
     };
-    let marked: Vec<Id> = after
-        .contacts
-        .iter()
-        .filter_map(|(id, c)| {
-            let old = before.contacts.get(id);
-            let mark = match old {
-                // (Not touched: most commands touch no contact, and the copy shares what they leave.)
-                Some(old) if std::sync::Arc::ptr_eq(old, c) => return None,
-                // One the agent's command brought marked (from a file) or left marked: what it
-                // tells the warnings is set again here, never taken from the file.
-                _ if c.by_agent => true,
-                None => !tells(c).is_empty(),
-                // A contact the agent's command replaced keeps what it was: the agent's stays the agent's
-                // (the same file opened a second time brings it back unmarked, with the same addresses).
-                // Re-marking after an undo or redo of an owner-confirmed agent contact is deliberate: it errs
-                // toward not trusting.
-                Some(old) if old.by_agent => true,
-                // An address more, one less, or another name: any of them changes whom the
-                // warnings know, and they go on knowing whom the owner had.
-                Some(old) => tells(old) != tells(c),
-            };
-            mark.then_some(*id)
-        })
-        .collect();
+    let agents = |old: Option<&mailcraft_model::Contact>, c: &mailcraft_model::Contact| match old {
+        // One the agent's command brought marked (from a file) or left marked: what it
+        // tells the warnings is set again here, never taken from the file.
+        _ if c.by_agent => true,
+        None => !tells(c).is_empty(),
+        // A contact the agent's command replaced keeps what it was: the agent's stays the agent's
+        // (the same file opened a second time brings it back unmarked, with the same addresses).
+        // Re-marking after an undo or redo of an owner-confirmed agent contact is deliberate: it errs
+        // toward not trusting.
+        Some(old) if old.by_agent => true,
+        // An address more, one less, or another name: any of them changes whom the
+        // warnings know, and they go on knowing whom the owner had.
+        Some(old) => tells(old) != tells(c),
+    };
+    // (Not touched: most commands touch no contact, and the copy shares what they leave.)
+    let touched = |id: &Id, c| before.contacts.get(id).is_none_or(|old| !std::sync::Arc::ptr_eq(old, c));
+    let marked: Vec<Id> = after.contacts.iter().filter(|(id, c)| touched(id, c) && agents(before.contact(**id), c)).map(|(id, _)| *id).collect();
     for id in marked {
         // (What the owner had given it, and what may be theirs.)
         if let Ok(c) = after.contact_mut(id) {
             let old = before.contacts.get(&id).map(std::sync::Arc::as_ref);
             if opened { c.mark_opened(old) } else { c.mark_by_agent(old) }
+        }
+    }
+    let holding: Vec<Id> = after.contacts.values().filter(|c| opened && c.merge_hold.is_some()).map(|c| c.id).collect();
+    for id in holding {
+        let hold = after.contact_mut(id).ok().and_then(|c| c.merge_hold.as_deref_mut());
+        for copy in hold.into_iter().flat_map(|hold| &mut hold.copies) {
+            let old = before.contact(copy.id);
+            if agents(old, copy) {
+                copy.mark_opened(old);
+            }
         }
     }
 }

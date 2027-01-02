@@ -226,6 +226,57 @@ fn every_exact_copy_goes_with_one_click_and_the_groups_left_follow() {
     assert!(h.query_by_label("Merge All 2 Exact Copies").is_some(), "counted again");
 }
 
+/// An address book that may only be read has no copies to merge; when its server lets it be changed
+/// while the window is open, and nothing else is new, they are counted.
+#[test]
+fn the_copies_of_an_address_book_are_counted_once_it_may_be_changed() {
+    use mailcraft_model::{DavAsk, DavCalendar, DavChange, DavDownload, DavListing, DavRead, DavReadState};
+    let dir = std::env::temp_dir().join(format!("mailcraft-merge-rights-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut app = app();
+    app.session.path = Some(dir.join("box.mailcraft"));
+    (app.session.dav_enabled, app.session.dav_writes) = (true, true);
+    let account = json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}});
+    let id = app.execute("account.add", account).unwrap()["id"].as_u64().unwrap();
+    let book = "https://cards.example.org/ada/people/";
+    app.execute("account.davSet", json!({"id": id, "contactHomes": ["https://cards.example.org/ada/"]})).unwrap();
+    mailcraft_engine::cmd::dav_account::answer_sending(&mut app.session, id, Some(true), Some(true)).unwrap();
+    let asked = app.session.run("sync.davRequest", &json!({"contacts": true, "account": id})).unwrap();
+    let ask: DavAsk = serde_json::from_value(asked["ask"].clone()).unwrap();
+    let take = |app: &mut MailApp, read_only: bool, collections: Vec<DavRead>| {
+        let calendars = vec![DavCalendar { href: book.into(), name: "People".into(), read_only, ..Default::default() }];
+        let download = DavDownload {
+            account: id,
+            email: ask.email.clone(),
+            server: ask.server.clone(),
+            generation: ask.generation,
+            contacts: true,
+            listing: Some(DavListing { calendars, complete: true, capped: false }),
+            collections,
+            ..Default::default()
+        };
+        app.session.run("sync.applyDav", &json!({"result": download})).unwrap();
+    };
+    let cards = ["a", "b"].map(|name| {
+        let raw = format!("BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{name}\r\nFN:Grace Example\r\nEND:VCARD\r\n");
+        DavChange { href: format!("{book}{name}.vcf"), etag: format!("\"{name}\""), raw: Some(raw), gone: false }
+    });
+    let members = Some(cards.iter().map(|c| c.href.clone()).collect());
+    let read = DavRead { href: book.into(), state: DavReadState::Read, complete: true, changes: cards.into(), members, ..Default::default() };
+    take(&mut app, true, vec![read]);
+    let counted = |d: &mut MergeContacts, app: &MailApp| {
+        while !d.exact.refresh(app) {}
+        d.exact.counted
+    };
+    let mut d = MergeContacts::open(&app, &json!({})).unwrap();
+    assert_eq!(counted(&mut d, &app), Some((0, 0)));
+    for (read_only, count) in [(false, (1, 1)), (true, (0, 0))] {
+        take(&mut app, read_only, Vec::new());
+        assert_eq!(counted(&mut d, &app), Some(count), "read only: {read_only}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn copies_without_an_address_have_the_button_too() {
     use egui_kittest::kittest::Queryable as _;

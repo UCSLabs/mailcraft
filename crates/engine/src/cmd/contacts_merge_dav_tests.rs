@@ -542,3 +542,25 @@ fn overtaken(wire: Option<Wire>) {
     assert_eq!(emails(kept).len(), if matches!(wire, Some(Wire::LostAnswer)) { 2 } else { 1 }, "the server's stand");
     assert_eq!(d.count("Ben"), (1, 1), "{wire:?}");
 }
+
+/// A new contact's card is made at an address chosen here, so a card there has the merge, whether the
+/// answer came or not: what somebody changes there afterwards is a later edit of the merged card, and
+/// brings nothing back.
+#[test]
+fn a_later_edit_of_a_new_card_ends_the_same_with_its_answer_or_without() {
+    let ends = [Wire::Fine, Wire::LostAnswer].map(|wire| {
+        let mut d = people("merge-later", &["Ben"]);
+        d.make();
+        let kept = merge(&mut d, "Cleo", &["Ben"]);
+        assert_eq!(d.send(wire), [DavWriteKind::Create], "{wire:?}");
+        let (href, raw) = d.server.cards.iter().find(|(_, (_, raw))| raw.contains("FN:Cleo")).map(|(h, (_, raw))| (h.clone(), raw.clone())).unwrap();
+        assert!(raw.contains("uid-ben@example.org"), "the server has the merge: {raw}");
+        d.server.put(&href, &raw.replace("uid-ben@example.org", "cleo@example.org"));
+        d.read();
+        d.settle();
+        let kept = d.s.mailbox.contact(kept).unwrap();
+        (emails(kept).join(" "), d.count("Cleo"), d.count("Ben"), d.said.clone())
+    });
+    assert_eq!(ends[0], ("cleo@example.org".to_string(), (1, 1), (0, 0), Vec::new()));
+    assert_eq!(ends[0], ends[1]);
+}

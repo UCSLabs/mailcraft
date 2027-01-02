@@ -698,20 +698,27 @@ fn find_duplicates(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"groups": groups.iter().map(|g| group_json(mailbox, g)).collect::<Vec<_>>(), "more": more}))
 }
 
-fn merge(s: &mut Session, v: &Value) -> CmdResult {
+/// `people.merge` in `mailbox`: the contact kept, and those merged into it. (An agent's is worked out
+/// on a copy first, to ask the owner about what it comes to: [`crate::agent::kept`].)
+pub(crate) fn merge_in(mailbox: &mut Mailbox, v: &Value) -> Result<(Id, Vec<Id>), CmdError> {
     let keep = p::req_id(v, "keep")?;
     let others = id_list(v, "others")?;
     if others.len() >= MAX_MERGE {
         return Err(failed!("At most {max} contacts can be merged at once.", max = MAX_MERGE));
     }
-    let mut contact = merged(&s.mailbox, keep, &others, &picks(v)?)?;
+    let mut contact = merged(mailbox, keep, &others, &picks(v)?)?;
     let account = contact.origin.account;
-    let had = s.mailbox.contact(keep).map(|c| c.categories.clone()).unwrap_or_default();
-    if contact.categories != had && others.iter().filter_map(|id| s.mailbox.contact(*id)).any(|c| (c.origin.account, account) != (0, 0)) {
+    let had = mailbox.contact(keep).map(|c| c.categories.clone()).unwrap_or_default();
+    if contact.categories != had && others.iter().filter_map(|id| mailbox.contact(*id)).any(|c| (c.origin.account, account) != (0, 0)) {
         // (As its own account's list has them, or on this computer the shared one.)
-        contact.categories = super::category::spelled_all(s, account, &contact.categories, &had, account)?;
+        contact.categories = super::category::spelled_all_in(mailbox, account, &contact.categories, &had, account)?;
     }
-    super::contacts_merge::join(&mut s.mailbox, contact, &others)?;
+    super::contacts_merge::join(mailbox, contact, &others)?;
+    Ok((keep, others))
+}
+
+fn merge(s: &mut Session, v: &Value) -> CmdResult {
+    let (keep, others) = merge_in(&mut s.mailbox, v)?;
     if s.sel.contact.is_none_or(|c| others.contains(&c) || c == keep) {
         s.sel.contact = Some(keep);
         super::people::reveal(s, keep);

@@ -106,7 +106,12 @@ fn put_back(mailbox: &mut Mailbox, mut copy: Contact) {
         (false, true) if !copy.origin.id.is_empty() => Some(copy.clone()),
         _ => None,
     };
+    let held = mailbox.from_file.contacts.contains(&copy.id);
     let id = mailbox.add_contact(Contact { merge_hold: None, ..copy });
+    if held {
+        // (Under another id than it had, perhaps: what came with a file waits for the owner all the same.)
+        mailbox.from_file.contacts.insert(id);
+    }
     if note_contact(mailbox, id, server).is_err()
         && let Ok(c) = mailbox.contact_mut(id)
     {
