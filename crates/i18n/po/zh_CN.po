@@ -1028,6 +1028,11 @@ msgid "A preview may omit some content from the original file."
 msgstr "预览可能无法显示原始文件中的全部内容。"
 
 #. interface
+#: crates/ui-egui/src/calendar_view.rs
+msgid "A public folder's calendar is read here, and can't be forwarded."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "A quote is opened and not closed."
@@ -3041,6 +3046,11 @@ msgstr "通过地址最多可打开 {n} 个日历，请先移除一个。"
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "最多可订阅 {n} 个日历：请先取消订阅其中一个。"
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "At most {n} public folders can be shown: remove one first."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -3762,7 +3772,7 @@ msgstr "日历和联系人"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
-msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."
+msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
 msgstr ""
 
 #. interface
@@ -10380,6 +10390,11 @@ msgstr "现在安排在 {when}。"
 msgid "It is on this device only: nothing is sent to or fetched from a server."
 msgstr "仅保存在此设备上：不会向服务器发送或从服务器获取任何内容。"
 
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "It is read at the next Send/Receive."
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -14646,6 +14661,11 @@ msgid "Not every layout checked."
 msgstr "并非每个布局都经过检查。"
 
 #. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "Not every public folder could be looked through, so this list may be incomplete. Listing again may leave the same folders out."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Not every server was found: the rest is only a guess made from the domain. Check it with your provider or administrator before you connect."
@@ -17086,6 +17106,16 @@ msgstr ""
 msgid "Public Keys"
 msgstr "公钥"
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "Public address books come with a later version."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
@@ -17703,6 +17733,11 @@ msgstr "移除原邮件"
 #, fuzzy
 msgid "Remove Picture"
 msgstr "移除图片"
+
+#. command label
+#: crates/engine/src/cmd/public_folders.rs
+msgid "Remove Public Folder"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/keys.rs
@@ -20340,6 +20375,11 @@ msgid "Show Progress"
 msgstr "显示进度"
 
 #. command label
+#: crates/engine/src/cmd/public_folders.rs
+msgid "Show Public Folder"
+msgstr ""
+
+#. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Show Recovery Key"
@@ -22208,6 +22248,11 @@ msgstr "该日历是网络上某个日历的副本：它保持原位。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
+msgid "That calendar is a public folder, which is only read: it stays where it is."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "That calendar is kept by an account's server already."
 msgstr "该日历已由账户服务器保存。"
@@ -22344,6 +22389,11 @@ msgstr "内容太长，无法放入报告；请缩短"
 msgid "That isn't a GitHub username: letters, digits and single hyphens, 39 at most. Leave the box empty if you have none."
 msgstr "这不是有效的 GitHub 用户名：只能使用字母、数字和不连续的连字符，最多 39 个字符。如果没有用户名，请留空。"
 
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "That isn't a calendar or an address book of the last listing of the public folders: list them first."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -22379,6 +22429,16 @@ msgstr "刚刚已完成该粘贴，因此未再次粘贴"
 #, fuzzy
 msgid "That printer can't be printed to."
 msgstr "无法在该打印机上打印。"
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "That public folder is shown already."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "That public folder isn't shown."
+msgstr ""
 
 #. what a command says
 #: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
@@ -22687,10 +22747,15 @@ msgid "The calendar \"{name}\" can only be read: its owner hasn't let this accou
 msgstr "日历“{name}”为只读：其所有者尚未允许此账户修改。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is a copy of one on the web: it can only be read here."
 msgstr "日历“{name}”是网络上某个日历的副本：在此只能读取。"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+msgid "The calendar \"{name}\" is a public folder, which is only read: it can't be changed from here."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -24202,14 +24267,14 @@ msgstr "此文件中的私钥未加密，因此 MailCraft 不会保存它。请�
 msgid "The proposed end has to be after the proposed start."
 msgstr "建议的结束时间必须晚于建议的开始时间。"
 
-#. interface
-#: crates/ui-egui/src/public_folders.rs
-msgid "The public folders have no calendar or address book that you can see."
+#. what a command says
+#: crates/engine/src/undo.rs
+msgid "The public calendar '{name}' is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
 msgstr ""
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
-msgid "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
+msgid "The public folders have no calendar or address book that you can see."
 msgstr ""
 
 #. interface
@@ -25944,11 +26009,21 @@ msgstr "此日历为只读，无法向其中添加新项目"
 msgid "This calendar is a copy of one on the web. Unsubscribe from it to remove it."
 msgstr "该日历是网络上某个日历的副本。取消订阅即可将其删除。"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This calendar is a public folder, which is only read: it can't be removed from here."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
 msgstr "此日历尚未连接到您的账户。其他位置的更改不会显示在此处，您在此处所做的更改也只保存在这台计算机上。"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This calendar number is shared by several calendars; repair the mailbox before removing it."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -26263,6 +26338,16 @@ msgstr "此项目有附件，仅保存在服务器上，移动时会丢失，因
 #, fuzzy
 msgid "This item hasn't reached the server of {who} yet. Forward it once it is there (in a moment)."
 msgstr "此项目尚未到达 {who} 的服务器。请稍候，待它到达后再转发。"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This item is in a public folder, which is only read: it can't be changed from here."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+msgid "This item is in a public folder, which is only read: it can't be forwarded from there."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -26728,6 +26813,11 @@ msgstr "此图片位于网络上。此版本无法下载图片。"
 #, fuzzy
 msgid "This picture was downloaded, but can't be shown."
 msgstr "图片已下载，但无法显示。"
+
+#. what a command says
+#: crates/engine/src/cmd/public_folders.rs
+msgid "This public folder holds appointments this mailbox made itself, and there is no room for a calendar of the mailbox's own to keep them: remove a calendar first."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -31482,6 +31572,11 @@ msgstr "此签名中没有图片 {id}"
 msgid "no picture {id} was put in this message"
 msgstr "此邮件中未插入图片 {id}"
 
+#. why a command can't run
+#: crates/engine/src/cmd/public_folders.rs
+msgid "no public folder is shown"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -32460,7 +32555,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr "此账户没有可用于登录的用户名或电子邮件地址"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/dav_answers.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/dav_answers.rs crates/engine/src/cmd/public_folders.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "the account is gone"
 msgstr "此账户已不存在"
@@ -36763,6 +36858,12 @@ msgid "{n} problem"
 msgid_plural "{n} problems"
 msgstr[0] "{n} 个问题"
 
+#. what a command says
+#: crates/engine/src/undo.rs
+msgid "{n} public calendar is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
+msgid_plural "{n} public calendars are waiting: the calendar list is full, so they came back without their appointments. Remove calendars to free slots; the next send and receive then reads them again."
+msgstr[0] ""
+
 #. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
@@ -38075,113 +38176,3 @@ msgstr "−行"
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "有些邮件无法拖出窗口：尚未完整下载的邮件，以及前 20 封之后的所有邮件。请用“邮件另存为”保存这些邮件。"
 
-#. interface
-#: crates/ui-egui/src/calendar_view.rs
-msgid "A public folder's calendar is read here, and can't be forwarded."
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "At most {n} public folders can be shown: remove one first."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/public_folders.rs
-msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The calendars you tick are read at each Send/Receive, read-only; an address book that is ticked isn't read yet. What is ticked is kept on this computer only."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/public_folders.rs
-msgid "It is read at the next Send/Receive."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/public_folders.rs
-msgid "Not every public folder could be looked through, so this list may be incomplete. Listing again may leave the same folders out."
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "Public address books can't be shown yet: they come with a later version. Public calendars can be shown now."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/public_folders.rs
-msgid "Public address books come with a later version."
-msgstr ""
-
-#. command label
-#: crates/engine/src/cmd/public_folders.rs
-msgid "Remove Public Folder"
-msgstr ""
-
-#. command label
-#: crates/engine/src/cmd/public_folders.rs
-msgid "Show Public Folder"
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/calendar.rs
-msgid "That calendar is a public folder, which is only read: it stays where it is."
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "That isn't a calendar or an address book of the last listing of the public folders: list them first."
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "That public folder is shown already."
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "That public folder isn't shown."
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/remote.rs
-msgid "The calendar \"{name}\" is a public folder, which is only read: it can't be changed from here."
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/undo.rs
-msgid "The public calendar '{name}' is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/calendar.rs
-msgid "This calendar is a public folder, which is only read: it can't be removed from here."
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/calendar.rs
-msgid "This calendar number is shared by several calendars; repair the mailbox before removing it."
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/calendar.rs
-msgid "This item is in a public folder, which is only read: it can't be changed from here."
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/calendar/meeting.rs
-msgid "This item is in a public folder, which is only read: it can't be forwarded from there."
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/public_folders.rs
-msgid "This public folder holds appointments this mailbox made itself, and there is no room for a calendar of the mailbox's own to keep them: remove a calendar first."
-msgstr ""
-
-#. why a command can't run
-#: crates/engine/src/cmd/public_folders.rs
-msgid "no public folder is shown"
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/undo.rs
-msgid "{n} public calendar is waiting: the calendar list is full, so it came back without its appointments. Remove a calendar to free a slot; the next send and receive then reads it again."
-msgid_plural "{n} public calendars are waiting: the calendar list is full, so they came back without their appointments. Remove calendars to free slots; the next send and receive then reads them again."
-msgstr[0] ""

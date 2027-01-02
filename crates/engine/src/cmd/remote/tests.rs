@@ -3451,7 +3451,7 @@ fn an_orphaned_mirror_is_not_a_local_or_ordinary_event_home() {
         remote: "ev-team".into(),
         ..Default::default()
     });
-    assert!(!super::events_here(&s.mailbox).contains(&(9_999, "ev-team")));
+    assert!(!super::events_here(&s.mailbox).contains_key(&(9_999, "ev-team")));
 }
 
 #[test]

@@ -1023,7 +1023,8 @@ pub(crate) fn categories_given(s: &Session, id: &str, v: &Value) -> Option<(Id, 
             let (id, calendar) = edit_into(s, v)?;
             let before = s.mailbox.event(id)?;
             let was = s.mailbox.event_account(before);
-            Some((account_of(calendar), given, before.categories.clone(), was))
+            let at = Event { calendar, ..before.clone() };
+            Some((s.mailbox.event_account(&at), given, at.categories, was))
         }
         _ => None,
     }
@@ -1447,8 +1448,8 @@ pub(crate) fn answered<'a>(s: &'a Session, v: &Value) -> Option<&'a Event> {
 fn answer_removes(s: &Session, e: &Event) -> bool {
     e.origin.guest
         && !e.origin.id.is_empty()
-        && !remote::is_group_calendar(&s.mailbox, e.calendar)
-        && writable(s, e.calendar).is_ok()
+        && !remote::row_of(&s.mailbox, e.calendar, e.origin.account).is_some_and(|c| remote::is_group_calendar(&s.mailbox, c))
+        && writable_of(s, e.calendar, e.origin.account).is_ok()
         && !invitation::of_dav(s, e)
 }
 

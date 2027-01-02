@@ -266,7 +266,9 @@ fn a_run_that_ends_early_fails_the_browse_it_carried() {
 fn a_called_off_run_that_ends_early_asks_its_browse_again() {
     let (mut a, tx) = running_browse(true, true);
     a.sync_rx = a.sync_rx.take().map(|run| match run {
-        crate::MailRun::Ews { account, browse, pieces, .. } => crate::MailRun::Ews { account, opening: a.session.openings(), browse, pieces },
+        crate::MailRun::Ews { account, browse, pieces, .. } => {
+            crate::MailRun::Ews { account, opening: a.session.openings(), browse, picks: Vec::new(), caches: Vec::new(), pieces }
+        }
         other => other,
     });
     a.sync_run = Some((9, None, true, false));
