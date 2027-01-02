@@ -1,6 +1,6 @@
 # DAV model and documents
 
-> **Last reviewed:** 2026-10-24 · **Last updated:** 2026-11-15 · **Change:** minor
+> **Last reviewed:** 2026-10-24 · **Last updated:** 2026-12-28 · **Change:** patch
 
 **Status:** the document helpers under calendar and contacts servers. What the program does with them,
 and on which servers: [dav-servers.md](dav-servers.md).
@@ -82,6 +82,7 @@ Protocol sources: [WebDAV, RFC 4918](https://www.rfc-editor.org/rfc/rfc4918),
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | #209: says who uses it now, and links to the page about servers |
 | 2026-11-15 | #209 D3: the `dav_discovery` fuzz target for the discovery state machine |
 | 2026-11-15 | #209 D2: the `dav_answers` fuzz target for the typed answers, addresses and statuses |
 | 2026-11-02 | Validate changed recurrence UNTIL against the effective surviving DTSTART |
