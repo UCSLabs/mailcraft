@@ -817,6 +817,10 @@ pub struct RuleGone {
     /// doesn't, and this is let go of. So is it when an answer comes after all.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub made: Option<Box<Rule>>,
+    /// It came with a mailbox file: its server is told once the owner says so
+    /// ([`crate::Mailbox::send_changes_from_file`]).
+    #[serde(skip_serializing_if = "is_false")]
+    pub held: bool,
 }
 
 /// Most rules deleted here that wait for their server to be told.

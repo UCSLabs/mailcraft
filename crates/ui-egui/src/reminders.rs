@@ -67,6 +67,23 @@ pub struct State {
     minimized: bool,
 }
 
+impl State {
+    /// Another mailbox took the place of the open one: what was due, put off or told of in that one,
+    /// and what was pressed in the window about it, says nothing of this one's.
+    pub(crate) fn forget(&mut self) {
+        self.showing.clear();
+        self.mail.clear();
+        self.snoozed.clear();
+        self.announced.clear();
+        // (Looked at afresh at once.)
+        self.looked = 0.0;
+        let mut shared = lock(&self.shared);
+        shared.rows.clear();
+        shared.mail.clear();
+        shared.actions.clear();
+    }
+}
+
 /// What the window shows, set from the main window; and what was done in it, for the main
 /// window to carry out.
 #[derive(Default)]
@@ -151,6 +168,15 @@ fn key_of(app: &MailApp, r: &Reminder) -> String {
     key(app, r.event, &r.start.iso())
 }
 
+/// What a dismissed reminder is kept by in the settings, which outlive the mailbox: a server's event
+/// by [`key`]; one kept only here, whose id another mailbox gives to another event, by this mailbox's
+/// own tag too ([`mailcraft_model::Mailbox::draft_tag`], empty until the first is dismissed).
+/// lean: a copy of the mailbox file has its tag too; the event's title in the key if that matters.
+fn dismissed_key(app: &MailApp, event: u64, occurrence: &str) -> String {
+    let key = key(app, event, occurrence);
+    if key.starts_with("id:") { format!("{}/{key}", app.session.mailbox.draft_tag) } else { key }
+}
+
 /// The key reminders had before they were known by their server identity.
 fn old_key(r: &Reminder) -> String {
     format!("{}@{}", r.event, r.start.iso())
@@ -206,8 +232,8 @@ fn refresh(app: &mut MailApp) {
         .filter(|r| {
             let key = key_of(app, r);
             let old = old_key(r);
-            !app.ui.dismissed_reminders.contains(&key)
-                && !app.ui.dismissed_reminders.contains(&old)
+            // (One an earlier version kept by the event's id alone may be another mailbox's: shown again.)
+            !app.ui.dismissed_reminders.contains(&dismissed_key(app, r.event, &r.start.iso()))
                 && !app.reminders.snoozed.contains_key(&key)
                 && !app.reminders.snoozed.contains_key(&old)
         })
@@ -295,7 +321,11 @@ fn tell_servers(app: &mut MailApp, command: &str, named: &[(u64, String)], extra
 /// Dismiss one reminder (`event` and `occurrence`), or all that are showing.
 pub fn dismiss(app: &mut MailApp, one: Option<(u64, &str)>) -> usize {
     let named = named(app, one);
-    let keys: Vec<String> = named.iter().map(|(event, occurrence)| key(app, *event, occurrence)).collect();
+    if app.session.mailbox.draft_tag.is_empty() && named.iter().any(|(event, occurrence)| key(app, *event, occurrence).starts_with("id:")) {
+        app.session.mailbox.draft_tag();
+        app.session.mailbox_changed();
+    }
+    let keys: Vec<String> = named.iter().map(|(event, occurrence)| dismissed_key(app, *event, occurrence)).collect();
     tell_servers(app, "calendar.dismissReminder", &named, None);
     let mut n = keys.len();
     for k in keys {

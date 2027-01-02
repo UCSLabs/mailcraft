@@ -56,6 +56,28 @@ class HandoffTest {
         io.tasks.removeAt(1).run()
         io.tasks.removeAt(0).run()
         assertSame(second, h.file.value)
+        assertTrue("and the owner is told", h.turnedAway.value)
+    }
+
+    @Test
+    fun aFileThatComesWhileOneWaitsForItsAnswerIsTurnedAwayAndSaid() {
+        val h = handoff()
+        val first = got("first.ics")
+        h.take { first }
+        io.tasks.removeAt(0).run()
+        assertFalse(h.turnedAway.value)
+        h.take { got("second.ics") }
+        io.tasks.removeAt(0).run()
+        assertSame(first, h.file.value)
+        assertTrue(h.turnedAway.value)
+        h.turnedAwaySaid()
+        h.handled()
+        assertFalse(h.turnedAway.value || h.unfinished)
+        // The same one opened again after the answer is asked about.
+        val again = got("second.ics")
+        h.take { again }
+        io.tasks.removeAt(0).run()
+        assertSame(again, h.file.value)
     }
 
     @Test

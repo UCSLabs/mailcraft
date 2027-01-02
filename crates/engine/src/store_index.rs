@@ -157,6 +157,27 @@ fn checksum(len: [u8; 4], kind: u8, payload: &[&[u8]]) -> Fp {
     out
 }
 
+/// What the finished saves of a file come to: a SHA-256 over every record's checksum, in their order
+/// and whichever form the file has. Every byte a file says is in it (content kept beside the file is
+/// named in its record by what it is).
+#[derive(Clone)]
+pub struct Trail(ring::digest::Context);
+
+impl Trail {
+    pub fn new() -> Trail {
+        Trail(ring::digest::Context::new(&ring::digest::SHA256))
+    }
+
+    pub(super) fn took(&mut self, sum: &Fp) {
+        self.0.update(sum);
+    }
+
+    /// As of the last record it took, in hex.
+    pub fn end(&self) -> String {
+        self.0.clone().finish().as_ref().iter().map(|b| format!("{b:02x}")).collect()
+    }
+}
+
 /// Where records are written: whatever takes bytes, for a plain mailbox file, or a [`Log`], which
 /// encrypts them for an encrypted one.
 pub trait Sink {
@@ -184,6 +205,8 @@ impl<W: Write> Sink for W {
 /// as they are, or encrypted.
 pub struct Log<W> {
     pub out: W,
+    /// What the file says with what was written here.
+    pub trail: Trail,
     seal: Sealing,
 }
 
@@ -197,7 +220,7 @@ enum Sealing {
 
 impl<W: Write> Log<W> {
     pub fn plain(out: W) -> Log<W> {
-        Log { out, seal: Sealing::No }
+        Log { out, trail: Trail::new(), seal: Sealing::No }
     }
 
     /// A whole file, its header written; encrypted for `vault`. With what its next save follows.
@@ -210,17 +233,18 @@ impl<W: Write> Log<W> {
             Some(vault) => {
                 let (head, segment, chain) = vault.new_file(VERSION)?;
                 out.write_all(&head)?;
-                Ok((Log { out, seal: Sealing::Going(segment) }, Some(chain)))
+                Ok((Log { out, trail: Trail::new(), seal: Sealing::Going(segment) }, Some(chain)))
             }
         }
     }
 
     /// A save to append: to an encrypted file, after what `chain` says is in it. With what the save
-    /// after it follows.
-    pub fn appended(out: W, sealed: Option<(&Vault, &Chain)>) -> std::io::Result<(Log<W>, Option<Chain>)> {
-        let Some((vault, chain)) = sealed else { return Ok((Log::plain(out), None)) };
+    /// after it follows. `trail`: what the file says before it.
+    pub fn appended(out: W, trail: &Trail, sealed: Option<(&Vault, &Chain)>) -> std::io::Result<(Log<W>, Option<Chain>)> {
+        let trail = trail.clone();
+        let Some((vault, chain)) = sealed else { return Ok((Log { out, trail, seal: Sealing::No }, None)) };
         let (salt, segment, chain) = vault.new_segment(chain)?;
-        Ok((Log { out, seal: Sealing::Begins(salt, segment) }, Some(chain)))
+        Ok((Log { out, trail, seal: Sealing::Begins(salt, segment) }, Some(chain)))
     }
 }
 
@@ -244,7 +268,11 @@ impl<W: Write> Sink for Log<W> {
                 other => other,
             };
         }
-        let Sealing::Going(segment) = &mut self.seal else { return self.out.record(kind, parts) };
+        let Sealing::Going(segment) = &mut self.seal else {
+            let (size, sum) = self.out.record(kind, parts)?;
+            self.trail.took(&sum);
+            return Ok((size, sum));
+        };
         let n: usize = parts.iter().map(|p| p.len()).sum();
         let head = head_of(kind, n)?;
         let (_, sum) = frame(kind, parts)?;
@@ -257,6 +285,7 @@ impl<W: Write> Sink for Log<W> {
         self.out.write_all(&head)?;
         self.out.write_all(&payload)?;
         self.out.write_all(&tag)?;
+        self.trail.took(&sum);
         Ok((FRAME + n as u64, sum))
     }
 }
@@ -361,10 +390,14 @@ pub struct Replayed {
     /// Damaged records of the first save (the whole mailbox) left out: items it is missing.
     /// Then `tail` is [`Tail::Bytes`] too.
     pub lost_records: u32,
+    /// A message was taken out by a later save: what it was is still in the file's bytes.
+    pub taken_out: bool,
     /// The file's format number ([`OLDEST`] to [`VERSION`]).
     pub version: u32,
     /// An encrypted mailbox's file: what the next save appended to it follows.
     pub chain: Option<Chain>,
+    /// What its saves, as far as they were read, come to.
+    pub trail: Trail,
 }
 
 enum Op {
@@ -386,6 +419,7 @@ struct Opening<'v> {
     sealed: Option<(&'v Vault, Segment, Chain)>,
     /// The last record was a commit: in an encrypted file only a new segment may follow.
     closed: bool,
+    trail: Trail,
 }
 
 impl Opening<'_> {
@@ -506,6 +540,9 @@ fn next(r: &mut impl Read, left: u64, opening: &mut Opening<'_>) -> std::io::Res
     let Ok((payload, sum)) = opening.check(&head, payload, sum) else {
         return Ok(Err(Stop::Bad { zero, framed, kind: Some((kind, len)) }));
     };
+    if kind != SEGMENT {
+        opening.trail.took(&sum);
+    }
     let op = match kind {
         SEGMENT => {
             opening.closed = false;
@@ -603,7 +640,7 @@ pub fn replay_within(
         }
         let vault = vault(&head.id)?;
         let (segment, chain) = vault.first_segment(&head)?;
-        let opening = Opening { sealed: Some((&vault, segment, chain)), closed: false };
+        let opening = Opening { sealed: Some((&vault, segment, chain)), closed: false, trail: Trail::new() };
         return replay_records(r, file_len, max_records, budget, seal::HEADER_LEN, head.inner, opening);
     }
     if !head.starts_with(&MAGIC[..]) {
@@ -617,7 +654,7 @@ pub fn replay_within(
     let Some(version) = version.filter(|v| (OLDEST..=VERSION).contains(v)).filter(|_| head.get(20..24) == Some(&[0u8; 4][..])) else {
         return Err("this mailbox file is damaged (its header)".into());
     };
-    replay_records(r, file_len, max_records, budget, HEADER_LEN, version, Opening { sealed: None, closed: false })
+    replay_records(r, file_len, max_records, budget, HEADER_LEN, version, Opening { sealed: None, closed: false, trail: Trail::new() })
 }
 
 /// The records of [`replay_within`], after a header `begin` bytes long.
@@ -632,8 +669,18 @@ fn replay_records(
 ) -> Result<Replayed, String> {
     let too_many = || TOO_MANY.to_string();
     let no_memory = || NO_MEMORY.to_string();
-    let mut out =
-        Replayed { rest: None, items: HashMap::new(), good_len: begin, tail: Tail::Clean, lost_saves: 0, lost_records: 0, version, chain: None };
+    let mut out = Replayed {
+        rest: None,
+        items: HashMap::new(),
+        good_len: begin,
+        tail: Tail::Clean,
+        lost_saves: 0,
+        lost_records: 0,
+        taken_out: false,
+        version,
+        chain: None,
+        trail: Trail::new(),
+    };
     let mut at = begin;
     let mut pending: Vec<Op> = Vec::new();
     // Damaged records of the first save, and their bytes: the rest of it is kept (salvaged). Of
@@ -666,6 +713,7 @@ fn replay_records(
                 }
                 take_in(&mut out, &mut pending, max_records, budget)?;
                 out.good_len = at;
+                out.trail = opening.trail.clone();
                 out.lost_records = out.lost_records.saturating_add(u32::try_from(lost_items).unwrap_or(u32::MAX));
                 (salvaged, lost_items) = (0, 0);
             }
@@ -692,6 +740,7 @@ fn replay_records(
                 salvaged_bytes = salvaged_bytes.saturating_add(size);
                 take_in(&mut out, &mut pending, max_records, budget)?;
                 out.good_len = at;
+                out.trail = opening.trail.clone();
                 out.lost_records = u32::try_from(lost_items).unwrap_or(u32::MAX);
                 (salvaged, lost_items) = (0, 0);
                 opening.closed = true;
@@ -742,6 +791,7 @@ fn replay_records(
         take_in(&mut out, &mut pending, max_records, budget)?;
         out.lost_records = u32::try_from(lost_items).unwrap_or(u32::MAX);
         out.good_len = at.min(file_len);
+        out.trail = opening.trail.clone();
         out.tail = Tail::Bytes(file_len.saturating_sub(out.good_len).max(salvaged_bytes).max(1));
     }
     if out.good_len == begin {
@@ -773,7 +823,7 @@ fn replay_records(
 /// by the commit that every finished save ends with ([`only_torn`]).
 pub fn each_payload(mut r: impl Read, file_len: u64, vault: &Arc<Vault>, head: &seal::Header, mut each: impl FnMut(&[u8])) -> std::io::Result<bool> {
     let (segment, chain) = vault.first_segment(head).map_err(std::io::Error::other)?;
-    let mut opening = Opening { sealed: Some((vault, segment, chain)), closed: false };
+    let mut opening = Opening { sealed: Some((vault, segment, chain)), closed: false, trail: Trail::new() };
     let mut at = seal::HEADER_LEN;
     loop {
         let left = file_len.saturating_sub(at);
@@ -845,6 +895,7 @@ fn take_in(out: &mut Replayed, pending: &mut Vec<Op>, max_records: usize, budget
                 }
             }
             Op::Delete(key) => {
+                out.taken_out |= key.0 == Coll::Message;
                 freed = freed.saturating_add(RECORD_COST);
                 if let Some(old) = out.items.remove(&key) {
                     freed = freed.saturating_add(old.cost());

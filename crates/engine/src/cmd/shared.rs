@@ -78,7 +78,7 @@ fn has_shared(s: &Session) -> Option<&'static str> {
 
 /// The account a command means to open a shared mailbox under: the one it names, else the first
 /// Microsoft account that is no shared mailbox itself.
-fn owner(s: &Session, v: &Value) -> Result<Id, CmdError> {
+pub(crate) fn owner(s: &Session, v: &Value) -> Result<Id, CmdError> {
     match p::id(v, "account") {
         Some(id) => s.mailbox.account(id).map(|a| a.id).ok_or_else(|| failed!("no account with id {id}", id)),
         None => s

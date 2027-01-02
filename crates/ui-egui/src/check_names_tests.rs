@@ -342,3 +342,25 @@ fn a_choice_names_the_person_as_names_are_shown() {
     assert_eq!(first("Ada\n\u{200b}Byron"), "Ada Byron <ada@example.org>");
     assert_eq!(first("\u{200b}\u{202e}"), "ada@example.org");
 }
+
+/// The account signs in at another organisation's server by the time the answer comes: nobody of
+/// the old one's address list is put on the message, nor offered.
+#[test]
+fn an_answer_from_the_server_the_account_had_before_is_let_go_of() {
+    for to in ["grace", "ada"] {
+        let (mut app, account, asked) = writing(to);
+        app.run("compose.checkNames", json!({})).unwrap();
+        assert_eq!(asked.lock().unwrap().len(), 1);
+        app.execute("account.edit", json!({"id": account, "ews": {"url": "https://exchange.example.net/EWS/Exchange.asmx"}})).unwrap();
+        app.poll_resolving();
+        assert!(app.resolving.is_none() && app.dialog.is_none(), "{to}");
+        assert_eq!(to_line(&app), to);
+    }
+    // Nor is a choice left open among the people it had.
+    let (mut app, account, _) = writing("ada");
+    app.run("compose.checkNames", json!({})).unwrap();
+    app.poll_resolving();
+    assert!(matches!(app.dialog, Some(Dialog::NameChoice(_))));
+    app.execute("account.edit", json!({"id": account, "ews": {"url": "https://exchange.example.net/EWS/Exchange.asmx"}})).unwrap();
+    assert!(app.dialog.is_none());
+}

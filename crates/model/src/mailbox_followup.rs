@@ -283,8 +283,8 @@ impl Mailbox {
                 continue;
             };
             people.push(m.recipients().map(|a| norm(&a.email)).filter(|e| !e.is_empty()).collect());
-            if !m.message_id.is_empty() {
-                by_id.entry(m.message_id.as_str()).or_default().push(i);
+            for own in [m.message_id.as_str(), m.sent_id.as_str()].into_iter().filter(|own| !own.is_empty()) {
+                by_id.entry(own).or_default().push(i);
             }
             if let Some(thread) = m.server.as_ref().map(|x| x.thread.as_str()).filter(|t| !t.is_empty()) {
                 by_thread.entry((m.account, thread)).or_default().push(i);
@@ -354,6 +354,10 @@ impl Mailbox {
                 continue;
             }
             if f.raised.is_some() || f.at > now || self.unsent(m) {
+                continue;
+            }
+            // (One that flags mail and came with a mailbox file waits for the owner, [`crate::FromFile::mail`].)
+            if f.if_no_reply && self.from_file.mail {
                 continue;
             }
             if f.if_no_reply {
