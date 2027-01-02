@@ -1,6 +1,6 @@
 # Building and testing the Android app
 
-> **Last reviewed:** 2026-11-17 · **Last updated:** 2026-11-26 · **Change:** minor
+> **Last reviewed:** 2026-11-17 · **Last updated:** 2026-12-24 · **Change:** minor
 
 The Android app (`apps/mailcraft-android`) is a Gradle project over the Rust library of
 `crates/mobile`, which `cargo-ndk` builds; the Kotlin bindings are generated from that library at
@@ -89,5 +89,6 @@ makes one, and not taken from the stand-in.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-24 | minor | #2804: the end-to-end run adds a mail account with a password, at IMAP and SMTP servers beside the Graph stand-in |
 | 2026-11-26 | minor | #1981: the Send/Receive timings in the device log (`adb logcat -s MailCraftSync`), and what a pull to refresh brings and waits for |
 | 2026-11-17 | minor | MB3.15: how the app is built and checked, and the end-to-end run on an emulator against the Graph stand-in |

@@ -1,1 +1,0 @@
-- A reminder you dismissed in one mailbox no longer hides another mailbox's event with the same number and time. Reminders dismissed before this version that are still due for appointments kept only on this computer come up once more.
