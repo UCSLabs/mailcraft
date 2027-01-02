@@ -2220,6 +2220,16 @@ fn deletes_server_rule(s: &Session, id: &str, params: &Value) -> bool {
 /// doesn't reach the server's. `None` for a command that doesn't change rules.
 fn rules_forward<'a>(s: &'a Session, id: &str, params: &Value) -> Option<(bool, Vec<&'a mailcraft_model::Rule>)> {
     let mb = &s.mailbox;
+    // A rename rewrites the rules that name the category and that are still to go to a server
+    // (those a server has keep the server's name, [`renamed_rules`]), of every account that uses
+    // the list: a change to each of those servers' rules.
+    if id == "category.rename" {
+        let mut accounts: Vec<Id> = renamed_rules(s, params).iter().filter(|r| r.account != 0 && there(r)).map(|r| r.account).collect();
+        accounts.sort_unstable();
+        accounts.dedup();
+        let beside = mb.rules.iter().filter(|x| accounts.contains(&x.account) && forwards_from_server(x)).collect();
+        return (!accounts.is_empty()).then_some((false, beside));
+    }
     let named = || p::id(params, "id").and_then(|r| mb.rules.iter().find(|x| x.id == r));
     // (One the server doesn't let be changed is refused by these, and changes nothing.)
     let changeable = || named().filter(|r| !r.read_only());
@@ -2257,10 +2267,6 @@ fn rules_forward<'a>(s: &'a Session, id: &str, params: &Value) -> Option<(bool, 
             .filter(|r| crate::cmd::rules::moves_up(params).is_ok_and(|up| crate::cmd::rules::changes_places_with(mb, r.id, up).is_some()))
             .map(|r| (r.account, r.id, false, true, there(r)))?,
         "rules.remove" => changeable().map(|r| (r.account, r.id, false, false, there(r)))?,
-        // A rename rewrites the rules that name the category and that are still to go to the
-        // server (those its server has keep the server's name, [`renamed_rules`]): a change to
-        // that server's rules.
-        "category.rename" => renamed_rules(s, params).into_iter().find(|r| r.account != 0 && there(r)).map(|r| (r.account, 0, false, true, true))?,
         _ => return None,
     };
     let beside =

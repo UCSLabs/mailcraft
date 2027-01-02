@@ -550,3 +550,25 @@ fn renaming_a_category_in_a_rule_still_to_go_to_the_server_is_asked_beside_a_rul
     s.mailbox.rules.iter_mut().find(|r| r.id == id).unwrap().server.as_mut().unwrap().synced_enabled = false;
     assert_ne!(classify(&s, "category.rename", &rename), Access::Owner(Class::Send));
 }
+
+/// One rename can rewrite the rules of several accounts that share a list of categories: a rule
+/// that forwards beside any of them is asked about (#566).
+#[test]
+fn a_rename_of_a_list_two_accounts_share_is_asked_beside_a_rule_that_forwards_in_either() {
+    let (mut s, a, _) = session();
+    let b = run(&mut s, "account.add", json!({"email": "noor@example.org", "kind": "microsoft"}))["id"].as_u64().unwrap();
+    s.run("category.set", &json!({"name": "Work", "color": "#2E8B57"})).unwrap();
+    let tag = |account: Id| {
+        json!({"name": "Tag", "account": account, "conditions": [{"type": "fromContains", "value": "boss"}],
+               "actions": [{"type": "categorize", "value": "Work"}]})
+    };
+    run(&mut s, "rules.add", tag(a));
+    let id = run(&mut s, "rules.add", bookkeeper(b))["id"].as_u64().unwrap();
+    taken(&mut s, id, "r1");
+    run(&mut s, "rules.add", tag(b));
+    let rename = json!({"from": "Work", "to": "Secret"});
+    let rules = s.mailbox.rules_renaming(0, "Work").len();
+    assert_eq!(rules, 2, "both accounts' rules take the new name");
+    assert_eq!(classify(&s, "category.rename", &rename), Access::Owner(Class::Send));
+    assert!(describe(&s, "category.rename", &rename).contains("\u{201c}To the bookkeeper\u{201d} forwards mail"));
+}
