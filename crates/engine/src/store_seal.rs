@@ -557,8 +557,14 @@ fn unlocked<T>(f: impl FnOnce(&mut Unlocked) -> T) -> T {
 }
 
 /// The one spelling of where `file` is, however it is named (relative, through a linked folder): a
-/// mailbox known to be encrypted is known to be under any of them.
+/// mailbox known to be encrypted is known to be under any of them. Of the open mailbox it is the file that
+/// was opened: a link put in its place later changes nothing.
 fn full(file: &Path) -> PathBuf {
+    super::full_of_open(file).unwrap_or_else(|| full_now(file))
+}
+
+/// [`full`], as the disk has it at this moment.
+pub(super) fn full_now(file: &Path) -> PathBuf {
     if let Ok(full) = std::fs::canonicalize(file) {
         return full;
     }
@@ -580,12 +586,23 @@ pub(super) fn of_id(id: &MailboxId) -> Option<Arc<Vault>> {
 }
 
 /// The mailbox file `file` is (`Some`), or is no longer (`None`), encrypted, as this program
-/// opened, wrote or converted it.
+/// opened, wrote or converted it. (Filed under where the disk has it: what is read at the place of the
+/// open mailbox, when another is there by then, says nothing of the open one.)
 pub(super) fn set_file(file: &Path, vault: Option<Arc<Vault>>) {
-    let file = full(file);
+    let file = full_now(file);
     unlocked(|u| match vault {
         Some(vault) => u.by_file.insert(file, vault),
         None => u.by_file.remove(&file),
+    });
+}
+
+/// The mailbox known at `was` is at `now`: its folder was moved. (It is known at both: whoever is about to write a
+/// part of it may have asked where it is before that was noted. What is opened at `was` later says for itself.)
+pub(super) fn moved(was: &Path, now: &Path) {
+    unlocked(|u| {
+        if let Some(vault) = u.by_file.get(was).cloned() {
+            u.by_file.insert(now.to_path_buf(), vault);
+        }
     });
 }
 

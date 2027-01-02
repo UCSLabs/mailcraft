@@ -11,10 +11,14 @@
 //! system lets go of it however the program ends, so a crash leaves nothing to clean up), and
 //! `<mailbox>.instance`, the port and a random key (mode 0600 on Unix; elsewhere what the
 //! mailbox's folder allows, which is the user's own unless the mailbox was put somewhere shared),
-//! removed on exit.
+//! removed on exit. A later start tells a window nothing but that it was started, unless nobody else
+//! can have written that file ([`open_info`]).
 //!
-//! The hand-over is a trust boundary (`docs/threat-model.md`): only `127.0.0.1`, one line of
-//! JSON of at most [`MAX_LINE`] bytes that must carry the key (compared in constant time), at most
+//! The hand-over is a trust boundary (`docs/threat-model.md`) in both directions. The port an
+//! `.instance` file names may be another program's by now, another user's even, so a later start
+//! first has the listener prove it holds the key on this very connection ([`prove`], as the MCP
+//! bridge has the control port do), and sends nothing of the owner's, nor the key, before that.
+//! And what comes in is checked: only `127.0.0.1`, one line of JSON of at most [`MAX_LINE`] bytes that must carry the key (compared in constant time), at most
 //! [`MAX_ARGS`] things of at most [`MAX_ARG`] bytes each, and each of them checked as anything
 //! from outside is ([`checked`]): a `mailto:` link, or a file of a kind MailCraft opens (a
 //! message, a calendar or contact file, a folder of mail, a MailCraft mailbox) named by its whole
@@ -37,7 +41,8 @@
 //! (the sample) takes one the same way but doesn't listen: a later start on that file says it is
 //! open elsewhere.
 //! A lock left by a run that crashed was let go of by the system; its `.instance` file names a
-//! port nobody answers on and is replaced by the next first start.
+//! port that is no window's any more, and whoever takes the lock next removes it, this program or
+//! `mailcraft-cli` (`mailcraft_engine::mailbox_lock`).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -46,11 +51,13 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use mailcraft_engine::io::Format;
+use mailcraft_control_key::proof;
+use mailcraft_engine::io::{Format, ReadError};
 use mailcraft_engine::mailbox_lock::{Lock, Taken, beside, lock, lock_path, resolved};
 use serde_json::{Value, json};
 
 use crate::control_server::{keys_match, random_key, write_key_file};
+use crate::loopback::{Conn, Opening, listen};
 
 /// Longer lines are refused.
 pub(crate) const MAX_LINE: usize = 1 << 20;
@@ -59,10 +66,13 @@ pub(crate) const MAX_ARGS: usize = 256;
 pub(crate) const MAX_ARG: usize = 32 * 1024;
 /// The most message files one start can hand over (each is an import and a window).
 pub(crate) const MAX_MESSAGES: usize = 32;
-/// How long either side waits for the other on the connection.
+/// How long either side gives the other on the connection, for a whole line however slowly it comes.
 const ANSWER: Duration = Duration::from_secs(5);
 /// How long a later start keeps trying to reach the first (which may itself be starting).
 const REACH: Duration = Duration::from_secs(8);
+
+/// How long it keeps trying once it knows that the window can't be handed anything.
+const CLOSING: Duration = Duration::from_secs(1);
 
 /// The longest activation token taken.
 pub(crate) const MAX_TOKEN: usize = 4096;
@@ -94,7 +104,37 @@ pub enum Start {
     /// Another MailCraft has it open and took what this one was started with: exit.
     Handed,
     /// Another MailCraft has it open and could not be reached: say so and exit.
-    Unreachable(String),
+    Unreachable(Refusal),
+}
+
+/// Why nothing was handed over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// Nobody answered, or not as the window that has the mailbox open does.
+    Silent,
+    /// The window is of a MailCraft that can't prove itself to this one.
+    Older,
+    /// Others may have written the file that says where the window listens, or it is a link.
+    NotOurs,
+}
+
+/// Why nothing was handed over, for the owner ([`Why`]) and for the log.
+#[derive(Debug)]
+pub struct Refusal {
+    pub why: Why,
+    detail: String,
+}
+
+impl<T: Into<String>> From<T> for Refusal {
+    fn from(detail: T) -> Self {
+        Self { why: Why::Silent, detail: detail.into() }
+    }
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.detail)
+    }
 }
 
 /// What later starts handed over: the links and files that passed [`checked`], and how many
@@ -172,6 +212,16 @@ fn lock_identity(mailbox: &Path) -> PathBuf {
     std::fs::canonicalize(&path).or_else(|_| std::path::absolute(&path)).unwrap_or(path)
 }
 
+/// Take away the file `info` that told later starts of this window, while it says what this one wrote (`told`):
+/// another window's, in a folder that has the name of this one's by now, stays.
+fn tell_no_more(info: &Path, told: &str) {
+    let mut said = String::new();
+    let read = mailcraft_engine::store::open_own(info, |o| o.read(true)).and_then(|f| f.take(told.len() as u64 + 1).read_to_string(&mut said));
+    if read.is_ok() && said == told {
+        let _ = std::fs::remove_file(info);
+    }
+}
+
 impl Guard {
     /// The window to wake when something is handed over.
     pub fn wake(&self, ctx: &egui::Context) {
@@ -193,8 +243,9 @@ impl Guard {
 
     /// The window is closing: later starts have nobody to reach from here on.
     pub fn close(&self) {
-        if let Some(info) = &self.held().info {
-            let _ = std::fs::remove_file(info);
+        let held = self.held();
+        if let (Some(info), Some(told)) = (&held.info, &held.told) {
+            tell_no_more(info, told);
         }
     }
 
@@ -264,8 +315,8 @@ impl Guard {
             }
             _ => None,
         };
-        if let Some(old) = std::mem::replace(&mut held.info, info) {
-            let _ = std::fs::remove_file(old);
+        if let (Some(old), Some(told)) = (std::mem::replace(&mut held.info, info), &held.told) {
+            tell_no_more(&old, told);
         }
         // Keep the old lock only while the index worker can still write to that mailbox.
         if let Some(old) = std::mem::replace(&mut held.open, taken).filter(|(path, _)| Some(path) == retiring) {
@@ -343,8 +394,6 @@ fn first(mailbox: &Path, lock: Lock, info_path: PathBuf) -> Guard {
     let wake: Arc<Mutex<Option<egui::Context>>> = Default::default();
     let held = Held { open: Some((lock_identity(mailbox), Some(lock))), ..Default::default() };
     let guard = Guard { held: Arc::new(Mutex::new(held)), rx, wake: wake.clone() };
-    // A file left by a run that didn't end cleanly names a port nobody answers on.
-    let _ = std::fs::remove_file(&info_path);
     let listening = TcpListener::bind(("127.0.0.1", 0)).and_then(|l| l.local_addr().map(|a| (l, a.port()))).map_err(|e| e.to_string());
     let (listener, port, key) = match listening.and_then(|(l, port)| random_key().map(|key| (l, port, key))) {
         Ok(ready) => ready,
@@ -361,18 +410,14 @@ fn first(mailbox: &Path, lock: Lock, info_path: PathBuf) -> Guard {
         return guard;
     }
     guard.held().info = Some(info_path);
-    let key: Arc<str> = key.into();
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let (tx, wake, key) = (tx.clone(), wake.clone(), key.clone());
-            std::thread::spawn(move || serve(stream, &tx, &wake, &key));
-        }
-    });
+    if let Err(e) = listen(listener, ANSWER, move |conn| serve(&conn, &tx, &wake, &key)) {
+        log::error!("a second MailCraft won't be able to reach this one: {e}");
+    }
     guard
 }
 
 /// One line, at most [`MAX_LINE`] long; `None` for anything else.
-pub(crate) fn read_line(stream: &TcpStream) -> Option<String> {
+pub(crate) fn read_line(stream: impl Read) -> Option<String> {
     let mut buf = Vec::new();
     let n = BufReader::new(stream).take(MAX_LINE as u64 + 1).read_until(b'\n', &mut buf).ok()?;
     if n == 0 || buf.len() > MAX_LINE {
@@ -381,15 +426,35 @@ pub(crate) fn read_line(stream: &TcpStream) -> Option<String> {
     String::from_utf8(buf).ok()
 }
 
-/// A later start's one request: its key and what it was started with.
-fn serve(mut stream: TcpStream, tx: &Sender<Handed>, wake: &Mutex<Option<egui::Context>>, key: &str) {
-    let _ = stream.set_read_timeout(Some(ANSWER));
-    let _ = stream.set_write_timeout(Some(ANSWER));
-    let Some(request) = read_line(&stream).and_then(|line| serde_json::from_str::<Value>(&line).ok()) else { return };
-    if !keys_match(request.get("key").and_then(Value::as_str).unwrap_or(""), key) {
-        let _ = writeln!(stream, "{}", json!({"ok": false}));
-        return;
+/// A later start's challenge, answered, and its one request: its key and what it was started with.
+fn serve(conn: &Conn, tx: &Sender<Handed>, wake: &Mutex<Option<egui::Context>>, key: &str) {
+    // (The version tells a later start that this is no window of an earlier one, which says `ok`
+    // alone.)
+    let refuse = || {
+        let _ = conn.say(&json!({"ok": false, "version": 2}));
+    };
+    let Some(mut line) = read_line(conn) else { return };
+    // Only what shows the key, until it has been.
+    let Some(mut opening) = Opening::read(&line).ok() else { return };
+    // Answered once, and only to a start that shows it has the key itself (the ends the other way
+    // round: [`prove`]). That one keeps its place from its first line on, however many others come.
+    if let Some(nonce) = opening.nonce() {
+        let Some((start, window)) = conn.ends() else { return };
+        if !proof::proof_ok(key, nonce, window, start, opening.mark().unwrap_or("")) || !conn.keyed() {
+            return refuse();
+        }
+        if conn.say(&json!({"proof": proof::proof(key, nonce, start, window)})).is_err() {
+            return;
+        }
+        let Some(after) = read_line(conn) else { return };
+        let Ok(asked) = Opening::read(&after) else { return };
+        (line, opening) = (after, asked);
     }
+    if !keys_match(opening.key().unwrap_or(""), key) || !conn.keyed() {
+        return refuse();
+    }
+    let Ok(request) = serde_json::from_str::<Value>(&line) else { return };
+    // Looking at the files it names takes the time it takes; only the answer is waited for.
     let mut handed = sorted(request.get("open"));
     // A token that isn't one is dropped; the links still open.
     handed.token = request.get("token").and_then(Value::as_str).and_then(token_checked);
@@ -397,14 +462,14 @@ fn serve(mut stream: TcpStream, tx: &Sender<Handed>, wake: &Mutex<Option<egui::C
         // (What was refused is not written down: a link can name people.)
         log::warn!("a later start handed over {} things that aren't links or files MailCraft opens", handed.refused);
     }
+    conn.set_deadline(Some(ANSWER));
     if tx.send(handed).is_err() {
-        let _ = writeln!(stream, "{}", json!({"ok": false}));
-        return;
+        return refuse();
     }
     if let Some(ctx) = wake.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
         ctx.request_repaint();
     }
-    let _ = writeln!(stream, "{}", json!({"ok": true}));
+    let _ = conn.say(&json!({"ok": true}));
 }
 
 /// What a later start sent under `open`: at most [`MAX_ARGS`] things are looked at, and those
@@ -501,7 +566,7 @@ fn whole(arg: &str) -> String {
 /// Give `args` to the instance `target` names, trying for as long as `reach`.
 fn hand_over(target: StartupTarget, args: &[String], reach: Duration, token: Option<&str>) -> Start {
     let args: Vec<String> = args.iter().map(|a| whole(a)).collect();
-    let until = Instant::now() + reach;
+    let mut until = Instant::now() + reach;
     let mut why;
     loop {
         let mut delivery_uncertain = false;
@@ -509,7 +574,12 @@ fn hand_over(target: StartupTarget, args: &[String], reach: Duration, token: Opt
             Ok(()) => return Start::Handed,
             // The first window may already have queued the request. A free lock cannot tell
             // us whether it did, so neither send the request again nor process it here.
-            Err(e) if delivery_uncertain => return Start::Unreachable(format!("handover delivery could not be confirmed: {e}")),
+            Err(e) if delivery_uncertain => return Start::Unreachable(format!("handover delivery could not be confirmed: {e}").into()),
+            // Trying again changes nothing: only for as long as a window that is closing takes.
+            Err(e) if e.why != Why::Silent => {
+                until = until.min(Instant::now() + CLOSING);
+                why = e;
+            }
             Err(e) => why = e,
         }
         // The previous window may have released the mailbox while we were trying to reach it.
@@ -523,14 +593,88 @@ fn hand_over(target: StartupTarget, args: &[String], reach: Duration, token: Opt
     }
 }
 
-fn try_hand_over(info_path: &Path, args: &[String], token: Option<&str>, delivery_uncertain: &mut bool) -> Result<(), String> {
-    let info = std::fs::read(info_path).map_err(|e| format!("{}: {e}", info_path.display()))?;
+/// The most read of an `.instance` file: a port and a key.
+const MAX_INFO: u64 = 4096;
+
+/// Have the program at the other end of `conn` prove that it holds `key`, and so is the window that
+/// wrote the `.instance` file: HMAC-SHA256 over a fresh nonce and both ends of this connection
+/// (`mailcraft_control_key::proof`; this key is never the control port's). One that only has the
+/// port, or passes the challenge on to the window, can't. An older MailCraft can't either: it is
+/// handed nothing.
+///
+/// The challenge carries a mark, the same made with the ends the other way round: it shows the
+/// window that this start has the key, without the key, and is no answer to the challenge itself.
+fn prove(conn: &Conn, key: &str) -> Result<(), Refusal> {
+    let nonce = proof::new_nonce().ok_or("no random bytes for the challenge")?;
+    let (window, start) = conn.ends().ok_or("the connection's addresses are unknown")?;
+    let mark = proof::proof(key, &nonce, window, start);
+    conn.say(&json!({"challenge": nonce, "mark": mark})).map_err(|e| e.to_string())?;
+    let answer = read_line(conn).and_then(|line| serde_json::from_str::<Value>(&line).ok()).ok_or("no answer")?;
+    let given = answer.get("proof").and_then(Value::as_str).unwrap_or("");
+    if !proof::proof_ok(key, &nonce, start, window, given) {
+        // (Another program may say so too: then the owner looks for an older window, and nothing was
+        // handed to either.)
+        if answer.get("ok") == Some(&Value::Bool(false)) && answer.get("version").is_none() {
+            let detail = "the MailCraft that has the mailbox open is an older one, which can't prove itself".to_string();
+            return Err(Refusal { why: Why::Older, detail });
+        }
+        return Err("what listens there did not prove it is the MailCraft that has the mailbox open".into());
+    }
+    Ok(())
+}
+
+/// Whether `place` is inside the folder `own`, both the real paths as Windows gives them
+/// (`\\?\C:\…`, `\\?\UNC\…`), in which links, short names and case are settled. A whole drive or
+/// share is nobody's own.
+fn is_inside(place: &str, own: &str) -> bool {
+    let Some(rest) = own.strip_prefix(r"\\?\") else { return false };
+    let least = if rest.starts_with(r"UNC\") { 4 } else { 2 };
+    rest.split('\\').filter(|name| !name.is_empty()).count() >= least
+        && place.strip_prefix(own.trim_end_matches('\\')).is_some_and(|inside| inside.starts_with('\\'))
+}
+
+/// The `.instance` file, and whether nobody but this user can have written it: by its owner and mode
+/// or, on Windows, which says neither without `unsafe`, by its being in the user's profile or the
+/// settings folder. A link, which MailCraft never makes there, is refused.
+fn open_info(info: &Path) -> Result<(std::fs::File, bool), Refusal> {
+    let failed = |e: String| format!("{}: {e}", info.display());
+    let (place, own_folder) = if cfg!(windows) {
+        // The real folder is judged, and the file opened in that one, whatever a link leads to since.
+        let (folder, name) = info.parent().zip(info.file_name()).ok_or("no folder")?;
+        let place = std::fs::canonicalize(folder).map_err(|e| failed(e.to_string()))?.join(name);
+        let own = [std::env::home_dir(), mailcraft_control_key::settings_dir()];
+        let own = own.into_iter().flatten().filter_map(|own| std::fs::canonicalize(own).ok());
+        let inside = own.into_iter().any(|own| place.to_str().zip(own.to_str()).is_some_and(|(place, own)| is_inside(place, own)));
+        (place, inside)
+    } else {
+        (info.to_path_buf(), true)
+    };
+    let file = mailcraft_engine::io::regular_file_itself(&place).map_err(|e| match e {
+        ReadError::NotAFile => Refusal { why: Why::NotOurs, detail: failed("a link, or not a file".into()) },
+        e => failed(e.to_string()).into(),
+    })?;
+    let alone = own_folder && mailcraft_engine::io::is_this_users_alone(&file).map_err(|e| failed(e.to_string()))?;
+    Ok((file, alone))
+}
+
+fn try_hand_over(info_path: &Path, args: &[String], token: Option<&str>, delivery_uncertain: &mut bool) -> Result<(), Refusal> {
+    let (file, alone) = open_info(info_path)?;
+    // Its key proves only that the listener is who wrote it. One that others may have written is told
+    // that MailCraft was started, which brings the window forward if it is the window, and no more.
+    if !alone && !args.is_empty() {
+        let detail = format!("{}: others than this user may have written it", info_path.display());
+        return Err(Refusal { why: Why::NotOurs, detail });
+    }
+    let token = token.filter(|_| alone);
+    let mut info = Vec::new();
+    file.take(MAX_INFO).read_to_end(&mut info).map_err(|e| format!("{}: {e}", info_path.display()))?;
     let info: Value = serde_json::from_slice(&info).map_err(|e| format!("{}: {e}", info_path.display()))?;
     let port = info.get("port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()).filter(|p| *p != 0).ok_or("no port")?;
     let key = info.get("key").and_then(Value::as_str).ok_or("no key")?;
-    let mut stream = TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), ANSWER).map_err(|e| format!("127.0.0.1:{port}: {e}"))?;
-    let _ = stream.set_read_timeout(Some(ANSWER));
-    let _ = stream.set_write_timeout(Some(ANSWER));
+    let stream = TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), ANSWER).map_err(|e| format!("127.0.0.1:{port}: {e}"))?;
+    let conn = Conn::new(stream, ANSWER);
+    prove(&conn, key)?;
+    conn.set_deadline(Some(ANSWER));
     // An older MailCraft reads only `key` and `open`, so the extra field is ignored there; a start
     // without a token (or an older one) sends none.
     let mut request = json!({"key": key, "open": args});
@@ -543,15 +687,16 @@ fn try_hand_over(info_path: &Path, args: &[String], token: Option<&str>, deliver
         line = json!({"key": key, "open": args}).to_string();
     }
     *delivery_uncertain = true;
-    writeln!(stream, "{line}").map_err(|e| e.to_string())?;
-    let answer = read_line(&stream).and_then(|line| serde_json::from_str::<Value>(&line).ok()).ok_or("no answer")?;
+    (&conn).write_all(format!("{line}\n").as_bytes()).map_err(|e| e.to_string())?;
+    conn.set_deadline(Some(ANSWER));
+    let answer = read_line(&conn).and_then(|line| serde_json::from_str::<Value>(&line).ok()).ok_or("no answer")?;
     match answer.get("ok").and_then(Value::as_bool) {
         Some(true) => Ok(()),
         Some(false) => {
             *delivery_uncertain = false;
-            Err("it refused".to_string())
+            Err("it refused".into())
         }
-        None => Err("invalid handover acknowledgement".to_string()),
+        None => Err("invalid handover acknowledgement".into()),
     }
 }
 

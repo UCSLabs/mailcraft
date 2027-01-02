@@ -28,9 +28,11 @@ fn writing(h: &Window) -> bool {
 }
 
 /// An agent asks to send the message, which waits for the owner's yes. The question is just on the
-/// screen, so it is held: for a second, Enter and Escape on it say nothing (`agent_gate::HOLD`,
-/// #2233).
+/// screen: Enter and Escape on it say nothing until it has been there for half a second with nothing
+/// pressed (`agent_gate::OnScreen`, #2233).
 fn agent_asks_now(h: &mut Window) -> std::sync::mpsc::Receiver<Value> {
+    // (That a no isn't asked about again at once: `agent_held_tests.rs`.)
+    h.state_mut().said_no.clear();
     let (req, rx) = crate::control::ControlRequest::new("engine.execute", json!({"command": "compose.send"}));
     let _ = crate::control::handle(h.state_mut(), &egui::Context::default(), &req.from_agent(vec![]));
     h.run_steps(3);
@@ -38,17 +40,17 @@ fn agent_asks_now(h: &mut Window) -> std::sync::mpsc::Receiver<Value> {
     rx
 }
 
-/// [`agent_asks_now`], and the question has been on the screen for a second with nothing pressed:
+/// [`agent_asks_now`], and the question has been on the screen for a while with nothing pressed:
 /// Enter and Escape on it say no from then.
 fn agent_asks(h: &mut Window) -> std::sync::mpsc::Receiver<Value> {
     let rx = agent_asks_now(h);
-    quiet_second(h);
+    quiet_while(h);
     rx
 }
 
-/// A second with nothing pressed, after the last key: the question is held no more.
-fn quiet_second(h: &mut Window) {
-    h.run_steps(66);
+/// A while with nothing pressed, after the last key: the question answers now.
+fn quiet_while(h: &mut Window) {
+    h.run_steps(45);
 }
 
 fn said_no(rx: &std::sync::mpsc::Receiver<Value>) -> bool {
@@ -74,16 +76,16 @@ fn open_a_menu(h: &mut Window) {
     assert!(egui::Popup::is_any_open(&h.ctx));
 }
 
-/// Escape on an agent's question says no, and the message being written stays open. While the
-/// question is held, Escape says nothing, and the message stays open too.
+/// Escape on an agent's question says no, and the message being written stays open. Until the
+/// question answers, Escape says nothing, and the message stays open too.
 #[test]
 fn escape_on_an_agents_question_leaves_the_message_open() {
     for (how, press) in PRESSES {
         let mut h = window();
         let rx = agent_asks_now(&mut h);
         press(&mut h, Key::Escape);
-        assert!(says_nothing(&h, &rx) && writing(&h), "{how} while the question is held");
-        quiet_second(&mut h);
+        assert!(says_nothing(&h, &rx) && writing(&h), "{how} before the question answers");
+        quiet_while(&mut h);
         press(&mut h, Key::Escape);
         assert!(said_no(&rx) && h.state().asking.is_empty(), "{how}");
         assert!(writing(&h), "{how}");
@@ -91,7 +93,7 @@ fn escape_on_an_agents_question_leaves_the_message_open() {
 }
 
 /// Escape and Enter on an agent's question say no, and the dialog under it stays open: Enter
-/// doesn't press its OK. While the question is held, they say nothing, and the dialog stays open
+/// doesn't press its OK. Until the question answers, they say nothing, and the dialog stays open
 /// too.
 #[test]
 fn the_keys_of_an_agents_question_leave_the_dialog_under_it() {
@@ -101,9 +103,9 @@ fn the_keys_of_an_agents_question_leave_the_dialog_under_it() {
         for key in [Key::Escape, Key::Enter] {
             let rx = agent_asks_now(&mut h);
             press(&mut h, key);
-            assert!(says_nothing(&h, &rx), "{how} {key:?} while the question is held");
-            assert!(h.state().dialog.is_some(), "{how} {key:?} while the question is held: the dialog is still open");
-            quiet_second(&mut h);
+            assert!(says_nothing(&h, &rx), "{how} {key:?} before the question answers");
+            assert!(h.state().dialog.is_some(), "{how} {key:?} before the question answers: the dialog is still open");
+            quiet_while(&mut h);
             press(&mut h, key);
             assert!(said_no(&rx) && h.state().asking.is_empty(), "{how} {key:?}");
             assert!(h.state().dialog.is_some(), "{how} {key:?}: the dialog is still open");
@@ -112,8 +114,8 @@ fn the_keys_of_an_agents_question_leave_the_dialog_under_it() {
     }
 }
 
-/// Escape on an agent's question over File says no, and File stays open. While the question is
-/// held, Escape says nothing, and File stays open too.
+/// Escape on an agent's question over File says no, and File stays open. Until the question
+/// answers, Escape says nothing, and File stays open too.
 #[test]
 fn escape_on_an_agents_question_leaves_file_open() {
     for (how, press) in PRESSES {
@@ -122,8 +124,8 @@ fn escape_on_an_agents_question_leaves_file_open() {
         h.state_mut().ui.backstage = true;
         h.run_steps(3);
         press(&mut h, Key::Escape);
-        assert!(says_nothing(&h, &rx) && h.state().ui.backstage, "{how} while the question is held");
-        quiet_second(&mut h);
+        assert!(says_nothing(&h, &rx) && h.state().ui.backstage, "{how} before the question answers");
+        quiet_while(&mut h);
         press(&mut h, Key::Escape);
         assert!(said_no(&rx) && h.state().asking.is_empty(), "{how}");
         assert!(h.state().ui.backstage, "{how}");
@@ -131,7 +133,7 @@ fn escape_on_an_agents_question_leaves_file_open() {
 }
 
 /// Escape on an agent's question over Send/Receive Progress says no, and the panel stays open.
-/// While the question is held, Escape says nothing, and the panel stays open too.
+/// Until the question answers, Escape says nothing, and the panel stays open too.
 #[test]
 fn escape_on_an_agents_question_leaves_the_progress_open() {
     for (how, press) in PRESSES {
@@ -140,8 +142,8 @@ fn escape_on_an_agents_question_leaves_the_progress_open() {
         h.run_steps(3);
         let rx = agent_asks_now(&mut h);
         press(&mut h, Key::Escape);
-        assert!(says_nothing(&h, &rx) && h.state().sync_panel.is_some(), "{how} while the question is held");
-        quiet_second(&mut h);
+        assert!(says_nothing(&h, &rx) && h.state().sync_panel.is_some(), "{how} before the question answers");
+        quiet_while(&mut h);
         press(&mut h, Key::Escape);
         assert!(said_no(&rx) && h.state().asking.is_empty(), "{how}");
         assert!(h.state().sync_panel.is_some(), "{how}");

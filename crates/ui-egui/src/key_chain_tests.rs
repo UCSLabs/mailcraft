@@ -583,9 +583,9 @@ fn a_window_that_opens_under_a_dialog_waits() {
 }
 
 /// A list is open in New Contact, and an agent's question comes up over both: Escape is the
-/// question's, and the list stays open for the next one. While the question is held, for a second
-/// once it is on the screen (`agent_gate::HOLD`, #2233), Escape and Enter say nothing, and they
-/// don't reach the list either.
+/// question's, and the list stays open for the next one. Until it has been
+/// on the screen for half a second with nothing pressed (`agent_gate::OnScreen`, #2233), Escape and Enter
+/// say nothing, and they don't reach the list either.
 #[test]
 fn a_list_under_an_agents_question_waits() {
     let mut h = window("view.people");
@@ -601,11 +601,11 @@ fn a_list_under_an_agents_question_waits() {
     assert_eq!(h.state().asking.len(), 1);
     for key in [Key::Escape, Key::Enter] {
         testing::key(&mut h, key);
-        assert!(h.state().asking.len() == 1 && rx.try_recv().is_err(), "{key:?} while the question is held: it says nothing");
-        assert!(egui::Popup::is_any_open(&h.ctx), "{key:?} while the question is held: the list stays");
+        assert!(h.state().asking.len() == 1 && rx.try_recv().is_err(), "{key:?} before the question answers: it says nothing");
+        assert!(egui::Popup::is_any_open(&h.ctx), "{key:?} before the question answers: the list stays");
     }
-    // (A second with nothing pressed: Escape on the question says no from then.)
-    h.run_steps(66);
+    // (A while with nothing pressed: Escape on the question says no from then.)
+    h.run_steps(45);
     testing::key(&mut h, Key::Escape);
     assert!(h.state().asking.is_empty() && rx.try_recv().is_ok_and(|v| v["ok"] == false), "the question said no");
     assert!(egui::Popup::is_any_open(&h.ctx), "the list stays");
@@ -676,7 +676,7 @@ fn enter_after_a_click_on_the_main_list_is_the_main_windows() {
 
 /// The source of the crate without its tests: the files of their own, and the modules of tests
 /// inside a file.
-fn sources() -> Vec<(String, String)> {
+pub(crate) fn sources() -> Vec<(String, String)> {
     fn walk(dir: &std::path::Path, root: &std::path::Path, out: &mut Vec<(String, String)>) {
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();

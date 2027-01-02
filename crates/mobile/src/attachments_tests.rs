@@ -220,3 +220,95 @@ fn an_attachment_is_read_only_from_the_mailbox_its_verdict_was_read_in() {
     let other = block_on(core.call(move |s| in_opening(s, opening, |s| read_in(s, id, 0, usize::MAX, None))));
     assert!(matches!(other, Err(CoreError::Cancelled)), "{other:?}");
 }
+
+/// How many contacts, messages, events and tasks there are.
+fn held(core: &Arc<Core>) -> [usize; 4] {
+    block_on(core.call(|s| Ok([s.mailbox.contacts.len(), s.mailbox.messages.len(), s.mailbox.events.len(), s.mailbox.tasks.len()]))).unwrap()
+}
+
+#[test]
+fn a_calendar_attachment_is_read_as_a_calendar_whatever_its_name_ends_in() {
+    let card =
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\nBEGIN:VCARD\r\nVERSION:4.0\r\nFN:Ada Example\r\nEMAIL:ada@example.org\r\nEND:VCARD\r\n";
+    let message = "BEGIN:VCALENDAR\r\nFrom: ada@example.org\r\nSubject: Hello\r\n\r\nEND:VCALENDAR\r\n";
+    let long = format!("{}.ics", "A".repeat(196));
+    for (end, bytes) in [
+        ("vcf", card),
+        ("vcard", card),
+        ("eml", message),
+        ("msg822", message),
+        ("mbox", message),
+        ("mbx", message),
+        ("mailcraft", card),
+        ("json", card),
+        ("pdf", card),
+        ("ics", card),
+    ] {
+        for name in [format!("invite.{end}"), format!("{long}.{end}")] {
+            let sent = |bytes: &str| vec![Attachment::new(name.clone(), "text/calendar", bytes.as_bytes().to_vec())];
+            let (core, id) = core_with(sent(bytes), FakePlatform::new());
+            let before = held(&core);
+            assert!(block_on(core.import_calendar_attachment(id, 0)).is_err(), "{name}");
+            assert_eq!(held(&core), before, "{name}");
+            // A calendar under the same name comes in as one.
+            let (core, id) = core_with(sent(ICS), FakePlatform::new());
+            assert_eq!(block_on(core.import_calendar_attachment(id, 0)).unwrap().events, 1, "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_row_is_judged_on_the_whole_name_and_the_type() {
+    let long = |kinds: &str| format!("{}{kinds}", "A".repeat(196));
+    let sent = vec![
+        Attachment::new(long(".ics.vcf"), "text/x-vcard", b"x".to_vec()),
+        Attachment::new(long(".mdx.svg"), "text/markdown", b"x".to_vec()),
+        Attachment::new(long(".pdf.exe"), "application/pdf", b"x".to_vec()),
+        Attachment::new("plan", "text/calendar", b"x".to_vec()),
+    ];
+    let (core, id) = core_with(sent, FakePlatform::new());
+    let listed = block_on(core.message(id, 390.0, false)).unwrap().attachments;
+    for row in &listed {
+        // What the row says is what the core goes by when the row is tapped.
+        assert_eq!(row.check, block_on(core.attachment(id, row.index)).unwrap().check);
+    }
+    let said: Vec<_> = listed.iter().map(|a| (a.check.verdict, a.check.calendar)).collect();
+    assert_eq!(
+        said,
+        [(OpenVerdict::Open, false), (OpenVerdict::Scripts, false), (OpenVerdict::Blocked, false), (OpenVerdict::Blocked, true)],
+        "{listed:?}"
+    );
+}
+
+#[test]
+fn a_file_from_another_app_says_what_it_holds_and_adds_nothing_until_it_is_imported() {
+    let two = ICS.replace(
+        "END:VCALENDAR",
+        "BEGIN:VEVENT\r\nUID:two@example.org\r\nDTSTART:20261021T100000Z\r\nSUMMARY:Review\r\nEND:VEVENT\r\nBEGIN:VTODO\r\nUID:three@example.org\r\nSUMMARY:Water the plants\r\nEND:VTODO\r\nEND:VCALENDAR",
+    );
+    let (core, _) = core_with(vec![], FakePlatform::new());
+    let before = held(&core);
+    let file = block_on(core.calendar_file("../plans\u{202e}.ics".into(), two.clone().into_bytes())).unwrap();
+    assert_eq!((file.name.as_str(), file.events, file.tasks), ("plans_.ics", 2, 1));
+    assert_eq!(held(&core), before, "nothing is added by looking");
+    assert_eq!(block_on(core.calendar_file(String::new(), two.clone().into_bytes())).unwrap().name, "calendar.ics");
+    let done = block_on(core.import_calendar_file(two.into_bytes())).unwrap();
+    assert_eq!((done.events, done.tasks), (2, 1));
+    // The same file again takes the place of what is here, and the question says so.
+    let (core, _) = core_with(vec![], FakePlatform::new());
+    let again = || block_on(core.calendar_file("a\u{2028}b\u{2029}.ics".into(), ICS.as_bytes().to_vec())).unwrap();
+    assert_eq!((again().events, again().replaced), (1, 0));
+    assert_eq!(again().name, "a_b_.ics", "a name is one line");
+    block_on(core.import_calendar_file(ICS.as_bytes().to_vec())).unwrap();
+    let twice = ICS.replace("END:VCALENDAR", "") + ICS.trim_start_matches("BEGIN:VCALENDAR").trim_start();
+    assert_eq!(again().replaced, 1);
+    let twice = block_on(core.calendar_file("a.ics".into(), twice.into_bytes())).unwrap();
+    assert!(twice.replaced <= 1, "an event is counted once");
+    let other = ICS.replace("SUMMARY:", "ORGANIZER:mailto:zoe@example.net\r\nSUMMARY:");
+    assert_eq!(block_on(core.calendar_file("a.ics".into(), other.into_bytes())).unwrap().replaced, 0, "another organiser's is added beside it");
+    // What isn't a calendar by its own bytes is refused by both.
+    for not in [b"BEGIN:VCARD\r\nFN:Ada\r\nEND:VCARD\r\n".to_vec(), b"{}".to_vec(), Vec::new(), vec![b' '; 9 << 20]] {
+        assert!(matches!(block_on(core.calendar_file("a.ics".into(), not.clone())), Err(CoreError::BadRequest { .. })));
+        assert!(matches!(block_on(core.import_calendar_file(not)), Err(CoreError::BadRequest { .. })));
+    }
+}

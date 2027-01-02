@@ -139,7 +139,7 @@ fn a_message_windows_keys_are_those_of_the_set() {
     const OTHER: KeySet = KeySet::new(&[("mail.reply", "Mod+J")]);
     for (set, replies, doesnt) in [(KeySet::OUTLOOK, Key::R, Key::J), (OTHER, Key::J, Key::R)] {
         let mailbox = mailcraft_engine::sample::mailbox(NOW, 0);
-        let what = What::Message { message: MESSAGE, seen: mailbox.messages.get(&MESSAGE).unwrap().clone() };
+        let what = What::Message { message: MESSAGE, seen: mailbox.messages.get(&MESSAGE).unwrap().clone(), opening: 0 };
         let mut app = MailApp::new(Session::at(mailbox, NOW, 0), Services::default());
         app.session.use_key_set(set);
         let mut h = Harness::builder().with_size(vec2(1000.0, 700.0)).allow_missing_glyphs().build_ui_state(

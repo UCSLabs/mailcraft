@@ -4440,6 +4440,10 @@ fn the_documents_thread_says_it_is_busy_while_a_job_is_held() {
 #[path = "dav_series_tests.rs"]
 mod series;
 
+#[cfg(unix)]
+#[path = "dav_linked_events_tests.rs"]
+mod linked;
+
 #[test]
 fn a_deletion_undone_that_found_nothing_there_makes_no_second_appointment() {
     // (404: gone, or a server out of order. The whole read that follows says which.)
@@ -4712,4 +4716,29 @@ fn a_doubt_nothing_settled_outlasts_an_undo_to_before_the_appointment_came() {
         assert!(s.redo());
     }
     assert!(s.mailbox.event_changes.iter().any(|c| c.asked), "the server may have deleted it still");
+}
+
+/// Changes to a calendar server's events that came with a mailbox file wait for the owner's yes,
+/// neither sent nor dropped.
+#[test]
+fn changes_that_came_with_a_mailbox_file_wait_for_the_owner() {
+    let (mut s, id, e, dir) = theirs_kept("from-file");
+    apply(&mut s, id, None, vec![read(vec![change("b.ics", "\"7\"", &event("b", 23, "b"))], false, true, "t2")]);
+    let b = s.mailbox.events.values().find(|e| e.title == "b").unwrap().id;
+    let cal = s.mailbox.event(e).unwrap().calendar;
+    s.run("calendar.new", &json!({"title": "Neu", "start": "2026-11-20T10:00", "end": "2026-11-20T11:00", "calendar": cal})).unwrap();
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+    s.run("calendar.delete", &json!({"id": b})).unwrap();
+    let going = |s: &mut Session| (creates(s, id).len(), updates(s, id).len(), deletes(s, id).len());
+    assert_eq!(going(&mut s), (1, 1, 1));
+    let waiting = s.mailbox.event_changes.clone();
+    s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
+    assert_eq!(going(&mut s), (0, 0, 0));
+    // A read goes by, and the owner changes one of them again: they wait still.
+    apply(&mut s, id, None, vec![read(vec![], false, true, "t3")]);
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins, neu"})).unwrap();
+    assert_eq!((going(&mut s), s.mailbox.event_changes.len()), ((0, 0, 0), waiting.len()));
+    crate::cmd::from_file::tests::yes(&mut s, "sync.sendHeldChanges", json!({})).unwrap();
+    assert_eq!(going(&mut s), (1, 1, 1));
+    let _ = std::fs::remove_dir_all(dir);
 }

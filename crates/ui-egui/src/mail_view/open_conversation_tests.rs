@@ -612,11 +612,11 @@ fn an_agents_call_with_params_the_command_refuses_is_refused_not_asked_about_the
 }
 
 /// Delete in the frame whose Escape or Enter says no to an agent's question doesn't reach the list
-/// under it. Nor does it while the question is held, for a second once it is on the screen, when
-/// Escape and Enter don't say no (`agent_gate::HOLD`, #2233).
+/// under it. Nor does it before the question has been on the screen for half a second, when Escape and
+/// Enter don't say no (`agent_gate::OnScreen`, #2233).
 #[test]
 fn delete_in_the_frame_whose_escape_or_enter_answers_an_agents_question_leaves_the_list() {
-    for (wait, said) in [(66, true), (0, false)] {
+    for (wait, said) in [(45, true), (0, false)] {
         for second in [Key::Escape, Key::Enter] {
             let (mut w, newer, _, _) = release_checklist();
             // A message of its own row: Delete on it asks nothing.
@@ -634,7 +634,7 @@ fn delete_in_the_frame_whose_escape_or_enter_answers_an_agents_question_leaves_t
             if said {
                 assert!(answer.try_recv().is_ok_and(|v| v["ok"] == json!(false)), "{second:?}: the agent was told no");
             } else {
-                assert!(answer.try_recv().is_err() && w.state().asking.len() == 1, "{second:?}: while the question is held, it says nothing");
+                assert!(answer.try_recv().is_err() && w.state().asking.len() == 1, "{second:?}: before the question answers, it says nothing");
             }
             assert_eq!(kind(&w, single), Some(FolderKind::Inbox), "{second:?}: Delete under the agent's question took the message");
         }

@@ -83,7 +83,7 @@ impl MailApp {
             return Saved::Now;
         }
         let written = if let Some(persist) = &self.services.persist {
-            mailcraft_engine::io::write_mailbox(&self.session.mailbox).and_then(|bytes| persist(&bytes))
+            crate::opening::write_kept(self, persist)
         } else if let (Some(saver), Some(path)) = (&self.services.saver, &self.session.path) {
             saver.follow(path);
             saver.submit(path, &self.session.mailbox, rev);

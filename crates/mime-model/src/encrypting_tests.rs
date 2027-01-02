@@ -142,10 +142,11 @@ fn encrypt_asked_for_and_nothing_decided_is_never_sent_in_the_clear() {
     assert!(!encryption_missing(&m));
     m.encrypt = None;
     assert!(!encryption_missing(&m));
-    // (A draft isn't sent.)
-    m.encrypt = Some(true);
+    // A draft too: one moved into an Outbox is sent from there.
     m.draft = true;
     assert!(!encryption_missing(&m));
+    m.encrypt = Some(true);
+    assert!(encryption_missing(&m));
 }
 
 #[test]

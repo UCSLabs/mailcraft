@@ -283,7 +283,8 @@ fn what_cant_go_as_it_is_is_held_and_never_handed_over() {
     let partial = Message { unfetched: true, ..message(5) };
     let unsigned = Message { sign_with: Some(key), ..message(6) };
     let clear = Message { encrypt: Some(true), encrypt_with: None, ..message(7) };
-    let all = run(&server, Some(&route(&smtp)), vec![up(partial, ""), up(unsigned, ""), up(clear, "")]);
+    let draft = Message { draft: true, id: 8, ..clear.clone() };
+    let all = run(&server, Some(&route(&smtp)), vec![up(partial, ""), up(unsigned, ""), up(clear, ""), up(draft, "")]);
     let why = |id: u64| match all.sent.iter().find(|d| d.message == id).map(|d| d.outcome.clone()) {
         Some(SendOutcome::Held { lost: false, why }) => why,
         other => panic!("{id}: {other:?}"),
@@ -291,6 +292,7 @@ fn what_cant_go_as_it_is_is_held_and_never_handed_over() {
     assert!(why(5).contains("downloaded"));
     assert_eq!(why(6), mailcraft_mime::NOT_SIGNED);
     assert_eq!(why(7), mailcraft_mime::NOT_ENCRYPTED);
+    assert_eq!(why(8), mailcraft_mime::NOT_ENCRYPTED, "a draft put in the Outbox too");
     assert!(smtp.world().delivered.is_empty(), "nothing handed over");
     assert!(server.state().sent.is_empty());
 }

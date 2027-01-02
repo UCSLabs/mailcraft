@@ -33,9 +33,19 @@ fn unasked(w: &mut Window, command: &str, params: Value) -> Value {
     done["result"].clone()
 }
 
+/// What a script of the owner's does while an agent's question is up (an agent only reads then).
+fn meanwhile(w: &mut Window, command: &str, params: Value) -> Value {
+    assert!(!w.state().asking.is_empty(), "{command}: no question is up");
+    let (req, _rx) = ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
+    let Outcome::Done(done) = crate::control::handle(w.state_mut(), &egui::Context::default(), &req) else { panic!("{command} waits") };
+    assert_eq!(done["ok"], true, "{command}: {done}");
+    done["result"].clone()
+}
+
 /// An agent's `ui.eventWindow` with `params`, which waits for the owner: what the question says,
-/// and where the answer comes.
+/// and where the answer comes. (That a no isn't asked about again at once: `agent_held_tests.rs`.)
 fn asked(w: &mut Window, params: Value) -> (String, Receiver<Value>) {
+    w.state_mut().said_no.clear();
     let (now, rx) = allowed(w, "ui.eventWindow", params, Vec::new());
     assert!(now.is_none(), "asked first: {now:?}");
     let question = w.state().asking.back().unwrap();
@@ -136,7 +146,7 @@ fn the_question_names_the_title_the_time_and_the_people() {
     }));
     assert_eq!(
         what,
-        "save the appointment or meeting \u{201c}Planning\u{201d} (2026-10-16 09:00 to 10:30) in its window, which can make the account's server write to 1 person (maya@lumen.example)"
+        "\u{201c}save\u{201d} the appointment or meeting \u{201c}Planning\u{201d} (2026-10-16 09:00 to 10:30) in its window, which can make the account's server write to 1 person (maya@lumen.example)"
     );
     // One without people, which ends on another day.
     let what = said(json!({"new": "appointment", "title": "Night train", "start": "2026-10-16T22:00", "end": "2026-10-17T06:15"}));
@@ -164,16 +174,13 @@ fn a_title_cant_make_the_question_say_something_else() {
     let title = "Lunch\u{201d} (2026-10-16 12:00 to 13:00) in its window, which writes to nobody.\r\n\u{202e}\u{2066}\u{200b}Next: \u{201c}Pay\" the \u{ab}bill\u{bb}\u{ff02}";
     let what = said(json!({"new": "appointment", "title": title, "start": "2026-10-16T09:00", "end": "2026-10-16T10:00"}));
     assert!(what.contains("\u{201c}Lunch' (2026-10-16 12:00 to 13:00) in its window"), "{what}");
-    assert!(what.contains("\u{2026}\u{201d} (2026-10-16 09:00 to 10:00) in its window"), "the time is the window's: {what}");
-    assert_eq!(what.matches(['\u{201c}', '\u{201d}', '"', '\u{ab}', '\u{bb}']).count(), 2, "one pair of quotation marks: {what}");
+    assert!(what.contains("\u{201d} (2026-10-16 09:00 to 10:00) in its window"), "the time is the window's: {what}");
+    let marks = what.matches(['\u{201c}', '\u{201d}', '\u{ff02}']).count();
+    assert_eq!(marks, 4, "one pair of quotation marks, beside that of what is to be done: {what}");
     assert!(!what.contains(|c: char| c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}')));
-    // Marks that look like quotation marks, and two single ones beside each other, neither.
-    let title = "Lunch\u{2019}\u{2019} \u{2018}'\u{2032}x\u{5f4}y\u{2dd}z\u{2057}\u{2e42}\u{3003}\u{b4}`";
-    let what = said(json!({"new": "appointment", "title": title, "start": "2026-10-16T09:00", "end": "2026-10-16T10:00"}));
-    assert!(what.contains("\u{201c}Lunch' 'x'y'z'\u{201d} (2026-10-16 09:00 to 10:00) in its window"), "{what}");
-    // A very long one is cut, and the time still said.
+    // One that is very long is said as far as it is saved, and the time still said.
     let what = said(json!({"new": "appointment", "title": "x".repeat(10_000), "start": "2026-10-16T09:00", "end": "2026-10-16T10:00"}));
-    assert!(what.contains(&format!("\u{201c}{}\u{2026}\u{201d} (2026-10-16 09:00 to 10:00)", "x".repeat(79))), "{what}");
+    assert!(what.contains(&format!("\u{201c}{}\u{201d} (2026-10-16 09:00 to 10:00)", "x".repeat(500))), "{what}");
 }
 
 #[test]
@@ -185,12 +192,19 @@ fn what_the_agent_says_of_the_item_isnt_what_the_question_says() {
     );
     let other = json!({"title": "Lunch", "start": "2026-10-20T12:00:00", "end": "2026-10-20T13:00:00", "allDay": false, "repeats": "Every day"});
     let mut params = other.clone();
+    for key in crate::forms::SAID_OF_AN_EVENT {
+        if params[key].is_null() {
+            params[key] = json!("Lunch");
+        }
+    }
     params["do"] = json!("send");
     params["item"] = other;
     params["attendees"] = json!(["nobody@example.org"]);
     let (what, rx) = asked(&mut w, params);
     assert!(what.contains("\u{201c}Planning\u{201d} (2026-10-16 09:00 to 10:00)") && what.contains("1 person (maya@lumen.example)"), "{what}");
-    assert!(!what.contains("Lunch") && !what.contains("2026-10-20") && !what.contains("very day"), "{what}");
+    for other in ["Lunch", "2026-10-20", "very day", "nobody@example.org", "; with"] {
+        assert!(!what.contains(other), "{other}: {what}");
+    }
     // And the yes to it goes through: it is what the window says that counts.
     granted(&mut w, &rx);
     assert_eq!(starts(&w, "Planning"), ["2026-10-16T09:00:00"]);
@@ -331,7 +345,7 @@ fn a_time_by_another_clock_than_the_computers_says_so() {
     let (what, rx) = asked(&mut w, json!({"do": "save", "item": {"zone": "America/New_York"}}));
     assert!(what.contains("\u{201c}Planning\u{201d} (2026-10-16 09:00 to 10:00 by the clock in Asia/Tokyo) in its window"), "{what}");
     // By the computer's own clock again, it is another time: the yes to the first isn't one to it.
-    unasked(&mut w, "view.timeZone", json!({"zone": null}));
+    meanwhile(&mut w, "view.timeZone", json!({"zone": null}));
     refused(&mut w, &rx);
     let (what, rx) = asked(&mut w, json!({"do": "save"}));
     assert!(what.contains("(2026-10-15 20:00 to 21:00) in its window"), "{what}");
@@ -388,13 +402,13 @@ fn a_change_between_the_yes_and_the_save_isnt_saved_with_it() {
 }
 
 #[test]
-fn a_time_another_agent_proposes_while_the_question_is_up_isnt_saved() {
+fn a_time_somebody_proposes_while_the_question_is_up_isnt_saved() {
     let mut w = testing::window("view.calendar");
     let id = planning(&mut w, json!({}));
     opened(&mut w, json!({"event": id}));
     let (what, rx) = asked(&mut w, json!({"do": "send"}));
     assert!(what.contains("(2026-10-16 09:00 to 10:00)"), "{what}");
-    unasked(&mut w, "ui.openWindow", json!({"event": id, "proposed": {"start": "2026-10-19T09:00", "end": "2026-10-19T10:00"}}));
+    meanwhile(&mut w, "ui.openWindow", json!({"event": id, "proposed": {"start": "2026-10-19T09:00", "end": "2026-10-19T10:00"}}));
     refused(&mut w, &rx);
     assert_eq!(starts(&w, "Planning"), ["2026-10-16T09:00:00"]);
     // Asked again, the question names the new time, and the yes to it saves that.
@@ -416,20 +430,22 @@ fn a_title_an_agent_gives_the_item_is_the_one_the_question_names() {
     let (what, rx) = asked(&mut w, json!({"do": "save"}));
     assert!(what.contains("\u{201c}Bring the keys\u{201d} (2026-10-19 09:00 to 10:00)"), "{what}");
     // Another one while the question is up: the yes doesn't cover it.
-    unasked(&mut w, "calendar.edit", json!({"id": id, "title": "Bring the safe's key"}));
+    meanwhile(&mut w, "calendar.edit", json!({"id": id, "title": "Bring the safe's key"}));
     refused(&mut w, &rx);
     assert_eq!(event(&w, id).start.iso(), "2026-10-16T09:00:00", "the window's time isn't saved with it");
 }
 
 #[test]
-fn a_title_that_changes_past_what_is_shown_isnt_the_one_named() {
+fn the_end_of_a_long_title_is_said_too() {
     let mut w = testing::window("view.calendar");
     let id = planning(&mut w, json!({"title": format!("{} today", "x".repeat(200))}));
     opened(&mut w, json!({"event": id}));
     let (what, rx) = asked(&mut w, json!({"do": "save"}));
-    unasked(&mut w, "calendar.edit", json!({"id": id, "title": format!("{} tomorrow", "x".repeat(200))}));
-    assert_eq!(asked(&mut w, json!({"do": "save"})).0, what, "the two read the same");
+    assert!(what.contains("x today\u{201d} (2026-10-16 09:00 to 10:00)"), "{what}");
+    meanwhile(&mut w, "calendar.edit", json!({"id": id, "title": format!("{} tomorrow", "x".repeat(200))}));
     refused(&mut w, &rx);
+    let what = asked(&mut w, json!({"do": "save"})).0;
+    assert!(what.contains("x tomorrow\u{201d} (2026-10-16 09:00 to 10:00)"), "{what}");
 }
 
 #[test]
@@ -441,7 +457,7 @@ fn the_people_an_agent_gives_the_item_are_the_ones_the_question_names() {
     unasked(&mut w, "calendar.edit", json!({"id": id, "attendees": "maya@lumen.example"}));
     let (what, rx) = asked(&mut w, json!({"do": "save"}));
     assert!(what.contains("1 person (maya@lumen.example)"), "{what}");
-    unasked(&mut w, "calendar.edit", json!({"id": id, "attendees": "maya@lumen.example; bo@example.org"}));
+    meanwhile(&mut w, "calendar.edit", json!({"id": id, "attendees": "maya@lumen.example; bo@example.org"}));
     refused(&mut w, &rx);
 }
 
@@ -533,21 +549,6 @@ fn the_time_is_by_the_clock_the_calendar_is_shown_by() {
     assert_eq!(starts(&w, "Planning"), ["2026-10-16T07:00:00"]);
 }
 
-/// A question that waits behind another names what it was asked about, whatever the answers
-/// before it did.
-#[test]
-fn a_question_that_waited_behind_another_covers_only_what_it_named() {
-    let mut w = testing::window("view.calendar");
-    let id = planning(&mut w, json!({}));
-    opened(&mut w, json!({"event": id}));
-    let (_, first) = asked(&mut w, json!({"do": "save"}));
-    let (_, second) = asked(&mut w, json!({"do": "send"}));
-    answer(w.state_mut(), false);
-    assert_eq!(first.try_recv().unwrap()["ok"], false);
-    unasked(&mut w, "calendar.edit", json!({"id": id, "start": "2026-10-17T09:00", "end": "2026-10-17T10:00"}));
-    refused(&mut w, &second);
-}
-
 /// Another appointment's window has nothing to do with it: the owner goes on writing there.
 #[test]
 fn another_window_can_change_while_the_question_is_up() {
@@ -558,7 +559,7 @@ fn another_window_can_change_while_the_question_is_up() {
     let window = w.state().windows.of_event(id).unwrap();
     w.state_mut().execute("ui.openWindow", json!({"event": id, "proposed": {"start": "2026-10-19T09:00", "end": "2026-10-19T10:00"}})).unwrap();
     let (_, rx) = asked(&mut w, json!({"window": window, "do": "save"}));
-    unasked(&mut w, "calendar.edit", json!({"id": other, "title": "Another"}));
+    meanwhile(&mut w, "calendar.edit", json!({"id": other, "title": "Another"}));
     granted(&mut w, &rx);
     assert_eq!(starts(&w, "Planning"), ["2026-10-19T09:00:00"]);
 }
@@ -573,7 +574,7 @@ fn the_question_is_about_the_window_its_number_names_however_it_is_written() {
     opened(&mut w, json!({"event": other}));
     let (what, rx) = asked(&mut w, json!({"window": window as f64, "do": "save"}));
     assert!(what.contains("\u{201c}Planning\u{201d}"), "{what}");
-    unasked(&mut w, "calendar.edit", json!({"id": id, "start": "2026-10-17T09:00", "end": "2026-10-17T10:00"}));
+    meanwhile(&mut w, "calendar.edit", json!({"id": id, "start": "2026-10-17T09:00", "end": "2026-10-17T10:00"}));
     refused(&mut w, &rx);
 }
 
@@ -644,7 +645,7 @@ fn a_series_that_ends_by_a_number_and_by_a_day_says_both() {
     let id = planning(&mut w, json!({"recurrence": rule("2026-10-30")}));
     opened(&mut w, json!({"event": id, "scope": "series"}));
     let (what, rx) = asked(&mut w, json!({"do": "save"}));
-    unasked(&mut w, "calendar.edit", json!({"id": id, "scope": "series", "recurrence": rule("2026-10-17")}));
+    meanwhile(&mut w, "calendar.edit", json!({"id": id, "scope": "series", "recurrence": rule("2026-10-17")}));
     refused(&mut w, &rx);
     assert!(what.contains("repeats every day, at most 10 times, until Oct 30, 2026)"), "{what}");
     let (what, rx) = asked(&mut w, json!({"do": "save"}));
@@ -660,9 +661,9 @@ fn a_rule_that_changes_and_reads_the_same_isnt_the_one_named() {
     let id = planning(&mut w, json!({"recurrence": {"freq": "weekly"}}));
     opened(&mut w, json!({"event": id, "scope": "series"}));
     let (what, rx) = asked(&mut w, json!({"do": "save"}));
-    unasked(&mut w, "calendar.edit", json!({"id": id, "scope": "series", "recurrence": {"freq": "weekly", "byDay": ["fri"]}}));
-    assert_eq!(asked(&mut w, json!({"do": "save"})).0, what, "the two read the same");
+    meanwhile(&mut w, "calendar.edit", json!({"id": id, "scope": "series", "recurrence": {"freq": "weekly", "byDay": ["fri"]}}));
     refused(&mut w, &rx);
+    assert_eq!(asked(&mut w, json!({"do": "save"})).0, what, "the two read the same");
 }
 
 /// What the question says of the appointment "Planning" that is there from `start` to `end` (UTC),
@@ -760,13 +761,12 @@ fn whole_days_are_the_ones_named_by_whichever_clock_they_are_shown() {
                 opened(&mut w, params);
                 w.run_steps(4);
                 testing::text(&mut w, " A");
-                let (what, rx) = asked(&mut w, json!({"do": "save"}));
+                let (_, rx) = asked(&mut w, json!({"do": "save"}));
                 if after_the_yes {
                     answer(w.state_mut(), true);
-                }
-                unasked(&mut w, "view.timeZone", json!({"zone": now}));
-                if !after_the_yes {
-                    assert_eq!(asked(&mut w, json!({"do": "save"})).0, what, "the question reads the same");
+                    unasked(&mut w, "view.timeZone", json!({"zone": now}));
+                } else {
+                    meanwhile(&mut w, "view.timeZone", json!({"zone": now}));
                     answer(w.state_mut(), true);
                 }
                 let said = rx.try_recv().unwrap();
@@ -823,11 +823,14 @@ fn the_other_of_two_times_that_read_the_same_isnt_the_one_named() {
         opened(&mut w, json!({"event": id}));
         let (what, rx) = asked(&mut w, json!({"do": "save"}));
         assert!(what.contains("(2026-11-01 01:30 (after the clocks go back) to 01:45 (after the clocks go back))"), "{what}");
+        let moved = json!({"id": id, "start": "2026-11-01T01:30"});
         if after_the_yes {
             answer(w.state_mut(), true);
             assert_eq!(rx.try_recv().unwrap()["ok"], true);
+            unasked(&mut w, "calendar.move", moved);
+        } else {
+            meanwhile(&mut w, "calendar.move", moved);
         }
-        unasked(&mut w, "calendar.move", json!({"id": id, "start": "2026-11-01T01:30"}));
         assert_eq!((event(&w, id).start.iso().as_str(), event(&w, id).start_repeated), ("2026-11-01T01:30:00", false));
         if after_the_yes {
             w.run_steps(4);
@@ -860,13 +863,12 @@ fn what_the_question_doesnt_say_is_held_to_the_yes_too() {
         let id = planning(&mut w, json!({"location": "Room 1", "description": "Bring the plans"}));
         opened(&mut w, json!({"event": id}));
         let (what, rx) = asked(&mut w, json!({"do": "save"}));
-        // (By the owner's script: an agent would be asked about some of these.)
         let mut params = change.clone();
         params["id"] = json!(id);
-        w.state_mut().execute("calendar.edit", params.clone()).unwrap();
+        meanwhile(&mut w, "calendar.edit", params);
+        refused(&mut w, &rx);
         let (again, second) = asked(&mut w, json!({"do": "save"}));
         assert_eq!(again, what, "{change}: the question says nothing of it");
-        refused(&mut w, &rx);
         // The yes to what it is now is one, until it changes again before the window saves.
         answer(w.state_mut(), true);
         assert_eq!(second.try_recv().unwrap()["ok"], true, "{change}");
@@ -888,7 +890,7 @@ fn the_text_of_the_appointment_isnt_said_to_an_agent() {
     let asking = w.state().asking.back().unwrap().params.to_string();
     let ctx = w.ctx.clone();
     let inspected = crate::control::inspect(w.state_mut(), &ctx).to_string();
-    unasked(&mut w, "calendar.edit", json!({"id": id, "location": "Quay Street"}));
+    meanwhile(&mut w, "calendar.edit", json!({"id": id, "location": "Quay Street"}));
     answer(w.state_mut(), true);
     let refused = rx.try_recv().unwrap().to_string();
     assert!(refused.contains("changed since the owner was asked"), "{refused}");

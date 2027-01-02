@@ -146,6 +146,9 @@ pub enum Dialog {
         shown: bool,
         /// The outgoing (SMTP) server's own password, not the account's (#1089).
         outgoing: bool,
+        /// The account as it was when its password was asked for: what was typed goes to no other
+        /// address or server than that one's.
+        asked_for: Option<Box<mailcraft_model::Account>>,
     },
     /// A message being written has unsaved changes and something wants to close it or put
     /// another in its place (#442).
@@ -153,6 +156,8 @@ pub enum Dialog {
         /// What waits for the answer: `quit`, or a command to run with `params`.
         then: String,
         params: Value,
+        /// The messages it is about, as they were when it was asked: Discard is for these alone.
+        about: Vec<mailcraft_engine::Compose>,
     },
     /// Lines to read and copy: what a check of the calendar connection came to
     /// (`calendarCheck`). (What went wrong in a Send/Receive is in Send/Receive Progress.)
@@ -266,7 +271,7 @@ fn labs_mark(ctx: &egui::Context, dark: bool) -> Option<egui::TextureHandle> {
 pub struct Question {
     pub title: String,
     pub text: String,
-    /// The button that goes ahead (`Delete`, `Empty`, `Remove`).
+    /// The button that goes ahead (`Delete`, `Empty`, `Remove`). Empty: there is none, only the way back.
     pub action: String,
     /// What going ahead adds to the command's parameters; nothing (`null`) for a question whose
     /// only answer is yes, which is noted as `"confirmed": true` and asks nothing more.
@@ -302,6 +307,8 @@ pub struct Question {
     /// What a batch of calendar items lists under its summary ([`Listing`]): drawn as a list, and
     /// written out in full in `text`. `None` for every other question.
     pub(crate) listing: Option<Listing>,
+    /// The message it asks about sending, as it was: the yes is for that alone.
+    pub(crate) message: Option<Box<mailcraft_engine::Compose>>,
 }
 
 /// A box under a question's text (Don't ask again, #503): what it says, whether it is ticked,
@@ -329,6 +336,7 @@ impl Question {
             calendar: None,
             cut: None,
             listing: None,
+            message: None,
         }
     }
 
@@ -365,6 +373,191 @@ impl Question {
 }
 
 impl Dialog {
+    /// A field in this dialog holds a password, passphrase, PIN or private address. Agent
+    /// commands must not move the owner's next keystrokes into a field they can inspect.
+    pub(crate) fn asks_for_a_secret(&self) -> bool {
+        match self {
+            Dialog::Password { .. }
+            | Dialog::DavPassword(_)
+            | Dialog::DavSettings(_)
+            | Dialog::Subscribe { .. }
+            | Dialog::ImportPst(_)
+            | Dialog::SigningPin(_)
+            | Dialog::Form(Form::Account(_)) => true,
+            Dialog::Security(dialog) => match **dialog {
+                crate::security::SecurityDialog::Import(_) => true,
+                crate::security::SecurityDialog::Verify(_) => false,
+            },
+            #[cfg(not(target_arch = "wasm32"))]
+            Dialog::ImportMbox(_) => false,
+            // (Each by its name, and no `_`: a dialog that is new doesn't build until it is decided.)
+            Dialog::Form(
+                Form::Event(_) | Form::Contact(_) | Form::Task(_) | Form::GnomeAccounts(_) | Form::Categories(_) | Form::Rules(_) | Form::Junk(_),
+            )
+            | Dialog::Print(_)
+            | Dialog::Commands { .. }
+            | Dialog::Folder { .. }
+            | Dialog::SearchFavorite { .. }
+            | Dialog::GoToDate { .. }
+            | Dialog::MoveItems(_)
+            | Dialog::AddReminder(_)
+            | Dialog::SendLater(_)
+            | Dialog::Snooze(_)
+            | Dialog::ReplyTo { .. }
+            | Dialog::SharedMailbox { .. }
+            | Dialog::OpenCalendar { .. }
+            | Dialog::Link { .. }
+            | Dialog::DateTime { .. }
+            | Dialog::WordCount { .. }
+            | Dialog::DiscardDraft { .. }
+            | Dialog::Report { .. }
+            | Dialog::Refused { .. }
+            | Dialog::Confirm { .. }
+            | Dialog::About(_)
+            | Dialog::GraphSwitch { .. }
+            | Dialog::ReportProblem(_)
+            | Dialog::Meeting(_)
+            | Dialog::FolderProperties(_)
+            | Dialog::AutomaticReplies(_)
+            | Dialog::ImportTree(_)
+            | Dialog::MergeContacts(_)
+            | Dialog::Senders(_)
+            | Dialog::DigitalSignatures(_)
+            | Dialog::EncryptStop(_)
+            | Dialog::MoveContacts(_)
+            | Dialog::Pick(_)
+            | Dialog::NameChoice(_)
+            | Dialog::ViewSource(_)
+            | Dialog::FindReplace(_)
+            | Dialog::Spelling(_)
+            | Dialog::Symbol(_) => false,
+        }
+    }
+
+    /// Whether it asks the owner something that is theirs to answer: an agent does nothing meanwhile.
+    pub(crate) fn asks(&self) -> bool {
+        match self {
+            Dialog::Confirm { .. } | Dialog::DiscardDraft { .. } | Dialog::GraphSwitch { .. } | Dialog::EncryptStop(_) | Dialog::NameChoice(_) => {
+                true
+            }
+            Dialog::Security(dialog) => match **dialog {
+                crate::security::SecurityDialog::Verify(_) => true,
+                crate::security::SecurityDialog::Import(_) => false,
+            },
+            // Delete Rule's question, and the one about somebody who is there already.
+            Dialog::Form(Form::Rules(form)) => form.asking(),
+            Dialog::MoveContacts(dialog) => dialog.asking(),
+            #[cfg(not(target_arch = "wasm32"))]
+            Dialog::ImportMbox(_) => false,
+            // (Each by its name, and no `_`: a dialog that is new doesn't build until it is decided.)
+            Dialog::Form(
+                Form::Event(_) | Form::Contact(_) | Form::Task(_) | Form::GnomeAccounts(_) | Form::Categories(_) | Form::Junk(_) | Form::Account(_),
+            )
+            | Dialog::Password { .. }
+            | Dialog::DavPassword(_)
+            | Dialog::DavSettings(_)
+            | Dialog::Subscribe { .. }
+            | Dialog::ImportPst(_)
+            | Dialog::SigningPin(_)
+            | Dialog::Print(_)
+            | Dialog::Commands { .. }
+            | Dialog::Folder { .. }
+            | Dialog::SearchFavorite { .. }
+            | Dialog::GoToDate { .. }
+            | Dialog::MoveItems(_)
+            | Dialog::AddReminder(_)
+            | Dialog::SendLater(_)
+            | Dialog::Snooze(_)
+            | Dialog::ReplyTo { .. }
+            | Dialog::SharedMailbox { .. }
+            | Dialog::OpenCalendar { .. }
+            | Dialog::Link { .. }
+            | Dialog::DateTime { .. }
+            | Dialog::WordCount { .. }
+            | Dialog::Report { .. }
+            | Dialog::Refused { .. }
+            | Dialog::About(_)
+            | Dialog::ReportProblem(_)
+            | Dialog::Meeting(_)
+            | Dialog::FolderProperties(_)
+            | Dialog::AutomaticReplies(_)
+            | Dialog::ImportTree(_)
+            | Dialog::MergeContacts(_)
+            | Dialog::Senders(_)
+            | Dialog::DigitalSignatures(_)
+            | Dialog::Pick(_)
+            | Dialog::ViewSource(_)
+            | Dialog::FindReplace(_)
+            | Dialog::Spelling(_)
+            | Dialog::Symbol(_) => false,
+        }
+    }
+
+    /// All that its buttons and keys run, whatever is typed or chosen in it: nothing for a dialog that
+    /// changes nothing. An agent opens none that does ([`crate::agent_gate::dialog_refused`]) but when it was
+    /// allowed every one of them. The first is the one an agent is told to call; [`OWNERS`] stands for what no
+    /// agent runs.
+    pub(crate) fn runs(&self, app: &MailApp) -> Vec<(&'static str, Value)> {
+        /// A command that is never an agent's.
+        const OWNERS: &str = "ui.removeAllData";
+        let all = |ids: &[&'static str]| ids.iter().map(|id| (*id, json!({}))).collect::<Vec<_>>();
+        // (A file it was opened for, by its path, and a printer.)
+        let path = |id: &'static str| vec![(id, json!({"path": "."}))];
+        match self {
+            // (Whatever command the owner finds there, the first one on Enter.)
+            Dialog::Commands { .. } => all(&[OWNERS]),
+            Dialog::Folder { mode: FolderMode::New { .. }, .. } => all(&["folder.new"]),
+            Dialog::Folder { mode: FolderMode::Rename { .. }, .. } => all(&["folder.rename"]),
+            Dialog::SearchFavorite { .. } => all(&["search.favorite"]),
+            Dialog::GoToDate { .. } => all(&["view.goToDate"]),
+            Dialog::MoveItems(d) => d.runs(app).into_iter().collect(),
+            Dialog::AddReminder(d) => vec![d.command()],
+            Dialog::SendLater(d) => d.runs(),
+            Dialog::Snooze(d) => vec![("mail.snooze", d.params())],
+            Dialog::DavPassword(_) | Dialog::DavSettings(_) => all(&["account.davSet", "account.davOff"]),
+            Dialog::ReplyTo { .. } => all(&["compose.replyTo"]),
+            Dialog::SharedMailbox { .. } => all(&["account.addSharedMailbox", "account.removeSharedMailbox"]),
+            Dialog::OpenCalendar { .. } => all(&["calendar.openShared"]),
+            Dialog::Subscribe { .. } => all(&["calendar.subscribe"]),
+            Dialog::Link { .. } => all(&["compose.link"]),
+            Dialog::DateTime { .. } => all(&["insert.dateTime"]),
+            Dialog::Password { .. } => vec![("ui.sync", json!({"password": ""}))],
+            Dialog::DiscardDraft { .. } => all(&["compose.discard", OWNERS]),
+            Dialog::Confirm { command, params, .. } => {
+                let id = mailcraft_engine::agent::runnable().find(|id| id == command).unwrap_or(OWNERS);
+                vec![(id, params.clone())]
+            }
+            Dialog::GraphSwitch { .. } => all(&["ui.graphSwitch"]),
+            Dialog::Form(form) => form.runs(&app.session),
+            Dialog::ReportProblem(_) => all(&["ui.reportProblem"]),
+            Dialog::Meeting(dialog) => dialog.runs(),
+            Dialog::AutomaticReplies(_) => all(&["account.setAutomaticReplies", "ui.connectMicrosoft"]),
+            Dialog::ImportTree(_) => path("file.importFolderTree"),
+            #[cfg(not(target_arch = "wasm32"))]
+            Dialog::ImportMbox(_) => path("file.import"),
+            Dialog::ImportPst(_) => path("file.importPst"),
+            Dialog::MergeContacts(_) => all(&["people.merge"]),
+            Dialog::Senders(_) => all(&["ui.unsubscribeMany", "mail.deletePermanently"]),
+            Dialog::DigitalSignatures(_) | Dialog::SigningPin(_) => all(&["account.setSigning", "account.setEncryption", OWNERS]),
+            Dialog::EncryptStop(_) => all(&["compose.encrypt", OWNERS]),
+            Dialog::MoveContacts(_) => all(&["people.moveToFolder"]),
+            Dialog::Pick(d) => all(&[d.command()]),
+            Dialog::NameChoice(_) => all(&["compose.checkNames"]),
+            Dialog::Security(_) => all(&["ui.importPrivateKey"]),
+            Dialog::Print(_) => path("file.print"),
+            Dialog::FindReplace(_) => all(&["edit.replace"]),
+            Dialog::Spelling(_) => all(&["compose.replaceText", "ui.dictionary.add"]),
+            Dialog::Symbol(_) => all(&["insert.symbol"]),
+            // (They show something, and change nothing.)
+            Dialog::FolderProperties(_)
+            | Dialog::WordCount { .. }
+            | Dialog::ViewSource(_)
+            | Dialog::Report { .. }
+            | Dialog::Refused { .. }
+            | Dialog::About(_) => Vec::new(),
+        }
+    }
+
     /// The message being written that the dialog is about, when it comes up over that message's
     /// own window and not over the main one behind it: Check Names' choice.
     pub(crate) fn compose(&self) -> Option<u64> {
@@ -462,7 +655,7 @@ impl Dialog {
     /// The dialog called `name`, set up from the app's state and `params`; `None` when it can't
     /// open now (nothing selected to edit, an unknown name).
     pub fn open(name: &str, app: &MailApp, params: &Value) -> Option<Dialog> {
-        let id = |k: &str| params.get(k).and_then(Value::as_u64).filter(|i| *i != 0);
+        let id = |k: &str| mailcraft_engine::p::id(params, k);
         Some(match name {
             "commands" => Dialog::Commands { query: params.get("query").and_then(Value::as_str).unwrap_or("").to_string(), selected: 0 },
             "searchFavorite" => Dialog::SearchFavorite {
@@ -553,6 +746,7 @@ impl Dialog {
             }
             "password" => Dialog::Password {
                 account: id("account")?,
+                asked_for: id("account").and_then(|id| app.session.mailbox.account(id)).cloned().map(Box::new),
                 password: Default::default(),
                 shown: false,
                 outgoing: params.get("outgoing").and_then(Value::as_bool).unwrap_or(false),
@@ -560,7 +754,7 @@ impl Dialog {
             // Opened by name (`ui.dialog`, which an agent may run), it has nothing waiting for its
             // answer: what runs after it is only ever set by the window itself (`leaving`), or the
             // owner's click would run what an agent named, past what it may do (#442).
-            "discardDraft" => Dialog::DiscardDraft { then: String::new(), params: json!({}) },
+            "discardDraft" => leaving(app, "", json!({})),
             "about" => match params.get("tab").and_then(Value::as_str) {
                 Some("contributors") => Dialog::About(AboutTab::Contributors),
                 Some("testers") => Dialog::About(AboutTab::Testers),
@@ -573,7 +767,7 @@ impl Dialog {
             "testers" => Dialog::About(AboutTab::Testers),
             // An item that repeats is asked about before it opens: just this one, or the series?
             "editEvent" if opening_question(app, params).is_some() => {
-                let id = params.get("id").and_then(Value::as_u64).or(app.session.sel.event)?;
+                let id = mailcraft_engine::p::u64(params, "id").or(app.session.sel.event)?;
                 Dialog::Confirm { command: "calendar.edit".to_string(), params: json!({"id": id}), ask: Box::new(opening_question(app, params)?) }
             }
             other => Dialog::Form(Form::open(other, app, params)?),
@@ -634,8 +828,7 @@ pub(crate) fn open_dialog(app: &mut MailApp, name: &str, params: &Value) -> Opti
         return crate::senders::Senders::open(app, params).map(|d| Dialog::Senders(Box::new(d)));
     }
     if name == "digitalSignatures" {
-        let account =
-            params.get("account").and_then(Value::as_u64).filter(|i| *i != 0).or_else(|| app.session.compose.as_ref().map(|c| c.account))?;
+        let account = mailcraft_engine::p::id(params, "account").or_else(|| app.session.compose.as_ref().map(|c| c.account))?;
         return crate::digital_signatures::DigitalSignatures::open(app, account).map(|d| Dialog::DigitalSignatures(Box::new(d)));
     }
     if name == "mergeContacts" {
@@ -674,13 +867,16 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
     let question = |title: &str, text: String, action: &str| Some(Question::new(title, text, action, Value::Null));
     match id {
         // Everything MailCraft keeps on this computer (#177).
-        "ui.removeAllData" if !app.data_removed => app.services.data_wipe.as_ref().map(|host| crate::data_removal::question(host.in_browser())),
+        "ui.removeAllData" if !app.data_removed => app.data_removal_question(),
         // The mailbox kept in the browser, written over for good: a copy offered first.
         "ui.replaceStoredMailbox" => crate::opening::replace_question(app),
         // In the browser, another mailbox where the one kept there is: a copy offered first.
         "file.new" | "file.open" if crate::opening::replaces_kept(app, id, params) => Some(crate::opening::replace_kept_question(app)),
         // A mailbox from a file: where its accounts connect to.
         "ui.confirmServers" if app.unconfirmed => Some(app.confirm_servers_question()),
+        // The changes that came with it: what goes, and to whom.
+        "sync.sendHeldChanges" => Some(app.send_held_changes_question()),
+        "sync.useFileRules" => Some(app.use_file_rules_question()),
         // Every sign-in of a removed Microsoft account: what else stops.
         "ui.endMicrosoftSessions" => crate::microsoft_removed::question(app),
         // Pictures that https didn't bring, by plain http: who can see it.
@@ -947,7 +1143,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         }
         // A subscribed calendar and its events go from this computer; nothing is sent (#209).
         "calendar.unsubscribe" => {
-            let calendar = params.get("id").and_then(Value::as_u64).and_then(|c| mb.calendar(c)).filter(|c| c.is_subscribed())?;
+            let calendar = mailcraft_engine::p::u64(params, "id").and_then(|c| mb.calendar(c)).filter(|c| c.is_subscribed())?;
             let text = crate::i18n::fmt(
                 tl!(
                     "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
@@ -958,7 +1154,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         }
         // A calendar opened by address is removed here only: the server's is not touched (#70).
         "calendar.removeShared" => {
-            let address = match params.get("id").and_then(Value::as_u64).and_then(|c| mb.calendar(c)) {
+            let address = match mailcraft_engine::p::u64(params, "id").and_then(|c| mb.calendar(c)) {
                 Some(calendar) => mailcraft_model::remote::opened_address(&calendar.origin.id)?,
                 None => params.get("address").and_then(Value::as_str)?.to_string(),
             };
@@ -994,7 +1190,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         // A shorter window says what it removes from this computer, and that the server keeps it
         // (#143). Nothing to remove: nothing to ask.
         "ui.keepOffline" => {
-            let account = mb.account(params.get("account").and_then(Value::as_u64)?)?;
+            let account = mb.account(mailcraft_engine::p::u64(params, "account")?)?;
             let keep = params.get("keepOffline").and_then(Value::as_str).and_then(mailcraft_model::KeepOffline::parse)?;
             if keep >= account.keep_offline {
                 return None;
@@ -1011,7 +1207,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         }
         // A check on the account's real calendar says exactly what it is about to do there.
         "ui.checkCalendar" => {
-            let named = params.get("account").and_then(Value::as_u64).and_then(|id| mb.account(id));
+            let named = mailcraft_engine::p::u64(params, "account").and_then(|id| mb.account(id));
             let account = named
                 .or_else(|| mb.accounts.iter().find(|a| a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft)))?;
             let whose = if account.email.trim().is_empty() { account.shown_name(200) } else { account.email.clone() };
@@ -1027,7 +1223,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         // server: asked about once, and about the invitations a meeting would send.
         "calendar.moveToAccount" if params.get("send").is_none() => {
             let only_here = mailcraft_engine::cmd::remote::only_here(mb);
-            let calendars: Vec<u64> = match params.get("calendar").and_then(Value::as_u64) {
+            let calendars: Vec<u64> = match mailcraft_engine::p::u64(params, "calendar") {
                 Some(one) => vec![one],
                 None => only_here.iter().map(|(calendar, _)| *calendar).collect(),
             };
@@ -1362,9 +1558,59 @@ fn discard_all(app: &mut MailApp) -> bool {
     app.session.compose.is_none()
 }
 
-/// Unsaved Message, asked before `then` (`quit`, or a command of the owner's with `params`).
-pub(crate) fn leaving(then: &str, params: Value) -> Dialog {
-    Dialog::DiscardDraft { then: then.to_string(), params }
+/// Unsaved Message, asked before `then` (`quit`, or a command of the owner's with `params`), about the
+/// messages that closes: one by its id, whichever is current when the owner answers.
+pub(crate) fn leaving(app: &MailApp, then: &str, mut params: Value) -> Dialog {
+    let about = about(app, then, &params);
+    if let ([one], false) = (about.as_slice(), closes_all(then)) {
+        if !params.is_object() {
+            params = json!({});
+        }
+        params["compose"] = json!(one.id);
+    }
+    Dialog::DiscardDraft { then: then.to_string(), params, about }
+}
+
+/// The messages being written that Unsaved Message before `then` is about now.
+fn about(app: &MailApp, then: &str, params: &Value) -> Vec<mailcraft_engine::Compose> {
+    use mailcraft_engine::cmd::compose;
+    let s = &app.session;
+    let closed = compose::closed_by(s, if closes_all(then) { "file.new" } else { "compose.close" }, params);
+    closed.into_iter().filter(|c| !closes_all(then) || compose::unsaved(s, c)).cloned().collect()
+}
+
+/// Whether `a` and `b` are the same message with the same things written in it, whatever became of
+/// its draft.
+pub(crate) fn same_message(a: &mailcraft_engine::Compose, b: &mailcraft_engine::Compose) -> bool {
+    let written = |c: &mailcraft_engine::Compose| {
+        let mut c = c.clone();
+        c.body = Default::default();
+        (c.draft, c.draft_sealed, c.clear_copy_deleted) = (None, None, None);
+        (c.dirty, c.owner_changed, c.agent_started, c.autosaved) = (false, false, false, false);
+        c
+    };
+    a.id == b.id && a.body.text() == b.body.text() && written(a) == written(b)
+}
+
+/// The owner's Discard in Unsaved Message: of the messages it was asked about, as they were. One that
+/// changed meanwhile is asked about anew, and nothing is done when none of them is left to ask about.
+fn discard_asked(app: &mut MailApp, asked: &[mailcraft_engine::Compose], then: &str, params: Value) {
+    let now = about(app, then, &params);
+    if !now.is_empty() && now.len() == asked.len() && asked.iter().all(|a| now.iter().any(|n| same_message(a, n))) {
+        return leave_message(app, "discard", then, params);
+    }
+    app.status(tl!("Nothing was done: what you were asked about has changed since. Ask again."));
+    if now.is_empty() {
+        return leave_message(app, "cancel", then, params);
+    }
+    let again = leaving(app, then, params);
+    ask_again(app, again);
+}
+
+/// Put up `dialog`, a question whose answer didn't count, and wait until it could be read.
+pub(crate) fn ask_again(app: &mut MailApp, dialog: Dialog) {
+    app.set_dialog(Some(dialog));
+    app.question_by_hand = None;
 }
 
 /// The owner's answer to Unsaved Message (`save`, `discard`, or anything else for Cancel), then
@@ -1373,11 +1619,18 @@ pub(crate) fn leaving(then: &str, params: Value) -> Dialog {
 pub(crate) fn leave_message(app: &mut MailApp, answer: &str, then: &str, params: Value) {
     // Quitting and another mailbox close every message being written (#286).
     let all = closes_all(then);
+    // (Another by its id: the one the question was about.)
+    let one = |mut with: Value| {
+        if let Some(id) = params.get("compose").filter(|id| !id.is_null()) {
+            with["compose"] = id.clone();
+        }
+        with
+    };
     let left = match answer {
         "save" if all => save_all(app),
-        "save" => app.run("compose.saveDraft", json!({})).is_ok(),
+        "save" => app.run("compose.saveDraft", one(json!({}))).is_ok(),
         "discard" if all => discard_all(app),
-        "discard" => app.execute("compose.close", json!({"discard": true})).is_ok(),
+        "discard" => app.execute("compose.close", one(json!({"discard": true}))).is_ok(),
         _ => false,
     };
     if !left {
@@ -1393,7 +1646,7 @@ pub(crate) fn leave_message(app: &mut MailApp, answer: &str, then: &str, params:
         return;
     }
     // Saved, it closes without another word; it is saved as it is now.
-    if answer == "save" && matches!(then, "quit" | "compose.close") && app.execute("compose.close", json!({})).is_err() {
+    if answer == "save" && matches!(then, "quit" | "compose.close") && app.execute("compose.close", one(json!({}))).is_err() {
         return;
     }
     match then {
@@ -1435,7 +1688,7 @@ pub(crate) fn go_ahead(app: &mut MailApp, command: &str, mut params: Value) -> O
     // (`ui.openWindow` opens only the event it names: a message's window leaves alone what was
     // said of the appointment opened last, #1152.)
     let named = if command == "ui.openWindow" { params.get("event") } else { params.get("event").or(params.get("id")) };
-    let event = named.and_then(Value::as_u64).or(app.session.sel.event.filter(|_| command != "ui.openWindow"));
+    let event = named.and_then(mailcraft_engine::p::whole).or(app.session.sel.event.filter(|_| command != "ui.openWindow"));
     if opening && let Some(event) = event {
         let one = params.get("scope").and_then(Value::as_str) == Some("occurrence");
         let day = params.get("occurrence").and_then(Value::as_str).and_then(mailcraft_time::Date::parse_iso).filter(|_| one);
@@ -1458,8 +1711,8 @@ pub(crate) fn go_ahead(app: &mut MailApp, command: &str, mut params: Value) -> O
 
 /// The question an item that repeats is opened with in the form (`calendar.edit` with nothing
 /// to change), unless `params` say already which of it is meant.
-fn opening_question(app: &MailApp, params: &Value) -> Option<Question> {
-    let mut probe = json!({"event": params.get("id").and_then(Value::as_u64).or(app.session.sel.event)?});
+pub(crate) fn opening_question(app: &MailApp, params: &Value) -> Option<Question> {
+    let mut probe = json!({"event": mailcraft_engine::p::u64(params, "id").or(app.session.sel.event)?});
     for key in ["scope", "occurrence"] {
         if let Some(said) = params.get(key).filter(|said| !said.is_null()) {
             probe[key] = said.clone();
@@ -1863,6 +2116,8 @@ const NOTICES_SHOWN: usize = 12;
 const PEOPLE_SHOWN: usize = 6;
 /// About how many lines of a batch question's list show at once: the rest scroll.
 const LISTING_ROWS: f32 = 8.5;
+/// The most items of a question's list laid out whole; a longer one only where it is in view.
+const LISTING_WHOLE: usize = 200;
 
 /// What a batch question says: what the batch does, then each item it names, grouped.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1892,6 +2147,34 @@ pub(crate) struct ListItem {
 }
 
 impl Listing {
+    /// Its lines, each with how far it is indented, when there are too many of them (or one is too
+    /// long) to lay out whole at every frame.
+    /// Each is broken to fit the width `room` by what `wide` says a character takes, so that nothing of it is
+    /// cut however wide its letters are.
+    pub(crate) fn long_rows(&self, room: f32, mut wide: impl FnMut(char) -> f32) -> Option<Vec<(i8, &str)>> {
+        let items = || self.groups.iter().flat_map(|g| &g.items);
+        let long =
+            items().nth(LISTING_WHOLE).is_some() || items().any(|i| i.what.len().max(i.to.as_ref().map_or(0, String::len)) > LISTING_WHOLE * 20);
+        long.then(|| {
+            let mut rows = Vec::new();
+            for group in &self.groups {
+                let mut broken = |by: i8, text| {
+                    for piece in pieces(text, room - f32::from(by), &mut wide) {
+                        rows.push((by, piece));
+                    }
+                };
+                broken(0, group.heading.as_str());
+                for item in &group.items {
+                    broken(12, item.what.as_str());
+                    if let Some(to) = &item.to {
+                        broken(28, to.as_str());
+                    }
+                }
+            }
+            rows
+        })
+    }
+
     /// All of it as text, a line for each heading, item and list of people, indented as it is
     /// drawn: the question's `text`, which the control channel reports.
     pub(crate) fn plain(&self) -> String {
@@ -1910,6 +2193,30 @@ impl Listing {
         }
         out
     }
+}
+
+/// `text` in pieces no wider than `room`, broken at a space where there is one. (A character wider than
+/// that is a piece of its own.)
+fn pieces<'t>(text: &'t str, room: f32, wide: &mut impl FnMut(char) -> f32) -> Vec<&'t str> {
+    let mut out = Vec::new();
+    let (mut from, mut taken, mut space) = (0usize, 0.0f32, None);
+    for (at, c) in text.char_indices() {
+        let w = wide(c);
+        if taken + w > room && at > from {
+            // (What follows the space it is broken at starts the next piece.)
+            let cut = space.filter(|s| *s > from).unwrap_or(at);
+            out.extend(text.get(from..cut));
+            from = cut;
+            taken = text.get(cut..at).unwrap_or_default().chars().map(&mut *wide).sum();
+            space = None;
+        }
+        taken += w;
+        if c == ' ' {
+            space = Some(at.saturating_add(1));
+        }
+    }
+    out.extend(text.get(from..).filter(|rest| !rest.is_empty()));
+    out
 }
 
 /// How an account is named where its server is said to write to people: its address (its name
@@ -2106,29 +2413,48 @@ fn listing_ui(ui: &mut Ui, t: &Tokens, listing: &Listing) {
             style.visuals.widgets.inactive.bg_fill = crate::widgets::scroll_ink(t);
             style.visuals.widgets.hovered.bg_fill = t.text;
             style.visuals.widgets.active.bg_fill = t.accent;
-            egui::ScrollArea::vertical()
+            let area = egui::ScrollArea::vertical()
                 .max_height(LISTING_ROWS * line)
                 .auto_shrink([false, true])
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
-                .show(ui, |ui| {
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded);
+            // A list as long as a file makes it: only the lines in view are laid out, each cut to
+            // the width beforehand, so that every one can be read.
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let room = ui.available_width() - ui.spacing().scroll.allocated_width() - 4.0;
+            // (A width is asked of the font once a character, whatever the list's length.)
+            let (ctx, mut widths) = (ui.ctx().clone(), std::collections::HashMap::new());
+            let wide = |c: char| *widths.entry(c).or_insert_with(|| ctx.fonts_mut(|f| f.glyph_width(&font, c)));
+            if let Some(rows) = listing.long_rows(room, wide) {
+                area.show_rows(ui, line - gap, rows.len(), |ui, seen| {
                     ui.spacing_mut().item_spacing.y = gap;
-                    for (i, group) in listing.groups.iter().enumerate() {
-                        if i > 0 {
-                            ui.add_space(6.0);
-                        }
-                        ui.add(egui::Label::new(egui::RichText::new(group.heading.as_str()).font(semibold(13.0)).color(t.text)).wrap());
-                        for item in &group.items {
-                            indented(ui, 12, |ui| {
-                                ui.add(egui::Label::new(egui::RichText::new(item.what.as_str()).color(t.text)).wrap());
-                            });
-                            if let Some(to) = &item.to {
-                                indented(ui, 28, |ui| {
-                                    ui.add(egui::Label::new(egui::RichText::new(to.as_str()).color(t.text_dim)).wrap());
-                                });
-                            }
-                        }
+                    for (by, text) in rows.get(seen).unwrap_or_default() {
+                        let ink = if *by == 28 { t.text_dim } else { t.text };
+                        indented(ui, *by, |ui| {
+                            ui.add(egui::Label::new(egui::RichText::new(*text).color(ink)).extend());
+                        });
                     }
                 });
+                return;
+            }
+            area.show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = gap;
+                for (i, group) in listing.groups.iter().enumerate() {
+                    if i > 0 {
+                        ui.add_space(6.0);
+                    }
+                    ui.add(egui::Label::new(egui::RichText::new(group.heading.as_str()).font(semibold(13.0)).color(t.text)).wrap());
+                    for item in &group.items {
+                        indented(ui, 12, |ui| {
+                            ui.add(egui::Label::new(egui::RichText::new(item.what.as_str()).color(t.text)).wrap());
+                        });
+                        if let Some(to) = &item.to {
+                            indented(ui, 28, |ui| {
+                                ui.add(egui::Label::new(egui::RichText::new(to.as_str()).color(t.text_dim)).wrap());
+                            });
+                        }
+                    }
+                }
+            });
         });
 }
 
@@ -2174,7 +2500,7 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
         }
         // (A calendar server's calendar takes no meeting from here, sent or not: keeping it on this
         // computer is the one way on.)
-        let into = params.get("calendar").and_then(Value::as_u64).unwrap_or_else(|| mailcraft_engine::cmd::calendar::current_calendar(&app.session));
+        let into = mailcraft_engine::p::u64(params, "calendar").unwrap_or_else(|| mailcraft_engine::cmd::calendar::current_calendar(&app.session));
         if mb.calendar(into).is_some_and(|c| app.session.sends_calendar_changes(c.origin.account))
             && mailcraft_engine::cmd::remote::dav_addable(mb, into)
         {
@@ -2204,7 +2530,7 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
     // A window is asked about only when it is an appointment's: `ui.openWindow` opens the event it
     // names and never the one selected, so a message's, a draft's or a new item's window asks
     // nothing about an occurrence left selected (by a reminder that was opened, #1152).
-    let named = if opening { Some(params.get("event").and_then(Value::as_u64)?) } else { mailcraft_engine::p::id_strict(params, "id").ok()? };
+    let named = if opening { Some(mailcraft_engine::p::u64(params, "event")?) } else { mailcraft_engine::p::id_strict(params, "id").ok()? };
     let e = mb.event(named.or(app.session.sel.event)?)?;
     // Somebody else's meeting on a calendar server (#209): that server tells the organizer, whatever
     // is answered, so there is one question, and no to it is no answer. (What the command refuses
@@ -2421,7 +2747,7 @@ pub fn as_opened(app: &mut MailApp, id: &str, params: Value) -> Value {
         return params;
     }
     let Some((event, day)) = app.session.driver.calendar.opened.filter(|_| from_form(id, &params)) else { return params };
-    if params.get("id").and_then(Value::as_u64).or(app.session.sel.event) != Some(event) {
+    if mailcraft_engine::p::u64(&params, "id").or(app.session.sel.event) != Some(event) {
         return params;
     }
     // Said once, used once: the next time the item is opened, the owner is asked again.
@@ -2841,13 +3167,19 @@ fn name_box(ui: &mut Ui, name: &mut String, error: &str, hint: &str, ok_label: &
 
 /// OK and Cancel, right-aligned. Returns `(ok, cancel)`.
 pub(crate) fn buttons(ui: &mut Ui, ok_label: &str, ok_enabled: bool) -> (bool, bool) {
-    let mut result = (false, false);
+    let (ok, cancel) = ok_cancel(ui, ok_label, ok_enabled);
+    (ok.clicked(), cancel)
+}
+
+/// The same, with the whole of what OK says (for one that sends).
+pub(crate) fn ok_cancel(ui: &mut Ui, ok_label: &str, ok_enabled: bool) -> (egui::Response, bool) {
     ui.add_space(4.0);
-    button_row(ui, |ui| {
-        result.1 = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0))).clicked();
-        result.0 = primary_button(ui, ok_label, ok_enabled).clicked();
+    let layout = crate::rtl::trailing_layout(egui::Align::Center);
+    let row = ui.allocate_ui_with_layout(vec2(ui.available_width(), 26.0), layout, |ui| {
+        let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0))).clicked();
+        (primary_button(ui, ok_label, ok_enabled), cancel)
     });
-    result
+    row.inner
 }
 
 /// How wide an answer's button is drawn: its caption laid out as the button lays it out, the
@@ -3377,7 +3709,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 app.want_body_focus();
             }
         }
-        Dialog::Password { account, password, shown, outgoing } => {
+        Dialog::Password { account, password, shown, outgoing, asked_for } => {
             let watch = app.secret_watch();
             let who = app.session.mailbox.account(*account).map(|a| a.email.clone()).unwrap_or_default();
             // (A JMAP server may take a bearer token instead.)
@@ -3435,7 +3767,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 } else {
                     json!({"account": account, "password": password.as_str()})
                 };
-                let r = app.execute("ui.sync", params);
+                let r = if app.still_asked_for(*account, asked_for.as_deref()) {
+                    app.execute("ui.sync", params)
+                } else {
+                    Err(crate::of_the_mailbox::changed_since())
+                };
                 // The typed password doesn't linger in the dialog's memory.
                 password.clear();
                 if let Err(e) = r {
@@ -3499,6 +3835,9 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         Dialog::Confirm { command, params, ask } => {
             // The way of going ahead that was picked: what it adds to the parameters.
             let mut picked: Option<Value> = None;
+            // One that came up by itself answers only once it could be read.
+            let ready = crate::agent_gate::question_ready(app, ctx, layer);
+            let mut places = Vec::new();
             // (A batch's list is as wide as a question with more than one way ahead.)
             let width = if ask.more.is_empty() && ask.listing.is_none() { 420.0 } else { 480.0 };
             let open = window(ctx, &ask.title, width, |ui| {
@@ -3542,13 +3881,14 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     for (i, (label, with)) in answers.enumerate() {
                         let size = vec2(ui.available_width(), 28.0);
                         let answer = if i == 0 && ask.permanent {
-                            crate::widgets::danger_button(ui, label.as_str(), size)
+                            ui.add_enabled_ui(ready, |ui| crate::widgets::danger_button(ui, label.as_str(), size)).inner
                         } else {
-                            ui.add(egui::Button::new(label.as_str()).min_size(size))
+                            ui.add_enabled(ready, egui::Button::new(label.as_str()).min_size(size))
                         };
+                        places.push(answer.rect);
                         if i == 0 {
                             app.hit.add("questionAction", 0, answer.rect);
-                            if std::mem::take(&mut ask.focus_action) {
+                            if ready && std::mem::take(&mut ask.focus_action) {
                                 answer.request_focus();
                             }
                         }
@@ -3575,17 +3915,23 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                             close = true;
                         }
                         for (label, with) in ask.more.iter().rev() {
-                            if ui.add(egui::Button::new(label.as_str()).min_size(vec2(72.0, 26.0))).clicked() {
+                            let answer = ui.add_enabled(ready, egui::Button::new(label.as_str()).min_size(vec2(72.0, 26.0)));
+                            places.push(answer.rect);
+                            if answer.clicked() {
                                 picked = Some(with.clone());
                             }
                         }
+                        if ask.action.is_empty() {
+                            return;
+                        }
                         let action = if ask.permanent {
-                            crate::widgets::danger_button(ui, ask.action.as_str(), vec2(72.0, 26.0))
+                            ui.add_enabled_ui(ready, |ui| crate::widgets::danger_button(ui, ask.action.as_str(), vec2(72.0, 26.0))).inner
                         } else {
-                            ui.add(egui::Button::new(ask.action.as_str()).min_size(vec2(72.0, 26.0)))
+                            ui.add_enabled(ready, egui::Button::new(ask.action.as_str()).min_size(vec2(72.0, 26.0)))
                         };
+                        places.push(action.rect);
                         app.hit.add("questionAction", 0, action.rect);
-                        if std::mem::take(&mut ask.focus_action) {
+                        if ready && std::mem::take(&mut ask.focus_action) {
                             action.request_focus();
                         }
                         // Cancel is drawn first, but Tab from Delete goes to it rather than to the
@@ -3602,12 +3948,15 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     });
                 }
             });
+            if !crate::agent_gate::question_stood(app, places) {
+                picked = None;
+            }
             close |= !open;
             // A copy question cancelled: its copy goes with it (the next one downloads afresh).
             if close && picked.is_none() && matches!(command.as_str(), "ui.replaceStoredMailbox" | "file.new" | "file.open") {
                 app.stored_copy = None;
             }
-            if let Some(with) = picked {
+            if let Some(with) = picked.filter(|_| app.owners_yes(command)) {
                 close = true;
                 let command = command.clone();
                 // The cut this question's paste was about, if it was: only the yes that goes
@@ -3619,6 +3968,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 // changed while the question was up, or another mailbox in view, refuses the
                 // whole batch — never a smaller one, and never what is selected by now (U-2).
                 let reach = ask.calendar.as_ref().map(|shown| shown.check(&app.session, command.as_str(), params));
+                // (Sending it is asked about anew when the message changed meanwhile: `MailApp::run`.)
+                app.send_answer = true;
+                if let Some(asked) = ask.message.take() {
+                    app.send_yes = Some(asked);
+                }
                 if let Some(Err(_)) = reach {
                     app.status(tl!("Nothing was done: what you were asked about has changed since. Ask again."));
                 } else {
@@ -3639,6 +3993,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                         app.session.only_shown = Some(only);
                     }
                     let ran = go_ahead(app, &command, params);
+                    app.send_answer = false;
                     app.session.only_shown = None;
                     // A cut is used up by the paste that went through — and by nothing else: a
                     // refusal, a cancelled question or a paste that asks something more leaves it.
@@ -3648,10 +4003,12 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 }
             }
         }
-        Dialog::DiscardDraft { then, params } => {
+        Dialog::DiscardDraft { then, params, about } => {
             let mut answer: Option<&str> = None;
+            let ready = crate::agent_gate::question_ready(app, ctx, layer);
+            let mut places = Vec::new();
             let open = window(ctx, tl!("Unsaved Message"), 400.0, |ui| {
-                let n = if closes_all(then) { unsaved_closed_by(app, "file.new", params) } else { 1 };
+                let n = about.len();
                 if n > 1 {
                     ui.label(tln!(
                         n,
@@ -3663,22 +4020,28 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 }
                 ui.add_space(4.0);
                 button_row(ui, |ui| {
-                    if ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0))).clicked() {
-                        answer = Some("cancel");
+                    let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
+                    let discard = ui.add_enabled(ready, egui::Button::new(tl!("Discard")).min_size(vec2(72.0, 26.0)));
+                    let save = primary_button(ui, tl!("Save Draft"), true);
+                    for (said, button) in [("cancel", &cancel), ("discard", &discard), ("save", &save)] {
+                        places.push(button.rect);
+                        if button.clicked() {
+                            answer = Some(said);
+                        }
                     }
-                    if ui.add(egui::Button::new(tl!("Discard")).min_size(vec2(72.0, 26.0))).clicked() {
-                        answer = Some("discard");
-                    }
-                    if primary_button(ui, tl!("Save Draft"), true).clicked() {
-                        answer = Some("save");
-                    }
+                    app.hit.add("questionAction", 0, discard.rect);
                 });
             });
             close |= !open;
+            if !crate::agent_gate::question_stood(app, places) {
+                answer = answer.filter(|a| *a != "discard");
+            }
             if let Some(a) = answer {
                 close = true;
-                let (then, params) = (then.clone(), params.clone());
-                leave_message(app, a, &then, params);
+                match a {
+                    "discard" => discard_asked(app, about, then, params.clone()),
+                    _ => leave_message(app, a, then, params.clone()),
+                }
             }
         }
         Dialog::About(tab) => {
@@ -3781,13 +4144,14 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             }
             close |= !open || done;
             // (Saved or closed in this frame, the form has nothing left to ask about.)
+            let work = crate::agent_gate::work(app);
             if let Some(next) = app.dialog_next.as_mut().filter(|_| !close) {
                 // The click that opened the other one was in another window.
                 if !std::mem::replace(&mut next.asked, true) {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                 }
                 let title = form.unsaved().and_then(|u| u.get("title").and_then(Value::as_str).map(str::to_string)).filter(|t| !t.is_empty());
-                match leave_form(ctx, &mut app.hit, &title.unwrap_or_else(|| form.title())) {
+                match leave_form(ctx, &mut app.hit, &title.unwrap_or_else(|| form.title()), work) {
                     None => {}
                     // The one that waits comes up on the next frame ([`crate::windows::show`]).
                     Some(true) => {
@@ -4030,28 +4394,28 @@ pub(crate) enum Unsaved {
 /// answered. `window` tells the questions of several windows apart; where its three buttons are
 /// goes into `hit` (`unsavedSave`, `unsavedDiscard`, `unsavedCancel`, by the window's number).
 /// Enter saves, Escape stays. `None` until there is an answer.
-pub(crate) fn unsaved_changes(ctx: &egui::Context, hit: &mut crate::control::HitMap, window: u64, name: &str) -> Option<Unsaved> {
+pub(crate) fn unsaved_changes(ctx: &egui::Context, hit: &mut crate::control::HitMap, window: u64, name: &str, work: f64) -> Option<Unsaved> {
     let name: String = name.chars().filter(|c| !c.is_control()).take(80).collect();
     let text = if name.trim().is_empty() {
         tl!("This item has changes that aren't saved. Save them?").to_string()
     } else {
         crate::i18n::fmt(tl!("\"{name}\" has changes that aren't saved. Save them?"), &[("name", name.trim())])
     };
-    ask_unsaved(ctx, hit, window, text, true)
+    ask_unsaved(ctx, hit, window, text, true, work)
 }
 
 /// Another dialog is to take the place of a form called `name` with changes that aren't saved:
 /// whether they may go. `None` until there is an answer; Escape keeps the form.
-fn leave_form(ctx: &egui::Context, hit: &mut crate::control::HitMap, name: &str) -> Option<bool> {
+fn leave_form(ctx: &egui::Context, hit: &mut crate::control::HitMap, name: &str, work: f64) -> Option<bool> {
     let name: String = name.chars().filter(|c| !c.is_control()).take(80).collect();
     let text = crate::i18n::fmt(tl!("\"{name}\" has changes that aren't saved. Continue without saving them?"), &[("name", name.trim())]);
-    ask_unsaved(ctx, hit, 0, text, false).map(|said| said == Unsaved::Discard)
+    ask_unsaved(ctx, hit, 0, text, false, work).map(|said| said == Unsaved::Discard)
 }
 
 /// The question itself. `save`: Save is one of the answers.
-fn ask_unsaved(ctx: &egui::Context, hit: &mut crate::control::HitMap, window: u64, text: String, save: bool) -> Option<Unsaved> {
+fn ask_unsaved(ctx: &egui::Context, hit: &mut crate::control::HitMap, window: u64, text: String, save: bool, work: f64) -> Option<Unsaved> {
     let t = Tokens::get(ctx);
-    let mut answer = None;
+    let (mut answer, mut places) = (None, Vec::new());
     let frame = egui::Frame::window(&ctx.global_style()).fill(t.surface).inner_margin(egui::Margin::same(16));
     let width = (ctx.content_rect().width() - 48.0).clamp(120.0, 420.0);
     // Saving is what Enter means, staying what Escape means, whatever has the keyboard in it;
@@ -4059,6 +4423,8 @@ fn ask_unsaved(ctx: &egui::Context, hit: &mut crate::control::HitMap, window: u6
     // repeats of the Escape that asked to close, which nobody has read the question for yet (#406).
     let layer = crate::keys::modal_layer(egui::Id::unique(("unsaved-changes", window)));
     let (enter, escape) = (crate::keys::take_enter_out(ctx, layer), crate::keys::take_escape(ctx, layer));
+    // (Don't Save, which loses them, answers once the question could be read.)
+    let ready = crate::agent_gate::inline_ready(ctx, layer);
     egui::Modal::new(layer.id).frame(frame).backdrop_color(t.scrim).show(ctx, |ui| {
         ui.set_width(width);
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
@@ -4067,26 +4433,29 @@ fn ask_unsaved(ctx: &egui::Context, hit: &mut crate::control::HitMap, window: u6
         ui.add_space(6.0);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
-            let discard = ui.add(egui::Button::new(tl!("Don't Save")).min_size(vec2(72.0, 26.0)));
+            let discard = ui.add_enabled(ready, egui::Button::new(tl!("Don't Save")).min_size(vec2(72.0, 26.0)));
             let save = save.then(|| primary_button(ui, tl!("Save"), true));
             let save = save.as_ref().map(|save| ("unsavedSave", save, Unsaved::Save));
             for (kind, button, said) in
                 [("unsavedCancel", &cancel, Unsaved::Cancel), ("unsavedDiscard", &discard, Unsaved::Discard)].into_iter().chain(save)
             {
                 hit.add(kind, window, button.rect);
+                places.push(button.rect);
                 if button.clicked() {
                     answer = Some(said);
                 }
             }
         });
     });
-    answer.or(if escape {
+    let answer = answer.or(if escape {
         Some(Unsaved::Cancel)
     } else if enter && save {
         Some(Unsaved::Save)
     } else {
         None
-    })
+    });
+    let stood = crate::agent_gate::inline_stood(ctx, layer, places, work, answer.is_some());
+    answer.filter(|answer| stood || *answer != Unsaved::Discard)
 }
 
 #[cfg(test)]

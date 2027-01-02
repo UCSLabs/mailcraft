@@ -387,7 +387,7 @@ fn a_read_under_way_when_the_account_is_removed_brings_nothing_back() {
     // The read has the old password in hand. Meanwhile the account's secrets are forgotten (it
     // is removed), and it comes back (Undo).
     let account = a.session.mailbox.account(id).cloned().unwrap();
-    a.forget_secrets(&account, true);
+    a.forget_account_secrets(&account);
     assert!(store.held.lock().unwrap().get(&k).is_none(), "the store has forgotten it");
     go.send(()).unwrap();
     for _ in 0..2_000 {

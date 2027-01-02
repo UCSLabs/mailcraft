@@ -487,3 +487,21 @@ fn an_account_without_an_archive_offers_to_ask_again() {
         "the answer is said, and of which mailbox"
     );
 }
+
+/// While the copy before a switch to Microsoft Graph is written no run starts, the archive's read
+/// neither: it starts once that is over (#3335).
+#[test]
+fn the_archive_waits_for_the_copy_before_a_switch() {
+    let (mut app, owner, archive) = app();
+    app.passwords.insert(owner, "an invented password".into());
+    let year = app.session.mailbox.add_folder(archive, None, "2019").unwrap();
+    app.session.view.folder = year;
+    let (copy, _under_way) = crate::graph_switch::tests::a_copy(&app, owner);
+    app.graph_switch_copy = Some(copy);
+    app.archive_tick();
+    assert!(app.archive_reads.is_empty() && !app.archive_failed.contains(&archive), "read under the copy");
+    app.graph_switch_copy = None;
+    app.archive_tick();
+    // (No host here: that the read couldn't start says that it was tried.)
+    assert!(app.archive_failed.contains(&archive), "and after it");
+}

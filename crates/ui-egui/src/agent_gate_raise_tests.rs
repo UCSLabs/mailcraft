@@ -4,7 +4,7 @@
 //! in the main window, and a message an agent starts opens in a window of its own that the system
 //! still puts over the main window (macOS orders it in front, only without the keyboard). So the
 //! main window is asked to come forward once for each question, and no message or appointment
-//! window of its own is made while a question is up: it opens once no question is left. Only an
+//! window of its own is made while a question is up: it opens once the question is answered. Only an
 //! appointment's window with a save or a send to do, or that keeps MailCraft from quitting, is
 //! made at once.
 //!
@@ -27,7 +27,7 @@ use mailcraft_engine::agent::Class;
 use mailcraft_model::{FolderKind, Id};
 use serde_json::{Value, json};
 
-use crate::agent_gate::{LAST_MS, LEAST_MS, WAIT_MS, answer, expire};
+use crate::agent_gate::{LAST_MS, WAIT_MS, answer, expire};
 use crate::control::ControlRequest;
 use crate::windows::Opens;
 use crate::{MailApp, Services};
@@ -271,8 +271,7 @@ impl Host {
 
 /// The agent's message is in its window of the system, over the main window, when it asks to
 /// send it: the main window, where the question is, is asked to come forward for the question,
-/// once. A second question waits behind the first, and has the main window asked forward once
-/// more when it comes up.
+/// once, and once more for the next question.
 #[test]
 fn the_main_window_comes_forward_once_for_each_question() {
     let mut h = host();
@@ -285,19 +284,11 @@ fn the_main_window_comes_forward_once_for_each_question() {
     assert_eq!(h.app.asking.len(), 1, "the send waits for the owner");
     assert_eq!(asked.raised, 1, "the main window, where the question is, is asked to come forward when it comes up");
     assert_eq!(h.passes(5).raised, 0, "and only once while it is up");
-
-    // A second question waits behind the first: it brings nothing forward yet.
-    let message = h.received();
-    h.agent("mail.deletePermanently", json!({"ids": [message]}));
-    assert_eq!(h.passes(3).raised, 0);
-    assert_eq!(h.app.asking.len(), 2, "deleting for good waits for the owner too: {:?}", h.answered());
-
-    // The owner says no to the first: the second comes up, and the main window is asked forward for it.
     answer(&mut h.app, false);
-    assert_eq!(h.passes(5).raised, 1, "once for the question that came up next");
-    answer(&mut h.app, false);
-    assert!(h.app.asking.is_empty());
     assert_eq!(h.passes(5).raised, 0, "nothing is asked any more");
+
+    h.question();
+    assert_eq!(h.passes(5).raised, 0, "once for the next question too");
 }
 
 /// The issue's steps: the bridge's `send_message` starts the message and asks to send it straight
@@ -343,62 +334,56 @@ fn the_owners_yes_sends_the_agents_message_whose_window_waited() {
     assert!(h.app.windows.of_compose(compose).is_none(), "nor kept waiting");
 }
 
-/// What an agent opens while its question is up waits too: another message, as a second
-/// `send_message` starts one, and a message in a window of its own. The system would put either
-/// over the main window and the question. The message the agent opened, which would have come to
-/// the front with the keyboard, has the main window, with the question, asked forward in its
-/// stead; the agent's message, which was to stay behind, doesn't.
+/// A message that the owner's script opens in a window of its own while an agent's question is up
+/// waits too: the system would put it over the main window and the question. It would have come to
+/// the front with the keyboard, so the main window, with the question, is asked forward in its
+/// stead.
 #[test]
-fn windows_an_agent_opens_while_its_question_is_up_wait_for_the_answer() {
+fn a_window_opened_while_a_question_is_up_waits_for_the_answer() {
     let mut h = host();
-    let compose = h.agent_writes("Re: Invoice");
-    assert_eq!(h.passes(3).made, 1);
-    h.agent("compose.send", json!({"compose": compose}));
-    assert_eq!(h.passes(3).raised, 1);
-    assert_eq!(h.app.asking.len(), 1, "the question is up");
-
-    h.agent("mail.new", json!({"to": "someone@example.org", "subject": "Second"}));
-    let started = h.pass();
-    assert_eq!((started.made, started.raised), (0, 0), "the agent's second message waits, behind");
-    assert_eq!(h.answered().unwrap_or_default()["ok"], true, "questions don't hold back what needs no answer");
+    h.question();
     let read = h.received();
-    h.agent("ui.openWindow", json!({"message": read}));
+    h.post(false, "ui.openWindow", json!({"message": read}));
     let up = h.passes(5);
     assert_eq!(h.answered().unwrap_or_default()["ok"], true);
-    assert_eq!(crate::windows::inspect(&h.app).as_array().map_or(0, Vec::len), 3, "both are open, waiting");
-    assert_eq!((up.made, up.raised), (0, 1), "neither is made over the question; the main window is asked forward once, for the message");
+    assert_eq!(crate::windows::inspect(&h.app).as_array().map_or(0, Vec::len), 1, "it is open, waiting");
+    assert_eq!((up.made, up.raised), (0, 1), "it isn't made over the question; the main window is asked forward once");
     assert_eq!(h.app.asking.len(), 1, "the question is still up");
 
     answer(&mut h.app, false);
     let after = h.passes(3);
-    assert_eq!((after.made, after.raised), (2, 0), "once answered, both open");
+    assert_eq!((after.made, after.raised), (1, 0), "once answered, it opens");
 }
 
-/// The calendar in a window of its own (#287) waits too, whether an agent or the owner opens it, and
-/// the main window, with the question, is asked forward in its stead.
+/// The calendar in a window of its own (#287) waits too, and the main window, with the question, is
+/// asked forward in its stead.
 #[test]
 fn a_calendar_window_waits_for_the_question_too() {
-    for agent in [true, false] {
-        let mut h = host();
-        h.question();
-        h.post(agent, "view.newWindow", json!({"module": "calendar"}));
-        let up = h.passes(5);
-        assert_eq!(h.answered().unwrap_or_default()["ok"], true, "agent: {agent}");
-        assert_eq!((up.made, up.raised), (0, 1), "it isn't made over the question (agent: {agent})");
-        assert_eq!(h.app.asking.len(), 1);
+    let mut h = host();
+    h.question();
+    h.post(false, "view.newWindow", json!({"module": "calendar"}));
+    let up = h.passes(5);
+    assert_eq!(h.answered().unwrap_or_default()["ok"], true);
+    assert_eq!((up.made, up.raised), (0, 1), "it isn't made over the question");
+    assert_eq!(h.app.asking.len(), 1);
 
-        answer(&mut h.app, false);
-        let after = h.passes(3);
-        assert_eq!((after.made, after.raised), (1, 0), "once answered, it opens (agent: {agent})");
-    }
+    answer(&mut h.app, false);
+    let after = h.passes(3);
+    assert_eq!((after.made, after.raised), (1, 0), "once answered, it opens");
 }
 
 /// The owner, in a message's window while an agent's question is up, starts a Reply there: its
 /// window, which would have come to the front with the keyboard over the main window, waits too,
 /// and the main window, with the question, is asked to come forward in its stead, once, so the
-/// owner sees why the Reply doesn't open.
+/// owner sees why the Reply doesn't open. It opens once the question is answered, or has run out.
 #[test]
 fn a_reply_the_owner_starts_while_a_question_is_up_brings_the_question_forward() {
+    for answered in [true, false] {
+        a_reply_waits_for_the_question(answered);
+    }
+}
+
+fn a_reply_waits_for_the_question(answered: bool) {
     let mut h = host();
     let read = h.received();
     h.app.run("ui.openWindow", json!({"message": read})).unwrap();
@@ -419,106 +404,14 @@ fn a_reply_the_owner_starts_while_a_question_is_up_brings_the_question_forward()
     assert_eq!((waiting.made, waiting.raised), (0, 1), "it waits, and the main window is asked forward once in its stead");
     assert_eq!(h.app.asking.len(), 1);
 
-    answer(&mut h.app, false);
-    let after = h.passes(3);
-    assert_eq!((after.made, after.raised), (1, 0), "once answered, the Reply opens");
-}
-
-/// The owner has a message in a window of its own, and a question is up, about deleting another
-/// message for good. The owner starts a Reply in the message's window: it waits, and the main
-/// window, with the question, is asked to come forward in its stead, once. While the Reply waits,
-/// a second question comes up, about deleting a third message. Also when the first question was
-/// asked, on the clock questions run out by, stopped in [`host`]: it moves on a millisecond before
-/// the second is asked. The first runs out 50 s after it was asked, and the second, which comes up
-/// then with a moment left, has more ([`crate::agent_gate::LEAST_MS`]).
-fn a_reply_behind_two_questions() -> (Host, f64) {
-    let mut h = host();
-    let read = h.received();
-    h.app.run("ui.openWindow", json!({"message": read})).unwrap();
-    assert_eq!(h.passes(3).made, 1, "the owner has the message in a window of its own");
-    let window = h.app.windows.of_message(read).unwrap();
-    let others: Vec<Id> = h.app.session.mailbox.messages.values().filter(|m| !m.draft && m.id != read).map(|m| m.id).take(2).collect();
-    let [first, second] = others[..] else { panic!("the mailbox has two other messages: {others:?}") };
-    h.agent("mail.deletePermanently", json!({"ids": [first]}));
-    assert_eq!(h.pass().raised, 1, "the first question comes up");
-    let first_asked = crate::control::clock_ms();
-    crate::move_clocks(0.0, 1.0);
-
-    // As the message's window has its Reply button do.
-    h.app.windows.place = Some(Opens::Window { behind: false });
-    let replied = h.app.run("mail.reply", json!({"id": read, "window": window}));
-    h.app.windows.place = None;
-    let compose = replied.unwrap()["compose"].as_u64().unwrap();
-    assert!(h.app.windows.of_compose(compose).is_some(), "the Reply is to open in a window of its own");
-    let waiting = h.passes(5);
-    assert_eq!((waiting.made, waiting.raised), (0, 1), "it waits, and the main window is asked forward once in its stead");
-
-    // The second question comes up after the Reply began to wait.
-    h.agent("mail.deletePermanently", json!({"ids": [second]}));
-    let more = h.passes(3);
-    assert_eq!((more.made, more.raised), (0, 0), "the second waits behind the first, and the Reply still waits");
-    assert_eq!(h.app.asking.len(), 2, "both are up: {:?}", h.answered());
-    (h, first_asked)
-}
-
-/// A Reply the owner starts while a question is up waits until no question is left, the one that
-/// came up while it waited too: it would otherwise cover that one, which comes forward as the
-/// first is answered.
-#[test]
-fn a_reply_the_owner_starts_waits_for_every_question_left() {
-    let (mut h, _) = a_reply_behind_two_questions();
-
-    answer(&mut h.app, false);
-    assert_eq!(h.app.asking.len(), 1, "the second question is up");
-    let next = h.passes(5);
-    assert_eq!((next.made, next.raised), (0, 1), "the Reply still waits; the main window is asked forward for the second question");
-
-    answer(&mut h.app, false);
+    if answered {
+        answer(&mut h.app, false);
+    } else {
+        expire(&mut h.app, crate::control::clock_ms() + WAIT_MS);
+    }
     assert!(h.app.asking.is_empty());
     let after = h.passes(3);
-    assert_eq!((after.made, after.raised), (1, 0), "once no question is left, the Reply opens");
-}
-
-/// The first question runs out 50 s after it was asked, the second later: the Reply still waits,
-/// for the second.
-#[test]
-fn a_reply_the_owner_starts_waits_when_the_first_question_runs_out() {
-    let (mut h, first_asked) = a_reply_behind_two_questions();
-
-    expire(&mut h.app, first_asked + WAIT_MS);
-    let first = h.answers[0].try_recv().unwrap_or_default();
-    assert!(first["error"].as_str().unwrap_or_default().contains("in time"), "the first ran out: {first}");
-    assert_eq!(h.app.asking.len(), 1, "the second is still up");
-    assert!(h.answered().is_none(), "and still waits for the owner");
-    let next = h.passes(5);
-    assert_eq!((next.made, next.raised), (0, 1), "the Reply still waits; the main window is asked forward for the second question");
-
-    answer(&mut h.app, false);
-    let after = h.passes(3);
-    assert_eq!((after.made, after.raised), (1, 0), "once no question is left, the Reply opens");
-}
-
-/// The first question runs out, and the second, asked a moment after it, comes up with a moment
-/// left: it has more time once it comes up, and the Reply waits through it. It opens once the
-/// second has run out too, ten seconds after it came up at the latest.
-#[test]
-fn a_reply_the_owner_starts_waits_for_a_question_given_more_time() {
-    let (mut h, first_asked) = a_reply_behind_two_questions();
-
-    expire(&mut h.app, first_asked + WAIT_MS);
-    let first = h.answers[0].try_recv().unwrap_or_default();
-    assert!(first["error"].as_str().unwrap_or_default().contains("in time"), "the first ran out: {first}");
-    expire(&mut h.app, first_asked + WAIT_MS + 4_000.0);
-    assert_eq!(h.app.asking.len(), 1, "four seconds after it came up, the second is still up");
-    assert!(h.answered().is_none(), "and still waits for the owner");
-    let next = h.passes(5);
-    assert_eq!((next.made, next.raised), (0, 1), "the Reply still waits; the main window is asked forward for the second question");
-
-    expire(&mut h.app, first_asked + WAIT_MS + LEAST_MS);
-    let second = h.answered().unwrap_or_default();
-    assert!(second["error"].as_str().unwrap_or_default().contains("in time"), "the second ran out: {second}");
-    let after = h.passes(3);
-    assert_eq!((after.made, after.raised), (1, 0), "once no question is left, the Reply opens");
+    assert_eq!((after.made, after.raised), (1, 0), "then the Reply opens (answered: {answered})");
 }
 
 /// A question that comes up while the main window is minimized: the system brings forward no
@@ -553,6 +446,7 @@ fn a_request_taken_in_too_late_brings_nothing_forward() {
     assert_eq!(answer["reason"], "ownerSilent", "it has run out: {answer}");
     assert_eq!((pass.raised, pass.attention, h.app.asking.len()), (0, 0, 0), "nothing is asked forward, and no question is up");
 
+    // (Nobody saw it, so it isn't a no that keeps the next one away.)
     h.agent("mail.deletePermanently", json!({"ids": [message]}));
     let pass = h.passes(3);
     assert_eq!((pass.raised, pass.attention, h.app.asking.len()), (1, 1, 1), "one taken in at once is up, and asks for the owner");
@@ -594,10 +488,11 @@ fn a_covered_main_window_comes_forward_for_each_question() {
     assert_eq!((h.logic_alone().1, h.app.asking.len()), (0, 1), "minimized, it would stay where it is");
     h.minimized = false;
     assert_eq!(h.logic_alone().1, 1, "covered, it is asked to come forward");
-    h.agent("mail.deletePermanently", json!({"ids": [message]}));
-    assert_eq!((h.logic_alone().1, h.logic_alone().1, h.app.asking.len()), (0, 0, 2), "once, and not for a question that waits");
+    assert_eq!((h.logic_alone().1, h.logic_alone().1), (0, 0), "once");
 
     answer(&mut h.app, false);
+    h.app.said_no.clear();
+    h.agent("mail.deletePermanently", json!({"ids": [message]}));
     assert_eq!((h.logic_alone().1, h.logic_alone().1), (1, 0), "once for the next question");
     assert_eq!(h.passes(3).raised, 1, "and when it is drawn");
     assert_eq!(h.logic_alone().1, 0, "covered again after that, it stays where the owner put it");
@@ -639,11 +534,11 @@ fn a_meetings_window_told_to_send_keeps_the_send_until_it_is_drawn() {
 fn a_meetings_window_told_to_send_doesnt_wait_for_a_question() {
     let mut h = host();
     h.question();
-    let window = h.opened(true, meeting());
+    let window = h.opened(false, meeting());
     assert_eq!(h.passes(3).made, 0, "with nothing to do, it waits");
 
-    h.post(true, "ui.eventWindow", json!({"window": window, "do": "send"}));
-    h.post(true, "ui.eventWindow", json!({"window": window, "do": "close"}));
+    h.post(false, "ui.eventWindow", json!({"window": window, "do": "send"}));
+    h.post(false, "ui.eventWindow", json!({"window": window, "do": "close"}));
     let told = h.pass();
     let quits = h.app.close_requested();
     let closed = h.answered().unwrap();
@@ -661,9 +556,9 @@ fn a_window_that_saves_over_a_question_brings_the_question_forward() {
     for (fields, action, saved) in [(meeting(), "save", 1), (json!({"new": "meeting"}), "send", 0)] {
         let mut h = host();
         h.question();
-        let window = h.opened(true, fields);
+        let window = h.opened(false, fields);
         h.passes(3);
-        h.post(true, "ui.eventWindow", json!({"window": window, "do": action}));
+        h.post(false, "ui.eventWindow", json!({"window": window, "do": action}));
         let told = h.pass();
         assert_eq!((told.made, h.app.windows.len(), h.meetings()), (1, 1, saved), "{action}: made at once, and still open: {:?}", h.answered());
         assert_eq!((told.raised, told.front), (1, Some(ViewportId::ROOT)), "{action}: the main window is the last asked forward");
@@ -698,24 +593,23 @@ fn a_window_told_to_save_takes_no_other_time_until_it_is_drawn() {
 }
 
 /// The owner quits while a question is up, and MailCraft waits for two appointments' windows that
-/// wait for that question: one has changes that aren't saved (another time an agent proposed), the
+/// wait for that question: one has changes that aren't saved (another time somebody proposed), the
 /// other its recurrence dialog open. Both are made, the first to ask about its changes. The main
-/// window isn't asked forward over them, and a message's window that waits still does. An agent
-/// that closes the first or opens that dialog, which needs nobody's yes, brings no window over the
-/// question.
+/// window isn't asked forward over them, and a message's window that waits still does. The owner's
+/// script that closes the first or opens that dialog brings no window over the question.
 #[test]
 fn quitting_makes_only_the_windows_it_waits_for() {
     let mut h = host();
     let made = h.call(false, "calendar.new", json!({"title": "Planning", "start": "2026-10-16T09:00", "end": "2026-10-16T10:00"})).unwrap();
     h.question();
     let read = h.received();
-    h.opened(true, json!({"message": read}));
+    h.opened(false, json!({"message": read}));
     let proposed = json!({"start": "2026-10-17T09:00", "end": "2026-10-17T10:00"});
-    let window = h.opened(true, json!({"event": made["result"]["id"], "proposed": proposed}));
-    let closed = h.call(true, "ui.eventWindow", json!({"window": window, "do": "close"})).unwrap();
+    let window = h.opened(false, json!({"event": made["result"]["id"], "proposed": proposed}));
+    let closed = h.call(false, "ui.eventWindow", json!({"window": window, "do": "close"})).unwrap();
     assert_eq!(closed["result"]["asking"], true, "{closed}");
-    let recurring = h.opened(true, meeting());
-    let dialog = h.call(true, "ui.eventWindow", json!({"window": recurring, "recurrence": true})).unwrap();
+    let recurring = h.opened(false, meeting());
+    let dialog = h.call(false, "ui.eventWindow", json!({"window": recurring, "recurrence": true})).unwrap();
     assert_eq!(dialog["result"]["recurrence"], true, "{dialog}");
     assert_eq!((h.passes(3).made, h.made.borrow().len()), (0, 0), "none is made over the question");
 

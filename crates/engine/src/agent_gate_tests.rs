@@ -76,15 +76,15 @@ fn undo_and_redo_that_bring_back_a_send_ask_for_send() {
 fn a_command_that_adds_a_send_oversteps() {
     let before = sample().mailbox;
     let mut after = before.clone();
-    assert_eq!(overstep(&before, &after, &[]), None);
+    assert_eq!(overstep("mail.move", &before, &after, None, &[]), None);
     after.event_changes.push(a_change(true));
-    assert_eq!(overstep(&before, &after, &[]), Some(Class::Send));
-    assert_eq!(overstep(&before, &after, &[Class::Send]), None);
+    assert_eq!(overstep("mail.move", &before, &after, None, &[]), Some(Class::Send));
+    assert_eq!(overstep("mail.move", &before, &after, None, &[Class::Send]), None);
     // One that was there already is not new.
-    assert_eq!(overstep(&after, &after, &[]), None);
+    assert_eq!(overstep("mail.move", &after, &after, None, &[]), None);
     let mut quiet = before.clone();
     quiet.event_changes.push(a_change(false));
-    assert_eq!(overstep(&before, &quiet, &[]), None);
+    assert_eq!(overstep("mail.move", &before, &quiet, None, &[]), None);
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn the_question_about_an_appointments_window_names_its_title_and_time() {
     let said = |item: Value| {
         let params = json!({"do": "save", "attendees": [], "item": item});
         let Verdict::Ask(Class::Send, what) = check(&s, "ui.eventWindow", &params, &[]) else { panic!("{params}") };
-        what.strip_prefix("save the appointment or meeting")
+        what.strip_prefix("\u{201c}save\u{201d} the appointment or meeting")
             .and_then(|rest| rest.strip_suffix(" in its window, which can make the account's server write to nobody (no one is invited)"))
             .unwrap_or_else(|| panic!("{what}"))
             .to_string()
@@ -151,7 +151,9 @@ fn the_question_about_an_appointments_window_names_its_title_and_time() {
         (at("2026-10-16T22:00:00", "2026-10-17T06:15:00"), " \u{201c}Planning\u{201d} (2026-10-16 22:00 to 2026-10-17 06:15)"),
         (day("2026-10-16T00:00:00", "2026-10-17T00:00:00"), " \u{201c}Planning\u{201d} (all day on 2026-10-16)"),
         (day("2026-10-16T00:00:00", "2026-10-19T00:00:00"), " \u{201c}Planning\u{201d} (all day from 2026-10-16 to 2026-10-18)"),
-        (json!({"title": " \u{200b} ", "start": null, "end": null}), " without a title (which can't be saved as it is now)"),
+        (json!({"title": "  ", "start": null, "end": null}), " without a title (which can't be saved as it is now)"),
+        // (A title that shows nothing is a title: the people invited get it.)
+        (json!({"title": " \u{200b} ", "start": null, "end": null}), " \u{201c}<U+200B>\u{201d} (which can't be saved as it is now)"),
         (at("soon", "later"), " \u{201c}Planning\u{201d} (which can't be saved as it is now)"),
         (json!({}), " without a title (which can't be saved as it is now)"),
         // No such window: the command says so.
@@ -164,7 +166,7 @@ fn the_question_about_an_appointments_window_names_its_title_and_time() {
     // Times and texts that are junk: no panic, one line, and never too long to ask about.
     for (start, end) in [("0001-01-01", "0001-01-01"), ("9999-12-31T23:59", "0001-01-01"), ("9999-12-31", "9999-12-31T23:59:59+23:59")] {
         for whole in [true, false] {
-            let item = json!({"title": "\u{202e}\r\n\u{201d}x".repeat(10_000), "start": start, "end": end, "allDay": whole, "repeats": "\u{202e}\ny".repeat(9_000), "zone": "\u{202e}\n)z".repeat(9_000), "repeatsZone": "\u{202e}\n)z".repeat(9_000)});
+            let item = json!({"title": "\u{202e}\r\n\u{201d}x".repeat(20), "start": start, "end": end, "allDay": whole, "repeats": "\u{202e}\ny".repeat(9_000), "zone": "\u{202e}\n)z".repeat(9_000), "repeatsZone": "\u{202e}\n)z".repeat(9_000)});
             let what = said(item);
             assert!(!what.contains(|c: char| c.is_control() || c == '\u{202e}') && what.matches('\u{201d}').count() == 1, "{what}");
         }

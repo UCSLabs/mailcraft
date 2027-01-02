@@ -20,7 +20,7 @@ fn a_native_message_window_keeps_its_delete_shortcut_with_the_attachment_ribbon(
     message.attachments = vec![Attachment::new("release-notes.pdf", "application/pdf", b"%PDF-1.4".to_vec())];
     let account = message.account;
     let trash = mailbox.folder_of_kind(account, FolderKind::Deleted).unwrap();
-    let what = What::Message { message: MESSAGE, seen: mailbox.messages.get(&MESSAGE).unwrap().clone() };
+    let what = What::Message { message: MESSAGE, seen: mailbox.messages.get(&MESSAGE).unwrap().clone(), opening: 0 };
     let app = MailApp::new(Session::at(mailbox, NOW, 0), Services::default());
     let mut h = Harness::builder().with_size(vec2(1000.0, 700.0)).allow_missing_glyphs().build_ui_state(
         |ui, (app, what, closed)| {

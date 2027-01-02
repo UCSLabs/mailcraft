@@ -172,6 +172,8 @@ mod own_folders_tests;
 #[cfg(test)]
 mod push_only_tests;
 #[cfg(test)]
+mod read_receipt_tests;
+#[cfg(test)]
 mod recipients_cut_tests;
 #[cfg(test)]
 mod refusal_code_tests;

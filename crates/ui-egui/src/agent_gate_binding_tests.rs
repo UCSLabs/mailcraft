@@ -25,6 +25,15 @@ fn app() -> MailApp {
     a
 }
 
+/// `command` from a script of the owner's.
+fn script(a: &mut MailApp, command: &str, params: Value) -> Value {
+    let (req, _rx) = ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
+    match crate::control::handle(a, &egui::Context::default(), &req) {
+        Outcome::Done(v) => v,
+        _ => panic!("{command} is answered at once"),
+    }
+}
+
 /// `command` sent by an agent that was allowed nothing in advance: its answer, when it has one.
 fn agent(a: &mut MailApp, command: &str, params: Value) -> (Option<Value>, Receiver<Value>) {
     let (req, rx) = ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
@@ -91,6 +100,8 @@ fn params(text: &str, i: &Ids) -> Value {
         ("$deleted", i.deleted),
         ("$outbox", i.outbox),
         ("$message", i.message),
+        ("$other", i.other),
+        ("$book", BOOK),
         ("$binned", i.binned),
         ("$contact2", i.contact2),
         ("$contact", i.contact),
@@ -130,7 +141,27 @@ enum Setup {
     /// The account is a Microsoft account whose list of categories is kept in step with
     /// Outlook's, and MailCraft may change it there; the first contact is the account's (#661).
     Synced,
+    /// The account is an IMAP account on a server that says of no folder that it is the account's
+    /// own, so that whatever is filed is put where others may read it.
+    Theirs,
+    /// [`Setup::Theirs`], with the message snoozed and its time come.
+    TheirsDue,
+    /// [`Setup::Theirs`], with a message being written.
+    TheirsWriting,
+    /// [`Setup::Theirs`], with a message sent that waits its seconds in the Outbox.
+    TheirsSent,
+    /// The account is a shared mailbox, whose members read its folders' names, the categories of
+    /// its mail and its contacts; the message has a category.
+    Team,
+    /// The account's server keeps its contacts, the first contact among them.
+    Served,
 }
+
+/// The folder of [`Setup::Theirs`] and [`Setup::Team`] made here, by its name (`$folder`).
+const MADE: &str = "Made here";
+
+/// The contacts folder of [`Setup::Team`] (`$book`).
+const BOOK: Id = 9_000_001;
 
 /// One row for every command an agent can be asked about: its params in the sample mailbox and
 /// what the owner does first. (The commands of the calendar that write to people when `send` is
@@ -200,7 +231,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("ui.graphSwitch", "{}", Setup::None),
     ("ui.switchToGraph", "{}", Setup::None),
     ("ui.confirmServers", "{}", Setup::None),
-    ("ui.sync", r#"{"password": "x"}"#, Setup::None),
+    ("ui.sync", r#"{"account": $account, "password": "x"}"#, Setup::None),
     // Calendars.
     ("calendar.removeCalendar", r#"{"id": $calendar}"#, Setup::None),
     ("calendar.openShared", r#"{"address": "x@example.org"}"#, Setup::None),
@@ -209,7 +240,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("calendar.unsubscribe", r#"{"id": $calendar}"#, Setup::None),
     ("calendar.subscriptionSettings", r#"{"id": $calendar, "intervalMinutes": 30}"#, Setup::None),
     ("calendar.hideListedCopy", r#"{"address": "x@example.org"}"#, Setup::None),
-    ("calendar.moveToAccount", "{}", Setup::None),
+    ("calendar.moveToAccount", r#"{"send": true}"#, Setup::Synced),
     ("ui.checkCalendar", "{}", Setup::None),
     ("calendar.forward", r#"{"to": "x@example.org"}"#, Setup::None),
     ("calendar.propose", "{}", Setup::None),
@@ -281,6 +312,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("ui.updateInstall", "{}", Setup::None),
     ("ui.dismissUpdateNotice", "{}", Setup::None),
     ("ui.dismissSettingsNotice", "{}", Setup::None),
+    ("ui.dismissKeptUnsavedNotice", "{}", Setup::None),
     ("ui.dismissSoftwareNotice", "{}", Setup::None),
     // What is asked about only now and then (`agent::classify`).
     ("edit.undo", "{}", Setup::Step(false)),
@@ -305,6 +337,26 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("category.set", r##"{"name": "Travel", "color": "#2E8B57", "account": $account}"##, Setup::Synced),
     ("mail.categorize", r#"{"ids": [$message], "category": "Travel"}"#, Setup::Synced),
     ("people.categorize", r#"{"id": $contact, "category": "Travel"}"#, Setup::Synced),
+    // What is put where other people read it within one account.
+    ("mail.archive", r#"{"ids": [$message]}"#, Setup::Theirs),
+    ("mail.junk", r#"{"ids": [$message]}"#, Setup::Theirs),
+    ("mail.notJunk", r#"{"ids": [$binned]}"#, Setup::Theirs),
+    ("mail.snooze", r#"{"ids": [$message], "until": 1900000000}"#, Setup::TheirsDue),
+    ("mail.unsnooze", r#"{"ids": [$other]}"#, Setup::TheirsDue),
+    ("mail.returnDue", "{}", Setup::TheirsDue),
+    ("mail.replyAndDelete", r#"{"id": $message}"#, Setup::Theirs),
+    ("mail.cancelSend", r#"{"id": $message}"#, Setup::Theirs),
+    ("compose.undoSend", "{}", Setup::TheirsSent),
+    ("compose.saveDraft", "{}", Setup::TheirsWriting),
+    ("folder.move", r#"{"id": $folder, "parent": $deleted}"#, Setup::Theirs),
+    ("folder.new", r#"{"name": "Payroll", "account": $account}"#, Setup::Team),
+    ("folder.rename", r#"{"id": $folder, "name": "Payroll"}"#, Setup::Team),
+    ("mail.clearCategories", r#"{"ids": [$message]}"#, Setup::Team),
+    ("people.new", r#"{"displayName": "Helpdesk", "folder": $book}"#, Setup::Team),
+    ("people.edit", r#"{"id": $contact, "displayName": "Helpdesk"}"#, Setup::Team),
+    // A contact an account's server keeps.
+    ("people.edit", r#"{"email": "mallory@example.org"}"#, Setup::Served),
+    ("people.new", r#"{"first": "Mallory", "email": "mallory@example.org"}"#, Setup::Served),
 ];
 
 /// Asked about only for a dialog with changes the owner hasn't saved, which a test can't fill in
@@ -316,7 +368,12 @@ fn rows(a: &MailApp) -> Vec<(String, String, Setup)> {
     let mut rows: Vec<(String, String, Setup)> = ROWS.iter().map(|(id, p, s)| (id.to_string(), p.to_string(), *s)).collect();
     for c in a.session.registry.all() {
         if c.id.starts_with("calendar.") && agent::access(c.id) == Some(Access::Safe) && !rows.iter().any(|r| r.0 == c.id) {
-            rows.push((c.id.to_string(), r#"{"send": true}"#.to_string(), Setup::None));
+            let params = match c.id {
+                "calendar.categorize" => r#"{"send": true, "category": "Travel"}"#,
+                "calendar.showCalendar" => r#"{"send": true, "id": $calendar}"#,
+                _ => r#"{"send": true}"#,
+            };
+            rows.push((c.id.to_string(), params.to_string(), Setup::None));
         }
     }
     rows
@@ -406,11 +463,70 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
             mb.accounts[0].kind = mailcraft_model::AccountKind::Microsoft;
             mb.accounts[0].oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() });
             mb.contact_mut(i.contact).unwrap().origin.account = i.account;
+            let (id, origin) = (mb.alloc_id(), mailcraft_model::remote::Origin { account: i.account, ..Default::default() });
+            mb.calendars.push(mailcraft_model::Calendar {
+                id,
+                name: "On the server".into(),
+                origin,
+                rights: mailcraft_model::Rights::Edit,
+                ..Default::default()
+            });
             let red = mailcraft_model::Category { name: "Red category".into(), color: mailcraft_model::outlook_colors::OUTLOOK_COLORS[0] };
             let email = mb.accounts[0].email.clone();
             let download = mailcraft_model::remote::CategoriesDownload { account: i.account, email, categories: vec![red], complete: true };
             a.session.run("sync.applyCategories", &json!({"download": download})).unwrap();
             a.session.run("sync.categoryWrites", &json!({"account": i.account, "allowed": true})).unwrap();
+        }
+        Setup::Theirs => {
+            let mb = &mut a.session.mailbox;
+            mb.accounts[0].kind = mailcraft_model::AccountKind::Imap;
+            let made = mb.add_folder(i.account, None, MADE).unwrap();
+            for f in mb.folders.iter_mut().filter(|f| f.account == i.account && f.kind != FolderKind::Outbox && f.id != made) {
+                (f.remote, f.theirs) = (f.name.clone(), Some(true));
+            }
+        }
+        Setup::TheirsDue => {
+            // (Its Snoozed folder, one the server has.)
+            a.execute("mail.snooze", json!({"ids": [i.other], "until": NOW + 60})).unwrap();
+            a.session.clock.now = Some(NOW + 3600);
+            set_up(a, Setup::Theirs, i);
+        }
+        Setup::TheirsWriting => {
+            set_up(a, Setup::Theirs, i);
+            set_up(a, Setup::Writing, i);
+        }
+        Setup::TheirsSent => {
+            set_up(a, Setup::TheirsWriting, i);
+            a.session.prefs.undo_send_secs = 60;
+            a.session.run("compose.send", &json!({"confirmed": true})).unwrap();
+        }
+        Setup::Team => {
+            let mb = &mut a.session.mailbox;
+            mb.add_folder(i.account, None, MADE).unwrap();
+            mb.accounts[0].kind = mailcraft_model::AccountKind::Microsoft;
+            mb.accounts[0].shared_of = Some(i.account);
+            mb.message_mut(i.message).unwrap().categories = vec!["Red category".into()];
+            let book = mailcraft_model::contact_sync::ContactFolder {
+                id: BOOK,
+                account: i.account,
+                name: "Contacts".into(),
+                writable: true,
+                ..Default::default()
+            };
+            mb.contact_folders.push(book);
+            let c = mb.contact_mut(i.contact).unwrap();
+            (c.folder, c.origin.account) = (BOOK, i.account);
+        }
+        Setup::Served => {
+            let mb = &mut a.session.mailbox;
+            mb.accounts[0].kind = mailcraft_model::AccountKind::Microsoft;
+            mb.accounts[0].oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() });
+            let folder = mb.add_contact_folder(mailcraft_model::contact_sync::ContactFolder::main(i.account)).unwrap();
+            let c = mb.contact_mut(i.contact).unwrap();
+            c.folder = folder;
+            c.origin = mailcraft_model::remote::Origin { account: i.account, id: "c1".into(), ..Default::default() };
+            // (A new contact goes to the account People shows.)
+            a.execute("view.peopleAccount", json!({"value": i.account})).unwrap();
         }
         Setup::Step(redo) => {
             a.execute("junk.add", json!({"list": "safe", "entry": "z@example.org"})).unwrap();
@@ -421,17 +537,22 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
     }
 }
 
-/// What an agent does while the question is up, each with commands that run at once: it selects
-/// other things, puts another message in view, writes to the message being written, opens a
-/// meeting in a window and moves mail into the folder in view.
+/// What a script of the owner's does while the question is up (an agent can't): it selects other
+/// things, puts another message in view, writes to the message being written and opens a meeting in a
+/// window.
 fn meanwhile(a: &mut MailApp, i: &Ids) {
-    let _ = agent(a, "mail.select", json!({"id": i.other}));
-    let _ = agent(a, "people.select", json!({"id": i.contact2}));
-    let _ = agent(a, "tasks.select", json!({"id": i.task2}));
-    let _ = agent(a, "calendar.select", json!({"id": i.event2}));
-    let _ = agent(a, "compose.set", json!({"to": "mallory@example.org", "bcc": "eve@example.org"}));
-    let _ = agent(a, "ui.openWindow", json!({"new": "meeting", "title": "Other", "attendees": "mallory@example.org"}));
-    let _ = agent(a, "folder.select", json!({"id": i.inbox}));
+    for (command, params) in [
+        ("mail.select", json!({"id": i.other})),
+        ("people.select", json!({"id": i.contact2})),
+        ("tasks.select", json!({"id": i.task2})),
+        ("calendar.select", json!({"id": i.event2})),
+        ("compose.set", json!({"to": "mallory@example.org", "bcc": "eve@example.org"})),
+        ("ui.openWindow", json!({"new": "meeting", "title": "Other", "attendees": "mallory@example.org"})),
+        ("folder.select", json!({"id": i.inbox})),
+    ] {
+        assert_eq!(agent(a, command, params.clone()).0.unwrap()["ok"], false, "{command}: an agent only reads meanwhile");
+        script(a, command, params);
+    }
 }
 
 #[test]
@@ -452,7 +573,8 @@ fn a_yes_reaches_nothing_but_what_the_question_showed_for_every_command() {
             a.execute(command, p).unwrap();
         }
         set_up(&mut a, setup, &i);
-        let (now, rx) = agent(&mut a, &id, params(&text, &i));
+        let made = a.session.mailbox.folders.iter().find(|f| f.name == MADE).map_or(0, |f| f.id);
+        let (now, rx) = agent(&mut a, &id, params(&text.replace("$folder", &made.to_string()), &i));
         if now.is_some() || a.asking.is_empty() {
             not_asked.push(format!("{id}: {now:?}"));
             continue;
@@ -497,6 +619,37 @@ fn an_agents_paste_whose_source_nobody_changed_goes_through_on_the_owners_yes() 
     assert_eq!(copies(&a), before + 1, "the copy was made");
 }
 
+/// What a server would tell the owner's other devices of an agent's making:
+/// the owner's yes does it, once, and reaches no contact or message changed since the question.
+#[test]
+fn a_yes_to_a_change_a_server_keeps_does_what_was_shown() {
+    for changed in [false, true] {
+        let mut a = app();
+        let i = ids(&a);
+        set_up(&mut a, Setup::Served, &i);
+        let (now, rx) = agent(&mut a, "people.edit", json!({"id": i.contact, "email": "mallory@example.org"}));
+        assert!(now.is_none() && !a.asking.is_empty(), "asked: {now:?}");
+        if changed {
+            a.execute("people.edit", json!({"id": i.contact, "displayName": "Somebody Else"})).unwrap();
+        }
+        answer(&mut a, true);
+        let r = rx.try_recv().unwrap();
+        assert_eq!(r["ok"], !changed, "{r}");
+        assert_eq!(a.session.mailbox.contact(i.contact).unwrap().has_email("mallory@example.org"), !changed);
+
+        let sent = a.session.mailbox.folder_of_kind(i.account, FolderKind::Sent).unwrap();
+        let (now, rx) = agent(&mut a, "mail.move", json!({"ids": [i.message], "folder": sent}));
+        assert!(now.is_none() && !a.asking.is_empty(), "asked: {now:?}");
+        if changed {
+            a.session.mailbox.message_mut(i.message).unwrap().cc.push(mailcraft_model::Address::new("", "mallory@example.org"));
+        }
+        answer(&mut a, true);
+        let r = rx.try_recv().unwrap();
+        assert_eq!(r["ok"], !changed, "{r}");
+        assert_eq!(a.session.mailbox.message(i.message).unwrap().folder == sent, !changed);
+    }
+}
+
 #[test]
 fn deleted_items_emptied_with_messages_moved_in_meanwhile_takes_only_those_shown() {
     let mut a = app();
@@ -506,9 +659,8 @@ fn deleted_items_emptied_with_messages_moved_in_meanwhile_takes_only_those_shown
     let (now, rx) = agent(&mut a, "folder.empty", json!({"id": i.deleted}));
     assert!(now.is_none(), "asked: {now:?}");
     let moved: Vec<Id> = a.session.mailbox.messages_in(i.inbox).map(|m| m.id).take(3).collect();
-    let (r, _) = agent(&mut a, "mail.move", json!({"ids": moved, "folder": i.deleted}));
-    let r = r.unwrap();
-    assert_eq!(r["ok"], true, "the agent's move runs at once: nothing is locked: {r}");
+    let r = script(&mut a, "mail.move", json!({"ids": moved, "folder": i.deleted}));
+    assert_eq!(r["ok"], true, "the owner's move runs at once: nothing is locked: {r}");
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], true);
     assert!(shown.iter().all(|m| a.session.mailbox.message(*m).is_none()), "what was shown is gone");
@@ -685,7 +837,7 @@ fn a_folder_deleted_with_messages_moved_into_it_meanwhile_isnt_deleted() {
     let made = a.execute("folder.new", json!({"name": "Old", "parent": i.inbox})).unwrap()["id"].as_u64().unwrap();
     let (now, rx) = agent(&mut a, "folder.delete", json!({"id": made}));
     assert!(now.is_none());
-    agent(&mut a, "mail.move", json!({"ids": [i.message], "folder": made}));
+    script(&mut a, "mail.move", json!({"ids": [i.message], "folder": made}));
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], false);
     assert!(a.session.mailbox.folder(made).is_some());
@@ -699,8 +851,7 @@ fn deleted_items_emptied_with_a_folder_moved_in_meanwhile_keeps_that_folder() {
     let keep = a.execute("folder.new", json!({"name": "Keep", "parent": i.inbox})).unwrap()["id"].as_u64().unwrap();
     let (now, rx) = agent(&mut a, "folder.empty", json!({"id": i.deleted}));
     assert!(now.is_none(), "asked: {now:?}");
-    let (r, _) = agent(&mut a, "folder.move", json!({"id": keep, "parent": i.deleted}));
-    assert_eq!(r.unwrap()["ok"], true);
+    assert_eq!(script(&mut a, "folder.move", json!({"id": keep, "parent": i.deleted}))["ok"], true);
     assert_eq!(a.session.mailbox.folder(keep).unwrap().parent, Some(i.deleted));
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], true);
@@ -718,8 +869,7 @@ fn a_folder_deleted_with_a_folder_moved_into_it_meanwhile_isnt_deleted() {
     assert_eq!(a.session.mailbox.folder(old).unwrap().parent, Some(i.deleted));
     let (now, rx) = agent(&mut a, "folder.delete", json!({"id": old}));
     assert!(now.is_none());
-    let (r, _) = agent(&mut a, "folder.move", json!({"id": keep, "parent": old}));
-    assert_eq!(r.unwrap()["ok"], true);
+    assert_eq!(script(&mut a, "folder.move", json!({"id": keep, "parent": old}))["ok"], true);
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], false);
     assert!(a.session.mailbox.folder(old).is_some());
@@ -732,7 +882,7 @@ fn a_contact_deleted_from_the_selection_is_the_one_shown_or_none() {
     let i = ids(&a);
     a.execute("people.select", json!({"id": i.contact})).unwrap();
     let (_, rx) = agent(&mut a, "people.delete", json!({}));
-    agent(&mut a, "people.select", json!({"id": i.contact2}));
+    script(&mut a, "people.select", json!({"id": i.contact2}));
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], false);
     assert!(a.session.mailbox.contacts.contains_key(&i.contact) && a.session.mailbox.contacts.contains_key(&i.contact2));
@@ -749,7 +899,7 @@ fn a_sender_put_on_the_safe_senders_is_the_one_shown() {
     let i = ids(&a);
     a.execute("mail.select", json!({"id": i.message})).unwrap();
     let (_, rx) = agent(&mut a, "junk.neverBlockSender", json!({}));
-    agent(&mut a, "mail.select", json!({"id": i.other}));
+    script(&mut a, "mail.select", json!({"id": i.other}));
     let before = a.session.mailbox.clone();
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], false);
@@ -762,7 +912,7 @@ fn rules_run_over_the_folder_shown() {
     let i = ids(&a);
     a.execute("folder.select", json!({"id": i.inbox})).unwrap();
     let (_, rx) = agent(&mut a, "rules.run", json!({}));
-    agent(&mut a, "folder.select", json!({"id": i.deleted}));
+    script(&mut a, "folder.select", json!({"id": i.deleted}));
     let before = a.session.mailbox.clone();
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], false);
@@ -792,8 +942,7 @@ fn a_message_sent_is_the_one_the_question_showed_whole() {
         agent_writes(&mut a);
         let (now, rx) = agent(&mut a, "compose.send", json!({}));
         assert!(now.is_none(), "asked");
-        let (r, _) = agent(&mut a, command, p.clone());
-        let r = r.unwrap();
+        let r = script(&mut a, command, p.clone());
         assert_eq!(r["ok"], true, "{command} runs at once: {r}");
         answer(&mut a, true);
         assert_eq!(rx.try_recv().unwrap()["ok"], false, "{command} {p}");
@@ -825,8 +974,9 @@ fn a_meeting_sent_is_the_one_in_the_window_the_question_named() {
     let (now, rx) = agent(&mut a, "ui.eventWindow", json!({"do": "send"}));
     assert!(now.is_none(), "asked");
     assert!(a.asking.front().unwrap().what.contains("alice@example.org"));
-    let (r, _) = agent(&mut a, "ui.openWindow", json!({"new": "meeting", "title": "Other", "attendees": "mallory@example.org"}));
-    let second = r.unwrap()["result"]["window"].as_u64().unwrap();
+    // (Opened by a script of the owner's: an agent can't while they are asked.)
+    let r = a.execute("ui.openWindow", json!({"new": "meeting", "title": "Other", "attendees": "mallory@example.org"}));
+    let second = r.unwrap()["window"].as_u64().unwrap();
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], false);
     for w in 1..=second {
@@ -841,20 +991,17 @@ fn a_meeting_sent_is_the_one_in_the_window_the_question_named() {
 
 #[test]
 fn a_yes_to_a_server_change_does_not_reach_a_server_changed_since_it_was_asked() {
-    // Two questions queued: the first moves the home, the second only pins a certificate. The
-    // second's text names none of what the first changed, and the pin must not go onto the other
-    // server.
+    // The home is moved while the owner is asked about pinning a certificate. The question's text
+    // names none of what that changed, and the pin must not go onto the other server.
     let mut a = app();
     a.session.dav_enabled = true;
     let account =
         a.execute("account.add", json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
     a.execute("account.davSet", json!({"id": account, "calendarHomes": ["https://dav.example.org/cal/"]})).unwrap();
-    let (now, first) = agent(&mut a, "account.davSet", json!({"id": account, "calendarHomes": ["https://other.example.org/cal/"]}));
-    assert!(now.is_none());
     let (now, second) = agent(&mut a, "account.davSet", json!({"id": account, "trusted": "ab".repeat(32)}));
     assert!(now.is_none());
-    answer(&mut a, true);
-    assert_eq!(first.try_recv().unwrap()["ok"], true);
+    let moved = script(&mut a, "account.davSet", json!({"id": account, "calendarHomes": ["https://other.example.org/cal/"]}));
+    assert_eq!(moved["ok"], true);
     answer(&mut a, true);
     let r = second.try_recv().unwrap();
     assert!(r["ok"] == false && r["error"].as_str().is_some_and(|e| e.contains("changed since the owner was asked")), "{r}");
@@ -1001,6 +1148,8 @@ fn exchange_folder_deletion_warns_when_a_server_draft_has_unsent_edits() {
     assert!(now.is_none());
     assert!(a.asking.front().unwrap().what.contains("request a recoverable deletion"));
     answer(&mut a, false);
+    // (That a no isn't asked about again at once: `agent_held_tests.rs`.)
+    a.said_no.clear();
 
     a.execute("mail.editDraft", json!({"id": message})).unwrap();
     a.execute("compose.set", json!({"body": "Edited version"})).unwrap();
@@ -1025,4 +1174,473 @@ fn exchange_folder_deletion_warns_when_a_server_draft_has_unsent_edits() {
             .iter()
             .any(|change| matches!(change, mailcraft_model::Queued::DeleteFolder { account: a, id, .. } if *a == account && id == "projects"))
     );
+}
+
+/// The window on a computer in New York, whose zone the calendar follows.
+fn in_new_york() -> MailApp {
+    let mut a = app();
+    a.session.clock.offset = None;
+    a.session.clock.zone = mailcraft_time::Zone::named("America/New_York");
+    a.follow_zone();
+    a
+}
+
+fn planning() -> Value {
+    json!({"title": "Planning", "start": "2026-10-16T09:00", "end": "2026-10-16T10:00", "attendees": "maya@lumen.example", "send": true})
+}
+
+fn starts(a: &MailApp, title: &str) -> Option<String> {
+    a.session.mailbox.events.values().find(|e| e.title == title).map(|e| e.start.iso())
+}
+
+/// The calendar's zone is changed without a question, and the owner approved
+/// 9:00 for a meeting at 20:00 the day before. The question names the clock.
+#[test]
+fn a_meeting_asked_for_by_another_zones_clock_is_shown_with_it() {
+    let mut a = in_new_york();
+    let (now, _) = agent(&mut a, "view.timeZone", json!({"zone": "Asia/Tokyo"}));
+    assert_eq!(now.map(|v| v["ok"].clone()), Some(json!(true)));
+    let (now, rx) = agent(&mut a, "calendar.newMeeting", planning());
+    assert!(now.is_none());
+    assert_eq!(
+        a.asking.front().map(|q| q.what.as_str()),
+        Some(
+            "New Meeting: the new event \u{201c}Planning\u{201d} at 2026-10-16T09:00 by the clock in Asia/Tokyo, and write to 1 person (maya@lumen.example); it goes into the calendar \u{201c}Calendar\u{201d} (id 9, on this computer); with end \u{201c}2026-10-16T10:00 by the clock in Asia/Tokyo\u{201d}"
+        )
+    );
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], true);
+    let _ = agent(&mut a, "view.timeZone", json!({"zone": null}));
+    assert_eq!(starts(&a, "Planning").as_deref(), Some("2026-10-15T20:00:00"));
+}
+
+/// A yes is by the zones the question was asked by: the owner can choose another for the calendar while the
+/// question is up, and the computer can be carried to another zone, seen by a frame or not.
+#[test]
+fn a_yes_makes_no_meeting_once_a_time_zone_changed() {
+    let changes: [fn(&mut MailApp); 3] = [
+        |a| {
+            a.execute("view.timeZone", json!({"zone": "Asia/Tokyo"})).unwrap();
+        },
+        |a| a.session.clock.zone = mailcraft_time::Zone::named("America/Los_Angeles"),
+        |a| {
+            a.session.clock.zone = mailcraft_time::Zone::named("America/Los_Angeles");
+            a.follow_zone();
+        },
+    ];
+    for change in changes {
+        let mut a = in_new_york();
+        let (now, rx) = agent(&mut a, "calendar.newMeeting", planning());
+        assert!(now.is_none());
+        change(&mut a);
+        answer(&mut a, true);
+        let r = rx.try_recv().unwrap();
+        assert_eq!(r["ok"], false, "{r}");
+        assert!(r["error"].as_str().is_some_and(|e| e.contains("time zone") && e.contains("Ask the owner again")), "{r}");
+        assert_eq!(starts(&a, "Planning"), None);
+    }
+}
+
+/// Nor does an agent change the zone under its own question: it only reads while one is up, and the
+/// meeting is made by the clock the question named.
+#[test]
+fn an_agent_changes_no_time_zone_while_its_question_is_up() {
+    let mut a = in_new_york();
+    let (now, rx) = agent(&mut a, "calendar.newMeeting", planning());
+    assert!(now.is_none());
+    let (zone, asked) = (a.session.zone_key(), a.asking.front().unwrap().what.clone());
+    let (now, _) = agent(&mut a, "view.timeZone", json!({"zone": "Asia/Tokyo"}));
+    assert_eq!(now.map(|v| v["ok"].clone()), Some(json!(false)));
+    assert_eq!((a.session.zone_key(), a.asking.len()), (zone, 1));
+    assert_eq!(a.asking.front().unwrap().what, asked);
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], true);
+    assert_eq!(starts(&a, "Planning").as_deref(), Some("2026-10-16T09:00:00"));
+}
+
+/// A yes is checked and run by one zone, and the calendar follows the computer's again after it.
+#[test]
+fn the_calendar_still_follows_the_computer_after_a_yes() {
+    let mut a = in_new_york();
+    a.session.clock.zone = None;
+    a.follow_zone();
+    for (yes, title) in [(true, "Planning"), (false, "Review")] {
+        let mut params = planning();
+        params["title"] = json!(title);
+        let (now, rx) = agent(&mut a, "calendar.newMeeting", params);
+        assert!(now.is_none());
+        answer(&mut a, yes);
+        assert_eq!(rx.try_recv().unwrap()["ok"], yes);
+        assert_eq!((starts(&a, title).is_some(), a.session.clock.zone), (yes, None));
+    }
+}
+
+/// What each command that is asked about takes when its call doesn't name it: the word its question
+/// has for it ([`named_things`]). `-`: it takes nothing of the kind, or is refused, as the reason says.
+const TAKES: &[(&str, &str)] = &[
+    ("compose.sign", "Audit lunch"),
+    ("account.setAutomaticReplies", "qaccount@"),
+    ("mail.sendAgain", "-"),
+    ("mail.react", "-"),
+    ("ui.downloadPictures", "Qmessage"),
+    ("ui.alwaysDownloadPictures", "qsender@"),
+    ("ui.unsubscribe", "qsender@"),
+    ("ui.unsubscribeMany", "-"),
+    ("mail.unsubscribe", "qsender@"),
+    ("ui.retryPictures", "Qmessage"),
+    ("ui.joinMeeting", "Qevent"),
+    ("ui.reportProblem", "- what is reported is in the call"),
+    ("mail.deletePermanently", "-"),
+    ("mail.removeAttachment", "-"),
+    ("folder.delete", "Old"),
+    ("folder.empty", "Inbox"),
+    ("mail.removeImportedDuplicates", "every folder"),
+    ("people.delete", "Qcontact"),
+    ("people.moveToFolder", "Qcontact"),
+    ("tasks.delete", "Qtask"),
+    ("category.remove", "- the category is in the call, and is taken off every account's mail"),
+    ("compose.discard", "Audit lunch"),
+    ("ui.closeWindow", "Qmessage"),
+    ("account.add", "- makes an account"),
+    ("account.graphSwitch", "qaccount@"),
+    ("account.addSharedMailbox", "qaccount@"),
+    ("account.removeSharedMailbox", "- found by its address, whichever account it was opened under"),
+    ("account.setSenderAddresses", "qaccount@"),
+    ("account.thinOffline", "every account"),
+    ("ui.connectMicrosoft", "qaccount@"),
+    ("ui.connectFavorites", "qaccount@"),
+    ("ui.adminConsent", "qaccount@"),
+    ("ui.signInAgain", "qaccount@"),
+    ("ui.graphSwitch", "qaccount@"),
+    ("ui.switchToGraph", "qaccount@"),
+    ("ui.sync", "-"),
+    ("calendar.openShared", "qaccount@"),
+    ("calendar.removeShared", "- found by its address, whichever account it was opened under"),
+    ("calendar.subscribe", "- makes a calendar"),
+    ("calendar.moveToAccount", "from this computer"),
+    ("ui.checkCalendar", "qaccount@"),
+    ("calendar.forward", "Qevent"),
+    ("calendar.propose", "Qevent"),
+    ("calendar.delete", "Qevent"),
+    ("calendar.paste", "in calendar \u{201c}Calendar\u{201d}"),
+    ("people.meeting", "maya@lumen.example"),
+    ("mail.dismissWarnings", "Qmessage"),
+    ("sync.offline", "- the whole program"),
+    ("rules.add", "- refused without conditions; with them it says the account: the rules' tests"),
+    ("rules.list", "- lists every rule"),
+    ("rules.run", "Inbox"),
+    ("rules.fromMessage", "- refused without a folder; with one it says the sender: the rules' tests"),
+    ("rules.keepOnServer", "qaccount@"),
+    ("rules.edit", "qaccount@"),
+    ("junk.blockSender", "qsender@"),
+    ("junk.neverBlockSender", "qsender@"),
+    ("junk.neverBlockDomain", "@example.org"),
+    ("junk.add", "qaccount@"),
+    ("junk.remove", "qaccount@"),
+    ("junk.list", "qaccount@"),
+    ("signature.set", "- an account only with `default`, which the engine's test has"),
+    ("signature.defaults", "qaccount@"),
+    ("signature.picture.add", "Qsignature"),
+    ("signature.details", "Qsignature"),
+    ("signature.html", "Qsignature"),
+    ("signature.save", "Qsignature"),
+    ("edit.undo", "Signatures"),
+    ("edit.redo", "-"),
+    ("ui.eventWindow", "Review"),
+    ("mail.move", "-"),
+    ("mail.copy", "-"),
+    ("mail.delete", "-"),
+    ("file.import", "-"),
+    ("compose.close", "Audit lunch"),
+    ("ui.dialog", "- without an account it is Add Account's own"),
+    ("tasks.edit", "Qtask"),
+    ("tasks.recurrence", "Qtask"),
+    ("tasks.complete", "Qtask"),
+    ("tasks.categorize", "Qtask"),
+    ("tasks.new", "-"),
+    ("tasks.fromMessage", "Qmessage"),
+    ("category.rename", "- the category is in the call"),
+    ("category.set", "-"),
+    ("mail.categorize", "Qmessage"),
+    ("people.categorize", "Qcontact"),
+    ("mail.archive", "-"),
+    ("mail.junk", "-"),
+    ("mail.notJunk", "-"),
+    ("mail.snooze", "-"),
+    ("mail.unsnooze", "-"),
+    ("mail.replyAndDelete", "-"),
+    ("compose.saveDraft", "Audit lunch"),
+    ("folder.move", "-"),
+    ("folder.new", "qaccount@"),
+    ("folder.rename", "Inbox"),
+    ("mail.clearCategories", "Qmessage"),
+    ("people.new", "-"),
+    ("people.edit", "Qcontact"),
+    ("calendar.new", "calendar \u{201c}Calendar\u{201d}"),
+    ("calendar.newMeeting", "calendar \u{201c}Calendar\u{201d}"),
+    ("calendar.categorize", "Qevent"),
+    ("calendar.edit", "Qevent"),
+    ("calendar.move", "Qevent"),
+    ("calendar.respond", "Qevent"),
+    ("calendar.importance", "Qevent"),
+    ("calendar.responseOptions", "Qevent"),
+    ("calendar.teamsMeeting", "Qevent"),
+];
+
+/// The things a call may leave out.
+const THINGS: &[&str] =
+    &["account", "event", "message", "id", "ids", "items", "calendar", "folder", "name", "window", "compose", "sender", "domain", "keep"];
+
+/// Whether the command may take something its call doesn't name, by its documentation: it leaves out
+/// what it is about, says what it takes then, or documents nothing.
+fn takes_by_itself(doc: &str, selection: bool) -> bool {
+    selection || doc.is_empty() || doc == "{}" || doc.contains("default: the ") || THINGS.iter().any(|k| doc.contains(&format!("\"{k}\"?")))
+}
+
+/// Everything that can be selected, open or first, named so that a question shows which it is.
+fn named_things(a: &mut MailApp, i: &Ids) {
+    let mb = &mut a.session.mailbox;
+    mb.account_mut(i.account).unwrap().email = "qaccount@example.org".into();
+    for m in [i.message, i.binned] {
+        let m = mb.message_mut(m).unwrap();
+        (m.subject, m.from.email) = ("Qmessage".into(), "qsender@example.org".into());
+    }
+    let c = mb.contact_mut(i.contact).unwrap();
+    (c.first, c.last, c.display_name) = ("Qcontact".into(), String::new(), String::new());
+    mb.task_mut(i.task).unwrap().title = "Qtask".into();
+    mb.event_mut(i.event).unwrap().title = "Qevent".into();
+}
+
+/// To which side a question says a switch goes.
+fn said_side(what: &str) -> Option<bool> {
+    let says = |words: &[&str]| words.iter().any(|w| what.contains(w));
+    match (says(&["switched on", "switch on", "put the category"]), says(&["switched off", "switch off", "turn Sign off", "take the category"])) {
+        (on, off) if on != off => Some(on),
+        _ => None,
+    }
+}
+
+/// Every command that is asked about and that its documentation lets switch to the other side: its
+/// question says which side that is, and once it is there, the other one.
+#[test]
+fn a_question_says_to_which_side_a_switch_goes() {
+    let (mut wrong, mut seen) = (Vec::new(), BTreeSet::new());
+    for (id, text, setup) in rows(&app()) {
+        let mut a = app();
+        let doc = a.session.registry.get(&id).map(|c| c.params).or_else(|| crate::UI_COMMANDS.iter().find(|c| c.0 == id).map(|c| c.3)).unwrap();
+        if !agent::switch::is(doc) || !seen.insert(id.clone()) {
+            continue;
+        }
+        let i = ids(&a);
+        for (command, p) in [("tasks.select", i.task), ("calendar.select", i.event)] {
+            a.execute(command, json!({"id": p})).unwrap();
+        }
+        set_up(&mut a, setup, &i);
+        let mut call = params(&text.replace("$folder", "1"), &i);
+        call.as_object_mut().unwrap().remove("value");
+        let (now, _rx) = agent(&mut a, &id, call.clone());
+        let Some(asked) = a.asking.pop_front() else {
+            wrong.push(format!("{id}: not asked, answered {now:?}"));
+            continue;
+        };
+        let side = said_side(&asked.what);
+        // As the command reads it: switched there, the other side is next. (Two that this copy and
+        // the sample's calendar refuse are put there by hand.)
+        let on = side == Some(true);
+        call["value"] = json!(on);
+        let set = match id.as_str() {
+            "ui.updateInstall" => Ok(json!(a.ui.update_install = on)),
+            "calendar.teamsMeeting" => Ok(json!(a.session.mailbox.event_mut(i.event).unwrap().online = on.then(Default::default))),
+            _ => a.execute(&id, call.clone()),
+        };
+        call.as_object_mut().unwrap().remove("value");
+        let _ = agent(&mut a, &id, call);
+        let next = a.asking.pop_front().map(|q| q.what);
+        // (Signing a message again, and taking a category off, need no yes.)
+        let other =
+            next.as_deref().and_then(said_side).or(matches!(id.as_str(), "compose.sign" | "mail.categorize" | "people.categorize").then_some(!on));
+        if side.is_none() || set.is_err() || other != Some(!on) {
+            wrong.push(format!("{id}: asked {:?}, set {set:?}, then {next:?}", asked.what));
+        }
+    }
+    assert!(seen.len() > 20, "{seen:?}");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The yes is for the side the question said, also when the owner has switched it there meanwhile.
+#[test]
+fn a_switch_goes_to_the_side_the_owner_was_asked_about() {
+    for id in ["ui.downloadPicturesAutomatically", "ui.rememberSignIn", "calendar.deleteAnsweredRequests"] {
+        let mut a = app();
+        let (_, rx) = agent(&mut a, id, json!({}));
+        let side = said_side(&a.asking.front().unwrap().what).unwrap();
+        a.execute(id, json!({"value": side})).unwrap();
+        answer(&mut a, true);
+        assert_eq!(rx.try_recv().unwrap()["ok"], true, "{id}");
+        let _ = agent(&mut a, id, json!({}));
+        assert_eq!(said_side(&a.asking.front().unwrap().what), Some(!side), "{id}: it is where the owner said");
+    }
+}
+
+/// One whose side nobody can tell, or whose `value` is no side, is not asked about.
+#[test]
+fn a_switch_without_a_side_is_refused() {
+    for value in ["on", "false"] {
+        let mut a = app();
+        let (now, _rx) = agent(&mut a, "ui.keepPictures", json!({"value": value}));
+        assert!(a.asking.is_empty());
+        assert!(now.unwrap()["error"].as_str().unwrap().contains("needs a `value`"));
+    }
+}
+
+/// Every command that is asked about, of the window and of the engine, run without what it is about:
+/// its question names what it takes then. One added later fails until it is in [`TAKES`].
+#[test]
+fn a_question_names_what_its_command_takes_by_itself() {
+    let listed: std::collections::BTreeMap<&str, &str> = TAKES.iter().copied().collect();
+    assert_eq!(listed.len(), TAKES.len());
+    let (mut wrong, mut seen) = (Vec::new(), BTreeSet::new());
+    let mut a = app();
+    for (id, text, setup) in rows(&a) {
+        let doc = a.session.registry.get(&id).map(|c| (c.params, c.selection));
+        let (doc, selection) = doc.or_else(|| crate::UI_COMMANDS.iter().find(|c| c.0 == id).map(|c| (c.3, false))).unwrap();
+        // (One that reads no `send` is asked about for the `send` of its row alone.)
+        let only_read = id.starts_with("calendar.") && text == r#"{"send": true}"# && !doc.contains("\"send\"");
+        if only_read || !takes_by_itself(doc, selection) || !seen.insert(id.clone()) {
+            continue;
+        }
+        a = app();
+        let i = ids(&a);
+        for (command, p) in [("mail.select", i.message), ("people.select", i.contact), ("tasks.select", i.task), ("calendar.select", i.event)] {
+            a.execute(command, json!({"id": p})).unwrap();
+        }
+        // (An account these take.)
+        named_things(&mut a, &i);
+        let microsoft = matches!(setup, Setup::None) && doc.contains("\"account\"?") && !id.starts_with("junk.");
+        set_up(&mut a, if microsoft { Setup::Synced } else { setup }, &i);
+        if matches!(id.as_str(), "account.graphSwitch" | "ui.graphSwitch" | "ui.switchToGraph") {
+            a.session.mailbox.account_mut(i.account).unwrap().kind = mailcraft_model::AccountKind::Imap;
+        }
+        a.execute("signature.set", json!({"name": "Qsignature", "text": "Ada"})).unwrap();
+        a.execute("signature.open", json!({"name": "Qsignature"})).unwrap();
+        let mut call = params(&text.replace("$folder", "1"), &i);
+        for key in THINGS {
+            // (The address of what it makes isn't what it takes.)
+            if doc.contains(&format!("\"{key}\"?")) || (*key == "id" && selection) {
+                call.as_object_mut().unwrap().remove(*key);
+            }
+        }
+        let (now, _rx) = agent(&mut a, &id, call);
+        let what = a.asking.front().map(|q| q.what.clone());
+        match (listed.get(id.as_str()), what) {
+            (Some(name), Some(what)) if *name != "-" && what.contains(name) => {}
+            (Some(&"-"), None) => {}
+            (Some(reason), what) if reason.starts_with("- ") && !what.as_ref().is_some_and(|w| w.contains('Q')) => {}
+            (said, what) => wrong.push(format!("{id}: TAKES says {said:?}, asked {what:?}, answered {now:?}")),
+        }
+    }
+    let gone: Vec<&&str> = listed.keys().filter(|id| !seen.contains(**id)).collect();
+    assert!(wrong.is_empty() && gone.is_empty(), "{gone:?}\n{}", wrong.join("\n"));
+}
+
+/// `v` with every whole number in it written another way.
+fn rewritten(v: &Value, how: &dyn Fn(u64) -> Value) -> Value {
+    match v {
+        Value::Number(n) => n.as_u64().map_or_else(|| v.clone(), how),
+        Value::Array(all) => all.iter().map(|x| rewritten(x, how)).collect(),
+        Value::Object(all) => Value::Object(all.iter().map(|(k, x)| (k.clone(), rewritten(x, how))).collect()),
+        _ => v.clone(),
+    }
+}
+
+fn prepared(setup: Setup) -> (MailApp, Ids) {
+    let mut a = app();
+    let i = ids(&a);
+    for (command, p) in [
+        ("mail.select", json!({"id": i.message})),
+        ("people.select", json!({"id": i.contact})),
+        ("tasks.select", json!({"id": i.task})),
+        ("calendar.select", json!({"id": i.event})),
+    ] {
+        a.execute(command, p).unwrap();
+    }
+    set_up(&mut a, setup, &i);
+    (a, i)
+}
+
+/// The commands read `12.0` as 12: so does the gate, nested too, and its question is the same one. A number as
+/// text, or null, names nothing that the gate didn't see: nothing is done with it unasked.
+#[test]
+fn a_number_is_judged_as_the_command_reads_it() {
+    let question = |a: &MailApp| a.asking.front().map(|q| (q.id.clone(), q.class, q.what.clone(), q.params.clone()));
+    let mut wrong = Vec::new();
+    let all = rows(&app());
+    for (id, text, setup) in all {
+        let (mut plain, i) = prepared(setup);
+        let made = plain.session.mailbox.folders.iter().find(|f| f.name == MADE).map_or(0, |f| f.id);
+        assert!(made != 0 || !text.contains("$folder"), "{id}: its folder isn't there");
+        let p = params(&text.replace("$folder", &made.to_string()), &i);
+        agent(&mut plain, &id, p.clone());
+        let (mut a, _) = prepared(setup);
+        agent(&mut a, &id, rewritten(&p, &|n| json!(n as f64)));
+        if question(&plain).is_none() || question(&a) != question(&plain) {
+            wrong.push(format!("{id} with 12.0: {:?}, not {:?}", question(&a), question(&plain)));
+        }
+        let (plain, a) = (prepared(setup).0, prepared(setup).0);
+        for allow in [Vec::new(), agent::Class::ALL.to_vec()] {
+            let verdict = |a: &MailApp, p: &Value| format!("{:?}", agent::check(&a.session, &id, p, &allow));
+            if verdict(&plain, &p) != verdict(&a, &rewritten(&p, &|n| json!(n as f64))) {
+                wrong.push(format!("{id}: the engine's verdict"));
+            }
+        }
+        for how in [&(|n: u64| json!(n.to_string())) as &dyn Fn(u64) -> Value, &|_| Value::Null] {
+            let other = rewritten(&p, how);
+            if other == p {
+                continue;
+            }
+            let (mut a, _) = prepared(setup);
+            let (now, _) = agent(&mut a, &id, other.clone());
+            // (These then mean the folder in view, this computer's own list and its own contacts, which need no yes.)
+            let here = |c: &mailcraft_model::Contact| c.origin.account == 0 && c.origin.id.is_empty() && a.session.mailbox.contact_changes.is_empty();
+            let elsewhere = matches!(id.as_str(), "file.import" | "category.set" | "people.new")
+                && (id != "people.new" || a.session.mailbox.contacts.values().filter(|c| c.name() == "Helpdesk").all(|c| here(c)))
+                && a.session.mailbox.messages_in(i.outbox).count() == plain.session.mailbox.messages_in(i.outbox).count()
+                && a.session.mailbox.categories.iter().any(|c| c.name == "Travel") == (id == "category.set");
+            if !elsewhere && now.as_ref().is_some_and(|v| v["ok"] == true) {
+                wrong.push(format!("{id} ran unasked with {other}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A folder that is null is none at all, to the command and to the gate: a new contact then goes where one goes
+/// that names none, unasked on this computer, asked about where a server keeps it or other people read it.
+#[test]
+fn a_new_contact_for_a_null_folder_is_judged_as_one_that_names_none() {
+    let asked = |setup, params: Value| {
+        let (mut a, _) = prepared(setup);
+        let (now, _) = agent(&mut a, "people.new", params);
+        assert_eq!(now.is_none(), a.asking.len() == 1);
+        a.asking.front().map(|q| (q.class, q.what.clone()))
+    };
+    for (setup, asks) in [(Setup::None, false), (Setup::Served, true)] {
+        let none = asked(setup, json!({"displayName": "Helpdesk"}));
+        assert_eq!(none.is_some(), asks);
+        let null = asked(setup, json!({"displayName": "Helpdesk", "folder": null}));
+        assert_eq!(null.map(|(class, _)| class), none.map(|(class, _)| class));
+    }
+}
+
+/// A message the owner wrote in, named by `12.0`, isn't thrown away with its window unasked.
+#[test]
+fn a_message_named_by_a_decimal_is_asked_about_too() {
+    let mut a = app();
+    a.execute("mail.new", json!({"to": "alice@example.org", "subject": "The owner's", "window": true})).unwrap();
+    a.execute("compose.set", json!({"body": "Written"})).unwrap();
+    let id = a.session.all_composing().next().unwrap().id;
+    a.session.composing_by_id_mut(id).unwrap().owner_changed = true;
+    let (now, _) = agent(&mut a, "ui.closeWindow", json!({"compose": id as f64, "discard": true}));
+    assert!(now.is_none() && a.asking.len() == 1, "{now:?}");
+    assert!(a.session.composing_by_id(id).is_some());
 }
