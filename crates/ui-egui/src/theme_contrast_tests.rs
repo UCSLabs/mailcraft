@@ -362,3 +362,31 @@ fn row_unders() -> Vec<(bool, bool, Option<bool>, bool)> {
     }
     all
 }
+
+/// A segment of the card look's segmented control and a switch show that the pointer is on them:
+/// the fill stands out from the one they have without it, in every accent.
+#[test]
+fn a_segment_and_a_switch_under_the_pointer_stand_out() {
+    for high in [false, true] {
+        for t in [
+            Tokens::build_modern_light(Accent::Blue, None, high),
+            Tokens::build_modern_dark(crate::theme::DarkStyle::Neutral, Accent::Blue, None, high),
+            Tokens::build_modern_dark(crate::theme::DarkStyle::Blue, Accent::Blue, None, high),
+        ] {
+            let seen = ratio(t.pressed, t.pill_quiet);
+            assert!(seen >= 1.15, "dark {}, high contrast {high}: {seen:.2}", t.dark);
+            assert!(ratio(t.text, t.pressed) >= TEXT, "dark {}, high contrast {high}", t.dark);
+        }
+        for accent in Accent::ALL.into_iter().filter(|a| *a != Accent::Custom) {
+            for t in [
+                Tokens::build_modern_light(accent, None, high),
+                Tokens::build_modern_dark(crate::theme::DarkStyle::Neutral, accent, None, high),
+                Tokens::build_modern_dark(crate::theme::DarkStyle::Blue, accent, None, high),
+            ] {
+                let seen = ratio(t.accent_text, t.accent);
+                assert!(seen >= 1.14, "{accent:?}, dark {}, high contrast {high}: {seen:.2}", t.dark);
+                assert!(ratio(t.on_accent, t.accent_text) >= GRAPHIC, "{accent:?}, dark {}, high contrast {high}", t.dark);
+            }
+        }
+    }
+}
