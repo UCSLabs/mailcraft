@@ -716,3 +716,28 @@ fn an_old_rule_for_every_account_runs_before_an_accounts_own() {
     assert_eq!(mb.apply_rules(m, &clock), ["From the boss"]);
     assert_eq!(mb.message(m).unwrap().folder, filed);
 }
+
+/// Forwarding a server's rule has that couldn't be read whole is named first among the parts not
+/// known here, so that more of them than are kept still leave it known to forward (#566).
+#[test]
+fn forwarding_not_read_outlasts_the_parts_kept() {
+    let mut remote = crate::remote_rules::RemoteRule {
+        id: "r1".into(),
+        name: "To the board".into(),
+        unknown: (1..=30).map(|n| format!("isPart{n}")).chain(["redirectTo".to_string()]).collect(),
+        ..Default::default()
+    };
+    remote.tidy();
+    assert!(remote.unknown.len() <= 20, "{:?}", remote.unknown);
+    assert!(remote.unknown.iter().any(|p| crate::remote_rules::forwarding_not_read(p)), "{:?}", remote.unknown);
+}
+
+/// The people a rule forwards to are the same in any order, each once, whatever the capitals of
+/// A to Z, as a rule compares addresses; other letters in other capitals are other people (#566).
+#[test]
+fn the_people_a_rule_forwards_to_are_compared_as_addresses() {
+    let list = |l: &[&str]| l.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+    assert!(same_people(&list(&["ann@example.org", "Bo@Example.org"]), &list(&["BO@example.org", "ann@example.org", "Ann@example.org"])));
+    assert!(!same_people(&list(&["\u{dc}nal@example.org"]), &list(&["\u{fc}nal@example.org"])));
+    assert!(!same_people(&list(&["ann@example.org"]), &list(&["ann@example.org", "bo@example.org"])));
+}

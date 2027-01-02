@@ -1050,6 +1050,12 @@ msgstr "אי אפשר לשנות כאן כלל לכל החשבונות: יש ל�
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule kept on this computer doesn't forward mail: only a server does"
+msgstr "כלל שנשמר במחשב זה אינו מעביר דואר: רק שרת עושה זאת"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule needs a name, and something to look for."
 msgstr "יש לציין שם לכלל ולהגדיר מה לחפש."
 
@@ -1088,6 +1094,18 @@ msgstr "כלל אומר ל־MailCraft מה לעשות בדואר כשהוא מג
 #, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
 msgstr "כלל אומר ל־MailCraft מה לעשות בדואר כשהוא מגיע. הכללים פועלים מלמעלה למטה: קודם אלה של כל החשבונות, אחר כך אלה."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server, which can't keep this one: {why}. Leave that part out to save the rule."
+msgstr "כלל שמעביר דואר נשמר בשרת, שאינו יכול לשמור את הכלל הזה: {why}. השמיטו את החלק הזה כדי לשמור את הכלל."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server: only a server forwards mail"
+msgstr "כלל שמעביר דואר נשמר בשרת: רק שרת מעביר דואר"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -8419,6 +8437,24 @@ msgstr "העברת מופע זה…"
 msgid "Forward as Attachment"
 msgstr "העברה כקובץ מצורף"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward as an attachment to"
+msgstr "העברה כקובץ מצורף אל"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to"
+msgstr "העברה אל"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to, Forward as an attachment to and Redirect to take people with whole addresses, at most 10 in all."
+msgstr "העברה אל, העברה כקובץ מצורף אל והפניה אל מקבלים אנשים עם כתובות מלאות, עד 10 בסך הכול."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -10285,6 +10321,12 @@ msgstr "הוא יישלח כדואר מתיבת הדואר היוצא בפעול
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it doesn't run: only the server forwards mail."
+msgstr "הוא יעלה לשרת כש־MailCraft יורשה לשנות את כללי השרת (קובץ › מידע › בקשה מחדש); עד אז הוא לא פועל: רק השרת מעביר דואר."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open."
 msgstr "הוא יועבר לשרת ברגע של־MailCraft תהיה הרשאה לשנות את כללי השרת (קובץ › מידע › בקשה מחדש); עד אז הוא פועל במחשב זה, כל עוד MailCraft פתוח."
 
@@ -10573,6 +10615,12 @@ msgstr[1] "גם {n} הכללים שלו יוסרו; אלה שהשרת שלו ש�
 #, fuzzy
 msgid "Its rules on this computer and its Safe and Blocked Senders stay off until you turn them on."
 msgstr "הכללים שלו במחשב הזה והשולחים הבטוחים והחסומים שלו יישארו כבויים עד להפעלתם."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Its server forwards new mail as it arrives: Run Rules Now leaves this rule out"
+msgstr "השרת שלו מעביר דואר חדש כשהוא מגיע: הפעלת כללים כעת משאירה את הכלל הזה בחוץ"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -14751,6 +14799,24 @@ msgid "Not read yet."
 msgstr "טרם נקרא."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running yet: only the server forwards mail, and it doesn't have this rule yet ({why})"
+msgstr "עדיין לא פועל: רק השרת מעביר דואר, ועדיין אין לו את הכלל הזה ({why})"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: only the server forwards mail, and it doesn't have this rule"
+msgstr "לא פועל: רק השרת מעביר דואר, ואין לו את הכלל הזה"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: the server didn't take it ({why}), and only the server forwards mail"
+msgstr "לא פועל: השרת לא קיבל אותו ({why}), ורק השרת מעביר דואר"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Not saved"
@@ -15397,6 +15463,12 @@ msgstr "ארכיון מקוון – {address}"
 #, fuzzy
 msgid "Online meeting"
 msgstr "פגישה מקוונת"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "רק השרת של חשבון Microsoft מעביר דואר לפי כלל, ו־MailCraft שומר את כללי החשבון הזה במחשב זה"
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -17455,6 +17527,12 @@ msgstr "קטגוריה אדומה"
 #, fuzzy
 msgid "Redirect port"
 msgstr "יציאת הפניה"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Redirect to"
+msgstr "הפניה אל"
 
 #. command label, name
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
@@ -23052,6 +23130,12 @@ msgstr "תעודת האבטחה לא הונפקה על ידי רשות תעוד�
 msgid "The certificates and keys couldn't be looked for."
 msgstr "לא ניתן היה לחפש את התעודות והמפתחות."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The change goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then the server runs the rule as it was."
+msgstr "השינוי יועבר לשרת ברגע של־MailCraft תהיה הרשאה לשנות את כללי השרת (קובץ › מידע › בקשה מחדש); עד אז השרת מפעיל את הכלל כפי שהיה."
+
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
 #, fuzzy
@@ -24619,6 +24703,12 @@ msgstr "בשרת יש {total} תיקיות: הרצה אחת קוראת את {max
 #, fuzzy
 msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "השרת עוד לא אמר אם יצר את הכלל הזה: יש לשנות אותו אחרי השליחה/קבלה הבאה"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: if it did, it may already forward mail"
+msgstr "השרת עוד לא אמר אם יצר את הכלל הזה: אם כן, ייתכן שהוא כבר מעביר דואר"
 
 #. what a command says
 #: crates/mobile/src/fetch.rs
@@ -29258,6 +29348,12 @@ msgstr "הארגון מתיר רק למנהל מערכת לאשר תוכנית �
 msgid "Your organisation lets only an administrator approve a new program. Nothing is wrong with your account or your password, and there is nothing to wait for here."
 msgstr "הארגון מתיר רק למנהל מערכת לאשר תוכנית חדשה. אין שום בעיה בחשבון או בסיסמה, ואין כאן למה להמתין."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Your organisation may not let mail be forwarded outside it. Then the server doesn't forward it, and the sender, not you, gets a notice that it wasn't delivered."
+msgstr "ייתכן שהארגון שלכם אינו מתיר להעביר דואר אל מחוץ לו. אז השרת לא מעביר אותו, והשולח, לא אתם, מקבל הודעה שהוא לא נמסר."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -29790,6 +29886,12 @@ msgstr "כלל אינו יכול להעביר או להעתיק דואר לתי�
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule for every account doesn't forward mail: only an account's server does"
+msgstr "כלל לכל החשבונות אינו מעביר דואר: רק השרת של חשבון עושה זאת"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule is for an account's own mail, not a shared mailbox's"
 msgstr "כלל מיועד לדואר של החשבון עצמו, ולא של תיבת דואר משותפת"
 
@@ -29810,6 +29912,18 @@ msgstr "כלל של חשבון אחד אינו יכול לעבור לשרת של
 #, fuzzy
 msgid "a rule stays for the mail of its own account: make a new one for another account's"
 msgstr "כלל נשאר לדואר של החשבון שלו: יש ליצור כלל חדש לחשבון אחר"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server, which can't keep this one: {why}"
+msgstr "כלל שמעביר דואר נשמר בשרת של החשבון שלו, שאינו יכול לשמור את הכלל הזה: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server: only a server forwards mail"
+msgstr "כלל שמעביר דואר נשמר בשרת של החשבון שלו: רק שרת מעביר דואר"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -30581,6 +30695,18 @@ msgid "for the mail of {account}"
 msgstr "עבור הדואר של {account}"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "forward it as an attachment to {people}"
+msgstr "העברה כקובץ מצורף אל {people}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "forward it to {people}"
+msgstr "העברה אל {people}"
+
+#. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "forwarded to more people"
@@ -30825,6 +30951,12 @@ msgstr "לא ניתן היה להסיר אותו"
 #, fuzzy
 msgid "it deletes for good"
 msgstr "הפעולה מוחקת לצמיתות"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it forwards or redirects mail one way twice, and the server takes one list of people for each way"
+msgstr "הוא מעביר או מפנה דואר באותה דרך פעמיים, והשרת מקבל רשימת אנשים אחת לכל דרך"
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -31734,6 +31866,12 @@ msgstr "בכל"
 msgid "on"
 msgstr "בתאריך"
 
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "רק השרת של חשבון Microsoft מעביר דואר לפי כלל, ו־MailCraft שומר את כללי החשבון הזה במחשב זה"
+
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
 #, fuzzy
@@ -31969,6 +32107,12 @@ msgstr "הנמען מכיל {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "כתובת הנמען מכילה {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "redirect it to {people}"
+msgstr "הפניה אל {people}"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -37398,6 +37542,12 @@ msgstr "{why} מה שכבר יובא יישמר; יש לייבא שוב את ה�
 #, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, ולכן פרטי ההתחברות אינם נשמרים: MailCraft ישאל שוב בכל הפעלה."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "{why}. Take the forwarding out to save the rule."
+msgstr "{why}. הוציאו את ההעברה כדי לשמור את הכלל."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs

@@ -1081,6 +1081,11 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     if rules_onto_another_server(s, id, params) {
         return Access::Owner(Class::Send);
     }
+    // A rule that forwards or redirects mail sends it to other people, from its server, whether
+    // MailCraft is open or not (#566).
+    if rules_forward(s, id, params).is_some_and(|(makes, beside)| makes || !beside.is_empty()) {
+        return Access::Owner(Class::Send);
+    }
     if server_rule_deletes(s, id, params) {
         return Access::Owner(Class::Delete);
     }
@@ -2203,6 +2208,133 @@ fn deletes_server_rule(s: &Session, id: &str, params: &Value) -> bool {
         "rules.edit" => named().is_some_and(|x| x.on_server()) && edited(s, params).is_some_and(|r| !r.on_server()),
         _ => false,
     }
+}
+
+/// What this command does to rules that forward or redirect mail (#566, [`server_forwards`]), read
+/// as the commands read them (what they refuse does nothing, and needs no question): whether it
+/// makes one, switches one on or changes one that does after the change, and the rules switched
+/// on that forward mail beside the server's rule it changes. A server runs its rules in order, before
+/// the mail comes here, so a change to its rules may let more mail reach one that forwards (a
+/// rule before it that stopped the rest goes, or one sets a category it looks for); switching
+/// that rule off or deleting it only forwards less. A change to the rules of this computer
+/// doesn't reach the server's. `None` for a command that doesn't change rules.
+fn rules_forward<'a>(s: &'a Session, id: &str, params: &Value) -> Option<(bool, Vec<&'a mailcraft_model::Rule>)> {
+    let mb = &s.mailbox;
+    // A rename rewrites the rules that name the category and that are still to go to a server
+    // (those a server has keep the server's name, [`renamed_rules`]), of every account that uses
+    // the list: a change to each of those servers' rules.
+    if id == "category.rename" {
+        let mut accounts: Vec<Id> = renamed_rules(s, params).iter().filter(|r| r.account != 0 && there(r)).map(|r| r.account).collect();
+        accounts.sort_unstable();
+        accounts.dedup();
+        let beside = mb.rules.iter().filter(|x| accounts.contains(&x.account) && forwards_from_server(x)).collect();
+        return (!accounts.is_empty()).then_some((false, beside));
+    }
+    let named = || p::id(params, "id").and_then(|r| mb.rules.iter().find(|x| x.id == r));
+    // (One the server doesn't let be changed is refused by these, and changes nothing.)
+    let changeable = || named().filter(|r| !r.read_only());
+    // The rule changed: its account and id, whether the command makes or switches on one that
+    // forwards, whether the rule is on after it, and whether it is (or becomes) the server's.
+    let (account, rule, makes, on, server) = match id {
+        "rules.add" => match crate::cmd::rules::rule_from_params(s, params) {
+            Ok(r) => (r.account, 0, r.forwards(), true, there(&r)),
+            Err(_) => return None,
+        },
+        "rules.fromMessage" => match crate::cmd::rules::rule_from_message(s, params) {
+            Ok((r, _)) => (r.account, 0, false, true, there(&r)),
+            Err(_) => return None,
+        },
+        "rules.enable" => match (p::opt_bool(params, "value"), changeable()) {
+            (Ok(value), Some(r)) => {
+                let on = value.unwrap_or(!r.enabled);
+                (r.account, r.id, on && there(r) && server_forwards(r), on, there(r))
+            }
+            _ => return None,
+        },
+        // What the rule becomes, switched on or off as it is; one the edit takes off the server
+        // changes the server's rules too.
+        "rules.edit" => {
+            let was = named().is_some_and(there);
+            edited(s, params).map(|r| (r.account, r.id, r.enabled && r.forwards(), false, was || there(&r)))?
+        }
+        // As the rule will be there: that server's account's ([`kept_on_server`]); one kept there
+        // already changes nothing.
+        "rules.keepOnServer" => kept_on_server(s, params)
+            .filter(|r| r.keep != mailcraft_model::Keep::Server)
+            .map(|r| (r.account, r.id, r.enabled && r.known() && r.forwards(), true, true))?,
+        // (A move past the end of its list, or in no direction, moves nothing.)
+        "rules.move" => named()
+            .filter(|r| crate::cmd::rules::moves_up(params).is_ok_and(|up| crate::cmd::rules::changes_places_with(mb, r.id, up).is_some()))
+            .map(|r| (r.account, r.id, false, true, there(r)))?,
+        "rules.remove" => changeable().map(|r| (r.account, r.id, false, false, there(r)))?,
+        _ => return None,
+    };
+    let beside =
+        mb.rules.iter().filter(|x| server && account != 0 && x.account == account && forwards_from_server(x) && (on || x.id != rule)).collect();
+    Some((makes, beside))
+}
+
+/// Whether a rule is, or is to be, one of its server's ([`Keep::Server`](mailcraft_model::Keep),
+/// or one the server has still): one kept on this computer alone does nothing on a server.
+fn there(r: &mailcraft_model::Rule) -> bool {
+    r.keep == mailcraft_model::Keep::Server || r.on_server()
+}
+
+/// Whether a rule forwards or redirects mail from its server (#566), or will once the server has
+/// it: one of the server's ([`there`]) that forwards ([`server_forwards`]) and is switched on, or
+/// that its server last had on, which forwards until the server is told otherwise
+/// ([`runs_on_new_mail`]). One the server refused, kept on this computer, forwards nothing.
+fn forwards_from_server(r: &mailcraft_model::Rule) -> bool {
+    there(r) && server_forwards(r) && runs_on_new_mail(r)
+}
+
+/// What a question about a change to the rules adds when rules beside it forward mail
+/// ([`rules_forward`]): their names (at most five), and why.
+fn forward_beside_said(s: &Session, id: &str, params: &Value) -> String {
+    let Some((_, beside)) = rules_forward(s, id, params) else { return String::new() };
+    let names: Vec<String> = beside.iter().map(|r| quoted(&r.name)).collect();
+    if names.is_empty() {
+        return String::new();
+    }
+    let more = names.len().saturating_sub(5);
+    let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+    let (rule, verb, them) = if names.len() == 1 { ("rule", "forwards", "it") } else { ("rules", "forward", "them") };
+    format!(
+        "; the {rule} {}{more} {verb} mail to other people from the server, and a change to the server's rules may let more mail reach {them}",
+        names.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
+    )
+}
+
+/// The rules that forward mail from a server ([`forwards_from_server`]) after an undo or redo from
+/// the rules of `now` to those of `to`, among those of each account whose server's rules it
+/// changes (#566), as [`rules_forward`] asks of a command: one it brings back, switches on or
+/// changes so that it forwards, and those beside what it changes there; not one it only switches
+/// off, which forwards less. None when it changes no server's rules.
+pub(crate) fn undo_rules_forward<'a>(now: &Mailbox, to: &'a Mailbox) -> Vec<&'a mailcraft_model::Rule> {
+    if to.rules == now.rules {
+        return Vec::new();
+    }
+    fn servers(m: &Mailbox, account: Id) -> impl Iterator<Item = &mailcraft_model::Rule> {
+        m.rules.iter().filter(move |r| r.account == account && there(r))
+    }
+    let mut accounts: Vec<Id> = now.rules.iter().chain(&to.rules).filter(|r| r.account != 0 && there(r)).map(|r| r.account).collect();
+    accounts.sort_unstable();
+    accounts.dedup();
+    let mut out = Vec::new();
+    for account in accounts {
+        if servers(now, account).ne(servers(to, account)) {
+            let switched_off = |r: &mailcraft_model::Rule| !r.enabled && now.rules.iter().any(|x| x.id == r.id && x.enabled);
+            out.extend(servers(to, account).filter(|r| forwards_from_server(r) && !switched_off(r)));
+        }
+    }
+    out
+}
+
+/// Whether a rule forwards or redirects mail (#566): by what is read of it, also when it has
+/// other parts not known here, or by forwarding its server has that couldn't be read whole. Its
+/// server runs it whole.
+fn server_forwards(r: &mailcraft_model::Rule) -> bool {
+    r.forwards() || r.server.as_ref().is_some_and(|s| s.unknown.iter().any(|u| mailcraft_model::remote_rules::forwarding_not_read(u)))
 }
 
 /// The account whose mail a rule files, or `None` for a rule for every account's.
@@ -3788,6 +3920,9 @@ pub fn describe(s: &Session, id: &str, params: &Value) -> String {
     if let Some(clause) = others::clause(s, id, &bare) {
         what.push_str(&format!("; {clause}"));
     }
+    if id.starts_with("rules.") || id == "category.rename" {
+        what.push_str(&forward_beside_said(s, id, &bare));
+    }
     // A category new on a list kept in step with Outlook, which the call gives an item or a rule
     // gives mail, is made there too (#661).
     what.push_str(&made_in_outlook_suffix(s, id, &bare));
@@ -4320,6 +4455,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let names: Vec<String> = names.iter().map(|n| quoted(n)).collect();
             // (Each of these works the undo out on a copy of the mailbox: once.)
             let (places, (rule_names, rule_onto)) = (s.undo_places(redo), s.undo_rules_onto_named(redo));
+            // (Rules with one switched on that forwards mail to other people, #566: said below.)
+            let forwards = s.undo_rules_forward(redo);
             let events = s.undo_places_events(redo);
             let reverts = s.undo_reverts_with(redo, || !places.is_empty() || !events.is_empty() || !rule_onto.is_empty());
             let what = match reverts {
@@ -4387,6 +4524,15 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 if !with_settings && let Some(last) = does.last_mut() {
                     last.push_str(&rules_made);
                 }
+            }
+            if !forwards.is_empty() {
+                // Send for the rules (#566): those that forward mail from their server after it,
+                // by name (at most five).
+                let names: Vec<String> = forwards.iter().take(5).map(|n| quoted(n)).collect();
+                let more = forwards.len().saturating_sub(5);
+                let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+                let rule = if forwards.len() == 1 { "rule" } else { "rules" };
+                does.push(format!("leaves the {rule} {}{more} forwarding mail to other people from the server", names.join(", ")));
             }
             // What it puts where other people read it within one account.
             does.extend(others::undo_said(s, redo));

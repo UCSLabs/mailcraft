@@ -113,28 +113,33 @@ impl Address {
 
     /// Split a recipient line on `,` and `;` (outside quotes and angle brackets) and parse each part.
     pub fn parse_list(s: &str) -> Vec<Address> {
+        Address::split_list(s).into_iter().filter_map(Address::parse).collect()
+    }
+
+    /// A recipient line's parts, as [`Address::parse_list`] splits it: at each `,` and `;` outside
+    /// quotes and angle brackets, each part as it is written (untrimmed).
+    pub fn split_list(s: &str) -> Vec<&str> {
         let mut out = Vec::new();
-        let mut part = String::new();
+        let mut start = 0;
         let (mut quoted, mut angle) = (false, false);
         let mut prev = '\0';
-        for c in s.chars() {
+        for (i, c) in s.char_indices() {
             match c {
                 '"' if prev != '\\' => quoted = !quoted,
                 '<' if !quoted => angle = true,
                 '>' if !quoted => angle = false,
                 ',' | ';' if !quoted && !angle => {
-                    out.extend(Address::parse(&part));
-                    part.clear();
+                    out.extend(s.get(start..i));
+                    start = i + c.len_utf8();
                     prev = c;
                     continue;
                 }
                 _ => {}
             }
-            part.push(c);
             // (The second of `\\` escapes nothing.)
             prev = if c == '\\' && prev == '\\' { '\0' } else { c };
         }
-        out.extend(Address::parse(&part));
+        out.extend(s.get(start..));
         out
     }
 

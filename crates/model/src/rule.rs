@@ -9,7 +9,9 @@
 //! **Where it is kept.** A rule of a Microsoft account can be kept on its server ([`Keep::Server`]),
 //! which runs it whether MailCraft is open or not, and shows it in Outlook on the web and on the
 //! phone. Once the server has it ([`Rule::server`]) it never runs here on arriving mail: the
-//! server has run it already. Until then it runs here, as every rule kept on this computer does.
+//! server has run it already. Until then it runs here, as every rule kept on this computer does,
+//! but for one that forwards mail: only a server forwards mail, so it does nothing here until its
+//! server has it ([`Rule::forwards`]).
 //! A rule made in Outlook or on the web is the server's too; one with parts this version doesn't
 //! know ([`ServerRule::unknown`]) is switched on and off, moved and deleted, never rewritten and
 //! never run here.
@@ -21,6 +23,10 @@ use crate::{Address, Attachment, FlagStatus, Id, Importance, Listed, Message, Mo
 
 /// Most words one condition looks for, any of which is enough.
 pub const MAX_WORDS_EACH: usize = 20;
+
+/// The most people a rule forwards or redirects mail to, all its forwarding actions together:
+/// what a Microsoft account's server takes (Exchange Online's limits, #566).
+pub const MAX_FORWARD_TO: usize = 10;
 
 /// Most characters of a word a condition looks for: a longer one is refused, not cut, since a
 /// part of it is found in more mail (#566).
@@ -571,6 +577,21 @@ pub fn same_word(kind: Words, a: &str, b: &str) -> bool {
     }
 }
 
+/// Whether two lists of the people a rule forwards or redirects mail to are the same people (#566):
+/// in any order, each once, their addresses compared as a rule compares them ([`same_word`]).
+pub fn same_people(here: &[String], there: &[String]) -> bool {
+    let once = |list: &[String]| {
+        let mut out: Vec<String> = Vec::new();
+        for a in list {
+            if !out.iter().any(|b| same_word(Words::Addresses, a, b)) {
+                out.push(a.clone());
+            }
+        }
+        out
+    };
+    same_parts(&once(here), &once(there), |a, b| same_word(Words::Addresses, a, b))
+}
+
 /// Exceptions as a server keeps them: any one of them holding leaves a message alone, so two that
 /// look for words (or people, or categories) of one kind are one that looks for either's, and one
 /// the same as another is that other. More than [`MAX_WORDS_EACH`] words of a kind are an error:
@@ -665,6 +686,13 @@ pub enum Action {
     FlagFor(FlagDue),
     ClearFlag,
     ClearCategories,
+    /// Forward it to these people (their whole addresses), as a message of the owner's with the
+    /// original under it (#566). Only a server does it: see [`Rule::forwards`].
+    ForwardTo(Vec<String>),
+    /// Forward it to these people with the original attached.
+    ForwardAsAttachmentTo(Vec<String>),
+    /// Send it on to these people as it is, from its sender.
+    RedirectTo(Vec<String>),
 }
 
 /// A word or a name of a rule in its description, in double quotes, with a quote or a backslash in
@@ -692,6 +720,17 @@ impl Action {
             },
             Action::ClearFlag => "clear its flag".into(),
             Action::ClearCategories => "clear its categories".into(),
+            Action::ForwardTo(to) => format!("forward it to {}", to.join(", ")),
+            Action::ForwardAsAttachmentTo(to) => format!("forward it as an attachment to {}", to.join(", ")),
+            Action::RedirectTo(to) => format!("redirect it to {}", to.join(", ")),
+        }
+    }
+
+    /// The people it forwards or redirects mail to, for one that does.
+    pub fn forwards_to(&self) -> Option<&[String]> {
+        match self {
+            Action::ForwardTo(to) | Action::ForwardAsAttachmentTo(to) | Action::RedirectTo(to) => Some(to),
+            _ => None,
         }
     }
 
@@ -706,7 +745,8 @@ impl Action {
             | Action::FlagFor(_)
             | Action::ClearFlag
             | Action::ClearCategories => 0,
-            Action::CopyTo(_) => 1,
+            // Never run here ([`Rule::forwards`]); on a server, before mail goes elsewhere.
+            Action::CopyTo(_) | Action::ForwardTo(_) | Action::ForwardAsAttachmentTo(_) | Action::RedirectTo(_) => 1,
             Action::MoveTo(_) | Action::Delete => 2,
         }
     }
@@ -720,7 +760,7 @@ pub enum Keep {
     #[default]
     Here,
     /// On its account's server, which runs it whether MailCraft is open or not. Until the server
-    /// has it ([`Rule::server`]), it runs here.
+    /// has it ([`Rule::server`]), it runs here, unless it forwards mail ([`Rule::forwards`]).
     Server,
 }
 
@@ -791,8 +831,8 @@ pub struct ServerRule {
     pub synced_exceptions: Vec<Condition>,
     pub synced_actions: Vec<Action>,
     pub synced_stop: bool,
-    /// The parts of it this version doesn't know, by the server's names (`forwardTo`,
-    /// `isVoicemail`…). Such a rule is switched on and off, moved and deleted, and never
+    /// The parts of it this version doesn't know, by the server's names (`isVoicemail`,
+    /// `markImportance`…, or forwarding that couldn't be read whole: `forwardTo`, #566). Such a rule is switched on and off, moved and deleted, and never
     /// rewritten or run here.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unknown: Vec<String>,
@@ -965,6 +1005,7 @@ impl Rule {
             return self.enabled && self.stop && self.conditions.iter().all(|c| open(c) || c.holds_in(m, how)) && !self.exceptions.iter().any(spares);
         }
         self.enabled
+            && self.runs_anywhere()
             && !self.conditions.is_empty()
             && self.conditions.iter().all(|c| open(c) || c.holds_in(m, how))
             && !self.exceptions.iter().any(spares)
@@ -1002,7 +1043,21 @@ impl Rule {
 
     /// Whether it is on and its conditions hold, exceptions aside.
     fn reaches(&self, m: &Message, how: &Matching<'_>) -> bool {
-        self.enabled && self.known() && !self.conditions.is_empty() && self.conditions.iter().all(|c| c.holds_in(m, how))
+        self.enabled && self.known() && self.runs_anywhere() && !self.conditions.is_empty() && self.conditions.iter().all(|c| c.holds_in(m, how))
+    }
+
+    /// Whether it forwards or redirects mail (#566). Only its account's server does that: as in
+    /// Outlook, where an Exchange account's server forwards, and so that an organisation's block
+    /// on forwarding outside it, which holds for the server's rules, isn't gone round by mail
+    /// sent from here. One the server doesn't have (not yet, or not taken) does nothing here, and
+    /// Run Rules Now leaves out one it has: the server forwards new mail as it arrives.
+    pub fn forwards(&self) -> bool {
+        self.actions.iter().any(|a| a.forwards_to().is_some())
+    }
+
+    /// Whether it runs at all: one that forwards only once its server has it.
+    pub(crate) fn runs_anywhere(&self) -> bool {
+        !self.forwards() || self.on_server()
     }
 
     /// `When from contains "x" and has an attachment, except if it is flagged: flag it, mark it
@@ -1123,10 +1178,14 @@ impl Rule {
         self.server.as_ref().is_some_and(|s| s.read_only)
     }
 
-    /// Whether two action lists are the same, ignoring order and capitalization.
+    /// Whether two action lists are the same, ignoring order and capitalization (the people one
+    /// forwards to as [`same_people`] has them).
     fn actions_eq(&self, other: &[Action]) -> bool {
         let same = |a: &Action, b: &Action| match (a, b) {
             (Action::Categorize(x), Action::Categorize(y)) => x.eq_ignore_ascii_case(y),
+            (Action::ForwardTo(x), Action::ForwardTo(y))
+            | (Action::ForwardAsAttachmentTo(x), Action::ForwardAsAttachmentTo(y))
+            | (Action::RedirectTo(x), Action::RedirectTo(y)) => same_people(x, y),
             _ => a == b,
         };
         self.actions.len() == other.len()

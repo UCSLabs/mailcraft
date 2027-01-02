@@ -1051,6 +1051,12 @@ msgstr "모든 계정에 적용되는 규칙은 여기서 변경할 수 없습�
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule kept on this computer doesn't forward mail: only a server does"
+msgstr "이 컴퓨터에 보관된 규칙은 메일을 전달하지 않습니다: 서버만 전달합니다"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule needs a name, and something to look for."
 msgstr "규칙에는 이름과 찾을 내용이 필요합니다."
 
@@ -1089,6 +1095,18 @@ msgstr "규칙은 메일이 도착할 때 MailCraft가 할 일을 알려 줍니�
 #, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
 msgstr "규칙은 메일이 도착할 때 MailCraft가 할 일을 알려 줍니다. 규칙은 위에서 아래로 실행됩니다. 모든 계정의 규칙이 먼저, 그다음 이 규칙들입니다."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server, which can't keep this one: {why}. Leave that part out to save the rule."
+msgstr "메일을 전달하는 규칙은 서버에 보관되는데, 서버가 이 규칙을 보관할 수 없습니다: {why}. 규칙을 저장하려면 그 부분을 빼세요."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server: only a server forwards mail"
+msgstr "메일을 전달하는 규칙은 서버에 보관됩니다: 서버만 메일을 전달합니다"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -8404,6 +8422,24 @@ msgstr "이 발생 항목 전달…"
 msgid "Forward as Attachment"
 msgstr "첨부 파일로 전달"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward as an attachment to"
+msgstr "첨부 파일로 전달할 대상"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to"
+msgstr "전달할 대상"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to, Forward as an attachment to and Redirect to take people with whole addresses, at most 10 in all."
+msgstr "전달할 대상, 첨부 파일로 전달할 대상, 리디렉션할 대상에는 전체 주소만, 모두 합쳐 최대 10명까지 넣을 수 있습니다."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -10266,6 +10302,12 @@ msgstr "다음 보내기/받기 시 보낼 편지함에서 메일로 전달되�
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it doesn't run: only the server forwards mail."
+msgstr "MailCraft가 서버의 규칙을 변경할 수 있게 되면 서버로 갑니다(파일 › 정보 › 다시 묻기). 그때까지는 실행되지 않습니다: 서버만 메일을 전달합니다."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open."
 msgstr "일단 서버로 이동하면 MailCraft가 서버의 규칙을 변경할 수 있습니다(파일 › 정보 › 다시 물어보세요); 그때까지는 MailCraft가 열려 있는 동안 이 컴퓨터에서 실행됩니다."
 
@@ -10552,6 +10594,12 @@ msgstr[0] "{n}개의 규칙도 마찬가지입니다. 서버가 유지하는 규
 #, fuzzy
 msgid "Its rules on this computer and its Safe and Blocked Senders stay off until you turn them on."
 msgstr "이 컴퓨터의 규칙과 수신 허용 및 차단할 보낸 사람 목록은 직접 켤 때까지 꺼져 있습니다."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Its server forwards new mail as it arrives: Run Rules Now leaves this rule out"
+msgstr "서버가 새 메일이 도착할 때 전달합니다: 지금 규칙 실행은 이 규칙을 건너뜁니다"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -14727,6 +14775,24 @@ msgid "Not read yet."
 msgstr "아직 읽지 않았습니다."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running yet: only the server forwards mail, and it doesn't have this rule yet ({why})"
+msgstr "아직 실행되지 않음: 서버만 메일을 전달하며, 서버에 아직 이 규칙이 없습니다({why})"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: only the server forwards mail, and it doesn't have this rule"
+msgstr "실행되지 않음: 서버만 메일을 전달하며, 서버에 이 규칙이 없습니다"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: the server didn't take it ({why}), and only the server forwards mail"
+msgstr "실행되지 않음: 서버가 받아들이지 않았으며({why}), 서버만 메일을 전달합니다"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Not saved"
@@ -15373,6 +15439,12 @@ msgstr "온라인 보관함 – {address}"
 #, fuzzy
 msgid "Online meeting"
 msgstr "온라인 모임"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "Microsoft 계정의 서버만 규칙으로 메일을 전달하며, MailCraft는 이 계정의 규칙을 이 컴퓨터에 보관합니다"
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -17427,6 +17499,12 @@ msgstr "빨간색 범주"
 #, fuzzy
 msgid "Redirect port"
 msgstr "리디렉션 포트"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Redirect to"
+msgstr "리디렉션할 대상"
 
 #. command label, name
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
@@ -23016,6 +23094,12 @@ msgstr "이 컴퓨터가 신뢰하는 인증 기관에서 인증서가 발급되
 msgid "The certificates and keys couldn't be looked for."
 msgstr "인증서와 키를 찾을 수 없었습니다."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The change goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then the server runs the rule as it was."
+msgstr "MailCraft가 서버의 규칙을 변경할 수 있게 되면 변경 내용이 서버로 갑니다(파일 › 정보 › 다시 묻기). 그때까지는 서버가 이전 규칙대로 실행합니다."
+
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
 #, fuzzy
@@ -24579,6 +24663,12 @@ msgstr "서버에는 {total} 폴더가 있습니다. 한 실행은 첫 번째 {m
 #, fuzzy
 msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "서버가 이 규칙을 만들었는지 아직 알리지 않았습니다. 다음 보내기/받기 후에 변경하세요"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: if it did, it may already forward mail"
+msgstr "서버가 이 규칙을 만들었는지 아직 알려 주지 않았습니다: 만들었다면 이미 메일을 전달하고 있을 수 있습니다"
 
 #. what a command says
 #: crates/mobile/src/fetch.rs
@@ -29193,6 +29283,12 @@ msgstr "조직에서는 관리자만 새 프로그램을 승인할 수 있으며
 msgid "Your organisation lets only an administrator approve a new program. Nothing is wrong with your account or your password, and there is nothing to wait for here."
 msgstr "조직에서는 관리자만 새 프로그램을 승인할 수 있습니다. 귀하의 계정이나 비밀번호에는 아무런 문제가 없으며 여기서 기다릴 것도 없습니다."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Your organisation may not let mail be forwarded outside it. Then the server doesn't forward it, and the sender, not you, gets a notice that it wasn't delivered."
+msgstr "조직에서 외부로 메일 전달을 허용하지 않을 수 있습니다. 그러면 서버가 전달하지 않으며, 사용자가 아닌 보낸 사람이 배달되지 않았다는 알림을 받습니다."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -29726,6 +29822,12 @@ msgstr "규칙은 메일을 보낼 편지함으로 이동하거나 복사할 수
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule for every account doesn't forward mail: only an account's server does"
+msgstr "모든 계정용 규칙은 메일을 전달하지 않습니다: 계정의 서버만 전달합니다"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule is for an account's own mail, not a shared mailbox's"
 msgstr "규칙은 공유 사서함의 메일이 아닌 계정 자체 메일에 대한 것입니다."
 
@@ -29746,6 +29848,18 @@ msgstr "한 계정의 규칙은 다른 계정의 서버로 이동할 수 없습�
 #, fuzzy
 msgid "a rule stays for the mail of its own account: make a new one for another account's"
 msgstr "규칙은 해당 계정의 메일에만 적용됩니다. 다른 계정의 메일에는 새 규칙을 만드세요"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server, which can't keep this one: {why}"
+msgstr "메일을 전달하는 규칙은 해당 계정의 서버에 보관되는데, 서버가 이 규칙을 보관할 수 없습니다: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server: only a server forwards mail"
+msgstr "메일을 전달하는 규칙은 해당 계정의 서버에 보관됩니다: 서버만 메일을 전달합니다"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -30512,6 +30626,18 @@ msgid "for the mail of {account}"
 msgstr "{account}의 메일에 대해"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "forward it as an attachment to {people}"
+msgstr "{people}에게 첨부 파일로 전달"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "forward it to {people}"
+msgstr "{people}에게 전달"
+
+#. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "forwarded to more people"
@@ -30756,6 +30882,12 @@ msgstr "제거할 수 없었어요"
 #, fuzzy
 msgid "it deletes for good"
 msgstr "영원히 삭제됩니다"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it forwards or redirects mail one way twice, and the server takes one list of people for each way"
+msgstr "같은 방식으로 메일을 두 번 전달하거나 리디렉션하는데, 서버는 방식마다 받는 사람 목록을 하나만 받습니다"
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -31664,6 +31796,12 @@ msgstr "모든 것의"
 msgid "on"
 msgstr "에"
 
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "Microsoft 계정의 서버만 규칙으로 메일을 전달하며, MailCraft는 이 계정의 규칙을 이 컴퓨터에 보관합니다"
+
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
 #, fuzzy
@@ -31898,6 +32036,12 @@ msgstr "수신자에게 {words} 포함"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "수신자 주소에 {words}이(가) 포함되어 있습니다."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "redirect it to {people}"
+msgstr "{people}에게 리디렉션"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -37152,6 +37296,12 @@ msgstr "{why} 숙박 전에 들어온 것; 나머지는 파일을 다시 가져�
 #, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, 로그인이 기억되지 않습니다. MailCraft가 시작될 때마다 다시 묻습니다."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "{why}. Take the forwarding out to save the rule."
+msgstr "{why}. 규칙을 저장하려면 전달을 빼세요."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs

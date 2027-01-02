@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::remote::{key, line};
-use crate::{Account, Action, Condition, Id, MAX_NAME, MAX_RULES, MAX_WORDS_EACH, RulePart, clean_name};
+use crate::{Account, Action, Condition, Id, MAX_FORWARD_TO, MAX_NAME, MAX_RULES, MAX_WORDS_EACH, RulePart, clean_name};
 
 /// Most rules one download is taken to hold; what is beyond is left out and the download is not
 /// complete.
@@ -62,8 +62,11 @@ pub struct RemoteRule {
 impl RemoteRule {
     /// Cut everything to the size the mailbox keeps. What can't be kept whole (words too long,
     /// too many parts, a condition with no words, a category with no name, a part the server
-    /// doesn't name) is named among the parts this version doesn't know: the rule is then only
-    /// switched, moved and deleted, never made again from what was kept of it.
+    /// doesn't name, an action no server's rule takes, forwarding to someone without a whole
+    /// address, to more people than a rule forwards to, or past the parts kept) is named among the
+    /// parts this version doesn't know: the rule is then only switched, moved and deleted, never
+    /// made again from what was kept of it. Forwarding not read whole is named first, so that a
+    /// rule with more such parts than are kept is still known to forward ([`forwarding_not_read`]).
     pub fn tidy(&mut self) {
         self.id = key(&self.id);
         self.move_to = key(&self.move_to);
@@ -112,7 +115,14 @@ impl RemoteRule {
         self.conditions = tidy_all(std::mem::take(&mut self.conditions));
         self.exceptions = tidy_all(std::mem::take(&mut self.exceptions));
         let mut actions = Vec::new();
-        for action in std::mem::take(&mut self.actions).into_iter().take(MAX_PARTS) {
+        // The people the rule forwards or redirects mail to, all its forwarding together.
+        let mut people = 0usize;
+        let all = std::mem::take(&mut self.actions);
+        // Forwarding past the parts kept is still the server's: named, so it is known to forward.
+        if all.iter().skip(MAX_PARTS).any(|a| a.forwards_to().is_some()) {
+            note(CUT_FORWARDING);
+        }
+        for action in all.into_iter().take(MAX_PARTS) {
             match action {
                 Action::MoveTo(_) | Action::CopyTo(_) => {}
                 // What no server's rule does (a server's list that says so is not believed): such a
@@ -122,12 +132,27 @@ impl RemoteRule {
                     Some(name) if c.trim().chars().count() <= MAX_NAME => actions.push(Action::Categorize(name)),
                     _ => note(CUT_CATEGORY),
                 },
-                other => actions.push(other),
+                Action::ForwardTo(to) | Action::ForwardAsAttachmentTo(to) | Action::RedirectTo(to)
+                    if to.is_empty() || !to.iter().all(|a| a.chars().count() <= crate::MAX_ADDRESS && crate::search::is_address(a)) =>
+                {
+                    note(CUT_PEOPLE)
+                }
+                Action::ForwardTo(to) | Action::ForwardAsAttachmentTo(to) | Action::RedirectTo(to)
+                    if people.saturating_add(to.len()) > MAX_FORWARD_TO =>
+                {
+                    note(CUT_MANY_PEOPLE)
+                }
+                other => {
+                    people = people.saturating_add(other.forwards_to().map_or(0, <[String]>::len));
+                    actions.push(other)
+                }
             }
         }
         self.actions = actions;
         let mut unknown: Vec<String> = cut.into_iter().map(String::from).collect();
-        for part in std::mem::take(&mut self.unknown) {
+        let (forwarding, rest): (Vec<String>, Vec<String>) =
+            std::mem::take(&mut self.unknown).into_iter().partition(|p| forwarding_not_read(p.trim()));
+        for part in forwarding.into_iter().chain(rest) {
             let part = line(&part, MAX_PART_NAME);
             let part = if part.is_empty() { CUT_UNNAMED.to_string() } else { part };
             if !unknown.contains(&part) && unknown.len() < MAX_UNKNOWN {
@@ -145,6 +170,16 @@ const CUT_EMPTY: &str = "(a condition with no words)";
 const CUT_CATEGORY: &str = "(a category with no name)";
 const CUT_UNNAMED: &str = "(a part with no name)";
 const CUT_NOT_SERVERS: &str = "(an action a server's rule doesn't take)";
+const CUT_PEOPLE: &str = "(forwarding to someone without a whole address)";
+const CUT_MANY_PEOPLE: &str = "(forwarding to more people than a rule does)";
+const CUT_FORWARDING: &str = "(forwarding past the parts that are kept)";
+
+/// Whether a part [`RemoteRule::unknown`] names is forwarding that couldn't be read whole (#566):
+/// the server's action itself (Graph's names), or one [`RemoteRule::tidy`] cut. Its server
+/// forwards the mail all the same.
+pub fn forwarding_not_read(part: &str) -> bool {
+    matches!(part, "forwardTo" | "forwardAsAttachmentTo" | "redirectTo" | CUT_PEOPLE | CUT_MANY_PEOPLE | CUT_FORWARDING)
+}
 
 /// An account's rules, as its server has them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

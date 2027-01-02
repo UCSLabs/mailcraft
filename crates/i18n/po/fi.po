@@ -1054,6 +1054,12 @@ msgstr "Kaikkia tilejä koskevaa sääntöä ei voi muuttaa täällä: tee sen s
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule kept on this computer doesn't forward mail: only a server does"
+msgstr "Tässä tietokoneessa säilytettävä sääntö ei välitä sähköpostia: vain palvelin välittää"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule needs a name, and something to look for."
 msgstr "Säännölle tarvitaan nimi ja jotain etsittävää."
 
@@ -1092,6 +1098,18 @@ msgstr "Sääntö kertoo MailCraftille, mitä saapuvalle postille tehdään. Sä
 #, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
 msgstr "Sääntö kertoo MailCraftille, mitä saapuvalle postille tehdään. Säännöt suoritetaan ylhäältä alas: ensin kaikkien tilien säännöt, sitten nämä."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server, which can't keep this one: {why}. Leave that part out to save the rule."
+msgstr "Sähköpostia välittävä sääntö säilytetään palvelimella, joka ei voi säilyttää tätä: {why}. Jätä se osa pois, niin voit tallentaa säännön."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server: only a server forwards mail"
+msgstr "Sähköpostia välittävä sääntö säilytetään palvelimella: vain palvelin välittää sähköpostia"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -8421,6 +8439,24 @@ msgstr "Välitä tämä esiintymä…"
 msgid "Forward as Attachment"
 msgstr "Välitä liitteenä"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward as an attachment to"
+msgstr "Välitä liitteenä vastaanottajalle"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to"
+msgstr "Välitä vastaanottajalle"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to, Forward as an attachment to and Redirect to take people with whole addresses, at most 10 in all."
+msgstr "Välitä vastaanottajalle, Välitä liitteenä vastaanottajalle ja Uudelleenohjaa vastaanottajalle ottavat vain kokonaisia osoitteita, yhteensä enintään 10."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -10288,6 +10324,12 @@ msgstr "Se lähtee sähköpostina Lähtevät-kansiosta seuraavassa lähetyksess�
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it doesn't run: only the server forwards mail."
+msgstr "Se siirtyy palvelimelle, kun MailCraft saa muuttaa palvelimen sääntöjä (Tiedosto › Tiedot › Kysy uudelleen); siihen asti se ei ole käytössä: vain palvelin välittää sähköpostia."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open."
 msgstr "Se siirtyy palvelimelle, kun MailCraft saa muuttaa palvelimen sääntöjä (Tiedosto › Tiedot › Kysy uudelleen); siihen asti se toimii tällä tietokoneella, kun MailCraft on auki."
 
@@ -10576,6 +10618,12 @@ msgstr[1] "Myös sen {n} sääntöä poistuu; ne, joita palvelin säilyttää, j
 #, fuzzy
 msgid "Its rules on this computer and its Safe and Blocked Senders stay off until you turn them on."
 msgstr "Sen säännöt tällä tietokoneella sekä luotetut ja estetyt lähettäjät pysyvät pois käytöstä, kunnes otat ne käyttöön."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Its server forwards new mail as it arrives: Run Rules Now leaves this rule out"
+msgstr "Sen palvelin välittää uuden sähköpostin sen saapuessa: Suorita säännöt nyt jättää tämän säännön pois"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -14754,6 +14802,24 @@ msgid "Not read yet."
 msgstr "Ei vielä luettu."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running yet: only the server forwards mail, and it doesn't have this rule yet ({why})"
+msgstr "Ei vielä käytössä: vain palvelin välittää sähköpostia, eikä sillä ole vielä tätä sääntöä ({why})"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: only the server forwards mail, and it doesn't have this rule"
+msgstr "Ei käytössä: vain palvelin välittää sähköpostia, eikä sillä ole tätä sääntöä"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: the server didn't take it ({why}), and only the server forwards mail"
+msgstr "Ei käytössä: palvelin ei hyväksynyt sitä ({why}), ja vain palvelin välittää sähköpostia"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Not saved"
@@ -15400,6 +15466,12 @@ msgstr "Verkkoarkisto – {address}"
 #, fuzzy
 msgid "Online meeting"
 msgstr "Verkkokokous"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "Vain Microsoft-tilin palvelin välittää sähköpostia säännön mukaan, ja MailCraft säilyttää tämän tilin säännöt tässä tietokoneessa"
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -17456,6 +17528,12 @@ msgstr "Punainen luokka"
 #, fuzzy
 msgid "Redirect port"
 msgstr "Uudelleenohjausportti"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Redirect to"
+msgstr "Uudelleenohjaa vastaanottajalle"
 
 #. command label, name
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
@@ -23051,6 +23129,12 @@ msgstr "Varmennetta ei ole myöntänyt varmentaja, johon tämä tietokone luotta
 msgid "The certificates and keys couldn't be looked for."
 msgstr "Varmenteita ja avaimia ei voitu hakea."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The change goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then the server runs the rule as it was."
+msgstr "Muutos siirtyy palvelimelle, kun MailCraft saa muuttaa palvelimen sääntöjä (Tiedosto › Tiedot › Kysy uudelleen); siihen asti palvelin suorittaa säännön sellaisena kuin se oli."
+
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
 #, fuzzy
@@ -24618,6 +24702,12 @@ msgstr "palvelimella on {total} kansiota: yksi ajo lukee niistä ensimmäiset {m
 #, fuzzy
 msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "Palvelin ei ole vielä kertonut, tekikö se tämän säännön: muuta sitä seuraavan lähetyksen ja vastaanoton jälkeen"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: if it did, it may already forward mail"
+msgstr "Palvelin ei ole vielä kertonut, loiko se tämän säännön: jos loi, se saattaa jo välittää sähköpostia"
 
 #. what a command says
 #: crates/mobile/src/fetch.rs
@@ -29255,6 +29345,12 @@ msgstr "Organisaatiosi sallii vain järjestelmänvalvojan hyväksyä uuden ohjel
 msgid "Your organisation lets only an administrator approve a new program. Nothing is wrong with your account or your password, and there is nothing to wait for here."
 msgstr "Organisaatiosi sallii vain järjestelmänvalvojan hyväksyä uuden ohjelman. Tilissäsi tai salasanassasi ei ole vikaa, eikä tässä ole mitään odotettavaa."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Your organisation may not let mail be forwarded outside it. Then the server doesn't forward it, and the sender, not you, gets a notice that it wasn't delivered."
+msgstr "Organisaatiosi ei ehkä salli sähköpostin välittämistä organisaation ulkopuolelle. Silloin palvelin ei välitä sitä, ja lähettäjä, et sinä, saa ilmoituksen, ettei viestiä toimitettu."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -29788,6 +29884,12 @@ msgstr "sääntö ei voi siirtää tai kopioida postia Lähtevät-kansioon: se l
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule for every account doesn't forward mail: only an account's server does"
+msgstr "kaikkien tilien sääntö ei välitä sähköpostia: vain tilin palvelin välittää"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule is for an account's own mail, not a shared mailbox's"
 msgstr "sääntö koskee tilin omaa postia, ei jaetun postilaatikon"
 
@@ -29808,6 +29910,18 @@ msgstr "tilin sääntöä ei voi viedä toisen tilin palvelimelle"
 #, fuzzy
 msgid "a rule stays for the mail of its own account: make a new one for another account's"
 msgstr "sääntö koskee oman tilinsä postia: tee uusi sääntö toisen tilin postille"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server, which can't keep this one: {why}"
+msgstr "sähköpostia välittävä sääntö säilytetään sen tilin palvelimella, joka ei voi säilyttää tätä: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server: only a server forwards mail"
+msgstr "sähköpostia välittävä sääntö säilytetään sen tilin palvelimella: vain palvelin välittää sähköpostia"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -30579,6 +30693,18 @@ msgid "for the mail of {account}"
 msgstr "tilin {account} postille"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "forward it as an attachment to {people}"
+msgstr "välitä se liitteenä vastaanottajille {people}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "forward it to {people}"
+msgstr "välitä se vastaanottajille {people}"
+
+#. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "forwarded to more people"
@@ -30823,6 +30949,12 @@ msgstr "sitä ei voitu poistaa"
 #, fuzzy
 msgid "it deletes for good"
 msgstr "se poistaa pysyvästi"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it forwards or redirects mail one way twice, and the server takes one list of people for each way"
+msgstr "se välittää tai uudelleenohjaa sähköpostia samalla tavalla kahdesti, ja palvelin ottaa yhden vastaanottajaluettelon kutakin tapaa kohden"
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -31732,6 +31864,12 @@ msgstr "joka"
 msgid "on"
 msgstr "päivänä"
 
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "vain Microsoft-tilin palvelin välittää sähköpostia säännön mukaan, ja MailCraft säilyttää tämän tilin säännöt tässä tietokoneessa"
+
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
 #, fuzzy
@@ -31967,6 +32105,12 @@ msgstr "vastaanottaja sisältää sanat {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "vastaanottajan osoite sisältää sanat {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "redirect it to {people}"
+msgstr "uudelleenohjaa se vastaanottajille {people}"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -37396,6 +37540,12 @@ msgstr "{why} Aiemmin tuotu säilyy; tuo tiedosto uudelleen saadaksesi loput."
 #, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, joten kirjautumisia ei muisteta: MailCraft kysyy ne uudelleen joka käynnistyskerralla."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "{why}. Take the forwarding out to save the rule."
+msgstr "{why}. Poista välitys, niin voit tallentaa säännön."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
