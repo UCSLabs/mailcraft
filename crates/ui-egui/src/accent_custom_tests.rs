@@ -70,6 +70,11 @@ fn the_code_beside_the_dot_takes_a_colour_and_applies_it_at_once() {
     let want = crate::theme::Tokens::build_choice(t.dark, Accent::Custom, Some(egui::Color32::from_rgb(0x00, 0xFF, 0x88)), t.high_contrast);
     assert_eq!(t.accent, want.accent);
     shot(&mut w, "options-custom-applied");
+    // A code half typed stays as it is while the field is in use, and changes nothing yet.
+    code(&w).set_text_value_accesskit("#12");
+    w.run_steps(4);
+    assert_eq!(code(&w).value().as_deref(), Some("#12"));
+    assert_eq!(w.state().ui.custom_accent, Some(egui::Color32::from_rgb(0x00, 0xFF, 0x88)));
     // A colour that doesn't parse changes nothing.
     code(&w).set_text_value_accesskit("not a colour");
     w.run_steps(4);
