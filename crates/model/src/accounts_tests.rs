@@ -594,7 +594,8 @@ fn contacts_server() -> Option<DavServer> {
 #[test]
 fn a_calendar_is_kept_whichever_server_keeps_it() {
     let ews = || Some(EwsServer { url: "https://mail.example.org/EWS/Exchange.asmx".into(), ..Default::default() });
-    assert_eq!(alone_with(AccountKind::Exchange, |a| a.ews = ews()), ["calendar", "contacts", "auto_replies"]);
+    // (And a shared mailbox opens under it, #482.)
+    assert_eq!(alone_with(AccountKind::Exchange, |a| a.ews = ews()), ["calendar", "contacts", "auto_replies", "shared_mailbox"]);
     assert!(alone_with(AccountKind::Exchange, |_| {}).is_empty(), "no server set");
     assert!(alone_with(AccountKind::Exchange, |a| a.ews = Some(EwsServer::default())).is_empty(), "a server that can't be used");
     for kind in [AccountKind::Imap, AccountKind::Jmap, AccountKind::Exchange] {
@@ -612,7 +613,10 @@ fn a_calendar_is_kept_whichever_server_keeps_it() {
     let owner = mb.add_account(Account { ews: ews(), ..account("ada@example.org", AccountKind::Exchange) });
     let archive = mb.add_archive(owner).unwrap();
     let shared = mb.add_account(Account { ews: ews(), shared_of: Some(owner), ..account("team@example.org", AccountKind::Exchange) });
-    assert_eq!(can(&mb, owner), ["calendar", "contacts", "auto_replies"]);
+    assert_eq!(can(&mb, owner), ["calendar", "contacts", "auto_replies", "shared_mailbox"]);
+    // (The shared mailbox is read with its owner's sign-in, #482.)
+    let through = |mb: &Mailbox, id: Id| mb.account_row(id).unwrap().sign_in_account().map(|a| a.id);
+    assert_eq!((through(&mb, shared), mb.account_row(shared).unwrap().can_send_mail()), (Some(owner), true));
     assert!(can(&mb, archive).is_empty() && can(&mb, shared).is_empty());
     mb.account_mut(archive).unwrap().ews = ews();
     assert!(can(&mb, archive).is_empty(), "an online archive is read through its account's server");

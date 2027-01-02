@@ -121,9 +121,10 @@ fn opens_others_calendars(account: &Account) -> bool {
 }
 
 /// Whether a shared mailbox can be opened under `account`: its mail goes through Microsoft's
-/// server, and other people's calendars can be opened under it.
+/// server, and other people's calendars can be opened under it; or it is an Exchange server account
+/// of its own whose server can be used (#482).
 fn opens_shared_mailboxes(account: &Account) -> bool {
-    has_mail_on_microsoft(account) && opens_others_calendars(account)
+    (has_mail_on_microsoft(account) && opens_others_calendars(account)) || has_own_exchange_server(account)
 }
 
 /// Whether `email` is the own address of `account`: the spaces round it and the letter case don't
@@ -142,8 +143,9 @@ impl<'a> AccountRow<'a> {
         let reader = match account.shared_of {
             Some(owner) => mailbox
                 .account(owner)
-                .filter(|_| owner != account.id && has_mail_on_microsoft(account) && mailbox_address(&account.email).is_some())
-                .filter(|owner| opens_shared_mailboxes(owner)),
+                .filter(|_| owner != account.id && mailbox_address(&account.email).is_some())
+                // (Read as its owner's own mail is, so of its owner's kind.)
+                .filter(|owner| owner.kind == account.kind && opens_shared_mailboxes(owner)),
             // (An online archive has no sign-in of its own: its account's reads it.)
             None if account.is_archive() => mailbox.archive_owner(account.id),
             None => Some(account),
@@ -268,7 +270,7 @@ impl<'a> AccountRow<'a> {
     /// whether the host runs that server's synchronisation, is the caller's to check.
     pub fn can_sync_calendar(&self) -> bool {
         self.signs_in()
-            || (self.account.is_shared() && self.has_ticked_calendar && self.reader.is_some())
+            || (self.account.is_shared() && has_mail_on_microsoft(self.account) && self.has_ticked_calendar && self.reader.is_some())
             || has_own_exchange_server(self.account)
             || has_calendar_server(self.account)
             || self.has_jmap_calendar
@@ -344,7 +346,8 @@ impl<'a> AccountRow<'a> {
     }
 
     /// Whether a shared mailbox can be opened under it: its mail goes through Microsoft's server,
-    /// and other people's calendars can be opened under it.
+    /// and other people's calendars can be opened under it; or it is an Exchange server account of
+    /// its own whose server can be used (#482).
     pub fn can_open_shared_mailbox(&self) -> bool {
         opens_shared_mailboxes(self.account)
     }

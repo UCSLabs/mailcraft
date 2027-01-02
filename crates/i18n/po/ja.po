@@ -4466,6 +4466,11 @@ msgid "Checking the address with Microsoft…"
 msgstr "Microsoft でアドレスを確認しています…"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Checking the address with the server…"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/calendar_sync.rs
 #, fuzzy
 msgid "Checking the calendar connection…"
@@ -15672,6 +15677,11 @@ msgstr "鍵で開きました。内容はメモリ内にのみ保持され、保
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+msgid "Opened with {owner}'s server and password. It needs Full Access to the mailbox, which your organisation's administrator gives. What you change in it goes to it."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Opened with {owner}'s sign-in. It needs Full Access to the mailbox, which your organisation's administrator gives. Microsoft asks you once to let MailCraft read and change shared mailboxes. What you change in it goes to it. Mail you write in it is from its address, and sending as it needs Send As or Send on Behalf permission: Microsoft asks you once more at your first send."
 msgstr "{owner}のサインインで開きました。メールボックスへのフル アクセス権が必要で、組織の管理者が付与します。MailCraft に共有メールボックスの読み取りと変更を許可するよう、Microsoft から 1 回確認があります。メールボックス内で行った変更はそのメールボックスに反映されます。そこで書いたメールはそのアドレスからの送信になり、そのアドレスとして送信するには「代理で送信」または「差出人として送信」の権限が必要です。最初の送信時に、Microsoft からもう 1 回確認があります。"
@@ -24496,6 +24506,11 @@ msgid "The shared mailbox couldn't be added"
 msgstr "共有メールボックスを追加できませんでした"
 
 #. interface
+#: crates/ui-egui/src/ews_mail.rs
+msgid "The shared mailbox couldn't be read."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The shared mailbox opened through it is removed from this device too."
@@ -29267,6 +29282,11 @@ msgstr "共有メールボックスは、それを開いているアカウント
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+msgid "a shared mailbox is reached through the server settings of the account it is opened through: change that account's"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "a shared mailbox keeps as much mail offline as the account it is opened through: change that account's"
 msgstr "共有メールボックスは、それを開いているアカウントと同じ量のメールをオフラインで保持します。そのアカウントの設定を変更してください"
@@ -29390,6 +29410,16 @@ msgstr "受信者を 1 人以上追加してください"
 #, fuzzy
 msgid "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
 msgstr "暗号化されたメッセージがウィンドウで開かれています。その本文はエージェントには表示されないため、閉じるまでスクリーンショットは使えません"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+msgid "an Exchange server account needs a server address that can be used to open a shared mailbox"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "an Exchange server account's server and user name can't be changed while a shared mailbox opened through it has mail here: remove the shared mailbox first"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31003,7 +31033,7 @@ msgid "only a task on this computer can repeat, not one in Microsoft To Do"
 msgstr "繰り返せるのはこのコンピューター上のタスクだけで、Microsoft To Do のタスクは繰り返せません"
 
 #. what a command says
-#: crates/model/src/archive.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/model/src/archive.rs
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "ここでオンライン アーカイブがあるのは Exchange サーバー アカウントだけです"
@@ -31364,15 +31394,13 @@ msgstr "共有メールボックス"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/shared.rs
-#, fuzzy
-msgid "shared mailboxes open under an account kept in step through Microsoft Graph"
-msgstr "共有メールボックスは、Microsoft Graph で同期されているアカウントの下で開きます"
+msgid "shared mailboxes open under an account kept in step through Microsoft Graph, or an Exchange server account"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
-#, fuzzy
-msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph"
-msgstr "共有メールボックスは、Microsoft Graph で同期されているアカウントの下で開きます"
+msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph or is an Exchange server account"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -34569,10 +34597,15 @@ msgid "{name} is a JMAP account, and this version doesn't send and receive with 
 msgstr "{name}は JMAP アカウントで、このバージョンではまだ JMAP での送受信に対応していません"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "{name} is a shared mailbox whose account is gone: remove it and add it again"
 msgstr "{name}は共有メールボックスですが、そのアカウントが存在しません。削除してから追加し直してください"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+msgid "{name} is a shared mailbox with no address: remove it and add it again"
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -36412,6 +36445,13 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
+#~ msgid "shared mailboxes open under an account kept in step through Microsoft Graph"
+#~ msgstr "共有メールボックスは、Microsoft Graph で同期されているアカウントの下で開きます"
+
+#, fuzzy
+#~ msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph"
+#~ msgstr "共有メールボックスは、Microsoft Graph で同期されているアカウントの下で開きます"
+
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
 #~ msgstr "「{title}」への以前の回答はまだ送信トレイにありました。取り出したため、もう送信されません。"
 

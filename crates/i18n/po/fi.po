@@ -4476,6 +4476,11 @@ msgid "Checking the address with Microsoft…"
 msgstr "Tarkistetaan osoitetta Microsoftilta…"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Checking the address with the server…"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/calendar_sync.rs
 #, fuzzy
 msgid "Checking the calendar connection…"
@@ -15701,6 +15706,11 @@ msgstr "Avattu avaimellasi. Sisältö pidetään vain muistissa, eikä sitä kos
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+msgid "Opened with {owner}'s server and password. It needs Full Access to the mailbox, which your organisation's administrator gives. What you change in it goes to it."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Opened with {owner}'s sign-in. It needs Full Access to the mailbox, which your organisation's administrator gives. Microsoft asks you once to let MailCraft read and change shared mailboxes. What you change in it goes to it. Mail you write in it is from its address, and sending as it needs Send As or Send on Behalf permission: Microsoft asks you once more at your first send."
 msgstr "Avattu käyttäjän {owner} kirjautumisella. Se edellyttää täysiä käyttöoikeuksia postilaatikkoon, jotka organisaatiosi järjestelmänvalvoja antaa. Microsoft pyytää sinua kerran sallimaan MailCraftin lukea ja muuttaa jaettuja postilaatikoita. Siihen tekemäsi muutokset tallentuvat siihen. Siinä kirjoittamasi sähköposti lähtee sen osoitteesta, ja sen nimissä lähettäminen edellyttää Lähetä nimellä- tai Lähetä puolesta -oikeutta: Microsoft kysyy vielä kerran ensimmäisellä lähetyskerralla."
@@ -24540,6 +24550,11 @@ msgid "The shared mailbox couldn't be added"
 msgstr "Jaettua postilaatikkoa ei voitu lisätä"
 
 #. interface
+#: crates/ui-egui/src/ews_mail.rs
+msgid "The shared mailbox couldn't be read."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The shared mailbox opened through it is removed from this device too."
@@ -29335,6 +29350,11 @@ msgstr "jaettu postilaatikko pidetään ajan tasalla Outlookin kanssa samoin kui
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+msgid "a shared mailbox is reached through the server settings of the account it is opened through: change that account's"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "a shared mailbox keeps as much mail offline as the account it is opened through: change that account's"
 msgstr "jaettu postilaatikko säilyttää offline-tilaa varten yhtä paljon postia kuin tili, jonka kautta se on avattu: muuta sen tilin asetusta"
@@ -29458,6 +29478,16 @@ msgstr "lisää vähintään yksi vastaanottaja"
 #, fuzzy
 msgid "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
 msgstr "ikkunassa on auki salattu viesti: sen tekstiä ei näytetä agenteille, joten kuvakaappausta ei saa ennen kuin se suljetaan"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+msgid "an Exchange server account needs a server address that can be used to open a shared mailbox"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "an Exchange server account's server and user name can't be changed while a shared mailbox opened through it has mail here: remove the shared mailbox first"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31077,7 +31107,7 @@ msgid "only a task on this computer can repeat, not one in Microsoft To Do"
 msgstr "vain tällä tietokoneella oleva tehtävä voi toistua, ei Microsoft To Don tehtävä"
 
 #. what a command says
-#: crates/model/src/archive.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/model/src/archive.rs
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "täällä vain Exchange-palvelintilillä on online-arkisto"
@@ -31439,15 +31469,13 @@ msgstr "jaettu postilaatikko"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/shared.rs
-#, fuzzy
-msgid "shared mailboxes open under an account kept in step through Microsoft Graph"
-msgstr "jaetut postilaatikot avautuvat Microsoft Graphin kautta synkronoidun tilin alle"
+msgid "shared mailboxes open under an account kept in step through Microsoft Graph, or an Exchange server account"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
-#, fuzzy
-msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph"
-msgstr "jaetut postilaatikot avautuvat sellaisen tilin alle, joka synkronoidaan Microsoft Graphin kautta"
+msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph or is an Exchange server account"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -34648,10 +34676,15 @@ msgid "{name} is a JMAP account, and this version doesn't send and receive with 
 msgstr "{name} on JMAP-tili, eikä tämä versio vielä lähetä ja vastaanota sellaisella"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "{name} is a shared mailbox whose account is gone: remove it and add it again"
 msgstr "{name} on jaettu postilaatikko, jonka tiliä ei enää ole: poista se ja lisää se uudelleen"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+msgid "{name} is a shared mailbox with no address: remove it and add it again"
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -36654,6 +36687,13 @@ msgid "−Lines"
 msgstr "−Rivit"
 
 #, fuzzy
+#~ msgid "shared mailboxes open under an account kept in step through Microsoft Graph"
+#~ msgstr "jaetut postilaatikot avautuvat Microsoft Graphin kautta synkronoidun tilin alle"
+
+#, fuzzy
+#~ msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph"
+#~ msgstr "jaetut postilaatikot avautuvat sellaisen tilin alle, joka synkronoidaan Microsoft Graphin kautta"
+
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
 #~ msgstr "Ilman valintamerkkiä näitä voi täällä vain lukea. Kokouksia, joissa on muita ihmisiä, ei voi vielä muuttaa MailCraftissa: muuta ne palveluntarjoajasi omassa kalenterissa."
 

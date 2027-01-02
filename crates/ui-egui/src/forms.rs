@@ -5867,7 +5867,7 @@ pub(crate) mod rules {
         let shown = rule_accounts(&s.mailbox);
         let mb = &s.mailbox;
         // (A shared mailbox's folder: its owner's rules; an online archive's: its owner's, #2276.)
-        let owner = |account: Id| mb.owner_of(account).map_or_else(|| mb.rules_owner(account), |o| o.id);
+        let owner = |account: Id| mb.opened_through(account).map_or_else(|| mb.rules_owner(account), |o| o.id);
         let in_view = mb.folder(s.view.folder).map(|f| owner(f.account)).or(mb.default_account().map(|a| a.id));
         in_view.filter(|a| shown.iter().any(|(id, _)| id == a)).or_else(|| first_with_rules(&s.mailbox)).unwrap_or(0)
     }
