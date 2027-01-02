@@ -55,7 +55,7 @@ use std::sync::Arc;
 pub use bg::{BgOffset, BgPicture, BgRepeat, BgSize, MAX_BG_OFFSET_PX, MAX_BG_SIZE_PX};
 pub use bidi::{MAX_LTR_RUNS, has_right_to_left, ltr_runs};
 pub use blocks::{
-    InPlace, MAX_HIDDEN_TEXT, Read, parse, parse_in, parse_text, parse_text_in_place, parse_text_own, parse_text_with_tables,
+    InPlace, MAX_HIDDEN_TEXT, Read, measured, parse, parse_in, parse_text, parse_text_in_place, parse_text_own, parse_text_with_tables,
     parse_text_with_tables_in_place,
 };
 pub use copied::{COPIED_CELL_MARK, CopiedCells, copied_cells};
