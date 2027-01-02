@@ -293,11 +293,14 @@ fn input_an_agent_sent_before_is_not_played() {
     assert_eq!(raw.events, [egui::Event::Text("abc".into())]);
 }
 
-/// The status bar's message, which an agent isn't told, isn't in its picture either.
+/// The status bar's message, which an agent isn't told, isn't in its picture either; nor is it
+/// in the title bar, which says it in the card look.
 #[test]
 fn the_status_message_is_left_out_while_an_agents_picture_waits() {
-    for from_agent in [true, false] {
+    for (theme, from_agent) in [("light", true), ("light", false), ("modernLight", true), ("modernLight", false)] {
         let mut h = window();
+        h.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+        h.run_steps(4);
         h.state_mut().status("cal.example.org didn't answer");
         h.run_steps(2);
         assert!(h.state().hit.rect("statusMessage", 0).is_some());
