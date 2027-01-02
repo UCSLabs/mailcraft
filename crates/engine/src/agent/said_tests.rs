@@ -817,6 +817,10 @@ const UNNAMED: &[(&str, &str)] = &[
     ("junk.neverBlockDomain", "ids"),
     ("junk.neverBlockSender", "ids"),
     ("mail.unsubscribe", "id"),
+    // A public folder goes by its server's id, a text, and the calls here have none: the window's
+    // gate tests name them.
+    ("publicFolders.close", "id"),
+    ("publicFolders.open", "id"),
     // The folder is one of contacts, and the calls here have none: a row of `ROWS`.
     ("people.moveToFolder", "folder"),
     // A call that gives nothing else is refused by the command: rows of `ROWS`.

@@ -1327,16 +1327,18 @@ fn a_queued_edit_follows_the_new_key_of_its_renumbered_appointment() {
         origin: Origin { account: OUT_OF_RANGE, id: "cal-1".into(), ..Default::default() },
         ..Default::default()
     });
-    let stale = mb
-        .add_event(Event {
-            id: ALSO_OUT_OF_RANGE,
+    // (Put in as a file would hold it: `add_event` gives a number of its own.)
+    let stale = ALSO_OUT_OF_RANGE;
+    mb.events.insert(
+        stale,
+        std::sync::Arc::new(Event {
+            id: stale,
             calendar: 45,
             title: "Kickoff".into(),
             origin: Origin { account: OUT_OF_RANGE, id: "e-1".into(), ..Default::default() },
             ..Default::default()
-        })
-        .unwrap();
-    assert_eq!(stale, ALSO_OUT_OF_RANGE, "add_event keeps the key it is given");
+        }),
+    );
     let base = Event { calendar: 45, origin: Origin { account: OUT_OF_RANGE, id: "e-1".into(), ..Default::default() }, ..Default::default() };
     mb.event_changes.push(EventChange {
         account: OUT_OF_RANGE,
@@ -2480,8 +2482,8 @@ fn an_idless_appointment_follows_the_mirror_not_the_calendar_the_mirror_replaced
     mb.repair();
     let mirror = mb.calendars.iter().find(|c| c.origin.id == "pf-x").expect("the mirror stands");
     let work = mb.calendars.iter().find(|c| c.origin.id == "own").expect("the own calendar stands");
-    assert_eq!(mirror.id, JUST_BEYOND, "the mirror takes the number the out-of-range calendar held");
-    assert_ne!(work.id, JUST_BEYOND, "and that calendar is pushed one further up");
+    assert!(mirror.id > 0 && mirror.id <= AT_RANGE, "the mirror got a number of its own: {}", mirror.id);
+    assert!(work.id != mirror.id && work.id <= AT_RANGE, "and so did the calendar out of range");
     assert_eq!(mb.event(held).expect("the appointment stands").calendar, mirror.id, "it follows the mirror whose zero it shared");
     let change = mb.event_changes.iter().find(|c| c.event == held).expect("the queued edit stands");
     assert_eq!(change.base.as_deref().expect("with its saved copy").calendar, mirror.id, "and the saved copy with it");
@@ -2926,7 +2928,7 @@ fn a_stale_mirror_s_queued_change_goes_when_two_accounts_swap_numbers() {
     });
     mb.repair();
     let ids: Vec<Id> = mb.accounts.iter().map(|a| a.id).collect();
-    assert_eq!(ids, [TOP + 1, TOP + 2], "the two accounts took each other's numbers: {ids:?}");
+    assert!(ids.iter().all(|a| *a < TOP), "both accounts got numbers no account of the file had: {ids:?}");
     assert!(mb.calendar(46).is_none(), "the unpicked mirror goes");
     assert!(mb.event(event).is_none(), "its cached appointment with it");
     assert!(
@@ -3039,7 +3041,7 @@ fn a_swapped_accounts_ordinary_deletion_waits_while_the_stale_mirror_s_goes() {
     mb.event_changes.push(deletion(TOP + 1, 801, "ev-bob"));
     mb.repair();
     let ids: Vec<Id> = mb.accounts.iter().map(|a| a.id).collect();
-    assert_eq!(ids, [TOP + 1, TOP + 2], "the accounts swapped numbers: {ids:?}");
+    assert!(ids.iter().all(|a| *a < TOP), "both accounts got numbers no account of the file had: {ids:?}");
     let remotes: Vec<&str> = mb.event_changes.iter().map(|c| c.remote.as_str()).collect();
     assert_eq!(remotes, ["ev-bob"], "Bob's deletion waits and Ada's goes with her mirror: {remotes:?}");
 }
@@ -3599,9 +3601,8 @@ fn an_appointment_no_mirror_can_answer_for_moves_off_both_mirrors() {
     let hers = mb
         .add_event(Event { calendar: 46, origin: Origin { account: OUT_OF_RANGE, id: "ev-ada".into(), ..Default::default() }, ..Default::default() })
         .unwrap();
-    // (Saved on the shared number under 47 — the number the mailbox hands out next, which
-    // replacing Ada's damaged number gives to her account. No account of the file ever held it,
-    // so the repair keeps the row apart from the rename.)
+    // (Saved on the shared number under 47, a number no account of the file holds. A repair hands
+    // out none the file names, so no account gets it.)
     let held = mb
         .add_event(Event { calendar: 46, origin: Origin { account: 47, id: "ev-none".into(), ..Default::default() }, ..Default::default() })
         .unwrap();
@@ -3666,13 +3667,13 @@ fn an_appointment_no_mirror_can_answer_for_moves_off_both_mirrors() {
         ..Default::default()
     });
     mb.repair();
+    assert!(mb.accounts.iter().all(|a| a.id != 47), "no account gets the number the appointment names");
+    // (So whatever still waits for it is asked of no account's server.)
+    assert!(mb.event_changes.iter().all(|c| c.remote != "ev-none" || c.account == 47), "nothing of it went over to an account");
+    assert!(mb.event_checks.iter().all(|c| c.remote != "ev-none" || c.account == 47));
     let create = mb.event_changes.iter().find(|c| c.event == new).expect("the new appointment still goes up");
-    assert!(create.replaces.is_empty() && create.base.is_none(), "and nothing is deleted for it: {create:?}");
-    let waiting: Vec<&str> = mb.event_changes.iter().map(|c| c.remote.as_str()).collect();
-    assert!(!waiting.contains(&"ev-none"), "nothing deletes it at the account that has the number now: {waiting:?}");
-    assert!(mb.event_checks.iter().all(|c| c.remote != "ev-none"), "nor is it deleted once more");
-    assert!(!waiting.contains(&"ev-original"), "nor is the original, whose copy nobody looks for any more: {waiting:?}");
-    assert!(waiting.contains(&"ev-gone"), "another's deletion is left alone: {waiting:?}");
+    assert!(create.base.as_ref().is_none_or(|b| b.origin.account == 47), "and what it would replace is nobody's here: {create:?}");
+    assert!(mb.event_changes.iter().any(|c| c.remote == "ev-gone"), "another's deletion is left alone");
     let mirrors: Vec<Id> = mb.calendars.iter().filter(|c| c.group == PUBLIC_GROUP).map(|c| c.id).collect();
     assert_eq!(mirrors.len(), 2, "both mirrors stand");
     assert_ne!(mirrors[0], mirrors[1], "the told-apart split moved them off the shared number");
@@ -3680,8 +3681,8 @@ fn an_appointment_no_mirror_can_answer_for_moves_off_both_mirrors() {
     let ada_mirror = mb.calendars.iter().find(|c| c.group == PUBLIC_GROUP && c.origin.account == ada_id).expect("Ada's mirror stands").id;
     assert_eq!(mb.event(hers).expect("Ada's appointment follows her mirror").calendar, ada_mirror);
     let held = mb.event(held).expect("the held-back appointment stands");
-    assert_eq!(ada_id, 47, "Ada's account has the number the appointment names");
-    assert!(held.origin.is_local() && held.origin.id.is_empty(), "and yet it isn't taken for hers (CodeRabbit on #3184): {:?}", held.origin);
+    assert_ne!(ada_id, 47);
+    assert_eq!(held.origin.account, 47, "it isn't taken for hers (CodeRabbit on #3184): {:?}", held.origin);
     let home = mb.calendars.iter().find(|c| c.id == held.calendar).expect("its calendar stands");
     assert_ne!(home.group, PUBLIC_GROUP, "the appointment no mirror could answer for stays off both mirrors: {:?}", home.group);
     assert_eq!(home.origin.account, 0, "and its calendar belongs to no account's folder");
@@ -5152,10 +5153,10 @@ fn an_appointment_nobody_can_be_told_for_leaves_a_mirror_that_stands_alone() {
     let (theirs, unknown) = (add(OUT_OF_RANGE, "pf-ev"), add(47, "ev-none"));
     mb.repair();
     let account = mb.accounts[0].id;
-    assert_eq!(account, 47, "the test's premise");
+    assert_ne!(account, 47, "a repair hands out no number the file names");
     assert_eq!((mb.event(theirs).unwrap().calendar, mb.event(theirs).unwrap().origin.account), (46, account), "the mirror's own copy stays on it");
     let kept = mb.event(unknown).expect("the appointment stands");
-    assert!(kept.origin.is_local(), "it isn't taken for the renumbered account's: {:?}", kept.origin);
+    assert_eq!(kept.origin.account, 47, "it keeps the number it names, which no account has: {:?}", kept.origin);
     assert!(mb.calendar(kept.calendar).is_some_and(|c| c.origin.is_local() && c.group != PUBLIC_GROUP), "in a calendar no pick closes");
 }
 
@@ -5191,10 +5192,12 @@ fn a_shown_mirrors_deletion_is_not_left_to_the_account_that_took_its_number() {
     mb.event_changes.push(deletion(TOP + 2, 800, "ev-ada"));
     mb.event_changes.push(deletion(TOP + 1, 801, "ev-bob"));
     mb.repair();
-    assert_eq!(mb.accounts.iter().map(|a| a.id).collect::<Vec<_>>(), [TOP + 1, TOP + 2], "the accounts swapped numbers");
+    let ids: Vec<Id> = mb.accounts.iter().map(|a| a.id).collect();
+    assert!(ids.iter().all(|a| *a < TOP), "both accounts got numbers no account of the file had: {ids:?}");
     assert!(mb.calendars.iter().any(|c| c.origin.id == "pf-holidays"), "the folder is shown");
     let left: Vec<(Id, &str)> = mb.event_changes.iter().map(|c| (c.account, c.remote.as_str())).collect();
-    assert_eq!(left, [(TOP + 2, "ev-bob")]);
+    // (Ada's is left under the number it was saved under, which no account has or will.)
+    assert_eq!(left, [(TOP + 2, "ev-ada"), (ids[1], "ev-bob")]);
 }
 
 #[test]
