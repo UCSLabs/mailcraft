@@ -5810,11 +5810,23 @@ pub(crate) mod rules {
 
     /// The address of one person on a forwarding line: the part itself when it is a whole address
     /// (quotes and all: `"a<b@example.org>"@example.net` is one, which `Name <address>` would read
-    /// as another, #566), else the address of `Name <address>`.
+    /// as another, #566), else the address of `Name <address>`. Two in brackets with no `;`
+    /// between them, as `<ann@example.org> <bo@example.org>`, are no one, not the last of them.
     fn forwarded_to(part: &str) -> Option<String> {
         let part = part.trim();
         if by_address(part) {
             return Some(part.to_string());
+        }
+        let name = part.rfind('<').and_then(|i| part.get(..i)).unwrap_or_default();
+        let (mut quoted, mut prev) = (false, '\0');
+        for c in name.chars() {
+            match c {
+                '"' if prev != '\\' => quoted = !quoted,
+                '<' | '>' if !quoted => return None,
+                _ => {}
+            }
+            // (The second of `\\` escapes nothing.)
+            prev = if c == '\\' && prev == '\\' { '\0' } else { c };
         }
         Address::parse(part).map(|a| a.email.trim().to_string()).filter(|a| !a.is_empty())
     }

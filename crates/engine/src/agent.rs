@@ -2217,7 +2217,7 @@ fn deletes_server_rule(s: &Session, id: &str, params: &Value) -> bool {
 /// the mail comes here, so a change to its rules may let more mail reach one that forwards (a
 /// rule before it that stopped the rest goes, or one sets a category it looks for); switching
 /// that rule off or deleting it only forwards less. A change to the rules of this computer
-/// doesn't reach the server's. `None` for a command that isn't about rules.
+/// doesn't reach the server's. `None` for a command that doesn't change rules.
 fn rules_forward<'a>(s: &'a Session, id: &str, params: &Value) -> Option<(bool, Vec<&'a mailcraft_model::Rule>)> {
     let mb = &s.mailbox;
     let named = || p::id(params, "id").and_then(|r| mb.rules.iter().find(|x| x.id == r));
@@ -2257,6 +2257,10 @@ fn rules_forward<'a>(s: &'a Session, id: &str, params: &Value) -> Option<(bool, 
             .filter(|r| crate::cmd::rules::moves_up(params).is_ok_and(|up| crate::cmd::rules::changes_places_with(mb, r.id, up).is_some()))
             .map(|r| (r.account, r.id, false, true, there(r)))?,
         "rules.remove" => changeable().map(|r| (r.account, r.id, false, false, there(r)))?,
+        // A rename rewrites the rules that name the category and that are still to go to the
+        // server (those its server has keep the server's name, [`renamed_rules`]): a change to
+        // that server's rules.
+        "category.rename" => renamed_rules(s, params).into_iter().find(|r| r.account != 0 && there(r)).map(|r| (r.account, 0, false, true, true))?,
         _ => return None,
     };
     let beside =
@@ -3910,7 +3914,7 @@ pub fn describe(s: &Session, id: &str, params: &Value) -> String {
     if let Some(clause) = others::clause(s, id, &bare) {
         what.push_str(&format!("; {clause}"));
     }
-    if id.starts_with("rules.") {
+    if id.starts_with("rules.") || id == "category.rename" {
         what.push_str(&forward_beside_said(s, id, &bare));
     }
     // A category new on a list kept in step with Outlook, which the call gives an item or a rule

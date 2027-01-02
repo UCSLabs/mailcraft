@@ -232,6 +232,17 @@ fn the_people_a_rule_forwards_to_go_again_as_they_were_each_once() {
     let act = Act::of(&Action::ForwardTo(people.clone()));
     assert_eq!(act.addresses(), people);
     assert!(act.whole_addresses());
+    // Two in brackets with no `;` between them aren't taken as the last of them; a name with
+    // brackets in its quotes is one person.
+    for (line, whole) in [
+        ("<ann@example.org> <bo@example.org>", false),
+        ("Ann <ann@example.org> Bo <bo@example.org>", false),
+        ("\"Ann <home>\" <ann@example.org>", true),
+        ("'ann@example.org' <ann@example.org>", true),
+    ] {
+        let act = Act { people: line.into(), ..Act::of(&Action::ForwardTo(Vec::new())) };
+        assert_eq!(act.whole_addresses(), whole, "{line}");
+    }
     // Kept by the command as it is, and so by an edit that adds something else.
     let mut s = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
     let noor = s.run("account.add", &json!({"email": NOOR, "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();

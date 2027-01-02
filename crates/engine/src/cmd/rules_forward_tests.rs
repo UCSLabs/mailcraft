@@ -530,3 +530,23 @@ fn a_forwarding_action_with_no_people_is_refused_as_an_action() {
         assert!(e.contains("an action that forwards or redirects mail needs a `value`"), "{value:?}: {e}");
     }
 }
+
+/// Renaming a category rewrites the rules still to go to the server that name it: beside a rule
+/// that forwards by that category, a change to the server's rules, asked as for sending (#566).
+#[test]
+fn renaming_a_category_in_a_rule_still_to_go_to_the_server_is_asked_beside_a_rule_that_forwards() {
+    let (mut s, account, _) = session();
+    let id = run(&mut s, "rules.add", bookkeeper(account))["id"].as_u64().unwrap();
+    taken(&mut s, id, "r1");
+    s.run("category.set", &json!({"account": account, "name": "Work", "color": "#2E8B57"})).unwrap();
+    let tag = json!({"name": "Tag", "account": account, "conditions": [{"type": "fromContains", "value": "boss"}],
+                     "actions": [{"type": "categorize", "value": "Work"}]});
+    run(&mut s, "rules.add", tag);
+    let rename = json!({"account": account, "from": "Work", "to": "Secret"});
+    assert_eq!(classify(&s, "category.rename", &rename), Access::Owner(Class::Send));
+    assert!(describe(&s, "category.rename", &rename).contains("\u{201c}To the bookkeeper\u{201d} forwards mail"));
+    // With the rule that forwards switched off on its server too, it is what it was.
+    run(&mut s, "rules.enable", json!({"id": id, "value": false}));
+    s.mailbox.rules.iter_mut().find(|r| r.id == id).unwrap().server.as_mut().unwrap().synced_enabled = false;
+    assert_ne!(classify(&s, "category.rename", &rename), Access::Owner(Class::Send));
+}
