@@ -66,6 +66,33 @@ fn the_ring_glides_within_a_month_and_jumps_between_months() {
     assert_eq!(off.at, d);
 }
 
+/// An arrow key held down steps faster than the ring glides: after its first repeat the ring is on
+/// the keyboard's day in every frame, and it glides again once the key has rested.
+#[test]
+fn a_held_arrow_key_keeps_the_ring_on_its_day() {
+    let ctx = egui::Context::default();
+    let grid = Id::unique("held ring grid");
+    let first = day("2026-10-01");
+    let at = |n: i64| vec2(30.0 * n as f32, 0.0);
+    let step = |time: f64, n: i64, was: Option<Ring>| frame(&ctx, time, true, |ui| ring(ui, grid, on(first.add_days(n), was), at(n)));
+    let mut shown = step(0.0, 0, None);
+    // The key's first press glides; held, it repeats every other frame.
+    shown = step(1.0, 1, Some(shown));
+    assert!(shown.at.x > 0.0 && shown.at.x < at(1).x, "{:?}", shown.at);
+    let mut time = 1.0;
+    for n in 2..20 {
+        for _ in 0..2 {
+            time += 1.0 / 60.0;
+            shown = step(time, n, Some(shown));
+            assert_eq!(shown.at, at(n), "on day {n}");
+        }
+    }
+    time += f64::from(motion::GLIDE) + 0.05;
+    shown = step(time, 19, Some(shown));
+    let last = step(time + 1.0 / 60.0, 20, Some(shown));
+    assert!(last.at.x > at(19).x && last.at.x < at(20).x, "{:?}", last.at);
+}
+
 /// The ring drawn round the keyboard's day: its rectangle and colour.
 fn drawn_ring(h: &Harness<'static, String>) -> Option<RectShape> {
     fn find(shape: &Shape) -> Option<RectShape> {

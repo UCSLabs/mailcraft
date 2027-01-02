@@ -8772,6 +8772,7 @@ impl MailApp {
         // Pictures are kept as textures only while something on screen shows them.
         reading::images::Pictures::of(&ctx).lock().unwrap_or_else(|e| e.into_inner()).release_unseen(&ctx);
         mail_view::release_row_animations(&ctx);
+        motion::release_closed(&ctx);
         self.frame_ms = now_ms() - t0;
         self.report_dirty();
         text_menu::finish(&ctx, menus);

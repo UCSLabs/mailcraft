@@ -169,46 +169,91 @@ pub(crate) fn toward_in(ctx: &egui::Context, id: egui::Id, on: bool, seconds: f3
     glide_in(ctx, id.with("motion.toward").with("motion.glide"), if on { 1.0 } else { 0.0 }, seconds)
 }
 
-/// [`toward`] for one of many things that come and go as a view changes, such as the pieces of
-/// events in a calendar that pages from week to week: its fade is kept under `scope`, with those of
-/// the others drawn in the same pass, and let go of once a pass draws it no more. Off, it is where
-/// it ends, and nothing is kept.
-pub fn toward_drawn(ui: &egui::Ui, scope: egui::Id, id: egui::Id, on: bool, seconds: f32) -> f32 {
-    let target = if on { 1.0 } else { 0.0 };
-    let seconds = fade(ui, seconds);
-    let ctx = ui.ctx();
-    let scope = scope.with("motion.drawn");
-    if seconds <= 0.0 {
-        ctx.data_mut(|d| d.remove::<Drawn>(scope));
-        return target;
-    }
-    let (now, dt) = ctx.input(|i| (i.time, i.predicted_dt));
-    let pass = ctx.cumulative_pass_nr();
-    let (value, moving) = ctx.data_mut(|d| {
-        let kept = d.get_temp_mut_or_default::<Drawn>(scope);
-        if kept.pass != pass {
-            // A new pass: what the one before drew can be taken up; anything older is gone.
-            let drawn = std::mem::take(&mut kept.now);
-            kept.last = if kept.pass.checked_add(1) == Some(pass) { drawn } else { egui::IdMap::default() };
-            kept.pass = pass;
-        }
-        let mut track = kept.now.get(&id).or_else(|| kept.last.get(&id)).copied().unwrap_or(Track::at_rest(target, pass));
-        let shown = track.step(target, pass, now, seconds, dt);
-        kept.now.insert(id, track);
-        shown
-    });
-    if moving {
-        ctx.request_repaint();
-    }
-    value
+/// What the helpers keep of what was drawn in one window: each by its id, of the pass `pass` and of
+/// the one before. Anything older is gone: drawn again later it starts where it ends, so nothing
+/// would be played from it, and lists, calendars and searches meet new ids without end.
+#[derive(Clone)]
+struct Kept<T> {
+    pass: u64,
+    now: egui::IdMap<T>,
+    last: egui::IdMap<T>,
 }
 
-/// What [`toward_drawn`] keeps under a scope: the fades of the pass `pass`, and of the one before.
-#[derive(Clone, Default)]
-struct Drawn {
-    pass: u64,
-    now: egui::IdMap<Track>,
-    last: egui::IdMap<Track>,
+impl<T> Default for Kept<T> {
+    fn default() -> Self {
+        Kept { pass: 0, now: egui::IdMap::default(), last: egui::IdMap::default() }
+    }
+}
+
+impl<T> Kept<T> {
+    /// What is kept as `id` in `pass`, until now or from the pass before.
+    fn take(&mut self, id: egui::Id, pass: u64) -> Option<T> {
+        if self.pass != pass {
+            std::mem::swap(&mut self.now, &mut self.last);
+            self.now.clear();
+            if unseen(self.pass, pass) {
+                self.last.clear();
+            }
+            self.pass = pass;
+        }
+        self.now.remove(&id).or_else(|| self.last.remove(&id))
+    }
+}
+
+/// Where [`Kept`] is, for each window.
+fn store() -> egui::Id {
+    egui::Id::unique("motion.kept")
+}
+
+/// Gives `f` what is kept as `id` in the window being drawn, `fresh` when it wasn't drawn in the
+/// pass before, and the pass; keeps what it makes of it.
+fn with_kept<T: Clone + Send + Sync + 'static, R>(
+    ctx: &egui::Context,
+    id: egui::Id,
+    fresh: impl FnOnce(u64) -> T,
+    f: impl FnOnce(&mut T, u64) -> R,
+) -> R {
+    let (window, pass) = (ctx.viewport_id(), ctx.cumulative_pass_nr());
+    ctx.data_mut(|d| {
+        let kept = d.get_temp_mut_or_default::<egui::ViewportIdMap<Kept<T>>>(store()).entry(window).or_default();
+        let mut one = kept.take(id, pass).unwrap_or_else(|| fresh(pass));
+        let out = f(&mut one, pass);
+        kept.now.insert(id, one);
+        out
+    })
+}
+
+/// Keeps nothing as `id` any more.
+fn forget<T: Clone + Send + Sync + 'static>(ctx: &egui::Context, id: egui::Id) {
+    let window = ctx.viewport_id();
+    ctx.data_mut(|d| {
+        if let Some(kept) = d.get_temp_mut_or_default::<egui::ViewportIdMap<Kept<T>>>(store()).get_mut(&window) {
+            kept.now.remove(&id);
+            kept.last.remove(&id);
+        }
+    });
+}
+
+/// How many things are kept, in every window.
+#[cfg(test)]
+pub(crate) fn kept(ctx: &egui::Context) -> usize {
+    fn count<T: Clone + Send + Sync + 'static>(ctx: &egui::Context) -> usize {
+        ctx.data(|d| d.get_temp::<egui::ViewportIdMap<Kept<T>>>(store())).map_or(0, |all| all.values().map(|k| k.now.len() + k.last.len()).sum())
+    }
+    count::<Track>(ctx) + count::<Shown>(ctx)
+}
+
+/// Lets go of what is kept for windows that are closed.
+pub(crate) fn release_closed(ctx: &egui::Context) {
+    fn release<T: Clone + Send + Sync + 'static>(ctx: &egui::Context, open: &[egui::ViewportId]) {
+        ctx.data_mut(|d| {
+            d.get_temp_mut_or_default::<egui::ViewportIdMap<Kept<T>>>(store())
+                .retain(|window, _| *window == egui::ViewportId::ROOT || open.contains(window));
+        });
+    }
+    let open: Vec<_> = ctx.input(|i| i.raw.viewports.keys().copied().collect());
+    release::<Track>(ctx, &open);
+    release::<Shown>(ctx, &open);
 }
 
 /// How far the pointer is over `resp` (0 → 1), fading in and out.
@@ -307,12 +352,12 @@ fn glide_in(ctx: &egui::Context, id: egui::Id, target: f32, seconds: f32) -> f32
     if seconds <= 0.0 {
         // (Off, it is where it ends, moved or not, and keeps nothing, so that it stays there when
         // animations are turned on just after: a glide they stopped halfway isn't taken up again.)
-        ctx.data_mut(|d| d.remove::<Track>(id));
+        forget::<Track>(ctx, id);
         return target;
     }
     let (now, dt) = ctx.input(|i| (i.time, i.predicted_dt));
-    let pass = ctx.cumulative_pass_nr();
-    let (value, moving) = ctx.data_mut(|d| d.get_temp_mut_or_insert_with(id, || Track::at_rest(target, pass)).step(target, pass, now, seconds, dt));
+    let (value, moving) =
+        with_kept(ctx, id, |pass| Track::at_rest(target, pass), |track: &mut Track, pass| track.step(target, pass, now, seconds, dt));
     if moving {
         ctx.request_repaint();
     }
@@ -345,15 +390,12 @@ pub fn appear(ui: &egui::Ui, id: egui::Id, key: impl std::hash::Hash + std::fmt:
     let seconds = fade(ui, seconds);
     let ctx = ui.ctx();
     let (now, dt) = ctx.input(|i| (i.time, i.predicted_dt));
-    let pass = ctx.cumulative_pass_nr();
-    let id = id.with("motion.appear");
-    let shown = ctx.data_mut(|d| {
-        let there = Shown { key, at: f64::NEG_INFINITY, pass };
-        let shown = d.get_temp_mut_or_insert_with(id, || there);
+    let there = |pass| Shown { key, at: f64::NEG_INFINITY, pass };
+    let shown = with_kept(ctx, id.with("motion.appear"), there, |shown: &mut Shown, pass| {
         // (Off, what it shows is in at once, changed or not, and stays in when animations are
         // turned on just after: a change they stopped halfway isn't taken up again.)
         if seconds <= 0.0 || unseen(shown.pass, pass) {
-            *shown = there;
+            *shown = there(pass);
         } else if shown.key != key {
             *shown = Shown { key, at: now, pass };
         }

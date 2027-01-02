@@ -67,6 +67,8 @@ struct Ring {
     day: Date,
     from: Vec2,
     at: Vec2,
+    /// How far (0 → 1) the change to its day had come.
+    gone: f32,
 }
 
 /// The first and last days of `Date`'s range.
@@ -295,15 +297,16 @@ fn dot(cell: Rect) -> Rect {
 
 /// The ring round the keyboard's day, which is at `to` in the grid of `open`'s month: it glides
 /// there from where it was when the day moved within the month, and is there at once when it was
-/// not drawn the last frame or the month is another.
+/// not drawn the last frame, the month is another or the day before it hadn't been reached yet: an
+/// arrow key held down steps faster than the ring glides, and it would fall behind.
 fn ring(ui: &Ui, grid: Id, open: Open, to: Vec2) -> Ring {
     let from = match open.ring {
         Some(r) if r.day == open.active => r.from,
-        Some(r) if r.day.start_of_month() == open.month => r.at,
+        Some(r) if r.day.start_of_month() == open.month && r.gone >= 1.0 => r.at,
         _ => to,
     };
     let gone = motion::appear(ui, grid.with("motion.ring"), open.active.to_days(), motion::GLIDE);
-    Ring { day: open.active, from, at: from + (to - from) * gone }
+    Ring { day: open.active, from, at: from + (to - from) * gone, gone }
 }
 
 /// One day of the grid: `fill` painted in `under` (the field's day in the accent, another under

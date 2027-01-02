@@ -2988,8 +2988,10 @@ pub(crate) fn scrim_layer() -> egui::LayerId {
 /// context and no `Ui` yet: it is followed at every frame, with a dialog open or not, so the
 /// window that starts with a dialog has its scrim at once, a dialog opened later dims what is
 /// behind it in, and one dialog taking another's place leaves it as it is. Off (the Animations
-/// option, or drawing in software), it is all there at once.
-fn scrim_shown(ctx: &egui::Context, open: bool) -> f32 {
+/// option, or drawing in software), it is all there at once. The removal of MailCraft's data and
+/// the questions about the mailbox's encryption, over shades of their own, count as dialogs.
+pub(crate) fn scrim_shown(app: &MailApp, ctx: &egui::Context) -> f32 {
+    let open = app.dialog.is_some() || app.data_removal.is_some() || app.mailbox_encryption.open();
     let seconds = if ctx.global_style().animation_time > 0.0 { crate::motion::APPEAR } else { 0.0 };
     crate::motion::toward_in(ctx, scrim_layer().id, open, seconds)
 }
@@ -3257,7 +3259,7 @@ fn answers_one_under_the_other(ui: &Ui, action: &str, more: &[(String, Value)], 
 }
 
 pub fn show(app: &mut MailApp, ctx: &egui::Context) {
-    let shown = scrim_shown(ctx, app.dialog.is_some());
+    let shown = scrim_shown(app, ctx);
     let Some(mut dialog) = app.dialog.take() else { return };
     if std::mem::take(&mut app.windows.dialog_front) {
         // (A request for the focus alone doesn't bring back a minimized window.)

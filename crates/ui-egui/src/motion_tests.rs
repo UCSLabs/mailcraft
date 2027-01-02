@@ -406,39 +406,34 @@ fn a_change_stopped_halfway_is_not_taken_up_again() {
 fn a_fade_turned_round_halfway_goes_back_from_where_it_is() {
     const STEP: f64 = 1.0 / 60.0;
     let ctx = egui::Context::default();
-    let (id, scope) = (egui::Id::unique("turned"), egui::Id::unique("turned_pieces"));
+    let id = egui::Id::unique("turned");
     // (A second long, so that a frame moves it little and a jump stands out.)
-    let both = |time: f64, on: bool| frame(&ctx, time, true, |ui| (motion::toward(ui, id, on, 1.0), motion::toward_drawn(ui, scope, id, on, 1.0)));
-    assert_eq!(both(0.0, false), (0.0, 0.0), "where it is said to be at first");
+    let fade = |time: f64, on: bool| frame(&ctx, time, true, |ui| motion::toward(ui, id, on, 1.0));
+    assert_eq!(fade(0.0, false), 0.0, "where it is said to be at first");
     let mut time = 1.0;
-    let mut shown = both(time, true);
+    let mut was = fade(time, true);
     while time < 1.5 {
         time += STEP;
-        shown = both(time, true);
+        was = fade(time, true);
     }
-    assert!(shown.0 > 0.5 && shown.0 < 1.0 && shown.0 == shown.1, "on its way in: {shown:?}");
-    let mut was = shown;
+    assert!(was > 0.5 && was < 1.0, "on its way in: {was}");
     for _ in 0..90 {
         time += STEP;
-        let now = both(time, false);
-        for (before, after) in [(was.0, now.0), (was.1, now.1)] {
-            assert!(after <= before && before - after < 0.1, "back down smoothly, from {before} to {after}");
-        }
+        let now = fade(time, false);
+        assert!(now <= was && was - now < 0.1, "back down smoothly, from {was} to {now}");
         was = now;
     }
-    assert!(was.0 < 0.01 && was.1 < 0.01, "and out: {was:?}");
+    assert!(was < 0.01, "and out: {was}");
 }
 
-/// What [`motion::toward_drawn`] keeps goes once a pass doesn't draw it: drawn again later, it
-/// starts where it is said to be, while one drawn all along fades from where it was. Off, nothing
-/// is kept at all.
+/// What is kept of a fade goes once a pass doesn't draw it: drawn again later, it starts where it
+/// is said to be, while one drawn all along fades from where it was. Off, nothing is kept at all.
 #[test]
 fn fades_of_what_comes_and_goes_are_kept_only_while_drawn() {
     let ctx = egui::Context::default();
-    let scope = egui::Id::unique("pieces");
     let (kept, gone, other) = (egui::Id::unique("kept"), egui::Id::unique("gone"), egui::Id::unique("other"));
     let draw = |time: f64, plays: bool, pieces: &[(egui::Id, bool)]| {
-        frame(&ctx, time, plays, |ui| pieces.iter().map(|(id, on)| motion::toward_drawn(ui, scope, *id, *on, motion::HOVER)).collect::<Vec<_>>())
+        frame(&ctx, time, plays, |ui| pieces.iter().map(|(id, on)| motion::toward(ui, *id, *on, motion::HOVER)).collect::<Vec<_>>())
     };
     draw(0.0, true, &[(kept, false), (gone, false)]);
     draw(0.1, true, &[(kept, true), (gone, true)]);
@@ -452,20 +447,32 @@ fn fades_of_what_comes_and_goes_are_kept_only_while_drawn() {
     draw(2.0, true, &[(kept, true)]);
     frame(&ctx, 2.1, true, |_| ());
     assert_eq!(draw(2.2, true, &[(kept, false)]), [0.0]);
-    // Off: where they end, and nothing is kept, here or for a glide (what was kept goes at once).
-    let kept_on = ctx.data(|d| d.len());
+    // Off: where they end, and nothing is kept (what was kept goes at once).
+    assert_eq!(motion::kept(&ctx), 1);
     assert_eq!(draw(3.0, false, &[(kept, true)]), [1.0]);
-    let before = ctx.data(|d| d.len());
-    assert!(before < kept_on, "let go of: {kept_on} then {before}");
+    assert_eq!(motion::kept(&ctx), 0);
     let many: Vec<(egui::Id, bool)> = (0..50).map(|i| (egui::Id::unique(("off", i)), i % 2 == 0)).collect();
     let shown = draw(3.1, false, &many);
     assert!(shown.iter().zip(&many).all(|(v, (_, on))| *v == if *on { 1.0 } else { 0.0 }));
-    frame(&ctx, 3.2, false, |ui| {
-        for (id, on) in &many {
-            motion::toward(ui, *id, *on, motion::HOVER);
-        }
-    });
-    assert_eq!(ctx.data(|d| d.len()), before, "nothing kept with animations off");
+    assert_eq!(motion::kept(&ctx), 0, "nothing kept with animations off");
+}
+
+/// A list scrolled or a calendar paged for hours meets new ids without end: only what the last two
+/// passes drew is kept, of a fade, a glide and what comes in alike.
+#[test]
+fn what_is_kept_does_not_grow_with_what_was_ever_drawn() {
+    let ctx = egui::Context::default();
+    for page in 0..200_u32 {
+        frame(&ctx, f64::from(page), true, |ui| {
+            for row in 0..10_u32 {
+                let id = egui::Id::unique(("row", page, row));
+                motion::toward(ui, id, row == 0, motion::HOVER);
+                motion::glide(ui, id, row as f32, motion::GLIDE);
+                motion::appear(ui, id, page, motion::APPEAR);
+            }
+        });
+        assert!(motion::kept(&ctx) <= 2 * 3 * 10, "{} on page {page}", motion::kept(&ctx));
+    }
 }
 
 /// Turned round after its very first frame (the pointer only crosses a button), a fade goes back
@@ -474,15 +481,13 @@ fn fades_of_what_comes_and_goes_are_kept_only_while_drawn() {
 fn a_fade_turned_round_after_one_frame_never_grows() {
     const STEP: f64 = 1.0 / 60.0;
     let ctx = egui::Context::default();
-    let (id, scope) = (egui::Id::unique("crossed"), egui::Id::unique("crossed_pieces"));
-    let both = |time: f64, on: bool| {
-        frame(&ctx, time, true, |ui| (motion::toward(ui, id, on, motion::HOVER), motion::toward_drawn(ui, scope, id, on, motion::HOVER)))
-    };
-    both(0.0, false);
-    let shown = both(1.0, true);
-    assert!(shown.0 > 0.0 && shown.0 < 1.0 && shown.0 == shown.1, "its first frame: {shown:?}");
-    let after = both(1.0 + STEP, false);
-    assert!(after.0 < shown.0 && after.1 < shown.1, "{shown:?}, then {after:?}");
+    let id = egui::Id::unique("crossed");
+    let fade = |time: f64, on: bool| frame(&ctx, time, true, |ui| motion::toward(ui, id, on, motion::HOVER));
+    fade(0.0, false);
+    let shown = fade(1.0, true);
+    assert!(shown > 0.0 && shown < 1.0, "its first frame: {shown}");
+    let after = fade(1.0 + STEP, false);
+    assert!(after < shown, "{shown}, then {after}");
 }
 
 /// What changes while it isn't drawn (a dialog closed on its fifth row and opened again on the

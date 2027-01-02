@@ -116,6 +116,62 @@ fn the_scrim_dims_in_when_a_dialog_opens() {
     assert_eq!(scrim(&drawn(&h), screen), Some(full), "the scrim doesn't come in again for the next dialog");
 }
 
+/// The removal of MailCraft's data, which has a shade of its own, dims the window in like a dialog;
+/// after the question that leads to it the shade is there already, and stays.
+#[test]
+fn the_shade_over_a_removal_of_the_data_dims_in_too() {
+    for after_question in [false, true] {
+        let mut h = window();
+        let full = Tokens::get(&h.ctx).scrim.a();
+        let screen = h.ctx.content_rect();
+        // (Both shades' first layout is unseen: they are drawn once and put away first.)
+        open(&mut h, "goToDate");
+        h.run_steps(30);
+        h.state_mut().set_dialog(None);
+        h.state_mut().data_removal = Some(crate::data_removal::Removal::waiting());
+        h.run_steps(30);
+        assert_eq!(scrim(&drawn(&h), screen), Some(full));
+        h.state_mut().data_removal = None;
+        h.run_steps(30);
+        assert_eq!(scrim(&drawn(&h), screen), None);
+        if after_question {
+            open(&mut h, "goToDate");
+            h.run_steps(30);
+            h.state_mut().set_dialog(None);
+        }
+        h.state_mut().data_removal = Some(crate::data_removal::Removal::waiting());
+        h.step();
+        let first = scrim(&drawn(&h), screen).expect("a shade from the first frame");
+        if after_question {
+            assert_eq!(first, full, "the question's shade stays");
+        } else {
+            assert!(first > 0 && first < full, "fainter at first: {first} of {full}");
+        }
+        h.run_steps(16);
+        assert_eq!(scrim(&drawn(&h), screen), Some(full), "all there within a quarter of a second");
+    }
+}
+
+/// The questions about the mailbox's encryption dim the window in as well.
+#[test]
+fn the_shade_over_the_encryption_s_questions_dims_in_too() {
+    let mut h = window();
+    let full = Tokens::get(&h.ctx).scrim.a();
+    let screen = h.ctx.content_rect();
+    let say = |h: &mut Window, lines: Option<&str>| h.state_mut().mailbox_encryption.say(lines);
+    say(&mut h, Some("Said."));
+    h.run_steps(30);
+    say(&mut h, None);
+    h.run_steps(30);
+    assert_eq!(scrim(&drawn(&h), screen), None);
+    say(&mut h, Some("Said."));
+    h.step();
+    let first = scrim(&drawn(&h), screen).expect("a shade from the first frame");
+    assert!(first > 0 && first < full, "fainter at first: {first} of {full}");
+    h.run_steps(16);
+    assert_eq!(scrim(&drawn(&h), screen), Some(full));
+}
+
 /// With Animations off the scrim is all there at the dialog's first frame.
 #[test]
 fn with_animations_off_the_scrim_is_there_at_once() {
