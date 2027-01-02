@@ -230,3 +230,39 @@ fn a_wrapped_hebrew_detail_ends_every_row_at_the_right_edge() {
     assert!(ends.len() >= 2, "wraps: {ends:?}");
     assert!(ends.iter().all(|x| x.abs() < 1.0), "{ends:?}");
 }
+
+/// In the card look File's column is at the right in Hebrew, its Back arrow there too; and the
+/// pages of Options under it.
+#[test]
+fn hebrew_puts_files_column_at_the_right_in_the_card_look() {
+    let _language = RestoreLanguage::hold();
+    for page in ["info", "options"] {
+        let mut h = window("he", "modernLight");
+        h.state_mut().execute("ui.backstage", json!({"value": true, "page": page})).unwrap();
+        h.run_steps(6);
+        let width = h.ctx.content_rect().width();
+        let back = h.state().hit.rect("backstageBack", 0).expect("Back");
+        assert!(back.center().x > width / 2.0, "{page}: Back at {back:?} in a window {width} wide");
+        if page == "options" {
+            let general = h.state().hit.rect("optionsPage", 0).expect("General");
+            assert!(general.center().x > width / 2.0, "{general:?}");
+        }
+    }
+}
+
+#[test]
+fn hebrew_has_the_account_of_info_at_the_right_in_the_card_look() {
+    let _language = RestoreLanguage::hold();
+    let mut h = window("he", "modernLight");
+    h.state_mut().execute("ui.backstage", json!({"value": true, "page": "info"})).unwrap();
+    h.run_steps(6);
+    let id = h.state().session.mailbox.default_account().unwrap().id;
+    let choice = h.state().hit.rect("infoAccount", id).expect("the choice");
+    let inside: Vec<egui::Rect> = (h.output().shapes.iter())
+        .filter(|c| matches!(c.shape, egui::Shape::Text(_)))
+        .map(|c| c.shape.visual_bounding_rect())
+        .filter(|r| r.is_positive() && choice.contains_rect(*r))
+        .collect();
+    assert!(inside.len() >= 3, "its initials and two lines: {inside:?}");
+    assert!(inside.iter().all(|r| r.max.x > choice.max.x - 62.0), "{inside:?} in {choice:?}");
+}

@@ -715,7 +715,7 @@ pub(crate) fn about(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     }
     let checking = app.updates.pending.is_some();
     let label = if checking { tl!("Checking…") } else { tl!("Check for Updates") };
-    let pressed = ui.add_enabled(!checking, egui::Button::new(label));
+    let pressed = crate::widgets::quiet_button(ui, label, !checking);
     app.hit.add("checkForUpdates", 0, pressed.rect);
     if pressed.clicked() {
         let _ = app.run(CHECK, json!({}));

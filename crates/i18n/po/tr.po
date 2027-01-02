@@ -1265,8 +1265,8 @@ msgstr "Durum çubuğunun üstünde"
 msgid "Accent"
 msgstr "Vurgu"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Accent Colour"
 msgstr "Vurgu Rengi"
@@ -1360,10 +1360,16 @@ msgid "Account Problems"
 msgstr "Hesap Sorunları"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "Hesap Ayarları"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Account information"
+msgstr "Hesap bilgileri"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1436,7 +1442,7 @@ msgid "Add Reminder"
 msgstr "Anımsatıcı Ekle"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Add Reminder…"
 msgstr "Anımsatıcı Ekle…"
@@ -1454,7 +1460,7 @@ msgid "Add Sender"
 msgstr "Göndereni Ekle"
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "Add Sender to Contacts"
 msgstr "Göndereni Kişilere Ekle"
@@ -1488,6 +1494,12 @@ msgstr "Tabloya Satır Ekle"
 #, fuzzy
 msgid "Add a column"
 msgstr "Sütun ekle"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Add a line for optional attendees"
+msgstr "İsteğe bağlı katılımcılar için bir satır ekle"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -1561,8 +1573,14 @@ msgstr "{address} hesabına görev ekle"
 msgid "Add a task to {address} (it waits here until To Do is allowed)"
 msgstr "{address} hesabına görev ekle (To Do izin verilene kadar burada bekler)"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Add a title"
+msgstr "Başlık ekle"
+
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Add account"
 msgstr "Hesap ekle"
@@ -1692,7 +1710,7 @@ msgid "Add to Safe or Blocked Senders"
 msgstr "Güvenli veya Engellenen Gönderenlere Ekle"
 
 #. command label, interface
-#: crates/engine/src/cmd/tasks.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/tasks.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Add to Tasks"
 msgstr "Görevlere Ekle"
@@ -1737,8 +1755,8 @@ msgstr ""
 "Adres\n"
 "Defteri"
 
-#. command label
-#: crates/engine/src/cmd/people.rs
+#. command label, interface
+#: crates/engine/src/cmd/people.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Address Book"
 msgstr "Adres Defteri"
@@ -1796,6 +1814,12 @@ msgstr "Adına gönderebileceğiniz adresler"
 #, fuzzy
 msgid "Addresses, separated by semicolons"
 msgstr "Noktalı virgülle ayrılmış adresler"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Advanced"
+msgstr "Gelişmiş"
 
 #. command label, interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
@@ -1972,7 +1996,7 @@ msgid "All Inboxes"
 msgstr "Tüm Gelen Kutuları"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "All Mailboxes"
 msgstr "Tüm Posta Kutuları"
@@ -2515,8 +2539,8 @@ msgstr "IMAP sunan herhangi bir sağlayıcı. Bir parolayla ya da sağlayıcı i
 msgid "Anything still waiting to go to the server goes first: mail in the Outbox, and flags and moves made while you were offline. If MailCraft can't reach the server, the switch waits until it can."
 msgstr "Sunucuya gitmeyi bekleyen her şey önce gönderilir: Giden Kutusu'ndaki e-postalar ve çevrimdışıyken yapılan işaretlemeler ile taşımalar. MailCraft sunucuya ulaşamazsa geçiş, ulaşana kadar bekler."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Appearance"
 msgstr "Görünüm"
@@ -3414,6 +3438,12 @@ msgid "Back online"
 msgstr "Yeniden çevrimiçi"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Back to File"
+msgstr "Dosya'ya dön"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Back to Message"
@@ -3564,7 +3594,7 @@ msgid "Bookmark"
 msgstr "Yer İmi"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bottom"
 msgstr "Alt"
@@ -4018,7 +4048,7 @@ msgid "Capitalizes after you finish typing a word. Undo restores what you typed.
 msgstr "Bir sözcüğü yazmayı bitirdikten sonra büyük harf yapar. Geri Al, yazdığınızı geri getirir."
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Categories"
 msgstr "Kategoriler"
@@ -4120,7 +4150,7 @@ msgid "Categories…"
 msgstr "Kategoriler…"
 
 #. command label, interface, name, ribbon
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Categorize"
 msgstr "Kategorilere Ayır"
@@ -4320,6 +4350,12 @@ msgstr "Sunucuda değiştirilenler"
 #, fuzzy
 msgid "Changed: saved when you choose another signature or leave this page."
 msgstr "Değiştirildi: başka bir imza seçtiğinizde veya bu sayfadan ayrıldığınızda kaydedilir."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Changes apply right away."
+msgstr "Değişiklikler hemen uygulanır."
 
 #. what a command says
 #: crates/engine/src/cmd/dav_account.rs
@@ -4656,6 +4692,12 @@ msgid "Choose default signatures"
 msgstr "Varsayılan imzaları seç"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Choose the account this page is about"
+msgstr "Bu sayfanın ilgili olduğu hesabı seçin"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Choose the kind of account"
@@ -4848,10 +4890,20 @@ msgid "Clock"
 msgstr "Saat"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/view_source.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/view_source.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Close"
 msgstr "Kapat"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Close\n"
+"Search"
+msgstr ""
+"Aramayı\n"
+"Kapat"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -5020,7 +5072,7 @@ msgid "Compact Rows"
 msgstr "Kompakt Satırlar"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Company"
 msgstr "Şirket"
@@ -5298,7 +5350,7 @@ msgstr ""
 "Kopyala"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Copy Diagnostics"
 msgstr "Tanılamayı Kopyala"
@@ -5394,7 +5446,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr "Bir sorun bildirimine yapıştırmak için sürümü, platformu ve MailCraft'ın kendi kaydının sonunu kopyalayın. İçinde hiçbir ileti, adres, parola veya belirteç bulunmaz ve hiçbir şey gönderilmez."
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Copy to Folder"
 msgstr "Klasöre Kopyala"
@@ -5766,13 +5818,13 @@ msgid "Create from details"
 msgstr "Ayrıntılardan oluştur"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Current Folder"
 msgstr "Geçerli Klasör"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Current Mailbox"
 msgstr "Geçerli Posta Kutusu"
@@ -5872,6 +5924,12 @@ msgstr "Koyu temada koyu sayfa"
 #, fuzzy
 msgid "Dark theme"
 msgstr "Koyu tema"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Dark theme greys"
+msgstr "Koyu tema grileri"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
@@ -6268,7 +6326,7 @@ msgid "Deleting it takes it out of your calendar only. The organizer is not told
 msgstr "Silmek, toplantıyı yalnızca takviminizden kaldırır. Düzenleyene gelmeyeceğiniz bildirilmez ve davet edilen diğer kişilerde toplantı kalmaya devam eder. Düzenleyenden gelen bir güncelleme toplantıyı geri getirebilir. Reddederseniz, dilerseniz düzenleyene bildirilir."
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Department"
 msgstr "Bölüm"
@@ -6316,7 +6374,7 @@ msgid "Detail"
 msgstr "Ayrıntı"
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Details"
 msgstr "Ayrıntılar"
@@ -6531,8 +6589,8 @@ msgstr "Belirli bir tarih ve saatten önce teslim etme"
 msgid "Do not deliver before:"
 msgstr "Şu tarihten önce teslim etme:"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Doesn't repeat"
 msgstr "Yinelenmez"
@@ -6906,7 +6964,7 @@ msgid "Draft"
 msgstr "Taslak"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Draft saved"
 msgstr "Taslak kaydedildi"
@@ -7382,7 +7440,7 @@ msgid "Equation"
 msgstr "Denklem"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/unconfirmed.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Event"
 msgstr "Etkinlik"
@@ -7792,7 +7850,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Bu kişilerden ikiden azı hâlâ burada, dolayısıyla birleştirilecek bir şey yok."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "Dosya"
@@ -7869,8 +7927,8 @@ msgstr "Bunun gibi dosyalar, programlar gibi çalışan makrolar içerebilir. Ya
 msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
 msgstr "Değişiklik için yazılan dosyalar kaldırılamadı ve şifrelenmemiş posta içerebilir. Onları kullanıyor olabilecek şeyleri (yedekleme, virüs tarayıcı) kapatın, sonra dosyaları Dosya › Bilgi bölümünden kaldırın."
 
-#. android, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Filter"
 msgstr "Filtrele"
@@ -7915,8 +7973,14 @@ msgstr "Yinelenen Kişileri Bul"
 msgid "Find Next"
 msgstr "Sonrakini Bul"
 
+#. interface
+#: crates/ui-egui/src/mail_view/context_menu.rs
+#, fuzzy
+msgid "Find Related"
+msgstr "İlgili Olanları Bul"
+
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Find Related Messages"
 msgstr "İlgili İletileri Bul"
@@ -7932,6 +7996,12 @@ msgstr "Zaman Bul"
 #, fuzzy
 msgid "Find a font"
 msgstr "Yazı tipi bul"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Find a time that suits everyone"
+msgstr "Herkese uyan bir zaman bul"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -8083,8 +8153,8 @@ msgstr "Takip için bayrakla"
 msgid "Flag the message and remind me:"
 msgstr "İletiyi bayrakla ve bana hatırlat:"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Flagged"
 msgstr "Bayraklı"
@@ -8204,7 +8274,7 @@ msgstr ""
 "Et"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Follow Up"
 msgstr "Takip Et"
@@ -8418,7 +8488,7 @@ msgid "Forward This Occurrence…"
 msgstr "Bu Yinelemeyi İlet…"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Forward as Attachment"
 msgstr "Ek Olarak İlet"
@@ -8494,7 +8564,7 @@ msgid "Friday"
 msgstr "Cuma"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "From"
 msgstr "Kimden"
@@ -8528,6 +8598,12 @@ msgstr "Kimden ve Alıcı alanları someone@example.org gibi tam e-posta adresle
 #, fuzzy
 msgid "From contains"
 msgstr "Kimden şunları içerir"
+
+#. interface
+#: crates/ui-egui/src/tasks_view.rs
+#, fuzzy
+msgid "From mail"
+msgstr "Postadan"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -9117,8 +9193,8 @@ msgstr "HTML"
 msgid "HTML Signature"
 msgstr "HTML İmza"
 
-#. name
-#: crates/engine/src/session.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Has Attachments"
 msgstr "Ekleri Var"
@@ -9438,6 +9514,12 @@ msgstr "Nasıl yineleneceğini yalnızca düzenleyicisi belirleyebilir."
 #, fuzzy
 msgid "How many messages each folder holds and the space they take"
 msgstr "Her klasörün kaç ileti tuttuğu ve kapladığı alan"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "How the dark theme is drawn."
+msgstr "Koyu temanın nasıl çizildiği."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -9812,8 +9894,8 @@ msgstr "Önem düzeyi"
 msgid "Importance:"
 msgstr "Önem:"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Important"
 msgstr "Önemli"
@@ -10196,6 +10278,12 @@ msgstr "Katılımcıları Davet Et"
 msgid "Invite attendees"
 msgstr "Katılımcıları davet et"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Invite people"
+msgstr "Kişileri davet et"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -10559,10 +10647,28 @@ msgid "Its messages, attachments, settings and remembered sign-in go with it, an
 msgstr "İletileri, ekleri, ayarları ve hatırlanan oturum açma bilgileri ile sunucusundan gelen takvim, kişiler, görevler ve çalışma saatleri de beraberinde gider."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Its name and address. Removing it takes its mail off this computer."
+msgstr "Adı ve adresi. Kaldırmak, postalarını bu bilgisayardan siler."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Its name is a link to {place}, and nothing is there. If your mailbox was there, put the folder or file back. To begin a new mailbox, remove the link."
 msgstr "Adı, {place} konumuna bir bağlantı ve orada hiçbir şey yok. Posta kutunuz oradaysa klasörü veya dosyayı geri koyun. Yeni bir posta kutusu başlatmak için bağlantıyı kaldırın."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Its name, its servers and its sign-in. Removing it takes its mail off this computer; nothing on the server changes."
+msgstr "Adı, sunucuları ve oturum açma bilgileri. Kaldırmak, postalarını bu bilgisayardan siler; sunucuda hiçbir şey değişmez."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Its name, its sign-in and the mail it keeps offline. Removing it takes its mail off this computer; nothing on the server changes."
+msgstr "Adı, oturum açma bilgileri ve çevrimdışı tuttuğu postalar. Kaldırmak, postalarını bu bilgisayardan siler; sunucuda hiçbir şey değişmez."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -10621,7 +10727,7 @@ msgid "January"
 msgstr "Ocak"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Job title"
 msgstr "İş unvanı"
@@ -10675,7 +10781,7 @@ msgid "June"
 msgstr "Haziran"
 
 #. android, interface, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt crates/engine/src/cmd/junk.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt crates/engine/src/cmd/junk.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Junk"
 msgstr "Gereksiz"
@@ -11545,7 +11651,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Başka bir programda veya web üzerinde oluşturulmuş; MailCraft'ın gösteremediği bölümler içeriyor"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/start_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "Posta"
@@ -11651,6 +11757,12 @@ msgstr "Posta başka bir yerden çevrimiçi arşive kopyalanmaz: kendi posta kut
 #, fuzzy
 msgid "Mail moves and copies between a shared mailbox and its own account's mailboxes only: move it there, or into a folder on this computer"
 msgstr "Postalar yalnızca paylaşılan bir posta kutusu ile kendi hesabının posta kutuları arasında taşınır ve kopyalanır: oraya veya bu bilgisayardaki bir klasöre taşıyın"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mail on This Computer"
+msgstr "Bu Bilgisayardaki Posta"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -12225,6 +12337,12 @@ msgid "Make an Item from a Message"
 msgstr "İletiden Öğe Oluştur"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Make and change your signatures"
+msgstr "İmzalarınızı oluşturun ve değiştirin"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Make it repeat…"
@@ -12377,13 +12495,13 @@ msgid "Mark a message as read when it is opened in the reading pane"
 msgstr "Okuma bölmesinde açıldığında iletiyi okundu olarak işaretle"
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "Mark as Read"
 msgstr "Okundu İşaretle"
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "Mark as Unread"
 msgstr "Okunmadı Olarak İşaretle"
@@ -12437,7 +12555,7 @@ msgid "Mechanism"
 msgstr "Mekanizma"
 
 #. command label, interface, ribbon, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/people.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/people.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Meeting"
 msgstr "Toplantı"
@@ -12573,10 +12691,16 @@ msgid "Messages deleted from \"{name}\" are still in \"{trash}\""
 msgstr "\"{name}\" klasöründen silinen iletiler hâlâ \"{trash}\" içinde"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Messages from Sender"
 msgstr "Gönderenden İletiler"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Messages in the dark theme"
+msgstr "Koyu temada iletiler"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -12926,6 +13050,18 @@ msgstr "Dakika"
 msgid "Mobile"
 msgstr "Mobil"
 
+#. name
+#: crates/ui-egui/src/theme.rs
+#, fuzzy
+msgid "Modern Dark"
+msgstr "Modern Koyu"
+
+#. name
+#: crates/ui-egui/src/theme.rs
+#, fuzzy
+msgid "Modern Light"
+msgstr "Modern Açık"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -12961,6 +13097,12 @@ msgstr "Aylık"
 #, fuzzy
 msgid "More"
 msgstr "Daha fazla"
+
+#. interface
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "More Actions"
+msgstr "Diğer Eylemler"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs crates/ui-egui/src/ribbon.rs
@@ -13035,6 +13177,12 @@ msgid "More results on the server can't be asked for now"
 msgstr "Sunucuda daha fazla sonuç şu an istenemiyor"
 
 #. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "More tabs"
+msgstr "Diğer sekmeler"
+
+#. interface
 #: crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "More than one person matches \"{name}\". Choose one:"
@@ -13047,7 +13195,7 @@ msgid "Most of the sender's name is characters that aren't shown, and the messag
 msgstr "Gönderenin adının büyük bölümü gösterilmeyen karakterlerden oluşuyor ve ileti {real} adresinden geldi."
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Move"
 msgstr "Taşı"
@@ -13169,6 +13317,18 @@ msgstr "Taşı ve Güncellemeleri Gönder"
 #, fuzzy
 msgid "Move anyway"
 msgstr "Yine de taşı"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Move navigation to bottom"
+msgstr "Gezintiyi alta taşı"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Move navigation to side"
+msgstr "Gezintiyi yana taşı"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -14538,6 +14698,12 @@ msgstr "Normal"
 msgid "Normal Importance"
 msgstr "Normal Önem"
 
+#. interface
+#: crates/ui-egui/src/tasks_view.rs
+#, fuzzy
+msgid "Not Important"
+msgstr "Önemli Değil"
+
 #. command label, interface
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15187,6 +15353,12 @@ msgid "Older Mail by Month and Year"
 msgstr "Daha Eski Postalar Aya ve Yıla Göre"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Older mail keeps its headers and a preview, and downloads when you open it. It stays on the server."
+msgstr "Eski postaların üst bilgileri ve önizlemesi tutulur, açtığınızda indirilir. Sunucuda kalır."
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Oldest on top"
@@ -15426,6 +15598,12 @@ msgstr "Buradan yalnızca e-posta ile abonelikten çıkma gönderilir: tek tıkl
 msgid "Only confirm if you know these servers."
 msgstr "Yalnızca bu sunucuları tanıyorsanız onaylayın."
 
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Only flagged mail"
+msgstr "Yalnızca bayraklı posta"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -15455,6 +15633,18 @@ msgstr "Yalnızca sağlayıcınız bir tane verdiyse"
 #, fuzzy
 msgid "Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."
 msgstr "Yazdığınız adresi yalnızca her iki adres de aynı Microsoft posta kutusunun diğer adlarıysa saklayın."
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Only mail that came this week"
+msgstr "Yalnızca bu hafta gelen posta"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Only mail with files"
+msgstr "Yalnızca dosya içeren posta"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -15571,6 +15761,12 @@ msgstr "Yalnızca bu seferlik ve kişilere bildir"
 #, fuzzy
 msgid "Only to mention you if we make the report public on GitHub."
 msgstr "Yalnızca raporu GitHub'da herkese açık hâle getirirsek sizden bahsetmek için."
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Only unread mail"
+msgstr "Yalnızca okunmamış posta"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -15691,7 +15887,7 @@ msgid "Open Dialog"
 msgstr "İletişim Kutusunu Aç"
 
 #. command label, interface
-#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/reading.rs
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Open Draft"
 msgstr "Taslağı Aç"
@@ -15793,6 +15989,12 @@ msgid "Open a message you sent as a new one"
 msgstr "Gönderdiğiniz bir iletiyi yeni ileti olarak açın"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Open a shared mailbox under this account"
+msgstr "Bu hesap altında paylaşılan bir posta kutusu aç"
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Open an Encrypted Mailbox"
@@ -15811,7 +16013,7 @@ msgid "Open in New Window"
 msgstr "Yeni Pencerede Aç"
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "Open in a Window"
 msgstr "Pencerede Aç"
@@ -15861,8 +16063,8 @@ msgstr "Tercihinize bağlı olarak MIT Lisansı veya Apache Lisansı 2.0 altınd
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
-msgstr "Tercihinize bağlı olarak MIT Lisansı veya Apache Lisansı 2.0 altında açık kaynaklıdır. Arayüz yazı tipleri Inter, Source Sans 3 ve JetBrains Mono'dur (SIL Open Font License). Tüm simgeler kodla çizilmiştir."
+msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
+msgstr "Tercihinize göre MIT Lisansı veya Apache Lisansı 2.0 altında açık kaynaklıdır. Arayüz yazı tipleri Figtree, Inter, Source Sans 3 ve JetBrains Mono'dur (SIL Open Font License). Her simge kodla çizilmiştir."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -16062,14 +16264,26 @@ msgstr "PDF görüntüleyicinizde açılır, oradan yazdırabilirsiniz"
 msgid "Opens it by their address, on this computer only: it won't appear in Outlook or on your other devices"
 msgstr "Yalnızca bu bilgisayarda, adresine göre açar; Outlook'ta veya diğer cihazlarınızda görünmez"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Opens the pages of Options"
+msgstr "Seçenekler sayfalarını açar"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/scheduling.rs
 #, fuzzy
 msgid "Optional"
 msgstr "İsteğe bağlı"
 
-#. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Optional attendees"
+msgstr "İsteğe bağlı katılımcılar"
+
+#. command label, interface, name, ribbon, ribbon location
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Options"
 msgstr "Seçenekler"
@@ -16525,7 +16739,7 @@ msgid "Permissions"
 msgstr "İzinler"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Phone"
 msgstr "Telefon"
@@ -16687,7 +16901,7 @@ msgid "Pictures: {n} KB of {max} KB"
 msgstr "Resimler: {n} KB / {max} KB"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Pin"
 msgstr "Sabitle"
@@ -16972,8 +17186,8 @@ msgstr[1] "{printer} yazıcısında {n} sayfa yazdırılıyor"
 msgid "Print…"
 msgstr "Yazdır…"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Privacy"
 msgstr "Gizlilik"
@@ -17271,6 +17485,12 @@ msgid "Reading from the server"
 msgstr "Sunucudan okunuyor"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Reading pane"
+msgstr "Okuma bölmesi"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Reading pane at the bottom"
@@ -17477,6 +17697,18 @@ msgstr "Yazmayı Yinele"
 #, fuzzy
 msgid "Redo {what}"
 msgstr "Yinele: {what}"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Refine"
+msgstr "Daralt"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Refine Search"
+msgstr "Aramayı Daralt"
 
 #. interface
 #: crates/ui-egui/src/nav.rs crates/ui-egui/src/security.rs
@@ -17701,7 +17933,7 @@ msgid "Remove Recurrence"
 msgstr "Yinelemeyi Kaldır"
 
 #. command label, interface
-#: crates/engine/src/cmd/followup.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/followup.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Remove Reminder"
 msgstr "Anımsatıcıyı Kaldır"
@@ -17902,8 +18134,8 @@ msgstr "{who} için {format} anahtarınız bu bilgisayardan kaldırılsın mı? 
 msgid "Remove {domain}"
 msgstr "{domain} öğesini kaldır"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Remove {name}"
 msgstr "{name} öğesini kaldır"
@@ -18091,7 +18323,7 @@ msgid "Reply all"
 msgstr "Tümünü yanıtla"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Reply and Delete"
 msgstr "Yanıtla ve Sil"
@@ -18131,7 +18363,7 @@ msgstr ""
 "Bildir"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Report a Problem"
 msgstr "Sorun Bildir"
@@ -18173,7 +18405,7 @@ msgid "Required"
 msgstr "Gerekli"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Resend Message"
 msgstr "İletiyi Yeniden Gönder"
@@ -18266,6 +18498,12 @@ msgstr "Varsayılan OAuth Ayarlarını Geri Yükle"
 msgid "Restore attachment preview warnings"
 msgstr "Ek önizleme uyarılarını geri yükle"
 
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Results"
+msgstr "Sonuçlar"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -18279,7 +18517,7 @@ msgid "Retry Skipped Messages"
 msgstr "Atlanan İletileri Yeniden Dene"
 
 #. command label, interface
-#: crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Return Now"
 msgstr "Şimdi Geri Getir"
@@ -18395,7 +18633,7 @@ msgid "Rich text"
 msgstr "Zengin metin"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Right"
 msgstr "Sağ"
@@ -18419,7 +18657,7 @@ msgid "Rule Changes to Send"
 msgstr "Gönderilecek Kural Değişiklikleri"
 
 #. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Rules"
 msgstr "Kurallar"
@@ -18729,7 +18967,7 @@ msgid "Save Message As"
 msgstr "İletiyi Farklı Kaydet"
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "Save Message As…"
 msgstr "İletiyi Farklı Kaydet…"
@@ -19029,6 +19267,24 @@ msgid "Says what you and your organisation's administrator can do, and lets an a
 msgstr "Sizin ve kuruluşunuzun yöneticisinin neler yapabileceğini açıklar ve bir yöneticinin buradan Microsoft'un sayfasında MailCraft'ı onaylamasına olanak tanır."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Scales the ribbon, panes and dialogs."
+msgstr "Şeridi, bölmeleri ve iletişim kutularını ölçekler."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Scheduling"
+msgstr "Zamanlama"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Scope"
+msgstr "Kapsam"
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "Scopes"
@@ -19109,7 +19365,7 @@ msgid "Search by subject or sender"
 msgstr "Konuya veya gönderene göre ara"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search commands"
 msgstr "Komutlarda ara"
@@ -19119,6 +19375,18 @@ msgstr "Komutlarda ara"
 #, fuzzy
 msgid "Search contacts"
 msgstr "Kişilerde ara"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Search every account's mail"
+msgstr "Tüm hesapların postalarında ara"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Search every folder of this account"
+msgstr "Bu hesabın tüm klasörlerinde ara"
 
 #. interface
 #: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
@@ -19161,6 +19429,18 @@ msgstr "Kurallarda ada göre ara"
 #, fuzzy
 msgid "Search the address list"
 msgstr "Adres listesinde ara"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Search the folder in view"
+msgstr "Görüntülenen klasörde ara"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Search the folder in view and the folders in it"
+msgstr "Görüntülenen klasörde ve alt klasörlerinde ara"
 
 #. interface
 #: crates/ui-egui/src/zones.rs
@@ -19379,7 +19659,7 @@ msgid "Send Later"
 msgstr "Daha Sonra Gönder"
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Send Later…"
 msgstr "Daha Sonra Gönder…"
@@ -20137,6 +20417,12 @@ msgstr "Paylaş"
 #, fuzzy
 msgid "Shared Calendars"
 msgstr "Paylaşılan Takvimler"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Shared Mailboxes"
+msgstr "Paylaşılan Posta Kutuları"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -20939,7 +21225,7 @@ msgid "Signature from File"
 msgstr "Dosyadan İmza"
 
 #. android, command label, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Signatures"
 msgstr "İmzalar"
@@ -21167,7 +21453,7 @@ msgid "Smartcard {label}"
 msgstr "Akıllı kart {label}"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/snooze.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Snooze"
 msgstr "Ertele"
@@ -21341,6 +21627,12 @@ msgstr "Ayır"
 #, fuzzy
 msgid "Sort by"
 msgstr "Sıralama ölçütü"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Sort, flag or move mail as it arrives, or answer it"
+msgstr "Gelen postaları sıralayın, bayraklayın, taşıyın veya yanıtlayın"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -21685,13 +21977,13 @@ msgid "Styles"
 msgstr "Stiller"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Subfolders"
 msgstr "Alt klasörler"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/printing.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Subject"
 msgstr "Konu"
@@ -21917,6 +22209,12 @@ msgstr "Sistem"
 #, fuzzy
 msgid "System default"
 msgstr "Sistem varsayılanı"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "System follows your computer's light or dark setting."
+msgstr "Sistem, bilgisayarınızın açık veya koyu ayarını izler."
 
 #. interface, ribbon
 #: crates/ui-egui/src/credits.rs crates/ui-egui/src/ribbon.rs
@@ -23503,8 +23801,8 @@ msgstr "Gelen posta sunucusu bir ana bilgisayar adı değil (harfler, rakamlar, 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
-msgstr "Arayüz yazı tipleri Inter, Source Sans 3 ve JetBrains Mono'dur (SIL Open Font License 1.1). Her simge kodla çizilmiş özgün bir çalışmadır. Başka posta programlarından hiçbir görsel, yazı tipi veya metin içermez."
+msgid "The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+msgstr "Arayüz yazı tipleri Figtree, Inter, Source Sans 3 ve JetBrains Mono'dur (SIL Open Font License 1.1). Her simge kodla çizilmiştir ve özgün çalışmadır. Başka posta programlarından hiçbir görsel, yazı tipi veya metin içerilmez."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -24017,6 +24315,12 @@ msgid "The name the calendar gives itself"
 msgstr "Takvimin kendi verdiği ad"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The name the folder pane shows for this shared mailbox, and its colour. Removing it closes it and the mail kept for it here."
+msgstr "Klasör bölmesinin bu paylaşılan posta kutusu için gösterdiği ad ve rengi. Kaldırmak onu ve burada onun için tutulan postaları kapatır."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The name the outgoing server knows you by"
@@ -24377,6 +24681,12 @@ msgstr "Arama, posta etki alanınızda {host} adresini buldu. Bu sizin posta sun
 #, fuzzy
 msgid "The search index"
 msgstr "Arama dizini"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "The search is too long to add that to it."
+msgstr "Arama, buna eklenemeyecek kadar uzun."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25276,8 +25586,8 @@ msgstr "Bunun üzerinden açılan {n} paylaşılan posta kutusu da bu cihazdan k
 msgid "Their details are the same; the kept contact loses nothing."
 msgstr "Ayrıntıları aynı; tutulan kişi hiçbir şey kaybetmez."
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Theme"
 msgstr "Tema"
@@ -27379,6 +27689,12 @@ msgid "Type a name in the search box to search the organisation's address list"
 msgstr "Kuruluşun adres listesinde arama yapmak için arama kutusuna bir ad yazın"
 
 #. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Type a sender name, for example from:\"Maya Okafor\"."
+msgstr "Bir gönderen adı yazın, örneğin from:\"Maya Okafor\"."
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Type group {n} of the recovery key, from where you kept it, to show that you have it."
@@ -27505,7 +27821,7 @@ msgid "Unmarked on top"
 msgstr "İşaretsizler üstte"
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "Unpin"
 msgstr "Sabitlemeyi Kaldır"
@@ -27517,7 +27833,7 @@ msgid "Unpin from the top"
 msgstr "Üstten sabitlemeyi kaldır"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/senders.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs
 #, fuzzy
 msgid "Unread"
 msgstr "Okunmamış"
@@ -27569,7 +27885,7 @@ msgid "Unsaved Message"
 msgstr "Kaydedilmemiş İleti"
 
 #. command label, interface
-#: crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/senders.rs
+#: crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/senders.rs
 #, fuzzy
 msgid "Unsubscribe"
 msgstr "Abonelikten Çık"
@@ -27587,7 +27903,7 @@ msgid "Unsubscribe from Internet Calendar"
 msgstr "İnternet Takvimi Aboneliğinden Çık"
 
 #. command label, interface
-#: crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "Unsubscribe from Their Lists"
 msgstr "Listelerinden Aboneliği İptal Et"
@@ -27981,7 +28297,7 @@ msgid "View All Proposals…"
 msgstr "Tüm Önerileri Görüntüle…"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "View Source"
 msgstr "Kaynağı Görüntüle"
@@ -28083,7 +28399,7 @@ msgid "Want to be one? Sign up in #11"
 msgstr "Siz de katılmak ister misiniz? #11'de kaydolun"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Website"
 msgstr "Web sitesi"
@@ -28575,6 +28891,12 @@ msgid "Words"
 msgstr "Sözcükler"
 
 #. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Words in the subject: type them after subject:"
+msgstr "Konudaki sözcükler: subject: sonrasına yazın"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "Words, from:, to:, category:, on:…"
@@ -28737,6 +29059,12 @@ msgstr "İletinizi yazın"
 #, fuzzy
 msgid "Write your signature"
 msgstr "İmzanızı yazın"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Writing in the dark theme"
+msgstr "Koyu temada yazma"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -29187,6 +29515,12 @@ msgstr "Posta kutunuz onarıldı"
 #, fuzzy
 msgid "Your name"
 msgstr "Adınız"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Your name and details under the mail you write: one for new mail and one for replies and forwards"
+msgstr "Yazdığınız postaların altındaki adınız ve bilgileriniz: biri yeni postalar, biri yanıtlar ve iletmeler için"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
@@ -35216,6 +35550,18 @@ msgid "{h} h {m} min"
 msgstr "{h} sa {m} dk"
 
 #. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "{items} · {selected}"
+msgstr "{items} · {selected}"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "{items} · {unread}"
+msgstr "{items} · {unread}"
+
+#. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "{item} - {account}"
@@ -36126,7 +36472,7 @@ msgstr[0] "İndirilen {n} resim bu telefonda tutuluyor ({size})."
 msgstr[1] "İndirilen {n} resim bu telefonda tutuluyor ({size})."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} event"
 msgid_plural "{n} events"
@@ -36220,6 +36566,14 @@ msgid "{n} folder was removed because its mail server no longer has it: {names}"
 msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
 msgstr[0] "Posta sunucusunda artık olmadığı için {n} klasör kaldırıldı: {names}"
 msgstr[1] "Posta sunucusunda artık olmadıkları için {n} klasör kaldırıldı: {names}"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "{n} found"
+msgid_plural "{n} found"
+msgstr[0] "{n} bulundu"
+msgstr[1] "{n} bulundu"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -36970,7 +37324,7 @@ msgstr[0] "{n} saniye"
 msgstr[1] "{n} saniye"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "{n} selected"
 msgid_plural "{n} selected"
@@ -37050,7 +37404,7 @@ msgstr[0] "Paylaştığınız {n} öğe eklenemiyor"
 msgstr[1] "Paylaştığınız {n} öğe eklenemiyor"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "{n} unread"
 msgid_plural "{n} unread"
@@ -37522,6 +37876,14 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
+#~ msgstr "Tercihinize bağlı olarak MIT Lisansı veya Apache Lisansı 2.0 altında açık kaynaklıdır. Arayüz yazı tipleri Inter, Source Sans 3 ve JetBrains Mono'dur (SIL Open Font License). Tüm simgeler kodla çizilmiştir."
+
+#, fuzzy
+#~ msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+#~ msgstr "Arayüz yazı tipleri Inter, Source Sans 3 ve JetBrains Mono'dur (SIL Open Font License 1.1). Her simge kodla çizilmiş özgün bir çalışmadır. Başka posta programlarından hiçbir görsel, yazı tipi veya metin içermez."
 
 #, fuzzy
 #~ msgid "{n} more question is waiting."

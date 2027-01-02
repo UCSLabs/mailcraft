@@ -88,7 +88,7 @@ pub(super) fn contents(ui: &mut Ui, app: &mut MailApp) {
                             },
                             "\u{fffd}",
                         );
-                        if ui.button(label).on_hover_text(display_path).clicked() {
+                        if crate::widgets::plain_menu_row(ui, egui::Button::new(label)).on_hover_text(display_path).clicked() {
                             if let Err(error) = crate::files::attach_all(app, &[full.to_owned()], Some(compose)) {
                                 app.status(error);
                             }
@@ -100,7 +100,7 @@ pub(super) fn contents(ui: &mut Ui, app: &mut MailApp) {
         }
     }
     ui.separator();
-    if ui.button(tl!("Browse…")).clicked() {
+    if crate::widgets::plain_menu_row(ui, egui::Button::new(tl!("Browse…"))).clicked() {
         let _ = app.run("ui.attach", serde_json::json!({}));
         ui.close();
     }

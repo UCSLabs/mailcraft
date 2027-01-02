@@ -990,15 +990,40 @@ fn notice(ui: &mut Ui, t: &Tokens, text: &str, add: impl FnOnce(&mut Ui)) {
     ui.add_space(4.0);
 }
 
-/// File › Info's Automatic Replies: a tile for each account that has them here, filled while
-/// replies go out, as Outlook's is; a click opens the dialog. Nothing for a mailbox without one.
-pub(crate) fn info_tiles(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    let accounts: Vec<Id> = reply_accounts(&app.session.mailbox).into_iter().filter(|a| app.auto_replies_hosted_for(*a)).collect();
+/// An account's tile outside the card look, `on` while its replies are being sent.
+fn classic_info_tile(ui: &mut Ui, t: &Tokens, title: &str, detail: &str, on: bool) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 52.0), egui::Sense::click());
+    let fill = match (on, resp.hovered()) {
+        (true, _) => t.flagged_row,
+        (false, true) => t.hover,
+        (false, false) => t.panel,
+    };
+    ui.painter().rect(r, 6.0, fill, egui::Stroke::new(1.0, if on { t.orange } else { t.border }), egui::StrokeKind::Inside);
+    // Hebrew: the icon at the right end, the two lines starting beside it.
+    let (rtl, text_x) = (crate::rtl::is_rtl(), crate::rtl::x_at(r, 52.0));
+    let icon = egui::Rect::from_center_size(egui::pos2(crate::rtl::x_at(r, 26.0), r.center().y), vec2(24.0, 24.0));
+    crate::icons::paint(ui.painter(), icon, "reply", t.icon, t.accent);
+    let room = r.width() - 64.0;
+    crate::theme::paint_clipped_from(ui.painter(), egui::pos2(text_x, r.min.y + 18.0), room, title, crate::theme::semibold(13.0), t.text, rtl);
+    crate::theme::paint_clipped_from(ui.painter(), egui::pos2(text_x, r.min.y + 36.0), room, detail, regular(11.5), t.text_dim, rtl);
+    resp
+}
+
+/// File › Info's Automatic Replies: a tile for each account that has them here (`only` that one,
+/// as the card look shows one account at a time), filled while replies go out, as Outlook's is; a
+/// click opens the dialog. Nothing for a mailbox without one.
+pub(crate) fn info_tiles(app: &mut MailApp, ui: &mut Ui, t: &Tokens, only: Option<mailcraft_model::Id>) {
+    let accounts: Vec<Id> =
+        reply_accounts(&app.session.mailbox).into_iter().filter(|a| app.auto_replies_hosted_for(*a) && only.is_none_or(|only| *a == only)).collect();
     if accounts.is_empty() {
         return;
     }
     ui.add_space(10.0);
-    ui.label(RichText::new(tl!("Automatic Replies")).font(crate::theme::semibold(14.0)).color(t.accent_text));
+    ui.label(RichText::new(tl!("Automatic Replies")).font(crate::theme::semibold(if t.cards { 15.0 } else { 14.0 })).color(if t.cards {
+        t.text
+    } else {
+        t.accent_text
+    }));
     let now = app.session.now();
     for account in accounts {
         let on = app.auto_replies_known(account).is_some_and(|k| k.on_at(now));
@@ -1014,28 +1039,9 @@ pub(crate) fn info_tiles(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         } else {
             crate::i18n::fmt(tl!("Automatic Replies for {address}"), &[("address", &address)])
         };
-        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 52.0), egui::Sense::click());
-        let fill = match (on, resp.hovered()) {
-            (true, _) => t.flagged_row,
-            (false, true) => t.hover,
-            (false, false) => t.panel,
-        };
-        ui.painter().rect(r, 6.0, fill, egui::Stroke::new(1.0, if on { t.orange } else { t.border }), egui::StrokeKind::Inside);
-        // Hebrew: the icon at the right end, the two lines starting beside it.
-        let (rtl, text_x) = (crate::rtl::is_rtl(), crate::rtl::x_at(r, 52.0));
-        let icon = egui::Rect::from_center_size(egui::pos2(crate::rtl::x_at(r, 26.0), r.center().y), vec2(24.0, 24.0));
-        crate::icons::paint(ui.painter(), icon, "reply", t.icon, t.accent);
-        crate::theme::paint_clipped_from(
-            ui.painter(),
-            egui::pos2(text_x, r.min.y + 18.0),
-            r.width() - 64.0,
-            &title,
-            crate::theme::semibold(13.0),
-            t.text,
-            rtl,
-        );
-        crate::theme::paint_clipped_from(ui.painter(), egui::pos2(text_x, r.min.y + 36.0), r.width() - 64.0, &detail, regular(11.5), t.text_dim, rtl);
-        app.hit.add("autoRepliesTile", account, r);
+        let resp =
+            if t.cards { crate::backstage::card_tile(ui, "reply", &title, &detail, t, on) } else { classic_info_tile(ui, t, &title, &detail, on) };
+        app.hit.add("autoRepliesTile", account, resp.rect);
         if resp.clicked() {
             let _ = app.run("ui.dialog", json!({"name": "automaticReplies", "account": account}));
         }

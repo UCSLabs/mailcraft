@@ -334,6 +334,31 @@ fn all_inboxes_is_added_to_favorites_from_its_menu_and_opens_from_there() {
     assert!(harness.state().hit.rect("unifiedFavorite", 0).is_none());
 }
 
+/// The menus of the folder pane (a row under All Accounts, an account's heading, a folder) have the
+/// card look's taller rows in the modern themes; the other themes keep theirs.
+#[test]
+fn the_folder_panes_menus_have_the_card_looks_rows() {
+    for (theme, cards) in [("modernLight", true), ("light", false)] {
+        let mut harness = window();
+        harness.state_mut().session.mailbox.add_account(mailcraft_model::Account { email: "me@work.example".into(), ..Default::default() });
+        harness.state_mut().execute("ui.theme", serde_json::json!({"value": theme})).unwrap();
+        harness.run_steps(3);
+        let account = harness.state().session.mailbox.accounts[0].id;
+        let inbox = harness.state().session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+        for (kind, id, label) in
+            [("unifiedFolder", 0, "Add to Favorites"), ("folderHeading", account, "New Folder…"), ("folder", inbox, "Mark All as Read")]
+        {
+            let row = harness.state().hit.rect(kind, id).expect(kind);
+            right_click(&mut harness, row.center());
+            harness.run_steps(2);
+            let height = harness.get_by_label(label).rect().height();
+            assert_eq!(height > 25.0, cards, "{theme}, {kind}: {height}");
+            harness.key_press(egui::Key::Escape);
+            harness.run_steps(2);
+        }
+    }
+}
+
 /// The pictures for the pull request (#2904), in both themes, when `MAILCRAFT_SHOTS_DIR` names a
 /// folder: All Inboxes' right-click menu, then All Inboxes and All Sent Items under Favorites with
 /// All Inboxes open.

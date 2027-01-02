@@ -412,6 +412,8 @@ impl MailApp {
             // About the run under way, which was called off: set anew when the next one starts.
             sync_password_kept: _,
             sync_outbox_left: _,
+            // Only counts the runs cut short.
+            sync_cut_short: _,
             ews_run_trouble: _,
             ews_run_said: _,
             ews_run_marks: _,
@@ -532,6 +534,7 @@ impl MailApp {
             applied_theme: _,
             motion: _,
             applied_language: _,
+            fonts_figtree: _,
             fonts_frames: _,
             frame_ms: _,
             sent_title: _,
