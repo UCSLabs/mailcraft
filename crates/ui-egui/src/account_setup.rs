@@ -1872,6 +1872,12 @@ impl AccountSetup {
         self.outcome = match app.execute("ui.sync", json!({"account": id})) {
             Ok(_) => Outcome::Downloading,
             Err(_) if app.services.sync.is_none() => Outcome::Offline,
+            // (Another account's run is under way: this one is next.)
+            Err(_) if app.sync_would_wait() => {
+                let quiet = app.can_sync_quietly(id);
+                app.session.driver.round.put_back(id, quiet);
+                Outcome::Downloading
+            }
             Err(_) => Outcome::Later,
         };
         self.go(Page::Done);

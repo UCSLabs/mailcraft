@@ -145,12 +145,11 @@ impl MailApp {
         }
     }
 
-    /// Whether more than the runs now going may start: nothing stops it (offline, a question to
-    /// answer, an unconfirmed mailbox) and the host runs Exchange.
+    /// Whether more than the runs now going may start: nothing stops it (offline, an unconfirmed mailbox) and the host runs Exchange.
     fn ews_extra_can_start(&self) -> bool {
         self.services.can_sync()
             && self.services.ews.is_some()
-            && self.dialog.is_none()
+            && !self.dialog_holds_runs()
             && !self.offline()
             && !self.unconfirmed
             && !self.data_removed

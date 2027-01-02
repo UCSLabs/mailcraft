@@ -3760,21 +3760,14 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             });
             close |= !open;
             if submit {
-                let params = if password.is_empty() {
-                    json!({"account": account})
-                } else if *outgoing {
-                    json!({"account": account, "smtpPassword": password.as_str()})
-                } else {
-                    json!({"account": account, "password": password.as_str()})
+                // (What was typed doesn't linger in the dialog's memory.)
+                let typed = crate::typed_password::TypedPassword {
+                    account: *account,
+                    password: std::mem::take(password),
+                    outgoing: *outgoing,
+                    asked_for: asked_for.take(),
                 };
-                let r = if app.still_asked_for(*account, asked_for.as_deref()) {
-                    app.execute("ui.sync", params)
-                } else {
-                    Err(crate::of_the_mailbox::changed_since())
-                };
-                // The typed password doesn't linger in the dialog's memory.
-                password.clear();
-                if let Err(e) = r {
+                if let Err(e) = app.password_answered(typed) {
                     app.status(e);
                 }
                 close = true;

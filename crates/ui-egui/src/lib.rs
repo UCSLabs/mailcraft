@@ -535,6 +535,9 @@ mod theme_dark_style_tests;
 pub mod touchpad;
 #[cfg(test)]
 mod touchpad_tests;
+mod typed_password;
+#[cfg(test)]
+mod typed_password_tests;
 pub mod unconfirmed;
 #[cfg(test)]
 mod unified_restore_tests;
@@ -3061,6 +3064,8 @@ pub struct MailApp {
     /// The account whose mail server turned away the Send/Receive the owner asked for without
     /// saying the password is wrong: it is asked for as soon as nothing else is under way (#2804).
     password_ask_again: Option<std::collections::VecDeque<Id>>,
+    /// Passwords typed while a Send/Receive was under way, each for the next run ([`typed_password`]).
+    pub(crate) typed_passwords: Vec<typed_password::TypedPassword>,
     /// How many changes the server made in the JMAP run under way, as its pieces said so far.
     jmap_made: usize,
     last_autosave: f64,
@@ -3434,6 +3439,7 @@ impl MailApp {
             jmap_send_asks: Default::default(),
             ews_ask_again: None,
             password_ask_again: None,
+            typed_passwords: Vec::new(),
             jmap_made: 0,
             last_autosave: 0.0,
             #[cfg(not(target_arch = "wasm32"))]
@@ -6500,7 +6506,18 @@ impl MailApp {
         let busy =
             self.sync_rx.is_some() || self.graph_rx.is_some() || self.signing_in.is_some() || self.approving() || self.graph_switch_copy.is_some();
         // (Working offline, nothing starts by itself either: mail waits in the Outbox.)
-        if !self.services.can_sync() || busy || self.dialog.is_some() || self.offline() {
+        if !self.services.can_sync() || busy || self.dialog_holds_runs() || self.offline() {
+            return;
+        }
+        // An open dialog doesn't keep mail from coming in and going out: it may be one that came up
+        // by itself, with nobody there to answer it. What would ask something itself waits for it.
+        let dialog = self.dialog.is_some();
+        // (Every account would be left out of a round that starts before the owner has confirmed the
+        // mailbox's servers.)
+        if dialog && (self.unconfirmed || self.data_removed) {
+            return;
+        }
+        if !self.sync_would_wait() && self.typed_password_next() {
             return;
         }
         // The round's Inbox passes come before anything else of it (#276); neither starts while
@@ -6518,7 +6535,9 @@ impl MailApp {
             let front_busy = self.session.driver.round.queue.front().is_some_and(|(account, _)| {
                 self.calendar_job_for(*account) || self.ews_extra_for(*account) || self.ews_extra_syncing() || self.send_gate.is_some()
             });
-            self.session.driver.round.next(|_| front_busy)
+            // (An account the owner asked for may ask for its password: not over another dialog.)
+            let may_ask = dialog && self.session.driver.round.queue.front().is_some_and(|(_, quiet)| !quiet);
+            self.session.driver.round.next(|_| front_busy || may_ask)
         };
         match next {
             Next::Wait => return,
@@ -6533,11 +6552,11 @@ impl MailApp {
             Next::Idle => {}
         }
         // The owner pressed Send in a JMAP account whose secret isn't at hand: asked for now (M6).
-        if self.ask_for_jmap_send() {
+        if !dialog && self.ask_for_jmap_send() {
             return;
         }
         // An Exchange server account turned down while another question was open: asked now (#971).
-        if self.ask_ews_again() || self.ask_password_again() {
+        if !dialog && (self.ask_ews_again() || self.ask_password_again()) {
             return;
         }
         self.settle_progress();
