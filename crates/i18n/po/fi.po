@@ -2152,6 +2152,18 @@ msgid "Always play"
 msgstr "Toista aina"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Always request a delivery receipt"
+msgstr "Pyydä aina toimitusilmoitus"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Always request a read receipt"
+msgstr "Pyydä aina lukukuittaus"
+
+#. interface
 #: crates/ui-egui/src/agent_gate.rs
 #, fuzzy
 msgid "An Agent Is Asking"
@@ -8140,6 +8152,18 @@ msgstr "Palvelimelle, joka vaatii oman käyttäjänimensä ja salasanansa, kuten
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
 msgstr "Tilille, joka kirjautuu Microsoftilla: kansiot, jotka pidät Outlookissa Suosikeissa, samassa järjestyksessä. Ne luetaan palvelimelta, eikä niitä koskaan muuteta siellä. Ilman tätä näytetään MailCraftissa merkitsemäsi suosikit."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "For new messages, replies and forwards. Each can still be changed under Options › Tracking. MailCraft itself never answers such a request in mail you receive."
+msgstr "Uusille viesteille, vastauksille ja edelleenlähetyksille. Kunkin viestin kohdalla tämän voi vielä muuttaa kohdassa Asetukset › Seuranta. MailCraft itse ei koskaan vastaa tällaiseen pyyntöön vastaanottamassasi postissa."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "For new messages, replies and forwards. Each can still be changed under Options › Tracking. Not every mail server offers delivery receipts: you are told when a message goes without one."
+msgstr "Uusille viesteille, vastauksille ja edelleenlähetyksille. Kunkin viestin kohdalla tämän voi vielä muuttaa kohdassa Asetukset › Seuranta. Kaikki sähköpostipalvelimet eivät tarjoa toimitusilmoituksia: saat tiedon, jos viesti lähtee ilman sellaista."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

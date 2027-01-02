@@ -2146,6 +2146,18 @@ msgid "Always play"
 msgstr "항상 놀아요"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Always request a delivery receipt"
+msgstr "항상 배달 확인 요청"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Always request a read receipt"
+msgstr "항상 읽음 확인 요청"
+
+#. interface
 #: crates/ui-egui/src/agent_gate.rs
 #, fuzzy
 msgid "An Agent Is Asking"
@@ -8123,6 +8135,18 @@ msgstr "다른 공급자의 릴레이처럼 별도의 사용자 이름과 비밀
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
 msgstr "Microsoft로 로그인하는 계정의 경우: Outlook의 즐겨찾기에 보관되는 폴더가 동일한 순서입니다. 서버에서 읽혀지며 서버에서는 변경되지 않습니다. 이것이 없으면 MailCraft에 표시한 즐겨찾기가 표시됩니다."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "For new messages, replies and forwards. Each can still be changed under Options › Tracking. MailCraft itself never answers such a request in mail you receive."
+msgstr "새 메시지, 회신 및 전달에 적용됩니다. 옵션 › 추적에서 메시지마다 바꿀 수 있습니다. MailCraft는 받은 메일의 이러한 요청에 직접 응답하지 않습니다."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "For new messages, replies and forwards. Each can still be changed under Options › Tracking. Not every mail server offers delivery receipts: you are told when a message goes without one."
+msgstr "새 메시지, 회신 및 전달에 적용됩니다. 옵션 › 추적에서 메시지마다 바꿀 수 있습니다. 모든 메일 서버가 배달 확인을 제공하지는 않습니다. 메시지가 배달 확인 없이 전송되면 알려 드립니다."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs

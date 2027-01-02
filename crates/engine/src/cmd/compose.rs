@@ -572,6 +572,8 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
         subject: text("subject", link.subject),
         // A blank line, then the signature.
         body: RichBody::from_plain(&if sig.is_some() { format!("{body}\n") } else { body }),
+        read_receipt: s.prefs.request_read_receipt,
+        delivery_receipt: s.prefs.request_delivery_receipt,
         signature_left_out: sig.is_none(),
         ..Default::default()
     };
@@ -1177,6 +1179,8 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
         references: if mode == ComposeMode::Forward { Vec::new() } else { references },
         // A reply to or forward of an Encrypted message is Encrypted too, unless the owner turns it off (#30 R16).
         encrypt: super::encrypting::was_encrypted(&m).then_some(true),
+        read_receipt: s.prefs.request_read_receipt,
+        delivery_receipt: s.prefs.request_delivery_receipt,
         signature_left_out: sig.is_none(),
         original_in_text,
         ..Default::default()
@@ -1326,6 +1330,8 @@ fn forward_attached(s: &mut Session, ids: &[Id], focus: Id) -> CmdResult {
         // A line to write on, a blank one, then the signature.
         body: RichBody::from_plain(if sig.is_some() { "\n" } else { "" }),
         attachments,
+        read_receipt: s.prefs.request_read_receipt,
+        delivery_receipt: s.prefs.request_delivery_receipt,
         signature_left_out: sig.is_none(),
         ..Default::default()
     };
