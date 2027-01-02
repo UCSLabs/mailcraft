@@ -335,7 +335,11 @@ doesn't name is left, which the app says.
 The phone revokes nothing but a removed account's sign-in. A sign-in it finished and then didn't
 keep, one it couldn't read when the account was removed, and those that **Remove local data** takes off the
 phone stay valid at Google, as ending one would sign the owner's computer out too: the app says so,
-and that MailCraft can be removed under **Third-party connections** in the Google Account.
+and that MailCraft can be removed under **Third-party connections** in the Google Account. It says it
+at every start until the owner has tapped **OK**, also when it was closed before Google answered a
+revocation: the mailbox's folder holds a note of one digit for that (`google-access`), which names no
+account and outlives **Remove local data** until then. A new Google sign-in opens its page once a
+revocation under way is over, which would end it too.
 
 ### Which value goes where
 
