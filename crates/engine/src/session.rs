@@ -1602,12 +1602,12 @@ impl Prefs {
         // that keep something (#1318).
         for groups in self.collapsed_groups.values_mut() {
             groups.retain(|g| Self::fits(g));
-            // Senders kept with their capitals, by a MailCraft from before #3539.
+            // Senders kept with their capitals, by a MailCraft from before #3539, or as a heading alone.
             *groups = std::mem::take(groups)
                 .into_iter()
                 .map(|g| match Self::split_group_key(&g) {
                     (Some(kind), heading) => Self::group_key(kind, heading),
-                    (None, _) => g,
+                    (None, heading) => Self::group_key(Self::ANY_KIND, heading),
                 })
                 .collect();
         }

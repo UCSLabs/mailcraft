@@ -432,7 +432,7 @@ fn what_a_settings_file_holds_is_cut_to_the_caps() {
     prefs.cap_collapsed();
     assert_eq!(prefs.collapsed_groups[&1].len(), Prefs::COLLAPSED_GROUPS, "the folder's own cap");
     assert!(!prefs.collapsed_groups.contains_key(&2), "a heading too long takes no place at all");
-    assert_eq!(prefs.collapsed_groups[&3], BTreeSet::from(["Today".to_string()]), "and the rest is untouched");
+    assert_eq!(prefs.collapsed_groups[&3], BTreeSet::from([Prefs::group_key(Prefs::ANY_KIND, "Today")]), "and the rest is kept");
     assert!(prefs.collapsed_count() <= Prefs::COLLAPSED_TOTAL);
 }
 
@@ -1264,7 +1264,12 @@ fn headings_too_long_take_no_folders_place() {
     let last = Prefs::COLLAPSED_FOLDERS as Id + 10;
     prefs.collapsed_groups.insert(last, BTreeSet::from(["Today".to_string()]));
     prefs.cap_collapsed();
-    assert_eq!(prefs.collapsed_groups.get(&last), Some(&BTreeSet::from(["Today".to_string()])), "{:?}", prefs.collapsed_groups.len());
+    assert_eq!(
+        prefs.collapsed_groups.get(&last),
+        Some(&BTreeSet::from([Prefs::group_key(Prefs::ANY_KIND, "Today")])),
+        "{:?}",
+        prefs.collapsed_groups.len()
+    );
     assert_eq!(prefs.collapsed_groups.len(), 1);
 }
 
@@ -1304,11 +1309,11 @@ fn a_sender_written_in_other_capitals_is_one_group() {
 /// is collapsed still.
 #[test]
 fn a_sender_kept_with_capitals_stays_collapsed() {
-    for field in ["collapsedGroupKeys", "collapsedGroups"] {
-        let kept = if field == "collapsedGroups" { "Quinn Example" } else { "from:Quinn Example" };
+    for (field, kept) in [("collapsedGroupKeys", "from:Quinn Example"), ("collapsedGroupKeys", "Quinn Example"), ("collapsedGroups", "Quinn Example")]
+    {
         let mut read: Prefs = serde_json::from_value(json!({field: {"1": [kept]}})).unwrap();
         read.cap_collapsed();
-        assert!(read.is_collapsed(1, &Prefs::group_key("from", "Quinn Example")), "{field}: {:?}", read.collapsed_groups);
+        assert!(read.is_collapsed(1, &Prefs::group_key("from", "Quinn Example")), "{field} {kept}: {:?}", read.collapsed_groups);
     }
 }
 
