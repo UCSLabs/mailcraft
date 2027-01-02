@@ -30325,10 +30325,22 @@ msgid "copy it to {folder} - {who}"
 msgstr "העתקה אל {folder} - {who}"
 
 #. why a mail server couldn't be used
+#: crates/net-base/src/error.rs
+#, fuzzy
+msgid "couldn't make a secure connection to {host}: {reason}"
+msgstr "לא ניתן היה ליצור חיבור מאובטח אל {host}: {reason}"
+
+#. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
 #, fuzzy
 msgid "couldn't open a port on this computer for the sign-in to come back to"
 msgstr "לא ניתן היה לפתוח במחשב זה יציאה שאליה תחזור הכניסה"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/error.rs
+#, fuzzy
+msgid "couldn't reach {host}: {reason}"
+msgstr "לא ניתן היה להגיע אל {host}: {reason}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -30976,6 +30988,12 @@ msgstr "הפעולה כותבת לאנשים אחרים או פונה לאינט
 msgid "its account"
 msgstr "החשבון המשויך"
 
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "its address is on this computer or a private network"
+msgstr "הכתובת שלו נמצאת במחשב זה או ברשת פרטית"
+
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -31011,6 +31029,12 @@ msgstr "לא ניתן היה ליצור את התיקייה שלו"
 #, fuzzy
 msgid "its forwarded mark"
 msgstr "סימון ההעברה"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "its name isn't one a certificate can be checked against"
+msgstr "שמו אינו שם שניתן לבדוק מול תעודת אבטחה"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -31319,6 +31343,12 @@ msgstr "אין חשבון עם המזהה {account}"
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "אין חשבון עם המזהה {id}"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "no address was found for the name"
+msgstr "לא נמצאה כתובת עבור השם"
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -32467,6 +32497,12 @@ msgstr "השרת של החשבון לא הצליח להוריד אותה"
 msgid "the account's server doesn't download pictures, and this build can't"
 msgstr "השרת של החשבון אינו מוריד תמונות, וגרסה זו אינה יכולה לעשות זאת"
 
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the account's server has no usable name"
+msgstr "לשרת של החשבון אין שם תקין"
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs
 #, fuzzy
@@ -32646,6 +32682,12 @@ msgstr "סוד הלקוח יכול להכיל רק אותיות, ספרות וס
 #, fuzzy
 msgid "the command was refused"
 msgstr "הפקודה נדחתה"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the connection couldn't be set up"
+msgstr "לא ניתן היה להקים את החיבור"
 
 #. what a command says
 #: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
@@ -33223,11 +33265,23 @@ msgstr "ההודעה כבר נערכה"
 msgid "the messages to forward are larger than {mb} MB together"
 msgstr "ההודעות להעברה גדולות יחד מ־{mb} מ״ב"
 
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the name couldn't be looked up"
+msgstr "לא ניתן היה לאתר את השם"
+
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
 msgstr "לא ניתן היה לקרוא את השמות של חלק מפרטי ההתחברות והמפתחות הפרטיים שנשמרו שם, ולכן ייתכן שהם עדיין שם: יש לחפש רשומות בשם MailCraft, אך השאירו את אלה שבשמם “mailbox-key”, אלא אם הרשימה הזאת אומרת שלא היה אפשר להסיר אותם: ייתכן שתיבת דואר עדיין זקוקה להם"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the network couldn't get there"
+msgstr "הרשת לא הצליחה להגיע לשם"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
@@ -33416,6 +33470,12 @@ msgid "the server accepted a password that was not sent"
 msgstr "השרת קיבל סיסמה שלא נשלחה"
 
 #. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
+msgstr "השרת ו־MailCraft לא מצאו שיטת הצפנה משותפת; לעיתים קרובות השרת מציע רק הצפנה ישנה יותר (חבילות CBC) ש־MailCraft אינו משתמש בה, ומנהל המערכת שלו יכול להפעיל את חבילות AES-GCM"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/imap/status.rs
 #, fuzzy
 msgid "the server answered a command that wasn't sent"
@@ -33506,7 +33566,7 @@ msgid "the server changed its password authentication methods; try again later"
 msgstr "השרת שינה את שיטות האימות בסיסמה שלו; נא לנסות שוב מאוחר יותר"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/line.rs
+#: crates/net-base/src/transport.rs crates/proto/src/line.rs
 #, fuzzy
 msgid "the server closed the connection"
 msgstr "השרת סגר את החיבור"
@@ -33522,6 +33582,12 @@ msgstr "השרת המשיך אימות סיסמה שבוטל"
 #, fuzzy
 msgid "the server couldn't be reached"
 msgstr "לא ניתן היה להגיע אל השרת"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the server didn't answer"
+msgstr "השרת לא השיב"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs
@@ -33638,6 +33704,24 @@ msgid "the server offers no way to sign in with an access token (neither OAUTHBE
 msgstr "השרת אינו מציע דרך להיכנס באמצעות אסימון גישה (לא OAUTHBEARER ולא XOAUTH2)"
 
 #. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
+msgstr "השרת מציע רק הצפנה ישנה יותר (חבילות CBC) ש־MailCraft אינו משתמש בה; מנהל המערכת שלו יכול להפעיל את חבילות AES-GCM"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the server refused the connection"
+msgstr "השרת דחה את החיבור"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/error.rs
+#, fuzzy
+msgid "the server refused the {protocol} command {command}: {reason}"
+msgstr "השרת סירב לפקודת {protocol} {command}: {reason}"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
 msgid "the server reported more messages than the mailbox holds"
@@ -33714,6 +33798,12 @@ msgstr "השרת שלח {claimed} בתים במקטע אחד, יותר מ־{mb} 
 #, fuzzy
 msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "השרת שלח {n} בתים במקטע אחד, יותר מכפי ש־MailCraft מקבל"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the server took too long"
+msgstr "השרת התעכב זמן רב מדי"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs crates/proto/src/line.rs
@@ -35080,6 +35170,12 @@ msgstr "{host} (לא מוצפן)"
 #, fuzzy
 msgid "{host} is in your address's own domain, but it isn't the Autodiscover server your domain names. It may be a web site rather than your organisation's mail server."
 msgstr "{host} נמצא בדומיין של הכתובת, אך אינו שרת ה־Autodiscover שהדומיין מציין. ייתכן שמדובר באתר אינטרנט ולא בשרת הדואר של הארגון."
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
+msgstr "{host} מוגדר ללא הצפנה, מה שיחשוף את הסיסמה לכל אחד ברשת; יש לבחור ב־TLS או ב־STARTTLS"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -37131,6 +37227,18 @@ msgstr "{read} מתוך {total} MB"
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} נעשה שימוש בחתימה הרגילה של החשבון במקום זאת."
 
+#. why a mail server couldn't be used
+#: crates/net-base/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}. יציאה {port} משתמשת ב-STARTTLS ולא ב-TLS: יש לבחור STARTTLS"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}. יציאה {port} משתמשת ב-TLS ולא ב-STARTTLS: יש לבחור TLS"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -37412,78 +37520,6 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
-
-#, fuzzy
-#~ msgid "couldn't make a secure connection to {host}: {reason}"
-#~ msgstr "לא ניתן היה ליצור חיבור מאובטח אל {host}: {reason}"
-
-#, fuzzy
-#~ msgid "couldn't reach {host}: {reason}"
-#~ msgstr "לא ניתן היה להגיע אל {host}: {reason}"
-
-#, fuzzy
-#~ msgid "its address is on this computer or a private network"
-#~ msgstr "הכתובת שלו נמצאת במחשב זה או ברשת פרטית"
-
-#, fuzzy
-#~ msgid "its name isn't one a certificate can be checked against"
-#~ msgstr "שמו אינו שם שניתן לבדוק מול תעודת אבטחה"
-
-#, fuzzy
-#~ msgid "no address was found for the name"
-#~ msgstr "לא נמצאה כתובת עבור השם"
-
-#, fuzzy
-#~ msgid "the account's server has no usable name"
-#~ msgstr "לשרת של החשבון אין שם תקין"
-
-#, fuzzy
-#~ msgid "the connection couldn't be set up"
-#~ msgstr "לא ניתן היה להקים את החיבור"
-
-#, fuzzy
-#~ msgid "the name couldn't be looked up"
-#~ msgstr "לא ניתן היה לאתר את השם"
-
-#, fuzzy
-#~ msgid "the network couldn't get there"
-#~ msgstr "הרשת לא הצליחה להגיע לשם"
-
-#, fuzzy
-#~ msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
-#~ msgstr "השרת ו־MailCraft לא מצאו שיטת הצפנה משותפת; לעיתים קרובות השרת מציע רק הצפנה ישנה יותר (חבילות CBC) ש־MailCraft אינו משתמש בה, ומנהל המערכת שלו יכול להפעיל את חבילות AES-GCM"
-
-#, fuzzy
-#~ msgid "the server didn't answer"
-#~ msgstr "השרת לא השיב"
-
-#, fuzzy
-#~ msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
-#~ msgstr "השרת מציע רק הצפנה ישנה יותר (חבילות CBC) ש־MailCraft אינו משתמש בה; מנהל המערכת שלו יכול להפעיל את חבילות AES-GCM"
-
-#, fuzzy
-#~ msgid "the server refused the connection"
-#~ msgstr "השרת דחה את החיבור"
-
-#, fuzzy
-#~ msgid "the server refused the {protocol} command {command}: {reason}"
-#~ msgstr "השרת סירב לפקודת {protocol} {command}: {reason}"
-
-#, fuzzy
-#~ msgid "the server took too long"
-#~ msgstr "השרת התעכב זמן רב מדי"
-
-#, fuzzy
-#~ msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
-#~ msgstr "{host} מוגדר ללא הצפנה, מה שיחשוף את הסיסמה לכל אחד ברשת; יש לבחור ב־TLS או ב־STARTTLS"
-
-#, fuzzy
-#~ msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
-#~ msgstr "{reason}. יציאה {port} משתמשת ב-STARTTLS ולא ב-TLS: יש לבחור STARTTLS"
-
-#, fuzzy
-#~ msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
-#~ msgstr "{reason}. יציאה {port} משתמשת ב-TLS ולא ב-STARTTLS: יש לבחור TLS"
 
 #, fuzzy
 #~ msgid "{n} more question is waiting."

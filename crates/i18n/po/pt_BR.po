@@ -30322,10 +30322,22 @@ msgid "copy it to {folder} - {who}"
 msgstr "copiá-la para {folder} - {who}"
 
 #. why a mail server couldn't be used
+#: crates/net-base/src/error.rs
+#, fuzzy
+msgid "couldn't make a secure connection to {host}: {reason}"
+msgstr "não foi possível fazer conexão segura com {host}: {reason}"
+
+#. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
 #, fuzzy
 msgid "couldn't open a port on this computer for the sign-in to come back to"
 msgstr "não foi possível abrir uma porta neste computador para a entrada voltar"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/error.rs
+#, fuzzy
+msgid "couldn't reach {host}: {reason}"
+msgstr "não foi possível alcançar {host}: {reason}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -30973,6 +30985,12 @@ msgstr "ele escreve para outras pessoas ou acessa a web"
 msgid "its account"
 msgstr "sua conta"
 
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "its address is on this computer or a private network"
+msgstr "o endereço dele está neste computador ou em uma rede privada"
+
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -31008,6 +31026,12 @@ msgstr "não foi possível criar a pasta dele"
 #, fuzzy
 msgid "its forwarded mark"
 msgstr "a marca de encaminhado"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "its name isn't one a certificate can be checked against"
+msgstr "seu nome não é um contra o qual um certificado possa ser verificado"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -31316,6 +31340,12 @@ msgstr "nenhuma conta com id {account}"
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "nenhuma conta com id {id}"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "no address was found for the name"
+msgstr "nenhum endereço foi encontrado para o nome"
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -32464,6 +32494,12 @@ msgstr "o servidor da conta não conseguiu baixá-la"
 msgid "the account's server doesn't download pictures, and this build can't"
 msgstr "o servidor da conta não baixa imagens, e esta versão não pode fazer isso"
 
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the account's server has no usable name"
+msgstr "o servidor da conta não tem nome utilizável"
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs
 #, fuzzy
@@ -32643,6 +32679,12 @@ msgstr "o segredo do cliente só pode conter letras, dígitos e pontuação"
 #, fuzzy
 msgid "the command was refused"
 msgstr "o comando foi recusado"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the connection couldn't be set up"
+msgstr "a conexão não pôde ser estabelecida"
 
 #. what a command says
 #: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
@@ -33220,11 +33262,23 @@ msgstr "a mensagem já foi editada"
 msgid "the messages to forward are larger than {mb} MB together"
 msgstr "as mensagens a encaminhar juntas passam de {mb} MB"
 
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the name couldn't be looked up"
+msgstr "o nome não pôde ser consultado"
+
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
 msgstr "não foi possível ler os nomes de algumas entradas de conta e chaves privadas guardadas lá, então elas ainda podem estar lá: procure itens com o nome MailCraft, mas mantenha as que têm “mailbox-key” no nome, a menos que esta lista diga que não puderam ser removidas: uma caixa de correio ainda pode precisar delas"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the network couldn't get there"
+msgstr "a rede não conseguiu chegar lá"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
@@ -33413,6 +33467,12 @@ msgid "the server accepted a password that was not sent"
 msgstr "o servidor aceitou uma senha que não foi enviada"
 
 #. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
+msgstr "o servidor e o MailCraft não acharam criptografia em comum; muitas vezes o servidor oferece só criptografia antiga (suites CBC) que o MailCraft não usa, e o administrador pode ligar as suites AES-GCM"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/imap/status.rs
 #, fuzzy
 msgid "the server answered a command that wasn't sent"
@@ -33503,7 +33563,7 @@ msgid "the server changed its password authentication methods; try again later"
 msgstr "o servidor mudou seus métodos de autenticação por senha; tente novamente mais tarde"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/line.rs
+#: crates/net-base/src/transport.rs crates/proto/src/line.rs
 #, fuzzy
 msgid "the server closed the connection"
 msgstr "o servidor fechou a conexão"
@@ -33519,6 +33579,12 @@ msgstr "o servidor continuou uma autenticação de senha cancelada"
 #, fuzzy
 msgid "the server couldn't be reached"
 msgstr "o servidor não pôde ser alcançado"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the server didn't answer"
+msgstr "o servidor não respondeu"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs
@@ -33635,6 +33701,24 @@ msgid "the server offers no way to sign in with an access token (neither OAUTHBE
 msgstr "o servidor não oferece forma de entrar com um token de acesso (nem OAUTHBEARER nem XOAUTH2)"
 
 #. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
+msgstr "o servidor oferece só criptografia antiga (suites CBC) que o MailCraft não usa; o administrador pode ligar as suites AES-GCM"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the server refused the connection"
+msgstr "o servidor recusou a conexão"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/error.rs
+#, fuzzy
+msgid "the server refused the {protocol} command {command}: {reason}"
+msgstr "o servidor recusou o comando {protocol} {command}: {reason}"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
 msgid "the server reported more messages than the mailbox holds"
@@ -33711,6 +33795,12 @@ msgstr "o servidor enviou {claimed} bytes de uma vez, mais do que os {mb} MB que
 #, fuzzy
 msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "o servidor enviou {n} bytes de uma vez, mais do que o MailCraft aceita"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the server took too long"
+msgstr "o servidor demorou demais"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs crates/proto/src/line.rs
@@ -35077,6 +35167,12 @@ msgstr "{host} (não criptografado)"
 #, fuzzy
 msgid "{host} is in your address's own domain, but it isn't the Autodiscover server your domain names. It may be a web site rather than your organisation's mail server."
 msgstr "{host} está no domínio do seu endereço, mas não é o servidor Autodiscover que seu domínio nomeia. Pode ser um site em vez do servidor de email da organização."
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
+msgstr "{host} está configurado sem criptografia, o que mostraria a senha a qualquer um na rede; escolha TLS ou STARTTLS"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -37128,6 +37224,18 @@ msgstr "{read} de {total} MB"
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} Usando a assinatura habitual da conta."
 
+#. why a mail server couldn't be used
+#: crates/net-base/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}. A porta {port} usa STARTTLS, não TLS: escolha STARTTLS"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}. A porta {port} usa TLS, não STARTTLS: escolha TLS"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -37409,78 +37517,6 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
-
-#, fuzzy
-#~ msgid "couldn't make a secure connection to {host}: {reason}"
-#~ msgstr "não foi possível fazer conexão segura com {host}: {reason}"
-
-#, fuzzy
-#~ msgid "couldn't reach {host}: {reason}"
-#~ msgstr "não foi possível alcançar {host}: {reason}"
-
-#, fuzzy
-#~ msgid "its address is on this computer or a private network"
-#~ msgstr "o endereço dele está neste computador ou em uma rede privada"
-
-#, fuzzy
-#~ msgid "its name isn't one a certificate can be checked against"
-#~ msgstr "seu nome não é um contra o qual um certificado possa ser verificado"
-
-#, fuzzy
-#~ msgid "no address was found for the name"
-#~ msgstr "nenhum endereço foi encontrado para o nome"
-
-#, fuzzy
-#~ msgid "the account's server has no usable name"
-#~ msgstr "o servidor da conta não tem nome utilizável"
-
-#, fuzzy
-#~ msgid "the connection couldn't be set up"
-#~ msgstr "a conexão não pôde ser estabelecida"
-
-#, fuzzy
-#~ msgid "the name couldn't be looked up"
-#~ msgstr "o nome não pôde ser consultado"
-
-#, fuzzy
-#~ msgid "the network couldn't get there"
-#~ msgstr "a rede não conseguiu chegar lá"
-
-#, fuzzy
-#~ msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
-#~ msgstr "o servidor e o MailCraft não acharam criptografia em comum; muitas vezes o servidor oferece só criptografia antiga (suites CBC) que o MailCraft não usa, e o administrador pode ligar as suites AES-GCM"
-
-#, fuzzy
-#~ msgid "the server didn't answer"
-#~ msgstr "o servidor não respondeu"
-
-#, fuzzy
-#~ msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
-#~ msgstr "o servidor oferece só criptografia antiga (suites CBC) que o MailCraft não usa; o administrador pode ligar as suites AES-GCM"
-
-#, fuzzy
-#~ msgid "the server refused the connection"
-#~ msgstr "o servidor recusou a conexão"
-
-#, fuzzy
-#~ msgid "the server refused the {protocol} command {command}: {reason}"
-#~ msgstr "o servidor recusou o comando {protocol} {command}: {reason}"
-
-#, fuzzy
-#~ msgid "the server took too long"
-#~ msgstr "o servidor demorou demais"
-
-#, fuzzy
-#~ msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
-#~ msgstr "{host} está configurado sem criptografia, o que mostraria a senha a qualquer um na rede; escolha TLS ou STARTTLS"
-
-#, fuzzy
-#~ msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
-#~ msgstr "{reason}. A porta {port} usa STARTTLS, não TLS: escolha STARTTLS"
-
-#, fuzzy
-#~ msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
-#~ msgstr "{reason}. A porta {port} usa TLS, não STARTTLS: escolha TLS"
 
 #, fuzzy
 #~ msgid "{n} more question is waiting."

@@ -30466,10 +30466,22 @@ msgid "copy it to {folder} - {who}"
 msgstr "kopiraj jo v {folder} - {who}"
 
 #. why a mail server couldn't be used
+#: crates/net-base/src/error.rs
+#, fuzzy
+msgid "couldn't make a secure connection to {host}: {reason}"
+msgstr "varne povezave z {host} ni bilo mogoče vzpostaviti: {reason}"
+
+#. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
 #, fuzzy
 msgid "couldn't open a port on this computer for the sign-in to come back to"
 msgstr "na tem računalniku ni bilo mogoče odpreti vrat, na katera bi se vrnila prijava"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/error.rs
+#, fuzzy
+msgid "couldn't reach {host}: {reason}"
+msgstr "{host} ni bilo mogoče doseči: {reason}"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -31119,6 +31131,12 @@ msgstr "piše drugim osebam ali seže v splet"
 msgid "its account"
 msgstr "njegov račun"
 
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "its address is on this computer or a private network"
+msgstr "njegov naslov je na tem računalniku ali v zasebnem omrežju"
+
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -31154,6 +31172,12 @@ msgstr "njegove mape ni bilo mogoče ustvariti"
 #, fuzzy
 msgid "its forwarded mark"
 msgstr "oznaka posredovanja"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "its name isn't one a certificate can be checked against"
+msgstr "njegovo ime ni takšno, da bi bilo mogoče preveriti potrdilo"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -31464,6 +31488,12 @@ msgstr "ni računa z identifikatorjem {account}"
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "ni računa z identifikatorjem {id}"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "no address was found for the name"
+msgstr "za ime ni bil najden naslov"
 
 #. interface
 #: crates/ui-egui/src/calendar_sync.rs
@@ -32614,6 +32644,12 @@ msgstr "strežnik računa je ni mogel prenesti"
 msgid "the account's server doesn't download pictures, and this build can't"
 msgstr "strežnik računa ne prenaša slik, ta različica pa tega ne zmore"
 
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the account's server has no usable name"
+msgstr "strežnik računa nima uporabnega imena"
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs
 #, fuzzy
@@ -32793,6 +32829,12 @@ msgstr "skrivnost odjemalca lahko vsebuje samo črke, števke in ločila"
 #, fuzzy
 msgid "the command was refused"
 msgstr "ukaz je bil zavrnjen"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the connection couldn't be set up"
+msgstr "povezave ni bilo mogoče vzpostaviti"
 
 #. what a command says
 #: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
@@ -33370,11 +33412,23 @@ msgstr "sporočilo je bilo že urejeno"
 msgid "the messages to forward are larger than {mb} MB together"
 msgstr "sporočila za posredovanje so skupaj večja od {mb} MB"
 
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the name couldn't be looked up"
+msgstr "imena ni bilo mogoče poiskati"
+
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
 msgstr "imen nekaterih tam shranjenih prijav in zasebnih ključev ni bilo mogoče prebrati, zato so morda še vedno tam: poiščite vnose z imenom MailCraft, vendar obdržite tiste z »mailbox-key« v imenu, razen če ta seznam pravi, da jih ni bilo mogoče odstraniti: poštni predal jih morda še potrebuje"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the network couldn't get there"
+msgstr "omrežje tja ni moglo priti"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
@@ -33563,6 +33617,12 @@ msgid "the server accepted a password that was not sent"
 msgstr "strežnik je sprejel geslo, ki ni bilo poslano"
 
 #. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
+msgstr "strežnik in MailCraft nista našla skupnega šifriranja; pogosto strežnik ponuja samo starejše šifriranje (nabori CBC), ki ga MailCraft ne uporablja, njegov skrbnik pa lahko vklopi nabore AES-GCM"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs crates/proto/src/imap/mod.rs crates/proto/src/imap/status.rs
 #, fuzzy
 msgid "the server answered a command that wasn't sent"
@@ -33653,7 +33713,7 @@ msgid "the server changed its password authentication methods; try again later"
 msgstr "strežnik je spremenil načine overjanja z geslom; poskusite znova pozneje"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/line.rs
+#: crates/net-base/src/transport.rs crates/proto/src/line.rs
 #, fuzzy
 msgid "the server closed the connection"
 msgstr "strežnik je zaprl povezavo"
@@ -33669,6 +33729,12 @@ msgstr "strežnik je nadaljeval preklicano preverjanje pristnosti z geslom"
 #, fuzzy
 msgid "the server couldn't be reached"
 msgstr "strežnika ni bilo mogoče doseči"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the server didn't answer"
+msgstr "strežnik ni odgovoril"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs
@@ -33785,6 +33851,24 @@ msgid "the server offers no way to sign in with an access token (neither OAUTHBE
 msgstr "strežnik ne ponuja prijave z žetonom za dostop (niti OAUTHBEARER niti XOAUTH2)"
 
 #. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
+msgstr "strežnik ponuja samo starejše šifriranje (nabori CBC), ki ga MailCraft ne uporablja; njegov skrbnik lahko vklopi nabore AES-GCM"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the server refused the connection"
+msgstr "strežnik je zavrnil povezavo"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/error.rs
+#, fuzzy
+msgid "the server refused the {protocol} command {command}: {reason}"
+msgstr "strežnik je zavrnil ukaz {command} protokola {protocol}: {reason}"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
 msgid "the server reported more messages than the mailbox holds"
@@ -33861,6 +33945,12 @@ msgstr "strežnik je v enem kosu poslal {claimed} bajtov, več kot {mb} MB, ki j
 #, fuzzy
 msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "strežnik je v enem kosu poslal {n} bajtov, več, kot jih sprejme MailCraft"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "the server took too long"
+msgstr "strežnik je potreboval predolgo"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs crates/proto/src/line.rs
@@ -35233,6 +35323,12 @@ msgstr "{host} (ni šifrirano)"
 #, fuzzy
 msgid "{host} is in your address's own domain, but it isn't the Autodiscover server your domain names. It may be a web site rather than your organisation's mail server."
 msgstr "{host} je v domeni vašega naslova, vendar ni strežnik Autodiscover, ki ga imenuje vaša domena. Morda je spletno mesto in ne poštni strežnik vaše organizacije."
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/transport.rs
+#, fuzzy
+msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
+msgstr "{host} je nastavljen brez šifriranja, kar bi geslo razkrilo vsakomur v omrežju; izberite TLS ali STARTTLS"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -37624,6 +37720,18 @@ msgstr "{read} od {total} MB"
 msgid "{reason} Using the account's usual signature instead."
 msgstr "{reason} Namesto tega se uporabi običajni podpis računa."
 
+#. why a mail server couldn't be used
+#: crates/net-base/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
+msgstr "{reason}. Vrata {port} uporabljajo STARTTLS, ne TLS: izberite STARTTLS"
+
+#. why a mail server couldn't be used
+#: crates/net-base/src/port_hint.rs
+#, fuzzy
+msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
+msgstr "{reason}. Vrata {port} uporabljajo TLS, ne STARTTLS: izberite TLS"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -37911,78 +38019,6 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
-
-#, fuzzy
-#~ msgid "couldn't make a secure connection to {host}: {reason}"
-#~ msgstr "varne povezave z {host} ni bilo mogoče vzpostaviti: {reason}"
-
-#, fuzzy
-#~ msgid "couldn't reach {host}: {reason}"
-#~ msgstr "{host} ni bilo mogoče doseči: {reason}"
-
-#, fuzzy
-#~ msgid "its address is on this computer or a private network"
-#~ msgstr "njegov naslov je na tem računalniku ali v zasebnem omrežju"
-
-#, fuzzy
-#~ msgid "its name isn't one a certificate can be checked against"
-#~ msgstr "njegovo ime ni takšno, da bi bilo mogoče preveriti potrdilo"
-
-#, fuzzy
-#~ msgid "no address was found for the name"
-#~ msgstr "za ime ni bil najden naslov"
-
-#, fuzzy
-#~ msgid "the account's server has no usable name"
-#~ msgstr "strežnik računa nima uporabnega imena"
-
-#, fuzzy
-#~ msgid "the connection couldn't be set up"
-#~ msgstr "povezave ni bilo mogoče vzpostaviti"
-
-#, fuzzy
-#~ msgid "the name couldn't be looked up"
-#~ msgstr "imena ni bilo mogoče poiskati"
-
-#, fuzzy
-#~ msgid "the network couldn't get there"
-#~ msgstr "omrežje tja ni moglo priti"
-
-#, fuzzy
-#~ msgid "the server and MailCraft found no encryption in common; often the server offers only older encryption (CBC suites) that MailCraft doesn't use, and its administrator can turn on the AES-GCM suites"
-#~ msgstr "strežnik in MailCraft nista našla skupnega šifriranja; pogosto strežnik ponuja samo starejše šifriranje (nabori CBC), ki ga MailCraft ne uporablja, njegov skrbnik pa lahko vklopi nabore AES-GCM"
-
-#, fuzzy
-#~ msgid "the server didn't answer"
-#~ msgstr "strežnik ni odgovoril"
-
-#, fuzzy
-#~ msgid "the server offers only older encryption (CBC suites) that MailCraft doesn't use; its administrator can turn on the AES-GCM suites"
-#~ msgstr "strežnik ponuja samo starejše šifriranje (nabori CBC), ki ga MailCraft ne uporablja; njegov skrbnik lahko vklopi nabore AES-GCM"
-
-#, fuzzy
-#~ msgid "the server refused the connection"
-#~ msgstr "strežnik je zavrnil povezavo"
-
-#, fuzzy
-#~ msgid "the server refused the {protocol} command {command}: {reason}"
-#~ msgstr "strežnik je zavrnil ukaz {command} protokola {protocol}: {reason}"
-
-#, fuzzy
-#~ msgid "the server took too long"
-#~ msgstr "strežnik je potreboval predolgo"
-
-#, fuzzy
-#~ msgid "{host} is set to use no encryption, which would show the password to anyone on the network; choose TLS or STARTTLS"
-#~ msgstr "{host} je nastavljen brez šifriranja, kar bi geslo razkrilo vsakomur v omrežju; izberite TLS ali STARTTLS"
-
-#, fuzzy
-#~ msgid "{reason}. Port {port} takes STARTTLS, not TLS: choose STARTTLS"
-#~ msgstr "{reason}. Vrata {port} uporabljajo STARTTLS, ne TLS: izberite STARTTLS"
-
-#, fuzzy
-#~ msgid "{reason}. Port {port} takes TLS, not STARTTLS: choose TLS"
-#~ msgstr "{reason}. Vrata {port} uporabljajo TLS, ne STARTTLS: izberite TLS"
 
 #, fuzzy
 #~ msgid "{n} more question is waiting."
