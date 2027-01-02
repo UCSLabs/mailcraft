@@ -129,15 +129,23 @@ fn sorting(mailbox: &Mailbox) -> Option<String> {
 /// The owner's answers about each account's servers in `mailbox`, with the servers they are about, as
 /// one word: what may go to them, whether the account switches to Microsoft Graph, and whose verdict
 /// on a sender it believes (the trusted servers, #2198).
+///
+/// When no account names a trusted server, the word is exactly the one 0.20.0 wrote (the five
+/// fields, no sixth): a mailbox that never used the feature keeps its word over an upgrade, so its
+/// owner isn't re-asked their Graph, calendar, contacts and category answers when they open an
+/// earlier state or a moved copy. A trusted list is folded in, with its account id, only when one is
+/// non-empty; adding, changing or clearing a list changes the word (clearing the last one returns it
+/// to the 0.20.0 shape, which still differs from the word that had the list).
 pub(crate) fn answers(mailbox: &Mailbox) -> Option<String> {
     let of = |a: &mailcraft_model::Account| {
         let dav = a.dav.as_ref().map(|d| (d.asked_about(&a.email), d.send_calendars, d.send_contacts));
-        // trusted_servers grants trust (#2198): part of the owner's answers, so a file that changed
-        // only the list is not counted as known and has it taken back ([`from_file::take_back_answers`]).
-        (a.id, a.sign_in_server(false), a.graph_switch, a.keep_categories.clone(), dav, a.trusted_servers.clone())
+        (a.id, a.sign_in_server(false), a.graph_switch, a.keep_categories.clone(), dav)
     };
     let all: Vec<_> = mailbox.each_account().map(of).collect();
-    Some(Digest::of(&serde_json::to_vec(&all).ok()?).hex())
+    let lists: Vec<_> =
+        mailbox.each_account().filter(|a| !a.trusted_servers.is_empty()).map(|a| (a.id, a.trusted_servers.as_slice())).collect();
+    let bytes = if lists.is_empty() { serde_json::to_vec(&all) } else { serde_json::to_vec(&(all, lists)) };
+    Some(Digest::of(&bytes.ok()?).hex())
 }
 
 /// A mailbox's note, as it is kept: a line each.

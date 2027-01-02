@@ -449,17 +449,35 @@ fn a_trusted_servers_list_is_not_brought_from_a_file_from_elsewhere() {
     assert!(names(&elsewhere).is_empty(), "a file from elsewhere does not bring the list");
 }
 
-/// The trusted-servers list is part of the owner's answers, so a file whose list differs is not
-/// counted as the owner's own and has the list taken back (#2198, [`answers`]).
+/// A trusted-servers list is folded into the owner's answers word only when one is named (#2198),
+/// so a mailbox that never used the feature keeps the exact word 0.20.0 wrote and its owner is not
+/// re-asked their other answers over an upgrade; a list that is added, changed or cleared still
+/// changes the word, so a file whose list differs is not counted as the owner's own.
 #[test]
-fn trusted_servers_are_part_of_the_owners_answers() {
-    let of = |servers: &[&str]| {
+fn a_trusted_servers_list_changes_the_answers_word_but_none_keeps_the_0_20_0_word() {
+    let mk = |servers: &[&str]| {
         let mut s = Session::empty();
         let id =
             s.run("account.add", &json!({"email": "ada@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
         s.mailbox.account_mut(id).unwrap().trusted_servers = servers.iter().map(|x| (*x).to_string()).collect();
         s.mailbox
     };
-    assert_ne!(own::answers(&of(&["filter.gateway.example"])), own::answers(&of(&[])), "a changed list changes the answers");
-    assert_eq!(own::answers(&of(&["filter.gateway.example"])), own::answers(&of(&["filter.gateway.example"])), "the same list is the same word");
+    // The word 0.20.0 wrote: the five fields, with no trusted servers folded in. Built here so a
+    // change to the wire shape for a mailbox with no list is caught.
+    let old_word = |mb: &Mailbox| {
+        let all: Vec<_> = mb
+            .each_account()
+            .map(|a| {
+                let dav = a.dav.as_ref().map(|d| (d.asked_about(&a.email), d.send_calendars, d.send_contacts));
+                (a.id, a.sign_in_server(false), a.graph_switch, a.keep_categories.clone(), dav)
+            })
+            .collect();
+        Some(Digest::of(&serde_json::to_vec(&all).unwrap()).hex())
+    };
+    let none = mk(&[]);
+    assert_eq!(own::answers(&none), old_word(&none), "no list: the word is exactly 0.20.0's");
+    let one = mk(&["filter.gateway.example"]);
+    assert_ne!(own::answers(&one), old_word(&one), "a named list folds into the word");
+    assert_ne!(own::answers(&one), own::answers(&none), "adding or removing a list changes the word");
+    assert_ne!(own::answers(&one), own::answers(&mk(&["other.gateway.example"])), "a changed list changes the word");
 }
