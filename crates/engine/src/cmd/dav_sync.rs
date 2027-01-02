@@ -833,6 +833,7 @@ fn changed_while_out(s: &mut Session, account: Id, id: Id, origin: Origin, offse
 fn settle_update(s: &mut Session, account: Id, id: Id, theirs: &Event, own_days: &[i64], offset_at: &dyn Fn(i64) -> i32, took: &mut Took) -> bool {
     let waiting = |c: &EventChange| c.account == account && c.kind == EventChangeKind::Update && c.event == id;
     let Some(at) = s.mailbox.event_changes.iter().position(waiting) else { return false };
+    super::line_marks::put_waiting(&mut s.mailbox, id, at, theirs);
     let has = |e: &Event| is_still(e, theirs, offset_at);
     let anew = |e: &Event| Event {
         recurrence: theirs.recurrence.clone(),

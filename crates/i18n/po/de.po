@@ -2242,8 +2242,8 @@ msgstr "Ein Online-Archiv hat keine eigenen automatischen Antworten: Sie werden 
 msgid "An unsubscribe is already on its way."
 msgstr "Eine Abmeldung ist bereits unterwegs."
 
-#. interface
-#: crates/ui-egui/src/lib.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/contacts_remote.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "And {n} more change was put back."
 msgid_plural "And {n} more changes were put back."
@@ -13822,6 +13822,12 @@ msgstr "Nicht in diesem Browser gespeichert: Das hier gespeicherte Postfach ist 
 msgid "Not kept in this browser: the page couldn't read its storage, so nothing is written there. Reload the page to try again, and keep your work as a file with Open & Export."
 msgstr "Nicht in diesem Browser gespeichert: Die Seite konnte ihren Speicher nicht lesen, daher wird dort nichts geschrieben. Laden Sie die Seite neu, um es erneut zu versuchen, und sichern Sie Ihre Arbeit mit Öffnen & Exportieren als Datei."
 
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "Not kept: {entries}."
+msgstr "Nicht übernommen: {entries}."
+
 #. interface
 #: crates/ui-egui/src/check_names.rs
 #, fuzzy
@@ -21499,7 +21505,7 @@ msgid "The calendar couldn't be taken in: {error}"
 msgstr "Der Kalender konnte nicht übernommen werden: {error}"
 
 #. interface
-#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/ews_calendar.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The calendar is being updated already."
 msgstr "Der Kalender wird bereits aktualisiert."
@@ -24319,7 +24325,7 @@ msgid "This account's Favorites come from Outlook and are changed there (File �
 msgstr "Die Favoriten dieses Kontos stammen aus Outlook und werden dort geändert (unter Datei › Optionen können stattdessen die in MailCraft gespeicherten angezeigt werden)"
 
 #. interface
-#: crates/ui-egui/src/calendar_sync.rs
+#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/ews_calendar.rs
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "Der Kalender dieses Kontos kann noch nicht abgefragt werden: Senden/Empfangen meldet es zuerst an."
@@ -24450,7 +24456,7 @@ msgid "This build can't open Microsoft's approval page. Copy the message for an 
 msgstr "Dieser Build kann die Genehmigungsseite von Microsoft nicht öffnen. Kopieren Sie stattdessen die Nachricht für einen Administrator."
 
 #. interface
-#: crates/ui-egui/src/calendar_sync.rs
+#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/ews_calendar.rs
 #, fuzzy
 msgid "This build can't reach the account's calendar."
 msgstr "Dieser Build kann den Kalender des Kontos nicht erreichen."

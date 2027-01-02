@@ -2105,6 +2105,9 @@ mod undo_body;
 #[path = "store_budget_tests.rs"]
 mod budget;
 
+#[path = "store_self_sent_tests.rs"]
+mod self_sent;
+
 #[path = "store_history_memory_tests.rs"]
 mod history_memory;
 
