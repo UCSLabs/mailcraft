@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, mpsc};
 
 use egui_kittest::Harness;
 use mailcraft_engine::Session;
-use mailcraft_model::sync::{FolderDelta, SyncRequest, SyncResult, SyncStage, SyncStep};
+use mailcraft_model::sync::{FolderDelta, SyncRequest, SyncResult, SyncStage, SyncStep, Unopened};
 use mailcraft_model::{Address, FolderKind, Message};
 use serde_json::json;
 
@@ -106,40 +106,64 @@ fn says(h: &Harness<'static, MailApp>, text: &str) -> bool {
     h.output().shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(t) if t.galley.text() == text))
 }
 
+/// Two folders with nothing in them here, one of each of the first two accounts, and the first
+/// account's own Inbox: each says why there is nothing to see (#1505).
 #[test]
-fn an_empty_imap_folder_shows_when_its_account_is_receiving_mail() {
+fn an_empty_folder_says_whether_its_mail_waits_comes_was_refused_or_is_none() {
     let (mut app, ids, pipe) = app();
-    let inbox = |app: &MailApp, account| app.session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
-    let active = inbox(&app, ids[0]);
-    let waiting = inbox(&app, ids[1]);
-    for folder in [active, waiting] {
-        app.session.mailbox.folder_mut(folder).unwrap().remote = "INBOX".into();
-    }
-    app.execute("folder.select", json!({"id": active})).unwrap();
+    let plans = app.execute("folder.new", json!({"account": ids[0], "name": "Plans"})).unwrap()["id"].as_u64().unwrap();
+    let waiting = app.session.mailbox.folder_of_kind(ids[1], FolderKind::Inbox).unwrap();
+    app.session.mailbox.folder_mut(waiting).unwrap().remote = "INBOX".into();
+    app.execute("folder.select", json!({"id": plans})).unwrap();
     let mut h = window(app, 800.0);
-    let empty = "Nothing here yet.";
-    let receiving = "Receiving mail…";
-    assert!(says(&h, empty));
+    assert!(says(&h, "Nothing here yet."), "a folder on this computer only");
+
+    h.state_mut().session.mailbox.folder_mut(plans).unwrap().remote = "Plans".into();
+    h.run_steps(2);
+    assert!(says(&h, "Not downloaded yet") && !says(&h, "Nothing here yet."));
 
     h.state_mut().execute("ui.sync", json!({})).unwrap();
-    let step = Some(SyncStep::new(SyncStage::Reading, "Inbox", 0, 1));
-    send(&pipe, SyncResult { account: ids[0], partial: true, step, ..Default::default() });
+    let at = |stage, folder: &str, done, total, at: &str| SyncResult {
+        account: ids[0],
+        partial: true,
+        step: Some(SyncStep::new(stage, folder, done, total)),
+        at: at.into(),
+        ..Default::default()
+    };
+    send(&pipe, SyncResult { counted: vec![("Plans".into(), 3478)], ..at(SyncStage::Checking, "Inbox", 1, 2, "INBOX") });
     h.run_steps(3);
-    assert!(says(&h, receiving));
-    assert!(!says(&h, empty));
+    assert!(says(&h, "Waiting for its turn") && says(&h, "3478 messages on the server"));
 
+    send(&pipe, at(SyncStage::Checking, "Plans", 2, 2, "Plans"));
+    h.run_steps(3);
+    assert!(says(&h, "Receiving mail\u{2026}") && says(&h, "0 of 3478 messages"));
+    send(&pipe, at(SyncStage::Reading, "Plans", 150, 3000, "Plans"));
+    h.run_steps(3);
+    assert!(says(&h, "150 of 3000 messages") && h.state().hit.rect("receivingBar", 0).is_some());
+
+    // The next account's turn hasn't come.
     h.state_mut().execute("folder.select", json!({"id": waiting})).unwrap();
     h.run_steps(2);
-    assert!(says(&h, empty));
-    assert!(!says(&h, receiving));
+    assert!(says(&h, "Waiting for its turn") && !says(&h, "Receiving mail\u{2026}"));
 
-    send(&pipe, SyncResult { account: ids[0], ..Default::default() });
-    h.state_mut().execute("folder.select", json!({"id": active})).unwrap();
+    // Read to its end with nothing in it: empty.
+    h.state_mut().execute("folder.select", json!({"id": plans})).unwrap();
+    let read = FolderDelta { id: Some(plans), remote: "Plans".into(), uid_validity: 7, complete: true, ..Default::default() };
+    send(&pipe, SyncResult { folders: vec![read], ..at(SyncStage::Checking, "Inbox", 1, 2, "INBOX") });
     h.run_steps(3);
-    assert!(says(&h, empty));
-    assert!(!says(&h, receiving));
+    assert!(says(&h, "Nothing here yet."));
+
+    // One the server won't open, for want of a right or for another reason.
+    let refused = |no_right| vec![Unopened { remote: "Plans".into(), no_right }];
+    send(&pipe, SyncResult { unopened: refused(true), ..at(SyncStage::Checking, "Inbox", 1, 2, "INBOX") });
+    h.run_steps(3);
+    assert!(says(&h, "You don't have permission to read this folder."));
+    send(&pipe, SyncResult { account: ids[0], unopened: refused(false), ..Default::default() });
+    h.run_steps(3);
+    assert!(says(&h, "The server wouldn't open this folder."));
 }
 
+/// A host that names the folder for a person only (no `at`): the folder is told by that name.
 #[test]
 fn an_empty_imap_folder_stops_showing_receiving_when_its_worker_disconnects() {
     let (mut app, ids, pipe) = app();
@@ -152,7 +176,7 @@ fn an_empty_imap_folder_stops_showing_receiving_when_its_worker_disconnects() {
     let step = Some(SyncStep::new(SyncStage::Reading, "Inbox", 0, 1));
     send(&pipe, SyncResult { account: ids[0], partial: true, step: step.clone(), ..Default::default() });
     h.run_steps(3);
-    assert!(says(&h, "Receiving mail…"));
+    assert!(says(&h, "Receiving mail\u{2026}"));
 
     drop(pipe.lock().unwrap().take());
     h.run_steps(3);
@@ -161,8 +185,8 @@ fn an_empty_imap_folder_stops_showing_receiving_when_its_worker_disconnects() {
 
     assert!(h.state().syncing(), "the next account is still syncing");
     assert_eq!(rows(h.state())[0].line(), "Stopped");
-    assert!(says(&h, "Nothing here yet."));
-    assert!(!says(&h, "Receiving mail…"));
+    assert!(says(&h, "Not downloaded yet"));
+    assert!(!says(&h, "Receiving mail\u{2026}"));
 }
 
 /// A round over three accounts is one run: the ones still to go wait, the one running says

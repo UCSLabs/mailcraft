@@ -14658,6 +14658,12 @@ msgid "Not connected: the rest of this message is on the server"
 msgstr "Brak połączenia: reszta tej wiadomości jest na serwerze"
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "Not downloaded yet"
+msgstr "Jeszcze nie pobrano"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Not every layout checked."
@@ -14880,7 +14886,7 @@ msgid "Nothing has been sent or received yet."
 msgstr "Nic jeszcze nie wysłano ani nie odebrano."
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view/arriving.rs
 #, fuzzy
 msgid "Nothing here yet."
 msgstr "Na razie nic tu nie ma."
@@ -17362,7 +17368,7 @@ msgid "Received between takes one day or two, the earlier first."
 msgstr "Odebrano między przyjmuje jeden lub dwa dni, wcześniejszy najpierw."
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view/arriving.rs
 #, fuzzy
 msgid "Receiving mail…"
 msgstr "Odbieranie poczty…"
@@ -24778,6 +24784,12 @@ msgid "The server wants a way of signing in that MailCraft can't do yet."
 msgstr "Serwer wymaga sposobu logowania, którego MailCraft jeszcze nie obsługuje."
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "The server wouldn't open this folder."
+msgstr "Serwer nie otworzył tego folderu."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The server wouldn't sign in."
@@ -28102,6 +28114,12 @@ msgid "Waiting for another message to be opened first…"
 msgstr "Oczekiwanie na wcześniejsze otwarcie innej wiadomości…"
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "Waiting for its turn"
+msgstr "Czeka na swoją kolej"
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "Waiting for the approval stopped unexpectedly"
@@ -28914,6 +28932,12 @@ msgstr "Nie masz dostępu do kalendarza {address}. Ta osoba musi Ci go udostępn
 #, fuzzy
 msgid "You don't have access to {address}. If access was just given, try again in an hour."
 msgstr "Nie masz dostępu do {address}. Jeśli dostęp dopiero co nadano, spróbuj ponownie za godzinę."
+
+#. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "You don't have permission to read this folder."
+msgstr "Nie masz uprawnień do odczytu tego folderu."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -35151,6 +35175,15 @@ msgid "{domain} says its mail signs in with an identity provider (OAuth 2.0)."
 msgstr "{domain} informuje, że jej poczta loguje się przez dostawcę tożsamości (OAuth 2.0)."
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "{done} of {n} message"
+msgid_plural "{done} of {n} messages"
+msgstr[0] "{done} z {n} wiadomości"
+msgstr[1] "{done} z {n} wiadomości"
+msgstr[2] "{done} z {n} wiadomości"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "{done} of {total}"
@@ -36702,6 +36735,15 @@ msgstr[1] "{n} wiadomości o nieznanym rozmiarze"
 msgstr[2] "{n} wiadomości o nieznanym rozmiarze"
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "{n} message on the server"
+msgid_plural "{n} messages on the server"
+msgstr[0] "{n} wiadomość na serwerze"
+msgstr[1] "{n} wiadomości na serwerze"
+msgstr[2] "{n} wiadomości na serwerze"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{n} message on this computer is a copy of mail its server has in the same folder, and will be removed."
@@ -37812,6 +37854,10 @@ msgstr "−Wiersze"
 #, fuzzy
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
 #~ msgstr "Bez zaznaczenia można je tu tylko czytać. Spotkań z innymi osobami nie można jeszcze zmieniać w MailCraft: zmień je w kalendarzu swojego dostawcy."
+
+#, fuzzy
+#~ msgid "{done} of {total} messages"
+#~ msgstr "{done} z {total} wiadomości"
 
 #, fuzzy
 #~ msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."

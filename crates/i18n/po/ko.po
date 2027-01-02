@@ -14607,6 +14607,12 @@ msgid "Not connected: the rest of this message is on the server"
 msgstr "연결되지 않음: 이 메시지의 나머지 부분은 서버에 있습니다."
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "Not downloaded yet"
+msgstr "아직 다운로드하지 않음"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Not every layout checked."
@@ -14829,7 +14835,7 @@ msgid "Nothing has been sent or received yet."
 msgstr "아직 보내거나 받은 것이 없습니다."
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view/arriving.rs
 #, fuzzy
 msgid "Nothing here yet."
 msgstr "아직 아무것도 없습니다."
@@ -17305,7 +17311,7 @@ msgid "Received between takes one day or two, the earlier first."
 msgstr "수신 기간에는 날짜를 하나 또는 두 개 지정하며 이른 날짜를 먼저 씁니다."
 
 #. interface
-#: crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/mail_view/arriving.rs
 #, fuzzy
 msgid "Receiving mail…"
 msgstr "메일 받는 중…"
@@ -24692,6 +24698,12 @@ msgid "The server wants a way of signing in that MailCraft can't do yet."
 msgstr "서버가 MailCraft가 아직 지원하지 않는 로그인 방식을 요구합니다."
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "The server wouldn't open this folder."
+msgstr "서버가 이 폴더를 열지 않았습니다."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The server wouldn't sign in."
@@ -27972,6 +27984,12 @@ msgid "Waiting for another message to be opened first…"
 msgstr "다른 메시지가 먼저 열리기를 기다리는 중…"
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "Waiting for its turn"
+msgstr "차례를 기다리는 중"
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "Waiting for the approval stopped unexpectedly"
@@ -28784,6 +28802,12 @@ msgstr "{address} 캘린더에 액세스할 수 없습니다. 그들은 그것�
 #, fuzzy
 msgid "You don't have access to {address}. If access was just given, try again in an hour."
 msgstr "{address}에 액세스할 수 없습니다. 방금 액세스 권한이 부여된 경우 한 시간 후에 다시 시도하세요."
+
+#. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "You don't have permission to read this folder."
+msgstr "이 폴더를 읽을 권한이 없습니다."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -35002,6 +35026,13 @@ msgid "{domain} says its mail signs in with an identity provider (OAuth 2.0)."
 msgstr "{domain}의 메일은 ID 공급자로 로그인한다고 합니다(OAuth 2.0)."
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "{done} of {n} message"
+msgid_plural "{done} of {n} messages"
+msgstr[0] "메시지 {n}개 중 {done}개"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "{done} of {total}"
@@ -36351,6 +36382,13 @@ msgid_plural "{n} messages of unknown size"
 msgstr[0] "{n} 크기를 알 수 없는 메시지"
 
 #. interface
+#: crates/ui-egui/src/mail_view/arriving.rs
+#, fuzzy
+msgid "{n} message on the server"
+msgid_plural "{n} messages on the server"
+msgstr[0] "서버에 메시지 {n}개"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{n} message on this computer is a copy of mail its server has in the same folder, and will be removed."
@@ -37305,4 +37343,8 @@ msgstr "−라인"
 #, fuzzy
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
 #~ msgstr "선택하지 않으면 여기서 읽기만 할 수 있습니다. 다른 사람과의 모임은 아직 MailCraft에서 변경할 수 없습니다. 공급자 자체 캘린더에서 변경하세요."
+
+#, fuzzy
+#~ msgid "{done} of {total} messages"
+#~ msgstr "메시지 {total}개 중 {done}개"
 

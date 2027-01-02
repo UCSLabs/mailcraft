@@ -46,6 +46,9 @@ mod decrypt_tests;
 mod digital_signature;
 #[cfg(test)]
 mod digital_signature_tests;
+pub mod folder_arrival;
+#[cfg(test)]
+mod folder_arrival_tests;
 pub mod gmail;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod import_mbox;

@@ -269,6 +269,7 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
     if result.from != at {
         return Err(fail("this Send/Receive went on from where the account no longer is: the next one reads again"));
     }
+    let emptied = crate::folder_arrival::said_empty(result.listing.iter().flat_map(|l| &l.folders));
     let (result, mut cut) = zimbra_down::bounded(result);
     if s.file_is_current() {
         s.note_saved();
@@ -279,6 +280,8 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
         let mut additions = listing.clone();
         additions.complete = false;
         zimbra_down::take_folders(&mut s.mailbox, account, &additions, &result.well_known, &mut taken);
+        s.folder_news.listed(account, &listing.folders);
+        s.folder_news.emptied(account, &emptied);
     }
     let mut index = std::mem::take(&mut s.graph_index);
     for page in &result.pages {
@@ -291,7 +294,13 @@ fn take_in(s: &mut Session, result: ZimbraMailResult) -> CmdResult {
             cut = true;
             continue;
         }
-        cut |= !zimbra_down::take_page(&mut s.mailbox, &mut index, account, page, &mut down);
+        if !zimbra_down::take_page(&mut s.mailbox, &mut index, account, page, &mut down) {
+            cut = true;
+        } else if !page.folder.is_empty() {
+            s.folder_news.read(account, [(page.folder.as_str(), page.last)]);
+        } else if page.last {
+            s.folder_news.read_changes(account);
+        }
     }
     s.graph_index = index;
     down.end_piece(s, account, result.partial);

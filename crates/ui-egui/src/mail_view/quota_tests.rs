@@ -4,6 +4,7 @@
 //! and what is left of the room on File › Info.
 
 use egui_kittest::kittest::Queryable as _;
+use mailcraft_model::FolderKind;
 use serde_json::json;
 
 use super::*;

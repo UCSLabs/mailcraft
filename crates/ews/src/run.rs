@@ -136,6 +136,10 @@ struct Outcome {
     incomplete: bool,
     /// The folders (their server ids) whose pages hold a change that can't be taken in.
     blocked: Vec<String>,
+    /// The folders (their server ids) the account may not read.
+    denied: Vec<String>,
+    /// The folders (their server ids) the server wouldn't open for a reason of the folder's own.
+    unopened: Vec<String>,
 }
 
 impl Outcome {
@@ -905,6 +909,8 @@ async fn store_run<E: HttpExchange>(mut run: Run<'_, E>, request: &EwsMailReques
         stopped: out.stopped,
         auth_refused: out.auth_refused,
         blocked: out.blocked,
+        denied: out.denied,
+        unopened: out.unopened,
         threads,
         signature,
         ..base(request)
@@ -1083,9 +1089,20 @@ impl<E: HttpExchange> Run<'_, E> {
                         out.blocked.push(folder.clone());
                     }
                 }
-                Err(_) => {
+                Err(why) => {
                     out.incomplete = true;
                     out.line("Some folders couldn't be read from the server");
+                    // (Any other code is the server's trouble, or the request's: not the folder's.)
+                    let refused = match why {
+                        Asked::Code(ResponseCode::AccessDenied) => Some(&mut out.denied),
+                        Asked::Code(ResponseCode::Other(code)) if matches!(code.as_str(), "ErrorFolderCorrupt" | "ErrorCorruptData") => {
+                            Some(&mut out.unopened)
+                        }
+                        _ => None,
+                    };
+                    if let Some(refused) = refused.filter(|ids| ids.len() < MAX_FOLDERS) {
+                        refused.push(folder.clone());
+                    }
                     failed_in_a_row = failed_in_a_row.saturating_add(1);
                     if failed_in_a_row >= MAX_IN_A_ROW {
                         return Ok(());
@@ -1194,7 +1211,8 @@ impl<E: HttpExchange> Run<'_, E> {
                     if let Some(before) = stepped_from.take() {
                         self.shape = before;
                     }
-                    return Err(held);
+                    // (What the server says of its messages isn't said of the folder, which it listed.)
+                    return Err(if matches!(held, Asked::Code(_)) { Asked::Bad } else { held });
                 }
                 stepped_from = None;
             } else {
