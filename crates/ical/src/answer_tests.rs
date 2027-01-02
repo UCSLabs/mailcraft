@@ -62,18 +62,28 @@ fn folds_stay_where_they_are_and_one_through_the_value_goes_with_it() {
     let (folded, after) =
         ("ATTENDEE;PARTSTAT=\r\n TENTATIVE\r\n :mailto:ada@example.org", "ATTENDEE;PARTSTAT=\r\n ACCEPTED\r\n :mailto:ada@example.org");
     assert_eq!(answer(&meeting(folded), ME, None, Response::Accepted).unwrap(), meeting(after));
+    // One in the property's name, and one right after it, where there is no answer yet.
+    for (folded, after) in [
+        ("ATTEN\r\n DEE:mailto:ada@example.org", "ATTEN\r\n DEE;PARTSTAT=ACCEPTED:mailto:ada@example.org"),
+        ("ATTENDEE\r\n :mailto:ada@example.org", "ATTENDEE;PARTSTAT=ACCEPTED\r\n :mailto:ada@example.org"),
+    ] {
+        assert_eq!(answer(&meeting(folded), ME, None, Response::Accepted), Ok(meeting(after)));
+    }
 }
 
 #[test]
 fn a_line_without_an_answer_gets_one_and_no_line_grows_too_long() {
     let out = answer(&meeting("ATTENDEE:mailto:ada@example.org"), ME, None, Response::Accepted).unwrap();
     assert_eq!(out, meeting("ATTENDEE;PARTSTAT=ACCEPTED:mailto:ada@example.org"));
-    let long = format!("ATTENDEE;CN={}:mailto:ada@example.org", "a".repeat(LINE - 36));
-    assert_eq!(long.len(), LINE - 1);
-    let out = answer(&meeting(&long), ME, None, Response::Accepted).unwrap();
-    assert_eq!(out.replace("\r\n ", ""), meeting(&long.replacen("ATTENDEE", "ATTENDEE;PARTSTAT=ACCEPTED", 1)));
-    assert!(out.lines().all(|line| line.len() <= LINE), "{out}");
-    assert_eq!(response(&out, None), Ok(Response::Accepted));
+    // One that is as long as lines are to be, or an octet shorter, is folded, and no sooner than needed.
+    for long in [LINE - 1, LINE] {
+        let long = format!("ATTENDEE;CN={}:mailto:ada@example.org", "a".repeat(long - 35));
+        let out = answer(&meeting(&long), ME, None, Response::Accepted).unwrap();
+        assert_eq!(out.replace("\r\n ", ""), meeting(&long.replacen("ATTENDEE", "ATTENDEE;PARTSTAT=ACCEPTED", 1)));
+        assert!(out.lines().all(|line| line.len() <= LINE), "{out}");
+        assert_eq!(out.lines().find(|line| line.starts_with("ATTENDEE;PARTSTAT=ACCEPTED")).map(str::len), Some(LINE), "{out}");
+        assert_eq!(response(&out, None), Ok(Response::Accepted));
+    }
     // Also of letters that are more than one octet, none of which is cut in two; a line that was
     // longer already stays as its writer has it.
     for n in 1..40 {
@@ -83,7 +93,11 @@ fn a_line_without_an_answer_gets_one_and_no_line_grows_too_long() {
         assert!(long.len() > LINE || out.lines().all(|line| line.len() <= LINE), "{n}: {out}");
         let none = format!("ATTENDEE;CN={}:mailto:{ME}", "\u{e4}\u{1F600}".repeat(n));
         let out = answer(&meeting(&none), ME, None, Response::Accepted).unwrap();
-        assert!(none.len() > LINE || out.lines().all(|line| line.len() <= LINE), "{n}: {out}");
+        if none.len() > LINE {
+            assert_eq!(out, meeting(&none.replacen("ATTENDEE", "ATTENDEE;PARTSTAT=ACCEPTED", 1)), "{n}");
+        } else {
+            assert!(out.lines().all(|line| line.len() <= LINE), "{n}: {out}");
+        }
     }
 }
 
@@ -166,8 +180,22 @@ fn what_is_not_plain_is_refused() {
         (meeting(mine).replace("mailto:bo@", "mailto:ada@"), AnswerError::NoOrganizer),
         (meeting(mine).replace("ORGANIZER;", "X-ORGANIZER;"), AnswerError::NoOrganizer),
         (meeting("ATTENDEE;PARTSTAT=DELEGATED;DELEGATED-TO=\"mailto:cy@example.org\":mailto:ada@example.org"), AnswerError::Delegated),
+        (meeting("ATTENDEE;PARTSTAT=DELEGATED:mailto:ada@example.org"), AnswerError::Delegated),
+        (meeting("ATTENDEE;DELEGATED-TO=\"mailto:cy@example.org\":mailto:ada@example.org"), AnswerError::Delegated),
         (meeting("ATTENDEE;PARTSTAT=ACCEPTED;PARTSTAT=DECLINED:mailto:ada@example.org"), AnswerError::Unreadable),
         (meeting(mine).replace("UID:m1\r\n", ""), AnswerError::Unreadable),
+        (meeting(mine).replace("UID:m1\r\n", "UID:\r\n"), AnswerError::Unreadable),
+        // What may be there once, twice.
+        (meeting(&format!("UID:m1\r\n{mine}")), AnswerError::Unreadable),
+        (meeting(&format!("RECURRENCE-ID:20261109T100000Z\r\nRECURRENCE-ID:20261109T100000Z\r\n{mine}")), AnswerError::Unreadable),
+        (meeting(&format!("ORGANIZER:mailto:bo@example.org\r\n{mine}")), AnswerError::Unreadable),
+        // Two meetings in one document, and a second calendar.
+        (series().replacen("UID:s1", "UID:s2", 1), AnswerError::Unreadable),
+        (meeting(mine) + "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", AnswerError::Unreadable),
+        // Components that don't begin and end as they should.
+        (meeting(mine).replace("BEGIN:VALARM", "BEGIN;X=1:VALARM"), AnswerError::Unreadable),
+        (meeting(mine).replace("END:VALARM", "END:VTODO"), AnswerError::Unreadable),
+        (format!("X-FIRST:1\r\n{}", meeting(mine)), AnswerError::Unreadable),
         (meeting(&format!("SEQUENCE:1\r\nSEQUENCE:99\r\n{mine}")), AnswerError::Unreadable),
         (meeting(mine).replace("END:VCALENDAR\r\n", ""), AnswerError::Unreadable),
         (meeting(mine).replace("Pl\u{e4}ne", "Pl\u{fffd}ne"), AnswerError::Unreadable),
@@ -180,6 +208,45 @@ fn what_is_not_plain_is_refused() {
     }
     assert_eq!(answer(&meeting(mine), "", None, Response::Accepted), Err(AnswerError::Unreadable));
     assert_eq!(answer(&meeting(mine), ME, None, Response::None), Err(AnswerError::Unreadable));
+}
+
+/// What stands beside the meeting, or inside another part of it, is none of the meeting's.
+#[test]
+fn only_the_meetings_own_lines_count() {
+    let mine = "ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:ada@example.org";
+    let todo = format!("BEGIN:VTODO\r\nUID:t1\r\n{mine}\r\nEND:VTODO\r\n");
+    let boxed = format!("BEGIN:X-BOX\r\nBEGIN:VEVENT\r\nUID:other\r\n{mine}\r\nEND:VEVENT\r\nEND:X-BOX\r\n");
+    for (what, doc) in [
+        ("a blank line", meeting(&format!("X-A:1\r\n\r\n{mine}"))),
+        ("a to-do after it", meeting(mine).replace("END:VCALENDAR", &format!("{todo}END:VCALENDAR"))),
+        ("an event inside another part", meeting(mine).replace("BEGIN:VALARM", &format!("{boxed}BEGIN:VALARM"))),
+        ("the same address in both places", meeting(&mine.replace("ATTENDEE", "ATTENDEE;EMAIL=Ada@example.org"))),
+    ] {
+        let at = doc.find("NEEDS-ACTION:mailto:ada@example.org\r\nATTENDEE").unwrap();
+        let after = format!("{}ACCEPTED{}", &doc[..at], &doc[at + "NEEDS-ACTION".len()..]);
+        assert_eq!(answer(&doc, ME, None, Response::Accepted), Ok(after), "{what}");
+    }
+}
+
+/// As much as a document may have is answered in, and one more of anything is refused.
+#[test]
+fn a_document_is_answered_up_to_its_limits() {
+    let mine = "ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:ada@example.org";
+    let with = |more: &str| meeting(&format!("{more}{mine}"));
+    let lines = |more: usize| with(&"X:1\r\n".repeat(MAX_LINES - with("").lines().count() + more));
+    let long = |more: usize| with(&format!("X:{}\r\n", "a".repeat(MAX_LINE - 2 + more)));
+    let folded = |more: usize| with(&format!("X:\r\n {}\r\n", "a".repeat(MAX_LINE - 2 + more)));
+    // (The calendar and the event are two of them.)
+    let deep = |more: usize| with(&("BEGIN:X\r\n".repeat(MAX_DEPTH - 2 + more) + &"END:X\r\n".repeat(MAX_DEPTH - 2 + more)));
+    for (what, most, more) in [
+        ("lines", lines(0), lines(1)),
+        ("a long line", long(0), long(1)),
+        ("a long folded line", folded(0), folded(1)),
+        ("components in components", deep(0), deep(1)),
+    ] {
+        assert_eq!(response(&most, None), Ok(Response::None), "{what}");
+        assert_eq!(response(&more, None), Err(AnswerError::Unreadable), "{what}");
+    }
 }
 
 #[test]

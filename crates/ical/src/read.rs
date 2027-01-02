@@ -1037,36 +1037,65 @@ CLASS:PRIVATE\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 
     #[test]
     fn all_day_events_last_at_least_a_day() {
-        // No end, the end on the start, an end before the start, a duration.
-        assert_eq!(event("DTSTART;VALUE=DATE:20261012").end, at(2026, 10, 13, 0, 0));
-        assert_eq!(event("DTSTART:20261012\nDTEND:20261012").end, at(2026, 10, 13, 0, 0));
-        assert_eq!(event("DTSTART:20261012\nDTEND:20261001").end, at(2026, 10, 13, 0, 0));
-        assert_eq!(event("DTSTART:20261012\nDURATION:P3D").end, at(2026, 10, 15, 0, 0));
-        assert_eq!(event("DTSTART:20261012\nDURATION:PT6H").end, at(2026, 10, 13, 0, 0));
-        // An end with a time on it keeps its date.
-        let mixed = event("DTSTART;VALUE=DATE:20261012\nDTEND:20261014T170000");
-        assert_eq!((mixed.all_day, mixed.end), (true, at(2026, 10, 14, 0, 0)));
+        for (what, properties, last) in [
+            ("no end", "DTSTART;VALUE=DATE:20261012", 13),
+            ("the end on the start", "DTSTART:20261012\nDTEND:20261012", 13),
+            ("an end before the start", "DTSTART:20261012\nDTEND:20261001", 13),
+            ("a duration", "DTSTART:20261012\nDURATION:P3D", 15),
+            ("a duration of less than a day", "DTSTART:20261012\nDURATION:PT6H", 13),
+            ("an end with a time on it keeps its date", "DTSTART;VALUE=DATE:20261012\nDTEND:20261014T170000", 14),
+        ] {
+            let e = event(properties);
+            assert_eq!((e.all_day, e.end), (true, at(2026, 10, last, 0, 0)), "{what}");
+        }
         // Midnight to midnight with the flag some programs set instead of a DATE value.
         let flagged =
             event("DTSTART;TZID=Example/Riverton:20261012T000000\nDTEND;TZID=Example/Riverton:20261013T000000\nX-MICROSOFT-CDO-ALLDAYEVENT:TRUE");
         assert!(flagged.all_day);
         assert!(!event("DTSTART:20261012T000000\nDTEND:20261013T000000").all_day);
-        assert!(!event("DTSTART:20261012T090000\nDTEND:20261013T000000\nX-MICROSOFT-CDO-ALLDAYEVENT:TRUE").all_day);
+        // The flag makes no whole days of what doesn't go from one midnight to a later one.
+        for times in [
+            "DTSTART:20261012T090000\nDTEND:20261013T000000",
+            "DTSTART:20261012T000000\nDTEND:20261013T120000",
+            "DTSTART:20261012T000000\nDTEND:20261012T000000",
+        ] {
+            assert!(!event(&format!("{times}\nX-MICROSOFT-CDO-ALLDAYEVENT:TRUE")).all_day, "{times}");
+        }
     }
 
     #[test]
     fn timed_events_end_no_earlier_than_they_start() {
         let start = at(2026, 10, 12, 9, 0);
-        assert_eq!(event("DTSTART:20261012T090000").end, start);
-        assert_eq!(event("DTSTART:20261012T090000\nDTEND:20261012T080000").end, start);
-        assert_eq!(event("DTSTART:20261012T090000\nDURATION:PT1H30M").end, at(2026, 10, 12, 10, 30));
-        assert_eq!(event("DTSTART:20261012T090000\nDURATION:P1W").end, at(2026, 10, 19, 9, 0));
-        assert_eq!(event("DTSTART:20261012T090000\nDURATION:-PT1H").end, start);
-        assert_eq!(event("DTSTART:20261012T090000\nDURATION:soon").end, start);
-        // DTEND wins over DURATION, and the first DTSTART over a second.
-        assert_eq!(event("DTSTART:20261012T090000\nDURATION:PT1H\nDTEND:20261012T093000").end, at(2026, 10, 12, 9, 30));
-        assert_eq!(event("DTSTART:20261012T090000\nDTSTART:20270101T000000").start, start);
-        assert_eq!(event("DTSTART:20261012T090000\nDTEND:20261012").end, start);
+        for (more, end) in [
+            ("X-NO-END:1", start),
+            ("DTEND:20261012T080000", start),
+            ("DURATION:PT1H30M", at(2026, 10, 12, 10, 30)),
+            ("DURATION:P1W", at(2026, 10, 19, 9, 0)),
+            ("DURATION:-PT1H", start),
+            ("DURATION:soon", start),
+            // DTEND wins over DURATION, and the first DTEND over a second.
+            ("DURATION:PT1H\nDTEND:20261012T093000", at(2026, 10, 12, 9, 30)),
+            ("DTEND:20261012T093000\nDTEND:20261012T110000", at(2026, 10, 12, 9, 30)),
+            ("DTEND:20261012", start),
+        ] {
+            let e = event(&format!("DTSTART:20261012T090000\n{more}"));
+            assert_eq!((e.start, e.end), (start, end), "{more}");
+        }
+    }
+
+    /// Of a property that may be there once, the first counts.
+    #[test]
+    fn the_first_of_two_counts() {
+        let first = |lines: &str| event(&format!("UID:u\nDTSTART:20261012T090000\n{lines}"));
+        assert_eq!(first("DTSTART:20270101T000000").start, at(2026, 10, 12, 9, 0));
+        assert_eq!(first("RECURRENCE-ID:20261012T090000\nRECURRENCE-ID:20261019T090000").uid, "u#20261012T090000");
+        let freq = |lines: &str| first(lines).recurrence.map(|rule| rule.freq);
+        assert_eq!(freq("RRULE:FREQ=DAILY\nRRULE:FREQ=WEEKLY"), Some(Freq::Daily));
+        // What isn't a rule at all is no first one.
+        assert_eq!(freq("RRULE:every now and then\nRRULE:FREQ=WEEKLY"), Some(Freq::Weekly));
+        let link = first("CONFERENCE:https://meet.example.org/a\nCONFERENCE:https://meet.example.org/b").online.map(|online| online.join_url);
+        assert_eq!(link.as_deref(), Some("https://meet.example.org/a"));
+        assert_eq!(utc("BEGIN:VCALENDAR\nMETHOD:REQUEST\nMETHOD:CANCEL\nEND:VCALENDAR\n").method, "REQUEST");
     }
 
     /// A weekly series with two cancelled days and one moved meeting.
@@ -1099,6 +1128,50 @@ END:VCALENDAR\r\n";
         let orphan = &file.events[2];
         assert_eq!(orphan.uid, "other@example.org#20261224");
         assert!(orphan.all_day);
+    }
+
+    /// The day that a file's first event is of its series, as the file's own kind of time has it.
+    #[test]
+    fn a_file_that_begins_with_a_changed_day_says_which() {
+        for (id, day) in [
+            ("RECURRENCE-ID:20261109T100000Z", "20261109T100000Z"),
+            ("RECURRENCE-ID:20261109T100000", "20261109T100000"),
+            ("RECURRENCE-ID;VALUE=DATE:2026-11-09", "20261109"),
+        ] {
+            let changed = format!("BEGIN:VEVENT\nUID:s\n{id}\nDTSTART:20261110T100000\nEND:VEVENT\n");
+            assert_eq!(utc(&changed).first_day.as_deref(), Some(day), "{id}");
+            // One that comes after the series is not what the file is about.
+            assert_eq!(
+                utc(&format!("BEGIN:VEVENT\nUID:s\nDTSTART:20261102T100000\nRRULE:FREQ=WEEKLY\nEND:VEVENT\n{changed}")).first_day,
+                None,
+                "{id}"
+            );
+        }
+    }
+
+    /// A changed day belongs to the event of its uid that repeats, and is given its organizer only
+    /// when it has none of its own.
+    #[test]
+    fn a_changed_day_finds_its_series_and_keeps_its_own_organizer() {
+        let read = |series: &str, changed: &str| {
+            utc(&format!(
+                "BEGIN:VEVENT\nUID:s\nDTSTART:20261001T100000\nEND:VEVENT\n\
+BEGIN:VEVENT\nUID:s\nDTSTART:20261012T100000\nRRULE:FREQ=DAILY\n{series}\nEND:VEVENT\n\
+BEGIN:VEVENT\nUID:s\nRECURRENCE-ID:20261013T100000\nDTSTART:20261013T110000\n{changed}\nEND:VEVENT\n"
+            ))
+            .events
+        };
+        let (bo, ann) = ("ORGANIZER;CN=Bo:mailto:bo@example.org", "ORGANIZER;CN=Ann:mailto:ann@example.org");
+        for (series, changed, who) in [
+            (bo, "X-NONE:1", Some(Address::new("Bo", "bo@example.org"))),
+            (bo, ann, Some(Address::new("Ann", "ann@example.org"))),
+            // A name alone is better than nobody.
+            ("X-NONE:1", "ORGANIZER;CN=Ann:urn:x:1", Some(Address::new("Ann", ""))),
+        ] {
+            let events = read(series, changed);
+            assert_eq!(events.iter().map(|e| e.exceptions.len()).collect::<Vec<_>>(), [0, 1, 0]);
+            assert_eq!(events[2].organizer, who, "{series} / {changed}");
+        }
     }
 
     #[test]
@@ -1145,22 +1218,29 @@ BEGIN:VEVENT\nUID:s\nRECURRENCE-ID:20261007\nDTSTART:20261007\nEND:VEVENT\nBEGIN
         let alarm = |trigger: &str| {
             event(&format!("DTSTART:20261012T090000\nDTEND:20261012T100000\nBEGIN:VALARM\nACTION:DISPLAY\n{trigger}\nEND:VALARM")).reminder_minutes
         };
-        assert_eq!(alarm("TRIGGER:-PT15M"), Some(15));
-        assert_eq!(alarm("TRIGGER:PT0S"), Some(0));
-        assert_eq!(alarm("TRIGGER:-P1D"), Some(24 * 60));
-        assert_eq!(alarm("TRIGGER:-PT90S"), Some(1));
-        assert_eq!(alarm("TRIGGER;VALUE=DATE-TIME:20261012T083000"), Some(30));
-        assert_eq!(alarm("TRIGGER;VALUE=DATE-TIME:20261012T064500Z"), Some(135));
-        assert_eq!(alarm("TRIGGER;RELATED=END:-PT2H"), Some(60));
-        // After the start, or junk: no reminder.
-        assert_eq!(alarm("TRIGGER:PT5M"), None);
-        assert_eq!(alarm("TRIGGER;RELATED=END:-PT30M"), None);
-        assert_eq!(alarm("TRIGGER;VALUE=DATE-TIME:20261012T093000"), None);
-        assert_eq!(alarm("TRIGGER:whenever"), None);
-        assert_eq!(alarm("DESCRIPTION:no trigger"), None);
-        // A placeholder that says "no alarm" with a date long past isn't a reminder.
-        assert_eq!(alarm("X-EXAMPLE-DEFAULT-ALARM:TRUE\nTRIGGER;VALUE=DATE-TIME:19760401T005545Z\nACTION:NONE"), None);
-        assert_eq!(alarm("ACTION:none\nTRIGGER:-PT15M"), None);
+        for (trigger, minutes) in [
+            ("TRIGGER:-PT15M", Some(15)),
+            ("TRIGGER:PT0S", Some(0)),
+            ("TRIGGER:-P1D", Some(24 * 60)),
+            ("TRIGGER:-PT90S", Some(1)),
+            ("TRIGGER;VALUE=DATE-TIME:20261012T083000", Some(30)),
+            ("TRIGGER;VALUE=DATE-TIME:20261012T064500Z", Some(135)),
+            ("TRIGGER;RELATED=END:-PT2H", Some(60)),
+            // After the start, by less than a minute too, or junk: no reminder.
+            ("TRIGGER:PT5M", None),
+            ("TRIGGER:PT30S", None),
+            ("TRIGGER;RELATED=END:-PT30M", None),
+            ("TRIGGER;VALUE=DATE-TIME:20261012T093000", None),
+            ("TRIGGER:whenever", None),
+            ("DESCRIPTION:no trigger", None),
+            // A placeholder that says "no alarm" with a date long past isn't a reminder.
+            ("X-EXAMPLE-DEFAULT-ALARM:TRUE\nTRIGGER;VALUE=DATE-TIME:19760401T005545Z\nACTION:NONE", None),
+            ("ACTION:none\nTRIGGER:-PT15M", None),
+            // What is inside something else in the alarm is not the alarm's, and ends nothing of it.
+            ("BEGIN:X-IN\nTRIGGER:-PT9M\nEND:X-IN\nTRIGGER:-PT15M", Some(15)),
+        ] {
+            assert_eq!(alarm(trigger), minutes, "{trigger}");
+        }
         // The first alarm that is before the start counts.
         let two = event(
             "DTSTART:20261012T090000\nBEGIN:VALARM\nTRIGGER:PT5M\nEND:VALARM\nBEGIN:VALARM\nTRIGGER:-PT10M\nTRIGGER:-PT99M\nEND:VALARM\nBEGIN:VALARM\nTRIGGER:-PT20M\nEND:VALARM",
@@ -1169,6 +1249,13 @@ BEGIN:VEVENT\nUID:s\nRECURRENCE-ID:20261007\nDTSTART:20261007\nEND:VEVENT\nBEGIN
         // An alarm's own lines don't leak into the event.
         let e = event("DTSTART:20261012T090000\nSUMMARY:Review\nBEGIN:VALARM\nTRIGGER:-PT5M\nSUMMARY:Alarm text\nDESCRIPTION:Alarm text\nEND:VALARM");
         assert_eq!((e.title.as_str(), e.description.as_str()), ("Review", ""));
+        // Nor is an alarm inside another part the event's, or what another part after an alarm says the alarm's.
+        for other in [
+            "BEGIN:X-EXTRA\nBEGIN:VALARM\nTRIGGER:-PT5M\nEND:VALARM\nEND:X-EXTRA",
+            "BEGIN:VALARM\nDESCRIPTION:x\nEND:VALARM\nBEGIN:X-EXTRA\nTRIGGER:-PT5M\nEND:X-EXTRA",
+        ] {
+            assert_eq!(event(&format!("DTSTART:20261012T090000\n{other}")).reminder_minutes, None, "{other}");
+        }
     }
 
     #[test]
@@ -1218,6 +1305,11 @@ BEGIN:VEVENT\nUID:s\nRECURRENCE-ID:20261007\nDTSTART:20261007\nEND:VEVENT\nBEGIN
         assert_eq!(e.attendees.len(), 2);
         assert_eq!((e.attendees[0].optional, e.attendees[0].response), (true, Response::Accepted));
         assert_eq!((e.attendees[1].optional, e.attendees[1].response), (false, Response::None));
+        // An answer is asked for unless everybody who is told anything is told not to.
+        for (rsvp, asked) in [(["FALSE", "FALSE"], false), (["FALSE", "TRUE"], true), (["TRUE", "TRUE"], true), (["", ""], true)] {
+            let people = rsvp.map(|rsvp| format!("ATTENDEE;RSVP={rsvp}:mailto:a@example.org")).join("\n");
+            assert_eq!(event(&format!("DTSTART:20261012\n{people}")).response_options.request_responses, asked, "{rsvp:?}");
+        }
     }
 
     #[test]
@@ -1350,6 +1442,12 @@ END:VCALENDAR\r\n";
         assert_eq!(stray.method, "CANCEL");
         let deep = format!("{}BEGIN:VEVENT\nDTSTART:20261012\nEND:VEVENT\n{}", "BEGIN:X-DEEP\n".repeat(500), "END:X-DEEP\n".repeat(500));
         let _ = utc(&deep);
+        // As deep as is followed an event is read, and deeper none.
+        let inside = |many: usize| utc(&format!("{}BEGIN:VEVENT\nDTSTART:20261012\nEND:VEVENT\n", "BEGIN:X-DEEP\n".repeat(many))).events.len();
+        assert_eq!((inside(MAX_DEPTH - 1), inside(MAX_DEPTH)), (1, 0));
+        // What comes after an event is not the event's.
+        let after = utc("BEGIN:VEVENT\nDTSTART:20261012\nEND:VEVENT\nBEGIN:X-EXTRA\nSUMMARY:Not its own\nEND:X-EXTRA\n");
+        assert_eq!((after.events.len(), after.events[0].title.as_str()), (1, ""));
         // A method inside some other component isn't the file's.
         assert_eq!(utc("BEGIN:VCALENDAR\nBEGIN:VTIMEZONE\nMETHOD:REQUEST\nEND:VTIMEZONE\nEND:VCALENDAR\n").method, "");
         // Events are read without a calendar around them.
@@ -1364,7 +1462,8 @@ END:VCALENDAR\r\n";
         assert!(e.description.len() <= 1 << 20);
         let attendees = "ATTENDEE:mailto:someone@example.org\n".repeat(MAX_ATTENDEES + 50);
         let exdates = format!("EXDATE:{}\n", "20261012,".repeat(MAX_EXDATES)).repeat(2);
-        let categories = format!("CATEGORIES:{}\n", "a,".repeat(MAX_CATEGORIES + 50));
+        // (Empty ones don't count.)
+        let categories = format!("CATEGORIES:{},,{}\n", "a,".repeat(300), "a,".repeat(100)).repeat(2);
         let alarms = "BEGIN:VALARM\nTRIGGER:PT5M\nEND:VALARM\n".repeat(MAX_ALARMS + 5);
         let crowded = utc(&format!(
             "BEGIN:VEVENT\nDTSTART:20261012\n{attendees}{exdates}{categories}{alarms}BEGIN:VALARM\nTRIGGER:-PT5M\nEND:VALARM\nEND:VEVENT\n"
@@ -1373,6 +1472,19 @@ END:VCALENDAR\r\n";
         .remove(0);
         assert_eq!((crowded.attendees.len(), crowded.exceptions.len(), crowded.categories.len()), (MAX_ATTENDEES, MAX_EXDATES, MAX_CATEGORIES));
         assert_eq!(crowded.reminder_minutes, None);
+        assert_eq!(event("DTSTART:20261012\nCATEGORIES:a,, ,b").categories, ["a", "b"]);
+        // The last alarm that is looked at is the reminder, and one after it isn't.
+        let alarms = |before: usize| {
+            let late = "BEGIN:VALARM\nTRIGGER:PT5M\nEND:VALARM\n".repeat(before);
+            event(&format!("DTSTART:20261012T090000\n{late}BEGIN:VALARM\nTRIGGER:-PT5M\nEND:VALARM")).reminder_minutes
+        };
+        assert_eq!((alarms(MAX_ALARMS - 1), alarms(MAX_ALARMS)), (Some(5), None));
+        // As many events as are asked for.
+        let three = "BEGIN:VEVENT\nDTSTART:20261012\nEND:VEVENT\n".repeat(3);
+        assert_eq!([0, 2, 3, 4].map(|most| parse_events(&three, &|_| 0, most).events.len()), [0, 2, 3, 3]);
+        // A note names an event by the beginning of its title.
+        let note = utc(&format!("BEGIN:VEVENT\nDTSTART:20261012\nRRULE:FREQ=HOURLY\nSUMMARY:{}\nEND:VEVENT\n", "x".repeat(200))).notes.remove(0);
+        assert!(note.starts_with(&format!("\"{}\" ", "x".repeat(MAX_KEYWORD))), "{note}");
         let many = "BEGIN:VEVENT\nDTSTART:20261012\nEND:VEVENT\nBEGIN:VTODO\nSUMMARY:t\nEND:VTODO\n".repeat(MAX_COMPONENTS / 2 + 10);
         let file = utc(&many);
         assert_eq!(file.events.len() + file.tasks.len(), MAX_COMPONENTS);

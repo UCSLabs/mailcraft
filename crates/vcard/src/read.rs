@@ -553,6 +553,12 @@ END:VCARD\r\n";
             (twice.display_name.as_str(), twice.last.as_str(), twice.title.as_str(), twice.uid.as_str(), twice.birthday),
             ("First", "A", "One", "1", Some(d(2000, 1, 2)))
         );
+        let twice = card("NICKNAME:Ada\nNICKNAME:Addie\nORG:One;Lab\nORG:Two;Field");
+        assert_eq!((twice.nickname.as_str(), twice.company.as_str(), twice.department.as_str()), ("Ada", "One", "Lab"));
+        let twice = card("ORG:One\nORG:Two;Field");
+        assert_eq!((twice.company.as_str(), twice.department.as_str()), ("One", ""));
+        let twice = card("ORG:;Lab\nORG:Two");
+        assert_eq!((twice.company.as_str(), twice.department.as_str()), ("", "Lab"));
     }
 
     #[test]
@@ -570,6 +576,7 @@ ADR;TYPE=dom,postal,parcel:;;1 Main St;Riverton\nitem2.ADR:;;2 Side St\nitem2.X-
             c.addresses.iter().map(|a| (a.label.as_str(), a.street.as_str())).collect::<Vec<_>>(),
             [("", "1 Main St"), ("Cabin", "2 Side St")]
         );
+        assert_eq!(card("TEL;TYPE=MOBILE:1").phones[0].label, "mobile");
     }
 
     #[test]
@@ -640,6 +647,7 @@ ADR;TYPE=dom,postal,parcel:;;1 Main St;Riverton\nitem2.ADR:;;2 Side St\nitem2.X-
             ("ada@example.org", "+1 555 0100", "https://example.org", "abc")
         );
         assert_eq!(c.categories, ["a", "b c"]);
+        assert_eq!(card("NOTE:a\nNOTE:\nNOTE:b").notes, "a\nb");
         // Empty values are not entries.
         let empty = card("FN:x\nEMAIL:\nEMAIL;TYPE=WORK:  \nTEL:\nURL:\nNOTE:\nCATEGORIES:,,");
         assert!(
@@ -721,8 +729,10 @@ END:VCARD\r\n",
         assert_eq!(parse_bytes(b"BEGIN:VCARD\nFN:Zo\xeb \x96 caf\xe9\nEND:VCARD")[0].display_name, "Zoë – café");
         assert_eq!(parse_bytes("\u{feff}BEGIN:VCARD\r\nFN;CHARSET=UTF-8:Đurđica\r\nEND:VCARD".as_bytes())[0].display_name, "Đurđica");
         // A file in UTF-16 with its byte order mark.
-        let utf16: Vec<u8> = "\u{feff}BEGIN:VCARD\r\nFN:Željko\r\nEND:VCARD\r\n".encode_utf16().flat_map(u16::to_le_bytes).collect();
-        assert_eq!(parse_bytes(&utf16)[0].display_name, "Željko");
+        for bytes in [u16::to_le_bytes, u16::to_be_bytes] {
+            let utf16: Vec<u8> = "\u{feff}BEGIN:VCARD\r\nFN:Željko\r\nEND:VCARD\r\n".encode_utf16().flat_map(bytes).collect();
+            assert_eq!(parse_bytes(&utf16)[0].display_name, "Željko");
+        }
         // Bytes and text give the same cards.
         let text = crate::write(&cards.iter().collect::<Vec<_>>());
         assert_eq!(parse_bytes(text.as_bytes()), parse(&text));
@@ -816,7 +826,13 @@ END:VCARD\r\n",
             (crowded.emails.len(), crowded.phones.len(), crowded.addresses.len(), crowded.websites.len(), crowded.categories.len()),
             (MAX_ITEMS, MAX_ITEMS, MAX_ITEMS, MAX_ITEMS, MAX_CATEGORIES)
         );
-        let many = "BEGIN:VCARD\nFN:x\nEND:VCARD\n".repeat(MAX_CARDS + 10);
-        assert_eq!(parse(&many).len(), MAX_CARDS);
+        // (The label past the last one kept is none.)
+        let labels: String = (0..=MAX_LABELS).map(|i| format!("g{i}.X-ABLabel:L{i}\n")).collect();
+        let c = card(&format!("{labels}g{}.TEL:1\ng{MAX_LABELS}.TEL:2", MAX_LABELS - 1));
+        assert_eq!((c.phones[0].label.as_str(), c.phones[1].label.as_str()), ("L399", ""));
+        assert_eq!(card(&format!("a.TEL:1\na.X-ABLabel:{}", "x".repeat(MAX_LABEL + 1))).phones[0].label.len(), MAX_LABEL);
+        for (which, one) in [("whole", "BEGIN:VCARD\nFN:x\nEND:VCARD\n"), ("that never end", "BEGIN:VCARD\nFN:x\n")] {
+            assert_eq!(parse(&one.repeat(MAX_CARDS + 20)).len(), MAX_CARDS, "cards {which}");
+        }
     }
 }

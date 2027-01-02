@@ -178,22 +178,32 @@ mod tests {
 
     #[test]
     fn splits_on_unescaped_separators() {
-        assert_eq!(split("Okafor;Nadia;;Dr.;", ';', 9), ["Okafor", "Nadia", "", "Dr.", ""]);
-        assert_eq!(split("a\\;b;c\\\\;d", ';', 9), ["a\\;b", "c\\\\", "d"]);
-        assert_eq!(split("a,b,c", ',', 2), ["a", "b"]);
-        assert_eq!(split("", ';', 9), [""]);
-        assert!(split("a;b", ';', 0).is_empty());
-        assert_eq!(split("é;東;🎉", ';', 9), ["é", "東", "🎉"]);
+        for (text, separator, max, pieces) in [
+            ("Okafor;Nadia;;Dr.;", ';', 9, &["Okafor", "Nadia", "", "Dr.", ""][..]),
+            ("a\\;b;c\\\\;d", ';', 9, &["a\\;b", "c\\\\", "d"]),
+            ("a,b,c", ',', 2, &["a", "b"]),
+            ("a;", ';', 1, &["a"]),
+            ("", ';', 9, &[""]),
+            ("a;b", ';', 0, &[]),
+            ("é;東;🎉", ';', 9, &["é", "東", "🎉"]),
+        ] {
+            assert_eq!(split(text, separator, max), pieces, "{text}, at most {max}");
+        }
     }
 
     #[test]
     fn components_join_their_lists() {
-        assert_eq!(component("Quinlan,Paul", " ", false), "Quinlan Paul");
-        assert_eq!(component("Quinlan\\,Paul", " ", false), "Quinlan,Paul");
-        assert_eq!(component(" 41 Harbor Road , Suite 300,, ", ", ", false), "41 Harbor Road, Suite 300");
-        assert_eq!(component("Smith, Jr.", " ", true), "Smith, Jr.");
-        assert_eq!(component("  one\\nline  ", " ", false), "one line");
-        assert_eq!(component("", ", ", false), "");
+        for (text, joint, v21, joined) in [
+            ("Quinlan,Paul", " ", false, "Quinlan Paul"),
+            ("Quinlan\\,Paul", " ", false, "Quinlan,Paul"),
+            (" 41 Harbor Road , Suite 300,, ", ", ", false, "41 Harbor Road, Suite 300"),
+            ("Smith, Jr.", " ", true, "Smith, Jr."),
+            ("  one\\nline  ", " ", false, "one line"),
+            ("", ", ", false, ""),
+        ] {
+            assert_eq!(component(text, joint, v21), joined, "{text}");
+        }
+        assert_eq!((street("1,2", ", ", false).as_str(), street("1,2", ", ", true).as_str()), ("1, 2", "1,2"));
     }
 
     #[test]

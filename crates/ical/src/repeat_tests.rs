@@ -133,6 +133,11 @@ fn the_start_is_the_first_day_whatever_the_rule_names() {
     assert_eq!(on("FREQ=DAILY;BYDAY=SA,SU;COUNT=3"), ["2027-01-05", "2027-01-09", "2027-01-10"]);
     assert_eq!(on("FREQ=MONTHLY;BYDAY=2TU;COUNT=3"), ["2027-01-05", "2027-01-12", "2027-02-09"]);
     assert_eq!(on("FREQ=WEEKLY;BYDAY=MO;COUNT=1"), ["2027-01-05"]);
+    // Also where it ends that day; one that ends before it, or after no days, has none.
+    assert_eq!(on("FREQ=WEEKLY;BYDAY=MO;UNTIL=20270105"), ["2027-01-05"]);
+    for none in ["FREQ=WEEKLY;BYDAY=MO;UNTIL=20270104", "FREQ=WEEKLY;BYDAY=MO;COUNT=0"] {
+        assert_eq!(on(none), [""; 0], "{none}");
+    }
     assert_eq!(on("FREQ=WEEKLY;BYDAY=MO,TU;COUNT=3"), ["2027-01-05", "2027-01-11", "2027-01-12"]);
     // Left out, it still counts.
     let without = read_days("DTSTART:20270105T090000\nRRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=3\nEXDATE:20270105T090000", 0);
@@ -230,6 +235,8 @@ fn a_series_ends_at_the_moment_its_rule_gives() {
     for offset in [-300, 0, 60] {
         assert_eq!(read_days("DTSTART;VALUE=DATE:20270104\nRRULE:FREQ=DAILY;UNTIL=20270107T000000Z", offset), four, "{offset}");
     }
+    // At another time in UTC, it is the day that is here then.
+    assert_eq!(read_days("DTSTART;VALUE=DATE:20270104\nRRULE:FREQ=DAILY;UNTIL=20270107T030000Z", -300), four[..3]);
     // 02:30 comes twice on October 31st in Berlin, first at 00:30 UTC: that is the occurrence.
     let berlin = |until: &str| read_days(&format!("DTSTART;TZID=Europe/Berlin:20271029T023000\nRRULE:FREQ=DAILY;UNTIL={until}"), 0);
     let three = ["2027-10-29", "2027-10-30", "2027-10-31"];
@@ -293,6 +300,17 @@ fn a_rule_that_cannot_be_kept_puts_the_event_on_no_other_day() {
         "FREQ=DAILY;BYMONTH=1",
         "FREQ=WEEKLY;BYDAY=TU,TH;BYSETPOS=1",
         "FREQ=DAILY;BYHOUR=9,15",
+        "FREQ=DAILY;BYMINUTE=30",
+        "FREQ=DAILY;BYSECOND=15",
+        // Every Tuesday of January; of the 5th and the 20th, the second one, or the last.
+        "FREQ=YEARLY;BYMONTH=1;BYDAY=TU",
+        "FREQ=MONTHLY;BYMONTHDAY=5;BYSETPOS=2",
+        "FREQ=MONTHLY;BYMONTHDAY=5,20;BYSETPOS=-1",
+        // The first Tuesday of two months together is one day a year.
+        "FREQ=YEARLY;BYMONTH=1,7;BYDAY=TU;BYSETPOS=1",
+        "FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=6",
+        // None of them at all.
+        "FREQ=MONTHLY;BYMONTHDAY=5,20;COUNT=0",
         "FREQ=DAILY;INTERVAL=1001",
         "FREQ=HOURLY",
     ] {
@@ -301,8 +319,16 @@ fn a_rule_that_cannot_be_kept_puts_the_event_on_no_other_day() {
         assert!(file.notes.len() == 1 && file.notes[0].contains("\"Rent\""), "{rule}: {:?}", file.notes);
         assert!(file.events[0].first_only, "{rule}");
     }
-    // A month has one last day, and no second one; February one 29th.
-    for (start, rule) in [("20270131", "FREQ=MONTHLY;BYMONTHDAY=-1;BYSETPOS=2"), ("20280229", "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1;BYSETPOS=2")] {
+    for (start, rule) in [
+        // A month has one last day, and no second one; February one 29th.
+        ("20270131", "FREQ=MONTHLY;BYMONTHDAY=-1;BYSETPOS=2"),
+        ("20280229", "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1;BYSETPOS=2"),
+        // The start isn't the last day of its month.
+        ("20270130", "FREQ=MONTHLY;BYMONTHDAY=-1"),
+        ("20270129", "FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=-1"),
+        // The 24th day from the end of February is the 5th only in a short one.
+        ("20270205", "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-24"),
+    ] {
         let file = read(&format!("DTSTART:{start}T090000\nRRULE:{rule}"), 0);
         assert!(file.events[0].first_only && file.notes.len() == 1 && days(&file, 0).len() == 1, "{rule}: {:?}", days(&file, 0));
     }
@@ -314,6 +340,10 @@ fn a_rule_that_cannot_be_kept_puts_the_event_on_no_other_day() {
         "FREQ=YEARLY;BYDAY=1TU",
         "FREQ=YEARLY;BYMONTH=1;BYDAY=TU;BYSETPOS=1",
         "FREQ=WEEKLY;BYDAY=TU;BYSETPOS=1;BYHOUR=9;BYMINUTE=0;BYSECOND=0",
+        // Each day is the only one of its own set; January's 27th day from the end is always the 5th.
+        "FREQ=DAILY;BYDAY=MO,TU;BYSETPOS=1",
+        "FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=-27",
+        "FREQ=DAILY;INTERVAL=1000",
     ] {
         let file = read(&format!("DTSTART:20270105T090000\nRRULE:{rule}"), 0);
         assert!(file.events[0].recurrence.is_some() && file.notes.is_empty() && !file.events[0].first_only, "{rule}: {:?}", file.notes);
@@ -352,11 +382,24 @@ fn a_rule_that_can_be_kept_in_part_has_the_days_that_are_surely_its_own() {
     assert_eq!(part("20270101", "FREQ=MONTHLY;BYMONTHDAY=1,15;COUNT=6"), first[..3]);
     assert_eq!(part("20270101", "FREQ=MONTHLY;BYMONTHDAY=1,15;COUNT=7"), first);
     assert_eq!(part("20270104", "FREQ=MONTHLY;BYDAY=1MO,3MO;COUNT=4"), mondays[..2]);
+    assert_eq!(part("20270104", "FREQ=MONTHLY;BYDAY=1MO,3MO;COUNT=5"), mondays[..3]);
+    // Counted from the end of the month: January 31st, February 15th and 28th; the 4th and 25th, February 1st.
+    assert_eq!(part("20270131", "FREQ=MONTHLY;BYMONTHDAY=15,-1;COUNT=3"), ["2027-01-31", "2027-02-28"]);
+    assert_eq!(part("20270104", "FREQ=MONTHLY;BYDAY=1MO,-1MO;COUNT=3"), mondays[..2]);
     // January 5th, July 5th, January 5th.
     assert_eq!(part("20270105", "FREQ=YEARLY;BYMONTH=1,7;COUNT=3"), ["2027-01-05", "2028-01-05"]);
-    // Too many to count: the first day alone.
-    let file = read("DTSTART:20270101T090000\nRRULE:FREQ=MONTHLY;BYMONTHDAY=1,15;COUNT=5000", 0);
-    assert_eq!((days(&file, 0), file.events[0].first_only), (vec!["2027-01-01".to_string()], true));
+    // January 1st and 15th, July 1st and 15th, January 1st.
+    assert_eq!(part("20270101", "FREQ=YEARLY;BYMONTH=1,7;BYMONTHDAY=1,15;COUNT=5"), ["2027-01-01", "2028-01-01"]);
+    // Without a month, a yearly rule has the day in every month: the 13th time is a year later.
+    assert_eq!(part("20270105", "FREQ=YEARLY;BYMONTHDAY=5;COUNT=13"), ["2027-01-05", "2028-01-05"]);
+    assert_eq!(part("20270104", "FREQ=YEARLY;BYMONTH=1;BYDAY=MO;BYSETPOS=1,3"), ["2027-01-04", "2028-01-03", "2029-01-01", "2030-01-07"]);
+    // As many as are counted, the 1st and the 15th of 250 months; more: the first day alone.
+    let counted = |count: u32| read(&format!("DTSTART:20270101T090000\nRRULE:FREQ=MONTHLY;BYMONTHDAY=1,15;COUNT={count}"), 0);
+    assert_eq!(counted(500).events[0].recurrence.as_ref().and_then(|rule| rule.until), Some(d(2047, 10, 15)));
+    for count in [501, 5000] {
+        let file = counted(count);
+        assert_eq!((days(&file, 0), file.events[0].first_only), (vec!["2027-01-01".to_string()], true), "{count}");
+    }
 }
 
 /// The parts of a rule, as the property below puts them together.

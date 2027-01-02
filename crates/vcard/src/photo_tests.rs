@@ -25,27 +25,28 @@ fn picture(version: &str, properties: &str) -> Option<ContactPicture> {
     card(version, properties).picture
 }
 
+/// The bytes are what came, folded or not, and say what it is: a card that says JPEG for a PNG has a
+/// PNG, one that says PNG for text has nothing.
 #[test]
-fn reads_each_versions_form() {
-    let jpeg = Some("image/jpeg".to_string());
-    assert_eq!(picture("2.1", &format!("PHOTO;JPEG;ENCODING=BASE64:{}", b64(JPEG))).map(|p| p.mime), jpeg);
-    assert_eq!(picture("2.1", &format!("PHOTO;TYPE=JPEG;ENCODING=BASE64:\r\n {}\r\n", b64(JPEG))).map(|p| p.mime), jpeg);
-    // vCard 2.1's bare encoding (`;BASE64`), as old phones write it, in one line or folded.
-    assert_eq!(picture("2.1", &format!("PHOTO;JPEG;BASE64:{}", b64(JPEG))).map(|p| p.mime), jpeg);
-    assert_eq!(picture("2.1", &format!("PHOTO;base64;JPEG:\r\n {}\r\n", b64(JPEG))).map(|p| p.mime), jpeg);
-    assert_eq!(picture("3.0", &format!("PHOTO;ENCODING=b;TYPE=JPEG:{}", b64(JPEG))).map(|p| p.mime), jpeg);
-    assert_eq!(picture("4.0", &format!("PHOTO:data:image/png;base64,{}", b64(PNG))).map(|p| p.mime), Some("image/png".into()));
-    // The bytes are what came, folded or not.
+fn reads_each_versions_form_and_knows_the_kind_by_the_bytes() {
     let folded = b64(PNG).chars().collect::<Vec<_>>().chunks(10).map(|c| c.iter().collect::<String>()).collect::<Vec<_>>().join("\r\n ");
-    assert_eq!(picture("3.0", &format!("PHOTO;ENCODING=b;TYPE=PNG:{folded}")).map(|p| p.data.to_vec()), Some(PNG.to_vec()));
-}
-
-#[test]
-fn the_kind_comes_from_the_bytes() {
-    // A card that says JPEG for a PNG has a PNG; one that says PNG for text has nothing.
-    assert_eq!(picture("3.0", &format!("PHOTO;ENCODING=b;TYPE=JPEG:{}", b64(PNG))).map(|p| p.mime), Some("image/png".into()));
-    assert_eq!(picture("3.0", &format!("PHOTO;ENCODING=b;TYPE=PNG:{}", b64(b"<svg onload=alert(1)/>"))), None);
-    assert_eq!(picture("4.0", &format!("PHOTO:data:image/svg+xml;base64,{}", b64(b"<svg/>"))), None);
+    let (jpeg, png) = (Some(("image/jpeg", JPEG)), Some(("image/png", PNG)));
+    for (which, version, photo, want) in [
+        ("2.1", "2.1", format!("PHOTO;JPEG;ENCODING=BASE64:{}", b64(JPEG)), jpeg),
+        ("2.1, on the next line", "2.1", format!("PHOTO;TYPE=JPEG;ENCODING=BASE64:\r\n {}\r\n", b64(JPEG)), jpeg),
+        // As old phones write it.
+        ("2.1, a bare encoding", "2.1", format!("PHOTO;JPEG;BASE64:{}", b64(JPEG)), jpeg),
+        ("2.1, a bare encoding, folded", "2.1", format!("PHOTO;base64;JPEG:\r\n {}\r\n", b64(JPEG)), jpeg),
+        ("3.0", "3.0", format!("PHOTO;ENCODING=b;TYPE=JPEG:{}", b64(JPEG)), jpeg),
+        ("3.0, folded", "3.0", format!("PHOTO;ENCODING=b;TYPE=PNG:{folded}"), png),
+        ("4.0", "4.0", format!("PHOTO:data:image/png;base64,{}", b64(PNG)), png),
+        ("a PNG said to be a JPEG", "3.0", format!("PHOTO;ENCODING=b;TYPE=JPEG:{}", b64(PNG)), png),
+        ("text said to be a PNG", "3.0", format!("PHOTO;ENCODING=b;TYPE=PNG:{}", b64(b"<svg onload=alert(1)/>")), None),
+        ("an SVG", "4.0", format!("PHOTO:data:image/svg+xml;base64,{}", b64(b"<svg/>")), None),
+    ] {
+        let got = picture(version, &photo);
+        assert_eq!(got.as_ref().map(|p| (p.mime.as_str(), p.data.as_slice())), want, "{which}");
+    }
 }
 
 #[test]
@@ -57,6 +58,9 @@ fn an_address_is_never_fetched_nor_kept() {
         "PHOTO:cid:ada@example.org",
         "PHOTO:file:///etc/passwd",
         "PHOTO:data:image/png,%89PNG%0D%0A%1A%0A",
+        // An address, or a text, whose end would be a picture.
+        &format!("PHOTO:https://example.org/;base64,{}", b64(PNG)),
+        &format!("PHOTO:data:image/png,{}", b64(PNG)),
     ] {
         let c = card("4.0", photo);
         assert_eq!((c.picture, c.display_name.as_str()), (None, "Ada"), "{photo}");

@@ -76,6 +76,27 @@ fn a_document_of_more_than_one_event_or_out_of_order_is_not_changed() {
     // An event inside another component, which nothing would be written into.
     let inside = RAW.replace("BEGIN:VEVENT", "BEGIN:X-FOO\r\nBEGIN:VEVENT").replace("END:VEVENT", "END:VEVENT\r\nEND:X-FOO");
     assert!(patch_event(&inside, FRESH, &["SUMMARY"], 0, &|_| 0).is_none());
+    // One that isn't a calendar's, and a part that ends under another name.
+    assert!(patch_event(&RAW.replace("VCALENDAR", "X-CALENDAR"), FRESH, &["SUMMARY"], 0, &|_| 0).is_none());
+    assert!(patch_event(&RAW.replace("END:VALARM", "END:X-ALARM"), FRESH, &["SUMMARY"], 0, &|_| 0).is_none());
+    // The event as it is now has to be one, too.
+    let two = FRESH.replace("END:VCALENDAR", "BEGIN:VEVENT\r\nSUMMARY:Zwei\r\nEND:VEVENT\r\nEND:VCALENDAR");
+    let inside = FRESH.replace("BEGIN:VEVENT", "BEGIN:X-FOO\r\nBEGIN:VEVENT").replace("END:VEVENT", "END:VEVENT\r\nEND:X-FOO");
+    for fresh in [two, inside] {
+        assert!(patch_event(RAW, &fresh, &["SUMMARY"], 0, &|_| 0).is_none(), "{fresh}");
+    }
+}
+
+/// As much as a document may have is read, and one more of it is not.
+#[test]
+fn a_document_is_taken_up_to_its_limits() {
+    let with = |extra: &str| RAW.replace("SUMMARY:Alt\r\n", &format!("SUMMARY:Alt\r\n{extra}"));
+    // (What follows the last line break counts as one.)
+    let lines = |more: usize| with(&"X:1\r\n".repeat(MAX_LINES - RAW.split('\n').count() + more));
+    assert!(shape(&lines(0)).is_some() && shape(&lines(1)).is_none());
+    // (Sixteen parts in each other, the calendar and the event being two.)
+    let deep = |many: usize| with(&("BEGIN:X\r\n".repeat(many) + &"END:X\r\n".repeat(many)));
+    assert!(shape(&deep(14)).is_some() && shape(&deep(15)).is_none());
 }
 
 #[test]
@@ -87,9 +108,31 @@ fn what_did_not_change_is_not_written_anew() {
         assert!(out.contains(kept), "{kept} kept:\n{out}");
     }
     assert!(out.contains("20261202T090000") && !out.contains("20261201T100000") && !out.contains("SUMMARY:Neu"));
-    // Only the title: the times stay as the server wrote them, and no zone is added.
+    // Only the title: every other line stays as the server wrote it, and no zone is added.
     let out = patch_event(RAW, FRESH, &["SUMMARY"], 0, &|_| 0).unwrap();
-    assert!(out.contains("SUMMARY:Neu") && out.contains("DTSTART;TZID=Europe/Berlin:20261201T100000") && !out.contains("Bangkok"), "{out}");
+    let rest = RAW.replace("DTSTAMP:20261101T080000Z\r\n", "").replace("SUMMARY:Alt\r\n", "").replace("SEQUENCE:3\r\n", "");
+    assert_eq!(out, rest.replace("END:VEVENT", "DTSTAMP:20261122T120000Z\r\nSUMMARY:Neu\r\nSEQUENCE:4\r\nEND:VEVENT"));
+}
+
+/// A line of the same name in another part of the document (a zone, a part of a zone, something
+/// inside an alarm) is not the event's, and stays.
+#[test]
+fn lines_of_other_parts_are_not_the_events() {
+    // Another count of changes, in the zone; the zone's part has a name of its own.
+    let raw = RAW.replace("TZID:Europe/Berlin\r\nBEGIN:STANDARD\r\n", "TZID:Europe/Berlin\r\nSEQUENCE:9\r\nBEGIN:STANDARD\r\nTZID:Winter\r\n");
+    let out = patch_event(&raw, FRESH, &TIMES, 0, &|_| 0).unwrap();
+    assert!(out.contains("SEQUENCE:9\r\n") && out.contains("SEQUENCE:4\r\n"), "{out}");
+    assert_eq!((out.matches("TZID:Europe/Berlin\r\n").count(), out.matches("BEGIN:VTIMEZONE").count()), (1, 2), "{out}");
+    // A zone without a name is nothing to add.
+    let out = patch_event(RAW, &FRESH.replace("TZID:Asia/Bangkok\r\nBEGIN", "BEGIN"), &TIMES, 0, &|_| 0).unwrap();
+    assert_eq!(out.matches("BEGIN:VTIMEZONE").count(), 1, "{out}");
+    // Something inside the reminder and inside another alarm, and a part of the event that is no alarm.
+    let inner = "BEGIN:X-IN\r\nACKNOWLEDGED:20261101T080000Z\r\nTRIGGER;VALUE=DATE-TIME:20261201T080000Z\r\nEND:X-IN\r\n";
+    let other = format!("BEGIN:VALARM\r\nACTION:AUDIO\r\nTRIGGER;VALUE=DATE-TIME:20261201T070000Z\r\n{inner}END:VALARM\r\n");
+    let raw = RAW.replace("TRIGGER:-PT15M\r\nEND:VALARM\r\n", &format!("TRIGGER:-PT15M\r\n{inner}END:VALARM\r\n{other}{inner}"));
+    let out = patch_event(&raw, &moved_fresh(), &["VALARM", "DTSTART", "DTEND"], 60, &|_| 0).unwrap();
+    assert_eq!(out.matches(inner).count(), 3, "{out}");
+    assert!(out.contains("TRIGGER:-PT20M\r\n") && out.contains("TRIGGER;VALUE=DATE-TIME:20261201T080000Z\r\nBEGIN:X-IN"), "{out}");
 }
 
 #[test]
@@ -116,8 +159,14 @@ fn a_changed_reminder_leaves_the_other_alarms() {
     assert!(out.contains(&format!("{none}{late}{mail}")) && !out.contains("X-OWN"), "{out}");
     // None to change: a new one is added, and is what is read.
     let out = patch_event(&with(&format!("{none}{late}")), &fresh, &["VALARM"], 0, &|_| 0).unwrap();
-    assert!(out.contains(&format!("{none}{late}")), "{out}");
+    assert!(out.contains(&format!("TRIGGER:-PT30M\r\nEND:VALARM\r\n{none}{late}")), "before the others: {out}");
     assert_eq!(minutes(&out), Some(30));
+    // As many alarms are looked at as the reader looks at: the last of those is the reminder that is
+    // changed, and one after it is not, so a new one is added.
+    for (before, all) in [(MAX_ALARMS - 1, MAX_ALARMS), (MAX_ALARMS, MAX_ALARMS + 2)] {
+        let out = patch_event(&with(&(late.repeat(before) + &own)), &fresh, &["VALARM"], 0, &|_| 0).unwrap();
+        assert_eq!((out.matches("BEGIN:VALARM").count(), out.matches("TRIGGER:-PT30M").count()), (all, 1), "{before}");
+    }
     assert_eq!(minutes(&patch_event(&with(""), &fresh, &["VALARM"], 0, &|_| 0).unwrap()), Some(30));
 }
 
@@ -177,6 +226,9 @@ fn a_moved_event_takes_its_alarms_along() {
         // Not moved: as it came.
         assert!(patch_event(&raw, &moved_fresh(), &["SUMMARY"], 0, &|_| 0).unwrap().contains(trigger));
     }
+    // By the end, and the event has no reminder now to take instead: it stays.
+    let raw = with(&alarm("DISPLAY", "TRIGGER;RELATED=END:-PT1H20M"));
+    assert!(patch_event(&raw, FRESH, &TIMES, 1020, &|_| 0).unwrap().contains("TRIGGER;RELATED=END:-PT1H20M"));
     // One before the start stays as it is written; so does one after the end, and one that is no alarm.
     // Any other that names a moment goes as much later as the event does, over midnight too.
     let others = [
@@ -186,6 +238,7 @@ fn a_moved_event_takes_its_alarms_along() {
         alarm("AUDIO", "TRIGGER;RELATED=END:PT5M"),
         alarm("NONE", "TRIGGER;VALUE=DATE-TIME:19760401T005545Z"),
         alarm("AUDIO", "TRIGGER;VALUE=DATE-TIME:whenever"),
+        alarm("AUDIO", "X-SOUND:NONE\r\nTRIGGER;VALUE=DATE-TIME:20261201T070000Z"),
     ];
     let out = patch_event(&with(&others.concat()), &moved_fresh(), &TIMES, 1020, &|_| 0).unwrap();
     for there in [
@@ -195,8 +248,16 @@ fn a_moved_event_takes_its_alarms_along() {
         "RELATED=END:PT5M",
         "19760401T005545Z",
         "DATE-TIME:whenever",
+        "X-SOUND:NONE\r\nTRIGGER;VALUE=DATE-TIME:20261202T000000Z",
     ] {
         assert!(out.contains(there), "{there}:\n{out}");
+    }
+    // When they were seen is no moment they go off at.
+    assert_eq!(out.matches("ACKNOWLEDGED:20261101T000000Z").count(), others.len(), "{out}");
+    // Where the event starts when it did, or its times aren't what changed, they stay as written.
+    for (changed, later) in [(&TIMES[..], 0), (&["SUMMARY"][..], 60)] {
+        let out = patch_event(&with(&others.concat()), &moved_fresh(), changed, later, &|_| 0).unwrap();
+        assert!(out.contains(&others.concat()), "{changed:?}:\n{out}");
     }
     assert!(!out.contains("TRIGGER:-PT20M"), "{out}");
     assert_eq!(out.matches("BEGIN:VALARM").count(), others.len());
@@ -337,14 +398,19 @@ fn a_day_skipped_no_longer_is_taken_out_and_the_rest_named_anew() {
     let d = |day| mailcraft_time::Date::new(2026, 12, day).unwrap();
     let raw = RAW.replace("SUMMARY:Alt\r\n", "SUMMARY:Alt\r\nRRULE:FREQ=DAILY\r\nEXDATE:20261202T090000Z,20261203T090000Z\r\n");
     let more = skip_days(&raw, d(1), &[d(2), d(3)], &[d(2), d(3), d(5)]).unwrap();
-    assert!(more.contains("EXDATE:20261202T090000Z,20261203T090000Z\r\n") && more.matches("EXDATE").count() == 2, "{more}");
+    let fifth = "EXDATE;TZID=Europe/Berlin:20261205T100000\r\nEND:VEVENT";
+    assert_eq!(more, raw.replace("END:VEVENT", fifth));
     let less = skip_days(&more, d(1), &[d(2), d(3), d(5)], &[d(5)]).unwrap();
-    assert!(less.matches("EXDATE").count() == 1 && less.contains("EXDATE;TZID=Europe/Berlin:20261205T"), "{less}");
+    assert_eq!(less, raw.replace("EXDATE:20261202T090000Z,20261203T090000Z\r\n", "").replace("END:VEVENT", fifth));
+    // One inside an alarm is not the event's: it stays, and doesn't count.
+    let inside = |doc: &str| doc.replace("TRIGGER:", "EXDATE:20261209T090000Z\r\nTRIGGER:");
+    assert_eq!(skip_days(&inside(&more), d(1), &[d(2), d(3), d(5)], &[d(5)]), Some(inside(&less)));
     assert_eq!(skip_days("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", d(1), &[], &[d(2)]), None);
     // More than are read: one more is added, but they aren't all named anew.
     let held = |many: usize| raw.replace("EXDATE:", &format!("EXDATE:{}", "20261202T090000Z,".repeat(many - 2)));
     let many = held(crate::read::MAX_EXDATES + 1);
     assert!(rule_held(&held(crate::read::MAX_EXDATES)) && !rule_held(&many));
+    assert!(rule_held(&inside(&held(crate::read::MAX_EXDATES))));
     assert!(skip_days(&many, d(1), &[d(2), d(3)], &[d(2), d(3), d(5)]).is_some());
     assert_eq!(skip_days(&many, d(1), &[d(2), d(3)], &[d(3)]), None);
 }

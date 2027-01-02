@@ -26,32 +26,27 @@ const ORDINARY_WHOLE: &[u8] = b"BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Zo\xc3\xab\r\n 
 const UNSETTLED: &[u8] = b"BEGIN:VCARD\r\nVERSION:\xc2\r\n \xa02.1\r\nX-A;ENCODING=QUOTED-PRINTABLE:Zo\xc3\r\n \xab=\xc2\xa0\r\nVERSION:3.0\r\nFN:Zo\xc3\r\n \xab\r\nEND:VCARD\r\n";
 const UNSETTLED_KEPT: &[u8] = b"BEGIN:VCARD\r\nVERSION:\xc2\xa0\r\n 2.1\r\nX-A;ENCODING=QUOTED-PRINTABLE:Zo\xc3\r\n \xab=\xc2\xa0\r\nVERSION:3.0\r\nFN:Zo\xc3\r\n \xab\r\nEND:VCARD\r\n";
 
-/// A card whose first lines `head` are mended (`whole`) into a 2.1 card, with a note after them:
-/// only the cut's own line moves, which comes before the card says its version either way, and
-/// the note keeps its fold's white space, as in vCard 2.1.
-fn only_the_cut_line_moves(head: &[u8], whole: &[u8]) {
-    let note = b"NOTE:CAF\xc9\r\n \x96 BAR\r\nEND:VCARD\r\n";
-    let (card, whole) = ([head, note].concat(), [whole, note].concat());
-    assert_eq!(&*mended(&card), &whole[..], "{}", String::from_utf8_lossy(&card));
-    assert_eq!(text_from_bytes(&whole), text_from_bytes(&card));
-    let read = parse_bytes(&card);
-    assert_eq!(read.len(), 1, "{}", String::from_utf8_lossy(&card));
-    assert_eq!(read[0].notes, "CAFÉ – BAR");
-}
-
+/// A card whose first lines are mended into a 2.1 card, with a note after them: only the cut's own
+/// line moves, which comes before the card says its version either way, and the note keeps its
+/// fold's white space, as in vCard 2.1.
 #[test]
 fn a_card_that_mending_makes_2_1_keeps_the_rest_of_its_bytes() {
-    // Martin's card: a no-break space cut after its first byte, before 2.1 in the version. Each
-    // line read on its own, `Â`, a no-break space and 2.1 is no 2.1; mended, `trim` drops the
-    // no-break space, and `parse` reads a 2.1 card.
-    only_the_cut_line_moves(b"BEGIN:VCARD\r\nVERSION:\xc2\r\n \xa02.1\r\n", b"BEGIN:VCARD\r\nVERSION:\xc2\xa0\r\n 2.1\r\n");
-}
-
-#[test]
-fn a_begin_that_mending_makes_a_2_1_card_keeps_the_rest_of_its_bytes() {
-    // The same no-break space after `BEGIN:VCARD`: each line read on its own, `VCARDÂ` begins no
-    // card; mended, it begins one, which says it is 2.1.
-    only_the_cut_line_moves(b"BEGIN:VCARD\xc2\r\n \xa0\r\nVERSION:2.1\r\n", b"BEGIN:VCARD\xc2\xa0\r\n \r\nVERSION:2.1\r\n");
+    let note = b"NOTE:CAF\xc9\r\n \x96 BAR\r\nEND:VCARD\r\n";
+    for (which, head, whole) in [
+        // Martin's card: a no-break space cut after its first byte, before 2.1 in the version. Each
+        // line read on its own, `Â`, a no-break space and 2.1 is no 2.1; mended, `trim` drops the
+        // no-break space, and `parse` reads a 2.1 card.
+        ("in its version", &b"BEGIN:VCARD\r\nVERSION:\xc2\r\n \xa02.1\r\n"[..], &b"BEGIN:VCARD\r\nVERSION:\xc2\xa0\r\n 2.1\r\n"[..]),
+        // The same no-break space after `BEGIN:VCARD`: each line read on its own, `VCARDÂ` begins no
+        // card; mended, it begins one, which says it is 2.1.
+        ("where it begins", b"BEGIN:VCARD\xc2\r\n \xa0\r\nVERSION:2.1\r\n", b"BEGIN:VCARD\xc2\xa0\r\n \r\nVERSION:2.1\r\n"),
+    ] {
+        let (card, whole) = ([head, note].concat(), [whole, note].concat());
+        assert_eq!(&*mended(&card), &whole[..], "{which}");
+        assert_eq!(text_from_bytes(&whole), text_from_bytes(&card), "{which}");
+        let notes: Vec<String> = parse_bytes(&card).into_iter().map(|c| c.notes).collect();
+        assert_eq!(notes, ["CAFÉ – BAR"], "{which}");
+    }
 }
 
 #[test]

@@ -508,7 +508,9 @@ mod tests {
         let lines = event_lines(&free);
         assert!(lines.contains(&"TRANSP:TRANSPARENT".to_string()) && lines.contains(&"X-MICROSOFT-CDO-BUSYSTATUS:FREE".to_string()));
         assert!(lines.contains(&"UID:mailcraft-7@mailcraft.local".to_string()));
-        // An organizer with nothing in it isn't one.
+        // An organizer with only a name is written; one with nothing in it isn't one.
+        let named = Event { organizer: Some(Address::new("Nadia", "")), ..e.clone() };
+        assert!(event_lines(&named).contains(&"ORGANIZER;CN=Nadia:mailto:".to_string()));
         let blank = Event { organizer: Some(Address::default()), ..e };
         assert!(!event_lines(&blank).iter().any(|l| l.starts_with("ORGANIZER")));
     }
@@ -561,6 +563,7 @@ mod tests {
         let with = |method: &str| write(&[], &[], &WriteOptions { method: method.into(), now: 0 });
         assert_eq!(with("request"), "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//MailCraft//MailCraft//EN\r\nMETHOD:REQUEST\r\nEND:VCALENDAR\r\n");
         assert!(with(" REPLY\r\nBEGIN:VEVENT ").contains("METHOD:REPLYBEGINVEVENT\r\n"));
+        assert!(with("x-later").contains("METHOD:X-LATER\r\n"));
         assert!(!with("").contains("METHOD"));
         assert!(!with(" \r\n:;").contains("METHOD"));
     }

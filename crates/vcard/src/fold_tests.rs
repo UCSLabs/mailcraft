@@ -137,6 +137,7 @@ fn charset_written_inside_a_quoted_value_is_not_the_propertys() {
     for card in [
         &b"BEGIN:VCARD\r\nVERSION:3.0\r\nFN;TYPE=\"x;CHARSET=UTF-8\";CHARSET=windows-1252\r\n :\xc3\r\n \xbc\r\nEND:VCARD\r\n"[..],
         b"BEGIN:VCARD\r\nVERSION:3.0\r\nFN;TYPE=\"x;CHARSET=UTF-8\";CHARSET=windows-1252:\xc3\r\n \xbc\r\nEND:VCARD\r\n",
+        b"BEGIN:VCARD\r\nVERSION:3.0\r\nFN;TYPE=\"x:y\";CHARSET=windows-1252:\xc3\r\n \xbc\r\nEND:VCARD\r\n",
     ] {
         assert_eq!(one(card).display_name, "Ã¼", "{}", String::from_utf8_lossy(card));
     }
@@ -210,6 +211,8 @@ fn a_cards_bytes_are_mended_where_parse_bytes_reads_them_whole() {
         b"BEGIN:VCARD\r\nVERSION:3.0\r\nNOTE;CHARSET=windows-1252:Zo\xc3\r\n \xab\r\nEND:VCARD\r\n",
         b"BEGIN:VCARD\r\nVERSION:3.0\r\nNOTE:Zo\xeb caf\xc3\r\n \xa9\r\nEND:VCARD\r\n",
         b"\xff\xfeB\x00:\x00\xc3\x00\r\x00\n\x00 \x00\xab\x00",
+        b"\xff\xfeBEGIN:VCARD\r\nVERSION:3.0\r\nFN:Zo\xc3\r\n \xab\r\nEND:VCARD\r\n",
+        b"\xfe\xffBEGIN:VCARD\r\nVERSION:3.0\r\nFN:Zo\xc3\r\n \xab\r\nEND:VCARD\r\n",
         "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Zo\u{eb}\r\n Ng\r\nEND:VCARD\r\n".as_bytes(),
     ] {
         assert!(matches!(mended(bytes), Cow::Borrowed(same) if same == bytes), "{}", String::from_utf8_lossy(bytes));
