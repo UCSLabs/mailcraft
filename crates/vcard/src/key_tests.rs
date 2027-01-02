@@ -158,6 +158,10 @@ fn secret_key_material_is_never_kept() {
         ("encrypted PKCS #8", format!("KEY:data:application/pkix-cert;base64,{}", STANDARD.encode(&encrypted_pkcs8))),
         ("PKCS #12", format!("KEY;TYPE=X509;ENCODING=b:{}", STANDARD.encode(&pkcs12))),
         ("PKCS #8 in PEM as a certificate", format!("KEY:{}", escaped(&pem(&pkcs8)))),
+        (
+            "a secret key's header inside a public armour",
+            format!("KEY;TYPE=PGP:{}", escaped(&armoured(PGP).replace("\n\n", "\n-----BEGIN PGP SECRET KEY BLOCK-----\n\n"))),
+        ),
     ] {
         assert!(keys("3.0", &line).is_empty(), "{what}");
     }
@@ -194,12 +198,29 @@ fn an_indeterminate_length_is_no_keys() {
 }
 
 #[test]
-fn armour_headers_without_a_space_are_headers() {
-    let armour = format!(
-        "-----BEGIN PGP PUBLIC KEY BLOCK-----\nVersion:GnuPG v2\nComment:made up\n\n{}\n=AAAA\n-----END PGP PUBLIC KEY BLOCK-----",
-        STANDARD.encode(PGP)
-    );
-    assert_eq!(keys("3.0", &format!("KEY;TYPE=PGP:{}", escaped(&armour))), [openpgp(armour.as_bytes())]);
+fn an_armour_is_read_with_or_without_headers_and_checksum() {
+    for (which, before, after) in [
+        ("headers without a space", "Version:GnuPG v2\nComment:made up\n\n", "\n=AAAA"),
+        ("no headers", "\n", "\n=AAAA"),
+        ("no headers, no blank line", "", "\n=AAAA"),
+        ("no checksum", "Comment: made up\n\n", ""),
+    ] {
+        let body = STANDARD.encode(PGP);
+        let armour = format!("-----BEGIN PGP PUBLIC KEY BLOCK-----\n{before}{body}{after}\n-----END PGP PUBLIC KEY BLOCK-----");
+        assert_eq!(keys("3.0", &format!("KEY;TYPE=PGP:{}", escaped(&armour))), [openpgp(armour.as_bytes())], "{which}");
+    }
+}
+
+/// RFC 9580 section 4.2.1: lengths of one, two and five bytes.
+#[test]
+fn a_new_format_packet_is_read_whatever_its_length_is_written_in() {
+    let body = |n: usize| [&[0x04, 0x5e, 0x00, 0x00, 0x01, 0x16][..], &vec![7; n - 6]].concat();
+    for (which, length, body) in [("one", &[6][..], body(6)), ("two", &[192, 8], body(200)), ("five", &[255, 0, 0, 0, 6], body(6))] {
+        let packet = [&[0xc6], length, &body].concat();
+        let line = |bytes: &[u8]| format!("KEY;TYPE=PGP;ENCODING=b:{}", STANDARD.encode(bytes));
+        assert_eq!(keys("3.0", &line(&packet)), [openpgp(&packet)], "{which}");
+        assert!(keys("3.0", &line(&packet[..packet.len() - 1])).is_empty(), "{which}, cut short");
+    }
 }
 
 #[test]
@@ -251,14 +272,22 @@ fn what_is_not_a_key_is_dropped() {
     ] {
         assert!(keys("3.0", junk).is_empty(), "{junk}");
     }
-    let long = format!("KEY:https://example.org/{}", "a".repeat(ContactKey::MAX_URI));
-    assert!(keys("4.0", &long).is_empty());
+    for (which, bytes) in [
+        ("a user ID before the key", [&[0xb4, 0x01, 0x41], PGP].concat()),
+        ("a header without its first bit", [&[0x19], &PGP[1..]].concat()),
+        ("a certificate of an indefinite length", [&DER[..8], &[0x80], &DER[9..]].concat()),
+    ] {
+        assert!(keys("3.0", &format!("KEY;ENCODING=b:{}", STANDARD.encode(bytes))).is_empty(), "{which}");
+    }
+    let uri = |more: usize| format!("{:a<1$}", "https://example.org/", ContactKey::MAX_URI + more);
+    assert_eq!(keys("4.0", &format!("KEY:{}", uri(0))), [at(&uri(0), "")]);
+    assert!(keys("4.0", &format!("KEY:{}", uri(1))).is_empty());
 }
 
 #[test]
-fn an_address_with_format_characters_is_dropped() {
-    for hidden in ['\u{202e}', '\u{200b}', '\u{2066}', '\u{feff}', '\u{ad}'] {
-        assert!(keys("4.0", &format!("KEY:https://keys.example.org/{hidden}ada.asc")).is_empty(), "{:?}", hidden);
+fn an_address_with_characters_that_have_no_place_in_one_is_dropped() {
+    for hidden in ["\u{202e}", "\u{200b}", "\u{2066}", "\u{feff}", "\u{ad}", "\u{1}", "\\\\"] {
+        assert!(keys("4.0", &format!("KEY:https://keys.example.org/{hidden}ada.asc")).is_empty(), "{hidden:?}");
     }
     assert_eq!(keys("4.0", "KEY:https://keys.example.org/ada.asc"), [at("https://keys.example.org/ada.asc", "")]);
 }
@@ -272,7 +301,10 @@ fn the_size_counted_is_the_keys_own() {
     assert_eq!(keys("2.1", &format!("KEY;X509;QUOTED-PRINTABLE:{quoted}")), [x509(&big)]);
     let percent: String = big.iter().map(|b| format!("%{b:02X}")).collect();
     assert_eq!(keys("4.0", &format!("KEY:data:application/pkix-cert,{percent}")), [x509(&big)]);
-    // One byte more is not.
+    // As many as there may be are, one byte more is not.
+    let full = certificate(&[1], &vec![0; ContactKey::MAX_BYTES - 20 + (ContactKey::MAX_BYTES - big.len())]);
+    assert_eq!(full.len(), ContactKey::MAX_BYTES);
+    assert_eq!(keys("3.0", &format!("KEY;TYPE=X509;ENCODING=b:{}", STANDARD.encode(&full))), [x509(&full)]);
     let over = certificate(&[1], &vec![0; ContactKey::MAX_BYTES - 20 + (ContactKey::MAX_BYTES - big.len()) + 1]);
     assert_eq!(over.len(), ContactKey::MAX_BYTES + 1);
     assert!(keys("3.0", &format!("KEY;TYPE=X509;ENCODING=b:{}", STANDARD.encode(&over))).is_empty());
@@ -289,8 +321,10 @@ fn keys_are_capped_per_card_and_per_text() {
     // What one text keeps of keys in all: the cards after the allowance is spent keep none.
     let card = |n: u8| format!("BEGIN:VCARD\r\nFN:C{n}\r\nKEY;TYPE=X509;ENCODING=b:{}\r\nEND:VCARD\r\n", STANDARD.encode(certificate(&[n], &[0])));
     let text: String = (0..5).map(card).collect();
-    let got = crate::read::parse_keeping(&text, crate::read::Room { keys: 25, ..crate::read::Room::FULL });
-    assert_eq!(got.iter().map(|c| c.keys.len()).collect::<Vec<_>>(), [1, 1, 0, 0, 0]);
+    for (room, kept) in [(23, [1, 0, 0, 0, 0]), (24, [1, 1, 0, 0, 0]), (25, [1, 1, 0, 0, 0])] {
+        let got = crate::read::parse_keeping(&text, crate::read::Room { keys: room, ..crate::read::Room::FULL });
+        assert_eq!(got.iter().map(|c| c.keys.len()).collect::<Vec<_>>(), kept, "room for {room} bytes");
+    }
     assert_eq!(parse(&text).iter().map(|c| c.keys.len()).sum::<usize>(), 5);
 }
 
@@ -331,6 +365,9 @@ fn writes_keys_as_3_0() {
     assert!(lines[2].starts_with("KEY;TYPE=PGP;ENCODING=b:"));
     assert!(!out.contains("VALUE=uri") && !out.contains("keys.example.org"));
     assert_eq!(parse(&out)[0].keys, c.keys[..3]);
+    let keys = (0..=Contact::MAX_KEYS).map(|i| x509(&certificate(&[i as u8], &[0]))).collect();
+    let many = Contact { display_name: "Ada".into(), keys, ..Default::default() };
+    assert_eq!(write(&[&many]).matches("\r\nKEY;").count(), Contact::MAX_KEYS);
 }
 
 #[test]

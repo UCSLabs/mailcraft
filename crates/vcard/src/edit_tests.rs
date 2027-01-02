@@ -51,24 +51,86 @@ fn edit(raw: &str, change: impl Fn(&mut Contact)) -> (String, Vec<String>, Vec<S
     (out, went, came)
 }
 
+/// What is done to the contact, and the lines of its card that go and come for it.
+type Change<'a> = (&'a str, &'a dyn Fn(&mut Contact), &'a [&'a str], &'a [&'a str]);
+
+fn check(raw: &str, cases: &[Change]) {
+    for (which, change, goes, comes) in cases {
+        let (_, went, came) = edit(raw, change);
+        assert_eq!((went, came), (goes.iter().map(|l| l.to_string()).collect(), comes.iter().map(|l| l.to_string()).collect()), "{which}");
+    }
+}
+
+const ORG: &str = "ORG:Example Research\\, Inc.;Field Lab;Unit 7";
+const WORK_EMAIL: &str = "item1.EMAIL;type=INTERNET;type=WORK;type=pref:nadia.okafor@example.org";
+const FAMILY_EMAIL: &str = "item2.EMAIL;type=INTERNET:nadia@family.example.org";
+const CELL: &str = "TEL;type=CELL;type=VOICE;type=pref:+1 (555) 010-0142";
+
 #[test]
 fn only_the_lines_of_what_changed_change() {
-    let (_, went, came) = edit(CARD, |c| c.emails[0].value = "nadia@new.example.org".into());
-    assert_eq!(went, ["item1.EMAIL;type=INTERNET;type=WORK;type=pref:nadia.okafor@example.org"]);
-    assert_eq!(came, ["item1.EMAIL;type=INTERNET;type=WORK;type=pref:nadia@new.example.org"]);
-    let (_, went, came) = edit(CARD, |c| c.last = "Example".into());
-    assert_eq!((went, came), (vec!["N:Okafor;Nadia;Chidi,Rose;Dr.;PhD".to_string()], vec!["N:Example;Nadia;Chidi,Rose;Dr.;PhD".to_string()]));
-    let (_, _, came) = edit(CARD, |c| c.company = "Acme; Sons".into());
-    assert_eq!(came, [r"ORG:Acme\; Sons;Field Lab;Unit 7"]);
-    let (_, _, came) = edit(CARD, |c| c.addresses[0].city = "Lakeside".into());
-    assert_eq!(came, ["item4.ADR;type=WORK;type=pref:;Suite 300;41 Harbor Road;Lakeside;CA;94000;U", " SA"]);
-    let (_, _, came) = edit(CARD, |c| c.websites[0] = "https://example.org/a,b".into());
-    assert_eq!(came, ["item5.URL;type=pref:https://example.org/a,b"]);
-    let (_, went, came) = edit(CARD, |c| {
-        c.title = "Lead".into();
-        c.birthday = Date::new(1985, 4, 12);
-    });
-    assert_eq!((went.len(), came), (0, vec!["TITLE:Lead".to_string(), "BDAY:1985-04-12".to_string()]));
+    check(
+        CARD,
+        &[
+            (
+                "an address",
+                &|c| c.emails[0].value = "nadia@new.example.org".into(),
+                &[WORK_EMAIL],
+                &["item1.EMAIL;type=INTERNET;type=WORK;type=pref:nadia@new.example.org"],
+            ),
+            ("the last name", &|c| c.last = "Example".into(), &["N:Okafor;Nadia;Chidi,Rose;Dr.;PhD"], &["N:Example;Nadia;Chidi,Rose;Dr.;PhD"]),
+            ("the company", &|c| c.company = "Acme; Sons".into(), &[ORG], &[r"ORG:Acme\; Sons;Field Lab;Unit 7"]),
+            ("the department", &|c| c.department = "Lab 9".into(), &[ORG], &[r"ORG:Example Research\, Inc.;Lab 9"]),
+            ("no department", &|c| c.department.clear(), &[ORG], &[r"ORG:Example Research\, Inc."]),
+            (
+                "neither",
+                &|c| {
+                    c.company.clear();
+                    c.department.clear();
+                },
+                &[ORG],
+                &[],
+            ),
+            (
+                "a city",
+                &|c| c.addresses[0].city = "Lakeside".into(),
+                &["item4.ADR;type=WORK;type=pref:;Suite 300;41 Harbor Road;Riverton;CA;94000;USA"],
+                &["item4.ADR;type=WORK;type=pref:;Suite 300;41 Harbor Road;Lakeside;CA;94000;U", " SA"],
+            ),
+            (
+                "a site",
+                &|c| c.websites[0] = "https://example.org/a,b".into(),
+                &[r"item5.URL;type=pref:https\://example.org/~nadia"],
+                &["item5.URL;type=pref:https://example.org/a,b"],
+            ),
+            (
+                "a site with a backslash",
+                &|c| c.websites[0] = r"https://example.org/a\nb".into(),
+                &[r"item5.URL;type=pref:https\://example.org/~nadia"],
+                &[r"item5.URL;type=pref:https://example.org/a\\nb"],
+            ),
+            (
+                "what the card has no line for",
+                &|c| {
+                    c.title = "Lead".into();
+                    c.birthday = Date::new(1985, 4, 12);
+                },
+                &[],
+                &["TITLE:Lead", "BDAY:1985-04-12"],
+            ),
+        ],
+    );
+    let bare = CARD.replace("UID:", "BDAY:--0412\r\nUID:");
+    check(&bare, &[("a whole birthday", &|c| c.birthday = Date::new(1985, 4, 12), &["BDAY:--0412"], &["BDAY:1985-04-12"])]);
+    // Categories on two lines stay two, and a label that is no entry's says nothing of one.
+    let odd = CARD.replace("UID:", "CATEGORIES:Speakers\r\nX-ABLabel:Stray\r\nitem2.X-ABLabel:Second\r\nUID:");
+    check(
+        &odd,
+        &[
+            ("a title", &|c| c.title = "Lead".into(), &[], &["TITLE:Lead"]),
+            ("a number", &|c| c.phones[0].value = "1".into(), &[CELL], &["TEL;type=CELL;type=VOICE;type=pref:1"]),
+            ("an address in a group", &|c| c.emails[1].value = "n@example.org".into(), &[FAMILY_EMAIL], &["item2.EMAIL;type=INTERNET:n@example.org"]),
+        ],
+    );
 }
 
 #[test]
@@ -84,6 +146,8 @@ fn entries_that_go_take_their_labels_and_new_ones_get_a_group_of_their_own() {
     });
     assert!(went.is_empty());
     assert_eq!(came, ["item6.TEL:1", "item6.X-ABLabel:Car", "TEL;TYPE=HOME:2"]);
+    let (_, _, came) = edit(CARD, |c| c.emails.push(Labeled::new("home", "a@example.org")));
+    assert_eq!(came, ["EMAIL;TYPE=INTERNET,HOME:a@example.org"]);
     // Removing the first leaves every other line as it was.
     let (_, went, came) = edit(CARD, |c| {
         c.phones.remove(0);
@@ -96,18 +160,68 @@ fn entries_that_go_take_their_labels_and_new_ones_get_a_group_of_their_own() {
 
 #[test]
 fn a_label_changes_where_the_card_says_it() {
-    let (_, went, came) = edit(CARD, |c| c.emails[1].label = "School".into());
-    assert_eq!((went, came), (vec!["item2.X-ABLabel:Family".to_string()], vec!["item2.X-ABLabel:School".to_string()]));
-    let (_, went, came) = edit(CARD, |c| c.emails[1].label = "home".into());
-    assert_eq!((went.len(), came), (2, vec!["item2.EMAIL;type=INTERNET;TYPE=HOME:nadia@family.example.org".to_string()]));
-    let (_, _, came) = edit(CARD, |c| c.phones[0].label = "fax".into());
-    assert_eq!(came, ["TEL;type=VOICE;type=pref;TYPE=FAX:+1 (555) 010-0142"]);
-    let (_, _, came) = edit(CARD, |c| c.phones[0].label = "Boat".into());
-    assert_eq!(came, ["item6.TEL;type=VOICE;type=pref:+1 (555) 010-0142", "item6.X-ABLabel:Boat"]);
-    let shared = CARD.replace("TEL;type=CELL", "item2.TEL;type=CELL");
-    let (_, went, came) = edit(&shared, |c| c.emails[1].label = "School".into());
-    assert_eq!(went.len(), 1, "the other's label stays");
-    assert_eq!(came, ["item6.EMAIL;type=INTERNET:nadia@family.example.org", "item6.X-ABLabel:School"]);
+    let family = "item2.X-ABLabel:Family";
+    check(
+        CARD,
+        &[
+            (
+                "a type for a type",
+                &|c| c.emails[0].label = "home".into(),
+                &[WORK_EMAIL],
+                &["item1.EMAIL;type=INTERNET;type=pref;TYPE=HOME:nadia.okafor@example.org"],
+            ),
+            (
+                "the owner's own for a type, in a group",
+                &|c| c.emails[0].label = "Club".into(),
+                &[WORK_EMAIL],
+                &["item1.EMAIL;type=INTERNET;type=pref:nadia.okafor@example.org", "item1.X-ABLabel:Club"],
+            ),
+            ("one of the owner's own for another", &|c| c.emails[1].label = "School".into(), &[family], &["item2.X-ABLabel:School"]),
+            ("what is a type of a number only", &|c| c.emails[1].label = "fax".into(), &[family], &["item2.X-ABLabel:fax"]),
+            (
+                "a type for the owner's own",
+                &|c| c.emails[1].label = "home".into(),
+                &[FAMILY_EMAIL, family],
+                &["item2.EMAIL;type=INTERNET;TYPE=HOME:nadia@family.example.org"],
+            ),
+            ("a number's type", &|c| c.phones[0].label = "fax".into(), &[CELL], &["TEL;type=VOICE;type=pref;TYPE=FAX:+1 (555) 010-0142"]),
+            (
+                "the owner's own for a type",
+                &|c| c.phones[0].label = "Boat".into(),
+                &[CELL],
+                &["item6.TEL;type=VOICE;type=pref:+1 (555) 010-0142", "item6.X-ABLabel:Boat"],
+            ),
+            (
+                "the owner's own for a built-in one",
+                &|c| c.phones[1].label = "Boat".into(),
+                &["item3.X-ABLabel:_$!<Other>!$_"],
+                &["item3.X-ABLabel:Boat"],
+            ),
+        ],
+    );
+    // Where another line goes by it too, it stays for that one.
+    check(
+        &CARD.replace("TEL;type=CELL", "item2.TEL;type=CELL"),
+        &[
+            (
+                "another's too, the owner's own",
+                &|c| c.emails[1].label = "School".into(),
+                &[FAMILY_EMAIL],
+                &["item6.EMAIL;type=INTERNET:nadia@family.example.org", "item6.X-ABLabel:School"],
+            ),
+            (
+                "another's too, a type",
+                &|c| c.emails[1].label = "home".into(),
+                &[FAMILY_EMAIL],
+                &["EMAIL;type=INTERNET;TYPE=HOME:nadia@family.example.org"],
+            ),
+        ],
+    );
+    let listed = CARD.replace(CELL, "TEL;TYPE=CELL,VOICE,pref:5");
+    check(
+        &listed,
+        &[("one of a list of types", &|c| c.phones[0].label = "fax".into(), &["TEL;TYPE=CELL,VOICE,pref:5"], &["TEL;TYPE=VOICE,pref;TYPE=FAX:5"])],
+    );
 }
 
 /// A card whose server writes each line break as `\r\n` in characters: it is read without them, an
@@ -162,6 +276,9 @@ fn version_4_cards_are_written_as_4() {
             "EMAIL;TYPE=WORK:mei@example.org"
         ]
     );
+    // The address as it is to be printed stays with another label.
+    let (_, _, came) = edit(card, |c| c.addresses[0].label = "work".into());
+    assert_eq!(came, ["ADR;LABEL=\"1; Sakura: Tokyo\";TYPE=work:;;1 Sakura;Minato;Tokyo;105;Japan"]);
     let new = new_card(&of(card), "urn:uuid:1", true).unwrap();
     assert!(new.contains("VERSION:4.0\r\n") && new.contains("BDAY:19910704\r\n") && new.contains("UID:urn:uuid:1\r\n"), "{new}");
 }
@@ -185,7 +302,9 @@ fn what_would_be_lost_is_refused() {
     };
     // An old card, a card in a card, a note longer than is kept here.
     assert_eq!(edit("BEGIN:VCARD\r\nVERSION:2.1\r\nFN:A\r\nEND:VCARD\r\n", &|c| c.title = "T".into()), Err(CannotEdit));
-    assert_eq!(edit(&CARD.replace("UID:", "BEGIN:X\r\nNOTE:x\r\nEND:X\r\nUID:"), &|c| c.title = "T".into()), Err(CannotEdit));
+    for inner in ["BEGIN:X\r\nNOTE:x\r\nEND:X", "BEGIN:X", "END:X"] {
+        assert_eq!(edit(&CARD.replace("UID:", &format!("{inner}\r\nUID:")), &|c| c.title = "T".into()), Err(CannotEdit), "{inner}");
+    }
     let long = CARD.replace("NOTE:", &format!("NOTE:{}", "n".repeat(100_001)));
     assert_eq!(edit(&long, &|c| c.notes = "short".into()), Err(CannotEdit));
     assert!(edit(&long, &|c| c.title = "T".into()).is_ok(), "another field can change");
@@ -310,11 +429,13 @@ fn what_would_be_cut_or_left_out_is_refused() {
     }
     // Blanks, an entry with nothing in it and a category said twice are nothing lost.
     let mut to = of(CARD);
-    to.title = " Judge ".into();
+    to.title = " Judge\tand jury ".into();
+    to.notes = "Two\u{7}\nlines".into();
     to.phones.push(Labeled::new("home", " "));
-    to.categories.extend(["Club".to_string(), "club".to_string()]);
+    to.categories.extend(["Club".to_string(), "club".to_string(), " ".to_string()]);
     let out = of(&edit_card(CARD, &to, &all()).unwrap());
-    assert_eq!((out.title.as_str(), out.phones.len()), ("Judge", of(CARD).phones.len()));
+    assert_eq!((out.title.as_str(), out.notes.as_str()), ("Judge and jury", "Two\nlines"));
+    assert_eq!((out.phones.len(), out.categories.len()), (of(CARD).phones.len(), of(CARD).categories.len() + 1));
 }
 
 /// With an entry gone, another changed and a third added at once, none gets the line of the one
@@ -343,6 +464,43 @@ fn an_entry_that_went_leaves_its_line_to_nobody() {
     to.phones = vec![phone("mobile", "+44 20 7946 0002"), phone("mobile", "+44 20 7946 0666")];
     let out = edit_card(&two, &to, &all()).unwrap();
     assert!(out.contains("TEL;TYPE=CELL,PREF:+44 20 7946 0002\r\n") && out.contains("X-B=1:+44 20 7946 0666\r\n"), "{out}");
+}
+
+/// Of each entry wanted, which of those there were it is; `None` is a new one, which gets nothing
+/// that the card says of another.
+#[test]
+fn an_entry_is_known_again_by_its_looks_its_place_or_its_label() {
+    type List = [(&'static str, &'static str)];
+    let cases: [(&str, &List, &List, &[Option<usize>]); 7] = [
+        ("one digit of seven is no likeness", &[("home", "111")], &[("work", "1234567")], &[None]),
+        ("half of it is", &[("home", "1111")], &[("work", "1122")], &[Some(0)]),
+        ("the one with its label", &[("home", "1"), ("work", "2"), ("fax", "3")], &[("home", "9999")], &[Some(0)]),
+        ("two with that label", &[("home", "1"), ("work", "2"), ("fax", "3")], &[("home", "9999"), ("home", "8888")], &[None, None]),
+        ("all changed where they are", &[("home", "111"), ("home", "222")], &[("home", "999"), ("home", "888")], &[Some(0), Some(1)]),
+        (
+            "two went between the same two",
+            &[("work", "1"), ("home", "111"), ("home", "222"), ("fax", "4")],
+            &[("work", "1"), ("home", "999"), ("fax", "4")],
+            &[Some(0), None, Some(3)],
+        ),
+        (
+            "what comes after doesn't count",
+            &[("home", "111"), ("home", "222"), ("work", "1")],
+            &[("home", "999"), ("work", "1"), ("fax", "777")],
+            &[None, Some(2), None],
+        ),
+    ];
+    for (which, were, want, expected) in cases {
+        let items = |list: &List| list.iter().map(|(label, value)| Item::Labeled(Labeled::new(*label, *value))).collect::<Vec<_>>();
+        assert_eq!(matched(&items(were).iter().collect::<Vec<_>>(), &items(want)), expected, "{which}");
+    }
+}
+
+#[test]
+fn a_card_of_as_many_lines_as_are_looked_at_is_read() {
+    let card = |more: usize| format!("BEGIN:VCARD\r\nVERSION:3.0\r\n{}END:VCARD\r\n", "X-A:1\r\n".repeat(MAX_LINES - 3 + more));
+    assert!(Doc::read(&card(0)).is_ok());
+    assert!(Doc::read(&card(1)).is_err());
 }
 
 /// A card of as many grouped lines as fit is edited (or refused) in a moment: it is done on the
@@ -408,6 +566,8 @@ fn what_a_contact_here_has_no_place_for_is_told() {
         ("X-PHONETIC-FIRST-NAME:a\r\n", "X-PHONETIC-FIRST-NAME:a"),
         ("BDAY:--0412\r\n", "BDAY:--0412"),
         ("NICKNAME:c\r\nNICKNAME:d\r\n", "NICKNAME:d"),
+        ("N:D;C;;;\r\n", "N:D;C;;;"),
+        ("BDAY:1990-04-12\r\nBDAY:1991-04-12\r\n", "BDAY:1991-04-12"),
     ] {
         assert_eq!(unshown(&card(line)), Ok(more.to_string()));
     }
@@ -438,6 +598,9 @@ fn the_details_of_what_is_shown_tell_a_changed_card() {
         let (one, other) = (card(&format!("{one}{label}")), card(&format!("{other}{label}")));
         assert!(ContactField::changed(&of(&one), &of(&other)).is_empty() && details(&one) != details(&other), "{other}");
     }
+    assert_eq!(details(&card("TEL:5")), Ok(String::new()));
+    let way = |country: &str| details(&card(&format!("item1.ADR:;;1 Oak St;Riverton;;;\r\nitem1.X-ABADR:{country}"))).unwrap();
+    assert_ne!(way("us"), way("de"));
     assert!(details("no card").is_err());
 }
 

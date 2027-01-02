@@ -576,7 +576,9 @@ mod tests {
         assert_eq!(lines("NOTE:1+1=\r\nFN:x", false), ["NOTE:1+1=", "FN:x"]);
         // The parameters may themselves be folded before the `:` comes.
         assert_eq!(lines("NOTE;CHARSET=UTF-8;\r\n ENCODING=QUOTED-PRINTABLE:a=\r\nb", false), ["NOTE;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:ab"]);
-        // A soft break at the very end of a card doesn't eat the END line, and one at the end of the text is harmless.
+        // A soft break at the very end of a card doesn't eat the END line, nor the BEGIN of the next,
+        // and one at the end of the text is harmless.
+        assert_eq!(lines("NOTE;QUOTED-PRINTABLE:a=\r\nBEGIN:VCARD\r\n", false), ["NOTE;QUOTED-PRINTABLE:a=", "BEGIN:VCARD"]);
         assert_eq!(lines("NOTE;QUOTED-PRINTABLE:a=\r\nEND:VCARD\r\n", false), ["NOTE;QUOTED-PRINTABLE:a=", "END:VCARD"]);
         assert_eq!(lines("NOTE;QUOTED-PRINTABLE:a=", false), ["NOTE;QUOTED-PRINTABLE:a="]);
     }
@@ -599,18 +601,33 @@ mod tests {
 
     #[test]
     fn types_come_in_every_spelling() {
-        let types = |line: &str| ContentLine::parse(line).unwrap().types();
-        assert_eq!(types("TEL;TYPE=WORK,VOICE:1"), ["WORK", "VOICE"]);
-        assert_eq!(types("TEL;type=work;type=voice:1"), ["WORK", "VOICE"]);
-        assert_eq!(types("TEL;WORK;VOICE:1"), ["WORK", "VOICE"]);
-        assert_eq!(types("TEL;VALUE=uri;TYPE=\"voice,cell\";PREF=1:tel:+1-555-0100"), ["VOICE", "CELL"]);
-        assert_eq!(types("TEL;TYPE=:1").len(), 0);
-        assert_eq!(types("TEL:1").len(), 0);
+        for (line, types) in [
+            ("TEL;TYPE=WORK,VOICE:1", &["WORK", "VOICE"][..]),
+            ("TEL;type=work;type=voice:1", &["WORK", "VOICE"]),
+            ("TEL;WORK;VOICE:1", &["WORK", "VOICE"]),
+            ("TEL;VALUE=uri;TYPE=\"voice,cell\";PREF=1:tel:+1-555-0100", &["VOICE", "CELL"]),
+            ("TEL;TYPE=:1", &[]),
+            ("TEL:1", &[]),
+        ] {
+            assert_eq!(ContentLine::parse(line).unwrap().types(), types, "{line}");
+        }
         let bare = ContentLine::parse("NOTE;CHARSET=utf-8;QUOTED-PRINTABLE;;X-THING:a").unwrap();
         assert_eq!(bare.param("ENCODING"), Some("QUOTED-PRINTABLE"));
         assert_eq!(bare.param("CHARSET"), Some("utf-8"));
         assert_eq!(bare.types(), ["X-THING"]);
         assert_eq!(ContentLine::parse("PHOTO;BASE64;JPEG:AAAA").unwrap().param("ENCODING"), Some("BASE64"));
+    }
+
+    #[test]
+    fn parameters_that_say_nothing_are_left_out_and_many_are_capped() {
+        let hollow = ContentLine::parse("TEL;=x;TYPE=;LANG=fr:1").unwrap();
+        assert_eq!(hollow.params, [Param { name: "LANG".into(), values: vec!["fr".into()] }]);
+        assert_eq!(ContentLine::parse("NOTE;ENCODING=;ENCODING=b:").unwrap().param("ENCODING"), Some("b"));
+        let many = MAX_PARAMS + 6;
+        assert_eq!(ContentLine::parse(&format!("TEL{}:1", ";TYPE=a".repeat(many))).unwrap().params.len(), MAX_PARAMS);
+        let list = vec!["a"; many].join(",");
+        assert_eq!(ContentLine::parse(&format!("TEL;TYPE={list}:1")).unwrap().params[0].values.len(), MAX_PARAMS);
+        assert_eq!(ContentLine::parse(&format!("TEL;TYPE=\"{list}\":1")).unwrap().types().len(), MAX_PARAMS);
     }
 
     #[test]
@@ -623,9 +640,11 @@ mod tests {
         assert!(physical.iter().all(|l| l.len() <= 75), "{physical:?}");
         assert!(physical.iter().skip(1).all(|l| l.starts_with(' ')));
         assert_eq!(lines(&out, false), [line]);
-        let mut exact = String::new();
-        fold(&mut exact, &"x".repeat(76));
-        assert_eq!(exact, format!("{}\r\n x\r\n", "x".repeat(75)));
+        for (length, folded) in [(75, format!("{}\r\n", "x".repeat(75))), (76, format!("{}\r\n x\r\n", "x".repeat(75)))] {
+            let mut exact = String::new();
+            fold(&mut exact, &"x".repeat(length));
+            assert_eq!(exact, folded, "{length} octets");
+        }
     }
 
     #[test]

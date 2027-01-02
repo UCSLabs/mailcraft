@@ -11,6 +11,10 @@ fn one_whole_card_is_somebody() {
     let ServerCard::Person(c) = read_card(ADA) else { panic!("a person") };
     assert_eq!((c.display_name.as_str(), c.uid.as_str()), ("Ada Example", "a"));
     assert!(matches!(read_card(&format!("\u{feff}{}", ADA.replace("\r\n", "\n"))), ServerCard::Person(_)));
+    for line in ["KIND:individual", "NOTE:group", "NICKNAME:group"] {
+        let card = ADA.replace("UID:a", line);
+        assert!(matches!(read_card(&card), ServerCard::Person(_)), "{line} is no group");
+    }
 }
 
 #[test]
@@ -19,18 +23,22 @@ fn a_group_is_no_person() {
     assert_eq!(read_card("BEGIN:VCARD\nVERSION:3.0\nFN:Family\nX-ADDRESSBOOKSERVER-KIND:group\nEND:VCARD\n"), ServerCard::Group);
 }
 
+/// What comes before the card or after its end is no part of it, nor is what is left then all of it.
 #[test]
 fn a_part_of_a_card_several_or_none_says_nothing() {
-    for text in ["", "<html>busy</html>", "BEGIN:VCARD\r\nFN:Ada", &ADA.repeat(2), "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:\r\nEND:VCARD\r\n", "END:VCARD"]
-    {
-        assert_eq!(read_card(text), ServerCard::Unreadable, "{text}");
+    for (which, text) in [
+        ("nothing", ""),
+        ("a page", "<html>busy</html>"),
+        ("no end", "BEGIN:VCARD\r\nFN:Ada"),
+        ("only an end", "END:VCARD"),
+        ("two cards", &ADA.repeat(2)),
+        ("nothing in it", "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:\r\nEND:VCARD\r\n"),
+        ("something before it", &format!("NOTE:x\r\n{ADA}")),
+        ("something after it", &format!("{ADA}FN:Trailing\r\n")),
+        ("something after it and a second end", &format!("{ADA}FN:Trailing\r\nEND:VCARD\r\n")),
+    ] {
+        assert_eq!(read_card(text), ServerCard::Unreadable, "{which}");
     }
-}
-
-/// What comes after the card's end is no part of it, nor is what is before such a part all of it.
-#[test]
-fn a_card_with_something_after_its_end_says_nothing() {
-    assert_eq!(read_card("BEGIN:VCARD\nFN:Partial\nEND:VCARD\nFN:Trailing\nEND:VCARD"), ServerCard::Unreadable);
     assert!(matches!(read_card(&format!("{ADA}\r\n \r\n")), ServerCard::Person(_)), "blank lines are nothing");
 }
 

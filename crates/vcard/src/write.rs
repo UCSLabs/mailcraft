@@ -183,6 +183,7 @@ mod tests {
                 Labeled::new("fax", "+1 555 010 0144"),
                 Labeled::new("Car, old", "+1 555 010 0145"),
                 Labeled::new("", "+1 555 010 0146"),
+                Labeled::new("home", " "),
             ],
             addresses: vec![
                 PostalAddress {
