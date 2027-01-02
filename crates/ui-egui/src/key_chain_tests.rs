@@ -583,7 +583,9 @@ fn a_window_that_opens_under_a_dialog_waits() {
 }
 
 /// A list is open in New Contact, and an agent's question comes up over both: Escape is the
-/// question's, and the list stays open for the next one.
+/// question's, and the list stays open for the next one. Until it has been
+/// on the screen for half a second with nothing pressed (`agent_gate::OnScreen`, #2233), Escape and Enter
+/// say nothing, and they don't reach the list either.
 #[test]
 fn a_list_under_an_agents_question_waits() {
     let mut h = window("view.people");
@@ -597,6 +599,13 @@ fn a_list_under_an_agents_question_waits() {
     let _ = crate::control::handle(h.state_mut(), &ctx, &req.from_agent(vec![]));
     h.run_steps(3);
     assert_eq!(h.state().asking.len(), 1);
+    for key in [Key::Escape, Key::Enter] {
+        testing::key(&mut h, key);
+        assert!(h.state().asking.len() == 1 && rx.try_recv().is_err(), "{key:?} before the question answers: it says nothing");
+        assert!(egui::Popup::is_any_open(&h.ctx), "{key:?} before the question answers: the list stays");
+    }
+    // (A while with nothing pressed: Escape on the question says no from then.)
+    h.run_steps(45);
     testing::key(&mut h, Key::Escape);
     assert!(h.state().asking.is_empty() && rx.try_recv().is_ok_and(|v| v["ok"] == false), "the question said no");
     assert!(egui::Popup::is_any_open(&h.ctx), "the list stays");

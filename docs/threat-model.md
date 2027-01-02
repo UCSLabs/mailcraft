@@ -841,17 +841,28 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   `ui.copySelection` (text the owner selected in a message) is never for agents, as
   `ui.copyLinkAddress` is; saving or sending an appointment in its window
   (`ui.eventWindow` `do`) runs later as the owner, so it asks `send` and the question names the
-  people invited.
+  title, when it is (with the zone while the calendar is shown in another than the computer's
+  own), how it repeats (by the days of the series' own zone, which is named when the calendar is shown
+  in another) and the people invited, as the save would leave them and never as the agent says. The
+  title is shown whole and on one line, with characters that turn text around or show nothing written
+  as their code, and with its own quotation marks as `'`. A yes saves and sends nothing once
+  anything the save would leave has changed, also what the question doesn't say, such as the place or
+  the text, and also when that happens after the yes: the window compares it in the frame that saves,
+  once it has taken in what the owner typed there. What only a server notes (its marks, who has
+  answered, the link to join by) isn't compared; what people are called is, when the window gives the
+  people. The place and the text are in no question, error or log for it (#2233).
 - **A question is answered only once it could be read.** The buttons of an agent's question do
   nothing until that question has been on the screen for half a second without a break: over
   everything else in the main window (it is brought to the top in each frame), in a window that has the
   keyboard and that the system doesn't call minimised or covered, with its buttons standing still.
   Each question is timed for itself, the time starts again when one of these stops being so, and a
   press that began before then counts for nothing. A click, a tap, a screen reader and Space wait
-  alike. Enter and Escape say no, as before. Until the owner has answered, an agent only reads
+  alike. So do Enter and Escape, which say no, and the time starts again with each key or click that
+  comes meanwhile: the main window comes forward for the question, and the owner may still be typing
+  for another (#2233). Until the owner has answered, an agent only reads
   (the next point). A window of another program that covers part
   of this one without taking the keyboard isn't noticed, and where drawing alone takes more than a
-  second a frame the buttons may stay off: Escape still says no.
+  second a frame the buttons may stay off: the question is then a no when it runs out.
   In a question of the window's own, the button that deletes, discards, switches or sends waits in the
   same way, unless the owner's hand brought up that dialog (`crates/ui-egui/src/agent_gate.rs`:
   `OnScreen`; tests in `agent_answers_tests.rs`, `agent_questions_tests.rs`).

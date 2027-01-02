@@ -145,7 +145,7 @@ fn a_message_windows_keys_are_those_of_the_set() {
         let mut h = Harness::builder().with_size(vec2(1000.0, 700.0)).allow_missing_glyphs().build_ui_state(
             |ui, (app, what)| {
                 app.hit.clear();
-                let _ = contents(app, ui, 1, what, true, None);
+                let _ = contents(app, ui, 1, what, true, Default::default());
             },
             (app, what),
         );

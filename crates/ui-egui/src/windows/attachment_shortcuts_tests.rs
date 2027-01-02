@@ -6,7 +6,7 @@ use egui_kittest::Harness;
 use mailcraft_engine::Session;
 use mailcraft_model::{Attachment, FolderKind};
 
-use super::{Verdict, What, contents};
+use super::{Asked, Verdict, What, contents};
 use crate::{MailApp, Services, attachment_preview};
 
 #[test]
@@ -25,7 +25,7 @@ fn a_native_message_window_keeps_its_delete_shortcut_with_the_attachment_ribbon(
     let mut h = Harness::builder().with_size(vec2(1000.0, 700.0)).allow_missing_glyphs().build_ui_state(
         |ui, (app, what, closed)| {
             app.hit.clear();
-            *closed = matches!(contents(app, ui, WINDOW, what, true, None), Verdict::Close);
+            *closed = matches!(contents(app, ui, WINDOW, what, true, Asked::default()), Verdict::Close);
         },
         (app, what, false),
     );

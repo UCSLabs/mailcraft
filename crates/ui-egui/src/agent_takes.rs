@@ -31,13 +31,14 @@ pub(crate) fn named(app: &MailApp, id: &str, mut params: Value) -> Value {
     if id == "ui.alwaysDownloadPictures" && ["sender", "domain", "message"].into_iter().any(given) {
         return params;
     }
-    // (The window it closes, saves or sends, by what is in it; "all" says itself.)
-    if matches!(id, "ui.eventWindow" | "ui.closeWindow")
+    // (The window it closes, by what is in it; "all" says itself. What `ui.eventWindow` saves or sends is
+    // its `item`, which the gate puts there.)
+    if id == "ui.closeWindow"
         && let Some(fields) = params.as_object_mut()
     {
         fields.remove("title");
         if fields.get("all").and_then(Value::as_bool) != Some(true)
-            && let Some(title) = crate::windows::window_title(app, id, &Value::Object(fields.clone()))
+            && let Some(title) = crate::windows::window_title(app, &Value::Object(fields.clone()))
         {
             fields.insert("title".into(), json!(title));
         }

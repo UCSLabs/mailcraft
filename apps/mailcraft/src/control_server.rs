@@ -17,14 +17,10 @@ use std::time::Duration;
 
 use mailcraft_engine::agent::Unanswered;
 use mailcraft_ui_egui::ControlRequest;
-use mailcraft_ui_egui::control::{Ticket, unanswered};
+use mailcraft_ui_egui::control::{ANSWER_WAIT, Ticket, unanswered};
 use serde_json::{Value, json};
 
 use crate::loopback::{Conn, Opening, listen};
-
-/// How long the window's answer to a request is waited for, before the connection is told that none
-/// came ([`unanswered`]) and its next request is read.
-const ANSWER_WAIT: Duration = Duration::from_secs(60);
 
 /// Longer request lines are refused (and the connection closed) until a request with the key has
 /// been accepted on the connection.

@@ -189,6 +189,14 @@ const ROWS: &[Row] = &[
     (&["account.graphSwitch", "ui.switchToGraph"], &["answer"], As(|s| json!({"account": account(s), "answer": "later"}), "on IMAP for now")),
     (OUTLOOK, &["account"], Whole(|s, t| json!({"account": called(s, t)}))),
     (&["ui.eventWindow"], &["do"], Whole(|_, t| json!({"do": t}))),
+    (
+        &["ui.eventWindow"],
+        &["item"],
+        As(
+            |_| json!({"do": "save", "item": {"title": "Review", "start": "2026-11-02T10:00:00", "end": "2026-11-02T11:00:00"}}),
+            "\u{201c}Review\u{201d} (2026-11-02 10:00 to 11:00)",
+        ),
+    ),
     (&["ui.eventWindow"], &["attendees"], Whole(|_, t| json!({"do": "send", "attendees": [format!("{t}@example.org")]}))),
     (&["ui.dialog"], &["name"], Whole(|_, t| json!({"name": t, "unsaved": {"form": "task", "title": "Call"}}))),
     (MEETINGS, &["title"], Whole(|s, t| meeting(s, "title", json!(t)))),

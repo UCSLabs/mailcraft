@@ -5,7 +5,10 @@
 //! in advance), and those go through [`mailcraft_engine::agent`]'s gate here. A command that is
 //! not for agents, or names a file, is refused; one that needs the owner is asked about in a
 //! question over the window ("An agent wants to send …"), whose default answer is no. It runs
-//! only on the owner's yes; nobody's answer within [`WAIT_MS`] is a no. While a question is up,
+//! only on the owner's yes; nobody's answer within [`WAIT_MS`] is a no. The main window, where the
+//! question is, is asked to come forward for it, and no other window (a message's, an appointment's,
+//! the calendar's) is made while it is up, unless it has something to save or send, or keeps MailCraft
+//! from quitting (`windows::show_native`, #2233). While a question is up,
 //! no input from the control channel reaches the window, and an agent does nothing but the reads in
 //! [`READS`]; so it is while the window has a field for a secret or a question of its own ([`held`]).
 //! The owner's own scripts go on, and the yes reaches only what the question showed ([`agent::bind`], kept in the question's own
@@ -23,8 +26,16 @@ use crate::control::{ControlRequest, Outcome};
 use crate::theme::{Tokens, semibold};
 use crate::widgets::primary_button;
 
-/// How long a question waits for the owner (the control channel gives up at 60 s).
+/// How long a question waits for the owner, from when the window took the agent's request in, but
+/// never past [`LAST_MS`] from when the request was made: a busy window may take it in late.
 pub const WAIT_MS: f64 = 50_000.0;
+
+/// The latest a question runs out, from when its request was made ([`ControlRequest::made`]): five
+/// seconds before the control channel stops waiting for the answer
+/// ([`crate::control::ANSWER_WAIT`]), so that the agent has the owner's answer, or the no, and not
+/// a "timeout" with the question still up (#2233). Questions run out by the clock the control channel
+/// waits by ([`crate::control::clock_ms`]), which setting the computer's time doesn't move.
+pub const LAST_MS: f64 = crate::control::ANSWER_WAIT.as_secs_f64() * 1000.0 - 5_000.0;
 
 /// What an agent may still ask for while it is [`held`]: control methods and commands that read, and
 /// change nothing of the window, its focus, what is selected, the mailbox or when anything happens.
@@ -92,7 +103,7 @@ const STILL: f32 = 0.5;
 
 /// How long a question has been on the screen without a break, over everything in its window and
 /// with its buttons in one place: they answer only after [`ENOUGH`] of it, and only a press that
-/// began after that.
+/// began after that. (Of an agent's question so do Enter and Escape: [`keys`].)
 #[derive(Clone, Default)]
 pub(crate) struct OnScreen {
     /// The pass it came on the screen in; none: it isn't.
@@ -107,6 +118,11 @@ pub(crate) struct OnScreen {
 }
 
 impl OnScreen {
+    /// Whether it has been, as of the last frame that showed it.
+    fn ready(&self) -> bool {
+        self.shown >= ENOUGH
+    }
+
     /// It is drawn in this pass, where the owner can see it or not (`seen`): whether its buttons
     /// answer now.
     fn drawn(&mut self, ctx: &egui::Context, seen: bool) -> bool {
@@ -122,7 +138,7 @@ impl OnScreen {
             *self = OnScreen { since: Some(ctx.cumulative_pass_nr()), ..OnScreen::default() };
         }
         self.last = now;
-        let ready = self.shown >= ENOUGH;
+        let ready = self.ready();
         ctx.request_repaint_after(std::time::Duration::from_secs_f64(if ready { BEAT } else { STEP / 2.0 }));
         ready
     }
@@ -159,6 +175,7 @@ pub struct Asking {
     pub what: String,
     allow: Vec<Class>,
     reply: Sender<Value>,
+    /// When it runs out, by [`crate::control::clock_ms`].
     deadline: f64,
     /// The mailbox it is about (`Session::openings`): its ids are that mailbox's (#503).
     opening: u64,
@@ -176,6 +193,14 @@ pub struct Asking {
     shown: agent::bind::Shown,
     /// And the windows as it saw them (AU3-20).
     windows: crate::windows::Seen,
+    /// What the save or the send of an appointment's window would leave: a yes is to all of it,
+    /// also what the question doesn't say (#2233). Kept here, and never in the agent's params.
+    saves: Option<crate::forms::Saves>,
+    /// The main window, where it is drawn, was asked to come forward for it, while not minimized
+    /// ([`show`], #2233).
+    raised: bool,
+    /// And while it was covered, when nothing was drawn ([`tick`]).
+    called: bool,
     on_screen: OnScreen,
     /// The end of it has been on the screen (in a small window it scrolls).
     read: bool,
@@ -296,7 +321,7 @@ pub(crate) fn begin(app: &mut MailApp, now: f64) {
     if secret_shown(app) {
         app.secret_at = now;
     }
-    expire(app, now);
+    expire(app, crate::control::clock_ms());
     if let Some(before) = app.brought.before.take() {
         mark_changed(app, &before);
     }
@@ -758,7 +783,7 @@ fn asks_as_the_window(app: &MailApp, id: &str, params: &Value) -> Option<String>
 fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, params: Value, allow: &[Class]) -> Outcome {
     // Numbers are read as the commands read them (`12.0` is `12`), once: what is judged, asked about, held
     // to the yes and run is this one value.
-    let mut params = mailcraft_engine::p::plain_numbers(params);
+    let params = mailcraft_engine::p::plain_numbers(params);
     if let Some(why) = asks_as_the_window(app, id, &params) {
         return err(why);
     }
@@ -766,11 +791,6 @@ fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, params: Value, allow:
     // yes is for the messages as they are now.
     if !held(app) {
         app.save_due_drafts();
-    }
-    // The question names the people the window would write to, as the form has them now.
-    if id == "ui.eventWindow" && params.is_object() {
-        let people = crate::windows::event_window_people(app, &params);
-        params["attendees"] = json!(people);
     }
     let params = crate::agent_takes::named(app, id, as_the_window_has_it(app, id, params));
     if let Some(why) = overwrites(app, id, &params) {
@@ -841,6 +861,11 @@ fn queue(
     if let Some(why) = not_again(app, class) {
         return err(why);
     }
+    // (Taken in so late that it has run out, it is never drawn. The owner saw nothing to say no to.)
+    let (now, last) = (crate::control::clock_ms(), req.made + LAST_MS);
+    if now >= last {
+        return Outcome::Done(nobody_answered(id));
+    }
     // The message asked about is the one that goes, whichever is current when the owner answers.
     if id == "compose.send" && params.is_null() {
         params = json!({});
@@ -862,6 +887,7 @@ fn queue(
     let (taken, items) = undo_takes(app, id);
     let steps = app.session.undo_steps_moved();
     let recipients = if id == "compose.send" { crate::send_warnings::snapshot(app, &params) } else { Value::Null };
+    let saves = crate::windows::event_window_saves(app, id, &params);
     app.asking.push_back(Asking {
         id: id.to_string(),
         recipients,
@@ -875,11 +901,14 @@ fn queue(
         what,
         allow: allow.to_vec(),
         reply: req.reply.clone(),
-        deadline: crate::now_ms() + WAIT_MS,
+        deadline: (now + WAIT_MS).min(last),
         opening: app.session.openings(),
         warnings,
         shown,
         windows: crate::windows::seen(app),
+        saves,
+        raised: false,
+        called: false,
         on_screen: OnScreen::default(),
         read: false,
     });
@@ -903,12 +932,18 @@ fn attention(app: &MailApp) {
 /// Each frame, minimized too (`MailApp::logic`; the question is drawn only in `ui`, which doesn't
 /// run then): a question nobody answered in time is a no, and the agent is told so before the
 /// control channel gives up on its own (else it hears only "timeout", while the question stays
-/// in the window unanswered). A frame comes when the first one waiting runs out.
+/// in the window unanswered). A frame comes when the first one waiting runs out. A main window that
+/// is covered is asked to come forward from here, once for each question: [`show`] would ask only
+/// once it is drawn again (#2233).
 pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
-    let now = crate::now_ms();
+    let now = crate::control::clock_ms();
     expire(app, now);
-    if let Some(a) = app.asking.front() {
-        ctx.request_repaint_after(std::time::Duration::from_millis((a.deadline - now).max(1.0) as u64));
+    let Some(a) = app.asking.front_mut() else { return };
+    ctx.request_repaint_after(std::time::Duration::from_millis((a.deadline - now).max(1.0) as u64));
+    // (`raised` is left to `show`: a program hidden on macOS counts as covered too, and the system
+    // doesn't bring its windows forward.)
+    if !a.raised && crate::windows::main_is_covered(ctx) && !std::mem::replace(&mut a.called, true) {
+        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
     }
 }
 
@@ -916,8 +951,18 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
 /// says (#494): an appointment, a contact or a task with changes that aren't saved, in the dialog
 /// that `ui.closeDialog` closes or `ui.dialog` puts another in place of, or in a window of its
 /// own that `ui.closeWindow` closes, or that closes with its appointment when that is taken away.
-/// (Another mailbox in view waits for them: [`overwrites`].)
+/// (Another mailbox in view waits for them: [`overwrites`].) And with the appointment that
+/// `ui.eventWindow` would save or send (`item`: its title and when it is) and the people it would
+/// write to (`attendees`), which the question names (#2233).
 fn as_the_window_has_it(app: &MailApp, id: &str, mut params: Value) -> Value {
+    if id == "ui.eventWindow" && params.is_object() {
+        let saves = crate::windows::event_window_saves(app, id, &params).unwrap_or_default();
+        (params["attendees"], params["item"]) = (json!(saves.people), saves.item);
+        // (The command takes none of these: shown after the question's words, they would pass for its own.)
+        if let Some(fields) = params.as_object_mut() {
+            fields.retain(|key, _| !crate::forms::SAID_OF_AN_EVENT.contains(&key.as_str()));
+        }
+    }
     let removes = matches!(id, "calendar.delete" | "calendar.removeCalendar" | "edit.undo" | "edit.redo")
         || (id == "calendar.paste" && params.get("cut").and_then(Value::as_bool) == Some(true));
     if !removes && !matches!(id, "ui.closeDialog" | "ui.dialog" | "ui.closeWindow") {
@@ -1148,6 +1193,11 @@ pub fn answer(app: &mut MailApp, yes: bool) {
     answer_with(app, if yes { Answer::Yes } else { Answer::No });
 }
 
+/// Tells the owner that a yes did nothing: it was to something else than there is now.
+pub(crate) fn say_it_changed(app: &mut MailApp) {
+    app.status(tl!("Nothing was done: what the agent asked about changed after you were asked."));
+}
+
 /// The owner's answer to the question on screen.
 pub fn answer_with(app: &mut MailApp, said: Answer) {
     let Some(a) = app.asking.pop_front() else { return };
@@ -1188,8 +1238,10 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
             }
             || (undoing && (app.session.undo_steps_moved() != a.steps || agent::describe(&app.session, &a.id, &params) != a.what));
         // Nor anything but what the question showed (AU3-24): what the command would take from the
-        // window, what it names, and the windows, as they were.
-        let reach = if crate::windows::seen(app) != a.windows {
+        // window, what it names, and the windows, as they were. (An appointment's window is held
+        // to all it would save, also what the question has no room for or doesn't say.)
+        let saves = crate::windows::event_window_saves(app, &a.id, &params);
+        let reach = if crate::windows::seen(app) != a.windows || saves != a.saves {
             Err(format!("the windows `{}` was asked about have changed since the owner was asked: nothing was done. Ask the owner again", a.id))
         } else {
             a.shown.check(&app.session, &a.id, &params)
@@ -1204,7 +1256,7 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
             _ if more => err(format!("`{}` would now do more than the owner was asked about; nothing was done", a.id)),
             _ if let Some(why) = overwrites(app, &a.id, &params) => err(why),
             _ if let Err(why) = &reach => {
-                app.status(tl!("Nothing was done: what the agent asked about changed after you were asked."));
+                say_it_changed(app);
                 err(why)
             }
             // The owner's answer to the send warnings they were shown, and only to those (#509).
@@ -1223,7 +1275,16 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
                     Ok(agent::bind::Reach::Only(only)) => Some(only),
                     _ => None,
                 };
-                run(app, &a.id, params, &allow, only, true)
+                // (An appointment's window saves or sends when it is next drawn: that yes is for
+                // the same then too.)
+                let window = saves.map(|saves| (params.clone(), saves));
+                let out = run(app, &a.id, params, &allow, only, true);
+                if let (Some((params, saves)), Outcome::Done(done)) = (window, &out)
+                    && done.get("ok").and_then(Value::as_bool) == Some(true)
+                {
+                    crate::windows::agreed(app, &params, saves);
+                }
+                out
             }
             Verdict::Refuse(why) => err(why),
             Verdict::Ask(..) => err(format!("`{}` would now do more than the owner was asked about; nothing was done", a.id)),
@@ -1247,13 +1308,17 @@ pub fn forget(app: &mut MailApp) {
     }
 }
 
-/// Questions nobody answered in time are a no.
+/// What the agent is told of `id` when the owner didn't answer in time.
+fn nobody_answered(id: &str) -> Value {
+    json!({"ok": false, "error": format!("the owner didn't answer about `{id}` in time: nothing was done"), "reason": Unanswered::OwnerSilent.as_str()})
+}
+
+/// Questions nobody answered by `now` ([`crate::control::clock_ms`]) are a no.
 pub fn expire(app: &mut MailApp, now: f64) {
     while app.asking.front().is_some_and(|a| now >= a.deadline) {
         if let Some(a) = app.asking.pop_front() {
             keep_answer(app, a.class, true);
-            let error = format!("the owner didn't answer about `{}` in time: nothing was done", a.id);
-            let _ = a.reply.send(json!({"ok": false, "error": error, "reason": Unanswered::OwnerSilent.as_str()}));
+            let _ = a.reply.send(nobody_answered(&a.id));
         }
     }
 }
@@ -1280,19 +1345,44 @@ pub(crate) fn layer() -> egui::LayerId {
 /// Enter or Escape answers no to the agent's question. It is on top of everything, so nothing
 /// under the question gets the same key, its repeats included (#393, #406). Only a new press
 /// answers, once the question was on the screen: not a key that was already held down when it
-/// came up, nor one pressed before it was drawn.
+/// came up, nor one pressed before it was drawn, nor one that comes before its buttons answer
+/// ([`OnScreen`]): the main window came forward for the question, and the key was meant for where the
+/// owner was typing (#2233). That one is still the question's, and says nothing.
 pub fn keys(app: &mut MailApp, ctx: &egui::Context) {
-    if app.asking.is_empty() {
-        return;
-    }
+    let Some(a) = app.asking.front() else { return };
+    let ready = a.on_screen.ready();
     // (Not a button of the question either: the next question's would be pressed with it.)
     let (enter, escape) = (crate::keys::take_enter_out(ctx, layer()), crate::keys::take_escape(ctx, layer()));
-    if enter || escape {
+    let said_no = ready && (enter || escape);
+    if said_no {
         answer(app, false);
-        // The frame's other keys were pressed with the question on screen: none reaches what is
-        // under it (Delete with the Escape that says no; #503).
-        ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Key { .. })));
     }
+    // The frame's other keys were pressed with the question on screen: none reaches what is under
+    // it (Delete with the Escape that says no; #503). Until its buttons answer none of them takes a
+    // key, and the lists and the calendar under it would (Space ticks a task off). In the frame that
+    // first draws it they are still for where the owner is typing.
+    if said_no || (!ready && ctx.memory(|m| m.top_modal_layer()) == Some(layer())) {
+        ctx.input_mut(|i| i.events.retain(|e| !typed(e)));
+    }
+}
+
+/// Whether `e` is from the keyboard. Cmd+C, X and V (and the keys that are the same elsewhere) come
+/// as a copy, cut or paste and not as a key (egui-winit, and `paste_keys` under Wayland), and text
+/// from an input method as its own event.
+fn typed(e: &egui::Event) -> bool {
+    use egui::Event::{Copy, Cut, Ime, Key, Paste, PasteImage, Text};
+    matches!(e, Key { .. } | Text(_) | Copy | Cut | Paste(_) | PasteImage(_) | Ime(_))
+}
+
+/// Whether a key or a button went down in this frame, as it came in: before anything took it.
+fn pressed(ctx: &egui::Context) -> bool {
+    use egui::Event::{Key, PointerButton};
+    ctx.input(|i| {
+        i.raw.events.iter().any(|e| match e {
+            Key { pressed, .. } | PointerButton { pressed, .. } => *pressed,
+            e => typed(e),
+        })
+    })
 }
 
 /// A question of the window's own ([`asks`]) is about to be drawn on `layer`: whether its ways of
@@ -1369,16 +1459,30 @@ pub(crate) fn out_of_sight(app: &mut MailApp, ctx: &egui::Context) {
 }
 
 /// The question over the window, when there is one. Enter and Escape say no ([`keys`]). Its buttons
-/// answer once it has been on the screen for a while ([`OnScreen`]), however they are pressed.
+/// answer once it has been on the screen for a while ([`OnScreen`]), however they are pressed. Keys and
+/// clicks that come before then were on their way to where the owner was working: the while starts
+/// again with each (#2233).
 pub fn show(app: &mut MailApp, ctx: &egui::Context) {
-    expire(app, crate::now_ms());
+    expire(app, crate::control::clock_ms());
     // (A window behind others may be covered, which not every system says: it has to be in front.)
     let seen = !crate::out_of_sight::window_out_of_sight(ctx, app.window_hidden) && ctx.input(|i| i.focused);
     let Some(a) = app.asking.front_mut() else { return };
+    // The main window is asked to come forward for it, once: over other programs, and over a window
+    // of its own that the system put in front of it, such as an agent's message, which opens without
+    // the keyboard (#2233). The system does nothing for one that is minimized, so that is asked once it
+    // is back on screen. Nor for one that has the keyboard already: an agent's message that opened in
+    // front of it while the owner was in it can stay there, a case left open. (None is made while a
+    // question is up: `windows::show_native`.)
+    if !crate::windows::main_is_minimized(ctx) && !std::mem::replace(&mut a.raised, true) {
+        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
+    }
     // Nothing is over it, a panel, a menu or a tip, as the last frame was drawn and as this one is so
     // far; and it is brought over whatever came up since.
     let top = ctx.memory(|m| m.layer_ids().filter(|l| m.areas().is_visible(l)).last() == Some(layer()));
     ctx.move_to_top(layer());
+    if !a.on_screen.ready() && pressed(ctx) {
+        a.on_screen = OnScreen::default();
+    }
     let ready = a.on_screen.drawn(ctx, seen && top);
     let since = a.on_screen.since;
     let was_read = a.read;
@@ -1529,7 +1633,7 @@ mod tests {
         // Nobody answers: no. (Asked again so soon after one: `agent_held_tests.rs`.)
         a.said_no.clear();
         let (_, rx) = ask(&mut a, "compose.send", json!({}), vec![]);
-        expire(&mut a, crate::now_ms() + WAIT_MS + 1.0);
+        expire(&mut a, crate::control::clock_ms() + WAIT_MS + 1.0);
         assert!(rx.try_recv().unwrap()["error"].as_str().unwrap().contains("in time"));
         assert_eq!(sent(&a), 0);
         a.said_no.clear();

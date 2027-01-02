@@ -52,7 +52,7 @@ pub(super) const WORDS: &[(&str, &[&str])] = &[
     ("ui.allowAutomaticReplies", &["account"]),
     ("ui.allowSharedSend", &["account"]),
     ("ui.allowSharedCalendars", &["account"]),
-    ("ui.eventWindow", &["do", "attendees"]),
+    ("ui.eventWindow", &["do", "attendees", "item"]),
     ("ui.dialog", &["name"]),
     ("calendar.new", MEETING),
     ("calendar.newMeeting", MEETING),

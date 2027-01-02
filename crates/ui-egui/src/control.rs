@@ -35,8 +35,30 @@ pub struct ControlRequest {
     /// From an agent (the MCP bridge marks its requests), with what the owner allowed it in
     /// advance; `None`: the owner's own script.
     pub agent: Option<Vec<mailcraft_engine::agent::Class>>,
+    /// When it was made, by [`clock_ms`]: the control channel hands it to the window just after,
+    /// and from then waits [`ANSWER_WAIT`] for the answer.
+    pub made: f64,
     /// Whether the window took it in, or its caller stopped waiting first ([`Ticket`]).
     ticket: Ticket,
+}
+
+/// How long the control channel waits for the window's answer to a request it handed over, before
+/// the connection is told that none came ([`unanswered`]) and its next request is read.
+pub const ANSWER_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Milliseconds since the first time it was read, on the clock the control channel waits
+/// [`ANSWER_WAIT`] by: natively the system's clock that only goes on, the same on every thread (in
+/// the web build, which has no control channel, the browser's clock). An agent's question runs out
+/// by it (#2233), not by the wall clock ([`crate::now_ms`]), which can be set back or on while the
+/// question is up: set back, the question would still be up after the control channel had
+/// answered "timeout".
+pub fn clock_ms() -> f64 {
+    static STARTED: std::sync::OnceLock<mailcraft_time::Stopwatch> = std::sync::OnceLock::new();
+    let ms = STARTED.get_or_init(mailcraft_time::Stopwatch::start).so_far().as_secs_f64() * 1000.0;
+    // As a test stopped it and moved it on ([`crate::stop_clock`], [`crate::move_clocks`]).
+    #[cfg(test)]
+    let ms = crate::stopped_clock(ms) + crate::moved_clocks().1;
+    ms
 }
 
 /// What became of a request between its caller and the window, so that the caller's answer is true:
@@ -83,7 +105,7 @@ pub(crate) const NOT_BEFORE_CLOSING: &str = "MailCraft closed before it took the
 impl ControlRequest {
     pub fn new(method: impl Into<String>, params: Value) -> (Self, std::sync::mpsc::Receiver<Value>) {
         let (tx, rx) = std::sync::mpsc::channel();
-        (Self { method: method.into(), params, reply: tx, agent: None, ticket: Ticket::default() }, rx)
+        (Self { method: method.into(), params, reply: tx, agent: None, made: clock_ms(), ticket: Ticket::default() }, rx)
     }
 
     /// The request's [`Ticket`], for its caller and for the window.

@@ -477,8 +477,9 @@ fn discard_asks_anew_about_a_message_that_changed_meanwhile() {
     assert!(h.state().session.composing_by_id(id).is_none() && h.state().dialog.is_none());
 }
 
-/// Let `ms` go by for the questions.
+/// Let `ms` go by for the questions, the window's own and an agent's (which go by another clock).
 fn later(h: &mut Window, ms: f64) {
+    agent_gate::expire(h.state_mut(), crate::control::clock_ms() + ms);
     let now = crate::now_ms() + ms;
     agent_gate::begin(h.state_mut(), now);
 }
