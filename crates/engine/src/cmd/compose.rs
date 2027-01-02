@@ -2657,7 +2657,7 @@ fn check_names(s: &mut Session, v: &Value) -> CmdResult {
                 // One that is somebody's by an agent's word alone is asked about, never put in: the
                 // owner sees the address first.
                 let mut agents = false;
-                for k in s.mailbox.contacts.values().filter(|k| k.matches(&typed)) {
+                for k in s.mailbox.contacts.values().filter(|k| k.is_called(&typed)) {
                     let owners = k.owners_address();
                     agents |= owners.is_none() && k.address().is_some();
                     if let Some(address) = owners.or_else(|| k.address()).filter(|x| !addresses.iter().any(|y| y.same_mailbox(x))) {
