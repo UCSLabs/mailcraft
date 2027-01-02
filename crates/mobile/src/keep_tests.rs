@@ -332,6 +332,16 @@ fn a_file_that_cannot_be_kept_aside_is_never_written_over() {
     assert_eq!(std::fs::read(dir.file()).unwrap(), junk);
 }
 
+/// What the mailbox's folder holds, by name; `numbers` among it is a number and nothing else.
+fn left(dir: &Dir) -> Vec<String> {
+    if let Ok(text) = std::fs::read_to_string(dir.0.join("numbers")) {
+        text.parse::<u64>().unwrap();
+    }
+    let mut names: Vec<String> = std::fs::read_dir(&dir.0).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    names.sort();
+    names
+}
+
 #[test]
 fn removing_the_data_removes_the_files_and_the_sign_ins() {
     let dir = Dir::new();
@@ -347,12 +357,12 @@ fn removing_the_data_removes_the_files_and_the_sign_ins() {
     block_on(core.delete_local_data()).unwrap();
     // The holds went with the mailbox: a new account given the same number is not held back.
     assert!(!core.sync.lock().sr.held(account));
-    assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 0);
+    assert_eq!(left(&dir), ["numbers"]);
     assert!(platform.secrets.kept.lock().unwrap().is_empty());
     assert!(subjects(&core).is_empty());
     // Nothing comes back by itself, and a new change is kept again.
     std::thread::sleep(Duration::from_millis(400));
-    assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 0);
+    assert_eq!(left(&dir), ["numbers"]);
     fill(&core);
     block_on(core.save_now()).unwrap();
     assert_eq!(on_disk(&dir.file()).len(), 3);
@@ -428,7 +438,7 @@ fn a_removal_whose_sign_ins_stay_lets_go_of_the_mail_it_deleted() {
     let (core, platform) = with_stored_sign_in(&dir);
     platform.secrets.stuck.store(true, Ordering::Relaxed);
     assert!(matches!(block_on(core.delete_local_data()), Err(CoreError::Failed { .. })));
-    assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 0, "the mail's files went");
+    assert_eq!(left(&dir), ["numbers"], "the mail's files went");
     nothing_old_comes_back(&core, &dir);
     // The retry still removes the sign-in it couldn't before.
     platform.secrets.stuck.store(false, Ordering::Relaxed);
@@ -458,7 +468,7 @@ fn a_removal_where_both_fail_but_some_files_went_lets_go_of_the_mail() {
     restore_access(&dir.0);
     platform.secrets.stuck.store(false, Ordering::Relaxed);
     block_on(core.delete_local_data()).unwrap();
-    assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 0);
+    assert_eq!(left(&dir), ["numbers"]);
     assert!(platform.secrets.kept.lock().unwrap().is_empty());
 }
 
@@ -741,4 +751,117 @@ fn junk_directories_never_panic() {
     let plain = Core::start(FakePlatform::new(), Session::empty).unwrap();
     block_on(plain.save_now()).unwrap();
     block_on(plain.delete_local_data()).unwrap();
+}
+
+#[test]
+fn a_number_from_before_a_removal_never_names_anything_after_it() {
+    let dir = Dir::new();
+    let core = open(&dir);
+    fill(&core);
+    let numbers = |core: &Core| -> Vec<u64> {
+        block_on(core.call(|s| {
+            let mb = &s.mailbox;
+            let parts = [mb.accounts.iter().map(|a| a.id).collect(), mb.folders.iter().map(|f| f.id).collect::<Vec<_>>()];
+            Ok(parts.into_iter().flatten().chain(mb.messages.keys().copied()).chain(mb.calendars.iter().map(|c| c.id)).collect())
+        }))
+        .unwrap()
+    };
+    let before = numbers(&core);
+    let highest = *before.iter().max().unwrap();
+    let was: Vec<(u64, u64)> = block_on(core.call(|s| Ok(s.mailbox.messages.values().map(|m| (m.id, m.folder)).collect()))).unwrap();
+    block_on(core.delete_local_data()).unwrap();
+    fill(&core);
+    assert!(numbers(&core).iter().all(|n| *n > highest), "{before:?} then {:?}", numbers(&core));
+    // A notification's button from before it finds nothing to act on.
+    let subjects_before = subjects(&core);
+    for (message, folder) in was {
+        assert!(!block_on(core.notice_command(message, folder, "mail.delete".into())).unwrap_or(false));
+    }
+    assert_eq!(subjects(&core), subjects_before);
+    // Kept with the mailbox: after a restart the count goes on.
+    block_on(core.save_now()).unwrap();
+    core.shutdown();
+    drop(core);
+    let core = open(&dir);
+    assert!(block_on(core.call(|s| Ok(s.mailbox.alloc_id()))).unwrap() > highest);
+}
+
+/// The next id a core opened in `dir` gives.
+fn next_id(dir: &Dir) -> u64 {
+    let core = open(dir);
+    let id = block_on(core.call(|s| Ok(s.mailbox.alloc_id()))).unwrap();
+    core.shutdown();
+    id
+}
+
+#[test]
+fn a_mailbox_that_begins_anew_goes_on_counting_whatever_became_of_the_old_one() {
+    type Ending = fn(&Dir, &Core);
+    let endings: [(&str, Ending); 5] = [
+        ("removed, and the app ended before anything else was done", |_, core| {
+            block_on(core.delete_local_data()).unwrap();
+        }),
+        ("its files went with no core open, as a removal cut short is finished", |dir, _| crate::remove_mailbox(dir.path().into()).unwrap()),
+        ("the file alone went, and the removal stopped there", |dir, _| std::fs::remove_file(dir.file()).unwrap()),
+        ("unreadable, and set aside", |dir, _| std::fs::write(dir.file(), b"not a mailbox").unwrap()),
+        ("removed twice", |dir, core| {
+            block_on(core.delete_local_data()).unwrap();
+            crate::remove_mailbox(dir.path().into()).unwrap();
+        }),
+    ];
+    for (what, ending) in endings {
+        let dir = Dir::new();
+        let core = open(&dir);
+        fill(&core);
+        block_on(core.save_now()).unwrap();
+        let highest = block_on(core.call(|s| Ok(s.mailbox.last_id_handed_out()))).unwrap();
+        assert!(highest > 1);
+        // (As the process that ends: nothing more is written by it.)
+        ending(&dir, &core);
+        core.shutdown();
+        if what.starts_with("unreadable") {
+            std::fs::write(dir.file(), b"not a mailbox").unwrap();
+        }
+        assert!(next_id(&dir) > highest, "{what}");
+    }
+}
+
+#[test]
+fn a_mailbox_from_before_the_number_was_kept_has_it_from_its_first_opening() {
+    let dir = Dir::new();
+    let core = open(&dir);
+    fill(&core);
+    block_on(core.save_now()).unwrap();
+    let highest = block_on(core.call(|s| Ok(s.mailbox.last_id_handed_out()))).unwrap();
+    core.shutdown();
+    std::fs::remove_file(dir.0.join("numbers")).unwrap();
+    open(&dir).shutdown();
+    crate::remove_mailbox(dir.path().into()).unwrap();
+    assert!(next_id(&dir) > highest);
+    // A number nobody wrote here is none: nothing is given out past what a mailbox takes.
+    for junk in ["", "-4", "lots", "18446744073709551615", "99999999999999999999999999999999999999999999"] {
+        crate::remove_mailbox(dir.path().into()).unwrap();
+        std::fs::write(dir.0.join("numbers"), junk).unwrap();
+        assert!(next_id(&dir) < 1 << 20, "{junk}");
+    }
+}
+
+#[test]
+fn a_notification_still_queued_is_not_told_after_a_removal() {
+    use crate::{NotificationRecord, NotificationTopic};
+    let dir = Dir::new();
+    let core = open(&dir);
+    fill(&core);
+    drain(&core);
+    let notification = NotificationRecord {
+        key: 1,
+        topic: NotificationTopic::Mail,
+        title: "Ada Example".into(),
+        body: "The plan".into(),
+        message: None,
+        group: None,
+    };
+    core.sink().push(Event::Notification { notification });
+    block_on(core.delete_local_data()).unwrap();
+    assert!(!drain(&core).iter().any(|e| matches!(e, Event::Notification { .. })));
 }

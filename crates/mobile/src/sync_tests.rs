@@ -492,6 +492,32 @@ fn a_flag_marked_complete_is_the_same_change_whenever_it_is_looked_at() {
 }
 
 #[test]
+fn what_no_server_has_is_counted_offline_and_held_back_too() {
+    let (runner, _) = stand_in();
+    let (core, platform, account) = signed_in(runner);
+    block_on(core.background_sync(10_000)).unwrap();
+    assert_eq!(block_on(core.not_sent()).unwrap(), crate::NotSent { messages: 0, changes: 0, only_here: 0 });
+    *platform.net.lock().unwrap() = NetworkKind::Offline;
+    block_on(core.hold_background_sync(account, true)).unwrap();
+    block_on(core.call(move |s| {
+        s.prefs.offline = true;
+        let id = s.mailbox.messages.keys().copied().next().unwrap();
+        s.run("mail.flag", &json!({ "ids": [id] }))?;
+        let folder = s.mailbox.folder_of_kind(account, mailcraft_model::FolderKind::Outbox).unwrap();
+        // One that waits for a run, and one that waits for the owner.
+        for held in ["", "refused"] {
+            let m = mailcraft_model::Message { account, folder, held: held.into(), ..Default::default() };
+            s.mailbox.add_message(m).unwrap();
+        }
+        s.mailbox_changed();
+        Ok(())
+    }))
+    .unwrap();
+    assert!(!block_on(core.changes_waiting()).unwrap(), "no run is asked for");
+    assert_eq!(block_on(core.not_sent()).unwrap(), crate::NotSent { messages: 2, changes: 1, only_here: 0 });
+}
+
+#[test]
 fn a_change_waits_to_go_unless_working_offline_or_held() {
     let (runner, _) = stand_in();
     let (core, platform, id) = signed_in(runner);

@@ -247,7 +247,7 @@ internal data class EventDraft(
     }
 }
 
-/** What the owner is asked before a command that makes a server write to people. */
+/** What the owner is asked before a command that makes a server write to people, or that another app asked for. */
 internal sealed interface Ask {
     /** Saving a meeting with people invited on a server's calendar: write to them, or keep it here. */
     data class Invite(val draft: EventDraft) : Ask
@@ -257,6 +257,12 @@ internal sealed interface Ask {
 
     /** Deleting: all of a series or one time of it; and for a meeting organised here, telling the people or not. */
     data class Delete(val detail: EventDetailModel, val occurrence: LocalDate?) : Ask
+
+    /**
+     * A calendar file another app handed over: what it [holds], and the very [bytes] a yes is for.
+     * [answered] is called when the owner said yes or no.
+     */
+    class Import(val holds: IcsLook.Holds, val bytes: ByteArray, val answered: () -> Unit = {}) : Ask
 }
 
 /** `text` as a JSON string, quoted, with what JSON can't hold escaped. */

@@ -142,6 +142,14 @@ pub(crate) fn counted(html: &str, env: &Env) -> Vec<Block> {
     build_with(html, false, env, false, None, ComposeTables::Off, Record::Seen).blocks
 }
 
+/// What the pane shows of `html`, its pictures not decoded, and how many bytes of it the pane counts
+/// against [`MAX_INPUT`]: all but the pictures written into it. With more than that, or with
+/// [`MAX_BLOCKS`] blocks, it doesn't read it all.
+pub fn measured(html: &str) -> (Vec<Block>, usize) {
+    let built = build_with(html, false, &Env::default(), false, None, ComposeTables::Off, Record::Seen);
+    (built.blocks, html.len().saturating_sub(built.pictures))
+}
+
 /// The `cid:` addresses of the pictures a pane `env` has a place for: those it draws, and the
 /// spacers it leaves out for their size alone ([`Seen::spacers`]). Never one hidden, in a
 /// `<template>` or past the caps.
@@ -162,6 +170,8 @@ pub(crate) struct Built {
     pub hidden: String,
     /// What of it is shown, token by token, when that was asked for.
     pub seen: Option<Seen>,
+    /// The bytes read that aren't counted against [`MAX_INPUT`]: the pictures written into the message.
+    pub pictures: usize,
 }
 
 pub(crate) fn build(html: &str, decode: bool, env: &Env, keep_hidden: bool) -> Built {
@@ -626,7 +636,7 @@ fn build_in_place(
     let dark_design = look.dark_design();
     let hidden = builder.unseen.take().unwrap_or_default();
     let (blocks, seen) = builder.finish();
-    Built { blocks, dark_design, hidden, seen }
+    Built { blocks, dark_design, hidden, seen, pictures }
 }
 
 /// Whether a picture's address is a `cid:` one: an attached picture.
@@ -742,6 +752,7 @@ impl Style {
             strike: self.strike,
             code: self.code,
             link: self.link.clone(),
+            inert: None,
             bare: self.bare && self.link.is_some(),
             found: false,
             cut: false,

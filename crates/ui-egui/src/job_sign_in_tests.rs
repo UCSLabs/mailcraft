@@ -338,6 +338,69 @@ fn a_jobs_renewed_token_is_kept_when_the_sign_in_is_the_same() {
     }
 }
 
+/// What the old sign-in's mailbox says of its automatic replies is not the account's now: neither
+/// what a job on its way brings, nor what was read before, nor a change that waits to go.
+#[test]
+fn automatic_replies_of_the_old_sign_in_are_let_go_of() {
+    use mailcraft_model::auto_replies::{AutoReplies, AutoReplyStatus};
+    let away = || AutoReplies { status: Some(AutoReplyStatus::AlwaysEnabled), ..Default::default() };
+    for change in [Change::Nothing, Change::Client, Change::Tenant] {
+        let kept = change == Change::Nothing;
+        let (mut app, owner, _, hosts, _) = window();
+        // On its way.
+        assert!(app.auto_replies_tick_at(0.0));
+        change.make(&mut app, owner);
+        let (_, tx) = first(&hosts.replies);
+        tx.send(AutoRepliesResult { account: owner, setting: Some(away()), ..Default::default() }).unwrap();
+        app.poll_auto_replies();
+        assert_eq!(app.auto_replies_known(owner).is_some(), kept, "{change:?}: on its way");
+        // Read before, and a change that waits for the permission, or for its turn.
+        let (mut app, owner, _, hosts, _) = window();
+        assert!(app.auto_replies_tick_at(0.0));
+        let (_, tx) = first(&hosts.replies);
+        tx.send(AutoRepliesResult { account: owner, setting: Some(away()), ..Default::default() }).unwrap();
+        app.poll_auto_replies();
+        app.session.driver.auto_replies.hold(owner, away());
+        app.session.driver.auto_replies.waiting.insert(owner, away());
+        change.make(&mut app, owner);
+        assert_eq!(app.auto_replies_known(owner).is_some(), kept, "{change:?}: read before");
+        let driver = &app.session.driver.auto_replies;
+        assert_eq!((driver.held.len(), driver.waiting.len()), if kept { (1, 1) } else { (0, 0) }, "{change:?}: waiting");
+    }
+}
+
+/// Other people's times as the old sign-in may see them are not shown under the new one.
+#[test]
+fn free_and_busy_times_of_the_old_sign_in_are_let_go_of() {
+    for change in [Change::Nothing, Change::Client, Change::Tenant] {
+        let (mut app, owner, _, hosts, _) = window();
+        let calendar = free_busy_calendar(&mut app, owner);
+        let (day, people) = (mailcraft_time::Date::new(2026, 10, 14).unwrap(), ["kit@example.net".to_string()]);
+        let answer = |app: &mut MailApp, at: f64| {
+            assert!(app.free_busy_at(calendar, &people, day, at).pending);
+            let (_, tx) = first(&hosts.free_busy);
+            (tx, FreeBusyResult { account: owner, error: "the old sign-in's words".into(), ..Default::default() })
+        };
+        let note = |app: &MailApp| app.session.driver.free_busy.known.iter().any(|k| k.error == "the old sign-in's words");
+        // On its way.
+        let (tx, result) = answer(&mut app, 1.0);
+        change.make(&mut app, owner);
+        tx.send(result).unwrap();
+        app.poll_free_busy();
+        assert_eq!(note(&app), change == Change::Nothing, "{change:?}: on its way");
+        // Found out before.
+        let (mut app, owner, _, hosts, _) = window();
+        let calendar = free_busy_calendar(&mut app, owner);
+        assert!(app.free_busy_at(calendar, &people, day, 1.0).pending);
+        let (_, tx) = first(&hosts.free_busy);
+        tx.send(FreeBusyResult { account: owner, error: "the old sign-in's words".into(), ..Default::default() }).unwrap();
+        app.poll_free_busy();
+        assert!(note(&app));
+        change.make(&mut app, owner);
+        assert_eq!(note(&app), change == Change::Nothing, "{change:?}: found out before");
+    }
+}
+
 /// An Inbox check that gave way to a run keeps the sign-in its answer brings later, but only the
 /// one it was started with.
 #[test]
@@ -382,8 +445,9 @@ fn a_token_that_is_let_go_of_counts_as_no_renewal() {
         let (_, tx) = first(&hosts.replies);
         tx.send(AutoRepliesResult { account: owner, tokens: renewed, sign_in_refused: true, ..Default::default() }).unwrap();
         app.poll_auto_replies();
-        let waits = matches!(app.session.driver.auto_replies.trouble.get(&owner), Some(RepliesTrouble::SignInOver(given)) if *given == old);
-        assert_eq!(waits, over, "automatic replies, {change:?}");
+        // (The whole answer is let go of: nothing is said of the sign-in the account has now.)
+        let trouble = app.session.driver.auto_replies.trouble.get(&owner);
+        assert!(!matches!(trouble, Some(RepliesTrouble::SignInOver(_))), "automatic replies, {change:?}: {trouble:?}");
     }
 }
 

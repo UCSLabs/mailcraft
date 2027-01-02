@@ -265,3 +265,26 @@ fn moving_on_a_selection_moved_out_of_an_imap_account_finds_each_move_where_it_l
     assert_eq!(mb.pending.len(), N as usize);
     assert!(mb.pending.iter().all(|p| matches!(p, Pending::Move { account, to, .. } if *account == imap && *to == archive)));
 }
+
+/// The waiting changes of a file are looked at as it is read: in time that grows with their number and
+/// the folders', not with one times the other. Of two folders that follow one mailbox, the first counts.
+#[test]
+fn many_waiting_moves_among_many_folders_are_repaired_at_once() {
+    let Fixture { mut mb, imap, .. } = fixture();
+    let (inbox, archive) = (folder(&mb, imap, FolderKind::Inbox), folder(&mb, imap, FolderKind::Archive));
+    for n in 0..40_000 {
+        let id = mb.alloc_id();
+        mb.folders.push(Folder { id, account: imap, name: format!("f{n}"), remote: format!("box/{n}"), uid_validity: 7, ..Folder::default() });
+    }
+    let message = mb.add_message(Message { folder: archive, account: imap, ..Default::default() }).unwrap();
+    let id = mb.alloc_id();
+    mb.folders.push(Folder { id, account: imap, name: "Twice".into(), remote: "INBOX".into(), uid_validity: 7, ..Folder::default() });
+    // (To a message that isn't in the folder they name, so that none is kept and none counts.)
+    let to = |from: &str, to: Id| Pending::Move { account: imap, message, from: from.into(), uid: 9, synced: None, to };
+    mb.pending = vec![to("box/39999", inbox); 400_000];
+    mb.pending.push(to("INBOX", archive));
+    let begun = Instant::now();
+    mb.repair();
+    assert!(begun.elapsed() < Duration::from_secs(10), "{:?}", begun.elapsed());
+    assert_eq!(mb.pending, [to("INBOX", archive)]);
+}

@@ -12,7 +12,9 @@
 //! - Saving: after a change once a few seconds have passed ([`EVERY`]), before a send (the
 //!   host's `persist`), at `save_now` and when the core ends. A failed save is reported (once
 //!   per streak) and tried again ([`RETRY`]); the engine leaves the last good file as it was.
-//! - Removing the data deletes everything in the directory.
+//! - Removing the data deletes everything in the directory but one number ([`NUMBERS`]): from
+//!   where on a mailbox that begins anew gives its ids, so that a notification, a button or a
+//!   reminder from before never names something that came after.
 
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -21,7 +23,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use mailcraft_engine::Session;
-use mailcraft_model::Mailbox;
+use mailcraft_model::{Id, Mailbox};
 
 use crate::CoreError;
 use crate::events::{Event, EventSink, StorageNotice};
@@ -32,6 +34,11 @@ pub(crate) const FILE_NAME: &str = "mailbox.mailcraft";
 /// How long after a change the autosave waits, and how long after a failed save.
 pub(crate) const EVERY: Duration = if cfg!(test) { Duration::from_millis(60) } else { Duration::from_secs(3) };
 pub(crate) const RETRY: Duration = if cfg!(test) { Duration::from_millis(150) } else { Duration::from_secs(10) };
+/// The file that says from where on a fresh mailbox numbers what it holds: a number and nothing
+/// else. It is above every id in the mailbox's file (written before it), and it is never removed.
+pub(crate) const NUMBERS: &str = "numbers";
+/// How far above the ids given out that number is put, so that it is seldom written.
+const NUMBERS_AHEAD: Id = 65_536;
 /// The longest a directory name may be.
 const MAX_DIR_BYTES: usize = 4096;
 
@@ -41,6 +48,8 @@ struct State {
     /// When the autosave is due, once the mailbox has changed.
     due: Option<Instant>,
     failing: bool,
+    /// What [`NUMBERS`] holds.
+    numbers: Id,
     /// `false` when the file couldn't be read and couldn't be kept aside: nothing is written.
     writable: bool,
 }
@@ -68,7 +77,7 @@ impl Keep {
             return Err(bad("it is not a folder"));
         }
         let path = dir.join(FILE_NAME);
-        let state = State { saved: None, due: None, failing: false, writable: true };
+        let state = State { saved: None, due: None, failing: false, numbers: read_numbers(&dir), writable: true };
         Ok(Arc::new(Keep { dir, path, sink, state: Mutex::new(state) }))
     }
 
@@ -80,18 +89,39 @@ impl Keep {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// A mailbox that begins anew, its ids above those of any kept here before.
+    fn fresh(&self) -> Mailbox {
+        Mailbox::with_local_account_from("", "", self.lock().numbers)
+    }
+
+    /// Have every fresh mailbox from now on, after a restart too, give its ids from `first` on or above.
+    /// (A disk that won't take the number doesn't stop a save or a removal: it is tried again at the next.)
+    pub(crate) fn number_from(&self, first: Id) {
+        if first <= self.lock().numbers {
+            return;
+        }
+        let ahead = first.saturating_add(NUMBERS_AHEAD);
+        match mailcraft_engine::store::write_atomic(&self.dir.join(NUMBERS), ahead.to_string().as_bytes()) {
+            Ok(()) => self.lock().numbers = ahead,
+            Err(e) => log::error!("the number ids go on from couldn't be kept: {e}"),
+        }
+    }
+
     /// The mailbox the file holds (or a new one). Never fails: what can't be read is put aside.
     pub(crate) fn open(&self) -> Mailbox {
         match fs::symlink_metadata(&self.path) {
             Ok(_) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Mailbox::with_local_account("", ""),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                mailcraft_engine::store::begin_at(&self.path);
+                return self.fresh();
+            }
             Err(e) => {
                 // The file may be there and can't be looked at now: nothing is written over it
                 // until it can be read or set aside (a restart tries again).
                 log::error!("the mailbox file couldn't be looked at: {e}");
                 self.lock().writable = false;
                 self.sink.push(Event::StorageNotice { notice: StorageNotice::NotKept, detail: String::new() });
-                return Mailbox::with_local_account("", "");
+                return self.fresh();
             }
         }
         // An encrypted mailbox (a phone has no key for one) stays where it is, beside its content:
@@ -100,15 +130,19 @@ impl Keep {
             log::error!("the mailbox file is an encrypted one, and its key isn't here");
             self.lock().writable = false;
             self.sink.push(Event::StorageNotice { notice: StorageNotice::NotKept, detail: String::new() });
-            return Mailbox::with_local_account("", "");
+            return self.fresh();
         }
+        // (Not looked at is whose word it is, `Opened::word`: the file is in the app's own private place,
+        // where nothing opens another, and no screen here could ask about what would be held. In docs/gaps.md.)
         let opened = catch_unwind(AssertUnwindSafe(|| mailcraft_engine::store::open(&self.path)))
             .unwrap_or_else(|_| Err("the file crashed the reader".to_string()));
         match opened {
-            Ok(o) => {
+            Ok(mut o) => {
                 if let Some(detail) = o.notice() {
                     log::warn!("the mailbox file: {detail}");
                     self.sink.push(Event::StorageNotice { notice: StorageNotice::PartlyRead, detail });
+                    // (What was lost may have had the highest ids.)
+                    o.mailbox.ids_from(self.lock().numbers);
                 }
                 o.mailbox
             }
@@ -121,7 +155,7 @@ impl Keep {
                         self.sink.push(Event::StorageNotice { notice: StorageNotice::NotKept, detail: String::new() });
                     }
                 }
-                Mailbox::with_local_account("", "")
+                self.fresh()
             }
         }
     }
@@ -143,6 +177,9 @@ impl Keep {
     /// The session is built: what it holds is what the file holds.
     pub(crate) fn opened(&self, session: &Session) {
         let existed = fs::symlink_metadata(&self.path).is_ok();
+        if existed {
+            self.number_from(session.mailbox.last_id_handed_out().saturating_add(1));
+        }
         self.lock().saved = existed.then(|| session.rev());
     }
 
@@ -170,6 +207,7 @@ impl Keep {
                 return Ok(());
             }
         }
+        self.number_from(session.mailbox.last_id_handed_out().saturating_add(1));
         let saved = catch_unwind(AssertUnwindSafe(|| mailcraft_engine::store::save(&self.path, &session.mailbox)))
             .unwrap_or_else(|_| Err("saving crashed; the last good file is kept".to_string()));
         saved?;
@@ -199,7 +237,8 @@ impl Keep {
         }
     }
 
-    /// Delete everything the directory holds (the mailbox, its content, what was kept aside), then
+    /// Delete everything the directory holds (the mailbox, its content, what was kept aside) but
+    /// [`NUMBERS`], then
     /// forget what the engine knows of it. Entries that are links are removed, never followed.
     pub(crate) fn delete_all(&self) -> Result<(), String> {
         let mut failed = 0usize;
@@ -210,6 +249,9 @@ impl Keep {
                         failed += 1;
                         continue;
                     };
+                    if entry.file_name() == NUMBERS {
+                        continue;
+                    }
                     let p = entry.path();
                     let real_dir = fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_dir());
                     let done = if real_dir { fs::remove_dir_all(&p) } else { fs::remove_file(&p) };
@@ -233,4 +275,21 @@ impl Keep {
         st.failing = false;
         st.writable = true;
     }
+}
+
+/// What [`NUMBERS`] in `dir` says; 1 when there is none that can be read.
+fn read_numbers(dir: &Path) -> Id {
+    use std::io::Read;
+    let mut text = String::new();
+    let read = fs::File::open(dir.join(NUMBERS)).and_then(|f| f.take(32).read_to_string(&mut text));
+    read.ok().and_then(|_| text.trim().parse().ok()).unwrap_or(1)
+}
+
+/// Delete the phone's mailbox in `data_dir` with no core open on it: a removal of the owner's that
+/// was cut short ([`crate::Core::delete_local_data`]) is finished this way before one is opened. An
+/// error says that some of it is still there.
+#[uniffi::export]
+pub fn remove_mailbox(data_dir: String) -> Result<(), CoreError> {
+    let sink = EventSink { queue: crate::queue::Queue::new() };
+    Keep::prepare(&data_dir, sink)?.delete_all().map_err(|reason| CoreError::Failed { reason })
 }

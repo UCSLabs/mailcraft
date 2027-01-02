@@ -634,9 +634,9 @@ fn the_addresses_of_subscribed_calendars_in_memory_go_too() {
 /// starts again, for a page can't quit.
 #[test]
 fn in_a_browser_it_says_so() {
-    let asked = super::question(true).text;
+    let asked = super::question(true, &[]).text;
     assert!(asked.contains("in this browser") && !asked.contains("credential store"), "{asked}");
-    assert!(super::question(false).text.contains("on this computer"));
+    assert!(super::question(false, &[]).text.contains("on this computer"));
     let report = WipeReport { failed: vec![("mailcraft.ui.v1".into(), Why::Io("refused".into()))], ..WipeReport::default() };
     assert!(super::lines(&report, true).last().unwrap().contains("starts again"));
     assert!(super::lines(&report, false).last().unwrap().contains("quits"));
@@ -679,6 +679,57 @@ fn the_key_of_an_encrypted_mailbox_goes_only_with_the_mailbox() {
         // One that stays is said to, and why: the owner may look through the store.
         let told = matches!(&a.dialog, Some(Dialog::Report { lines, .. }) if lines.iter().any(|l| l.contains(&entry) && l.contains("the mailbox, which is still there")));
         assert_eq!(told, !removes, "{removes} {by_hand}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// While the open mailbox's place is another's, or can't be reached, its key stays, and is said to: the mailbox
+/// is somewhere, whatever became of its name.
+#[cfg(unix)]
+#[test]
+fn the_key_of_a_mailbox_that_is_out_of_reach_stays() {
+    use mailcraft_engine::store::{self, convert, seal};
+    struct Removes;
+    impl DataWipe for Removes {
+        fn erase(&self, mailbox: Option<&Path>) -> WipeReport {
+            let _ = std::fs::remove_file(mailbox.unwrap());
+            WipeReport::default()
+        }
+    }
+    for how in ["the file moved, a link to it left", "another folder by its name", "its folder away"] {
+        let dir = std::env::temp_dir().join(format!("mailcraft-ui-removal-away-{}-{}", std::process::id(), how.len()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (mail, disk) = (dir.join("mail"), dir.join("disk/deep"));
+        std::fs::create_dir_all(&mail).unwrap();
+        std::fs::create_dir_all(&disk).unwrap();
+        let file = mail.join("mailbox.mailcraft");
+        store::save(&file, &mailcraft_model::Mailbox::with_local_account("", "")).unwrap();
+        let (id, key) = (seal::MailboxId::random().unwrap(), seal::MailboxKey::random().unwrap());
+        convert::encrypt(&file, id, &key, &Default::default(), &Default::default()).unwrap();
+        store::open(&file).unwrap();
+        match how {
+            "the file moved, a link to it left" => {
+                std::fs::rename(&file, disk.join("m.mailcraft")).unwrap();
+                std::os::unix::fs::symlink(disk.join("m.mailcraft"), &file).unwrap();
+            }
+            _ => {
+                std::fs::rename(&mail, disk.join("mail")).unwrap();
+                if how == "another folder by its name" {
+                    std::fs::create_dir(dir.join("theirs")).unwrap();
+                    std::os::unix::fs::symlink(dir.join("theirs"), &mail).unwrap();
+                }
+            }
+        }
+        let entry = mailcraft_host::mailbox_keys::entry(&id);
+        let store = Store::default();
+        store.set(&entry, &key.recovery()).unwrap();
+        let mut a = app(&Host::default(), &store);
+        a.services.data_wipe = Some(Box::new(Removes));
+        a.session.path = Some(file);
+        a.execute("ui.removeAllData", json!({})).unwrap();
+        assert!(store.get(&entry).is_some(), "{how}");
+        let told = matches!(&a.dialog, Some(Dialog::Report { lines, .. }) if lines.iter().any(|l| l.contains(&entry) && l.contains("the mailbox, which is still there")));
+        assert!(told, "{how}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -881,4 +932,23 @@ fn an_account_or_message_named_by_a_decimal_number_is_the_one_asked_about() {
     let name = |a: &MailApp, id: serde_json::Value| crate::files::export_name(a, "file.exportMessage", &json!({"id": id}));
     assert_ne!(name(&a, json!(one)), name(&a, json!(other)));
     assert_eq!(name(&a, json!(other as f64)), name(&a, json!(other)));
+}
+
+/// Before all of it goes, the owner is told of mailboxes in MailCraft's folder that couldn't be saved in their place.
+#[test]
+fn the_question_names_the_mailboxes_kept_unsaved() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-unsaved-named-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut a = app(&Host::default(), &Store::default());
+    a.services.data_folder = Some(DataFolder { path: dir.clone(), open: Box::new(|_| Ok(())) });
+    let text = |a: &MailApp| a.data_removal_question().unwrap().text;
+    assert!(!text(&a).contains("couldn't be saved in their place"));
+    for n in 0..12 {
+        std::fs::write(dir.join(format!("mailbox unsaved {n}.mailcraft")), "x").unwrap();
+    }
+    let said = text(&a);
+    assert!(said.contains("couldn't be saved in their place") && said.contains("mailbox unsaved 11.mailcraft"), "{said}");
+    assert!(!said.contains("mailbox unsaved 0.mailcraft") && said.contains('…'), "the newest, and that there are more: {said}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

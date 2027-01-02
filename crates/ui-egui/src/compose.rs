@@ -677,9 +677,8 @@ fn action_bar(app: &mut MailApp, ui: &mut Ui, c: &Shown, window: Option<u64>) {
 
         let actions = |app: &mut MailApp, ui: &mut Ui| {
             let shortcut = crate::widgets::shortcut_text(app, "compose.send");
-            if primary_button(ui, send, true).on_hover_text(format!("{send} ({shortcut})")).clicked() {
-                let _ = app.run("compose.send", json!({}));
-            }
+            let button = primary_button(ui, send, true).on_hover_text(format!("{send} ({shortcut})"));
+            send_if_pressed(app, "bar", &button);
             crate::send_later::arrow(ui, app);
             for (icon, label, command, enabled) in tools {
                 let button = if labeled { icon_text_button(ui, icon, label, enabled) } else { icon_button(ui, icon, label, ACTION_ICON, enabled) };
@@ -721,6 +720,15 @@ fn action_bar(app: &mut MailApp, ui: &mut Ui, c: &Shown, window: Option<u64>) {
     ui.painter().line_segment([pos2(r.min.x, r.max.y), pos2(r.max.x, r.max.y)], Stroke::new(1.0, t.border));
 }
 
+/// Send, by one of its buttons (`site`: which).
+pub(crate) fn send_if_pressed(app: &mut MailApp, site: &'static str, button: &egui::Response) {
+    let item = crate::agent_gate::Item::Compose(app.session.compose_id().unwrap_or(0));
+    let press = crate::agent_gate::send_pressed(app, site, item, button);
+    if press != crate::agent_gate::Press::No {
+        let _ = crate::agent_gate::send(app, press, "compose.send", json!({}));
+    }
+}
+
 /// Send, beside the lines of a message in a window of its own, as tall as To and Cc.
 fn send_beside(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
@@ -736,9 +744,7 @@ fn send_beside(app: &mut MailApp, ui: &mut Ui) {
     let sc = crate::widgets::shortcut_text(app, "compose.send");
     let resp = resp.on_hover_text(format!("{label} ({sc})"));
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    if resp.clicked() {
-        let _ = app.run("compose.send", json!({}));
-    }
+    send_if_pressed(app, "beside", &resp);
 }
 
 /// The lines of the message: From (when there is a choice), To, Cc, Bcc, Reply to and Subject.

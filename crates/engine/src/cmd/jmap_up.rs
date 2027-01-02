@@ -62,6 +62,10 @@ fn mailboxes_of(mb: &Mailbox, account: Id) -> HashMap<Id, &str> {
 /// spelled out, and how many there are. What waits in the Outbox is sent, not changed.
 pub fn changes(mb: &Mailbox, account: Id, limit: usize) -> (Vec<JmapChange>, usize) {
     let (mut changes, mut count) = (Vec::new(), 0usize);
+    // (What came with a mailbox file waits for the owner, [`mailcraft_model::FromFile`].)
+    if mb.from_file.mail {
+        return (changes, count);
+    }
     let mut note = |change: &dyn Fn() -> JmapChange| {
         if changes.len() < limit {
             changes.push(change());

@@ -11,7 +11,8 @@
 //! answers it: through the event on the account's server when the server has put it on the
 //! calendar already, which is how the organizer comes to hear; and for an account whose calendar
 //! is kept here only, by putting the meeting into a calendar on this computer and, when asked to,
-//! queueing an iCalendar `REPLY` to the organizer in the Outbox. `calendar.removeCancelled` takes
+//! queueing an iCalendar `REPLY` to the organizer in the Outbox. (So is one that somebody else passed
+//! on, when the account's server was asked and hasn't got the meeting: [`passed_on`].) `calendar.removeCancelled` takes
 //! a meeting that was called off out of the calendar, and `calendar.showInvitation` shows its day.
 //!
 //! What a message says is data: it is read, cut to size and shown, and nothing in it is followed
@@ -30,6 +31,8 @@ use super::super::dav_answers::{Route, with_taken};
 use super::super::{bad, calendar_settings, fail, remote};
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
 
+pub(crate) mod passed_on;
+
 /// The largest calendar part that is read, how many parts of a message are looked at, and how
 /// much is listed of what else is on.
 const MAX_ICS: usize = crate::session::MAX_CALENDAR_PART;
@@ -37,6 +40,8 @@ const MAX_PARTS: usize = 8;
 const MAX_CONFLICTS: usize = 20;
 /// How many of the people invited are named, of each kind, and how much of the day is listed.
 const MAX_PEOPLE: usize = 60;
+/// Most people a meeting has here, the owner included.
+const MAX_INVITED: usize = 500;
 const MAX_DAY: usize = 40;
 /// The longest a meeting's `UID` may be: what a server keeps of one (`model::remote::MAX_KEY`).
 /// A longer one is no name to know a meeting by.
@@ -181,7 +186,7 @@ fn tidy(mut event: Event, day: Option<String>, offset_at: &dyn Fn(Timestamp) -> 
         who.address = person(&who.address);
     }
     event.attendees.retain(|who| !who.address.name.is_empty() || !who.address.email.is_empty());
-    event.attendees.truncate(500);
+    event.attendees.truncate(MAX_INVITED);
     event.reminder_minutes = event.reminder_minutes.map(|minutes| minutes.min(40_320));
     // How the organizer files it is not how the owner does.
     event.categories.clear();
@@ -297,6 +302,11 @@ fn answers_invitation(s: &Session, m: &Arc<Message>, invitation: &Invitation) ->
         answer.event.uid.eq_ignore_ascii_case(&invitation.event.uid) && same_organizer(&answer.event, &invitation.event) && same_day(answer)
     };
     Ok(answer_in(s, m)?.filter(to_it).map(|answer| answer.event.title))
+}
+
+/// Whom an answer to the invitation that `v` names goes to: its organizer.
+pub(super) fn organizer(s: &Session, v: &Value) -> Option<mailcraft_model::Address> {
+    read(s, v).ok()?.event.organizer
 }
 
 /// What on the calendar a message is about.
@@ -861,6 +871,14 @@ fn served(s: &Session, account: Id) -> bool {
     s.mailbox.calendars.iter().any(|calendar| calendar.origin.account == account && answers(s, calendar))
 }
 
+/// Whether the answer to `invitation` goes by mail, with the meeting in a calendar on this computer: to an
+/// account whose calendar is kept here, and one passed on to an account whose server keeps its own and
+/// hasn't got the meeting ([`passed_on::by_mail`]). One rule for what the command does, for what it can't,
+/// and for what an agent is asked about ([`declines_away`]).
+fn answered_by_mail(s: &Session, invitation: &Invitation) -> bool {
+    !served(s, invitation.account) || passed_on::by_mail(s, invitation)
+}
+
 /// Whether a meeting is over: its end has passed, and for a series the end of its last occurrence.
 fn is_over(s: &Session, event: &Event) -> bool {
     let now = s.local_now();
@@ -952,8 +970,9 @@ fn blocked(s: &Session, invitation: &Invitation, about: About, event: &Event) ->
         Some(_) if on_calendar_server(s, invitation, about) => None,
         Some(kept) if kept.origin.id.is_empty() || remote::writable(&s.mailbox, kept.calendar).is_err() => Some("readOnly"),
         Some(_) => None,
-        // An account whose server keeps its calendar gets its meetings from there.
-        None if served(s, invitation.account) => Some("calendar"),
+        // An account whose server keeps its calendar gets its meetings from there, but for one
+        // that somebody else passed on and the server hasn't got.
+        None if !answered_by_mail(s, invitation) => Some("calendar"),
         None => None,
     }
 }
@@ -1122,8 +1141,12 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
     // One shown from a calendar that is only read (#1072) is not changed by an answer from here:
     // what it lists may be from before, so the note says what the owner answered.
     let only_shown = on_calendar.is_some_and(|on_calendar| only_read(s, on_calendar)) && !through_server(s, &invitation, about);
+    // Nor is one that somebody passed on (#3465): answered by mail before the server had the
+    // meeting, it can't be answered from this message any more, and the note is what was said.
+    let mailed = |on_calendar: &Event| answered_there(s, on_calendar) && !from_its_organizer(s, &invitation, on_calendar);
     let answer = match (listed_answer, noted) {
         (_, Some((noted, at))) if only_shown => Some((noted, Some(at))),
+        (Some(Response::None), Some((noted, at))) if on_calendar.is_some_and(mailed) => Some((noted, Some(at))),
         (Some(Response::None), _) => None,
         (Some(said), Some((noted, at))) if said == noted => Some((said, Some(at))),
         (Some(said), _) => Some((said, None)),
@@ -1285,6 +1308,32 @@ fn proposer(s: &Session, invitation: &Invitation) -> Address {
     }
 }
 
+/// The meeting on a calendar here that the invitation in the message `v` names is about.
+pub(super) fn on_calendar(s: &Session, v: &Value) -> Option<Id> {
+    about(s, &read(s, v).ok()?).event()
+}
+
+/// Whether declining the invitation in the message `v` names takes the meeting, or the day of it, out
+/// of a calendar here.
+pub(super) fn declines_away(s: &Session, v: &Value) -> bool {
+    let Ok(invitation) = read(s, v) else { return false };
+    let about = about(s, &invitation);
+    let Some(have) = about.event().and_then(|id| s.mailbox.event(id)).filter(|_| invitation.method == "REQUEST") else { return false };
+    // As [`respond`] has it: on the server that keeps it, or here.
+    if through_server(s, &invitation, about) {
+        return from_its_organizer(s, &invitation, have) && super::answer_removes(s, have);
+    }
+    answered_by_mail(s, &invitation) && !only_read(s, have) && (answered_there(s, have) || same_organizer(have, &invitation.event))
+}
+
+/// The meeting that a cancellation in the mail takes out of the calendar, when `calendar.removeCancelled`
+/// does so ([`remove_cancelled`]).
+pub(super) fn called_off(s: &Session, v: &Value) -> Option<Id> {
+    let invitation = read(s, v).ok().filter(|invitation| invitation.method == "CANCEL")?;
+    let id = about(s, &invitation).event()?;
+    s.mailbox.event(id).is_some_and(|e| may_call_off(s, &invitation, e)).then_some(id)
+}
+
 /// `calendar.respond {"message": id, "response": …, "send"?: bool, "comment"?: string}`: answer
 /// the invitation a message carries.
 pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
@@ -1344,8 +1393,10 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
         ));
     }
     // An account whose server keeps its calendar gets its meetings from there: one that hasn't
-    // come down yet is not made up here beside it, to be there twice later.
-    if served(s, invitation.account) {
+    // come down yet is not made up here beside it, to be there twice later. The one exception is an
+    // invitation that somebody forwarded (#3465): when it is accepted, the answer may be mailed to
+    // the organizer, and the meeting is kept on this computer until the server has it.
+    if !answered_by_mail(s, &invitation) {
         return Err(fail(
             "This meeting isn't on the account's calendar here yet: its server puts it there, and it hasn't come down. Answer it from the calendar once it shows.",
         ));
@@ -1435,7 +1486,7 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
             let invited = event.attendees.len();
             if let Some(who) = event.attendees.iter_mut().find(|who| me(who)) {
                 who.response = response;
-            } else if invited < 500 {
+            } else if invited < MAX_INVITED {
                 event.attendees.push(Attendee { address: owner.address(), optional: false, response });
             }
             event.show_as = if response == Response::Tentative { ShowAs::Tentative } else { ShowAs::Busy };

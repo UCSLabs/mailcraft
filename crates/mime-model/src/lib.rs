@@ -34,6 +34,12 @@ pub fn parse_fetched_unmarked(bytes: &[u8]) -> Message {
     unmarked(mime::parse_fetched(bytes))
 }
 
+/// [`parse`] with the files as they were attached, none opened nor given a
+/// name it didn't come with ([`mailcraft_mime::parse_attached`]), and no part marked as drawn.
+pub fn parse_attached(bytes: &[u8]) -> Message {
+    unmarked(mime::parse_attached(bytes))
+}
+
 /// The messages of an mbox file ([`mailcraft_mime::mbox_messages`]).
 pub fn parse_mbox(bytes: &[u8]) -> Vec<Message> {
     mbox_messages(bytes).collect()
@@ -341,8 +347,8 @@ pub fn encryption_missing(message: &Message) -> bool {
                 })
         }
         // Encrypt asked for and nothing decided (a message put in the Outbox otherwise than with
-        // Send, a recipient's key gone since): it isn't sent in the clear.
-        None => message.encrypt == Some(true) && !message.draft,
+        // Send, a draft included, or a recipient's key gone since): it isn't sent in the clear.
+        None => message.encrypt == Some(true),
     }
 }
 

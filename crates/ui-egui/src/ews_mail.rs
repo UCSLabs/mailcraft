@@ -170,8 +170,14 @@ impl MailApp {
     /// Not after a read that failed, until the owner asks ([`Self::archive_failed`]).
     pub(crate) fn read_archive(&mut self, archive: Id) {
         // (A run under way, a Graph job without a stream of pieces too, holds the run state this
-        // read would take: it waits, and a later frame tries again, #1834 review.)
-        if self.run_under_way() || self.offline() || self.archive_failed.contains(&archive) || self.ews_secret(archive).is_none() {
+        // read would take: it waits, and a later frame tries again, #1834 review. So does the copy
+        // written before a switch to Graph, #3335.)
+        if self.run_under_way()
+            || self.graph_switch_copy.is_some()
+            || self.offline()
+            || self.archive_failed.contains(&archive)
+            || self.ews_secret(archive).is_none()
+        {
             return;
         }
         let on_screen = self.archive_folder_on_screen().filter(|(_, account)| *account == archive).map_or(0, |(folder, _)| folder);
@@ -292,7 +298,7 @@ impl MailApp {
         (self.signer(self.ews_credential_account(account)), secret.to_string())
     }
 
-    /// The server of `account` turned down `used`, what a look-up went with: its password is
+    /// The server of `account` turned down `used`, what a look-up or a download went with: its password is
     /// forgotten as [`Self::ews_password_refused`] says, unless the owner has given another
     /// meanwhile, which is kept, or changed how the account signs in (#1556).
     pub(crate) fn ews_password_refused_with(&mut self, account: Id, used: &SignedInWith) {

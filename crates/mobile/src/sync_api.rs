@@ -16,6 +16,7 @@ use mailcraft_i18n::Lang;
 use mailcraft_model::AccountKind;
 
 use crate::core::CancelOnDrop;
+use crate::not_sent::{NotSent, not_sent};
 use crate::queue::Queue;
 use crate::sync::{SyncAnswer, SyncHost, SyncStatus, SyncSummary, Wake};
 use crate::{Core, CoreError, SignInOutcome, SignInsForgotten};
@@ -147,6 +148,13 @@ impl Core {
     pub async fn changes_waiting(&self) -> Result<bool, CoreError> {
         let sync = self.sync.clone();
         self.call(move |session| Ok(sync.changes_waiting(session))).await
+    }
+
+    /// What was written or done here and no server has: what a removal of the data on the phone
+    /// would lose for good (the question before it says so). Counted offline and for an account
+    /// held back too.
+    pub async fn not_sent(&self) -> Result<NotSent, CoreError> {
+        self.call(move |session| Ok(not_sent(session))).await
     }
 
     /// Where Send/Receive stands: whether a round is under way, what the last said went wrong,

@@ -16,6 +16,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod address;
+mod body_parts;
 mod charset;
 mod encrypting;
 mod header;
@@ -31,6 +32,8 @@ mod transfer;
 mod words;
 mod write;
 
+#[cfg(test)]
+mod body_parts_tests;
 #[cfg(test)]
 mod fields_tests;
 #[cfg(test)]
@@ -142,14 +145,14 @@ pub fn field_value(header: &[u8], name: &str) -> Option<String> {
 }
 pub use encrypting::{NOT_ENCRYPTED, entity_to_encrypt, is_encrypted, multipart_encrypted, smime_enveloped};
 pub use mbox::{MboxItem, MboxMessages, MboxReader, count_mbox, mbox_messages, parse_mbox, write_mbox};
-pub use media::{is_message_type, media_type_for};
+pub use media::{is_message_type, media_type_for, safe_media_type};
 pub use message::{Address, Attachment, Body, FlagStatus, Importance, Message, Timestamp};
-pub use parse::{MAX_CATEGORIES, MAX_READ_HEADER, MAX_RECIPIENTS, message_file_name, parse};
+pub use parse::{MAX_CATEGORIES, MAX_READ_HEADER, MAX_RECIPIENTS, message_file_name, parse, parse_attached, unnamed_file};
 pub use protected::{MAX_ARMOUR_SCAN, MAX_ORIGINAL, Protection, crlf, has_binary, is_protected, parse_fetched, protection};
 pub use signed::{Sender, SignedKind, SignedParts, SignedText, sender, signed_parts, signed_text};
 pub use signing::{LayoutError, NOT_SIGNED, SignatureKind, multipart_signed, signed_kind};
 pub use words::{decode_words, encode_words};
-pub use write::{signable, write, writes_original, written_message_id};
+pub use write::{calendar_method, signable, write, writes_original, written_message_id};
 
 /// How [`write()`] and [`write_mbox`] write a message.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
