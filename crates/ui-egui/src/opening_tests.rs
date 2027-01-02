@@ -206,6 +206,19 @@ fn the_window_built_takes_over_the_control_channel() {
 }
 
 #[test]
+fn the_window_built_still_says_the_control_option_had_no_port() {
+    let (mut app, tx, ..) = waiting();
+    app.control_unread = Some("--control");
+    let mut h = harness(app);
+    h.run_steps(2);
+    tx.send(Arrival::opened(mailbox(1), None)).unwrap();
+    h.run_steps(4);
+    assert!(h.state().opening.is_none(), "the mailbox is open");
+    assert_eq!(h.state().control_unread, Some("--control"));
+    assert!(h.state().hit.rect("controlNoticeOk", 0).is_some(), "the line shows over the open mailbox");
+}
+
+#[test]
 fn closing_while_opening_writes_nothing() {
     let tmp = Temp::new("close");
     let file = tmp.0.join("mailbox.mailcraft");

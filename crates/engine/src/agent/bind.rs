@@ -192,6 +192,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.updateInstall"
         | "ui.dismissUpdateNotice"
         | "ui.dismissSettingsNotice"
+        | "ui.dismissControlNotice"
         | "ui.dismissKeptUnsavedNotice"
         | "ui.dismissSoftwareNotice"
         | "ui.reportProblem"

@@ -253,6 +253,7 @@ pub mod signature_files;
 mod attached_window_tests;
 #[cfg(test)]
 mod compose_signing_tests;
+mod control_notice;
 #[cfg(test)]
 mod dates_numeric_tests;
 #[cfg(test)]
@@ -2452,6 +2453,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Above the status bar",
         r#"{} — puts away the line that says the settings file couldn't be read at start, so MailCraft started with its own settings (for this run). Answers {"dismissed": bool}"#,
     ),
+    ("ui.dismissControlNotice", "Dismiss Control Port Notice", "Above the status bar", r#"{} — puts its line away: {"dismissed": bool}"#),
     (
         "ui.dismissSoftwareNotice",
         "Dismiss Software Drawing Notice",
@@ -2696,6 +2698,9 @@ pub struct MailApp {
     /// The settings file couldn't be read at start, and the line saying so hasn't been put away
     /// ([`settings_notice`]).
     pub settings_unread: Option<settings_notice::SettingsUnread>,
+    /// `--control`, or the variable that does the same, was given without a port number at start,
+    /// and the line saying so hasn't been put away ([`control_notice`]).
+    pub control_unread: Option<&'static str>,
     /// The window is drawn by the processor, not the graphics card (the host says so at start):
     /// said once, and the window's own repaints are held to a few a second ([`software`]).
     pub software_drawing: bool,
@@ -3288,6 +3293,7 @@ impl MailApp {
             shared_address_judged: None,
             sign_in_troubles_said: None,
             settings_unread: None,
+            control_unread: None,
             software_drawing: false,
             held: Default::default(),
             own_mailbox,
@@ -4417,6 +4423,7 @@ impl MailApp {
             "ui.downloadStoredMailbox" => opening::download_stored(self),
             "ui.confirmServers" => self.confirm_servers(),
             "ui.dismissSettingsNotice" => settings_notice::dismiss(self),
+            "ui.dismissControlNotice" => control_notice::dismiss(self),
             "ui.dismissKeptUnsavedNotice" => kept_unsaved::dismiss(self),
             "ui.dismissSoftwareNotice" => software::dismiss(self),
             "ui.tab" => {
@@ -8700,6 +8707,7 @@ impl MailApp {
             // The question about checking for new versions, at the first starts: above the status bar.
             updates::question(self, ui);
             settings_notice::bar(self, ui);
+            control_notice::bar(self, ui);
             kept_unsaved::bar(self, ui);
             microsoft_removed::bar(self, ui);
             opening::stored_bar(self, ui);

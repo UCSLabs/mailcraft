@@ -509,6 +509,7 @@ impl MailApp {
             seal_settings: _,
             settings_seal: _,
             settings_unread: _,
+            control_unread: _,
             software_drawing: _,
             own_mailbox: _,
             kept_unconfirmed: _,
