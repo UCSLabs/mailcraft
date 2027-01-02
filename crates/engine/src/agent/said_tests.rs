@@ -24,8 +24,11 @@ fn marker(n: usize) -> String {
     text
 }
 
+/// (On a computer in New York, wherever the test runs: a question says a time by its clock.)
 fn session() -> Session {
-    Session::new(crate::sample::mailbox(1_791_993_600, 0))
+    let mut s = Session::new(crate::sample::mailbox(1_791_993_600, 0));
+    s.clock.zone = mailcraft_time::Zone::named("America/New_York");
+    s
 }
 
 fn account(s: &Session) -> Id {
@@ -120,8 +123,8 @@ const ROWS: &[Row] = &[
     (&["keys.import"], &["data"], Elsewhere("each address and key in it is named: a_question_about_public_keys_names_every_address")),
     (&["keys.remove"], &["address"], Whole(|_, t| json!({"address": t, "fingerprint": "ab"}))),
     (&["keys.remove"], &["fingerprint"], Whole(|_, t| json!({"address": "a@example.org", "fingerprint": t}))),
-    (&["compose.sendLater"], &["at"], As(|_| json!({"at": 1_900_000_000i64}), "2030-03-17 17:46")),
-    (&["mail.setSendTime"], &["at"], As(|_| json!({"id": 1, "at": 1_900_000_000i64}), "2030-03-17 17:46")),
+    (&["compose.sendLater"], &["at"], As(|_| json!({"at": 1_900_000_000i64}), "2030-03-17 13:46")),
+    (&["mail.setSendTime"], &["at"], As(|_| json!({"id": 1, "at": 1_900_000_000i64}), "2030-03-17 13:46")),
     (&["compose.sign"], &["value"], Elsewhere("only turning it off is asked about, and the sentence is that")),
     (&["compose.close"], &["discard"], Elsewhere("what becomes of the message is the sentence: leaving_text")),
     (&["mail.react"], &["emoji"], As(|s| json!({"id": message(s, "a@example.org"), "emoji": "🎉"}), "🎉")),
