@@ -13,14 +13,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use mailcraft_engine::agent::Unanswered;
 use mailcraft_ui_egui::ControlRequest;
-use mailcraft_ui_egui::control::{Ticket, unanswered};
+use mailcraft_ui_egui::control::{Asker, Ticket, new_client, unanswered};
 use serde_json::{Value, json};
 
-use crate::loopback::{Conn, Opening, listen};
+use crate::loopback::{Conn, Opening, listen, lost};
 
 /// How long the window's answer to a request is waited for, before the connection is told that none
 /// came ([`unanswered`]) and its next request is read.
@@ -29,6 +29,17 @@ const ANSWER_WAIT: Duration = Duration::from_secs(60);
 /// Longer request lines are refused (and the connection closed) until a request with the key has
 /// been accepted on the connection.
 const MAX_LINE: usize = 1 << 20;
+
+/// How much of what a client sends while it waits is taken in ([`Conn::take_ahead`]), about: a line of
+/// [`MAX_LINE`], and some to see what comes after it. (More of a longer one is read, and counted,
+/// in its turn.)
+const MOST_AHEAD: usize = MAX_LINE + (64 << 10);
+
+/// How often, meanwhile, its connection is looked at: one that has gone is not worked for.
+const LOOK_EVERY: Duration = Duration::from_millis(250);
+
+/// How many of those looks go by for each space sent to a client that has closed its side.
+const LOOKS_A_SPACE: u32 = 4;
 
 /// The longest request line after that: room for the largest file the MCP bridge reads for an
 /// agent (64 MiB, a third more as base64) and its params.
@@ -246,17 +257,28 @@ fn keeper() -> std::io::Result<Sender<LeftWithWindow>> {
     Ok(tx)
 }
 
-/// The window's answer to a request, or that none came ([`unanswered`]) after `wait`. The window
-/// may still have the request then, so what it `held` counts until the window is done with it: that
-/// is for the `keeper`, which a large one has.
-fn answer(rrx: Receiver<Value>, ticket: &Ticket, held: Held, keeper: Option<Sender<LeftWithWindow>>, wait: Duration) -> Value {
-    rrx.recv_timeout(wait).unwrap_or_else(|why| {
-        let said = unanswered(ticket, why == RecvTimeoutError::Disconnected);
-        if let Some(keeper) = keeper {
-            let _ = keeper.send((rrx, held));
+/// What the client is told after it `waited`: the window's answer, or that none came
+/// ([`unanswered`]); `None` when it has gone. The window may still have the request in both of those,
+/// so what it `held` counts until the window is done with it: that is for the `keeper`, which a
+/// large one has.
+fn answer(waited: Waited, rrx: Receiver<Value>, ticket: &Ticket, asker: &Asker, held: Held, keeper: Option<Sender<LeftWithWindow>>) -> Option<Value> {
+    let said = match waited {
+        Waited::Answer(answer) => return Some(answer),
+        Waited::TimeUp | Waited::Closed => {
+            let said = unanswered(ticket, matches!(waited, Waited::Closed));
+            asker.timed_out();
+            Some(said)
         }
-        said
-    })
+        Waited::Gone => {
+            ticket.give_up();
+            asker.left();
+            None
+        }
+    };
+    if let Some(keeper) = keeper {
+        let _ = keeper.send((rrx, held));
+    }
+    said
 }
 
 /// Read and drop the rest of an oversize line, so closing the socket does not reset the
@@ -264,6 +286,50 @@ fn answer(rrx: Receiver<Value>, ticket: &Ticket, held: Held, keeper: Option<Send
 fn discard_rest_of_line(r: &mut BufReader<&Conn>) {
     r.get_ref().set_deadline(Some(Duration::from_secs(2)));
     let _ = r.by_ref().take(MAX_LARGE_LINE as u64).skip_until(b'\n');
+}
+
+enum Waited {
+    Answer(Value),
+    TimeUp,
+    /// MailCraft closed.
+    Closed,
+    /// The client's connection is closed: nobody waits for the answer.
+    Gone,
+}
+
+/// The answer to the request just sent on, or what came instead of it within `wait`.
+fn wait_for(answers: &Receiver<Value>, client: &Conn, wait: Duration) -> Waited {
+    let since = Instant::now();
+    let mut looks = 0_u32;
+    loop {
+        let left = wait.saturating_sub(since.elapsed());
+        if left.is_zero() {
+            // (It may have come while the connection was looked at.)
+            return answers.try_recv().map_or(Waited::TimeUp, Waited::Answer);
+        }
+        match answers.recv_timeout(left.min(LOOK_EVERY)) {
+            Ok(answer) => return Waited::Answer(answer),
+            Err(RecvTimeoutError::Disconnected) => return Waited::Closed,
+            Err(RecvTimeoutError::Timeout) => {
+                if gone(client, looks) {
+                    return Waited::Gone;
+                }
+                looks = looks.saturating_add(1);
+            }
+        }
+    }
+}
+
+/// Whether the client's connection is closed. The end of what it sends isn't yet that: a client
+/// may close its side once it has asked (`nc`) and read on. That it reads no more shows only when
+/// something is sent to it, so one that has closed its side, and no other, is sent a space about
+/// once a second: before a line of JSON, that is nothing.
+fn gone(client: &Conn, looks: u32) -> bool {
+    let end = client.at_once(|mut stream| {
+        let ended = client.take_ahead(MOST_AHEAD)?;
+        if ended && looks.is_multiple_of(LOOKS_A_SPACE) { stream.write(b" ").map(|_| ()) } else { Ok(()) }
+    });
+    end.is_err_and(|e| lost(&e))
 }
 
 /// One connection: it has one deadline from when it was taken to its first authorised request, and
@@ -275,6 +341,8 @@ fn serve(conn: &Conn, tx: &Sender<ControlRequest>, ctx: &egui::Context, key: &st
     let ends = conn.ends();
     let mut reader = BufReader::new(conn);
     let mut authorised = false;
+    // One connection is one client: its requests run in the order it sends them.
+    let client = new_client();
     // The key an `auth` request gave this connection.
     let mut conn_key: Option<String> = None;
     loop {
@@ -405,17 +473,29 @@ fn serve(conn: &Conn, tx: &Sender<ControlRequest>, ctx: &egui::Context, key: &st
             Some(a) => req.from_agent(mailcraft_ui_egui::control::agent_allow(a)),
             None => req,
         };
-        let ticket = req.ticket().clone();
+        let req = req.from_client(client);
+        let (ticket, asker) = (req.ticket().clone(), req.asker.clone());
         if tx.send(req).is_err() {
             let _ = reply(unanswered(&ticket, true));
             break;
         }
         ctx.request_repaint();
-        if !reply(answer(rrx, &ticket, held, keeper, wait)) {
+        let waited = wait_for(&rrx, conn, wait);
+        let answered = matches!(waited, Waited::Answer(_));
+        let said = answer(waited, rrx, &ticket, &asker, held, keeper);
+        if !answered {
+            // (The window lets go of what nobody waits for.)
+            ctx.request_repaint();
+        }
+        if !said.is_some_and(&reply) {
             break;
         }
     }
 }
+
+#[cfg(test)]
+#[path = "control_server_leaving_tests.rs"]
+mod leaving_tests;
 
 #[cfg(test)]
 #[path = "control_server_large_tests.rs"]
@@ -426,7 +506,6 @@ mod tests {
     use super::*;
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpStream;
-    use std::time::Instant;
 
     const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 

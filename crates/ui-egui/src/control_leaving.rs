@@ -32,10 +32,11 @@ impl MailApp {
     /// takes no other request.
     pub(crate) fn answer_before_leaving(&mut self) {
         let refused = |why: String, reason: Unanswered| json!({"ok": false, "error": why, "reason": reason.as_str()});
-        if let Some(rx) = self.control_rx.take() {
-            for req in rx.try_iter().filter(|req| req.ticket().take()) {
-                let _ = req.reply.send(refused(crate::control::NOT_BEFORE_CLOSING.into(), Unanswered::NotTakenIn));
-            }
+        // (Those in line, and the one being read for, come before those still in the channel.)
+        let in_line = self.control_queue.empty();
+        let rx = self.control_rx.take();
+        for req in in_line.into_iter().chain(rx.iter().flat_map(|rx| rx.try_iter())).filter(|req| req.ticket().take()) {
+            let _ = req.reply.send(refused(crate::control::NOT_BEFORE_CLOSING.into(), Unanswered::NotTakenIn));
         }
         for asked in self.asking.drain(..) {
             let why = format!("MailCraft closed before the owner answered about `{}`: nothing was done", asked.id);

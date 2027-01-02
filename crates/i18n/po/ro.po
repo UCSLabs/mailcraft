@@ -12195,7 +12195,7 @@ msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "Datele MailCraft au fost eliminate: nu se trimite și nu se primește nimic"
 
 #. interface
-#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/control_queue.rs crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "MailCraft's data is being removed"
 msgstr "Datele MailCraft se șterg acum"
@@ -31637,6 +31637,12 @@ msgstr "nu există dosarul {folder}"
 #, fuzzy
 msgid "nobody else is invited to this appointment"
 msgstr "nimeni altcineva nu este invitat la această programare"
+
+#. what a command says
+#: crates/engine/src/session/reader.rs
+#, fuzzy
+msgid "nobody waits for this any more; nothing was written"
+msgstr "nimeni nu mai așteaptă acest lucru; nu s-a scris nimic"
 
 #. what a command says
 #: crates/engine/src/cmd/encrypting.rs

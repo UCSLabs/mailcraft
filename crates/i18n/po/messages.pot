@@ -10102,7 +10102,7 @@ msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/control_queue.rs crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
 msgid "MailCraft's data is being removed"
 msgstr ""
 
@@ -26198,6 +26198,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/calendar/share.rs
 msgid "nobody else is invited to this appointment"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/session/reader.rs
+msgid "nobody waits for this any more; nothing was written"
 msgstr ""
 
 #. what a command says

@@ -247,6 +247,7 @@ impl Session {
         let mut wanted = Vec::new();
         let mut left_out = Vec::new();
         for id in self.print_ids(&request.ids)? {
+            self.still_waited_for()?;
             // The body alone: each picture it shows is read by itself, once it is known to fit.
             let m = self.loaded_message_where(id, |_| false)?;
             let web = request.pictures_shown.contains(&id).then_some(&request.web_pictures);
@@ -319,6 +320,7 @@ impl Session {
         let docs = self.print_docs(request)?;
         let fonts = self.print_fonts()?;
         let options = self.print_options(&docs, request);
+        self.still_waited_for()?;
         let (bytes, pages, cut) = render(&docs, &fonts, &options).map_err(fail)?;
         Ok((bytes, pages, docs.len(), cut))
     }

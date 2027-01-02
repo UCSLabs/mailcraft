@@ -227,18 +227,31 @@ fn a_large_line_that_stalls_is_dropped() {
 #[test]
 fn a_large_request_counts_until_the_window_is_done_with_it() {
     let total = Arc::new(AtomicUsize::new(0));
-    let mut held = Held::new(&total);
-    assert!(held.take(MAX_HELD));
-    assert!(!Held::new(&total).take(1));
-    let (tx, rx) = channel();
-    // No answer in time: the window still has it.
-    let said = answer(rx, &Ticket::default(), held, Some(keeper().unwrap()), Duration::from_millis(20));
-    assert!(said["error"].as_str().unwrap().starts_with("timeout"), "{said}");
-    assert_eq!(total.load(Ordering::Relaxed), MAX_HELD);
-    drop(tx);
-    let t0 = Instant::now();
-    while total.load(Ordering::Relaxed) != 0 {
-        assert!(t0.elapsed() < Duration::from_secs(10));
-        std::thread::sleep(Duration::from_millis(5));
+    // No answer in time, or a client that went: the window still has it.
+    for left in [false, true] {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let served = crate::loopback::Conn::new(listener.accept().unwrap().0, FIRST_REQUEST);
+        served.set_deadline(None);
+        let _open = (!left).then_some(client);
+        let mut held = Held::new(&total);
+        assert!(held.take(MAX_HELD));
+        assert!(!Held::new(&total).take(1));
+        let (tx, rx) = channel();
+        let (ticket, asker) = (Ticket::default(), Asker::default());
+        let wait = Duration::from_millis(if left { 20_000 } else { 20 });
+        let waited = wait_for(&rx, &served, wait);
+        let said = answer(waited, rx, &ticket, &asker, held, Some(keeper().unwrap()));
+        assert_eq!(said.is_none(), left);
+        assert!(said.is_none_or(|said| said["error"].as_str().unwrap().starts_with("timeout")));
+        assert!(!ticket.take(), "it is never carried out");
+        assert_eq!(asker.gone(), left);
+        assert_eq!(total.load(Ordering::Relaxed), MAX_HELD);
+        drop(tx);
+        let t0 = Instant::now();
+        while total.load(Ordering::Relaxed) != 0 {
+            assert!(t0.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 }

@@ -16,6 +16,7 @@ use std::sync::mpsc::Sender;
 
 use egui::vec2;
 use mailcraft_engine::agent::{self, Class, Unanswered, Verdict};
+use mailcraft_engine::sync_driver::fetch::agent_read_needs_whole;
 use serde_json::{Value, json};
 
 use crate::MailApp;
@@ -802,6 +803,20 @@ fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, params: Value, allow:
     }
 }
 
+/// Whether an agent's command would run straight away, as the window is now: neither refused nor
+/// asked about, nor one that waits for its message to be downloaded. For what is read in the
+/// background ([`crate::control_queue`]), which changes nothing and opens nothing.
+pub(crate) fn runs_now(app: &MailApp, id: &str, params: &Value, allow: &[Class]) -> bool {
+    let params = mailcraft_engine::p::plain_numbers(params.clone());
+    if (held(app) && !READS.contains(&id)) || asks_as_the_window(app, id, &params).is_some() {
+        return false;
+    }
+    let params = crate::agent_takes::named(app, id, as_the_window_has_it(app, id, params));
+    overwrites(app, id, &params).is_none()
+        && matches!(agent::check(&app.session, id, &params, allow), Verdict::Run)
+        && agent_read_needs_whole(&app.session, id, &params).is_none()
+}
+
 /// Why the owner isn't asked about a `class` of thing: they said no to one not long ago.
 fn not_again(app: &MailApp, class: Class) -> Option<String> {
     let left = app.said_no.get(&class)?.1 - crate::now_ms();
@@ -828,7 +843,7 @@ fn keep_answer(app: &mut MailApp, class: Class, no: bool) {
     app.said_no.insert(class, (noes, now + quiet));
 }
 
-/// Put the question about what an agent wants to the owner.
+/// Put the question about what an agent wants in line for the owner.
 fn queue(
     app: &mut MailApp,
     req: &ControlRequest,
@@ -1232,6 +1247,8 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
         err(format!("the owner said no to `{}`: nothing was done", a.id))
     };
     app.session.clock.zone = clock;
+    // (Before the agent hears of it: what it asks next is asked of the mailbox open now.)
+    app.control_queue.follow_mailbox(&app.session);
     if let Outcome::Done(v) = out {
         let _ = a.reply.send(v);
     }

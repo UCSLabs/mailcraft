@@ -11,7 +11,7 @@
 //! own ([`MAX_KEYED`]) and are never sent away for a newer one. Of a line that comes before the key
 //! was shown only what shows it is read ([`Opening`]), into nothing larger than the line itself.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -114,6 +114,8 @@ pub(crate) struct Conn {
     sent_away: Arc<AtomicBool>,
     keyed: Cell<bool>,
     door: Option<Arc<Door>>,
+    /// What came while an earlier request waited for its answer ([`Conn::take_ahead`]): read first.
+    ahead: RefCell<VecDeque<u8>>,
 }
 
 impl Drop for Conn {
@@ -133,7 +135,8 @@ impl Drop for Conn {
 impl Conn {
     /// A connection this program made or took, with `within` from now.
     pub(crate) fn new(stream: TcpStream, within: Duration) -> Self {
-        let conn = Self { stream, deadline: Cell::new(None), sent_away: Default::default(), keyed: Cell::new(false), door: None };
+        let conn =
+            Self { stream, deadline: Cell::new(None), sent_away: Default::default(), keyed: Cell::new(false), door: None, ahead: Default::default() };
         conn.set_deadline(Some(within));
         conn
     }
@@ -196,10 +199,47 @@ impl Conn {
             pause = pause.saturating_mul(2).min(LOOK);
         }
     }
+
+    /// Do `with` the connection what doesn't wait for the other side.
+    pub(crate) fn at_once<T>(&self, with: impl FnOnce(&TcpStream) -> std::io::Result<T>) -> std::io::Result<T> {
+        self.stream.set_nonblocking(true)?;
+        let done = with(&self.stream);
+        self.stream.set_nonblocking(self.deadline.get().is_some())?;
+        done
+    }
+
+    /// Take in what the other side has sent since, for the next line to be read from: the end of what
+    /// it sends shows only behind that. Whether that end was there; at `most` bytes no more is taken,
+    /// and it isn't looked for. (Within [`Conn::at_once`]: else it waits.)
+    pub(crate) fn take_ahead(&self, most: usize) -> std::io::Result<bool> {
+        let (mut stream, mut ahead) = (&self.stream, self.ahead.borrow_mut());
+        let mut buf = [0_u8; 8192];
+        while ahead.len() < most {
+            match stream.read(&mut buf) {
+                Ok(0) => return Ok(true),
+                Ok(n) => ahead.extend(buf.get(..n).unwrap_or_default()),
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) if lost(&e) => return Err(e),
+                Err(_) => return Ok(false),
+            }
+        }
+        Ok(false)
+    }
+}
+
+/// Whether an error on a connection that doesn't wait says that the connection is lost.
+pub(crate) fn lost(e: &std::io::Error) -> bool {
+    !matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted)
 }
 
 impl Read for &Conn {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        {
+            let mut ahead = self.ahead.borrow_mut();
+            if !ahead.is_empty() {
+                return ahead.read(buf);
+            }
+        }
         self.in_time(|mut stream| stream.read(buf))
     }
 }

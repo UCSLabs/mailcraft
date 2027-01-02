@@ -487,6 +487,25 @@ fn details_answer_from_the_header_that_is_here_when_the_message_cannot_be_downlo
     assert_eq!(v["ok"], false, "{v}");
 }
 
+/// A preview with a very long text isn't read apart as it is ([`crate::control_queue`]): its
+/// message is downloaded first too.
+#[test]
+fn a_very_long_preview_waits_for_its_message_as_well() {
+    let (mut app, ids, jobs) = window(1);
+    app.session.mailbox.message_mut(ids[0]).unwrap().body.text = "A line of the preview.\n".repeat(60_000);
+    let (tx, rx) = mpsc::channel();
+    app.control_rx = Some(rx);
+    let (request, reply) = ControlRequest::new("mail.get", json!({"id": ids[0]}));
+    assert!(crate::control_queue::background(&app.session, &request).is_some());
+    tx.send(request.from_agent(Vec::new())).unwrap();
+    app.drain_control(&egui::Context::default());
+    assert_eq!(asked(&jobs), [["AAOLD0"]]);
+    answer(&jobs, "AAOLD0", None);
+    app.poll_agent_reads();
+    let v = reply.try_recv().unwrap();
+    assert!(v["result"]["body"].as_str().unwrap().contains("All of AAOLD0, enclosed."), "{v:.300}");
+}
+
 /// MailCraft closes while an agent waits for a message: it is told that nothing was carried out, at
 /// once, and the download is called off.
 #[test]

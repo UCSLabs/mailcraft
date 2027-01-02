@@ -140,9 +140,14 @@ pub mod compose;
 mod confirm_ids_tests;
 mod contact_pictures;
 pub mod control;
+#[cfg(test)]
+mod control_flood_tests;
 mod control_leaving;
 #[cfg(test)]
 mod control_leaving_tests;
+mod control_queue;
+#[cfg(test)]
+mod control_queue_tests;
 #[cfg(test)]
 mod copy_to_folder_tests;
 pub mod credits;
@@ -285,6 +290,9 @@ pub mod graph_fetch;
 mod graph_switch;
 #[cfg(test)]
 mod group_heading_tests;
+mod holds;
+#[cfg(test)]
+mod holds_tests;
 #[cfg(test)]
 mod host_said_tests;
 pub mod i18n;
@@ -2917,6 +2925,10 @@ pub struct MailApp {
     /// said to be turned down ([`MailApp::ews_turned_down`]). Cleared with `jmap_refused`.
     ews_refused: std::collections::HashSet<Id>,
     control_rx: Option<Receiver<ControlRequest>>,
+    /// What came through it and waits its turn, and what is read in the background for it.
+    control_queue: control_queue::Queue,
+    /// What held the window's thread, for the log ([`holds`]).
+    holds: holds::Holds,
     shot_token: u64,
     queued_shots: Vec<(u64, f64, u32)>,
     /// Frames the integration handed back, by the token they were asked with.
@@ -3374,6 +3386,8 @@ impl MailApp {
             jmap_refused: Default::default(),
             ews_refused: Default::default(),
             control_rx: None,
+            control_queue: Default::default(),
+            holds: Default::default(),
             shot_token: 0,
             queued_shots: Vec::new(),
             shot_images: Default::default(),
@@ -4141,6 +4155,11 @@ impl MailApp {
     /// Run a command for a script or an agent (control channel, MCP bridge): never asks first.
     /// UI-level commands (`ui.*`) are handled here, the rest by the engine.
     pub fn execute(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        let name = self.command_name(id);
+        self.held(name, |app| app.execute_now(id, params))
+    }
+
+    fn execute_now(&mut self, id: &str, params: Value) -> Result<Value, String> {
         let params = mailcraft_engine::p::plain_numbers(params);
         // A refusal belongs to the command running now. One left by an earlier command must not
         // be shown for this one, in a dialog or in the status bar.
@@ -7870,6 +7889,10 @@ impl MailApp {
     /// Per-frame logic before layout: control requests, screenshots, background results, file
     /// drops, saving.
     pub fn logic(&mut self, ctx: &egui::Context) {
+        self.held("the window's work between frames", |app| app.logic_in_turn(ctx));
+    }
+
+    fn logic_in_turn(&mut self, ctx: &egui::Context) {
         self.logic_began = now_ms();
         agent_gate::begin(self, now_ms());
         self.track_choice();
@@ -8025,10 +8048,10 @@ impl MailApp {
         self.private_settings_tick();
         // The mailbox the window started with: secrets kept the old way are filed under its servers.
         self.secrets_tick();
-        self.poll_graph();
-        self.drive_fetch();
+        self.held("taking in a synchronisation", Self::poll_graph);
+        self.held("taking in downloaded messages", Self::drive_fetch);
         // Agents' reads of messages that were only a preview here, once those are downloaded.
-        self.poll_agent_reads();
+        self.held("taking in downloaded messages", Self::poll_agent_reads);
         self.offline_tick();
         self.drive_server_search();
         if self.server_searching.busy() {
@@ -8041,13 +8064,13 @@ impl MailApp {
         if self.graph_pieces.is_some() {
             crate::software::repaint_after(ctx, std::time::Duration::from_millis(150));
         }
-        self.take_in_sync_answers(now_ms());
+        self.held("taking in a synchronisation", |app| app.take_in_sync_answers(now_ms()));
         self.poll_auto_replies();
         self.poll_calendar_check();
         self.poll_free_busy();
         self.poll_resolving();
         self.poll_address_book(ctx);
-        self.poll_sync();
+        self.held("taking in a synchronisation", Self::poll_sync);
         // Exchange pieces left waiting for the next frame's time: no wake-up would come for them.
         if std::mem::take(&mut self.ews_more) {
             ctx.request_repaint();
@@ -8641,6 +8664,10 @@ impl MailApp {
 
     /// Lay out the window.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
+        self.held("drawing", |app| app.draw(ui));
+    }
+
+    fn draw(&mut self, ui: &mut egui::Ui) {
         let t0 = now_ms();
         let ctx = ui.ctx().clone();
         self.apply_language();
@@ -8914,40 +8941,25 @@ impl MailApp {
         result
     }
 
+    /// What the control channel asked ([`control_queue`]).
     fn drain_control(&mut self, ctx: &egui::Context) {
-        let Some(rx) = self.control_rx.take() else { return };
-        while let Ok(req) = rx.try_recv() {
-            // Its caller stopped waiting, and was told that it wasn't carried out.
-            if !req.ticket().take() {
-                log::info!("control: a request whose caller stopped waiting is left alone");
-                continue;
-            }
-            let reply = req.reply.clone();
-            let before = self.session.last_begun();
-            match control::handle(self, ctx, &req) {
-                control::Outcome::Done(v) => {
-                    self.note_written(&req, before, &v);
-                    let _ = reply.send(v);
-                }
-                control::Outcome::Screenshot { path, inline } => {
-                    // (Each waiting one costs a connection's thread: past the cap it is refused.)
-                    // (An agent's are counted by themselves, so that they never crowd the owner's out.)
-                    let from_agent = req.agent.is_some();
-                    if self.pending_shots.iter().filter(|p| p.5.is_some() == from_agent).count() >= MAX_SHOTS {
-                        let _ = reply.send(json!({"ok": false, "error": "too many screenshots are waiting: ask again in a moment"}));
-                        continue;
-                    }
-                    self.shot_token += 1;
-                    let token = self.shot_token;
-                    let agent = req.agent.is_some().then_some(self.epoch);
-                    self.queued_shots.push((token, now_ms() + 120.0, 0));
-                    self.pending_shots.push((token, path, inline, reply, now_ms() + 8000.0, agent));
-                }
-                // The owner is asked first; the answer goes back from there.
-                control::Outcome::Pending => {}
-            }
+        control_queue::tick(self, ctx);
+    }
+
+    /// Line up the picture `req` asks for, answered once it is taken.
+    fn queue_screenshot(&mut self, req: &ControlRequest, path: Option<String>, inline: bool) {
+        // (Each waiting one costs a connection's thread: past the cap it is refused.)
+        // (An agent's are counted by themselves, so that they never crowd the owner's out.)
+        let from_agent = req.agent.is_some();
+        if self.pending_shots.iter().filter(|p| p.5.is_some() == from_agent).count() >= MAX_SHOTS {
+            let _ = req.reply.send(json!({"ok": false, "error": "too many screenshots are waiting: ask again in a moment"}));
+            return;
         }
-        self.control_rx = Some(rx);
+        self.shot_token += 1;
+        let token = self.shot_token;
+        let agent = from_agent.then_some(self.epoch);
+        self.queued_shots.push((token, now_ms() + 120.0, 0));
+        self.pending_shots.push((token, path, inline, req.reply.clone(), now_ms() + 8000.0, agent));
     }
 
     fn issue_screenshots(&mut self, ctx: &egui::Context) {

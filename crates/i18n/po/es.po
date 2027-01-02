@@ -12160,7 +12160,7 @@ msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "Los datos de MailCraft se han quitado: no se envía ni se recibe nada"
 
 #. interface
-#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/control_queue.rs crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "MailCraft's data is being removed"
 msgstr "Los datos de MailCraft se están eliminando"
@@ -31536,6 +31536,12 @@ msgstr "no hay carpeta {folder}"
 #, fuzzy
 msgid "nobody else is invited to this appointment"
 msgstr "no hay nadie más invitado a esta cita"
+
+#. what a command says
+#: crates/engine/src/session/reader.rs
+#, fuzzy
+msgid "nobody waits for this any more; nothing was written"
+msgstr "ya nadie espera esto; no se ha escrito nada"
 
 #. what a command says
 #: crates/engine/src/cmd/encrypting.rs

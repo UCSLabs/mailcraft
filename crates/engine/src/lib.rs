@@ -142,10 +142,10 @@ pub use mailcraft_mime_model as mime;
 pub use mailcraft_model as model;
 pub use mailcraft_time as time;
 pub use session::{
-    AfterRemoval, BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, InsertedSignature, ListDates,
-    MAX_SELECTED_EVENTS, MAX_THEN_BY, Missing, Module, Pane, Part, PeopleSort, Prefs, Quote, READ_DELAY_MAX, ReadIn, RefusedDocument,
-    RefusedDocuments, Scope, SelectedEvent, Selection, Session, SignatureEdit, SortBy, SortKey, Stays, TaskFilter, TaskSort, ViewState, WordIndex,
-    clean_then_by,
+    AfterRemoval, Bodies, BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, Finished, Found, IN_BACKGROUND,
+    InsertedSignature, ListDates, MAX_SELECTED_EVENTS, MAX_THEN_BY, Missing, Module, Pane, Part, PeopleSort, Prefs, Quote, READ_DELAY_MAX, ReadFrom,
+    ReadIn, Reader, RefusedDocument, RefusedDocuments, Scope, SelectedEvent, Selection, Session, SignatureEdit, SortBy, SortKey, Stays, TaskFilter,
+    TaskSort, ViewState, WordIndex, clean_then_by,
 };
 
 /// What a message says instead of text that couldn't be read back from where the mailbox keeps
@@ -511,6 +511,8 @@ mod agent_gate_tests;
 #[cfg(test)]
 mod agent_ids_tests;
 #[cfg(test)]
+mod agent_list_bench_tests;
+#[cfg(test)]
 mod agent_tests;
 #[cfg(test)]
 mod catalog_tests;
@@ -578,6 +580,8 @@ mod read_delay_tests;
 mod read_header_kept_tests;
 #[cfg(test)]
 mod read_pane_off_tests;
+#[cfg(test)]
+mod reader_tests;
 #[cfg(test)]
 mod rules_due_tests;
 #[cfg(test)]

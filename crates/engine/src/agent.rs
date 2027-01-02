@@ -5218,13 +5218,15 @@ pub(crate) fn put_on_their_way(before: &Mailbox, after: &Mailbox) -> Vec<std::sy
 /// or messages gone for good. Checked by [`Session::run`](crate::Session::run) for agents.
 /// `writing`: the draft of the message being written before it.
 pub(crate) fn overstep(id: &str, before: &Mailbox, after: &Mailbox, writing: Option<Id>, allow: &[Class]) -> Option<Class> {
+    // Only what the command touched is looked at (the rest is shared with the copy): a walk of the
+    // whole mailbox twice at each request was most of what a small one took of the window.
+    let changed = after.messages.changes(&before.messages);
     if !allow.contains(&Class::Send) {
         let outboxes: Vec<Id> = after.folders.iter().filter(|f| f.kind == FolderKind::Outbox).map(|f| f.id).collect();
         if !outboxes.is_empty() {
-            let new_out = after
-                .messages
+            let new_out = changed
                 .iter()
-                .any(|(id, m)| outboxes.contains(&m.folder) && !before.messages.get(id).is_some_and(|b| outboxes.contains(&b.folder)));
+                .any(|(_, was, is)| is.is_some_and(|m| outboxes.contains(&m.folder)) && !was.is_some_and(|b| outboxes.contains(&b.folder)));
             if new_out || !put_on_their_way(before, after).is_empty() {
                 return Some(Class::Send);
             }
@@ -5233,7 +5235,7 @@ pub(crate) fn overstep(id: &str, before: &Mailbox, after: &Mailbox, writing: Opt
     if !allow.contains(&Class::Delete) {
         // Drafts are left out here: `edit.undo` and `edit.redo` refuse earlier, drafts too (#473),
         // and Save Draft holds to this itself (`Compose::agent_changed`).
-        let gone = before.messages.iter().any(|(id, m)| !m.draft && !after.messages.contains_key(id));
+        let gone = changed.iter().any(|(_, was, is)| is.is_none() && was.is_some_and(|m| !m.draft));
         if gone {
             return Some(Class::Delete);
         }
