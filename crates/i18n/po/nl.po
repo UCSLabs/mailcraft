@@ -23714,7 +23714,7 @@ msgid "The rule \"{name}\" will be deleted."
 msgstr "De regel „{name}” wordt verwijderd."
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "The rule \"{rule}\" couldn't move {n} message: {why}"
 msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}"
