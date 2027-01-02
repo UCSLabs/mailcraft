@@ -75,7 +75,8 @@ fn openpgp_keys_are_imported_never_verified_and_removed() {
     let alice = s.mailbox.public_keys.of("alice@example.org");
     assert_eq!(alice.len(), 1);
     assert!(!alice[0].verified);
-    assert_eq!(alice[0].source, KeySource::Imported);
+    // (A file naming two people is its own word for each, not the owner's.)
+    assert_eq!(alice[0].source, KeySource::Unconfirmed);
     // The owner's word in the window marks it, and a second import keeps the mark.
     assert!(s.set_key_verified("alice@example.org", ALICE_FPR, true).unwrap());
     import(&mut s, ALICE_ASC.as_bytes()).unwrap();
@@ -95,9 +96,11 @@ fn an_import_and_a_removal_are_undone_and_redone() {
     s.set_key_verified("alice@example.org", ALICE_FPR, true).unwrap();
     s.run("keys.remove", &json!({"address": "alice@example.org", "fingerprint": ALICE_FPR})).unwrap();
     assert!(s.mailbox.public_keys.of("alice@example.org").is_empty());
-    // An agent needs the owner's word for an undo that changes the keys.
-    assert!(matches!(check(&s, "edit.undo", &json!({}), &[]), Verdict::Ask(Class::Settings, _)));
+    // No agent brings back a key the owner vouched for, asked about or not.
+    assert!(matches!(check(&s, "edit.undo", &json!({}), &Class::ALL), Verdict::Refuse(_)));
     s.run("edit.undo", &json!({})).unwrap();
+    // For any other undo that changes the keys it needs the owner's word.
+    assert!(matches!(check(&s, "edit.undo", &json!({}), &[]), Verdict::Ask(Class::Settings, _)));
     let back = s.mailbox.public_keys.of("alice@example.org");
     assert_eq!(back.len(), 1);
     assert!(!back[0].verified, "a key that comes back comes back unverified");

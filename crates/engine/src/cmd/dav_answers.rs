@@ -420,16 +420,19 @@ fn take_back(s: &mut Session, c: &EventChange) {
 /// The owner's yes to changes in the account's calendars is gone (taken back, or it was for another server
 /// or sign-in): the answers that wait under it end with it, or they would go under a later one, weeks
 /// after they were given. Their titles, for the owner to be told; none while the yes stands. One that is
-/// out is still looked for, and not given again. No step brings either back as it was, to go under a later
+/// out is still looked for, and not given again. (Nor does one end that came with a mailbox file and waits
+/// for the owner's word.) No step brings either back as it was, to go under a later
 /// yes.
 pub(super) fn without_yes(s: &mut Session, account: Id) -> Vec<String> {
     if s.mailbox.account(account).and_then(|a| a.dav.as_ref()).is_none_or(|d| d.send_calendars == Some(true)) {
         return Vec::new();
     }
-    let waits: Vec<EventChange> = s.mailbox.event_changes.iter().filter(|c| is_answer(c, account) && c.out.is_none()).cloned().collect();
+    let held = s.mailbox.from_file.events.clone();
+    let ends = |c: &EventChange| is_answer(c, account) && !held.contains(&c.event);
+    let waits: Vec<EventChange> = s.mailbox.event_changes.iter().filter(|c| ends(c) && c.out.is_none()).cloned().collect();
     waits.iter().for_each(|c| take_back(s, c));
     let mut marked = false;
-    for c in s.mailbox.event_changes.iter_mut().filter(|c| is_answer(c, account) && !c.withdrawn) {
+    for c in s.mailbox.event_changes.iter_mut().filter(|c| ends(c) && !c.withdrawn) {
         (c.withdrawn, marked) = (true, true);
     }
     if marked || !waits.is_empty() {
@@ -462,7 +465,7 @@ pub(super) fn asked(s: &Session, account: Id, collections: &mut [DavAskCollectio
     // (One further off than the wait it was given was noted by a clock that was ahead.)
     let due = |c: &EventChange| c.retry_at <= now || c.retry_at > now.saturating_add(remote::wait_after(c.failures, None));
     let mut out = Vec::new();
-    for c in s.mailbox.event_changes.iter().filter(|c| is_answer(c, account)) {
+    for c in s.mailbox.event_changes.iter().filter(|c| is_answer(c, account) && !remote::from_file(&s.mailbox, c)) {
         let href = resource_of(&c.remote);
         let Some(collection) = collections.iter_mut().find(|k| within(&k.href, href)) else { continue };
         if c.out.is_some() {

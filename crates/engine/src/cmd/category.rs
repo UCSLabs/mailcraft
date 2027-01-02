@@ -221,7 +221,7 @@ fn remove(s: &mut Session, v: &Value) -> CmdResult {
 /// many are kept on this computer alone.
 fn categorized_events(s: &Session) -> Vec<mailcraft_model::Event> {
     let mb = &s.mailbox;
-    let on_server = |e: &mailcraft_model::Event| !e.categories.is_empty() && e.origin.is_remote() && !e.origin.id.is_empty() && told(s, e);
+    let on_server = |e: &mailcraft_model::Event| !e.categories.is_empty() && e.origin.is_remote() && !e.origin.id.is_empty() && goes(s, e);
     mb.events.values().filter(|e| on_server(e)).map(|e| (**e).clone()).collect()
 }
 
@@ -234,10 +234,14 @@ fn categorized_events(s: &Session) -> Vec<mailcraft_model::Event> {
 fn tell_events(s: &mut Session, before: &[mailcraft_model::Event]) -> Result<(), CmdError> {
     let offset_at = super::remote::offset_of(s);
     for e in before {
-        if !told(s, e) {
+        if s.mailbox.event(e.id).is_none_or(|now| now.categories == e.categories) {
             continue;
         }
-        if s.mailbox.event(e.id).is_some_and(|now| now.categories != e.categories)
+        // (Its server would never hear of it: nothing is changed.)
+        if let Some(refused) = super::remote::dav_out_of_sight(s, e) {
+            return Err(refused);
+        }
+        if told(s, e)
             && let Err(full) = super::remote::note_changed(&mut s.mailbox, e, &offset_at)
         {
             return Err(more_than_can_wait(s, before).unwrap_or(full));
@@ -251,6 +255,11 @@ fn tell_events(s: &mut Session, before: &[mailcraft_model::Event]) -> Result<(),
 /// changes go up ([`Session::sends_calendar_changes`]) and for what may change there from here: a meeting keeps the old
 /// name on the server, as on a calendar this account may only read.
 pub(crate) fn told(s: &Session, e: &mailcraft_model::Event) -> bool {
+    goes(s, e) && (super::remote::writable(&s.mailbox, e.calendar).is_ok() || super::remote::dav_shown(s, e).is_ok())
+}
+
+/// [`told`], but for what its document at a calendar server says.
+fn goes(s: &Session, e: &mailcraft_model::Event) -> bool {
     let mb = &s.mailbox;
     let shared = mb.calendar(e.calendar).and_then(|c| mb.account(c.origin.account)).is_some_and(|a| a.is_shared());
     let dav = s.sends_calendar_changes(e.origin.account)
@@ -258,7 +267,6 @@ pub(crate) fn told(s: &Session, e: &mailcraft_model::Event) -> bool {
         && super::remote::dav_changeable(e, e).is_ok()
         // (Nor for one whose categories may not all be here: it keeps the old name there, too.)
         && !mailcraft_model::dav_down::categories_cut(e)
-        && super::remote::dav_shown(s, e).is_ok()
         && !super::dav_sync::untagged(s, e);
     !shared && (super::remote::writable(mb, e.calendar).is_ok() || dav)
 }

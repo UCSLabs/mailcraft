@@ -164,13 +164,13 @@ internal class PendingSignIn(private val file: File, private val now: () -> Long
         }
     }
 
-    fun clear() {
+    /** True when there is no record any more (one that is left ages out). */
+    fun clear(): Boolean =
         try {
-            file.delete()
+            file.delete() || !file.exists()
         } catch (_: SecurityException) {
-            // Left; it ages out.
+            false
         }
-    }
 
     /** The address of the lost sign-in, once: the record is taken. Null when there is none or it is too old. */
     fun take(): String? =

@@ -71,6 +71,8 @@ pub enum Trouble {
     /// This file is in the clear, or gone, where an encrypted mailbox was: nothing is read, written or
     /// begun until the owner says that it is to be used so.
     PlainHere(PathBuf),
+    /// Its name is a link, or in a folder that is one, that leads here, where nothing is: nothing is begun.
+    LeadsNowhere(PathBuf),
     /// Reading it stopped before it was done (the reading thread ended unexpectedly): as
     /// unreadable.
     Stopped,
@@ -97,12 +99,15 @@ pub struct Arrival {
     pub damaged: bool,
     /// What the owner is told first, if anything.
     pub trouble: Option<Trouble>,
+    /// It was kept (the browser's storage) while the window held it back until the owner
+    /// confirmed its servers ([`crate::Services::persist`]): the window is held back again.
+    pub unconfirmed: bool,
 }
 
 impl Arrival {
     /// A mailbox read without trouble (or one that isn't kept anywhere, `path` none).
     pub fn opened(mailbox: Mailbox, path: Option<PathBuf>) -> Arrival {
-        Arrival { mailbox, path, unavailable: 0, again: 0, unchecked: false, damaged: false, trouble: None }
+        Arrival { mailbox, path, unavailable: 0, again: 0, unchecked: false, damaged: false, trouble: None, unconfirmed: false }
     }
 
     /// The file couldn't be read (`trouble` says why): an empty mailbox, kept nowhere.
@@ -115,6 +120,7 @@ impl Arrival {
             unchecked: false,
             damaged: false,
             trouble: Some(trouble),
+            unconfirmed: false,
         }
     }
 }
@@ -421,7 +427,12 @@ pub(crate) fn go_on(app: &mut MailApp) {
 fn arrive(app: &mut MailApp, arrival: Arrival) {
     let Some(mut o) = app.opening.take() else { return };
     let Some(build) = o.build.take() else { return };
+    let unconfirmed = arrival.unconfirmed;
     let mut next = build(arrival);
+    // Before its first frame: nothing of it reaches a server until its servers are confirmed.
+    if unconfirmed {
+        next.hold_kept_unconfirmed();
+    }
     if next.control_rx.is_none() {
         next.control_rx = app.control_rx.take();
     }
@@ -594,6 +605,16 @@ fn problem(ui: &mut Ui, t: &Tokens, trouble: Option<&Trouble>, replaceable: bool
         Some(Trouble::PlainHere(_)) => (
             tl!("Your encrypted mailbox's file isn't here"),
             tl!("An encrypted mailbox was kept here, and the file in its place isn't encrypted, or is gone.").to_string(),
+            tl!("MailCraft starts with an empty mailbox and leaves the file as it is."),
+        ),
+        Some(Trouble::LeadsNowhere(to)) => (
+            tl!("Your mailbox couldn't be opened"),
+            i18n::fmt(
+                tl!(
+                    "Its name is a link to {place}, and nothing is there. If your mailbox was there, put the folder or file back. To begin a new mailbox, remove the link."
+                ),
+                &[("place", &to.display().to_string())],
+            ),
             tl!("MailCraft starts with an empty mailbox and leaves the file as it is."),
         ),
         Some(Trouble::Stopped) | None => (
@@ -929,10 +950,18 @@ pub(crate) fn copy_still_stored(app: &mut MailApp, id: &str, params: &Value) -> 
     Ok(Some(copy))
 }
 
+/// The open mailbox written with `write` where the browser keeps it, and whether it is held back at
+/// the next start ([`MailApp::kept_held_back`]). Every write there is through here.
+pub(crate) fn write_kept(app: &MailApp, write: impl Fn(&[u8], bool) -> Result<(), String>) -> Result<(), String> {
+    mailcraft_engine::io::write_mailbox(&app.session.mailbox).and_then(|bytes| write(&bytes, app.kept_held_back()))
+}
+
 /// After File › New or File › Open put another mailbox in the window: the browser shell is told
 /// the copy that was taken (`copy`), and with it (autosave on) the other mailbox is saved at
 /// once, so a reload opens it, through the keeper and its compare.
 pub(crate) fn after_swap(app: &mut MailApp, copy: Option<Vec<u8>>) {
+    // The other mailbox is judged before it is saved, so one from a file is stored as held back.
+    app.drop_secrets_if_replaced();
     let Some(swapped) = &app.services.stored_swapped else { return };
     swapped(copy.as_deref());
     if copy.is_none() || !app.autosave || stored_state(app) != Some(StoredState::Kept) {
@@ -940,7 +969,22 @@ pub(crate) fn after_swap(app: &mut MailApp, copy: Option<Vec<u8>>) {
     }
     let Some(persist) = &app.services.persist else { return };
     let rev = app.session.rev();
-    match mailcraft_engine::io::write_mailbox(&app.session.mailbox).and_then(|bytes| persist(&bytes)) {
+    match write_kept(app, persist) {
+        Ok(()) => app.saved_rev = rev,
+        Err(e) => app.status(crate::i18n::fmt(tl!("Couldn't save the mailbox: {error}"), &[("error", &e)])),
+    }
+}
+
+/// After Confirm Servers: the mailbox kept in the browser's storage is saved again at once, no
+/// longer held back, when this tab keeps it as usual. Otherwise, and when the storage refuses,
+/// what is stored is held back again at the next start.
+pub(crate) fn after_confirm(app: &mut MailApp) {
+    if !app.autosave || stored_state(app) != Some(StoredState::Kept) {
+        return;
+    }
+    let Some(persist) = &app.services.persist else { return };
+    let rev = app.session.rev();
+    match write_kept(app, persist) {
         Ok(()) => app.saved_rev = rev,
         Err(e) => app.status(crate::i18n::fmt(tl!("Couldn't save the mailbox: {error}"), &[("error", &e)])),
     }
@@ -951,7 +995,7 @@ fn flush_pending(app: &mut MailApp) -> Result<(), String> {
     let rev = app.session.rev();
     let keeps = stored_state(app).is_none_or(|state| state == StoredState::Kept);
     let Some(persist) = app.services.persist.as_ref().filter(|_| keeps && app.autosave && rev != app.saved_rev) else { return Ok(()) };
-    mailcraft_engine::io::write_mailbox(&app.session.mailbox).and_then(|bytes| persist(&bytes))?;
+    write_kept(app, persist)?;
     app.saved_rev = rev;
     Ok(())
 }
@@ -993,7 +1037,7 @@ pub(crate) fn replace_stored(app: &mut MailApp, params: &Value) -> Result<Value,
         return Err(nothing_kept_here_text());
     };
     let rev = app.session.rev();
-    mailcraft_engine::io::write_mailbox(&app.session.mailbox).and_then(|bytes| replace(&bytes, copy.as_deref()))?;
+    write_kept(app, |bytes, held_back| replace(bytes, copy.as_deref(), held_back))?;
     app.saved_rev = rev;
     app.unkept_said = None;
     app.status(tl!("The mailbox kept in this browser is now this one."));

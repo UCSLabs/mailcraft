@@ -144,10 +144,12 @@ internal fun safeShareName(raw: String?, kind: ShareKind = ShareKind.Other): Str
 
 private const val BOM = '\uFEFF'
 
-/** Characters that change how text reads without showing: direction overrides and isolates, zero-width marks, the BOM. */
+/** Characters that change how text reads without showing: line and paragraph separators, direction overrides and isolates, zero-width marks, the BOM. */
 private val HIDDEN: Set<Char> = buildSet {
     addAll('\u200B'..'\u200F')
     addAll('\u202A'..'\u202E')
+    add('\u2028')
+    add('\u2029')
     addAll('\u2060'..'\u2064')
     addAll('\u2066'..'\u2069')
     add(BOM)
