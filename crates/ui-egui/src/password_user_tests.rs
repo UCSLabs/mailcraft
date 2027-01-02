@@ -355,6 +355,7 @@ fn nothing_an_account_ever_kept_stays_after_it_is_changed_or_removed() {
     store.set(&old, "of-the-second-once").unwrap();
     a.ui.remembered_keys.push(old);
     a.execute("account.remove", json!({"id": id})).unwrap();
+    written(&mut a);
     assert_eq!((store.holds(OF_ADA), store.holds("of-the-second"), store.holds("of-the-second-once")), (0, 1, 1));
     // Nor does an account whose adding is undone leave its own.
     let store = Store::default();
@@ -363,6 +364,7 @@ fn nothing_an_account_ever_kept_stays_after_it_is_changed_or_removed() {
     let id = a.execute("account.add", account(false)).unwrap()["id"].as_u64().unwrap();
     a.remember("password", id, OF_ADA);
     a.execute("edit.undo", json!({})).unwrap();
+    written(&mut a);
     assert!(a.session.mailbox.account(id).is_none() && store.kept.lock().unwrap().is_empty());
 }
 

@@ -248,6 +248,7 @@ fn google_security_edits_cancel_and_only_another_user_erases_kept_credentials() 
         assert!(a.session.sync_status.is_empty(), "{name}");
         assert!(tx.send(Ok(tokens("one@example.org", "late-edit"))).is_err(), "{name}");
         a.poll_sign_in();
+        crate::secret_write::tests::settle(&mut a);
 
         if name == "login" {
             // What one user signed in with is not the next one's.
@@ -257,7 +258,6 @@ fn google_security_edits_cancel_and_only_another_user_erases_kept_credentials() 
         let current = a.tokens.get(&id).unwrap();
         assert_eq!(current.access, kept.access, "{name}");
         assert_eq!(current.refresh, kept.refresh, "{name}");
-        crate::secret_write::tests::settle(&mut a);
         assert_eq!(store.get(&key).as_deref(), Some(kept.refresh.as_str()), "{name}");
         assert_eq!(a.secret_cache.get(&key), Some(&kept.refresh), "{name}");
         assert!(requests.lock().unwrap().is_empty(), "{name}");
