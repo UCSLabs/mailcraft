@@ -859,3 +859,18 @@ fn the_page_says_that_a_signature_files_picture_is_left_out() {
     assert!(!warned(&w));
     assert!(w.get_all_by_label("Avery Quinn").any(|n| n.rect().is_positive()), "the preview is on the page");
 }
+
+/// #1652: a signature file's style sheet (with a Windows file's line ends) goes out as its look.
+#[test]
+fn a_signature_files_style_sheet_goes_out_as_its_look() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(&dir, "signature.html", b"<style>\r\n.card{color:#1f4e79}\r\n</style>\r\n<p class=\"card\">Avery Quinn</p>");
+    let (mut app, account) = app();
+    configure(&mut app, account, &path, true);
+    compose_text(&mut app, account);
+    app.execute("compose.formatHtml", json!({})).unwrap();
+    app.execute("compose.saveDraft", json!({})).unwrap();
+    let draft = app.session.compose.as_ref().unwrap().draft.unwrap();
+    let html = app.session.mailbox.message(draft).unwrap().body.html.clone().unwrap();
+    assert!(html.contains("<p style=\"color:#1f4e79\" class=\"card\">Avery Quinn</p>") && !html.contains("<style"), "{html}");
+}

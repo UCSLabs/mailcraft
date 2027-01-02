@@ -1,0 +1,1 @@
+| 2026-12-24 | #1652 (part): an HTML signature's `<style>` sheet is no longer dropped from drafts and sent mail: its declarations go on the signature's elements as inline styles, in the order of the cascade |

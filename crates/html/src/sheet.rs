@@ -935,7 +935,7 @@ impl Bloom {
 }
 
 /// Whether a property is one the whitelist ([`crate::style`]) can use.
-fn kept(property: &str) -> bool {
+pub(crate) fn kept(property: &str) -> bool {
     let sided = |base: &str| {
         property
             .strip_prefix(base)
@@ -1062,15 +1062,15 @@ fn block_end(b: &[u8], open: usize) -> usize {
     b.len()
 }
 
-/// The declarations of a block that the whitelist can use.
-fn declarations(block: &str) -> Vec<Decl> {
+/// The declarations of a block that the whitelist can use; with `every`, those it can't too.
+fn declarations(block: &str, every: bool) -> Vec<Decl> {
     let b = block.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
     while i < b.len() {
         i = skip_trivia(b, i);
         let Some(end) = scan_to(b, i, b";{") else {
-            read_declaration(block.get(i..).unwrap_or(""), &mut out);
+            read_declaration(block.get(i..).unwrap_or(""), every, &mut out);
             break;
         };
         if b.get(end) == Some(&b'{') {
@@ -1078,16 +1078,25 @@ fn declarations(block: &str) -> Vec<Decl> {
             i = block_end(b, end) + 1;
             continue;
         }
-        read_declaration(block.get(i..end).unwrap_or(""), &mut out);
+        read_declaration(block.get(i..end).unwrap_or(""), every, &mut out);
         i = end + 1;
     }
     out
 }
 
-fn read_declaration(text: &str, out: &mut Vec<Decl>) {
+fn read_declaration(text: &str, every: bool, out: &mut Vec<Decl>) {
     let Some((property, value)) = text.split_once(':') else { return };
     let property = property.trim().to_ascii_lowercase();
-    if property.len() > 32 || !kept(&property) {
+    // (What Word notes about a style says nothing of a look, and a custom property nothing outside
+    // its sheet.)
+    let any = || {
+        every
+            && !property.is_empty()
+            && property.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && !property.starts_with("--")
+            && !property.starts_with("mso-style-")
+    };
+    if property.len() > 32 || !(kept(&property) || any()) {
         return;
     }
     let (value, important) = crate::style::strip_important(value);
@@ -1101,15 +1110,20 @@ fn read_declaration(text: &str, out: &mut Vec<Decl>) {
         || lower.contains("expression(")
         || lower.contains("image-set(")
         || value.contains(['{', '}', '\0'])
+        // (Written with escapes, `u\72l(`, it is no colour to a browser either: the one before it
+        // stands. A `background` picture goes later, and leaves its colour.)
+        || every && if background { crate::quote::risky_style(&crate::bg::without_urls(value)) } else { crate::quote::risky_style(value) }
     {
         return;
     }
     out.push(Decl { property, value: value.to_string(), important });
 }
 
-/// What reading the media queries of a sheet came to.
+/// How a sheet is read, and what reading its media queries came to.
 #[derive(Debug, Default)]
 pub(crate) struct Media {
+    /// Keep the declarations the whitelist has no use for too ([`Sheet::read_whole_in`]).
+    every: bool,
     /// Media lists tested so far, against [`media::MAX_LISTS`].
     lists: usize,
 }
@@ -1273,7 +1287,7 @@ fn read_rules(text: &str, env: &Env, media: &mut Media, level: usize, out: &mut 
                 let prelude = text.get(i..open).unwrap_or("");
                 let block = text.get(open + 1..close).unwrap_or("");
                 i = close + 1;
-                let decls = declarations(block);
+                let decls = declarations(block, media.every);
                 if decls.is_empty() {
                     continue;
                 }
@@ -1524,6 +1538,17 @@ impl Sheet {
     /// The same for a pane and a theme: the rules in `@media` blocks, and in a `<style media>`,
     /// that are true for `env` count, and the rest are left out.
     pub fn read_in(html: &str, env: &Env) -> Option<Sheet> {
+        Sheet::read_with(html, env, Media::default())
+    }
+
+    /// [`Sheet::read_in`] of the owner's own HTML, whose look is to be written out again rather
+    /// than shown: the declarations the whitelist has no use for (`letter-spacing`) are kept too,
+    /// for [`Applied::cascade`]. They mean no more to [`Css`] than in a `style` attribute.
+    pub fn read_whole_in(html: &str, env: &Env) -> Option<Sheet> {
+        Sheet::read_with(html, env, Media { every: true, ..Media::default() })
+    }
+
+    fn read_with(html: &str, env: &Env, mut queried: Media) -> Option<Sheet> {
         if !has_style(html.as_bytes()) {
             return None;
         }
@@ -1571,7 +1596,6 @@ impl Sheet {
         }
         // (A style at the very end has no token after it.)
         take(&mut tokens, template);
-        let mut queried = Media::default();
         let mut rules = Vec::new();
         for (css, dark) in &sheets {
             let before = rules.len();
@@ -1856,29 +1880,33 @@ impl Sheet {
 
 /// Declarations given last-first, as `property:value;` in cascade order, each property once, at
 /// most [`MAX_DECLARATIONS`] of them and [`MAX_APPLIED`] bytes: the last, which count the most,
-/// are the ones kept, and none is cut through.
+/// are the ones kept, and none is cut through. Those the whitelist has no use for
+/// ([`Sheet::read_whole_in`]) only take the room the others leave, so that an element is hidden or
+/// shown as it is without them.
 fn flatten(last_first: &[&Decl]) -> String {
     let mut seen: Vec<&str> = Vec::new();
-    let mut parts: Vec<String> = Vec::new();
+    let mut parts: Vec<(usize, String)> = Vec::new();
     let mut bytes = 0usize;
-    for decl in last_first {
-        if seen.contains(&decl.property.as_str()) {
-            continue;
+    for drawn in [true, false] {
+        for (at, decl) in last_first.iter().enumerate() {
+            if kept(&decl.property) != drawn || seen.contains(&decl.property.as_str()) {
+                continue;
+            }
+            let part = format!("{}:{}", decl.property, decl.value);
+            if bytes + part.len() + 1 > MAX_APPLIED || parts.len() >= MAX_DECLARATIONS {
+                break;
+            }
+            seen.push(&decl.property);
+            bytes += part.len() + 1;
+            parts.push((at, part));
         }
-        let part = format!("{}:{}", decl.property, decl.value);
-        if bytes + part.len() + 1 > MAX_APPLIED || parts.len() >= MAX_DECLARATIONS {
-            break;
-        }
-        seen.push(&decl.property);
-        bytes += part.len() + 1;
-        parts.push(part);
     }
-    parts.reverse();
-    parts.join(";")
+    parts.sort_unstable_by_key(|(at, _)| std::cmp::Reverse(*at));
+    parts.into_iter().map(|(_, part)| part).collect::<Vec<_>>().join(";")
 }
 
 /// Whether `<style` (in any letter case) is in the text at all.
-fn has_style(b: &[u8]) -> bool {
+pub(crate) fn has_style(b: &[u8]) -> bool {
     b.windows(6).any(|w| w.first() == Some(&b'<') && w.get(1..6).is_some_and(|s| s.eq_ignore_ascii_case(b"style")))
 }
 

@@ -363,6 +363,29 @@ fn html_that_shows_nothing_is_not_sent_as_written_and_the_text_goes_instead() {
     assert_eq!(signature.plain().trim(), "Ada Lovelace");
 }
 
+/// #1652: the look the server's signature has from a style sheet is kept, on the elements it is of.
+#[test]
+fn the_servers_signature_keeps_the_look_of_its_style_sheet() {
+    let (mut s, account) = session();
+    let html = "<html><head><style>.name{color:#1f4e79;letter-spacing:1px}</style></head><body><div class=\"name\">Ada Lovelace</div></body></html>";
+    apply_ews_mail(&mut s, result(account, Some(EwsSignature { html: html.into(), ..server_signature() }))).unwrap();
+    let kept = s.mailbox.signature(NAME).and_then(|x| x.html()).unwrap();
+    assert_eq!(kept, "<div style=\"color:#1f4e79;letter-spacing:1px\" class=\"name\">Ada Lovelace</div>");
+}
+
+/// #1652: a sheet whose look, written on every element, is more than a signature holds doesn't keep
+/// the signature out: it comes in without that look.
+#[test]
+fn a_signature_whose_sheet_would_make_it_too_long_comes_in_without_its_look() {
+    let (mut s, account) = session();
+    let html = format!("<style>b{{color:red;font-family:\"{}\"}}</style>{}", "x".repeat(1_000), "<b>Ada</b> ".repeat(100));
+    let long = EwsSignature { html, ..server_signature() };
+    apply_ews_mail(&mut s, result(account, Some(long))).unwrap();
+    let kept = s.mailbox.signature(NAME).and_then(|x| x.html()).expect("it came in");
+    assert!(kept.starts_with("<b>Ada</b> <b>Ada</b>"), "{kept:.80}");
+    assert_ne!(seen(&s, account), 0);
+}
+
 #[test]
 fn a_signature_of_a_line_and_an_unnamed_picture_goes_by_its_text() {
     for (text, line) in [("Jane Doe", false), ("________", true), ("", true)] {

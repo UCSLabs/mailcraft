@@ -29,18 +29,21 @@
 //! - **Hostile text.** The words and look go through the same reader as any pasted signature (no
 //!   script, no style sheet, no picture fetched). The HTML kept to be sent as written is cleaned as
 //!   it is taken in, by the same rules as an HTML signature that goes out
-//!   ([`mailcraft_html::quotable`]: no script, style sheet, frame, form or handler, no link but
-//!   `http`, `https`, `mailto`, `tel` or `cid`, no style that loads or runs anything), so what is
-//!   kept is what would be sent. Pictures and links by a web address stay, as in any HTML signature
-//!   and as Outlook on the web sends them. What the signature's size or the mailbox's count of
-//!   signatures does not allow is left out and the account is left as it was.
+//!   ([`mailcraft_html::signature_html`]: no script, frame, form or handler, no link but `http`,
+//!   `https`, `mailto`, `tel` or `cid`, no style that loads or runs anything; what its style sheet
+//!   says of its elements goes on them as inline styles, the sheet itself doesn't), so what is kept
+//!   is what would be sent. Where those styles make it more than a signature holds ([`MAX_HTML`]),
+//!   it is kept without them, as [`mailcraft_html::quotable`] cleans quoted mail. Pictures and
+//!   links by a web address stay, as in any HTML signature and as Outlook on the web sends them.
+//!   What the signature's size or the mailbox's count of signatures does not allow is left out and
+//!   the account is left as it was.
 //! - **Pictures the server keeps apart.** HTML that shows a picture by `cid:` (a part of the
 //!   message Outlook on the web would send with it, which this account is not given) is not sent as
 //!   written: it would go out with a broken picture. It is kept as rich text instead, its words and
 //!   their look without those pictures.
 
 use mailcraft_model::rich::RichText;
-use mailcraft_model::signature::Signature;
+use mailcraft_model::signature::{MAX_HTML, Signature};
 use mailcraft_model::sync::{EwsSignature, fingerprint};
 use mailcraft_model::{Id, Mailbox, clean_name};
 
@@ -109,9 +112,15 @@ pub(crate) fn take(mb: &mut Mailbox, account: Id, found: &EwsSignature) -> Optio
     let rich = (!html.is_empty()).then(|| mailcraft_mime_model::rich::from_html(html));
     // HTML sent as written, unless it shows pictures it would have to be sent with, or shows
     // nothing at all (then the plain text goes, as it does in the body below).
-    // (Kept as it would go out: cleaned now, not only when it is sent.)
-    let cleaned = if html.is_empty() { String::new() } else { mailcraft_html::quotable(html) };
-    let as_written = rich.as_ref().is_some_and(|rich| !shows_parts(html) && !cleaned.trim().is_empty() && shows_anything(&cleaned, rich));
+    // (Kept as it would go out: cleaned now, not only when it is sent. Its sheet's look on every
+    // element can make it more than a signature holds: then it goes without that look.)
+    let mut cleaned = if html.is_empty() { String::new() } else { mailcraft_html::signature_html(html, None) };
+    if cleaned.len() > MAX_HTML {
+        cleaned = mailcraft_html::quotable(html);
+    }
+    let as_written = rich
+        .as_ref()
+        .is_some_and(|rich| cleaned.len() <= MAX_HTML && !shows_parts(html) && !cleaned.trim().is_empty() && shows_anything(&cleaned, rich));
     // Its words and look as rich text; HTML with no words (a logo alone) shows its pictures'
     // descriptions, as `signature.html` does.
     let body = match rich {
