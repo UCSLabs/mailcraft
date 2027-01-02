@@ -341,7 +341,7 @@ pub(crate) fn arrow(ui: &mut Ui, app: &mut MailApp) {
     if enabled {
         egui::Popup::menu(&response).show(|ui| {
             ui.set_min_width(150.0);
-            if ui.button(tl!("Send Later…")).clicked() {
+            if crate::widgets::plain_menu_row(ui, egui::Button::new(tl!("Send Later…"))).clicked() {
                 let _ = app.run("compose.sendLater", json!({}));
                 ui.close();
             }

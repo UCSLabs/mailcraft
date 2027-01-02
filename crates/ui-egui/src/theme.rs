@@ -10,11 +10,13 @@ use mailcraft_model::rich::Built;
 mod accent;
 mod blue;
 mod classic;
+mod modern;
 pub use accent::{
     Accent, AccentInk, DEFAULT_CUSTOM_COLOR, black_or_white_on, color_option, hex_string, lenient_bool, lenient_bool_on, parse_color_value,
     parse_hex_color,
 };
 pub use blue::DarkStyle;
+pub use modern::{CARD_GAP, CARD_RADIUS};
 
 /// MailCraft's own colour, the teal of its icon (and its darker ink for text on light
 /// backgrounds). The interface itself is neutral greys with a blue accent: see [`Tokens`].
@@ -25,20 +27,25 @@ pub const APP_INK: Color32 = Color32::from_rgb(0x08, 0x62, 0x88);
 /// browser) light/dark appearance live and is what a new installation starts with, or a fixed
 /// light or dark palette. `ClassicLight` is a light palette of its own (#1203): a flat white page
 /// with square corners, capital tabs, File and the status bar in the accent, a bar on the selected
-/// message, and the ribbon and message list closer together (`theme/classic.rs`).
+/// message, and the ribbon and message list closer together (`theme/classic.rs`). `ModernLight`
+/// and `ModernDark` are the card look (#2220): panes as cards on the window's grey, the modules
+/// named down its left edge, the tabs in the title bar, set in Figtree (`theme/modern.rs`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(from = "serde_json::Value", into = "String")]
 pub enum Appearance {
     Light,
     ClassicLight,
     Dark,
+    ModernLight,
+    ModernDark,
     #[default]
     System,
 }
 
 impl Appearance {
     /// In menu order.
-    pub const ALL: [Appearance; 4] = [Appearance::System, Appearance::Light, Appearance::ClassicLight, Appearance::Dark];
+    pub const ALL: [Appearance; 6] =
+        [Appearance::System, Appearance::Light, Appearance::ClassicLight, Appearance::Dark, Appearance::ModernLight, Appearance::ModernDark];
 
     /// The value used in `ui.json` and by the `ui.theme` command.
     pub fn code(self) -> &'static str {
@@ -46,6 +53,8 @@ impl Appearance {
             Appearance::Light => "light",
             Appearance::ClassicLight => "classicLight",
             Appearance::Dark => "dark",
+            Appearance::ModernLight => "modernLight",
+            Appearance::ModernDark => "modernDark",
             Appearance::System => "system",
         }
     }
@@ -60,8 +69,15 @@ impl Appearance {
             Appearance::Light => "Light",
             Appearance::ClassicLight => "Classic Light",
             Appearance::Dark => "Dark",
+            Appearance::ModernLight => "Modern Light",
+            Appearance::ModernDark => "Modern Dark",
             Appearance::System => "Use system setting",
         }
+    }
+
+    /// Whether this is the card look ([`Tokens::cards`]).
+    pub fn is_modern(self) -> bool {
+        matches!(self, Appearance::ModernLight | Appearance::ModernDark)
     }
 
     /// The egui theme preference, with "Use system setting" settled to the theme the system
@@ -72,8 +88,8 @@ impl Appearance {
     /// rebuild the font atlas they share every frame, which garbles the text of both.
     pub fn preference(self, system: Option<egui::Theme>) -> egui::ThemePreference {
         match self {
-            Appearance::Light | Appearance::ClassicLight => egui::ThemePreference::Light,
-            Appearance::Dark => egui::ThemePreference::Dark,
+            Appearance::Light | Appearance::ClassicLight | Appearance::ModernLight => egui::ThemePreference::Light,
+            Appearance::Dark | Appearance::ModernDark => egui::ThemePreference::Dark,
             Appearance::System => match system {
                 Some(egui::Theme::Dark) => egui::ThemePreference::Dark,
                 Some(egui::Theme::Light) | None => egui::ThemePreference::Light,
@@ -221,6 +237,8 @@ pub struct Tokens {
     /// The colour of a menu's shadow and a window's.
     pub shadow_popup: Color32,
     pub shadow_window: Color32,
+    /// The colour of the faint shadow under the ribbon's card in the card look, on a light window.
+    pub shadow_card: Color32,
     /// The background of selected text in an edit box.
     pub text_selection: Color32,
     /// A selected row in a list that does not have the keyboard's focus.
@@ -301,6 +319,12 @@ pub struct Tokens {
     /// A selected row of the message list is marked by a bar in the accent down its left edge
     /// instead of an outline round it (#1203).
     pub row_bar: bool,
+    /// The window as cards on its own grey (Modern Light and Modern Dark, `theme/modern.rs`): the
+    /// module bar runs the window's whole height with the modules named under their icons, the
+    /// tabs stand in the title bar, the ribbon is a card of its own, every pane is a card with a
+    /// gap round it, and what the status bar said is said in the title bar and at the top of the
+    /// panes ([`CARD_GAP`], [`Tokens::card`]).
+    pub cards: bool,
 }
 
 impl Tokens {
@@ -368,6 +392,7 @@ impl Tokens {
             scrim: Color32::from_black_alpha(60),
             shadow_popup: Color32::from_black_alpha(40),
             shadow_window: Color32::from_black_alpha(50),
+            shadow_card: Color32::TRANSPARENT,
             text_selection: accent.linear_multiply(0.30),
             selection_unfocused: c(0xF1, 0xF3, 0xF7),
             selection_edge: accent,
@@ -411,6 +436,7 @@ impl Tokens {
             tab_caps: false,
             file_tab_fill: false,
             row_bar: false,
+            cards: false,
         }
     }
     /// The dark palette: neutral greys, window to folder pane to list to ribbon, as in the other
@@ -478,6 +504,7 @@ impl Tokens {
             scrim: Color32::from_black_alpha(110),
             shadow_popup: Color32::from_black_alpha(120),
             shadow_window: Color32::from_black_alpha(140),
+            shadow_card: Color32::TRANSPARENT,
             text_selection: accent.linear_multiply(0.45),
             selection_unfocused: c(0x2A, 0x2A, 0x2E),
             selection_edge: accent,
@@ -521,6 +548,7 @@ impl Tokens {
             tab_caps: false,
             file_tab_fill: false,
             row_bar: false,
+            cards: false,
         }
     }
     /// The tokens in force: the palette last installed in `ctx` ([`apply`]), its dark half or its
@@ -692,11 +720,16 @@ pub struct ThemeChoice {
 }
 
 impl ThemeChoice {
-    /// The palette this choice shows: Classic Light has a light half of its own (#1203).
+    /// The palette this choice shows: Classic Light has a light half of its own (#1203), and the
+    /// modern themes have both halves (#2220).
     pub fn palette(&self) -> Palette {
         let palette = Palette::for_choice(self.accent, self.custom, self.high_contrast, self.dark_style);
         match self.appearance {
             Appearance::ClassicLight => Palette { light: Tokens::build_classic(self.accent, self.custom, self.high_contrast), ..palette },
+            Appearance::ModernLight | Appearance::ModernDark => Palette {
+                light: Tokens::build_modern_light(self.accent, self.custom, self.high_contrast),
+                dark: Tokens::build_modern_dark(self.dark_style, self.accent, self.custom, self.high_contrast),
+            },
             Appearance::Light | Appearance::Dark | Appearance::System => palette,
         }
     }
@@ -1101,10 +1134,78 @@ pub fn install_fonts(ctx: &egui::Context) {
     install_fonts_with(ctx, &SystemFont::load());
 }
 
+/// The card look's typeface, Figtree, put in front of the interface's four families (or taken
+/// out of them) in the fonts already installed, which keeps whatever else is in them (a message's
+/// faces, a language's): a change of theme to or from a modern one. The face of `region` goes in
+/// with it: one asked for since the last pass ([`set_cjk_preferred`]) isn't in the fonts read here
+/// yet, and setting these would drop it. Nothing is set when nothing changes.
+pub fn use_figtree(ctx: &egui::Context, on: bool, region: Option<Cjk>) {
+    // Before the first frame there are no fonts to read yet: they are installed whole.
+    if ctx.cumulative_pass_nr() == 0 {
+        install_interface_fonts(ctx, region, on);
+        return;
+    }
+    let mut defs = ctx.fonts(|f| f.definitions().clone());
+    if figtree_front(&mut defs, on) {
+        let face = region.and_then(|r| cjk_face(&defs, r).map(|face| (r, face)));
+        prefer_cjk(&mut defs, face.as_ref().map(|(r, f)| (*r, f)));
+        ctx.set_fonts(defs);
+    }
+}
+
+/// Whether Figtree heads the interface's faces in the fonts in force (fonts asked for wait for the
+/// next pass: [`egui::Context::set_fonts`]); `None` before the first pass, when there are none.
+pub fn figtree_in_front(ctx: &egui::Context) -> Option<bool> {
+    if ctx.cumulative_pass_nr() == 0 {
+        return None;
+    }
+    Some(ctx.fonts(|f| f.definitions().families.get(&FontFamily::Proportional).and_then(|chain| chain.first()).is_some_and(|name| name == "Figtree")))
+}
+
+/// The faces of Figtree, under their names, by the interface family each heads.
+const FIGTREE: [(&str, &str); 4] = [("", "Figtree"), ("medium", "FigtreeMedium"), ("semibold", "FigtreeSemiBold"), ("bold", "FigtreeBold")];
+
+/// Figtree's faces (the card look's typeface, OFL, `assets/fonts`), in `fonts` for whenever they are
+/// put in front.
+fn add_figtree(fonts: &mut FontDefinitions) {
+    for (name, bytes) in [
+        ("Figtree", &include_bytes!("../../../assets/fonts/Figtree-Regular.ttf")[..]),
+        ("FigtreeMedium", &include_bytes!("../../../assets/fonts/Figtree-Medium.ttf")[..]),
+        ("FigtreeSemiBold", &include_bytes!("../../../assets/fonts/Figtree-SemiBold.ttf")[..]),
+        ("FigtreeBold", &include_bytes!("../../../assets/fonts/Figtree-Bold.ttf")[..]),
+    ] {
+        fonts.font_data.entry(name.into()).or_insert_with(|| Arc::new(FontData::from_static(bytes)));
+    }
+}
+
+/// Figtree in front of the interface's four families when `on`, out of them when not; whether
+/// anything changed.
+fn figtree_front(fonts: &mut FontDefinitions, on: bool) -> bool {
+    add_figtree(fonts);
+    let mut changed = false;
+    for (family, face) in FIGTREE {
+        let key = if family.is_empty() { FontFamily::Proportional } else { FontFamily::Name(family.into()) };
+        let Some(chain) = fonts.families.get_mut(&key) else { continue };
+        let before = chain.clone();
+        chain.retain(|name| !name.starts_with("Figtree"));
+        if on {
+            chain.insert(0, face.to_string());
+        }
+        changed |= *chain != before;
+    }
+    changed
+}
+
 /// [`install_fonts`], with the face of `region` in front of the fallbacks (the interface is in
 /// that language, #1870, #3358: [`prefer_cjk`]).
 pub fn install_fonts_preferring(ctx: &egui::Context, region: Option<Cjk>) {
-    let mut fonts = font_definitions();
+    install_interface_fonts(ctx, region, false);
+}
+
+/// The interface's fonts at the start: Figtree in front when `figtree` (the card look), the face
+/// of `region` before the fallbacks ([`install_fonts_preferring`]).
+pub fn install_interface_fonts(ctx: &egui::Context, region: Option<Cjk>, figtree: bool) {
+    let mut fonts = font_definitions_for(&SystemFont::load(), figtree);
     let face = region.and_then(|r| cjk_face(&fonts, r).map(|face| (r, face)));
     prefer_cjk(&mut fonts, face.as_ref().map(|(r, f)| (*r, f)));
     ctx.set_fonts(fonts);
@@ -1140,6 +1241,18 @@ pub fn with_extra_face(mut fonts: FontDefinitions, name: &str, bytes: Vec<u8>) -
 
 /// The interface fonts with `system` in front of the bundled ones.
 pub fn font_definitions_with(system: &SystemFont) -> FontDefinitions {
+    font_definitions_for(system, false)
+}
+
+/// [`font_definitions_with`], with Figtree in front of the interface's faces when `figtree` (the
+/// card look): the system's faces and Inter stay behind it for the letters it lacks.
+pub fn font_definitions_for(system: &SystemFont, figtree: bool) -> FontDefinitions {
+    let mut fonts = font_definitions_base(system);
+    figtree_front(&mut fonts, figtree);
+    fonts
+}
+
+fn font_definitions_base(system: &SystemFont) -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     let add = |fonts: &mut FontDefinitions, name: &str, bytes: &'static [u8]| {
         fonts.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
@@ -1609,6 +1722,31 @@ pub fn apply(ctx: &egui::Context, preference: egui::ThemePreference, choice: &Th
     });
 }
 
+/// The scroll bars of everything that scrolls: in the card look (`cards`) a slim rounded handle that
+/// is there while there is more than fits, in the ink of the message list's own, within the margin
+/// rows keep at their pane's edge. egui's own elsewhere, and where scroll bars show only while they
+/// are used (`overlay`), as a Mac's do.
+pub(crate) fn apply_scroll_bars(ctx: &egui::Context, cards: bool, overlay: bool) {
+    let style = if cards && !overlay {
+        egui::style::ScrollStyle {
+            bar_width: 7.0,
+            floating_width: 7.0,
+            bar_inner_margin: 0.0,
+            bar_outer_margin: 1.0,
+            handle_min_length: 24.0,
+            active_background_opacity: 0.0,
+            interact_background_opacity: 0.0,
+            dormant_handle_opacity: 0.53,
+            active_handle_opacity: 0.53,
+            interact_handle_opacity: 0.75,
+            ..egui::style::ScrollStyle::floating()
+        }
+    } else {
+        egui::style::ScrollStyle::default()
+    };
+    ctx.all_styles_mut(|s| s.spacing.scroll = style);
+}
+
 /// egui's visuals for one of our palettes.
 fn visuals(t: &Tokens) -> Visuals {
     let mut v = if t.dark { Visuals::dark() } else { Visuals::light() };
@@ -1616,10 +1754,12 @@ fn visuals(t: &Tokens) -> Visuals {
     v.window_fill = t.menu;
     v.extreme_bg_color = t.input;
     v.faint_bg_color = t.panel;
-    v.window_stroke = Stroke::new(1.0, t.border_strong);
+    // In the card look a dialog is a card raised over the window: rounder, with the cards' edge.
+    v.window_stroke = Stroke::new(1.0, if t.cards { t.border } else { t.border_strong });
     let control = CornerRadius::same(t.control_radius);
-    v.window_corner_radius = CornerRadius::same(8);
-    v.menu_corner_radius = control;
+    v.window_corner_radius = CornerRadius::same(if t.cards { CARD_RADIUS + 2 } else { 8 });
+    // In the card look a menu is a small card: rounder than a control, with a deeper shadow.
+    v.menu_corner_radius = if t.cards { CornerRadius::same(CARD_RADIUS - 2) } else { control };
     v.selection.bg_fill = t.text_selection;
     v.selection.stroke = Stroke::new(1.0, t.accent);
     v.hyperlink_color = t.accent_text;
@@ -1643,8 +1783,16 @@ fn visuals(t: &Tokens) -> Visuals {
     v.widgets.open.bg_fill = t.hover;
     v.widgets.open.weak_bg_fill = t.hover;
     v.widgets.open.corner_radius = control;
-    v.popup_shadow = egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: t.shadow_popup };
-    v.window_shadow = egui::Shadow { offset: [0, 8], blur: 28, spread: 0, color: t.shadow_window };
+    v.popup_shadow = if t.cards {
+        egui::Shadow { offset: [0, 10], blur: 28, spread: 0, color: t.shadow_popup }
+    } else {
+        egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: t.shadow_popup }
+    };
+    v.window_shadow = if t.cards {
+        egui::Shadow { offset: [0, 16], blur: 48, spread: 0, color: t.shadow_window }
+    } else {
+        egui::Shadow { offset: [0, 8], blur: 28, spread: 0, color: t.shadow_window }
+    };
     v
 }
 
@@ -1703,7 +1851,7 @@ impl RowLayers {
 }
 
 /// `src` (premultiplied, as egui's colours are) painted over `dst`, blended as the painter does.
-fn over(src: Color32, dst: Color32) -> Color32 {
+pub(crate) fn over(src: Color32, dst: Color32) -> Color32 {
     let keep = 1.0 - f32::from(src.a()) / 255.0;
     let ch = |s: u8, d: u8| (f32::from(s) + f32::from(d) * keep).round().clamp(0.0, 255.0) as u8;
     Color32::from_rgb(ch(src.r(), dst.r()), ch(src.g(), dst.g()), ch(src.b(), dst.b()))

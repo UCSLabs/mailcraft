@@ -21,6 +21,7 @@ use crate::widgets::{OVERLAY_SCROLL_INSET, overlay_scroll_style, scroll_ink};
 use crate::{MailApp, icons};
 
 pub(crate) mod columns;
+mod context_menu;
 mod server_rows;
 
 /// What a drag out of the message list carries: the messages to file in the folder they are
@@ -104,6 +105,12 @@ const PREVIEW_FIRST: f32 = 15.0;
 const AVATAR_RADIUS: f32 = 16.0;
 const AVATAR_Y: f32 = 29.0;
 const AVATAR_GAP: f32 = 10.0;
+/// The narrowest card-look row that has a sender's picture: a narrower one gives its room to the
+/// text.
+const PICTURED_MIN_W: f32 = 260.0;
+
+/// What the card look's list pane has beside the list itself: the gap after its card and its edges.
+const LIST_CARD_GAP: f32 = crate::theme::CARD_GAP + 2.0;
 
 /// While messages are being dragged: a small label by the pointer saying how many.
 fn drag_ghost(ui: &Ui) {
@@ -140,24 +147,33 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let composing = crate::windows::compose_window::pane_compose(app).is_some_and(|c| app.session.compose_id() == Some(c));
     let pane = app.session.view.reading_pane;
     // The list takes the whole width when the reading pane is off, unless a message is being written.
+    // In the card look each pane is a card, with a gap between it and the next.
+    let gap = crate::theme::CARD_GAP as i8;
+    let card =
+        |after: egui::Margin| if t.cards { t.card(t.surface, after) } else { egui::Frame::NONE.fill(t.surface).stroke(Stroke::new(1.0, t.border)) };
     if pane == Pane::Off && !composing {
         let shown = egui::CentralPanel::default().frame(crate::nav::right_frame(&t, true)).show(ui, |ui| list(app, ui));
         crate::nav::sheet_right(ui.painter(), shown.response.rect, &t, true);
         return;
     }
-    let frame = egui::Frame::NONE.fill(t.surface).stroke(Stroke::new(1.0, t.border));
+    let frame = card(if pane == Pane::Bottom {
+        egui::Margin { bottom: gap, ..Default::default() }
+    } else {
+        egui::Margin { right: gap, ..Default::default() }
+    });
     if pane == Pane::Bottom {
         let max = (ui.available_height() - 140.0).max(160.0);
         let h = if app.ui.list_height > 0.0 { app.ui.list_height } else { (ui.available_height() * 0.42).clamp(140.0, 520.0) };
         // The splitter under the list: egui names a panel's resize handle after the panel.
         let splitter = ui.scope_id().with_salt(egui::IdSalt::new("message_list")).with("__resize");
         let shown = egui::Panel::top("message_list")
+            .show_separator_line(!t.cards)
             .default_size(h.min(max))
             .size_range(120.0..=max)
             .resizable(true)
             // (The list is at the window's top right here, so its corner there is rounded; the
             // reading pane under it has the bottom one.)
-            .frame(frame.corner_radius(egui::CornerRadius { nw: 0, ne: crate::nav::SHEET_CORNER, sw: 0, se: 0 }))
+            .frame(if t.cards { frame } else { frame.corner_radius(egui::CornerRadius { nw: 0, ne: crate::nav::SHEET_CORNER, sw: 0, se: 0 }) })
             .show(ui, |ui| list(app, ui));
         app.hit.add("messageList", 0, shown.response.rect);
         // Only the owner's resize of the splitter changes the height kept, by a drag (its last frame
@@ -169,18 +185,24 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
         }
     } else {
         let max = (ui.available_width() - 260.0).max(260.0);
-        restore_pane_width(ui, "message_list", app.ui.list_width.min(max));
+        // (The width kept is the list's own: the card look's pane has the gap after the card too.)
+        let after = if t.cards { LIST_CARD_GAP } else { 0.0 };
+        let width = app.ui.list_width + after;
+        restore_pane_width(ui, "message_list", width.min(max));
         let shown = egui::Panel::left("message_list")
-            .default_size(app.ui.list_width.min(max))
-            .size_range(240.0..=max)
+            .show_separator_line(!t.cards)
+            .default_size(width.min(max))
+            .size_range(240.0 + after..=max)
             .resizable(true)
             .frame(frame)
             .show(ui, |ui| list(app, ui));
         app.hit.add("messageList", 0, shown.response.rect);
-        keep_pane_width(ui, "message_list", &mut app.ui.list_width, shown.response.rect.width());
+        let mut kept = width;
+        keep_pane_width(ui, "message_list", &mut kept, shown.response.rect.width());
+        app.ui.list_width = kept - after;
     }
     // The pane is the window's right edge: rounded at its corners, like the folder pane at the left
-    // (under the list it is the lower pane: its top corners stay square).
+    // (under the list it is the lower pane: its top corners stay square). In the card look a card.
     let top = pane != Pane::Bottom;
     let shown = egui::CentralPanel::default().frame(crate::nav::right_frame(&t, top)).show(ui, |ui| {
         if composing {
@@ -431,12 +453,161 @@ fn direction_label(sort: SortBy, descending: bool) -> &'static str {
     }
 }
 
+/// The menu of how the list is arranged: the arrangements, Reverse Sort and conversations, and the
+/// filters where they have no button of their own.
+fn sort_menu(ui: &mut Ui, app: &mut MailApp) {
+    let (sort, descending) = (app.session.view.sort, app.session.view.sort_descending);
+    ui.set_min_width(170.0);
+    for s in SortBy::ALL {
+        crate::widgets::mi_check(ui, app, s.label(), s == sort, "view.sort", json!({"by": s}));
+    }
+    // A second key (#2828): what the first ranks alike is put in order by it.
+    let then_by = app.session.view.then_by.first().copied();
+    let (primary, descending) = (sort, descending);
+    crate::widgets::sub_menu(ui, None, None, tl!("Then By"), |ui| {
+        crate::widgets::mi_check(ui, app, "None", then_by.is_none(), "view.sort", json!({"by": primary, "descending": descending}));
+        for s in SortBy::ALL.into_iter().filter(|s| *s != primary && *s != SortBy::Categories) {
+            let then = json!([{"by": s, "descending": s.starts_high()}]);
+            crate::widgets::mi_check(
+                ui,
+                app,
+                s.label(),
+                then_by.is_some_and(|k| k.by == s),
+                "view.sort",
+                json!({"by": primary, "descending": descending, "then": then}),
+            );
+        }
+    });
+    ui.separator();
+    crate::widgets::mi(ui, app, "Reverse Sort", "view.reverseSort", json!({}));
+    let conv = app.session.view.conversations;
+    crate::widgets::mi_check(ui, app, "Show as Conversations", conv, "view.conversations", json!({}));
+    if !Tokens::get(ui.ctx()).cards {
+        ui.separator();
+        filter_menu(ui, app);
+    }
+}
+
+/// Every filter of the list, the one in use ticked.
+fn filter_menu(ui: &mut Ui, app: &mut MailApp) {
+    let filter = app.session.view.filter;
+    for f in Filter::ALL {
+        crate::widgets::mi_check(ui, app, f.label(), f == filter, "view.filter", json!({"value": f}));
+    }
+}
+
+/// The card look's header above the list ([`Tokens::cards`]): its height.
+const CARD_HEADER_H: f32 = 48.0;
+
+/// The header above the list in the card look: the folder's name with how many messages it lists
+/// and how many of those are unread, then the buttons of two menus, the filters and how the list
+/// is arranged. They are icons, which leave the name its room in every language.
+fn card_list_header(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), CARD_HEADER_H), Sense::hover());
+    app.hit.add("listHeader", 0, r);
+    let mid = r.min.y + 26.0;
+    let sort_at = Rect::from_center_size(pos2(r.max.x - 27.0, mid), vec2(26.0, 26.0));
+    let filter_at = sort_at.translate(vec2(-30.0, 0.0));
+
+    // While a filter is on, its button is in the accent with a dot, and says which.
+    let filter = app.session.view.filter;
+    let on = filter != Filter::All;
+    let tip = if on { format!("{} · {}", tl!("Filter"), tl!(filter.label())) } else { tl!("Filter").to_string() };
+    app.hit.add("listFilter", 0, filter_at);
+    let resp = header_button(ui, t, filter_at, "list_filter", "filter", if on { t.accent } else { t.text_dim }, &tip);
+    if on {
+        ui.painter().circle_filled(filter_at.center() + vec2(8.5, -8.0), 3.0, t.accent);
+    }
+    egui::Popup::menu(&resp).show(|ui| {
+        ui.set_min_width(170.0);
+        filter_menu(ui, app);
+    });
+
+    let (sort, descending) = (app.session.view.sort, app.session.view.sort_descending);
+    let tip = format!("{} · {}", sort_label(sort), direction_label(sort, descending));
+    app.hit.add("listSort", 0, sort_at);
+    let resp = header_button(ui, t, sort_at, "list_sort", "sort", t.text_dim, &tip);
+    egui::Popup::menu(&resp).show(|ui| sort_menu(ui, app));
+
+    let title_end = filter_at.min.x - 8.0;
+    // The folder's name, and its counts beside it.
+    let title = card_list_title(app);
+    let left = r.min.x + 18.0;
+    let room = (title_end - left).max(0.0);
+    let w = if room > 24.0 { paint_clipped(ui.painter(), pos2(left, mid), room, &title, semibold(17.0), t.text) } else { 0.0 };
+    let counted = card_list_counts(app);
+    if left + w + 8.0 < title_end - 20.0 {
+        paint_clipped(ui.painter(), pos2(left + w + 8.0, mid + 1.0), title_end - left - w - 8.0, &counted, regular(12.0), t.text_dim);
+    }
+}
+
+/// A button of the card look's list header: `icon` in `ink`, named `tip`.
+fn header_button(ui: &Ui, t: &Tokens, at: Rect, id: &str, icon: &str, ink: Color32, tip: &str) -> egui::Response {
+    let resp = ui.interact(at, ui.scope_id().with(id), Sense::click());
+    if resp.hovered() {
+        ui.painter().rect_filled(at, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+    }
+    icons::paint(ui.painter(), Rect::from_center_size(at.center(), vec2(16.0, 16.0)), icon, ink, t.accent);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+    resp.on_hover_text(tip)
+}
+
+/// What the card look's list header is named: the folder in view, every account's folder of a
+/// kind (#625), or the results of a search.
+fn card_list_title(app: &MailApp) -> String {
+    if !app.session.view.search.trim().is_empty() {
+        return tl!("Results").to_string();
+    }
+    if let Some(kind) = mailcraft_engine::unified::of(&app.session) {
+        return crate::nav::unified_name(kind).to_string();
+    }
+    app.session.mailbox.folder(app.session.view.folder).map_or(tl!("Mail"), crate::nav::folder_name).to_string()
+}
+
+/// The counts beside the card look's list header: how many messages the list has (how many were
+/// found, in a search), and how many
+/// of the folder's are unread (of the Gmail category in view, #911; of every account's folder of
+/// a kind, #625).
+fn card_list_counts(app: &mut MailApp) -> String {
+    let shown = mailcraft_engine::list::listed(&app.session.rows());
+    // (The bare number beside the folder's name, as a count pill has it.)
+    let items = shown.to_string();
+    if !app.session.view.search.trim().is_empty() {
+        return tln!(shown, "{n} found", "{n} found");
+    }
+    let folder = app.session.view.folder;
+    let counts = app.session.folder_counts();
+    let unread = match mailcraft_engine::gmail::in_view(&app.session) {
+        Some(category) => counts.gmail(folder, category).unread,
+        None => match mailcraft_engine::unified::in_view(&app.session) {
+            Some(folders) => folders.iter().map(|f| counts.unread(*f)).sum(),
+            None => counts.unread(folder),
+        },
+    };
+    let mut said = if unread == 0 {
+        items
+    } else {
+        crate::i18n::fmt(tl!("{items} · {unread}"), &[("items", &items), ("unread", &tln!(unread, "{n} unread", "{n} unread"))])
+    };
+    // And, with more than one picked, how many (the status bar said so before the card look).
+    let picked = app.session.sel.messages.len();
+    if picked > 1 {
+        said = crate::i18n::fmt(tl!("{items} · {selected}"), &[("items", &said), ("selected", &tln!(picked, "{n} selected", "{n} selected"))]);
+    }
+    said
+}
+
 /// The header above the list: All and Unread as tabs on the left (the filter in use in the
 /// accent colour, with a line under it), and on the right how the list is arranged, with the
 /// arrow that turns it over. The folder's name is in the window's title and in the folder pane.
 fn list_header(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
+    if t.cards {
+        card_list_header(app, ui, &t);
+        return;
+    }
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEADER_H), Sense::hover());
+    app.hit.add("listHeader", 0, r);
     let rows_end = r.max.x - lane_width(app);
 
     // The arrow: up while the list starts where its arrangement naturally starts (the newest,
@@ -468,38 +639,7 @@ fn list_header(app: &mut MailApp, ui: &mut Ui) {
     let line = Stroke::new(1.2, t.text);
     ui.painter().line(vec![chevron + vec2(-4.5, -2.5), chevron + vec2(0.0, 2.5), chevron + vec2(4.5, -2.5)], line);
     let filter = app.session.view.filter;
-    egui::Popup::menu(&sresp).show(|ui| {
-        ui.set_min_width(170.0);
-        for s in SortBy::ALL {
-            crate::widgets::mi_check(ui, app, s.label(), s == sort, "view.sort", json!({"by": s}));
-        }
-        // A second key (#2828): what the first ranks alike is put in order by it.
-        let then_by = app.session.view.then_by.first().copied();
-        let (primary, descending) = (sort, descending);
-        ui.menu_button(tl!("Then By"), |ui| {
-            crate::widgets::mi_check(ui, app, "None", then_by.is_none(), "view.sort", json!({"by": primary, "descending": descending}));
-            for s in SortBy::ALL.into_iter().filter(|s| *s != primary && *s != SortBy::Categories) {
-                let then = json!([{"by": s, "descending": s.starts_high()}]);
-                crate::widgets::mi_check(
-                    ui,
-                    app,
-                    s.label(),
-                    then_by.is_some_and(|k| k.by == s),
-                    "view.sort",
-                    json!({"by": primary, "descending": descending, "then": then}),
-                );
-            }
-        });
-        ui.separator();
-        crate::widgets::mi(ui, app, "Reverse Sort", "view.reverseSort", json!({}));
-        let conv = app.session.view.conversations;
-        crate::widgets::mi_check(ui, app, "Show as Conversations", conv, "view.conversations", json!({}));
-        // The filters that have no tab of their own.
-        ui.separator();
-        for f in Filter::ALL {
-            crate::widgets::mi_check(ui, app, f.label(), f == filter, "view.filter", json!({"value": f}));
-        }
-    });
+    egui::Popup::menu(&sresp).show(|ui| sort_menu(ui, app));
 
     // The tabs. A filter that has none (Flagged, Has Attachments, To Me) shows as a third one
     // while it is in use.
@@ -909,6 +1049,8 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
     let local: std::collections::HashSet<Id> =
         if searching { rows.iter().flat_map(|r| r.members.iter().copied()).collect() } else { Default::default() };
     let below = if searching { server_rows::height(app, &local, server_h) } else { 0.0 };
+    // What the search found is marked in every row: read once for the whole list.
+    let found = crate::widgets::SearchFound::in_view(app, ui.ctx());
     let overlay = app.overlay_scroll_bars;
     let lane_w = lane_width(app);
     let swipe_scope = crate::swipe::Scope { opening: app.session.openings(), folder: app.session.view.folder, list: ui.scope_id() };
@@ -939,7 +1081,7 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
                     ui.set_style(plain);
                     let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), below), Sense::hover());
                     let (left, width) = (area.min.x, (area.width() - lane_w).max(0.0));
-                    server_rows::show(app, ui, &local, left, area.min.y, width, server_h, viewport.translate(area.min.to_vec2()), in_columns);
+                    server_rows::show(app, ui, &local, left, area.min.y, width, server_h, viewport.translate(area.min.to_vec2()), in_columns, &found);
                 });
             });
         }
@@ -1043,11 +1185,22 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
             if row.folded.is_none() {
                 let rect = Rect::from_min_size(pos2(origin.x, origin.y + top), vec2(width, row_h));
                 let shade = shaded.get(i).copied().unwrap_or(false);
-                message_row(app, ui, row, rect, Look { drawn: &drawn, focus, shade, in_columns, touch: touch.as_mut() }, swipe_scope);
+                message_row(app, ui, row, rect, Look { drawn: &drawn, focus, shade, in_columns, touch: touch.as_mut(), found: &found }, swipe_scope);
             }
         }
         if below > 0.0 {
-            server_rows::show(app, ui, &local, origin.x, origin.y + rows_end, width, server_h, viewport.translate(origin.to_vec2()), in_columns);
+            server_rows::show(
+                app,
+                ui,
+                &local,
+                origin.x,
+                origin.y + rows_end,
+                width,
+                server_h,
+                viewport.translate(origin.to_vec2()),
+                in_columns,
+                &found,
+            );
         }
         // The row may scroll out of the rendered range while it still owns the drag.
         let active_delta = if touch.and_then(|touch| touch.row).is_some_and(|row| ui.ctx().dragged_id() == Some(row)) { delta } else { 0.0 };
@@ -1311,6 +1464,8 @@ struct Look<'a> {
     shade: bool,
     /// Whether the list is in columns (#344).
     in_columns: bool,
+    /// What a search found, to mark ([`crate::widgets::SearchFound`]).
+    found: &'a crate::widgets::SearchFound,
 }
 
 fn message_row(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, look: Look<'_>, scope: crate::swipe::Scope) {
@@ -1374,7 +1529,7 @@ impl MailApp {
 }
 
 fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, look: Look<'_>) {
-    let Look { drawn, focus, shade, in_columns, touch } = look;
+    let Look { drawn, focus, shade, in_columns, touch, found } = look;
     let t = Tokens::get(ui.ctx());
     // The shared pointer, not a copy of the message.
     let Some(m) = app.session.mailbox.messages.get(&row.id).cloned() else { return };
@@ -1481,7 +1636,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     let time_end = time_end(app, rect);
     // With View › Compact Rows the preview runs under Delete, which stays above it (it is moved up
     // with the lines).
-    let over_preview = app.session.prefs.compact_rows && lines > 0 && !nothing_said;
+    let over_preview = compact(app) && lines > 0 && !nothing_said;
     let quick_bottom = if over_preview { (rect.min.y + PREVIEW_TOP - lift).max(line2) } else { rect.max.y };
     let (flag_target, delete_rect) = quick_targets(flag_target, one, line1, line2, time_end, quick_bottom);
     let flagged = m.flag == FlagStatus::Flagged;
@@ -1541,7 +1696,8 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
             let bar = Rect::from_min_max(pos2(left, card.min.y), pos2(left + ROW_BAR_W, card.max.y));
             p.rect_filled(bar, corner.min(ROW_BAR_W / 2.0), edge);
             app.hit.add("messageSelectionBar", row.id, bar);
-        } else {
+        } else if !t.cards {
+            // (In the card look the fill alone marks it.)
             p.rect_stroke(card, corner, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
         }
     }
@@ -1576,7 +1732,8 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     } else if read_hovered {
         p.circle_stroke(dot, 3.0, Stroke::new(1.2, t.selection_edge_unfocused));
     }
-    if !selected {
+    // (In the card look the rows are parted by their own air, not by lines.)
+    if !selected && !t.cards {
         p.line_segment([pos2(body.min.x + 12.0, rect.max.y - 0.5), pos2(rect.max.x - 10.0, rect.max.y - 0.5)], Stroke::new(1.0, t.rule));
     }
     // Where mail of several accounts is listed together, a stripe of its account's colour down
@@ -1641,6 +1798,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
                 nothing_said,
                 row_bottom,
                 under,
+                found,
             },
         );
     }
@@ -1718,7 +1876,7 @@ fn time_end(app: &MailApp, rect: Rect) -> f32 {
 /// Short of the time's column, or with View › Compact Rows (#2313) at the row's end (and clear of
 /// a floating scroll bar).
 fn text_end(app: &MailApp, rect: Rect) -> f32 {
-    if app.session.prefs.compact_rows { rect.max.x - flag_inset(app).max(COMPACT_TEXT_RIGHT) } else { rect.max.x - TEXT_RIGHT }
+    if compact(app) { rect.max.x - flag_inset(app).max(COMPACT_TEXT_RIGHT) } else { rect.max.x - TEXT_RIGHT }
 }
 
 /// Where the text of a line ends that has a row's tail (its folder, its categories…) at its right:
@@ -1726,7 +1884,7 @@ fn text_end(app: &MailApp, rect: Rect) -> f32 {
 /// with no tail loses nothing to it with View › Compact Rows (#2313), where the text runs on past
 /// where a tail would start.
 fn end_before_tail(app: &MailApp, text_end: f32, from: f32, to: f32) -> f32 {
-    if app.session.prefs.compact_rows && to >= from { text_end } else { text_end.min(to - 6.0) }
+    if compact(app) && to >= from { text_end } else { text_end.min(to - 6.0) }
 }
 
 /// Where the quick flag and Delete take a click, from where the flag's would be on its own and
@@ -1743,6 +1901,12 @@ fn quick_targets(flag: Rect, one: bool, line1: f32, line2: f32, time_end: f32, b
     let left = time_end.min(flag.max.x);
     let delete = Rect::from_min_max(pos2(left, middle), pos2(flag.max.x, (line2 + QUICK_TARGET.y / 2.0).min(bottom)));
     (Rect::from_min_max(pos2(left, flag.min.y), pos2(flag.max.x, middle)), delete)
+}
+
+/// Whether a row in lines has the time on the sender's line: with View › Compact Rows (#2313), and
+/// in the card look always.
+fn compact(app: &MailApp) -> bool {
+    app.session.prefs.compact_rows || app.card_look()
 }
 
 /// The shade behind a hovered quick action: its target in a single line; in two, as tall as the
@@ -1801,6 +1965,8 @@ struct LineLook<'a> {
     /// The row's bottom before its lines were moved, and the ground the ink is read on.
     row_bottom: f32,
     under: Color32,
+    /// What a search found, to mark.
+    found: &'a crate::widgets::SearchFound,
 }
 
 /// The most of the width of a row's text that a date of the owner's own format takes (#2868):
@@ -1846,17 +2012,19 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         prefix,
         row_bottom,
         under,
+        found,
     } = look;
     let (unread, overdue, one, line1, line2, flagged, flag_target, delete_rect, preview_lines, nothing_said, row_bottom, under) =
         (*unread, *overdue, *one, *line1, *line2, *flagged, *flag_target, *delete_rect, *preview_lines, *nothing_said, *row_bottom, *under);
     // A completed message keeps its check mark under the pointer (#2001).
     let complete = m.flag == FlagStatus::Complete;
     let t = Tokens::get(ui.ctx());
+    let (name_size, subject_size, small_size) = if t.cards { (14.0, 13.0, 12.0) } else { (SENDER_TEXT, LIST_TEXT, LIST_TEXT) };
     let ink = |c: Color32| t.text_ink_on(c, under);
     let p = ui.painter();
     let who = who(&app.session, &m, row.under.is_some());
-    // The picture (or the initials) of who wrote it, or of who it went to.
-    let pictured = app.ui.sender_images && !one;
+    // Narrow card rows give the avatar's room to the sender and subject.
+    let pictured = (app.ui.sender_images || t.cards) && !one && (!t.cards || rect.width() >= PICTURED_MIN_W);
     // A message under its open conversation starts a step further in (#503).
     let text_left = TEXT_LEFT + if row.under.is_some() { UNDER_INDENT } else { 0.0 };
     if pictured {
@@ -1874,7 +2042,7 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     let time_end = *time_end;
     let text_end = text_end(app, rect);
     // The time on the sender's line, with View › Compact Rows (#2313).
-    let compact = app.session.prefs.compact_rows && !one;
+    let compact = compact(app) && !one;
 
     // The sender's line. On its right, the marks: the flag in its own column at the row's end
     // (the quick actions take that place while the pointer is over the row), the others before it.
@@ -1895,9 +2063,19 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     let highlight = app.session.prefs.highlight_unread;
     let unread_ink = if highlight { ink(t.accent_text) } else { t.text };
     let (date_font, date_color) = match (unread, overdue) {
-        (true, false) => (semibold(LIST_TEXT), unread_ink),
-        (true, true) => (semibold(LIST_TEXT), ink(t.overdue)),
-        (false, _) => (regular(LIST_TEXT), if overdue { ink(t.overdue) } else { t.text }),
+        (true, false) => (semibold(small_size), unread_ink),
+        (true, true) => (semibold(small_size), ink(t.overdue)),
+        // (A read message's time is quieter in the card look.)
+        (false, _) => (
+            regular(small_size),
+            if overdue {
+                ink(t.overdue)
+            } else if t.cards {
+                t.text_dim
+            } else {
+                t.text
+            },
+        ),
     };
     if let Some((delete, flag)) = &quick {
         for (resp, at, icon_y, icon, color) in [
@@ -2046,19 +2224,27 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         + if row.conversation() { row.size().to_string().len() as f32 * 6.5 + 15.0 } else { 0.0 };
     let one_tags =
         if one { plan_tags(p, &labels, labels_more, x - 4.0 - size_room - tail_after - (left + ONE_LINE_SENDER_MIN)) } else { TagPlan::default() };
-    let who_font = if unread { semibold(SENDER_TEXT) } else { regular(SENDER_TEXT) };
+    // (In the card look a read sender is a little heavier too, as the design has it.)
+    let who_font = if unread {
+        semibold(name_size)
+    } else if t.cards {
+        crate::theme::medium(name_size)
+    } else {
+        regular(name_size)
+    };
     let who_end = if one { (left + one_line_sender_width(time_end - left)).min(x - 4.0 - size_room - one_tags.width) } else { text_end.min(x - 4.0) };
     let mut who_x = left;
     if m.draft {
-        let w = paint_clipped(p, pos2(left, line1), (who_end - left).max(0.0), tl!("[Draft]"), regular(SENDER_TEXT), ink(t.red));
+        let w = paint_clipped(p, pos2(left, line1), (who_end - left).max(0.0), tl!("[Draft]"), regular(name_size), ink(t.red));
         who_x += w + 5.0;
     }
     // An unread sender is in the accent's text colour as well as heavier, so that unread mail
-    // stands out from read mail down the list (#1657).
+    // stands out from read mail down the list (#1657); in the card look, as the design has it, in
+    // the text's, the dot and the weight saying it is unread.
     let who_color = match (overdue, unread) {
         (true, _) => ink(t.overdue),
-        (false, true) => ink(t.accent_text),
-        (false, false) => t.text,
+        (false, true) if !t.cards => ink(t.accent_text),
+        (false, _) => t.text,
     };
     let w = paint_clipped(p, pos2(who_x, line1), (who_end - who_x).max(0.0), &who, who_font, who_color);
     app.hit.add("messageSender", row.id, Rect::from_min_max(pos2(left, line1 - 7.0), pos2(who_x + w, line1 + 7.0)));
@@ -2164,19 +2350,19 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     }
     let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
     let (sfont, scolor) = match (unread, overdue) {
-        (true, false) => (semibold(LIST_TEXT), unread_ink),
-        (true, true) => (semibold(LIST_TEXT), ink(t.overdue)),
-        (false, _) => (regular(LIST_TEXT), if overdue { ink(t.overdue) } else { t.text }),
+        (true, false) => (semibold(subject_size), unread_ink),
+        (true, true) => (semibold(subject_size), ink(t.overdue)),
+        (false, _) => (regular(subject_size), if overdue { ink(t.overdue) } else { t.text }),
     };
     let mut subject_x = if one { who_end + 10.0 } else { left };
     let mut cut_mark = None;
     if let Some(mark) = prefix {
         // (At most half of the line: the subject keeps the rest.)
         let room = ((subject_end - subject_x) / 2.0).max(0.0);
-        let w = paint_clipped(p, pos2(subject_x, line2), room, mark, regular(LIST_TEXT), ink(t.accent_text));
+        let w = paint_clipped(p, pos2(subject_x, line2), room, mark, regular(subject_size), ink(t.accent_text));
         let at = Rect::from_min_max(pos2(subject_x, line2 - 7.0), pos2(subject_x + w, line2 + 7.0));
         app.hit.add("messageSnoozed", row.id, at);
-        if p.layout_no_wrap(mark.clone(), regular(LIST_TEXT), t.text).size().x > room {
+        if p.layout_no_wrap(mark.clone(), regular(subject_size), t.text).size().x > room {
             crate::snooze::whole(ui, at, (row.id, row.copy), mark);
             cut_mark = Some(at);
         }
@@ -2190,21 +2376,19 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     {
         let _ = (*resp).clone().on_hover_text(&date);
     }
-    // The words of the search in view, tinted in the subject and the preview (#2086).
-    // Not "(no subject)": that is the window's own words, not the message's.
-    let found = |field| crate::search_marks::Found::in_view(app, ui.ctx(), field);
-    let subject_marks =
-        found(mailcraft_model::words::SUBJECT).filter(|_| !m.subject.trim().is_empty()).map(|f| f.in_text(subject)).unwrap_or_default();
-    crate::theme::paint_clipped_marked(
+    // The words of the search in view, tinted in the subject and the preview (#2086), the ink
+    // kept readable on the tint. Not "(no subject)": that is the window's own words.
+    let subject_matches = if m.subject.trim().is_empty() { Vec::new() } else { found.found_spans(subject, mailcraft_model::words::SUBJECT) };
+    crate::widgets::paint_found_clipped(
         p,
         pos2(subject_x, line2),
         (subject_end - subject_x).max(0.0),
         subject,
+        subject_matches,
         sfont,
         scolor,
-        false,
-        &subject_marks,
-        t.find_highlight,
+        under,
+        &t,
     );
 
     // Then the preview: whole words, as many lines as asked for, and no mark where it stops.
@@ -2213,12 +2397,10 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         && preview_end - left > 4.0
     {
         let color = if *marked { ink(t.accent_text) } else { t.text_dim };
-        let format = egui::text::TextFormat { font_id: regular(LIST_TEXT), color, line_height: Some(PREVIEW_PITCH), ..Default::default() };
-        let mut job = egui::text::LayoutJob::default();
-        job.append(said, 0.0, format);
-        if !*marked && let Some(found) = found(mailcraft_model::words::BODY) {
-            crate::search_marks::tint(&mut job, &found.in_text(said), t.find_highlight);
-        }
+        let format = egui::text::TextFormat { font_id: regular(small_size), color, line_height: Some(PREVIEW_PITCH), ..Default::default() };
+        // (Not in the snooze's mark: that is the window's own words.)
+        let preview_matches = if *marked { Vec::new() } else { found.found_spans(said, mailcraft_model::words::BODY) };
+        let mut job = crate::widgets::found_job(said, preview_matches, format, under, &t);
         job.wrap = egui::text::TextWrapping {
             max_width: preview_end - left,
             max_rows: if *marked { 1 } else { usize::from(preview_lines) },
@@ -2263,6 +2445,11 @@ fn clicks(app: &mut MailApp, ui: &Ui, resp: &egui::Response, row: &Row, m: &Mess
     let (read, flagged, pinned) = (m.read, m.flag == FlagStatus::Flagged, m.pinned);
     let sent = app.session.mailbox.folder(m.folder).is_some_and(|f| f.kind == mailcraft_model::FolderKind::Sent);
     let items = |ui: &mut Ui| {
+        // The card look's, as the design has it; the other themes' below.
+        if Tokens::get(ui.ctx()).cards {
+            context_menu::show(ui, app, context_menu::About { m, id, read, pinned });
+            return;
+        }
         ui.set_min_width(200.0);
         use crate::widgets::mi;
         if m.draft {
@@ -2369,9 +2556,13 @@ fn clicks(app: &mut MailApp, ui: &Ui, resp: &egui::Response, row: &Row, m: &Mess
 #[cfg(test)]
 mod account_stripe_tests;
 #[cfg(test)]
+mod card_header_tests;
+#[cfg(test)]
 mod compact_rows_tests;
 #[cfg(test)]
 mod complete_quick_tests;
+#[cfg(test)]
+mod context_menu_tests;
 #[cfg(test)]
 mod delete_on_date_line_tests;
 #[cfg(test)]

@@ -57,8 +57,11 @@ const HOST: usize = 253;
 const SECRET: usize = 256;
 /// Room left and right of a page's content.
 const PAD: i8 = 12;
-/// Room around the text inside a field.
+/// Room around the text inside a field, and in the card look, whose fields are taller, with the
+/// size of their text.
 const FIELD_MARGIN: Margin = Margin::symmetric(8, 6);
+const CARD_FIELD_MARGIN: Margin = Margin::symmetric(12, 10);
+const CARD_FIELD_TEXT: f32 = 14.0;
 
 /// The pages of the wizard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -904,6 +907,12 @@ impl AccountSetup {
         w
     }
 
+    /// Whether the page in view heads itself ("Add an account", under MailCraft's mark): the card
+    /// look then draws no title over it.
+    pub fn own_heading(&self) -> bool {
+        self.page == Page::Address && self.exchange.review == 0 && self.edit.is_none() && self.existing == 0
+    }
+
     /// The dialog's title, in the interface language.
     pub fn title(&self) -> String {
         if self.exchange.review != 0 {
@@ -1406,6 +1415,11 @@ impl AccountSetup {
                 self.go(Page::Password);
             }
             (Page::Done, Action::Go) | (Page::Settings, Action::Back) => return true,
+            // The card look's Cancel under the address: nothing has started yet.
+            (Page::Address, Action::Back) => {
+                self.give_up(app);
+                return true;
+            }
             (Page::Done, Action::Another) => *self = AccountSetup::new(app, &Value::Null),
             (Page::Settings, Action::Go) => return self.save(app),
             (Page::Settings, Action::ConvertToGoogle) => self.start_google_conversion(app),
@@ -2402,9 +2416,15 @@ impl AccountSetup {
             }
         });
         let ready = !self.email.trim().is_empty();
-        let mut go = false;
-        strip(ui, self.page, |ui| go = button(ui, tl!("Connect"), true, ready).clicked());
-        (ready && (go || pass.submit)).then_some(Action::Go)
+        let (mut go, mut cancel) = (false, false);
+        strip(ui, self.page, |ui| {
+            go = button(ui, tl!("Connect"), true, ready).clicked();
+            // (The card look has Cancel beside it, as the design does; the other themes its X alone.)
+            if t.cards {
+                cancel = button(ui, tl!("Cancel"), false, true).clicked();
+            }
+        });
+        if cancel { Some(Action::Back) } else { (ready && (go || pass.submit)).then_some(Action::Go) }
     }
 
     fn choose_page(&mut self, ui: &mut Ui, pass: &Pass) -> Option<Action> {
@@ -3110,7 +3130,7 @@ impl AccountSetup {
     /// copied or spoken (`secret_field`).
     fn password_field(&mut self, ui: &mut Ui, pass: &mut Pass, watch: Watch, hint: &str) {
         caption(ui, tl!("Password"), &pass.t);
-        let resp = secret_field::field(ui, &mut self.password.0, &mut self.reveal, watch, FIELD_MARGIN, |edit| {
+        let resp = secret(ui, &pass.t, &mut self.password.0, &mut self.reveal, watch, |edit| {
             edit.id(password_id()).char_limit(SECRET).hint_text(hint.to_owned())
         });
         pass.field(&resp);
@@ -3162,7 +3182,7 @@ impl AccountSetup {
                     LINE,
                 );
                 caption(ui, tl!("Outgoing password"), &pass.t);
-                let resp = secret_field::field(ui, &mut self.outgoing_password.0, &mut self.outgoing_reveal, watch, FIELD_MARGIN, |edit| {
+                let resp = secret(ui, &pass.t, &mut self.outgoing_password.0, &mut self.outgoing_reveal, watch, |edit| {
                     edit.id(outgoing_password_id()).char_limit(SECRET).hint_text(tl!("Leave empty to keep the one in use"))
                 });
                 pass.field(&resp);
@@ -3215,9 +3235,19 @@ fn page(ui: &mut Ui, t: &Tokens, add: impl FnOnce(&mut Ui)) {
             ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width().max(0.0), 38.0), Sense::hover());
             let center = pos2(r.min.x + 18.0, r.center().y);
-            ui.painter().circle_filled(center, 18.0, t.accent);
-            icons::paint(ui.painter(), Rect::from_center_size(center, vec2(20.0, 20.0)), "mail", t.on_accent, t.on_accent);
-            ui.painter().text(pos2(r.min.x + 46.0, r.center().y), Align2::LEFT_CENTER, "MailCraft", semibold(17.0), t.text);
+            // The card look's is MailCraft's own mark, as the design has it.
+            match crate::chrome::app_mark(ui.ctx()).filter(|_| t.cards) {
+                Some(mark) => {
+                    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                    ui.painter().image(mark.id(), Rect::from_center_size(center, vec2(36.0, 36.0)), uv, egui::Color32::WHITE);
+                }
+                None => {
+                    ui.painter().circle_filled(center, 18.0, t.accent);
+                    icons::paint(ui.painter(), Rect::from_center_size(center, vec2(20.0, 20.0)), "mail", t.on_accent, t.on_accent);
+                }
+            }
+            let name = if t.cards { semibold(16.0) } else { semibold(17.0) };
+            ui.painter().text(pos2(r.min.x + 46.0, r.center().y), Align2::LEFT_CENTER, "MailCraft", name, t.text);
             ui.add_space(10.0);
             add(ui);
         });
@@ -3225,7 +3255,8 @@ fn page(ui: &mut Ui, t: &Tokens, add: impl FnOnce(&mut Ui)) {
 }
 
 fn heading(ui: &mut Ui, text: &str, t: &Tokens) {
-    ui.label(RichText::new(text).font(semibold(16.0)).color(t.text));
+    // (The card look's is larger, as the design has it.)
+    ui.label(RichText::new(text).font(semibold(if t.cards { 22.0 } else { 16.0 })).color(t.text));
 }
 
 /// A sentence or two, wrapped to the page.
@@ -3236,19 +3267,34 @@ fn note(ui: &mut Ui, text: &str, color: egui::Color32) {
 /// The name of a field, above it.
 fn caption(ui: &mut Ui, text: &str, t: &Tokens) {
     ui.add_space(4.0);
-    ui.label(RichText::new(text).font(medium(12.0)).color(t.text_dim));
+    // (The card look's in the text's colour, as the design names its fields.)
+    let (font, ink) = if t.cards { (semibold(13.0), t.text) } else { (medium(12.0), t.text_dim) };
+    ui.label(RichText::new(text).font(font).color(ink));
+}
+
+/// A field with the room round its text and, in the card look, the size of it that every field here has.
+fn sized<'t>(edit: TextEdit<'t>, t: &Tokens) -> TextEdit<'t> {
+    if t.cards { edit.margin(CARD_FIELD_MARGIN).font(regular(CARD_FIELD_TEXT)) } else { edit.margin(FIELD_MARGIN) }
+}
+
+/// A password field ([`secret_field::field`]) as high as the others.
+fn secret(ui: &mut Ui, t: &Tokens, text: &mut String, shown: &mut bool, watch: Watch, style: impl FnOnce(TextEdit<'_>) -> TextEdit<'_>) -> Response {
+    if !t.cards {
+        return secret_field::field(ui, text, shown, watch, FIELD_MARGIN, style);
+    }
+    // (It writes in the body's font, its dots and the text shown alike.)
+    ui.scope(|ui| {
+        ui.style_mut().text_styles.insert(egui::TextStyle::Body, regular(CARD_FIELD_TEXT));
+        secret_field::field(ui, text, shown, watch, CARD_FIELD_MARGIN, style)
+    })
+    .inner
 }
 
 /// A one-line field as wide as the page, with its name above it.
 fn field(ui: &mut Ui, pass: &mut Pass, key: &'static str, label: &str, value: &mut String, hint: &str, limit: usize) -> Response {
     caption(ui, label, &pass.t);
-    let edit = TextEdit::singleline(value)
-        .id(field_id(("account", key)))
-        .desired_width(f32::INFINITY)
-        .margin(FIELD_MARGIN)
-        .char_limit(limit)
-        .hint_text(hint.to_owned());
-    let resp = crate::text_menu::field(ui.add(edit));
+    let edit = TextEdit::singleline(value).id(field_id(("account", key))).desired_width(f32::INFINITY).char_limit(limit).hint_text(hint.to_owned());
+    let resp = crate::text_menu::field(ui.add(sized(edit, &pass.t)));
     pass.field(&resp);
     resp
 }
@@ -3268,10 +3314,9 @@ fn server_row(ui: &mut Ui, pass: &mut Pass, label: &str, key: &'static str, serv
         let host = TextEdit::singleline(&mut server.host)
             .id(field_id(("account", key, "host")))
             .desired_width(width)
-            .margin(FIELD_MARGIN)
             .char_limit(HOST)
             .hint_text(host_hint.to_owned());
-        let resp = crate::text_menu::field(ui.add(host)).on_hover_text(tl!("The server's name"));
+        let resp = crate::text_menu::field(ui.add(sized(host, &pass.t))).on_hover_text(tl!("The server's name"));
         pass.field(&resp);
         let usual = if server.security == Security::Tls { ports.0 } else { ports.1 };
         // (What is pasted into it is its digits, or nothing: `text_menu::digits_only`.)
@@ -3280,10 +3325,9 @@ fn server_row(ui: &mut Ui, pass: &mut Pass, label: &str, key: &'static str, serv
         let port = TextEdit::singleline(&mut server.port)
             .id(field_id(("account", key, "port")))
             .desired_width(64.0)
-            .margin(FIELD_MARGIN)
             .char_limit(5)
             .hint_text(usual.to_string());
-        let resp = crate::text_menu::field(ui.add(port)).on_hover_text(tl!("The port; leave it empty for the usual one"));
+        let resp = crate::text_menu::field(ui.add(sized(port, &pass.t))).on_hover_text(tl!("The port; leave it empty for the usual one"));
         pass.field(&resp);
         // A port is a number of at most five digits.
         if server.port.chars().any(|c| !c.is_ascii_digit()) || server.port.chars().count() > 5 {
@@ -3549,6 +3593,10 @@ mod tests {
     mod app_password_pages_tests;
     /// An Exchange server found from the domain's Autodiscover records.
     mod autodiscover;
+    /// The card look's taller fields, each as high as the others of its page.
+    mod card_fields;
+    /// Add an account in the card look: Cancel beside Connect, which closes it.
+    mod card_look;
     /// Digital Signatures… waits for every unsaved change (#30).
     mod digital_signatures_tests;
     /// Servers found in the domain's own records, and the question before a password goes

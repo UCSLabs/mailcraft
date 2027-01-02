@@ -532,6 +532,7 @@ impl MailApp {
             applied_theme: _,
             motion: _,
             applied_language: _,
+            fonts_figtree: _,
             fonts_frames: _,
             frame_ms: _,
             sent_title: _,
