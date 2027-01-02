@@ -98,6 +98,7 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) incoming.value = incomingOf(intent)
         val application = application as? MailCraftApplication
         application?.begin()
+        application?.handback?.windowOpened()
         val startAt = application?.windows?.takeIf { saved == null }?.startAt() ?: NavState()
         val starting = application?.started ?: MutableStateFlow(Phase.Failed)
         val version = getString(R.string.app_version)

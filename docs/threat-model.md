@@ -1143,6 +1143,13 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   held; one another window has open is refused and the open mailbox stays as it was. Once the
   window has the other file open, later starts are told of it and the old lock is let go of; after
   File › New nothing is held (#517).
+- **Coming back from a provider's page on a phone** goes through the app's own scheme
+  (`work.mailcraft.android`), which another app can name too. It gains no account by it: the address
+  is taken only while a sign-in waits, once, and judged in Rust to the letter (scheme, path, `state`,
+  no field twice, Google's `iss` when it is there), and a caught code can't be traded without the PKCE
+  verifier, which stays in the core's memory. Left: such an app can spoil a sign-in under way, or start
+  one of its own that names MailCraft on the provider's page. Remove local data calls off a sign-in
+  under way, and no account is added until the removal is over (`Removal.kt`, `google_tests.rs`).
 - **Other apps on the phone** can hand MailCraft for Android a `mailto:` link (a web page can too), a
   share (text, a subject and files) or a calendar file of at most 2 MB. Nothing of it is sent, or
   added to the calendar, by itself. (A share with files is saved to Drafts after a moment, as any

@@ -127,8 +127,9 @@ const GOOGLE_SCOPE: &str = mailcraft_model::oauth::GOOGLE_SCOPE;
 /// Where Google revokes a refresh token (RFC 7009): the one address a revocation goes to.
 const GOOGLE_REVOKE: &str = mailcraft_model::oauth::GOOGLE_REVOKE;
 const GOOGLE_DESKTOP_SECRET: &str = match option_env!("MAILCRAFT_GOOGLE_CLIENT_SECRET") {
-    Some(secret) => secret,
-    None => "",
+    // (The desktop's registration is never in a phone's build, whatever the builder's environment holds.)
+    Some(secret) if !cfg!(target_os = "android") => secret,
+    _ => "",
 };
 /// IMAP and SMTP, a refresh token to go with the access token, and who it is that signed in.
 const MICROSOFT_SCOPE: &str = mailcraft_model::oauth::MICROSOFT_MAIL_SCOPE;
@@ -419,14 +420,10 @@ impl Endpoints {
                     lesser,
                 }
             }
-            OAuthProvider::Google => Endpoints {
-                authorize: GOOGLE_AUTHORIZE.into(),
-                token: GOOGLE_TOKEN.into(),
-                scope: GOOGLE_SCOPE.into(),
-                consent: String::new(),
-                fewer: String::new(),
-                lesser: String::new(),
-            },
+            OAuthProvider::Google => {
+                let (authorize, token) = google_login();
+                Endpoints { authorize, token, scope: GOOGLE_SCOPE.into(), ..Endpoints::default() }
+            }
             // The owner's own identity provider: its addresses are the account's own settings,
             // and it is asked for mail and nothing else (it has no Microsoft Graph).
             OAuthProvider::Custom => {
@@ -446,6 +443,15 @@ fn microsoft_login() -> (String, String) {
         return (crate::graph::standin::STAND_IN_PAGE.to_string(), base);
     }
     (MICROSOFT_LOGIN.to_string(), MICROSOFT_LOGIN.to_string())
+}
+
+/// Google's sign-in page and its token endpoint: its own, always, with [`microsoft_login`]'s one exception.
+fn google_login() -> (String, String) {
+    #[cfg(any(test, feature = "stand-in"))]
+    if let Some(base) = crate::graph::standin::routed_everywhere() {
+        return (format!("{}/google/authorize", crate::graph::standin::STAND_IN_PAGE), format!("{base}/google/oauth2/v2.0/token"));
+    }
+    (GOOGLE_AUTHORIZE.to_string(), GOOGLE_TOKEN.to_string())
 }
 
 /// Sign the owner in on the provider's page and bring back the tokens for the mail servers.
@@ -1629,6 +1635,10 @@ enum About {
     /// The owner's say-so: nobody has agreed to what was asked for, or the owner has to be
     /// asked on the provider's page again.
     Consent,
+    /// Nothing asked for: the provider gave a sign-in, and what came with it is of no use here.
+    Given,
+    /// As [`About::Given`]: what came is without the access to mail.
+    GivenWithoutMail,
 }
 
 /// A sign-in or a renewal that came to nothing: the error to hand on, and what the no was about.
@@ -2442,7 +2452,7 @@ use scheme::Landing;
 pub use scheme::{CustomScheme, DEFAULT_REDIRECT_HOST, DEFAULT_REDIRECT_PATH, Handback, RedirectStrategy};
 
 mod google;
-pub use google::{refresh_google_at, revoke_google, sign_in_google_at};
+pub use google::{refresh_google_at, refresh_google_phone_at, revoke_google, sign_in_google_at, sign_in_google_phone_via};
 mod custom;
 pub use custom::{refresh_custom, revoke_custom, sign_in_custom, sign_in_custom_explained};
 
@@ -2464,6 +2474,8 @@ pub mod discovery;
 mod custom_tests;
 #[cfg(test)]
 mod discovery_tests;
+#[cfg(test)]
+mod google_phone_tests;
 #[cfg(test)]
 mod google_tests;
 #[cfg(test)]

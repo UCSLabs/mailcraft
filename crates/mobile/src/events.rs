@@ -45,6 +45,10 @@ pub enum Event {
     MessageFetched { message: u64 },
     /// A message the owner opened couldn't be fetched, and why: the app says so in its own words.
     FetchFailed { message: u64, reason: FetchFailure },
+    /// Google may still give MailCraft access that nothing here uses: an account was removed (alone, or
+    /// with everything on the phone) without Google confirming that its sign-in is over, or a sign-in
+    /// was given and then not kept. The owner is told where to end it themselves.
+    GoogleAccessRemains,
 }
 
 /// What the owner is told about the mailbox file.
@@ -75,6 +79,7 @@ impl Shed for Event {
             | Event::SaveFailed { .. }
             | Event::MessageFetched { .. }
             | Event::FetchFailed { .. }
+            | Event::GoogleAccessRemains
             // (Said once: a notification whose end is lost would stay on the screen.)
             | Event::NoticeCancelled { .. } => Weight::Actionable,
         }

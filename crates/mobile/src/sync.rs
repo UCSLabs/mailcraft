@@ -179,6 +179,9 @@ pub struct SyncStatus {
     /// Accounts whose sign-in has to be done again ([`crate::Core::sign_in`]), or whose password
     /// is asked for ([`crate::Core::enter_password`]).
     pub needs_sign_in: Vec<u64>,
+    /// Those of them whose provider names another address now: signing in again can't mend that, only
+    /// removing the account and adding it again.
+    pub renamed: Vec<u64>,
     /// Accounts of a kind this version doesn't send and receive on the phone.
     pub unsupported: Vec<UnsupportedAccount>,
 }
@@ -232,6 +235,8 @@ pub(crate) struct Inner {
     pub(crate) last_errors: BTreeMap<u64, Vec<String>>,
     last_summary: Option<SyncSummary>,
     pub(crate) needs_sign_in: BTreeSet<u64>,
+    /// Accounts the app was told of already: a round nobody asked for says it once.
+    told_sign_in: BTreeSet<u64>,
     unsupported: BTreeMap<u64, AccountKind>,
     last_progress: Option<(u64, String, u64, u64)>,
     waiters: Vec<Arc<Queue<Wake>>>,
@@ -282,6 +287,20 @@ pub(crate) struct Inner {
     pulled: BTreeSet<u64>,
 }
 
+impl Inner {
+    /// `account` has nothing to sign in with: whether the app is still to be told.
+    pub(crate) fn needs(&mut self, account: u64) -> bool {
+        self.needs_sign_in.insert(account);
+        self.told_sign_in.insert(account)
+    }
+
+    /// `account` has what it signs in with again, or is gone.
+    pub(crate) fn no_longer_needed(&mut self, account: u64) {
+        self.needs_sign_in.remove(&account);
+        self.told_sign_in.remove(&account);
+    }
+}
+
 /// The alerts of rules that waited for their mail (for time to read it, or for it to be here
 /// whole), of one opening of the mailbox ([`Session::openings`]): told of as new mail is, once
 /// (#2145; the desktop's alerts do the same, #566).
@@ -321,10 +340,10 @@ fn mail_pending(session: &Session, running: Option<u64>, account: u64) -> bool {
     !session.prefs.offline && (running == Some(account) || session.driver.round.is_queued(account))
 }
 
-/// The names `a`'s sign-in may be kept under in the credential store: its refresh token's, its
-/// password's and its outgoing server's own.
-pub(crate) fn secret_names(a: &mailcraft_model::Account) -> [String; 3] {
-    [secret_key("refresh", a), mail_password_key("password", a), mail_password_key("smtp", a)]
+/// The names `a`'s sign-in may be kept under in the credential store: its refresh token's (and one's
+/// set aside when its address was changed), its password's and its outgoing server's own.
+pub(crate) fn secret_names(a: &mailcraft_model::Account) -> [String; 4] {
+    [secret_key("refresh", a), secret_key("renamed", a), mail_password_key("password", a), mail_password_key("smtp", a)]
 }
 
 /// The account a pull for `only` brings: that account; a shared mailbox's owner (the phone reads
@@ -549,7 +568,7 @@ impl SyncHost {
         Context {
             secrets,
             remember: self.remember.load(Ordering::Relaxed),
-            ids: ClientIds { microsoft_built_in: MS_CLIENT_ID, ..Default::default() },
+            ids: ClientIds { microsoft_built_in: MS_CLIENT_ID, google_built_in: mailcraft_host::signin::GOOGLE_CLIENT_ID, ..Default::default() },
             now_ms: self.now_ms(),
             now_s: self.host.platform().now(),
             minutes: f64::from(session.prefs.sync_minutes),
@@ -572,7 +591,7 @@ impl SyncHost {
         let ctx = self.context(session, secrets.as_deref());
         let adopted = inner.sr.adopt_tokens(session, &ctx, account, tokens);
         if adopted == Adopted::Kept {
-            inner.needs_sign_in.remove(&account);
+            inner.no_longer_needed(account);
         }
         self.note_keys(&mut inner);
         drop(inner);
@@ -588,7 +607,7 @@ impl SyncHost {
         let ctx = self.context(session, secrets.as_deref());
         let kept = inner.sr.adopt_password(session, &ctx, account, password, None);
         if kept == PasswordKept::Kept {
-            inner.needs_sign_in.remove(&account);
+            inner.no_longer_needed(account);
         }
         self.note_keys(&mut inner);
         drop(inner);
@@ -601,7 +620,7 @@ impl SyncHost {
     pub(crate) fn password_refused(&self, inner: &mut Inner, session: &Session, account: u64, used: &Secret) {
         let secrets = self.host.platform().secrets();
         let ctx = self.context(session, secrets.as_deref());
-        if inner.sr.password_refused(session, &ctx, account, SignInFor::Background, used) && inner.needs_sign_in.insert(account) {
+        if inner.sr.password_refused(session, &ctx, account, SignInFor::Background, used) && inner.needs(account) {
             self.sink.push(Event::SignInNeeded { account });
         }
     }
@@ -613,7 +632,7 @@ impl SyncHost {
             session.sync_progress.end(account, true);
         }
         inner.sr.forget_account(account);
-        inner.needs_sign_in.remove(&account);
+        inner.no_longer_needed(account);
         inner.last_errors.remove(&account);
     }
 
@@ -635,6 +654,24 @@ impl SyncHost {
         let secrets = self.host.platform().secrets();
         let ctx = self.context(session, secrets.as_deref());
         inner.sr.refresh_for(session, &ctx, account)
+    }
+
+    /// The sign-in of a Google account that is being removed, for Google to be given it back: an error
+    /// when the account may have one that can't be read now, or that wasn't kept.
+    pub(crate) fn grant_of(&self, session: &Session, a: &mailcraft_model::Account) -> Result<Option<String>, ()> {
+        let inner = self.lock();
+        let store = self.host.platform().secrets();
+        let ctx = self.context(session, store.as_deref());
+        let held = || inner.sr.renamed(&ctx, a).map(|t| t.to_string());
+        if let Some(found) = inner.sr.refresh_for(session, &ctx, a.id).or_else(held) {
+            return Ok(Some(found));
+        }
+        // (Neither was found: is that because there is none?)
+        let store = store.filter(|_| self.remembers()).ok_or(())?;
+        for kind in ["refresh", "renamed"] {
+            store.read(&secret_key(kind, a)).map_err(|_| ())?;
+        }
+        Ok(None)
     }
 
     /// A refresh token a check of a permission was renewed to, for the session's sign-in of
@@ -767,6 +804,7 @@ impl SyncHost {
         // What was being fetched with them is called off, and nothing it brings is taken in.
         self.cancel_locked(&mut inner, None);
         inner.needs_sign_in.clear();
+        inner.told_sign_in.clear();
         let no_store = matches!(store, Ok(None));
         let mut left: BTreeSet<String> = BTreeSet::new();
         match (store, secrets.as_deref()) {
@@ -839,21 +877,29 @@ impl SyncHost {
         let inner = self.lock();
         let lang = session.interface_language;
         let message = lang.t("This kind of account can't be sent and received on the phone yet.").to_string();
-        // An account whose password is kept nowhere waits for it whether or not a round has found
+        // An account whose password (or Google sign-in) is kept nowhere waits for it whether or not a round has found
         // so yet: the app may have opened after the event that said it, or in a new process. (A
         // store that can't be read now says nothing.)
         let mut needs_sign_in = inner.needs_sign_in.clone();
         let store = self.host.platform().secrets();
         let remember = self.remember.load(Ordering::Relaxed);
-        for a in session.mailbox.accounts.iter().filter(|a| crate::mail_accounts::with_password(a) && !inner.sr.holds_password(a)) {
+        for a in session.mailbox.accounts.iter().filter(|a| !inner.sr.holds_sign_in(a)) {
+            let key = match a {
+                a if crate::mail_accounts::with_password(a) => mail_password_key("password", a),
+                a if crate::google::is_google(a) => secret_key("refresh", a),
+                _ => continue,
+            };
             let kept = match store.as_deref() {
-                Some(store) if remember => store.read(&mail_password_key("password", a)).map(|p| p.is_some_and(|p| !p.is_empty())),
+                Some(store) if remember => store.read(&key).map(|p| p.is_some_and(|p| !p.is_empty())),
                 _ => Ok(false),
             };
             if matches!(kept, Ok(false)) {
                 needs_sign_in.insert(a.id);
             }
         }
+        let ctx = self.context(session, store.as_deref());
+        let renamed = session.mailbox.each_account().filter(|a| needs_sign_in.contains(&a.id) && inner.sr.renamed(&ctx, a).is_some());
+        let renamed = renamed.map(|a| a.id).collect();
         // What each account's last run said, and beside it what one of its servers said to the
         // password and hasn't taken back: that outlives the process, and stands while mail waits for it.
         let mut accounts = Vec::new();
@@ -882,6 +928,7 @@ impl SyncHost {
             messages,
             accounts,
             needs_sign_in: needs_sign_in.into_iter().collect(),
+            renamed,
             unsupported: inner.unsupported.keys().map(|account| UnsupportedAccount { account: *account, message: message.clone() }).collect(),
         }
     }
@@ -1246,16 +1293,19 @@ impl SyncHost {
                 for line in errors {
                     add_error(said, line);
                 }
-                inner.needs_sign_in.insert(account);
+                inner.needs(account);
                 self.sink.push(Event::SignInNeeded { account });
             }
             Taken::WrongPerson { account } => {
                 self.log_run(inner, session, account, "somebody else's sign-in");
-                inner.needs_sign_in.insert(account);
-                add_error(
-                    inner.errors.entry(account).or_default(),
-                    words("That sign-in is for somebody else's mailbox, not this account's. Nothing was kept.").to_string(),
-                );
+                inner.needs(account);
+                // (An address changed at Google has words of its own: [`SyncStatus::renamed`].)
+                if !session.mailbox.account(account).is_some_and(crate::google::is_google) {
+                    add_error(
+                        inner.errors.entry(account).or_default(),
+                        words("That sign-in is for somebody else's mailbox, not this account's. Nothing was kept.").to_string(),
+                    );
+                }
                 self.sink.push(Event::SignInNeeded { account });
             }
             Taken::Nothing | Taken::Piece | Taken::Pending => {}
@@ -1275,8 +1325,9 @@ impl SyncHost {
                     inner.run_mark = inner.idle_mark.take();
                 }
             }
+            // (Said each time: the owner asked for this round.)
             Step::SignIn { account, .. } | Step::Password { account } => {
-                inner.needs_sign_in.insert(account);
+                inner.needs(account);
                 self.sink.push(Event::SignInNeeded { account });
             }
             Step::Unsupported { account, kind } => {
@@ -1285,7 +1336,7 @@ impl SyncHost {
             }
             Step::LeftOut { account, why } => match why {
                 Left::NoSignIn => {
-                    if inner.needs_sign_in.insert(account) {
+                    if inner.needs(account) {
                         self.sink.push(Event::SignInNeeded { account });
                     }
                 }

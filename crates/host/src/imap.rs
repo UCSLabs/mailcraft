@@ -49,6 +49,16 @@ pub struct ImapJob {
     pub cancel: Arc<AtomicBool>,
 }
 
+impl Credential {
+    /// The refresh token an access token is to be renewed from, when that is how it is had.
+    pub fn refresh(&self) -> Option<Secret> {
+        match self {
+            Credential::Token(Access::Renew { refresh, .. }) => Some(refresh.as_str().into()),
+            _ => None,
+        }
+    }
+}
+
 /// What a run came to, beside the pieces it handed over.
 #[derive(Debug, Default)]
 pub struct ImapAnswer {
@@ -99,7 +109,7 @@ impl Verdict {
 /// somebody else's ends the run before anything goes.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn run(job: ImapJob) -> ImapAnswer {
-    run_renewing(job, &mailcraft_net::oauth::refresh)
+    run_renewing(job, &crate::signin::renew)
 }
 
 /// [`run`], with how a token is renewed as `renew` (the tests' own, which asks nobody).

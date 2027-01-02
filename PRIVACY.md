@@ -338,12 +338,31 @@ not in a release yet are marked "when the app is released".
 
 - **Signing in.** To a Microsoft account you sign in on Microsoft's page, in a browser tab the system opens (Custom Tabs
   on Android; on iPhone, when that app is released, the system's own sign-in session); the app never shows you a page
-  of its own for your password and never sees it. The page sends you back through a link on a
-  scheme only MailCraft registers (`work.mailcraft.android` on Android), and the app checks that
-  link, to the letter, before it believes it. What is asked of your account, and why, is
+  of its own for your password and never sees it. The page sends you back through a link on the
+  app's own scheme (`work.mailcraft.android` on Android). Another app on your phone could
+  register the same scheme, so the scheme is not what protects the sign-in: the app takes only a
+  link that carries the random state value it gave that page, and the code in the link is worth
+  nothing without a second secret, which the app sends to nobody but the provider (PKCE). What is asked of your account, and why, is
   [Permissions asked of a Microsoft account](#permissions-asked-of-a-microsoft-account), except that
   the phone's page doesn't ask to change your To Do lists or your mailbox settings: the phone apps
-  don't keep your tasks, rules, automatic replies or categories in step. The phone
+  don't keep your tasks, rules, automatic replies or categories in step.
+  In a version that offers Google, you can also sign in on Google's page, the same way. The phone
+  asks Google for mail and your address only, as in
+  [Permissions asked of a Google account](#permissions-asked-of-a-google-account), and its requests
+  to Google are the ones in the table above, with three differences: the page sends you back to the
+  app's own link instead of an address on your computer; no client secret is sent, since the
+  phone's registration has none; and to end a sign-in the phone sends Google the refresh token
+  alone, not the access token. Your mail then travels between the phone and Google's own mail
+  servers. When Google says the sign-in is over (you took it back there, for one), the phone deletes
+  it and asks you to sign in again. When you remove a Google account from the phone, MailCraft asks
+  Google to end the sign-in; Google then ends MailCraft's access on your other devices too, and the
+  app says so before you confirm. It isn't ended while another account in the app is the same Google
+  account (one added again after its address was changed). Settings › Remove local data, and uninstalling the app,
+  take the sign-in off the phone but do not end it at Google. To end it there, remove the Google
+  account in the app first, or take the access back at <https://myaccount.google.com/permissions>.
+  A sign-in you finished on Google's page that the app then didn't keep stays at Google too, until
+  you take it back there; the app tells you so, unless the account here goes on with the sign-in it
+  had, which that would end too. The phone
   apps do not use your phone's own calendar or contacts and ask for no permission to them.
 - **An account with a password.** For any other mail account (IMAP) you type your address, and the
   password on the app's own page. When you press Continue on the address, the app looks up where
@@ -375,7 +394,9 @@ not in a release yet are marked "when the app is released".
   senders and domains you allow pictures from, downloaded pictures, copies of attachments you
   opened, and the app's windows with their place in the recent apps. A removal that is cut short
   is finished the next time the app starts, unless you chose to keep what was left. Your choices of how the app looks and behaves stay,
-  and so do a number from which new items are counted and how often the data was removed. What is
+  and so do a number from which new items are counted, how often the data was removed and, until you
+  tap OK on the message about it, a note that Google may still give MailCraft access, which names no
+  account. What is
   not the app's to remove stays as well: Android's own notification history, text you copied, and
   files you saved elsewhere.
 - **A calendar file another app opens with MailCraft** is read on the phone and nothing of it is

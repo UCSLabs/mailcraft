@@ -27,7 +27,16 @@ class SignInHandbackTest {
         assertNull(Redirect.accepted(""))
         assertNull(Redirect.accepted("work.mailcraft.android://oauth2redirectx?code=c"))
         assertNull(Redirect.accepted("work.mailcraft.android://other?code=c"))
-        assertNull(Redirect.accepted("work.mailcraft.android:/oauth2redirect?code=c"))
+        // Google's form has one slash.
+        val google = "work.mailcraft.android:/oauth2redirect"
+        listOf(google, "$google?code=c&state=s", "$google#").forEach { assertEquals(it, Redirect.accepted(it)) }
+        listOf(
+            "$google/",
+            "$google/?code=c",
+            "${google}x?code=c",
+            "work.mailcraft.android:oauth2redirect?code=c",
+            "work.mailcraft.android:///oauth2redirect?code=c",
+        ).forEach { assertNull(it, Redirect.accepted(it)) }
         assertNull(Redirect.accepted("work.mailcraft.android://oauth2redirect/x?code=c"))
         assertNull(Redirect.accepted("work.mailcraft.android://oauth2redirect//?code=c"))
         assertEquals(
@@ -178,6 +187,21 @@ class SignInHandbackTest {
     }
 
     @Test
+    fun googlesRedirectAfterTheAppWasKilledIsToldAsGooglesAndNeverPassedOn() {
+        val record = java.io.File(tmp.newFolder("g"), "pending")
+        PendingSignIn(record).save(SignInProvider.Google.record("gina@example.org"))
+        val passed = mutableListOf<String>()
+        val told = mutableListOf<String>()
+        val handback = SignInHandback(PendingSignIn(record))
+        handback.sink = { passed.add(it) }
+        handback.interrupted = { told.add(it) }
+        // Its code can't be used without the verifier, which went with the process.
+        repeat(2) { assertFalse(handback.deliver("work.mailcraft.android:/oauth2redirect?state=s&code=c")) }
+        assertEquals(listOf(SignInProvider.Google to "gina@example.org"), told.map { SignInProvider.ofRecord(it) })
+        assertTrue(passed.isEmpty())
+    }
+
+    @Test
     fun aLostSignInsRedirectThatComesBeforeTheCoreIsOpenIsToldOnceItIs() {
         val record = java.io.File(tmp.newFolder("early"), "pending")
         PendingSignIn(record).save("ada@example.org")
@@ -193,6 +217,61 @@ class SignInHandbackTest {
     }
 
     @Test
+    fun aSignInTheSystemCutShortIsToldWhenTheAppIsOpenedAgainWithoutItsPage() {
+        val record = java.io.File(tmp.newFolder("w"), "pending")
+        PendingSignIn(record).save(SignInProvider.Google.record("gina@example.org"))
+        val told = mutableListOf<String>()
+        // An hour later, and before the core is open.
+        assertTrue(record.setLastModified(System.currentTimeMillis() - 60 * 60 * 1000L))
+        val handback = SignInHandback(PendingSignIn(record))
+        handback.windowOpened()
+        handback.interrupted = { told.add(it) }
+        handback.windowOpened()
+        assertEquals(listOf(SignInProvider.Google to "gina@example.org"), told.map { SignInProvider.ofRecord(it) })
+        // Its page coming back after that says nothing more.
+        assertFalse(handback.deliver("work.mailcraft.android:/oauth2redirect?state=s&code=c"))
+        assertEquals(1, told.size)
+        // A window that opens while this process's own sign-in waits leaves its record.
+        val ticket = checkNotNull(handback.begin("ada@example.org"))
+        handback.windowOpened()
+        assertTrue(record.exists() && told.size == 1)
+        handback.end(ticket)
+    }
+
+    /** The page comes back first, however late: it is told all the same, and the window says it once. */
+    @Test
+    fun aPageThatComesBackLateStillTellsOfTheSignInTheSystemCutShort() {
+        val record = java.io.File(tmp.newFolder("late"), "pending")
+        PendingSignIn(record).save(SignInProvider.Google.record("gina@example.org"))
+        assertTrue(record.setLastModified(System.currentTimeMillis() - 12 * 60 * 1000L))
+        val told = mutableListOf<String>()
+        val handback = SignInHandback(PendingSignIn(record))
+        handback.interrupted = { told.add(it) }
+        assertFalse(handback.deliver("work.mailcraft.android:/oauth2redirect?state=s&code=c"))
+        handback.windowOpened()
+        assertEquals(listOf(SignInProvider.Google to "gina@example.org"), told.map { SignInProvider.ofRecord(it) })
+    }
+
+    /** Remove local data was cut short with a sign-in's record there: the next start says nothing of whose it was. */
+    @Test
+    fun aSignInFromBeforeARemovalThatIsNotOverIsNotTold() {
+        val record = java.io.File(tmp.newFolder("removing"), "pending")
+        PendingSignIn(record).save(SignInProvider.Google.record("gina@example.org"))
+        val mark = object : RemovalMark {
+            override val underWay = true
+            override fun begin() = true
+            override fun end() = true
+        }
+        val handback = SignInHandback(PendingSignIn(record).unlessRemoving(mark))
+        val told = mutableListOf<String>()
+        handback.interrupted = { told.add(it) }
+        handback.windowOpened()
+        assertFalse(handback.deliver("work.mailcraft.android:/oauth2redirect?state=s&code=c"))
+        assertEquals(emptyList<String>(), told)
+        assertFalse(record.exists())
+    }
+
+    @Test
     fun aStrangersAddressWithNoSignInUnderWayTellsNothing() {
         val handback = SignInHandback(PendingSignIn(java.io.File(tmp.newFolder("q"), "pending")))
         val told = mutableListOf<String>()
@@ -202,7 +281,7 @@ class SignInHandbackTest {
     }
 
     @Test
-    fun aSignInThatEndedLeavesNoRecordAndAnOldRecordIsNotBelieved() {
+    fun aSignInThatEndedLeavesNoRecordAndALostOneIsTakenOnce() {
         val dir = tmp.newFolder("r")
         val record = java.io.File(dir, "pending")
         val handback = SignInHandback(PendingSignIn(record))
@@ -211,9 +290,9 @@ class SignInHandbackTest {
         handback.end(ticket)
         assertFalse(record.exists())
         PendingSignIn(record).save("ada@example.org")
-        val later = PendingSignIn(record, now = { record.lastModified() + 11 * 60 * 1000L })
-        assertNull(later.take())
+        assertEquals("ada@example.org", PendingSignIn(record).take())
         assertFalse(record.exists())
+        assertNull(PendingSignIn(record).take())
     }
 
     @Test

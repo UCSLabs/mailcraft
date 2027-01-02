@@ -4,7 +4,8 @@ name: Android
 # owner's upload key in the `release` environment, signs them. Called by release.yml; it
 # doesn't run on its own. The same shape as package.yml:
 #
-#   build  no secret. cargo-ndk, the Rust library, Gradle: an unsigned release APK and AAB, kept as
+#   build  no secret but the desktop's Google client id, which its first step tells the Android one from
+#          (an identifier; nothing that builds sees it). cargo-ndk, the Rust library, Gradle: an unsigned release APK and AAB, kept as
 #          the workflow artifact android-unsigned and handed on by digest (packaging/ci/handoff.sh).
 #   sign   the protected `release` environment, on a release run only. Checks the digest,
 #          decodes the upload keystore to the runner's temp folder, signs the APK (zipalign,
@@ -21,8 +22,11 @@ name: Android
 #          party's action holds the Play key, and a Play failure never fails the Android run.
 #
 # Without the upload key the build stays unsigned: the files are kept as workflow artifacts, a
-# notice says so, and nothing is signed or uploaded. This workflow can't fail the desktop release:
-# release.yml's publish job takes release-android only when this one succeeded.
+# notice says so, and nothing is signed or uploaded. Without the app's Google client id (the
+# repository variable MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID), or with the desktop's there, a release run
+# stops at once: an app that silently lacks Google sign-in is never released. This workflow can't
+# fail the desktop release: release.yml's publish job takes release-android only when this one
+# succeeded.
 
 on:
   workflow_call:
@@ -33,6 +37,8 @@ on:
         required: false
         default: false
     secrets:
+      MAILCRAFT_GOOGLE_CLIENT_ID:
+        required: false
       ANDROID_UPLOAD_KEYSTORE_BASE64:
         required: false
       ANDROID_UPLOAD_KEYSTORE_PASSWORD:
@@ -58,6 +64,11 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+    env:
+      # An identifier, not a secret (docs/releasing.md): the repository variable, which the Rust library
+      # is built with. Without it the app doesn't offer Google, so a release run (SIGN) stops.
+      MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID: ${{ vars.MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID }}
+      SIGN: ${{ inputs.sign }}
     outputs:
       digest: ${{ steps.seal.outputs.digest }}
       version: ${{ steps.v.outputs.version }}
@@ -65,6 +76,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # First, so that a release run without it stops in seconds, not after the build.
+      - name: The Google client id is set, and is not the desktop's (a release is never built without it)
+        env:
+          MAILCRAFT_GOOGLE_CLIENT_ID: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_ID }}
+        run: bash packaging/ci/android-google-id.sh
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
         with:
           toolchain: 1.98.1
@@ -119,6 +135,7 @@ jobs:
           VERSION: ${{ steps.v.outputs.version }}
         run: |
           out=apps/mailcraft-android/app/build/outputs
+          bash packaging/ci/android-google-id.sh "$out/apk/release/app-release-unsigned.apk" "$out/bundle/release/app-release.aab"
           mkdir -p handoff
           cp "$out/apk/release/app-release-unsigned.apk" "handoff/mailcraft-$VERSION-android-unsigned.apk"
           cp "$out/bundle/release/app-release.aab" "handoff/mailcraft-$VERSION-android-unsigned.aab"

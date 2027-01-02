@@ -43,6 +43,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -52,9 +54,9 @@ private val Gap = 12.dp
 private val Spinner = 28.dp
 private val ChipGap = 8.dp
 
-/** Add Account: the kind of account, then Microsoft's form, wait and approval help, or the address, servers and password of another. */
+/** Add Account: the kind of account, then Microsoft's or Google's form and wait (and Microsoft's approval help), or the address, servers and password of another. */
 @Composable
-internal fun AddAccountScreen(texts: Texts, state: AddAccountState, actions: AccountActions, onBack: () -> Unit) {
+internal fun AddAccountScreen(texts: Texts, state: AddAccountState, actions: AccountActions, googleOffered: Boolean = false, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -70,10 +72,11 @@ internal fun AddAccountScreen(texts: Texts, state: AddAccountState, actions: Acc
             verticalArrangement = Arrangement.spacedBy(Gap),
         ) {
             when (state) {
-                is AddAccountState.Choice -> AccountChoice(texts, actions)
+                is AddAccountState.Choice -> AccountChoice(texts, actions, googleOffered)
                 is AddAccountState.Mail -> MailAccountForm(texts, state, actions)
-                is AddAccountState.Form -> AddAccountForm(texts, state, actions)
-                is AddAccountState.Waiting -> SignInWaiting(texts, actions.onCancelSignIn)
+                is AddAccountState.Form ->
+                    if (state.provider == SignInProvider.Google) GoogleForm(texts, state, actions) else AddAccountForm(texts, state, actions)
+                is AddAccountState.Waiting -> SignInWaiting(texts, state.provider, actions.onCancelSignIn)
                 is AddAccountState.Approval -> ApprovalHelp(texts, state, actions)
                 is AddAccountState.Done -> Unit
             }
@@ -146,10 +149,15 @@ internal fun NoticeCard(text: String) {
 }
 
 @Composable
-private fun SignInWaiting(texts: Texts, onCancel: () -> Unit) {
+private fun SignInWaiting(texts: Texts, provider: SignInProvider, onCancel: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
         CircularProgressIndicator(modifier = Modifier.size(Spinner))
-        Text(texts.t("Finish signing in on Microsoft's page in your browser. MailCraft is waiting."), modifier = Modifier.weight(1f))
+        val waiting = if (provider == SignInProvider.Google) {
+            texts.t("Finish signing in on Google's page in your browser. MailCraft is waiting.")
+        } else {
+            texts.t("Finish signing in on Microsoft's page in your browser. MailCraft is waiting.")
+        }
+        Text(waiting, modifier = Modifier.weight(1f))
     }
     OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(texts.t("Cancel")) }
 }
@@ -221,13 +229,18 @@ internal fun AccountsPage(texts: Texts, accounts: List<AccountItem>, ui: Account
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // Add Account opens with the address as its hint.
+            val again = {
+                actions.onSignInAgain(account)
+                onAdd()
+            }
+            if (account.id in ui.googleNeeded && account.id !in ui.googleRenamed) {
+                val named = signInAgainTo(texts, account)
+                TextButton(onClick = again, modifier = Modifier.semantics { contentDescription = named }) { Text(texts.t("Sign in again")) }
+            }
             if (account.microsoft) {
                 PermissionKind.entries.forEach { kind ->
-                    PermissionRow(texts, account, kind, ui.statuses[StatusKey(account.id, kind)] ?: PermissionStatus.Checking, actions) {
-                        // Add Account opens with the address as its hint.
-                        actions.onSignInAgain(account)
-                        onAdd()
-                    }
+                    PermissionRow(texts, account, kind, ui.statuses[StatusKey(account.id, kind)] ?: PermissionStatus.Checking, actions, again)
                 }
             }
             if (account.passwordSignIn) PasswordRow(texts, account, account.id in ui.passwordsNeeded, ui.passwordSaid[account.id], actions.mail)
@@ -271,7 +284,8 @@ internal fun WithAppNotices(
     content: @Composable () -> Unit,
 ) {
     val refused = accounts.firstOrNull { it.id in ui.passwordsNeeded }
-    val notices = ui.savingOff || ui.saveFailed || ui.interrupted != null || refused != null
+    val over = accounts.any { it.id in ui.googleNeeded }
+    val notices = ui.savingOff || ui.saveFailed || ui.interrupted != null || refused != null || over || ui.googleAccessRemains
     Column(modifier = Modifier.fillMaxSize()) {
         if (notices) {
             // (Half the window at most: with large text in a short one the rest and the buttons are scrolled to.)
@@ -285,11 +299,18 @@ internal fun WithAppNotices(
                     NoticeCard(texts.t("MailCraft couldn't save your latest changes yet. It will try again; if the app closes first they may be lost."))
                     TextButton(onClick = actions.onRetrySave) { Text(texts.t("Retry")) }
                 }
+                GoogleNotices(texts, ui, accounts, actions, onRestart)
                 if (refused != null) {
                     PasswordNotice(texts, refused, ui.passwordSaid[refused.id], actions.mail)
                 }
                 if (ui.interrupted != null) {
-                    NoticeCard(texts.t("Android closed MailCraft while Microsoft's page was open, so that sign-in could not be finished. Nothing was added."))
+                    NoticeCard(
+                        if (ui.interruptedOn == SignInProvider.Google) {
+                            texts.t("Android closed MailCraft while Google's page was open, so that sign-in could not be finished. Nothing was added.")
+                        } else {
+                            texts.t("Android closed MailCraft while Microsoft's page was open, so that sign-in could not be finished. Nothing was added.")
+                        },
+                    )
                     Row {
                         TextButton(onClick = { actions.onRestartInterrupted(); onRestart() }) { Text(texts.t("Sign in again")) }
                         TextButton(onClick = actions.onDismissInterrupted) { Text(texts.t("Not now")) }

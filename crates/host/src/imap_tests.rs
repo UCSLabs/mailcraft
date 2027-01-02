@@ -12,12 +12,13 @@ use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::SyncTotals;
 use mailcraft_engine::sync_driver::{ClientIds, SignInFor};
 use mailcraft_model::sync::{SignInNo, SyncResult, Tokens};
-use mailcraft_model::{AccountKind, FolderKind, Id, Mailbox, OAuth, Security, Server};
-use mailcraft_net::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, FakeSmtp, ImapWorld, SmtpWorld};
+use mailcraft_model::{AccountKind, FolderKind, Id, Mailbox, OAuth, OAuthProvider, Security, Server};
+use mailcraft_net::fake::{Fake, FakeHttp, FakeImap, FakeMailbox, FakeMessage, FakeSmtp, ImapWorld, SmtpWorld, json_answer};
 use serde_json::json;
 
 use crate::imap::{Credential, ImapJob, Verdict, run_renewing, sign_in_refused};
 use crate::secrets::{SecretError, SecretStore, mail_password_key};
+use crate::signin::{Endpoints, renew_with};
 use crate::sync::{Adopted, Context, Left, PasswordKept, SendReceive, Step, Taken};
 use crate::{Host, Platform, init};
 
@@ -468,6 +469,76 @@ fn an_access_token_goes_the_same_way_renewed_first_and_somebody_elses_stops_the_
     assert_eq!((smtp.world().delivered.len(), imap.world().connections), (1, connections));
     let m = s.mailbox.message(message).unwrap();
     assert!(m.held.is_empty() && !m.sending, "it waits for the next run");
+}
+
+/// A Google account of the phone's: renewed with the phone's client (no secret), sent and read with
+/// the token, on a server that behaves as Gmail does; and a sign-in taken back at Google is asked for again.
+#[test]
+fn a_google_account_goes_by_the_phones_client_until_the_sign_in_is_taken_back() {
+    const CLIENT: &str = "0000-placeholder.apps.googleusercontent.com";
+    let (imap, smtp) = servers();
+    smtp.world().token = "access-1".into();
+    {
+        let mut world = imap.world();
+        world.token = "access-1".into();
+        world.gmail = true;
+        world.mailboxes.push(FakeMailbox::new("[Gmail]/All Mail", "\\All", 41, vec![FakeMessage::new(1, "\\Seen", eml("One"))]));
+    }
+    let google = Arc::new(FakeHttp::start(|asked, _| match asked {
+        0 | 1 | 3 => json_answer(
+            "200 OK",
+            r#"{"token_type":"Bearer","access_token":"access-1","expires_in":3599,"scope":"https://mail.google.com/ openid email"}"#,
+        ),
+        _ => json_answer("400 Bad Request", r#"{"error":"invalid_grant","error_description":"Token has been expired or revoked."}"#),
+    }));
+    let (mut s, id) = session(&imap, &smtp);
+    s.mailbox.accounts.iter_mut().find(|a| a.id == id).unwrap().oauth = Some(OAuth { provider: OAuthProvider::Google, ..Default::default() });
+    let at = google.url("/token");
+    let mut sr = SendReceive::new().own_kinds_only().with_imap_runner(move |job: ImapJob| {
+        let _allowed = mailcraft_net::graph::standin::allow_loopback_tokens();
+        let endpoints =
+            Endpoints { authorize: at.clone(), token: at.clone(), scope: "https://mail.google.com/ openid email".into(), ..Default::default() };
+        run_renewing(job, &|oauth, refresh| renew_with(CLIENT, &endpoints, oauth, refresh))
+    });
+    let store = Store::default();
+    let c = ctx(&store, 10_000.0);
+    assert_eq!(sr.adopt_refresh(&s, &c, id, &Tokens { refresh: "refresh-1".into(), ..Default::default() }), Adopted::Kept);
+    write(&mut s, id, "By Gmail");
+    done(round(&mut sr, &mut s, &c, id));
+    assert_eq!((smtp.world().delivered.len(), subjects(&s, FolderKind::Inbox).len()), (1, 2));
+    let asked = google.request(0);
+    assert!(asked.contains("0000-placeholder") && asked.contains("refresh_token=refresh-1") && !asked.contains("client_secret"), "{asked}");
+    let kept = store.kept.lock().unwrap().clone();
+    assert!(!format!("{kept:?}{}", serde_json::to_string(&s.mailbox).unwrap()).contains("access-1"), "an access token is stored nowhere");
+
+    // The access token is over an hour later: another is had, from the same sign-in.
+    let c = Context { now_s: 4_000_000_000, ..ctx(&store, 15_000.0) };
+    done(round(&mut sr, &mut s, &c, id));
+    assert_eq!((google.asked(), google.request(1).contains("refresh_token=refresh-1")), (2, true));
+
+    // Taken back at Google: the owner is asked to sign in, and what was written waits.
+    let c = Context { now_s: 4_100_000_000, ..ctx(&store, 20_000.0) };
+    let message = write(&mut s, id, "Later");
+    let over = round(&mut sr, &mut s, &c, id);
+    assert!(matches!(over, Taken::SignInAgain { account, .. } if account == id), "{over:?}");
+    assert_eq!(smtp.world().delivered.len(), 1);
+    assert!(!s.mailbox.message(message).unwrap().sending);
+    // Asked for once: the dead sign-in is gone, and no round, download or later process shows it to Google again.
+    assert!(!store.kept.lock().unwrap().values().any(|v| v == "refresh-1"));
+    assert!(sr.start_round(&mut s, &c, &[id], true));
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &c), Step::LeftOut { why: Left::NoSignIn, .. }));
+    assert!(sr.imap_access(&s, &c, id, SignInFor::Background).is_none());
+    assert!(SendReceive::new().imap_access(&s, &c, id, SignInFor::Round).is_none());
+    assert!(sr.start_round(&mut s, &c, &[id], false));
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &c), Step::SignIn { .. }));
+    assert_eq!(google.asked(), 3);
+
+    // Signed in again: a no to the old one that comes late is about nothing, and the mail goes.
+    assert_eq!(sr.adopt_refresh(&s, &c, id, &Tokens { refresh: "refresh-2".into(), ..Default::default() }), Adopted::Kept);
+    assert!(!sr.grant_refused(&s, &c, id, &"refresh-1".into()));
+    done(round(&mut sr, &mut s, &c, id));
+    assert!(google.request(3).contains("refresh_token=refresh-2"));
+    assert_eq!(smtp.world().delivered.len(), 2);
 }
 
 #[test]

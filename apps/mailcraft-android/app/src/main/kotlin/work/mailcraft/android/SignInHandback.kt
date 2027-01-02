@@ -11,6 +11,9 @@ internal object Redirect {
     /** The reverse-domain scheme registered with the provider; the Rust side holds the same words. */
     const val SCHEME = "work.mailcraft.android"
 
+    /** What follows `SCHEME:` in the address registered with Google: a path, with one slash. */
+    const val PATH = "/oauth2redirect"
+
     /**
      * What follows `SCHEME://` in the registered address: a host and no path (the Rust side's
      * default host). Microsoft Entra only accepts the `//` form, and matches it to the letter.
@@ -21,19 +24,26 @@ internal object Redirect {
     const val MAX_ADDRESS = 8 * 1024
 
     /**
-     * [address] when it is the registered one (scheme and host to the letter, within the cap), else
+     * [address] when it is a registered one (Microsoft's or Google's, to the letter, within the cap), else
      * null. This only keeps strangers' intents out of the queue; the Rust side checks the state, the
      * fields and the rest, strictly, and every address is hostile until it has.
      */
     fun accepted(address: String?): String? {
         if (address == null || address.length > MAX_ADDRESS) return null
-        val head = "$SCHEME://$HOST"
-        if (!address.startsWith(head)) return null
-        // Entra sends a registration with no path back with one `/` after the host.
-        val at = if (address.getOrNull(head.length) == '/') head.length + 1 else head.length
-        val next = address.getOrNull(at)
-        return if (next == null || next == '?' || next == '#') address else null
+        val google = "$SCHEME:$PATH"
+        val microsoft = "$SCHEME://$HOST"
+        val at = when {
+            address.startsWith(google) -> google.length
+            // Entra sends a registration with no path back with one `/` after the host.
+            address.startsWith("$microsoft/") -> microsoft.length + 1
+            address.startsWith(microsoft) -> microsoft.length
+            else -> return null
+        }
+        return address.takeIf { ends(it.getOrNull(at)) }
     }
+
+    /** Whether the registered address ends before [next]. */
+    private fun ends(next: Char?): Boolean = next == null || next == '?' || next == '#'
 }
 
 /**
@@ -88,6 +98,14 @@ internal class SignInHandback(private val pending: PendingSignIn? = null) {
             interrupted.also { if (it == null) untold = address }
         }
         told?.invoke(address)
+    }
+
+    /**
+     * A window opened. A record that is there without a sign-in of this process is of one the system cut
+     * short: it is told now, once, however long ago, whether or not its page ever comes back.
+     */
+    fun windowOpened() {
+        if (!live.get()) pending?.take()?.let(::tellInterrupted)
     }
 
     /**
@@ -151,10 +169,10 @@ internal class SignInHandback(private val pending: PendingSignIn? = null) {
  * The record that a sign-in was under way: the address it is for, in a file in the app's private
  * no-backup storage, and nothing else (no state, no verifier, no token: the Rust side keeps those in
  * memory, so a sign-in the system cut short can't be finished, only started again). It is made when the
- * sign-in begins and removed when it ends; one still there at the next start is a lost sign-in. A
- * record is believed for ten minutes (the sign-in itself waits five).
+ * sign-in begins and removed when it ends; one still there at the next start is a lost sign-in, and is
+ * told however long ago it was.
  */
-internal class PendingSignIn(private val file: File, private val now: () -> Long = System::currentTimeMillis) {
+internal class PendingSignIn(private val file: File) {
     fun save(email: String) {
         try {
             file.parentFile?.mkdirs()
@@ -164,7 +182,7 @@ internal class PendingSignIn(private val file: File, private val now: () -> Long
         }
     }
 
-    /** True when there is no record any more (one that is left ages out). */
+    /** True when there is no record any more. */
     fun clear(): Boolean =
         try {
             file.delete() || !file.exists()
@@ -172,16 +190,15 @@ internal class PendingSignIn(private val file: File, private val now: () -> Long
             false
         }
 
-    /** The address of the lost sign-in, once: the record is taken. Null when there is none or it is too old. */
+    /** The address of the lost sign-in, once: the record is taken. Null when there is none. */
     fun take(): String? =
         try {
             if (!file.isFile) {
                 null
             } else {
-                val fresh = now() - file.lastModified() in 0..MAX_AGE_MILLIS
                 val email = file.readText().take(MAX_EMAIL)
                 file.delete()
-                email.takeIf { fresh }
+                email
             }
         } catch (_: java.io.IOException) {
             null
@@ -189,8 +206,10 @@ internal class PendingSignIn(private val file: File, private val now: () -> Long
             null
         }
 
+    /** This record, for a start of the app: one from before a removal that is not over ([mark]) goes, untold. */
+    fun unlessRemoving(mark: RemovalMark): PendingSignIn = also { if (mark.underWay) clear() }
+
     private companion object {
         const val MAX_EMAIL = 254
-        const val MAX_AGE_MILLIS = 10 * 60 * 1000L
     }
 }

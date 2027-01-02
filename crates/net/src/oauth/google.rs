@@ -7,8 +7,9 @@
 use super::*;
 
 const GOOGLE_DESKTOP_ID: &str = match option_env!("MAILCRAFT_GOOGLE_CLIENT_ID") {
-    Some(id) => id,
-    None => "",
+    // (Never in a phone's build, whatever the builder's environment holds.)
+    Some(id) if !cfg!(target_os = "android") => id,
+    _ => "",
 };
 
 /// The Desktop registration comes from the host's build or process environment, not UI
@@ -124,6 +125,11 @@ pub fn refresh_google_at(endpoints: &Endpoints, oauth: &OAuth, client_secret: &s
 /// Everything else is an error that says nothing of what the server wrote, and nothing of the
 /// token: a hostile answer is never shown, and the token is never in an error or a log.
 pub fn revoke_google(token: &str) -> Result<(), NetError> {
+    // (The end-to-end build's made-up token goes to its stand-in.)
+    #[cfg(any(test, feature = "stand-in"))]
+    if let Some(base) = crate::graph::standin::routed_everywhere() {
+        return revoke_within(&format!("{base}/google/revoke"), token, TOKEN_TIMEOUT);
+    }
     revoke_within(GOOGLE_REVOKE, token, TOKEN_TIMEOUT)
 }
 
@@ -156,16 +162,100 @@ fn exchange(endpoint: &Url, fields: &[(&str, &str)], previous: &str, id: &str, s
     if !identify && parsed.as_ref().and_then(|data| data.get("error")).and_then(Value::as_str) == Some("invalid_grant") {
         return Err(NetError::Proto(ProtoError::Auth(GOOGLE_REFRESH_REVOKED.into())).into());
     }
+    // Whether Google gave a sign-in, whatever becomes of it here.
+    let given = parsed.as_ref().and_then(|data| data.get("access_token")).is_some();
+    let unusable = |refused: Refused| if given { Refused { about: About::Given, ..refused } } else { refused };
     let tokens =
-        tokens_from(&answer, previous, Expected { provider: OAuthProvider::Google, client_id: id, issuer: "" }, mailcraft_time::now(), secrets)?;
+        tokens_from(&answer, previous, Expected { provider: OAuthProvider::Google, client_id: id, issuer: "" }, mailcraft_time::now(), secrets)
+            .map_err(unusable)?;
     let scopes = parsed.as_ref().and_then(|data| data.get("scope")).and_then(Value::as_str);
     // OAuth 2.0 permits scope omission when the grant matches what was requested (RFC 6749
     // section 5.1). A returned narrower scope must explicitly include Gmail access.
     if scopes.is_some_and(|scope| !scope.split_ascii_whitespace().any(|part| part == "https://mail.google.com/")) {
-        return Err(NetError::Proto(ProtoError::Auth("Google did not grant Gmail IMAP/SMTP access".into())).into());
+        let error = NetError::Proto(ProtoError::Auth("Google did not grant Gmail IMAP/SMTP access".into()));
+        return Err(Refused { about: About::GivenWithoutMail, ..Refused::from(error) });
     }
     if identify && tokens.email.is_empty() {
-        return Err(NetError::Proto(ProtoError::Auth("Google did not identify the signed-in email address".into())).into());
+        return Err(unusable(NetError::Proto(ProtoError::Auth("Google did not identify the signed-in email address".into())).into()));
     }
     Ok(tokens)
+}
+
+/// The client a phone's build signs in with: registered for the platform, with no secret. It is
+/// the one it is given and no other: never the desktop's.
+fn phone_client(oauth: &OAuth) -> Result<&str, NetError> {
+    let id = oauth.client_id.trim();
+    if oauth.provider != OAuthProvider::Google {
+        return Err(NetError::Config("this isn't a Google account".into()));
+    }
+    if id.is_empty() || id.len() > 200 || !id.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err(NetError::Config("this build of MailCraft has no Google sign-in set up".into()));
+    }
+    Ok(id)
+}
+
+/// Google's sign-in as a phone does it: back through the app's own scheme, with a client that has
+/// no secret (PKCE is what ties the code to this sign-in). Everything else is the desktop's.
+pub fn sign_in_google_phone_via(
+    endpoints: &Endpoints,
+    oauth: &OAuth,
+    login_hint: &str,
+    open: &dyn Fn(&str),
+    cancel: &AtomicBool,
+    via: &RedirectStrategy,
+) -> Result<Tokens, Ending> {
+    phone_attempt(endpoints, oauth, login_hint, open, cancel, via).map_err(|refused| match refused.about {
+        About::GivenWithoutMail => Ending::MailNotAllowed,
+        About::Given => Ending::Unusable(refused.error),
+        _ => Ending::from(refused),
+    })
+}
+
+fn phone_attempt(
+    endpoints: &Endpoints,
+    oauth: &OAuth,
+    login_hint: &str,
+    open: &dyn Fn(&str),
+    cancel: &AtomicBool,
+    via: &RedirectStrategy,
+) -> Result<Tokens, Refused> {
+    let id = phone_client(oauth)?;
+    let RedirectStrategy::CustomScheme(scheme) = via else {
+        return Err(NetError::Config("a phone's Google sign-in comes back through the app's own address only".into()).into());
+    };
+    Url::parse(&endpoints.authorize)?;
+    let endpoint = Url::parse(&endpoints.token)?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err(NetError::SignInCancelled.into());
+    }
+    let redirect_uri = scheme.redirect_uri();
+    let verifier = random(32)?;
+    let state = random(24)?;
+    open(&authorization_page(endpoints, id, &redirect_uri, &state, &challenge(&verifier), login_hint));
+    let code = scheme::wait_google_code(scheme, &state, cancel, SIGN_IN_TIMEOUT)?;
+    let fields = [
+        ("grant_type", "authorization_code"),
+        ("client_id", id),
+        ("code", code.as_str()),
+        ("redirect_uri", redirect_uri.as_str()),
+        ("code_verifier", verifier.as_str()),
+    ];
+    exchange(&endpoint, &fields, "", id, &[code.as_str(), verifier.as_str()], true)
+}
+
+/// [`refresh_google_at`] for a sign-in made with [`sign_in_google_phone_via`]: no secret is sent.
+pub fn refresh_google_phone_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str) -> Result<Tokens, NetError> {
+    let id = phone_client(oauth)?;
+    let endpoint = Url::parse(&endpoints.token)?;
+    if refresh_token.is_empty() || !usable(refresh_token) {
+        return Err(NetError::Proto(ProtoError::Auth("there is no earlier sign-in to renew".into())));
+    }
+    let fields = [("grant_type", "refresh_token"), ("client_id", id), ("refresh_token", refresh_token)];
+    exchange(&endpoint, &fields, refresh_token, id, &[refresh_token], false).map_err(|refused| match refused.error {
+        // `invalid_grant` alone ends the sign-in, which is then deleted. Any other no (to this program's
+        // registration, to what was asked, or tokens without mail) says nothing against it: it is
+        // kept, and the no is said.
+        NetError::Proto(ProtoError::Auth(why)) if why.to_string() != GOOGLE_REFRESH_REVOKED => NetError::Proto(ProtoError::Rejected(why)),
+        error => error,
+    })
 }

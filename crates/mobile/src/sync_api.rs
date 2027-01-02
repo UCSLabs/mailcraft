@@ -13,9 +13,11 @@ use std::time::Duration;
 use mailcraft_engine::Session;
 use mailcraft_host::sync::Adopted;
 use mailcraft_i18n::Lang;
-use mailcraft_model::AccountKind;
+use mailcraft_model::{AccountKind, OAuthProvider};
 
+use crate::accounts::Signed;
 use crate::core::CancelOnDrop;
+use crate::google::keep_sign_in;
 use crate::not_sent::{NotSent, not_sent};
 use crate::queue::Queue;
 use crate::sync::{SyncAnswer, SyncHost, SyncStatus, SyncSummary, Wake};
@@ -255,54 +257,67 @@ impl Core {
         .await
     }
 
-    /// Sign `account` (a Microsoft account) in again on the provider's page, its address as the
+    /// Sign `account` (a Microsoft or Google account) in again on the provider's page, its address as the
     /// page's hint. The same sign-in as Add Account's ([`Core::sign_in_microsoft`]): one at a time,
     /// the page opened through [`crate::Platform::open_sign_in_page`], the address the system
     /// opened the app with handed over by [`Core::hand_back_redirect`], called off by
     /// [`Core::cancel_sign_in`], by dropping the call or by `shutdown`. On success the sign-in is
     /// kept for the session and, when the owner lets it be, in the credential store; refused when
-    /// it is somebody else's. Run `sync_now` after it.
+    /// it is somebody else's, or when that store doesn't keep it (what it had before stays). Run `sync_now` after it.
     pub async fn sign_in(&self, account: u64) -> Result<(), CoreError> {
         let lang = self.lang();
-        let address = self
+        let (address, provider) = self
             .call(move |session| {
                 let Some(a) = session.mailbox.account(account) else {
                     return Err(fail(lang, words("That account is gone.")));
                 };
+                if crate::google::is_google(a) {
+                    return Ok((a.email.clone(), OAuthProvider::Google));
+                }
                 if a.kind != AccountKind::Microsoft || a.is_shared() {
                     return Err(fail(lang, words("This account doesn't sign in on a page of its provider.")));
                 }
-                Ok(a.email.clone())
+                Ok((a.email.clone(), OAuthProvider::Microsoft))
             })
             .await?;
-        let tokens = match self.account_sign_in(mailcraft_host::signin::hint_of(&address)).await? {
-            Ok((_, tokens)) => tokens,
+        let Signed { address, tokens, place, given } = match self.provider_sign_in(provider, mailcraft_host::signin::hint_of(&address)).await? {
+            Ok(signed) => signed,
             Err(SignInOutcome::Cancelled) => return Err(CoreError::Cancelled),
             Err(SignInOutcome::NoBrowser) => return Err(fail(lang, words("The sign-in page couldn't be opened."))),
             Err(SignInOutcome::NeedsApproval) => {
                 return Err(fail(lang, words("Your organisation has to approve MailCraft before you can sign in. Ask an administrator.")));
             }
             Err(SignInOutcome::Declined | SignInOutcome::OrganisationBlocks) => return Err(fail(lang, words("The sign-in was declined."))),
+            Err(SignInOutcome::MailNotAllowed) => {
+                return Err(fail(
+                    lang,
+                    words("Google didn't give MailCraft access to your mail. Sign in again and leave Gmail ticked on Google's page."),
+                ));
+            }
             Err(SignInOutcome::TimedOut) => return Err(fail(lang, words("Nothing came back from the sign-in page in time."))),
             Err(SignInOutcome::Failed { .. } | SignInOutcome::SignedIn { .. }) => {
                 return Err(fail(lang, words("The sign-in didn't work. Try again.")));
             }
         };
-        self.adopt_tokens(account, tokens).await
+        let (platform, sync) = (self.native.clone(), self.sync.clone());
+        self.call_for(place, given, address, move |session| {
+            keep_sign_in(session, platform.as_ref(), &sync, lang, account, tokens).map_err(|reason| CoreError::Failed { reason })
+        })
+        .await
     }
 }
 
 impl Core {
-    /// Hand the tokens of a sign-in to Send/Receive: refused when they are somebody else's, kept
+    /// What [`Core::sign_in`] does with the tokens it got ([`keep_sign_in`]): refused when they are somebody else's, kept
     /// for the session otherwise, and remembered in the credential store when the owner lets it be.
+    #[cfg(test)]
     pub(crate) async fn adopt_tokens(&self, account: u64, tokens: mailcraft_model::sync::Tokens) -> Result<(), CoreError> {
         let lang = self.lang();
-        let sync = self.sync.clone();
-        let adopted = self.call(move |session| Ok(sync.adopt(session, account, tokens))).await?;
-        match adopt_refusal(lang, adopted) {
-            None => Ok(()),
-            Some(reason) => Err(CoreError::Failed { reason }),
-        }
+        let (platform, sync) = (self.native.clone(), self.sync.clone());
+        self.call(move |session| {
+            keep_sign_in(session, platform.as_ref(), &sync, lang, account, tokens).map_err(|reason| CoreError::Failed { reason })
+        })
+        .await
     }
 }
 
@@ -310,7 +325,9 @@ impl Core {
 pub(crate) fn adopt_refusal(lang: Lang, adopted: Adopted) -> Option<String> {
     let text = match adopted {
         Adopted::Kept => return None,
-        Adopted::WrongPerson => words("That sign-in is for somebody else's mailbox, not this account's. Nothing was kept."),
+        Adopted::WrongPerson => words(
+            "That sign-in is for another address than this account's, so nothing was kept. If your provider changed the address, remove this account and add it again.",
+        ),
         Adopted::Refused => words("The account can't be signed in now."),
     };
     Some(lang.t(text).to_string())

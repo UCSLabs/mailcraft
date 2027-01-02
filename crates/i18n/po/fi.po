@@ -2392,6 +2392,12 @@ msgstr[1] "Ja {n} muuta samanlaista linkkiä."
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
+msgid "Android closed MailCraft while Google's page was open, so that sign-in could not be finished. Nothing was added."
+msgstr "Android sulki MailCraftin Googlen sivun ollessa auki, joten kirjautumista ei voitu viedä loppuun. Mitään ei lisätty."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
 msgid "Android closed MailCraft while Microsoft's page was open, so that sign-in could not be finished. Nothing was added."
 msgstr "Android sulki MailCraftin, kun Microsoftin sivu oli auki, joten kirjautumista ei voitu viedä loppuun. Mitään ei lisätty."
 
@@ -4660,6 +4666,12 @@ msgstr "Valitse oletusallekirjoitukset"
 #, fuzzy
 msgid "Choose the kind of account"
 msgstr "Valitse tilin tyyppi"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
+msgid "Choose this address on Google's page. Your mail on this phone stays."
+msgstr "Valitse tämä osoite Googlen sivulla. Tässä puhelimessa olevat viestisi säilyvät."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -7194,7 +7206,7 @@ msgid "Email address"
 msgstr "Sähköpostiosoite"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Email address (optional)"
 msgstr "Sähköpostiosoite (valinnainen)"
@@ -8020,6 +8032,12 @@ msgstr "Viimeistele ensin kirjautuminen (selaimesi odottaa)"
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
+msgid "Finish signing in on Google's page in your browser. MailCraft is waiting."
+msgstr "Viimeistele kirjautuminen Googlen sivulla selaimessasi. MailCraft odottaa."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
 msgid "Finish signing in on Microsoft's page in your browser. MailCraft is waiting."
 msgstr "Viimeistele kirjautuminen Microsoftin sivulla selaimessasi. MailCraft odottaa."
 
@@ -8781,6 +8799,18 @@ msgstr "Gmail-luokat"
 msgid "Gmail and Google Workspace"
 msgstr "Gmail ja Google Workspace"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
+msgid "Gmail and Google Workspace. You sign in on Google's own page in your browser, so MailCraft never sees your password."
+msgstr "Gmail ja Google Workspace. Kirjaudut Googlen omalla sivulla selaimessasi, joten MailCraft ei koskaan näe salasanaasi."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Gmail and Google Workspace. You sign in on Google's page."
+msgstr "Gmail ja Google Workspace. Kirjaudut Googlen sivulla."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -8959,6 +8989,12 @@ msgstr "Googlen työpöytäsovelluksen tunnus"
 msgid "Google OAuth access tokens may only be sent to Google's Gmail IMAP and SMTP servers"
 msgstr "Googlen OAuth-käyttötunnuksia saa lähettää vain Googlen Gmail IMAP- ja SMTP-palvelimille"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Google account"
+msgstr "Google-tili"
+
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
@@ -8995,11 +9031,35 @@ msgstr "Google ei palannut MailCraftiin. Jos näit virheen 403 tai ilmoituksen A
 msgid "Google didn't accept the password. An account with 2-Step Verification needs an app password: make one on Google's App passwords page, then paste it here in place of your usual password."
 msgstr "Google ei hyväksynyt salasanaa. Kaksivaiheista vahvistusta käyttävä tili tarvitsee sovellussalasanan: luo sellainen Googlen Sovellussalasanat-sivulla ja liitä se tähän tavallisen salasanasi tilalle."
 
+#. android, what a command says
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "Google didn't give MailCraft access to your mail. Sign in again and leave Gmail ticked on Google's page."
+msgstr "Google ei antanut MailCraftille pääsyä sähköpostiisi. Kirjaudu uudelleen ja jätä Gmail valituksi Googlen sivulla."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
+msgid "Google may still give MailCraft access to your account. If you use MailCraft with it nowhere else, remove MailCraft in your Google Account under Third-party connections."
+msgstr "Google saattaa yhä antaa MailCraftille pääsyn tiliisi. Jos et käytä MailCraftia sen kanssa missään muualla, poista MailCraft Google-tilisi kolmannen osapuolen yhteyksistä."
+
 #. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "Google needs a new sign-in. Use Send/Receive to reconnect."
 msgstr "Google vaatii uuden kirjautumisen. Yhdistä uudelleen komennolla Lähetä/vastaanota."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
+msgid "Google no longer lets MailCraft in for {address}. Nothing is sent or received until you sign in again."
+msgstr "Google ei enää päästä MailCraftia osoitteeseen {address}. Mitään ei lähetetä eikä vastaanoteta, ennen kuin kirjaudut uudelleen."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
+msgid "Google now has another address for {address}, so nothing is sent or received. Remove the account and add it again."
+msgstr "Googlella on nyt toinen osoite tilille {address}, joten mitään ei lähetetä eikä vastaanoteta. Poista tili ja lisää se uudelleen."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -9048,6 +9108,12 @@ msgstr "Google-kirjautuminen hylättiin"
 #, fuzzy
 msgid "Google's calendars and contacts can't be read this way. Type the addresses of another server that keeps some for you."
 msgstr "Googlen kalentereita ja yhteystietoja ei voi lukea tällä tavalla. Kirjoita toisen palvelimen osoitteet, jos sellaisella on niitä sinulle."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
+msgid "Google's page came back without signing you in. You can try again."
+msgstr "Googlen sivu palasi kirjaamatta sinua sisään. Voit yrittää uudelleen."
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -10542,6 +10608,12 @@ msgstr "Sen sähköposti pidetään ajan tasalla Microsoft Graphin kautta ilman 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt
 #, fuzzy
+msgid "Its mail on this phone and its sign-in are removed, and MailCraft's access is ended at Google: MailCraft on your other devices has to sign in to this account again. Nothing is deleted from Google's servers."
+msgstr "Tilin viestit tässä puhelimessa ja sen kirjautuminen poistetaan, ja MailCraftin pääsy päätetään Googlessa: muiden laitteidesi MailCraftin on kirjauduttava tähän tiliin uudelleen. Googlen palvelimilta ei poisteta mitään."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt
+#, fuzzy
 msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from the mail server, and you can add the account again later."
 msgstr "Sen posti tässä puhelimessa ja kirjautumistiedot poistetaan. Postipalvelimelta ei poisteta mitään, ja voit lisätä tilin myöhemmin uudelleen."
 
@@ -11816,6 +11888,12 @@ msgstr "MailCraft sisältää alla luetellut ohjelmistot. Sen ytimen Rust-kirjas
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
+msgid "MailCraft couldn't open a browser for Google's page. Install or enable a browser, then try again."
+msgstr "MailCraft ei voinut avata selainta Googlen sivua varten. Asenna selain tai ota se käyttöön ja yritä sitten uudelleen."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
 msgid "MailCraft couldn't open a browser for Microsoft's page."
 msgstr "MailCraft ei voinut avata selainta Microsoftin sivua varten."
 
@@ -12162,6 +12240,12 @@ msgstr "MailCraft {version} -versiota ei asennettu: tämä versio on edelleen k�
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "MailCraftin Google Desktop -rekisteröintiä ei ole vielä määritetty tälle koontiversiolle."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "MailCraft's access at Google stays until you end it in your Google Account. To end it from this phone, remove the Google account under Accounts first."
+msgstr "MailCraftin pääsy Googlessa säilyy, kunnes päätät sen Google-tililläsi. Jos haluat päättää sen tästä puhelimesta, poista ensin Google-tili kohdasta Tilit."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -14807,6 +14891,12 @@ msgstr "Ei vahvistettu"
 msgid "Notes"
 msgstr "Muistiinpanot"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
+msgid "Nothing came back from Google's sign-in page. It may have been closed, or left open too long. You can try again."
+msgstr "Googlen kirjautumissivulta ei tullut vastausta. Se on ehkä suljettu tai jätetty auki liian pitkäksi aikaa. Voit yrittää uudelleen."
+
 #. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
@@ -15120,7 +15210,7 @@ msgid "OAuth settings"
 msgstr "OAuth-asetukset"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/kept_unsaved.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/kept_unsaved.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "OK"
 msgstr "OK"
@@ -15570,6 +15660,12 @@ msgstr "Vain tämän kerran, ja ilmoita osallistujille"
 #, fuzzy
 msgid "Only to mention you if we make the report public on GitHub."
 msgstr "Vain mainitaksemme sinut, jos julkaisemme raportin GitHubissa."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
+msgid "Only used to fill in Google's page for you."
+msgstr "Käytetään vain Googlen sivun täyttämiseen puolestasi."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -20741,6 +20837,12 @@ msgstr "Kirjaudu ensin uudelleen"
 msgid "Sign in again to create a separate account in MailCraft."
 msgstr "Kirjaudu uudelleen luodaksesi erillisen tilin MailCraftiin."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
+msgid "Sign in again to {address}"
+msgstr "Kirjaudu uudelleen tiliin {address}"
+
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
@@ -20831,8 +20933,8 @@ msgstr "Kirjaudu tilillesi"
 msgid "Sign in to {owner} first (Send/Receive), then add the shared mailbox."
 msgstr "Kirjaudu ensin tilille {owner} (Lähetä/vastaanota) ja lisää sitten jaettu postilaatikko."
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Sign in with Google"
 msgstr "Kirjaudu Googlella"
@@ -22364,7 +22466,13 @@ msgid "That printer can't be printed to."
 msgstr "Tulostimeen ei voi tulostaa."
 
 #. what a command says
-#: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
+#: crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "That sign-in is for another address than this account's, so nothing was kept. If your provider changed the address, remove this account and add it again."
+msgstr "Kirjautuminen on toiselle osoitteelle kuin tämän tilin, joten mitään ei tallennettu. Jos palveluntarjoajasi muutti osoitteen, poista tämä tili ja lisää se uudelleen."
+
+#. what a command says
+#: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs
 #, fuzzy
 msgid "That sign-in is for somebody else's mailbox, not this account's. Nothing was kept."
 msgstr "Kirjautuminen koskee jonkun toisen postilaatikkoa, ei tämän tilin. Mitään ei säilytetty."

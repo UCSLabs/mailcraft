@@ -57,8 +57,8 @@ internal object SettingsShots {
     }
 
     @Composable
-    fun RemoveQuestion(removal: Removal) = Themed {
-        Box(modifier = Modifier.fillMaxSize().padding(24.dp)) { RemoveDataCard(EnglishTexts, removal, SettingsActions(), Unsent(messages = 2, changes = 5, onlyHere = 12)) }
+    fun RemoveQuestion(removal: Removal, google: Boolean = false) = Themed {
+        Box(modifier = Modifier.fillMaxSize().padding(24.dp)) { RemoveDataCard(EnglishTexts, removal, google, SettingsActions(), Unsent(messages = 2, changes = 5, onlyHere = 12)) }
     }
 
     @Composable

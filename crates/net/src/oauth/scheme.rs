@@ -187,6 +187,18 @@ fn hostile(why: &'static str) -> NetError {
 /// The names and values the address the page came back to brings with `state`, when it is the
 /// registered address and the page that was given the state is the one that sent it.
 pub(super) fn read_return(address: &str, scheme: &CustomScheme<'_>, state: &str, allowed: &[&str]) -> Result<Vec<(String, String)>, NetError> {
+    let fields = read_any_return(address, scheme, state)?;
+    if let Some((name, _)) = fields.iter().find(|(name, _)| !allowed.contains(&name.as_str())) {
+        // Only once the state has matched: then it is the provider's page that said it, and the
+        // name (never the value) tells a real-device check what the list is missing.
+        log::debug!("the sign-in came back with a field that is not on the list: {}", loggable(name));
+        return Err(hostile("the sign-in came back with something it was not asked for"));
+    }
+    Ok(fields)
+}
+
+/// [`read_return`] with every name the page sent, known or not.
+fn read_any_return(address: &str, scheme: &CustomScheme<'_>, state: &str) -> Result<Vec<(String, String)>, NetError> {
     if address.len() > MAX_ADDRESS {
         return Err(hostile("the sign-in came back with an address that is too long"));
     }
@@ -226,11 +238,7 @@ pub(super) fn read_return(address: &str, scheme: &CustomScheme<'_>, state: &str,
         return Err(hostile("the sign-in came back with an address that is not valid"));
     }
     let fields = http::pairs(query);
-    let mut unexpected: Option<&str> = None;
     for (n, (name, _)) in fields.iter().enumerate() {
-        if unexpected.is_none() && !allowed.contains(&name.as_str()) {
-            unexpected = Some(name.as_str());
-        }
         if fields.iter().take(n).any(|(earlier, _)| earlier == name) {
             return Err(hostile("the sign-in came back with something said twice"));
         }
@@ -240,13 +248,19 @@ pub(super) fn read_return(address: &str, scheme: &CustomScheme<'_>, state: &str,
     if state.is_empty() || !same(sent, state) {
         return Err(hostile("the sign-in came back for another sign-in"));
     }
-    if let Some(name) = unexpected {
-        // Only once the state has matched: then it is the provider's page that said it, and the
-        // name (never the value) tells a real-device check what the list is missing.
-        log::debug!("the sign-in came back with a field that is not on the list: {}", loggable(name));
-        return Err(hostile("the sign-in came back with something it was not asked for"));
-    }
     Ok(fields)
+}
+
+/// Wait for the code Google's page sends back with `state`. Google says which server answers (`iss`,
+/// RFC 9207), which must be Google when it does, and adds names of its own: one that isn't known
+/// is ignored, as RFC 6749 §4.1.2 has it, and none but the few read here is looked at.
+pub(super) fn wait_google_code(scheme: &CustomScheme<'_>, state: &str, cancel: &AtomicBool, patience: Duration) -> Result<String, Refused> {
+    let address = handed_back(scheme, cancel, patience)?;
+    let fields = read_any_return(&address, scheme, state)?;
+    if fields.iter().any(|(name, value)| name == "iss" && value != mailcraft_model::oauth::GOOGLE_ISSUER) {
+        return Err(hostile("the sign-in came back from another server").into());
+    }
+    code_of(&fields)
 }
 
 /// Where this sign-in's page is sent back to, once it is ready for that.

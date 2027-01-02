@@ -31,6 +31,8 @@ internal data class AccountItem(
     val microsoft: Boolean = true,
     /** It signs in with a password, which the owner can type again. */
     val passwordSignIn: Boolean = false,
+    /** Whose page the account signs in on, for one that does. */
+    val provider: SignInProvider = SignInProvider.Microsoft,
 )
 
 /** The accounts of the mailbox, and the folder the Mail tab opens on. */
@@ -101,6 +103,7 @@ internal suspend fun loadOutline(
                 color = account.color,
                 microsoft = account.kind == "microsoft",
                 passwordSignIn = account.passwordSignIn,
+                provider = SignInProvider.of(account.provider),
             )
         }
         val inbox = accounts.firstNotNullOfOrNull { account -> account.folders.firstOrNull { it.kind == "inbox" } }

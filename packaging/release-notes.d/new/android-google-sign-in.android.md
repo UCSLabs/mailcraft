@@ -1,0 +1,1 @@
+- Gmail and Google Workspace accounts: **Sign in with Google** opens Google's own page in your browser, and your mail comes over IMAP ([#3262](https://github.com/GITHUB_REPOSITORY/issues/3262)).

@@ -99,10 +99,12 @@ pub struct SendReceive {
     /// name it is kept under: it is for that server and user alone.
     passwords: HashMap<Id, (String, Secret)>,
     outgoing_passwords: HashMap<Id, (String, Secret)>,
-    /// Accounts whose password a server refused (`true`: the outgoing server its own): what the
+    /// Accounts whose password (or refresh token) a server refused (`true`: the outgoing server its own): what the
     /// credential store may still hold for them (it wouldn't let go of it) isn't read again in this
     /// session.
     refused: HashSet<(Id, bool)>,
+    /// The refresh tokens of accounts whose provider names another address now ([`Self::renamed`]).
+    renamed: HashMap<Id, Secret>,
     /// Set to stop the run under way at its next safe place.
     cancel: Arc<AtomicBool>,
     running: Option<Running>,
@@ -132,6 +134,7 @@ impl Default for SendReceive {
             passwords: HashMap::new(),
             outgoing_passwords: HashMap::new(),
             refused: HashSet::new(),
+            renamed: HashMap::new(),
             cancel: Arc::default(),
             running: None,
             opening: None,
@@ -191,6 +194,8 @@ struct ImapLeg {
     /// The passwords the run went with (none for a token).
     incoming: Option<Secret>,
     outgoing: Option<Secret>,
+    /// The refresh token its access token was to be renewed from.
+    refresh: Option<Secret>,
     totals: mailcraft_engine::cmd::account::SyncTotals,
     /// A piece said that the sign-in was refused.
     refused: bool,
@@ -383,6 +388,7 @@ impl SendReceive {
         self.passwords.clear();
         self.outgoing_passwords.clear();
         self.refused.clear();
+        self.renamed.clear();
         self.drop_run();
     }
 
@@ -394,6 +400,7 @@ impl SendReceive {
         self.passwords.remove(&account);
         self.outgoing_passwords.remove(&account);
         self.refused.retain(|(a, _)| *a != account);
+        self.renamed.remove(&account);
         self.held.remove(&account);
         if self.running_account() == Some(account) {
             self.drop_run();
@@ -451,6 +458,7 @@ impl SendReceive {
         }
         // The newest refresh token is the account's, for mail and Graph alike.
         if !tokens.refresh.is_empty() {
+            self.signed_in_anew(ctx, a);
             self.remember(session, ctx, account, &tokens.refresh);
         }
         self.tokens.insert(account, mailcraft_engine::sync_driver::kept_for_session(tokens, ctx.now_s));
@@ -479,6 +487,7 @@ impl SendReceive {
         if tokens.refresh.is_empty() {
             return Adopted::Kept;
         }
+        self.signed_in_anew(ctx, a);
         self.remember(session, ctx, account, &tokens.refresh);
         match self.tokens.get_mut(&account) {
             Some(kept) => kept.refresh.clone_from(&tokens.refresh),
@@ -563,6 +572,70 @@ impl SendReceive {
         true
     }
 
+    /// A provider said that the sign-in of an account over IMAP is over when a token was renewed from
+    /// `used`: it is forgotten, here and in the credential store, so that it is never shown again and
+    /// the owner is asked once. False when the owner signed in again meanwhile: the no is about
+    /// nothing then.
+    pub fn grant_refused(&mut self, session: &Session, ctx: &Context, account: Id, used: &Secret) -> bool {
+        let Some(a) = session.mailbox.account(account).filter(|a| over_imap(a) && a.oauth.is_some()) else { return true };
+        if !self.set_down(session, ctx, account, used) {
+            return false;
+        }
+        if let Some(store) = ctx.secrets {
+            store.delete(&secret_key("refresh", a));
+        }
+        true
+    }
+
+    /// Let go of `account`'s sign-in for this session, unless it is another than `used` by now (false).
+    fn set_down(&mut self, session: &Session, ctx: &Context, account: Id, used: &Secret) -> bool {
+        if self.refresh_for(session, ctx, account).is_some_and(|now| now.as_str() != &**used) {
+            return false;
+        }
+        self.tokens.remove(&account);
+        self.mail_covered.remove(&account);
+        self.refused.insert((account, false));
+        true
+    }
+
+    /// A renewal from `used` named another address than the account's: its owner's address was changed
+    /// at the provider. The token is set aside, so that no later round asks with it, and is kept
+    /// for the account's removal to give back.
+    pub fn address_changed(&mut self, session: &Session, ctx: &Context, account: Id, used: &Secret) {
+        let Some(a) = session.mailbox.account(account).filter(|a| over_imap(a) && a.oauth.is_some()) else { return };
+        if !self.set_down(session, ctx, account, used) {
+            return;
+        }
+        self.renamed.insert(account, used.clone());
+        // (Set aside before it goes from its place: a store that won't take it there still has it, and a
+        // later session finds the change again.)
+        if (!ctx.remember || self.store(ctx, &secret_key("renamed", a), used, false))
+            && let Some(store) = ctx.secrets
+        {
+            store.delete(&secret_key("refresh", a));
+        }
+    }
+
+    /// The refresh token set aside for an account whose address was changed at its provider: this
+    /// session's, else the credential store's.
+    pub fn renamed(&self, ctx: &Context, a: &Account) -> Option<Secret> {
+        let kept = || ctx.secrets.filter(|_| ctx.remember)?.get(&secret_key("renamed", a)).map(|t| t.as_str().into());
+        self.renamed.get(&a.id).cloned().or_else(kept)
+    }
+
+    /// `a` signs in anew: nothing said of its last sign-in stands.
+    fn signed_in_anew(&mut self, ctx: &Context, a: &Account) {
+        self.refused.remove(&(a.id, false));
+        // (Looked for in the store at the session's first sign-in of the account alone.)
+        let first = !self.tokens.contains_key(&a.id);
+        if (self.renamed.remove(&a.id).is_some() || first)
+            && over_imap(a)
+            && let Some(store) = ctx.secrets
+        {
+            store.delete(&secret_key("renamed", a));
+        }
+    }
+
     /// A password of `a`'s (`kind`: `password`, or `smtp` for the outgoing server's own): this
     /// session's, else the credential store's (only when the owner lets it be remembered); either
     /// only while it is for the server and the user the account has now.
@@ -600,9 +673,11 @@ impl SendReceive {
         }
     }
 
-    /// Whether this session holds the password of `a`, for the server and the user it has now.
-    pub fn holds_password(&self, a: &Account) -> bool {
+    /// Whether this session holds the password of `a`, for the server and the user it has now, or its
+    /// provider's sign-in.
+    pub fn holds_sign_in(&self, a: &Account) -> bool {
         self.passwords.get(&a.id).is_some_and(|(key, _)| *key == mail_password_key("password", a))
+            || self.tokens.get(&a.id).is_some_and(|t| !t.refresh.is_empty())
     }
 
     /// What a job of an IMAP account signs in with: its password, or its provider's access token
@@ -715,7 +790,7 @@ impl SendReceive {
         let kept = self.tokens.get(&account).map(|t| t.refresh.as_str());
         let stored = || {
             let (store, a) = (ctx.secrets?, session.mailbox.account(account)?);
-            if ctx.remember { store.get(&secret_key("refresh", a)) } else { None }
+            if ctx.remember && !self.refused.contains(&(account, false)) { store.get(&secret_key("refresh", a)) } else { None }
         };
         let found = mailcraft_engine::sync_driver::refresh_token(kept, None);
         if found.is_empty() { stored().filter(|r| !r.is_empty()) } else { Some(found) }
@@ -883,6 +958,7 @@ impl SendReceive {
             Credential::Password { incoming, outgoing } => (Some(incoming.clone()), outgoing.clone()),
             Credential::Token(_) => (None, None),
         };
+        let refresh = credential.refresh();
         // An outgoing server whose own password isn't here: the mail comes in, and what waits to
         // go waits (#1089).
         // lean: a host with no window has no question for that password yet; its Outbox says it waits.
@@ -910,6 +986,7 @@ impl SendReceive {
             started: request.account,
             incoming,
             outgoing,
+            refresh,
             totals: Default::default(),
             refused: false,
             last: false,
@@ -1108,7 +1185,16 @@ impl SendReceive {
         if let Some(tokens) = renewal.tokens
             && self.adopt_tokens(session, ctx, account, tokens) == Adopted::WrongPerson
         {
+            if let Some(used) = &leg.refresh {
+                self.address_changed(session, ctx, account, used);
+            }
             return Taken::WrongPerson { account };
+        }
+        if renewal.sign_in_refused
+            && let Some(used) = &leg.refresh
+            && !self.grant_refused(session, ctx, account, used)
+        {
+            return Taken::Done { account, errors };
         }
         if renewal.sign_in_refused || renewal.consent_needed {
             return Taken::SignInAgain { account, consent: renewal.consent_needed, errors };
@@ -1246,7 +1332,10 @@ impl SendReceive {
             log::warn!("couldn't keep a sign-in in the operating system's credential store: too many entries are waiting to be reported");
             return false;
         }
-        if store.set(&key, secret).is_err() {
+        // (What is there already, as a sign-in the binding kept first is, isn't written again: a write that
+        // failed would take away one that is good.)
+        let there = matches!(store.read(&key), Ok(Some(now)) if now == secret);
+        if !there && store.set(&key, secret).is_err() {
             // A store error can echo its input; never put it in diagnostics. A partial write must
             // not leave a credential that appears successfully saved.
             log::warn!("couldn't keep a sign-in in the operating system's credential store");
@@ -1288,9 +1377,9 @@ fn over_imap(a: &Account) -> bool {
     a.kind == AccountKind::Imap && a.goa.is_none()
 }
 
-/// The store wouldn't keep a new password under `key`: what it had there `before` stays, and nothing
+/// The store wouldn't keep a new password (or sign-in) under `key`: what it had there `before` stays, and nothing
 /// does where it had nothing. (One that couldn't be read is left as it is.)
-fn put_back(store: &dyn SecretStore, key: &str, before: Result<Option<String>, SecretError>) {
+pub(crate) fn put_back(store: &dyn SecretStore, key: &str, before: Result<Option<String>, SecretError>) {
     match (before, store.read(key)) {
         (Ok(Some(before)), Ok(now)) if now.as_ref() != Some(&before) => {
             if store.set(key, &before).is_err() && now.is_some() {

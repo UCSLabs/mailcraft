@@ -319,7 +319,8 @@ private fun ShellScreen(
     snackbar: SnackbarHostState,
 ) {
     if (nav.adding) {
-        AddAccountScreen(texts, data.accountsUi.add, actions.accounts, onBack = onLeaveAdd)
+        val ui = data.accountsUi
+        AddAccountScreen(texts, ui.add, actions.accounts, ui.googleOffered, onBack = onLeaveAdd)
     } else if (nav.settings) {
         SettingsScreen(
             texts = texts,
@@ -423,7 +424,7 @@ private fun AccountDialogs(texts: Texts, data: ShellData, actions: AccountAction
 @Composable
 private fun SpaceQuestion(texts: Texts, data: ShellData, actions: SettingsActions) {
     data.settingsUi.space?.let { SpaceDialog(texts, it, actions) }
-    RemovalDialogs(texts, data.settingsUi, actions)
+    RemovalDialogs(texts, data.settingsUi, data.accounts.any { it.provider == SignInProvider.Google }, actions)
 }
 
 private val FabGap = Arrangement.spacedBy(12.dp)

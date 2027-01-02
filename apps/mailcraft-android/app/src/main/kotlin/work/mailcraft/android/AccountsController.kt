@@ -31,7 +31,7 @@ internal class AccountsController(
     private val signedIn: suspend (account: ULong, keep: KeepChoice, added: Boolean) -> Unit = { _, _, _ -> },
     private val tryAgain: (ULong) -> Unit = {},
 ) {
-    val ui = MutableStateFlow(AccountsUi())
+    val ui = MutableStateFlow(AccountsUi(googleOffered = api.googleOffered))
 
     private val mail = MailAccountSetup(api, scope, texts, ui) { account, keep, added ->
         changed()
@@ -59,6 +59,7 @@ internal class AccountsController(
         onMicrosoft = { ui.update { it.copy(add = AddAccountState.Form()) } },
         onAddBack = mail::back,
         onEmail = ::typed,
+        onGoogle = { ui.update { it.copy(add = AddAccountState.Form(provider = SignInProvider.Google)) } },
         onKeepSpan = { span -> chose { it.copy(span = span) } },
         onStorage = { mb -> chose { it.copy(storageMb = mb) } },
         onSignIn = ::signIn,
@@ -76,6 +77,10 @@ internal class AccountsController(
         onShown = ::refreshStatuses,
         onRestartInterrupted = ::restartInterrupted,
         onDismissInterrupted = ::dismissInterrupted,
+        onDismissGoogleAccess = {
+            api.googleAccessNoticeShown()
+            ui.update { it.copy(googleAccessRemains = false) }
+        },
         onRetrySave = { scope.launch { retrySave() } },
     )
 
@@ -89,9 +94,17 @@ internal class AccountsController(
      * Android closed the app while the provider's page was open and the owner came back: the sign-in
      * that was under way is gone with the process, so the screens say so and offer a new one.
      */
-    fun signInInterrupted(email: String) = ui.update { state ->
-        if (state.add is AddAccountState.Waiting) state else state.copy(interrupted = email.take(MAX_EMAIL))
+    fun signInInterrupted(record: String) = ui.update { state ->
+        val (provider, email) = SignInProvider.ofRecord(record)
+        if (state.add is AddAccountState.Waiting) {
+            state
+        } else {
+            state.copy(interrupted = email.take(MAX_EMAIL), interruptedOn = provider)
+        }
     }
+
+    /** Google may still give access that nothing here uses: the owner is told where to end it. */
+    fun googleAccessRemains() = ui.update { it.copy(googleAccessRemains = true) }
 
     private fun dismissInterrupted() = ui.update { it.copy(interrupted = null) }
 
@@ -101,7 +114,11 @@ internal class AccountsController(
         if (state.add is AddAccountState.Waiting) {
             state.copy(interrupted = null)
         } else {
-            state.copy(add = AddAccountState.Form(email), interrupted = null)
+            // (An account the owner has signs in again as itself; a new one starts from the form.)
+            val on = state.interruptedOn
+            val again = accounts().filter { it.provider == SignInProvider.Google && on == SignInProvider.Google }
+                .find { it.email.equals(email, ignoreCase = true) }
+            state.copy(add = AddAccountState.Form(email, provider = on, again = again), interrupted = null)
         }
     }
 
@@ -155,7 +172,7 @@ internal class AccountsController(
             ui.update { state ->
                 val add = state.add
                 if (add is AddAccountState.Waiting) {
-                    state.copy(add = AddAccountState.Form(add.email, Notice.Cancelled, add.keep))
+                    state.copy(add = add.form(Notice.Cancelled))
                 } else {
                     state
                 }
@@ -163,12 +180,15 @@ internal class AccountsController(
         }
     }
 
-    /** Opens Microsoft's page and waits for the owner. Only from the form or the approval help. */
+    /** Opens the provider's page and waits for the owner. Only from the form or the approval help. */
     fun signIn() {
-        val email = emailOf(ui.value.add) ?: return
-        val keep = keepOf(ui.value.add)
+        val from = ui.value.add
+        val email = emailOf(from) ?: return
+        val keep = keepOf(from)
+        val form = from as? AddAccountState.Form
+        val waiting = AddAccountState.Waiting(email, keep, form?.provider ?: SignInProvider.Microsoft, form?.again)
         val operation = ++signInOperation
-        ui.update { it.copy(add = AddAccountState.Waiting(email, keep)) }
+        ui.update { it.copy(add = waiting) }
         val previous = signInJob
         signInJob = scope.launch {
             // A sign-in the owner left (leaving the screen calls it off) is over before this one begins:
@@ -183,26 +203,36 @@ internal class AccountsController(
             if (operation != signInOperation) return@launch
             // (The accounts before the sign-in: the list may be read again before it returns.)
             val before = accounts().map { it.id }.toSet()
-            val result = api.signIn(email, keep)
+            val result = signInOn(waiting)
             val link = if (result is SignInResult.NeedsApproval) api.approvalLink(email) else null
             // (Whether the account was there before: a new one has its first sync go through the room gate.)
             val added = result is SignInResult.SignedIn && result.account !in before
             if (result is SignInResult.SignedIn) {
                 // The sign-in is new: where this account's permissions stand is asked again, now (the
                 // Accounts page may stay on screen with the same list, which asks nothing by itself).
-                PermissionKind.entries.forEach { setStatus(result.account, it) }
+                // (They are Microsoft's; a Google account's sign-in is only no longer over.)
+                if (waiting.provider == SignInProvider.Microsoft) {
+                    PermissionKind.entries.forEach { setStatus(result.account, it) }
+                }
+                ui.update { it.copy(googleNeeded = it.googleNeeded - result.account) }
                 changed()
             }
             ui.update { state ->
                 // (The owner may have left the screen meanwhile: what is there is left as it is.)
                 val current = operation == signInOperation && state.add is AddAccountState.Waiting
-                if (current) state.copy(add = afterSignIn(email, result, link, keep)) else state
+                if (current) state.copy(add = afterSignIn(waiting, result, link)) else state
             }
             // Mail starts to come at once (a new account, or one signed in again), not at the next
             // periodic run: the screen has closed by now, and the list shows the round under way.
             // (Apart from this sign-in's job, so that a room question left open never holds up the next.)
             if (result is SignInResult.SignedIn) scope.launch { signedIn(result.account, keep, added) }
         }
+    }
+
+    private suspend fun signInOn(waiting: AddAccountState.Waiting): SignInResult = when {
+        waiting.again != null -> api.signInAgain(waiting.again)
+        waiting.provider == SignInProvider.Google -> api.signInGoogle(waiting.email, waiting.keep)
+        else -> api.signIn(waiting.email, waiting.keep)
     }
 
     private fun copyMessage(text: String) {
@@ -227,15 +257,30 @@ internal class AccountsController(
         leaveAdd()
     }
 
-    /** Every account was removed: a sign-in under way is called off, and only what is said of saving stays. */
+    /**
+     * Every account was removed: a sign-in under way is called off, and only what is said of saving, of Google
+     * in this build and of its access that may remain (it names nobody) stays.
+     */
     fun forget() {
         callOff()
-        ui.update { AccountsUi(savingOff = it.savingOff, saveFailed = it.saveFailed) }
+        ui.update {
+            AccountsUi(
+                savingOff = it.savingOff,
+                saveFailed = it.saveFailed,
+                googleOffered = it.googleOffered,
+                googleAccessRemains = it.googleAccessRemains,
+            )
+        }
     }
 
     /** The form for an account the owner has, its address as the hint; a sign-in that waits is left as it is. */
     private fun signInAgain(account: AccountItem) = ui.update { state ->
-        if (state.add is AddAccountState.Waiting) state else state.copy(add = AddAccountState.Form(account.email))
+        val again = account.takeIf { it.provider == SignInProvider.Google }
+        if (state.add is AddAccountState.Waiting) {
+            state
+        } else {
+            state.copy(add = AddAccountState.Form(account.email, provider = account.provider, again = again))
+        }
     }
 
     /** Puts the question for a permission to the owner (an event from the core, or the owner's own tap). */
@@ -261,15 +306,19 @@ internal class AccountsController(
      * (null: of any) is handed back.
      */
     suspend fun readSyncState(account: ULong? = null): String? {
-        val before = ui.value.passwordsNeeded
+        val (before, googleBefore) = ui.value.let { it.passwordsNeeded to it.googleNeeded }
         val state = api.syncState() ?: return null
         val passwords = accounts().filter { it.passwordSignIn }.map { it.id }.toSet()
+        val googles = accounts().filter { it.provider == SignInProvider.Google }.map { it.id }.toSet()
         val needed = state.needed.intersect(passwords)
+        val googleNeeded = state.needed.intersect(googles)
         ui.update {
             it.copy(
                 // (Changed while the core was asked: what is there is newer than its answer.)
                 passwordsNeeded = if (it.passwordsNeeded == before) needed else it.passwordsNeeded,
                 passwordSaid = state.said,
+                googleNeeded = if (it.googleNeeded == googleBefore) googleNeeded else it.googleNeeded,
+                googleRenamed = state.renamed,
                 syncProblems = state.problems,
             )
         }
@@ -280,6 +329,11 @@ internal class AccountsController(
     fun signInNeeded(account: ULong) = ui.update { state ->
         val which = accounts().find { it.id == account } ?: return@update state
         if (which.passwordSignIn) return@update state.copy(passwordsNeeded = state.passwordsNeeded + account)
+        if (which.provider == SignInProvider.Google) {
+            // (The core knows whether signing in again helps.)
+            scope.launch { readSyncState() }
+            return@update state.copy(googleNeeded = state.googleNeeded + account)
+        }
         val over = PermissionKind.entries.associate { StatusKey(account, it) to PermissionStatus.SignInNeeded }
         // (An answer still on its way is older than this and must not replace it.)
         over.keys.forEach { generations[it] = (generations[it] ?: 0) + 1 }
@@ -333,6 +387,7 @@ internal class AccountsController(
                 closed.copy(
                     statuses = closed.statuses.filterKeys { it.account != account.id },
                     passwordsNeeded = closed.passwordsNeeded - account.id,
+                    googleNeeded = closed.googleNeeded - account.id,
                 )
             }
             changed()

@@ -311,6 +311,38 @@ The implementation uses authorization code with PKCE, state validation and an ep
 loopback callback at `http://127.0.0.1:<port>`. It is not a Web application client, a service
 account, or Workspace domain-wide delegation. No fixed public callback server is required.
 
+### The Android app's client
+
+The Android app signs in on Google's page in a browser tab and comes back through its own address,
+`work.mailcraft.android:/oauth2redirect`, with PKCE and a state. It needs an OAuth client of type
+**Android** in the same project: package name `work.mailcraft.android`, the SHA-1 of the certificate
+the app is signed with, and, under **Advanced settings**, **Custom URI scheme** switched on, which
+Google leaves off and [advises against][android-scheme] for the risk of another app imitating this one. Such a client
+has no secret. Its id goes into the build as `MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID`; a build without
+one doesn't offer Google, and the desktop's client is never used on a phone. The app asks for mail
+only (`https://mail.google.com/ openid email`).
+
+Removing the account from the phone revokes its sign-in, as on the desktop. Google then ends every
+sign-in the owner gave this project, so MailCraft on their other devices asks them to sign in again.
+When Google says a sign-in is over (`invalid_grant`), the phone deletes it, sends it no more and
+asks once for a new one. Any other refusal of a renewal keeps the sign-in. When Google names another
+address than the account's (an administrator renamed it), the phone stops asking with that sign-in
+and says to remove the account and add it again; the removal still revokes it. While other Google
+accounts are on the phone, a removal first asks Google whose sign-in it is: one of the same Google
+user as another account's isn't revoked, as that would sign the other out too, and one Google
+doesn't name is left, which the app says.
+
+The phone revokes nothing but a removed account's sign-in. A sign-in it finished and then didn't
+keep, one it couldn't read when the account was removed, and those that **Remove local data** takes off the
+phone stay valid at Google, as ending one would sign the owner's computer out too: the app says so,
+and that MailCraft can be removed under **Third-party connections** in the Google Account. It says it
+at every start until the owner has tapped **OK**, also when it was closed before Google answered a
+revocation. It doesn't say it of a sign-in that came to nothing while the account here goes on with
+the one it had: taking the access back would end that too. For the notice the mailbox's folder holds
+a note of one digit (`google-access`), which names no account and outlives **Remove local data**
+until then. A new Google sign-in opens its page once a revocation under way is over, which would end
+it too.
+
 ### Which value goes where
 
 | Value | Purpose and destination |
@@ -408,6 +440,7 @@ approval. See [release readiness](releasing.md#google-desktop-oauth-release-read
 | 2026-11-03 | major | Desktop Google sign-in, app-password alternative, explicit conversion, registration overrides, restrictions and verified acceptance scope (#232) |
 
 [desktop]: https://developers.google.com/identity/protocols/oauth2/native-app
+[android-scheme]: https://support.google.com/googleapi/answer/6158849
 [clients]: https://support.google.com/cloud/answer/15549257
 [audience]: https://support.google.com/cloud/answer/15549945
 [expiry]: https://developers.google.com/identity/protocols/oauth2#expiration

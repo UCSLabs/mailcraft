@@ -130,9 +130,10 @@
             android:targetActivity=".MainActivity" />
 
         <!-- The provider's page sends the owner back to the app's own scheme (RFC 8252 7.1). The
-             scheme is the reverse of a domain the project owns and the host is the registered one
-             (Entra takes only the `//` form); the whole address is checked in the app
-             and again by the Rust side, to the letter. Nothing else is registered for it. -->
+             scheme is the reverse of a domain the project owns; Microsoft comes back to it with a host
+             (`//oauth2redirect`), Google with a path (`/oauth2redirect`), which a filter can only
+             take by the scheme alone. The whole address is checked in the app and again by the Rust
+             side, to the letter. Nothing else is registered for it. -->
         <activity
             android:name=".RedirectActivity"
             android:exported="true"
@@ -142,7 +143,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="work.mailcraft.android" android:host="oauth2redirect" />
+                <data android:scheme="work.mailcraft.android" />
             </intent-filter>
         </activity>
 

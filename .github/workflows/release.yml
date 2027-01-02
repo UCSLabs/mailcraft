@@ -313,10 +313,11 @@ jobs:
       MAILCRAFT_GOOGLE_CLIENT_ID: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_ID }}
       MAILCRAFT_GOOGLE_CLIENT_SECRET: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_SECRET }}
 
-  # The Android app of the same release run: built without secrets, then signed with the upload key in the
-  # `release` environment, and the signed AAB sent to Google Play's internal track. Without the
-  # upload key it stays unsigned and says so. It is not needed by the desktop release: `publish`
-  # takes its signed APK only when this succeeded (docs/releasing.md).
+  # The Android app of the same release run: built without secrets (but the desktop's Google client id, for
+  # one check), then signed with the upload key in the `release` environment, and the signed AAB sent
+  # to Google Play's internal track. Without the upload key it stays unsigned and says so. It is not
+  # needed by the desktop release: `publish` takes its signed APK only when this succeeded
+  # (docs/releasing.md).
   android:
     name: Android
     needs: [version]
@@ -329,6 +330,8 @@ jobs:
     with:
       sign: true
     secrets:
+      # (For the build's check that the Android app has a client of its own.)
+      MAILCRAFT_GOOGLE_CLIENT_ID: ${{ secrets.MAILCRAFT_GOOGLE_CLIENT_ID }}
       ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
       ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
       ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}

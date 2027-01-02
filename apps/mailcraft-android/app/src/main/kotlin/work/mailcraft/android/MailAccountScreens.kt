@@ -47,9 +47,12 @@ private val Spinner = 28.dp
 
 /** Add Account's first page: whose the account is. */
 @Composable
-internal fun AccountChoice(texts: Texts, actions: AccountActions) {
+internal fun AccountChoice(texts: Texts, actions: AccountActions, googleOffered: Boolean) {
     Text(texts.t("What kind of account is it?"), style = MaterialTheme.typography.titleMedium)
     ChoiceCard(texts.t("Microsoft account"), texts.t("Outlook.com, Hotmail and Microsoft 365. You sign in on Microsoft's page."), actions.onMicrosoft)
+    if (googleOffered) {
+        ChoiceCard(texts.t("Google account"), texts.t("Gmail and Google Workspace. You sign in on Google's page."), actions.onGoogle)
+    }
     ChoiceCard(
         texts.t("Other mail account (IMAP)"),
         texts.t("Any provider that offers IMAP. You sign in with a password, or with an app password where the provider asks for one."),

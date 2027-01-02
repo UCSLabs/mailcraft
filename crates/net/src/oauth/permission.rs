@@ -91,6 +91,11 @@ pub enum Ending {
     /// The organisation's rules (Conditional Access, an application switched off, no entitlement)
     /// refuse this person, approved or not: nothing the owner or an approval changes.
     Blocked,
+    /// Google signed the owner in without the access to mail (its box on the page was not ticked).
+    MailNotAllowed,
+    /// Google gave a sign-in that can't be used (it doesn't say whose it is, or isn't for this
+    /// program): it stands there.
+    Unusable(NetError),
     /// Anything else, in the provider's words or as it went wrong.
     Other(NetError),
 }

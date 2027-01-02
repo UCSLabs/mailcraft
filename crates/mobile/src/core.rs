@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use crate::accounts::SignIns;
 use crate::events::{Event, EventSink};
+use crate::google::Access;
 use crate::keep::Keep;
 use crate::platform::{Native, NetworkKind, Platform};
 use crate::queue::Queue;
@@ -131,7 +132,9 @@ pub struct Core {
     pub(crate) native: Arc<Native>,
     /// The sign-in that is open, and where its redirect lands (`accounts.rs`): the one sign-in of
     /// the phone, Add Account's and an account's signing in again alike.
-    pub(crate) signins: SignIns,
+    pub(crate) signins: Arc<SignIns>,
+    /// What is still to be said of access that may stand at Google.
+    pub(crate) access: Arc<Access>,
     memory_budget: u64,
     language: AtomicU8,
     /// The latest language asked for, until the session thread has applied it (before its next job):
@@ -246,7 +249,7 @@ impl Core {
         };
         let (jobs, inbox) = mpsc::sync_channel::<Job>(MAX_WAITING_JOBS);
         let memory_budget = host.memory_budget();
-        // The phone runs Microsoft (Graph) accounts only, for a clock-started round as for an asked one.
+        // The phone runs Microsoft (Graph) accounts and those over IMAP, for a clock-started round as for an asked one.
         let mut send_receive = send_receive.own_kinds_only();
         // Held before the driver starts, so that its first wake already leaves them out (an
         // account that is gone is let go when the app says the hold again: `hold_background_sync`).
@@ -256,6 +259,7 @@ impl Core {
         let sync = Arc::new(SyncHost::new(host, platform.clone(), sink.clone(), send_receive, keep.clone()));
         // The session is built before `start` returns, so a `make` that panics is an error here and
         // not a core whose every call would wait for a reply that never comes.
+        let access = Access::open(sink.clone(), keep.clone());
         let (ready_tx, ready) = mpsc::sync_channel::<bool>(1);
         let (done_tx, finished) = mpsc::sync_channel::<()>(1);
         let thread_keep = keep.clone();
@@ -280,7 +284,8 @@ impl Core {
             events,
             platform,
             native,
-            signins: SignIns::default(),
+            signins: Arc::default(),
+            access,
             memory_budget,
             language: AtomicU8::new(0),
             pending_language: Arc::default(),
@@ -503,10 +508,16 @@ impl Core {
     /// phone's credential store: the app shows its message and then calls
     /// [`Core::sign_ins_notice_shown`]; until it does, every removal says it again.
     pub async fn delete_local_data(&self) -> Result<DataRemoved, CoreError> {
+        // (A page that comes back after this adds no account to the phone just emptied.)
+        self.signins.cancel();
         let keep = self.keep.clone();
-        let sync = self.sync.clone();
+        let (sync, access) = (self.sync.clone(), self.access.clone());
         let events = self.events.clone();
         self.call(move |session| {
+            // (Not given back at Google, which would end the owner's sign-ins on other devices: told, whatever
+            // comes of the removal, as a second try finds no account any more.)
+            // (Noted now, and told and noted again when this is over: there may be room on the disk only then.)
+            let _told = session.mailbox.each_account().any(crate::google::is_google).then(|| access.given());
             // Both are tried, so that one failing doesn't leave the other undone.
             let first = session.mailbox.last_id_handed_out().saturating_add(1);
             let signed_in = sync.forget_sign_ins(session);

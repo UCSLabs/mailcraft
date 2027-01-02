@@ -200,6 +200,14 @@ whose only secret is the Play key, and nothing else built may run there. Release
 `MAILCRAFT_GOOGLE_CLIENT_SECRET`) is read by the build jobs, which name no environment, so it is
 a secret of the repository, not of the `release` environment.
 
+The Android app has a Google client of its own, of type Android, which has no secret: its id is
+the repository **variable** `MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID`, read by the Android build job.
+Without it, or with one that isn't a Google client id, is the desktop client's or is the tests'
+made-up one, a release run's Android build stops at its first step, and it stops too when the built
+APK or AAB doesn't hold the id (`packaging/ci/android-google-id.sh`): no released app silently lacks
+Google sign-in. The draft release is made all the same, without an APK. A test build only warns, and
+its app doesn't offer Google.
+
 Signing secrets (`APPLE_*`, `WINDOWS_CERTIFICATE*` and `AZURE_*`) are secrets of the `release`
 environment, not of the repository. Windows signing with Azure Artifact Signing has no client
 secret: the job signs in with GitHub's OIDC token (`azure/login`), which the app registration's
@@ -457,7 +465,8 @@ say no more about Google Play than is true that day.
 The same release run builds the Android app (`.github/workflows/android.yml`, called from
 `release.yml` beside `package.yml`). It has the desktop's shape:
 
-1. **Build, no secrets.** cargo-ndk builds the Rust library, Gradle makes the unsigned release APK
+1. **Build, no secrets** but the desktop's Google client id, for the check of the Android one alone
+   (an identifier; nothing that builds sees it). cargo-ndk builds the Rust library, Gradle makes the unsigned release APK
    and AAB (`versionName` is the release's version; `versionCode` comes from `cargo xtask version-code`:
    `major*1000000 + minor*10000 + patch*100 + N`, N being a release candidate's number, 1 to 98,
    and 99 for the release, so `1.2.3-rc.1` < `1.2.3-rc.2` < `1.2.3` each have their own code and

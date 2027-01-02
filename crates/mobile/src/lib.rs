@@ -35,6 +35,7 @@ mod error;
 mod events;
 mod fetch;
 mod fetch_api;
+mod google;
 mod jobs;
 mod keep;
 mod limits;
@@ -76,6 +77,8 @@ mod fetch_review_tests;
 mod fetch_tests;
 #[cfg(test)]
 mod found_links_tests;
+#[cfg(test)]
+mod google_tests;
 #[cfg(test)]
 mod host_failure_tests;
 #[cfg(test)]
