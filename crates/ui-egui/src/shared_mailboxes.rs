@@ -131,6 +131,7 @@ impl MailApp {
             return Err(tl!("This build can't connect to Microsoft").to_string());
         }
         ask.cancel = self.services.sync_cancel.begin();
+        self.sync_stopped = false;
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let opening = self.session.openings();
         let rx = self.hand_graph(account, ask)?;
@@ -147,6 +148,7 @@ impl MailApp {
             }
         }
         self.sync_run = Some((account, None, false, quiet));
+        self.sync_stopped = false;
         self.graph_rx = Some((account, quiet, false, opening, rx));
         self.graph_signer = self.signer(account);
         self.note_job_sign_in(crate::jobs::JobKind::Graph, account);

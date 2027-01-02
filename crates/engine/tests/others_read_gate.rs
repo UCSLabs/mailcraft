@@ -1052,6 +1052,8 @@ const NOT_RUN: &[(&str, &[&str])] = &[
             "mail.savePicture",
             "notes.get",
             "people.addressBook",
+            "publicFolders.list",
+            "publicFolders.listed",
             "search.openServerResult",
             "search.unfavorite",
             "view.expandAllGroups",

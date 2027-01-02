@@ -24,6 +24,7 @@ use crate::error::{Error, ResponseCode};
 use crate::folder::{DistinguishedFolder, FolderInfo, GetFolder};
 use crate::http::{HttpExchange, HttpRequest, Secret, check_endpoint};
 use crate::reply::Reply;
+use crate::routing::Route;
 use crate::soap::{Element, Suppression, Version, envelope_as};
 
 /// Speaks to one Exchange Web Services endpoint.
@@ -97,48 +98,119 @@ impl Client {
 
     /// Sends `operation` and judges the answer to the point of its response messages.
     pub async fn call<E: HttpExchange>(&self, exchange: &E, operation: &Element) -> Result<Reply, Error> {
-        self.negotiated(exchange, operation, false, None).await
+        self.negotiated(exchange, operation, false, None, &mut false, &mut false, None).await
+    }
+
+    pub(crate) fn endpoint(&self) -> &str {
+        &self.endpoint
+    }
+
+    pub(crate) fn authorization(&self) -> &Secret {
+        &self.authorization
+    }
+
+    /// [`Client::call`] as one request and no more: no second try in an older version.
+    pub(crate) async fn call_single<E: HttpExchange>(
+        &self,
+        exchange: &E,
+        operation: &Element,
+        route: Option<&Route>,
+        heard: &mut bool,
+    ) -> Result<Reply, Error> {
+        let request = self.request(operation)?;
+        let request = if operation.is_optional() { request.optional() } else { request };
+        self.send(exchange, route.map_or(request.clone(), |route| route.on(request)), false, heard).await
+    }
+
+    /// [`Client::call`] for a request about a public folder, with the fields that route it.
+    /// `again` is set when this call was sent a second time, in an older version; `heard` when the
+    /// service answered any of its requests ([`Client::send`]).
+    pub(crate) async fn call_routed<E: HttpExchange>(
+        &self,
+        exchange: &E,
+        operation: &Element,
+        route: Option<&Route>,
+        again: &mut bool,
+        heard: &mut bool,
+    ) -> Result<Reply, Error> {
+        self.negotiated(exchange, operation, false, route, again, heard, None).await
     }
 
     /// [`Client::call`] for an answer that carries a message whole: it may weigh `room`, at most
     /// what any answer may ([`crate::http::MAX_RESPONSE_LIMIT`]).
     pub async fn call_whole<E: HttpExchange>(&self, exchange: &E, operation: &Element, room: usize) -> Result<Reply, Error> {
-        self.negotiated(exchange, operation, false, Some(room)).await
+        self.negotiated(exchange, operation, false, None, &mut false, &mut false, Some(room)).await
+    }
+
+    /// [`Client::call_whole`], with `heard` set when the service answered ([`Client::send`]).
+    pub(crate) async fn call_whole_heard<E: HttpExchange>(
+        &self,
+        exchange: &E,
+        operation: &Element,
+        room: usize,
+        heard: &mut bool,
+    ) -> Result<Reply, Error> {
+        self.negotiated(exchange, operation, false, None, &mut false, heard, Some(room)).await
     }
 
     /// [`Client::call`] for an operation that makes or sends something (`CreateItem`, `SendItem`,
     /// a move): the request is marked so that the program never sends it twice
     /// ([`HttpRequest::once`]), and an answer lost after it went out is [`TransportError::Lost`].
     pub async fn call_once<E: HttpExchange>(&self, exchange: &E, operation: &Element) -> Result<Reply, Error> {
-        self.negotiated(exchange, operation, true, None).await
+        self.negotiated(exchange, operation, true, None, &mut false, &mut false, None).await
+    }
+
+    /// [`Client::call_once`], with `heard` set when the service answered ([`Client::send`]).
+    pub(crate) async fn call_once_heard<E: HttpExchange>(&self, exchange: &E, operation: &Element, heard: &mut bool) -> Result<Reply, Error> {
+        self.negotiated(exchange, operation, true, None, &mut false, heard, None).await
     }
 
     /// Sends `operation` in the version asked for now, and once more in [`Version::FALLBACK`] when
     /// the server says it doesn't know that version. (Making it again is safe even for a request
     /// that is never sent twice: a server judges the version in the header before it reads the
     /// operation, and the operation against its schema before it does it, so nothing of it was done.)
-    /// `whole`: the answer carries a message whole, and may weigh so much.
-    async fn negotiated<E: HttpExchange>(&self, exchange: &E, operation: &Element, once: bool, whole: Option<usize>) -> Result<Reply, Error> {
+    /// `route` adds the fields that point the request at a public folder; `again` and `heard` are
+    /// set as [`Client::call_routed`] tells; `whole`: the answer carries a message whole, and may
+    /// weigh so much.
+    async fn negotiated<E: HttpExchange>(
+        &self,
+        exchange: &E,
+        operation: &Element,
+        once: bool,
+        route: Option<&Route>,
+        again: &mut bool,
+        heard: &mut bool,
+        whole: Option<usize>,
+    ) -> Result<Reply, Error> {
         let asked = self.version();
         let suppression = self.suppression();
         let request = |version, suppression| {
             let request = self.request_in(version, suppression, operation)?;
             let request = if let Some(room) = whole { request.with_larger_response_limit(room) } else { request };
-            Ok::<_, Error>(if once { request.once() } else { request })
+            let request = if once { request.once() } else { request };
+            // (The optional word carries to the older-version resend too: the same request
+            // asked again is no more the run's own sign-in trouble than the first was.)
+            let request = if operation.is_optional() { request.optional() } else { request };
+            Ok::<_, Error>(match route {
+                Some(route) => route.on(request),
+                None => request,
+            })
         };
         // A batch of changes is answered item by item: a busy item beside items that were done is
         // its own ([`Reply::busy_with_nothing_done`]).
         let batch = matches!(operation.name(), "m:MoveItem" | "m:CopyItem" | "m:DeleteItem");
-        let mut answer = self.send(exchange, request(asked, suppression)?, batch).await;
+        // (The first request's answer that the version is unknown is the service's too: it stays
+        // heard whatever the request in the older version brings, CodeRabbit on #1270.)
+        let mut answer = self.send(exchange, request(asked, suppression)?, batch, heard).await;
         if asked.raised_for_receipts() && operation.may_answer_receipts() {
             // (Refused in the version it was raised to for the read receipts: that says nothing of
             // the version asked for otherwise, which is asked before anything is lowered.)
             let raised = suppression == Suppression::Raised && refused_with(&answer, &ResponseCode::InvalidServerVersion);
             if raised {
-                answer = self.send(exchange, request(asked, Suppression::AsAsked)?, batch).await;
+                answer = self.send(exchange, request(asked, Suppression::AsAsked)?, batch, heard).await;
             }
             if (raised || suppression == Suppression::AsAsked) && refused_with(&answer, &ResponseCode::SchemaValidation) {
-                answer = self.send(exchange, request(asked, Suppression::Unsaid)?, batch).await;
+                answer = self.send(exchange, request(asked, Suppression::Unsaid)?, batch, heard).await;
                 if answer.is_ok() {
                     log::warn!("ews: this server, older than Exchange 2013 SP1, can't be told not to answer read receipts");
                 }
@@ -154,12 +226,17 @@ impl Client {
             if self.version.compare_exchange(asked.index(), Version::FALLBACK.index(), Ordering::Relaxed, Ordering::Relaxed).is_ok() {
                 log::info!("ews: the server doesn't know {}; asking for {} from now on", asked.as_str(), Version::FALLBACK.as_str());
             }
-            answer = self.send(exchange, request(Version::FALLBACK, suppression)?, batch).await;
+            *again = true;
+            answer = self.send(exchange, request(Version::FALLBACK, suppression)?, batch, heard).await;
         }
         answer
     }
 
-    async fn send<E: HttpExchange>(&self, exchange: &E, request: HttpRequest, batch: bool) -> Result<Reply, Error> {
+    /// One request sent and its answer judged. `heard` is set when the answer is the service's own —
+    /// a SOAP envelope in a `200` or a `500`: an answer, a fault, a busy fault — which the sign-in
+    /// was taken to get; never by a refusal, a bare `429` or `503` that a gateway may send, or
+    /// anything that isn't SOAP (CodeRabbit on #1270).
+    async fn send<E: HttpExchange>(&self, exchange: &E, request: HttpRequest, batch: bool, heard: &mut bool) -> Result<Reply, Error> {
         let response = exchange.exchange(&request).await?;
         // A bare 503 to a request that is never sent twice is no word of the service: it may have
         // been done (something in front of the server gave up on it). A SOAP `ErrorServerBusy`
@@ -169,7 +246,14 @@ impl Client {
         if !request.is_repeatable() && response.status() == 503 && !matches!(Reply::parse(response.body()), Err(Error::Busy { .. })) {
             return Err(Error::Status(response.status()));
         }
-        let reply = Reply::judge(&response, request.max_response_bytes())?;
+        let judged = Reply::judge(&response, request.max_response_bytes());
+        if matches!(response.status(), 200 | 500) && matches!(judged, Ok(_) | Err(Error::Server(_) | Error::Busy { .. })) {
+            *heard = true;
+            // (Told at once: a request asked again, in an older version, is no more the account's
+            // first, CodeRabbit on #3184.)
+            exchange.sign_in_answered();
+        }
+        let reply = judged?;
         match if batch { reply.busy_with_nothing_done() } else { reply.busy() } {
             Some(busy) => Err(busy),
             None => Ok(reply),

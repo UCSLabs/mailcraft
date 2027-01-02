@@ -118,7 +118,16 @@ fn dialogs_about_settings_accounts_and_what_the_owner_typed_are_not_given() {
         h.run_steps(3);
     }
     let account = h.state().session.mailbox.accounts[0].id;
-    let password = Dialog::Password { account, password: Default::default(), shown: false, outgoing: false, asked_for: None };
+    let password = Dialog::Password {
+        account,
+        password: Default::default(),
+        shown: false,
+        outgoing: false,
+        browse: None,
+        quiet: false,
+        refused: false,
+        asked_for: None,
+    };
     let subscribe = Dialog::Subscribe { address: "https://calendar.example/secret".into(), name: String::new(), error: String::new(), offer: None };
     // One that is new, which nobody has listed.
     let new = Dialog::Report { name: "addedLater", title: "New".into(), lines: vec!["New".into()] };

@@ -1013,6 +1013,19 @@ fn an_own_providers_sign_in_is_shown_and_fingerprinted() {
     assert_eq!(connects_text(&plain), mailcraft_engine::cmd::account::servers_text(&plain));
 }
 
+#[test]
+fn the_confirm_servers_instruction_uses_the_bars_translated_label() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    crate::i18n::set_current(crate::i18n::Lang::Dutch);
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut a = app(&runs);
+    a.execute("ui.dialog", json!({"name": "about"})).unwrap();
+    let button = tl!("Confirm servers");
+    let error = a.ask_to_confirm_servers().unwrap_err();
+    assert!(error.contains(button), "the instruction does not use the translated button {button:?}: {error}");
+    assert!(!error.contains("Confirm servers"), "the instruction still contains the English button label: {error}");
+}
+
 /// An account that a file says is an Exchange server account's online archive, but of another
 /// kind, reaches servers of its own: it isn't kept as an archive, which Confirm servers leaves
 /// out, so no secret goes to a host the owner wasn't shown.

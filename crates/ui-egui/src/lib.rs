@@ -206,6 +206,8 @@ mod empty_folder_tests;
 pub mod encryption;
 #[cfg(test)]
 mod encryption_tests;
+#[cfg(test)]
+mod ews_browse_retry_tests;
 pub mod ews_calendar;
 mod ews_folder_look;
 #[cfg(test)]
@@ -389,6 +391,7 @@ pub mod printing;
 mod printing_tests;
 mod private_settings;
 mod problem_log;
+mod public_folders;
 mod raised;
 #[cfg(test)]
 mod raised_tests;
@@ -397,6 +400,7 @@ mod read_delay;
 mod read_delay_pane_tests;
 pub mod reading;
 mod recent_attachments;
+mod refused_sign_in;
 mod reminder_dialog;
 mod reminders;
 mod report_problem;
@@ -2517,6 +2521,51 @@ struct OlderPassword {
     waits: Vec<mailcraft_model::SignInWait>,
 }
 
+/// Exchange refusals by account, with the browse tokens that were refused.
+#[derive(Default)]
+struct EwsRefusals {
+    accounts: std::collections::HashSet<Id>,
+    browses: std::collections::HashMap<Id, std::collections::HashSet<u64>>,
+}
+
+impl EwsRefusals {
+    fn insert(&mut self, account: Id) {
+        self.accounts.insert(account);
+    }
+
+    fn insert_browse(&mut self, account: Id, token: u64) {
+        self.accounts.insert(account);
+        self.browses.entry(account).or_default().insert(token);
+    }
+
+    fn contains(&self, account: &Id) -> bool {
+        self.accounts.contains(account)
+    }
+
+    fn refused_browse(&self, account: &Id, token: u64) -> bool {
+        self.browses.get(account).is_some_and(|tokens| tokens.contains(&token))
+    }
+
+    fn browse_tokens(&self) -> Vec<(Id, u64)> {
+        self.browses.iter().flat_map(|(account, tokens)| tokens.iter().map(|token| (*account, *token))).collect()
+    }
+
+    fn remove(&mut self, account: &Id) {
+        self.accounts.remove(account);
+        self.browses.remove(account);
+    }
+
+    /// Keeps the refusals of the accounts `keep` says to.
+    pub(crate) fn retain(&mut self, mut keep: impl FnMut(&Id) -> bool) {
+        self.accounts.retain(|account| keep(account));
+        self.browses.retain(|account, _| keep(account));
+    }
+
+    fn is_empty(&self) -> bool {
+        self.accounts.is_empty()
+    }
+}
+
 /// The application.
 pub struct MailApp {
     /// The files inside the attached message whose chip menu is open (#3026), as last read.
@@ -2848,6 +2897,14 @@ pub struct MailApp {
     /// bringing mail down (unknown until then), whether it was called off to let more out, and
     /// whether nobody asked for it (it comes back as it was).
     sync_run: Option<(Id, Option<usize>, bool, bool)>,
+    /// The browse of an account that a piece of the run in flight settled — answered or failed — until
+    /// the run's end: if it failed because the program called the run off to start it again, the
+    /// end asks it again, once no refusal is behind it ([`mailcraft_engine::cmd::public_folders::browse_again`]).
+    /// The third value is the run's opening, also after its channel disconnects.
+    ews_browse_settled: Option<(Id, u64, u64)>,
+    /// The owner pressed Stop on the run in flight: the program doesn't call it off to start it again
+    /// after that ([`MailApp::auto_sync`]), whatever waits to go. Cleared when a run starts.
+    sync_stopped: bool,
     /// The runs of Exchange server accounts beside the run in flight ([`ews_push_lane`]), and when
     /// the accounts were last looked at for what waits to go and the runs for what was done meanwhile.
     ews_extra: Vec<ews_push_lane::ExtraRun>,
@@ -2915,7 +2972,7 @@ pub struct MailApp {
     /// Exchange server accounts whose server turned their password down (#971), apart from
     /// `jmap_refused`, which a run that stopped at a certificate is put in too: only these are
     /// said to be turned down ([`MailApp::ews_turned_down`]). Cleared with `jmap_refused`.
-    ews_refused: std::collections::HashSet<Id>,
+    ews_refused: EwsRefusals,
     control_rx: Option<Receiver<ControlRequest>>,
     shot_token: u64,
     queued_shots: Vec<(u64, f64, u32)>,
@@ -3056,8 +3113,9 @@ pub struct MailApp {
     jmap_send_asks: std::collections::HashSet<Id>,
     /// An Exchange server account whose server turned down the password a Send/Receive the owner
     /// asked for went with, while another question was open (Add Account's last page, say): its
-    /// password is asked for as soon as nothing else is under way ([`ews_mail`], #971).
-    ews_ask_again: Option<Id>,
+    /// password is asked for as soon as nothing else is under way ([`ews_mail`], #971). The browse
+    /// is the one that run carried, not a newer listing asked for meanwhile.
+    ews_ask_again: Option<(Id, Option<u64>)>,
     /// The account whose mail server turned away the Send/Receive the owner asked for without
     /// saying the password is wrong: it is asked for as soon as nothing else is under way (#2804).
     password_ask_again: Option<std::collections::VecDeque<Id>>,
@@ -3197,6 +3255,10 @@ pub struct MailApp {
     /// A Send/Receive that waits for the "sending" marks of what it sends to be written to the
     /// mailbox file before it is handed to the host ([`sending`], AU3-26).
     pub(crate) send_gate: Option<sending::Waiting>,
+    /// The Public Folders dialog asked for the Send/Receive that brings its listing (#1263):
+    /// started once the dialog's frame is over ([`crate::dialogs::after_show`]), so that a
+    /// password question it opens isn't restored over by the dialog.
+    pub(crate) public_folders_sync: Option<Id>,
 }
 
 /// A Send/Receive of one account in flight, its pieces to come. A JMAP account's run takes the place
@@ -3207,8 +3269,10 @@ pub(crate) enum MailRun {
     Imap { account: Id, opening: u64, rx: Receiver<SyncResult> },
     /// `opening`: the mailbox opening it was started under ([`Session::openings`]).
     Jmap { account: Id, opening: u64, pieces: Receiver<mailcraft_model::sync::JmapMailResult> },
-    /// An Exchange server account's run ([`ews_mail`]).
-    Ews { account: Id, opening: u64, pieces: Receiver<mailcraft_model::sync::EwsMailResult> },
+    /// An Exchange server account's run ([`ews_mail`]). `browse`: its request carries the listing
+    /// of the public folders the owner asked for — only this run can read it, until its result
+    /// is taken in (#1270 review).
+    Ews { account: Id, opening: u64, browse: Option<u64>, pieces: Receiver<mailcraft_model::sync::EwsMailResult> },
 }
 
 impl MailApp {
@@ -3350,6 +3414,8 @@ impl MailApp {
             sync_rx: None,
             sync_totals: Default::default(),
             sync_run: None,
+            ews_browse_settled: None,
+            sync_stopped: false,
             ews_extra: Vec::new(),
             ews_frame_budget: SYNC_FRAME_BUDGET,
             ews_more: false,
@@ -3489,6 +3555,7 @@ impl MailApp {
             reading_ahead: None,
             swapping: false,
             send_gate: None,
+            public_folders_sync: None,
         }
     }
 
@@ -3681,7 +3748,7 @@ impl MailApp {
                     && self.signing_in.is_none()
             }
             None if id == "ui.cancelSignIn" => self.signing_in.is_some() || self.approving(),
-            None if id == "ui.cancelSync" => self.sync_rx.is_some() || !self.ews_extra.is_empty() || self.fetching.for_owner(),
+            None if id == "ui.cancelSync" => self.stoppable(),
             None if id == "ui.cancelOpen" => self.reading_ahead.is_some(),
             None if id == "ui.moreResultsOnServer" => {
                 matches!(self.server_link(), server_search::Link::Ask | server_search::Link::NotConnected { retry: true })
@@ -3889,7 +3956,10 @@ impl MailApp {
             let asked = self.ask_in(dialog, name)?;
             // Folder Properties (Task Recurrence too) asks the engine first: when the engine refuses, there is no
             // dialog, and the command runs below so that the refusal is said as any command's is.
-            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "taskRecurrence" | "snooze") {
+            // So does the Public Folders dialog for an account that can't show any (#1270 review).
+            if self.dialog.is_some()
+                || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "publicFolders" | "taskRecurrence" | "snooze")
+            {
                 return Ok(asked);
             }
         }
@@ -4879,27 +4949,49 @@ impl MailApp {
                 if !self.stoppable() {
                     return Some(Err(tl!("No Send/Receive is running").to_string()));
                 }
-                // (A message being downloaded for the owner, and no run: only that is stopped.)
-                if !self.stoppable_run() {
+                // (A download for the owner, with no run or other waiting work: only that is stopped.)
+                let under_way = self.stoppable_run();
+                if !under_way && self.fetching.for_owner() && !self.stoppable_waits() {
                     self.pause_fetch();
                     return Some(Ok(json!({"cancelling": true})));
                 }
                 // The run stops at the next safe place; what it brought stays. The rest of a
                 // round that was under way is called off with it.
-                self.services.sync_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                // (With none under way, only what waits is dropped: there is no run to say it stopped, and
+                // what the status line says is something else's, a sign-in's say.)
+                if under_way {
+                    self.services.sync_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                    self.sync_stopped = true;
+                    // (Nor does what was done meanwhile start one as soon as it has stopped.)
+                    self.session.driver.round.run_had.clear();
+                }
                 self.stop_ews_extras();
                 self.pause_fetch();
+                // (A browse waiting for its turn in the line is stopped with the round: it fails, and
+                // the owner can ask again, instead of a round by itself carrying it later. One a
+                // run carries is settled by that run's end. A sync password question names the browse
+                // it belongs to, including one waiting behind a changed form; a dialog opened by name
+                // names none, CodeRabbit on #1270.)
+                let queued: Vec<Id> = self.session.driver.round.queue.iter().map(|(account, _)| *account).collect();
+                let asking: Vec<Id> = self.sync_password_browses().collect();
+                for account in queued.into_iter().chain(asking) {
+                    if !self.public_listing_reading(account) {
+                        self.browse_stopped(account);
+                    }
+                }
                 self.session.driver.round.queue.clear();
                 self.session.driver.round.inbox_queue.clear();
-                // (Nor does what was done meanwhile start one as soon as it has stopped.)
-                self.session.driver.round.run_had.clear();
                 self.forget_retries_not_under_way();
                 // (Nor does a run called off for something else go on after, nor a Send/Receive
-                // that waited for the folder on screen to be read.)
+                // that waited for the folder on screen to be read, or for the credential store, whose
+                // answer is taken in all the same, CodeRabbit on #1270.)
                 if let Some((_, _, called_off, _)) = self.sync_run.as_mut() {
                     *called_off = false;
                 }
                 self.folder_look_stopped();
+                for (p, _) in std::mem::take(&mut self.sync_after_secrets) {
+                    self.held_run_stopped(&p);
+                }
                 // (Send/Receive Progress: the accounts still to go are stopped with it.)
                 let waiting: Vec<Id> = self
                     .session
@@ -4912,7 +5004,9 @@ impl MailApp {
                 for account in waiting {
                     self.session.sync_progress.end(account, true);
                 }
-                self.session.sync_status = tl!("Stopping…").to_string();
+                if under_way {
+                    self.session.sync_status = tl!("Stopping…").to_string();
+                }
                 Ok(json!({"cancelling": true}))
             }
             "ui.skipSync" => self.skip_sync(p),
@@ -5873,8 +5967,23 @@ impl MailApp {
         {
             self.older_passwords.insert((account, outgoing), OlderPassword { key, password: before, waits });
         }
+        if outgoing {
+            self.held_outgoing_password_is_old(account);
+        }
         let held = if outgoing { &mut self.outgoing_passwords } else { &mut self.passwords };
         held.insert(account, password);
+    }
+
+    /// What the owner typed for the Send/Receive of `account` asked for with `p` is the account's from
+    /// here on.
+    pub(crate) fn take_typed_passwords(&mut self, account: Id, p: &Value) {
+        if let Some(own) = self.session.mailbox.account(account).filter(|a| a.signs_in_with_password()).map(|a| a.outgoing_own_sign_in) {
+            for (typed, outgoing) in [("password", false), ("smtpPassword", true)] {
+                if let Some(pw) = p.get(typed).and_then(Value::as_str).filter(|_| own || !outgoing) {
+                    self.type_password(account, outgoing, pw.into());
+                }
+            }
+        }
     }
 
     /// The password `wrong`, which a job of `account` went with, is wrong (its `outgoing` server's
@@ -5944,8 +6053,8 @@ impl MailApp {
     pub(crate) fn open_password_question(&mut self, account: Id) -> bool {
         let Some((outgoing, _)) = self.session.password_question(account) else { return false };
         let own = self.session.mailbox.account(account).is_some_and(|a| a.outgoing_own_sign_in);
-        let dialog = dialogs::Dialog::open("password", self, &json!({"account": account, "outgoing": outgoing && own}));
-        self.set_dialog(dialog);
+        let dialog = dialogs::Dialog::password_for_sync(self, account, outgoing && own, false, false);
+        self.set_dialog(Some(dialog));
         self.dialog.is_some()
     }
 
@@ -6095,14 +6204,7 @@ impl MailApp {
             self.graph_after_sign_in = (after_sign_in && started.as_ref().is_ok_and(|v| v.get("started").is_some())).then_some(account);
             return started;
         }
-        // What the owner typed is the account's from here on.
-        if let Some(own) = self.session.mailbox.account(account).filter(|a| a.signs_in_with_password()).map(|a| a.outgoing_own_sign_in) {
-            for (typed, outgoing) in [("password", false), ("smtpPassword", true)] {
-                if let Some(pw) = p.get(typed).and_then(Value::as_str).filter(|_| own || !outgoing) {
-                    self.type_password(account, outgoing, pw.into());
-                }
-            }
-        }
+        self.take_typed_passwords(account, p);
         let mut request = self.session.run_request(account, by).map_err(|e| e.to_string())?;
         let mut outbox_left = false;
         // A run that only tells the server what changed here, when that is all it was started for.
@@ -6191,8 +6293,8 @@ impl MailApp {
                 if quiet {
                     return Err(tl!("The account has to be signed in again.").to_string());
                 }
-                let dialog = dialogs::Dialog::open("password", self, &json!({"account": account}));
-                return self.ask_in(dialog, "password");
+                let dialog = dialogs::Dialog::password_for_sync(self, account, false, quiet, false);
+                return self.ask_in(Some(dialog), "password");
             };
             self.passwords.insert(account, password.clone());
             request.password = password;
@@ -6217,8 +6319,8 @@ impl MailApp {
                             outbox_left = true;
                         }
                         None => {
-                            let dialog = dialogs::Dialog::open("password", self, &json!({"account": account, "outgoing": true}));
-                            return self.ask_in(dialog, "outgoingPassword");
+                            let dialog = dialogs::Dialog::password_for_sync(self, account, true, quiet, false);
+                            return self.ask_in(Some(dialog), "outgoingPassword");
                         }
                     }
                 }
@@ -6228,6 +6330,7 @@ impl MailApp {
             return Err(tl!("This build can't connect to mail servers").to_string());
         }
         self.sync_run = Some((account, None, false, quiet));
+        self.sync_stopped = false;
         // The owner asked: a sign-in the server turned down for the downloads is tried again.
         if !quiet {
             self.jmap_refused.remove(&account);
@@ -6326,6 +6429,7 @@ impl MailApp {
         };
         self.resume_fetch();
         ask.cancel = self.services.sync_cancel.begin();
+        self.sync_stopped = false;
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let opening = self.session.openings();
         let rx = self.hand_graph(account, ask)?;
@@ -6333,6 +6437,7 @@ impl MailApp {
         self.graph_problems.clear();
         (self.graph_pieces_taken, self.graph_answered) = (0, false);
         self.sync_run = Some((account, None, false, quiet));
+        self.sync_stopped = false;
         self.graph_rx = Some((account, quiet, false, opening, rx));
         self.graph_signer = self.signer(account);
         self.note_job_sign_in(crate::jobs::JobKind::Graph, account);
@@ -6399,6 +6504,40 @@ impl MailApp {
         let opening = self.session.openings();
         if opening != self.secrets_opening {
             self.secrets_opening = opening;
+            let kept_accounts = self.session.kept_listing_reload.as_ref().and_then(|(at, accounts)| (*at == opening).then_some(accounts.clone()));
+            let kept_account = |account: &Id| kept_accounts.as_ref().is_some_and(|accounts| accounts.contains(account));
+            // Password questions carry their own browse, quiet flag and refusal provenance. A
+            // refusal of one browse does not belong to another browse of the same account.
+            let mut password_questions = Vec::new();
+            if let Some(dialogs::Dialog::Password { account, browse: Some(token), quiet, refused, .. }) = &self.dialog {
+                password_questions.push((*account, *token, *quiet, *refused));
+            }
+            if let Some(next) = &self.dialog_next
+                && let dialogs::Dialog::Password { account, browse: Some(token), quiet, refused, .. } = &next.dialog
+            {
+                password_questions.push((*account, *token, *quiet, *refused));
+            }
+            let mut refused_browses = std::collections::HashSet::new();
+            refused_browses.extend(self.ews_refused.browse_tokens());
+            if self.sync_refused {
+                if let Some(MailRun::Ews { account, browse: Some(token), .. }) = &self.sync_rx {
+                    refused_browses.insert((*account, *token));
+                }
+                if let Some((account, token, _)) = self.ews_browse_settled {
+                    refused_browses.insert((account, token));
+                }
+            }
+            for run in &self.ews_extra {
+                if run.refused
+                    && let Some(token) = run.browse.or(run.settled_browse)
+                {
+                    refused_browses.insert((run.account, token));
+                }
+            }
+            // (What a held run or a run behind the folder's read asked for, noted before it is
+            // forgotten: a kept listing's account goes back in line, below.)
+            let mut waiting_runs: Vec<Value> = std::mem::take(&mut self.sync_after_secrets).into_iter().map(|(p, _)| p).collect();
+            waiting_runs.extend(self.take_after_folder_look());
             // An agent's question about the mailbox that was open goes with it.
             agent_gate::forget(self);
             // The automatic replies' jobs and what waits to go up are the old mailbox's too.
@@ -6409,7 +6548,113 @@ impl MailApp {
             // still comes of one is let go of by its poll), the messages being fetched whole are
             // called off (`graph_fetch`), and a switch to Graph (its copy, its backup) is
             // forgotten.
+            // (A same-file reload puts back in line the accounts whose browse the kept listing still
+            // waits for, and a run under way may be carrying such a browse: calling every job off
+            // clears the line and drops those runs, so the accounts are noted first and put back
+            // first in line after. A listing that isn't kept (another file, a changed account) waits
+            // for nothing here, #1270 review.)
+            // (The runs under way were taken from the line before the queued turns, so they go first.
+            // Each goes back as it was asked for: a run the owner started is not made quiet, or a
+            // missing password would be skipped instead of asked for, #1270 review.)
+            let mut browse_back: Vec<(Id, bool)> = Vec::new();
+            // (A browse that a run the program had called off to start it again already failed:
+            // asking it again waits for the run's end, which a run dropped here never reaches, so
+            // it is asked again now — the kept listing is the owner's to be waiting for. The
+            // verdict on the sign-in of a run dropped here is never read, and a Stop had cleared
+            // the call-off.)
+            // (Nor after a refusal: the run's end would not ask again with the password the server
+            // turned down, and a reload doesn't either, CodeRabbit on #1270.)
+            if let Some((account, token, opening)) = self.ews_browse_settled.take()
+                && self.run_browse_kept(account, opening)
+                && let Some((whose, _, true, quiet)) = self.sync_run
+                && whose == account
+                && !self.sync_refused
+                && mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token)
+            {
+                browse_back.push((account, quiet));
+            }
+            let settled: Vec<(Id, u64, u64, bool)> = self
+                .ews_extra
+                .iter()
+                .filter(|run| run.called_off && !run.refused)
+                .filter_map(|run| run.settled_browse.map(|token| (run.account, run.opening, token, run.quiet)))
+                .collect();
+            for (account, opening, token, quiet) in settled {
+                if self.run_browse_kept(account, opening) && mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token) {
+                    browse_back.push((account, quiet));
+                }
+            }
+            // (The owner's Stop stands: what it ended isn't started again by a reload — the listing stays
+            // asked, and the owner's next Send/Receive carries it.)
+            // (A run the owner stopped is dropped with its browse failed, as its end would have
+            // settled it: the owner can ask again, and no round by itself carries it.)
+            let mut stopped_browses: Vec<(Id, u64)> = Vec::new();
+            // (A run the server turned down is dropped with its browse failed too, as its end would
+            // have settled it: put back, it would sign in again with the refused password.)
+            if let Some(MailRun::Ews { account, opening, browse, .. }) = &self.sync_rx
+                && self.run_browse_kept(*account, *opening)
+            {
+                if self.sync_stopped || self.sync_refused {
+                    stopped_browses.extend(browse.map(|token| (*account, token)));
+                } else if self.carried_browse_waits(*account, *browse) {
+                    let quiet = self.sync_run.is_none_or(|(whose, _, _, quiet)| whose != *account || quiet);
+                    browse_back.push((*account, quiet));
+                }
+            }
+            for run in &self.ews_extra {
+                if !self.run_browse_kept(run.account, run.opening) {
+                    continue;
+                }
+                if run.stopped || run.refused {
+                    stopped_browses.extend(run.browse.map(|token| (run.account, token)));
+                } else if self.carried_browse_waits(run.account, run.browse) {
+                    browse_back.push((run.account, run.quiet));
+                }
+            }
+            // Password questions follow the same Stop/refusal verdict as the run carrying their
+            // browse. A stopped or refused run has already failed it; otherwise its quiet flag stands.
+            for (account, token, quiet, refused) in password_questions {
+                if !kept_account(&account) || !self.carried_browse_waits(account, Some(token)) {
+                    continue;
+                }
+                let already_stopped = stopped_browses.contains(&(account, token));
+                if refused || refused_browses.contains(&(account, token)) || already_stopped {
+                    if !already_stopped {
+                        stopped_browses.push((account, token));
+                    }
+                } else {
+                    browse_back.push((account, quiet));
+                }
+            }
+            for (account, token) in stopped_browses {
+                mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
+            }
+            let asked = |account: &Id| kept_account(account) && self.session.public_folders.get(account).is_some_and(|listing| listing.asked);
+            // A later Stop or refusal settles the listing after an earlier recovery entry.
+            browse_back.retain(|(account, _)| asked(account));
+            // (One asked for may still wait for the credential store, or for the read of the folder on
+            // screen to stop: neither under way nor in line, it goes in line as it was asked for,
+            // CodeRabbit on #1270.)
+            for p in &waiting_runs {
+                let quiet = p.get("quiet").and_then(Value::as_bool).unwrap_or(false);
+                browse_back.extend(self.accounts_of_run(p).into_iter().filter(|account| asked(account)).map(|account| (account, quiet)));
+            }
+            browse_back.extend(self.session.driver.round.queue.iter().filter(|(account, _)| asked(account)).copied());
             self.clear_jobs_on_replace();
+            // (An account can be both running and queued, the queued turn an older quiet one: the
+            // first entry, the run's, keeps its place, and the owner's asking for either makes the turn
+            // his, so that it may ask for his password, #1270 review.)
+            let mut line: Vec<(Id, bool)> = Vec::new();
+            for (account, quiet) in browse_back {
+                match line.iter_mut().find(|(there, _)| *there == account) {
+                    Some((_, unasked)) => *unasked &= quiet,
+                    None => line.push((account, quiet)),
+                }
+            }
+            // (Each goes to the front, so the last put back is first: in reverse, the line keeps its order.)
+            for (account, quiet) in line.into_iter().rev() {
+                self.session.driver.round.put_back(account, quiet);
+            }
             self.fetching.forget();
             self.session.driver.fetch.forget();
             self.forget_graph_switch();
@@ -6483,6 +6728,7 @@ impl MailApp {
         // (Whichever way the account is kept in step: a Graph run too, #274.)
         if self.session.driver.auto_sync()
             && self.syncing()
+            && !self.sync_stopped
             && let Some((whose, Some(baseline), false, quiet)) = self.sync_run
             && self.session.driver.round.run_look_due(true, now_ms())
             && self.waiting_looked(whose) > baseline
@@ -6506,6 +6752,15 @@ impl MailApp {
         // The round's Inbox passes come before anything else of it (#276); neither starts while
         // the calendar's job is at work for the account: it is a short wait.
         if self.session.driver.round.inbox_front_blocked(|account| self.calendar_job_for(account)) || self.start_next_inbox_pass().is_some() {
+            return;
+        }
+        // (A quiet turn waits while the credential store is being read, as the first round does
+        // (#1468): a password that is only there would else leave the account out of the run. A
+        // reload clears what the window held and goes back to the store, and a browse put back in
+        // line first would be dropped by the first look, #1270 review. So does the owner's while
+        // another is held for the answer: of two held, only one could start.)
+        let waits = |(account, quiet): &(Id, bool)| *quiet || (!self.sync_after_secrets.is_empty() && self.store_may_know(*account));
+        if self.secret_read.is_some() && self.session.driver.round.queue.front().is_some_and(waits) {
             return;
         }
         use mailcraft_engine::sync_driver::{Next, Waiting};

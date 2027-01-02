@@ -52,29 +52,35 @@ enum ExtraStart {
 pub(crate) struct ExtraRun {
     pub(crate) account: Id,
     /// The mailbox opening it was started under ([`mailcraft_engine::Session::openings`]).
-    opening: u64,
+    pub(crate) opening: u64,
     pub(crate) pieces: Receiver<EwsMailResult>,
     cancel: Arc<AtomicBool>,
     /// It only takes up what was done here, and reads nothing.
     pub(crate) push_only: bool,
+    /// Its request carries the listing of the public folders the owner asked for: only this run
+    /// can read it (#1270 review).
+    pub(crate) browse: Option<u64>,
+    /// The browse a piece of this run settled — answered or failed. If it failed because the run was
+    /// called off, the run's end asks it again, once no refusal is behind it (#1270 review).
+    pub(crate) settled_browse: Option<u64>,
     /// Nobody asked for it: it is part of a round that started by itself.
-    quiet: bool,
+    pub(crate) quiet: bool,
     /// How much was waiting to go when it began: more than that is the owner's doing meanwhile.
     baseline: usize,
     /// It was called off to let what the owner did go up first: it goes on after.
-    called_off: bool,
+    pub(crate) called_off: bool,
     /// The owner pressed Stop: it ends at its next safe place and is not made again.
-    stopped: bool,
+    pub(crate) stopped: bool,
     /// The password it went with, worth remembering once the server takes it (as the first run's
     /// is), and the one a refusal is of.
-    sent: Option<mailcraft_model::secret::Secret>,
+    pub(crate) sent: Option<mailcraft_model::secret::Secret>,
     /// That password was handed to the system to remember: once a run.
     kept: bool,
     /// Who its account signed in as when it started ([`MailApp::signer`]): a refusal counts at its
     /// end only while the account still does, as the first run's (#1556 review).
-    signer: Option<String>,
+    pub(crate) signer: Option<String>,
     /// A piece said the server turned the password down, or a certificate asks the owner.
-    refused: bool,
+    pub(crate) refused: bool,
     untrusted: bool,
     /// What it told the owner went wrong, as the first run's is kept.
     said: Vec<String>,
@@ -85,6 +91,32 @@ pub(crate) struct ExtraRun {
 }
 
 impl ExtraRun {
+    /// A run beside the first for the tests, started under `opening`, carrying the browse `browse`.
+    #[cfg(test)]
+    pub(crate) fn for_test(account: Id, opening: u64, browse: Option<u64>, pieces: Receiver<EwsMailResult>) -> Self {
+        Self {
+            account,
+            opening,
+            pieces,
+            cancel: Arc::new(AtomicBool::new(false)),
+            push_only: false,
+            browse,
+            settled_browse: None,
+            quiet: false,
+            baseline: 0,
+            called_off: false,
+            stopped: false,
+            sent: None,
+            kept: false,
+            signer: None,
+            refused: false,
+            untrusted: false,
+            said: Vec::new(),
+            trouble: false,
+            halted: false,
+        }
+    }
+
     fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
     }
@@ -106,17 +138,42 @@ impl MailApp {
         self.ews_extra.iter().any(|run| !run.push_only)
     }
 
-    /// Whether Stop has something to stop: a Send/Receive under way, or a run beside the first,
-    /// also one that only goes up and outlives the reads ([`MailApp::syncing`] is for what the round
-    /// waits for, and does not count it), or a message being downloaded because it was opened or for
-    /// a command.
+    /// The public-folder browses whose sync password question is waiting, including one behind a
+    /// changed form. A named dialog has no browse, and a newer listing is not this question's.
+    pub(crate) fn sync_password_browses(&self) -> impl Iterator<Item = Id> + '_ {
+        self.dialog
+            .iter()
+            .chain(self.dialog_next.iter().map(|next| &next.dialog))
+            .filter_map(|dialog| match dialog {
+                crate::dialogs::Dialog::Password { account, browse: Some(token), .. } => Some((*account, *token)),
+                _ => None,
+            })
+            .filter(|(account, token)| {
+                self.session.public_folders.get(account).is_some_and(|listing| listing.asked && listing.browse_token == *token)
+                    && !self.public_listing_reading(*account)
+            })
+            .map(|(account, _)| account)
+    }
+
+    /// Whether Stop has something to stop: a Send/Receive under way, a download for the owner,
+    /// or work waiting for the credential store, a turn in line, or a sync password question.
     pub(crate) fn stoppable(&self) -> bool {
-        self.stoppable_run() || self.fetching.for_owner()
+        self.stoppable_run() || self.fetching.for_owner() || self.stoppable_waits()
+    }
+
+    /// Whether work beside a run or download is waiting to be stopped. A sign-in page, Graph or an
+    /// approval keeps its own Stop path; a credential-store wait remains stoppable.
+    pub(crate) fn stoppable_waits(&self) -> bool {
+        let asked = |account: &Id| self.session.public_folders.get(account).is_some_and(|listing| listing.asked);
+        let elsewhere = self.graph_rx.is_some() || self.signing_in.is_some() || self.approving();
+        let asking = self.sync_password_browses().next().is_some();
+        !self.sync_after_secrets.is_empty()
+            || !elsewhere && (self.session.driver.round.queue.iter().any(|(account, quiet)| !quiet || asked(account)) || asking)
     }
 
     /// What Stop's tip says: of a download alone nothing stays, as half a message is thrown away.
     pub(crate) fn stop_tip(&self) -> &'static str {
-        if self.stoppable_run() { tl!("Stop this Send/Receive; what has arrived stays") } else { tl!("Stop this download") }
+        if self.stoppable_run() || self.stoppable_waits() { tl!("Stop this Send/Receive; what has arrived stays") } else { tl!("Stop this download") }
     }
 
     /// Whether a Send/Receive is under way, or a run beside the first.
@@ -127,6 +184,34 @@ impl MailApp {
     /// Whether a run of `account` is under way beside the first.
     pub(crate) fn ews_extra_for(&self, account: Id) -> bool {
         self.ews_extra.iter().any(|run| run.account == account)
+    }
+
+    /// Whether a run started at `opening` may still settle `account`'s listing. Only the run
+    /// displaced by the latest replacement can use a listing kept by that replacement.
+    pub(crate) fn run_browse_kept(&self, account: Id, opening: u64) -> bool {
+        let current = self.session.openings();
+        if opening == current {
+            return true;
+        }
+        opening.wrapping_add(1) == current
+            && self.session.kept_listing_reload.as_ref().is_some_and(|(at, accounts)| *at == current && accounts.contains(&account))
+    }
+
+    /// Whether the browse a run carried (`token`) is the one the account's listing still waits for.
+    pub(crate) fn carried_browse_waits(&self, account: Id, token: Option<u64>) -> bool {
+        token.is_some_and(|token| self.session.public_folders.get(&account).is_some_and(|listing| listing.asked && listing.browse_token == token))
+    }
+
+    /// Whether a run under way actually carries `account`'s listing of the public folders: the
+    /// browse rides only a whole run of that own account, so another account's run never reads
+    /// it — and the dialog waits for this one, not for any run (#1270 review).
+    pub(crate) fn public_listing_reading(&self, account: Id) -> bool {
+        // (The browse the listing waits for now: an older run that still carries the number of a
+        // browse asked before a removal and a new ask reads nothing for it, #1270 review.)
+        let token = self.session.public_folders.get(&account).map(|listing| listing.browse_token);
+        let first =
+            matches!(&self.sync_rx, Some(MailRun::Ews { account: whose, browse: Some(carried), .. }) if *whose == account && Some(*carried) == token);
+        first || self.ews_extra.iter().any(|run| run.account == account && run.browse.is_some() && run.browse == token)
     }
 
     /// Call off every run beside the first (Stop, a mailbox that takes the place of the open one).
@@ -276,11 +361,20 @@ impl MailApp {
     }
 
     /// Hand the run to the host and keep it as one beside the first.
-    fn hand_extra(&mut self, account: Id, request: EwsMailRequest, secret: String, push_only: bool, quiet: bool, baseline: usize) -> bool {
+    pub(crate) fn hand_extra(&mut self, account: Id, request: EwsMailRequest, secret: String, push_only: bool, quiet: bool, baseline: usize) -> bool {
         let cancel = Arc::new(AtomicBool::new(false));
         let sent = Some(secret.as_str().into());
+        // Whether this request carries the listing of the public folders the owner asked for.
+        let browse = request.directory.as_ref().filter(|directory| directory.browse_public).map(|directory| directory.browse_token);
         let job = EwsJob { request, secret: secret.into(), cancel: cancel.clone(), on_screen: self.ews_on_screen.clone() };
-        let Ok(pieces) = self.hand_ews(account, job) else { return false };
+        // (One that can't be handed over carries nothing: the browse it would have read fails, so the
+        // owner can ask again, instead of waiting with no run and no turn in line, CodeRabbit on #1270.)
+        let Ok(pieces) = self.hand_ews(account, job) else {
+            if let Some(token) = browse {
+                mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
+            }
+            return false;
+        };
         // (An online archive signs in as its owner, #1818.)
         let signer = self.signer(self.ews_credential_account(account));
         self.ews_extra.push(ExtraRun {
@@ -289,6 +383,8 @@ impl MailApp {
             pieces,
             cancel,
             push_only,
+            browse,
+            settled_browse: None,
             quiet,
             baseline,
             called_off: false,
@@ -399,6 +495,36 @@ impl MailApp {
             let last = !piece.partial;
             if self.ews_extra[at].opening != self.session.openings() {
                 // Another mailbox took the place of the one the run was for: what it still brings is nobody's.
+                let (account, opening, browse, quiet) = {
+                    let run = &self.ews_extra[at];
+                    (run.account, run.opening, run.browse, run.quiet)
+                };
+                let kept = self.run_browse_kept(account, opening);
+                if kept {
+                    let signer_matches = {
+                        let run = &self.ews_extra[at];
+                        run.signer == self.signer(self.ews_credential_account(account))
+                    };
+                    if crate::ews_mail::old_piece_refusal(&self.session.mailbox, account, &piece, signer_matches, browse) {
+                        self.ews_extra[at].refused = true;
+                    }
+                }
+                let stopped = self.ews_extra[at].stopped || self.ews_extra[at].refused;
+                // (A listing kept through a same-file reload goes back first in line, as the first run's
+                // does: the browse this run carried would else wait for a whole later round (#1270 review).)
+                if last && kept && !stopped && self.carried_browse_waits(account, browse) {
+                    // (As it was asked for: an owner's run goes back as the owner's.)
+                    self.session.driver.round.put_back(account, quiet);
+                }
+                // (A run the owner stopped or the server refused fails its browse, as its end would have:
+                // nothing asks it again with the refused password.)
+                if last
+                    && kept
+                    && stopped
+                    && let Some(token) = browse
+                {
+                    mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
+                }
                 self.ews_extra[at].cancel();
             } else {
                 self.take_in_extra(at, piece);
@@ -412,17 +538,35 @@ impl MailApp {
     /// The run at `at` ended without its last piece (its thread ended early): nothing more comes,
     /// and what waits to go is looked at again later, not at once.
     fn lost_extra(&mut self, at: usize) {
-        let (account, push_only) = (self.ews_extra[at].account, self.ews_extra[at].push_only);
+        let (account, push_only, opening, browse, settled, called_off, quiet, refused) = {
+            let run = &self.ews_extra[at];
+            (run.account, run.push_only, run.opening, run.browse, run.settled_browse, run.called_off, run.quiet, run.refused)
+        };
+        let kept = self.run_browse_kept(account, opening);
+        let current = opening == self.session.openings();
         log::warn!("ews run: a run beside the first stopped without its last piece (its thread ended early)");
-        self.session.end_run_unfinished(account);
-        if !push_only {
+        if current {
+            self.session.end_run_unfinished(account);
+        }
+        if kept && let Some(token) = browse {
+            mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
+        }
+        if kept && called_off && !refused {
+            if let Some(token) = browse.or(settled) {
+                mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token);
+            }
+            self.session.driver.round.put_back(account, quiet);
+        }
+        if current && !push_only {
             self.logged_problems.end_run(account, "mail");
         }
         // A piece said the password was turned down before it stopped (#1556): as at a run's end.
-        if self.ews_extra[at].refused {
+        if current && refused {
             self.extra_refused(at);
         }
-        self.note_pushed(account);
+        if current {
+            self.note_pushed(account);
+        }
     }
 
     /// Take in a piece of the run at `at`; the last one ends it.
@@ -433,7 +577,8 @@ impl MailApp {
         // as for the first run's, #1556.)
         let ours = self.ews_extra[at].signer == self.signer(self.ews_credential_account(account))
             && mailcraft_engine::cmd::ews_mail::run_is_for(&self.session.mailbox, account, &piece.email, &piece.url, &piece.username);
-        self.ews_extra[at].refused |= ours && piece.auth_refused;
+        // (And as for the first run: a refusal in the directory's own requests counts at once.)
+        self.ews_extra[at].refused |= ours && (piece.auth_refused || piece.directory.as_deref().is_some_and(|directory| directory.auth_refused));
         self.ews_extra[at].trouble |= !piece.errors.is_empty() || piece.auth_refused || !piece.blocked.is_empty() || !piece.untrusted.is_empty();
         self.ews_extra[at].halted |= piece.stopped;
         // The server answered with its folders or its mail: it took the password (#802), and the
@@ -450,6 +595,9 @@ impl MailApp {
             saw = self.folder_look_saw(account, &piece);
         }
         let stretch = piece.directory.as_deref().and_then(crate::ews_calendar::read_stretch);
+        // (As for the first run: its listing, once it has come and been taken in, is no longer being
+        // read; one that was refused stays carried, so the run's end still settles it, #1270 review.)
+        let browsed = piece.directory.as_deref().is_some_and(|directory| directory.public_browsed);
         // (What the server took lowers its line at once, as the first run's does: a change the
         // owner makes before the next look still counts, [`MailApp::call_off_extra_for_changes`].)
         let (applied, took) = self.take_counted(account, piece, apply_ews_mail);
@@ -459,6 +607,9 @@ impl MailApp {
         }
         match applied {
             Ok(said) => {
+                if browsed && !self.carried_browse_waits(account, self.ews_extra[at].browse) {
+                    self.ews_extra[at].settled_browse = self.ews_extra[at].browse.take();
+                }
                 self.folder_look_taken(saw);
                 // (The days of the calendar it read count as read, as for the first run's, #2418.)
                 self.ews_calendar_run_read(stretch, &said);
@@ -508,12 +659,19 @@ impl MailApp {
     /// and a password typed since is kept to be tried (#1556 review).
     fn extra_refused(&mut self, at: usize) {
         let Some(run) = self.ews_extra.get(at) else { return };
-        let (account, signer, sent) = (run.account, run.signer.clone(), run.sent.clone());
+        let (account, signer, sent, browse) = (run.account, run.signer.clone(), run.sent.clone(), run.browse.or(run.settled_browse));
         if signer.is_none() || self.signer(self.ews_credential_account(account)) != signer {
             log::info!("ews run: the sign-in turned down beside the first was the one it had before an edit; nothing forgotten");
             return;
         }
-        self.ews_password_refused(account, sent.as_deref());
+        let counts = self.ews_password_refused(account, sent.as_deref());
+        let holder = self.ews_credential_account(account);
+        if counts
+            && holder == account
+            && let Some(token) = browse
+        {
+            self.ews_refused.insert_browse(holder, token);
+        }
     }
 
     /// What a piece of a run that reads says besides its mail: more to fetch whole, how the run
@@ -542,11 +700,25 @@ impl MailApp {
         if !push_only {
             self.logged_problems.end_run(account, "mail");
         }
+        // (A browse the run still carries was never settled by a piece the engine took in: it ends
+        // with the run as a failed one; a settled one is untouched, #1270 review.)
+        if let Some(token) = self.ews_extra[at].browse {
+            mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
+        }
+        // (Called off by the program to go on after, with no refusal behind it — the verdict is
+        // only in once the run is over: the browse it failed was never the owner's to ask twice,
+        // and the run made again carries it. One that was answered stays answered.)
+        if called_off
+            && !refused
+            && let Some(token) = self.ews_extra[at].browse.or(self.ews_extra[at].settled_browse)
+        {
+            mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token);
+        }
         // What it sent is filed, and what it didn't is known not to have gone (AU3-26).
         self.session.send_run_answered(account);
         // Called off to let what was done meanwhile go up first: it goes on after.
         if called_off {
-            self.session.driver.round.queue.push_front((account, quiet));
+            self.session.driver.round.put_back(account, quiet);
         }
         if refused {
             self.extra_refused(at);

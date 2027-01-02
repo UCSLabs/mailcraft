@@ -116,6 +116,8 @@ fn patience_for(request: &HttpRequest) -> Duration {
 #[derive(Default)]
 struct SignIn {
     scheme: Option<Scheme>,
+    /// The address it was learnt at.
+    learnt_at: String,
     /// The held connection of an NTLM run, signed in.
     connection: Option<Connection>,
     /// The held connection is the first request's, which has not signed in yet: the NTLM sign-in
@@ -128,6 +130,9 @@ struct SignIn {
     /// of its body, to a request that carried the sign-in itself. (One on a connection signed in
     /// before says nothing of the password now, and one that isn't 200 may not be the server's.)
     taken: bool,
+    /// A required request took the sign-in, or the service answered the run with a word of its own
+    /// ([`HttpExchange::sign_in_answered`]), and no required refusal has taken it away.
+    accepted: bool,
     /// The certificate shown on the connection the sign-in last went out on ([`Transport::shown`]).
     certificate: Option<Vec<u8>>,
     /// The try that the request under way is, whose end others wait to hear: over as soon as the
@@ -185,6 +190,11 @@ pub(crate) struct Transport {
     known: Arc<SignIns>,
     /// How the one more try ends that this run was refused beside, or made itself.
     waiting: Mutex<Waiting>,
+    /// The retry state of a public-folder listing whose sign-in was already accepted.
+    isolated_known: Arc<SignIns>,
+    isolated_waiting: Mutex<Waiting>,
+    /// Whether the current public-folder listing uses that separate state.
+    listing_isolated: AtomicBool,
     /// The certificates that connections show, one after another, the last one from then on: the
     /// loopback server has none.
     #[cfg(test)]
@@ -221,6 +231,9 @@ impl Transport {
             began: 0,
             known: crate::ews_known_sign_in::of_this_run(),
             waiting: Mutex::default(),
+            isolated_known: Arc::default(),
+            isolated_waiting: Mutex::default(),
+            listing_isolated: AtomicBool::new(false),
             #[cfg(test)]
             shows: Mutex::default(),
             #[cfg(test)]
@@ -253,6 +266,7 @@ impl Transport {
     #[must_use]
     pub(crate) fn of_account(mut self, account: mailcraft_model::Id) -> Self {
         self.waiting = Mutex::new(Waiting::of(account));
+        self.isolated_waiting = Mutex::new(Waiting::of(account));
         self
     }
 
@@ -363,6 +377,15 @@ impl Transport {
         *self.auth_problem.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(problem);
     }
 
+    /// A sign-in trouble on a request the run treats as nothing (the routing lookups) is not the
+    /// run's sign-in trouble: the listing can come whole while an optional endpoint refused its
+    /// own sign-in, and the result must not say otherwise (#1270 review).
+    fn note_unless_optional(&self, request: &HttpRequest, problem: AuthProblem) {
+        if !request.is_optional() {
+            self.note(problem);
+        }
+    }
+
     /// The fields of `request` to send: its own, with the `Authorization` given (none: no credential).
     fn fields<'r>(request: &'r HttpRequest, authorization: Option<&'r str>) -> Vec<(&'r str, &'r str)> {
         let mut fields: Vec<(&str, &str)> = request.fields().filter(|(name, _)| !name.eq_ignore_ascii_case("authorization")).collect();
@@ -457,8 +480,40 @@ impl Transport {
     /// One request, signed in. A refusal is tried once more when this server took the sign-in before.
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         let mut state = self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let asked = self.known.asking(request.url(), request.field("authorization").unwrap_or_default());
-        let settles = match self.next(&asked) {
+        // (How a request the run can do without signs in, asked before any other, says nothing of
+        // how the account's service does: Autodiscover's address may ask for another way, or for
+        // none. The next request asks the server again, CodeRabbit on #1270. Nor does what the
+        // service asked for say anything of another address, which may offer another way: a password
+        // sent the Basic way can be used again by whoever reads it, so a request the run can do
+        // without takes one only to an address that asks for it.)
+        let mut isolated = SignIn::default();
+        let state = if request.is_optional() && (state.scheme.is_none() || state.learnt_at != request.url()) { &mut isolated } else { &mut *state };
+        // Optional requests never enter the required requests' refusal history. When another
+        // address or no scheme is known, their SignIn is isolated; an already learnt scheme is
+        // reused without recording a refusal.
+        if request.is_optional() {
+            return self.send_once(state, request);
+        }
+        let listing = self.listing_isolated.load(Ordering::Relaxed) && state.accepted;
+        let answer = self.send_required(state, request, listing);
+        if !listing {
+            match &answer {
+                Ok(answer) if answer.status() == 401 => state.accepted = false,
+                Ok(answer) if answer.status() == 200 && state.taken => state.accepted = true,
+                _ => {}
+            }
+        }
+        answer
+    }
+
+    /// The required-request path, with either the account's or the listing's retry state.
+    fn send_required(&self, state: &mut SignIn, request: &HttpRequest, listing: bool) -> Result<HttpResponse, TransportError> {
+        let (known, waiting) = if listing { (&self.isolated_known, &self.isolated_waiting) } else { (&self.known, &self.waiting) };
+        let asked = known.asking(request.url(), request.field("authorization").unwrap_or_default());
+        if listing && let Some(certificate) = state.certificate.as_deref() {
+            known.seed_taken(&asked, certificate);
+        }
+        let settles = match self.next_with(known, waiting, &asked) {
             Next::Send => false,
             Next::Settle(trial) => {
                 state.trial = Some(trial);
@@ -467,26 +522,36 @@ impl Transport {
             Next::TurnedDown => return Ok(HttpResponse::new(401, Vec::new())),
             Next::Wait => return Err(TransportError::Unreachable),
         };
-        let answer = self.send_once(&mut state, request);
+        let answer = self.send_once(state, request);
         if settles {
-            self.over(&mut state, &answer);
+            self.over(state, &answer);
             return answer;
         }
         if let Some(certificate) = state.certificate.as_deref().filter(|_| state.taken) {
-            self.known.taken(&asked, certificate);
+            known.taken(&asked, certificate);
         }
         let answer = answer?;
         if answer.status() != 401 {
             return Ok(answer);
         }
         let basic = state.scheme != Some(Scheme::Ntlm);
-        let Some(trial) = self.one_more(&asked, state.certificate.as_deref(), basic)? else { return Ok(answer) };
-        self.send_again(&mut state, request, trial, answer)
+        // (The listing's refusals are its own, but its tries send the same password to the same
+        // directory: none once the account's history has it refused, and each is the account's one
+        // more try too, CodeRabbit on #1270.)
+        let shared = listing.then(|| self.known.asking(request.url(), request.field("authorization").unwrap_or_default()));
+        let Some(trial) = self.one_more_with(known, waiting, &asked, state.certificate.as_deref(), basic, shared.as_ref())? else {
+            return Ok(answer);
+        };
+        self.send_again(state, request, trial, answer)
     }
 
     /// What goes for `asked`, before anything of it is sent.
+    fn next_with(&self, known: &Arc<SignIns>, waiting: &Mutex<Waiting>, asked: &Asked) -> Next {
+        waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).next(known, asked)
+    }
+
     fn next(&self, asked: &Asked) -> Next {
-        self.waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).next(&self.known, asked)
+        self.next_with(&self.known, &self.waiting, asked)
     }
 
     /// The try under way was answered with `answer`, which may say nothing of the password. (One the
@@ -502,23 +567,40 @@ impl Transport {
     /// is to be had; `None` when the refusal counts. A refusal that says nothing (another run is
     /// trying the same sign-in) is no answer. Either way nothing more is sent before it is known how
     /// the try ended.
-    fn one_more(&self, asked: &Asked, certificate: Option<&[u8]>, basic: bool) -> Result<Option<Trial>, TransportError> {
+    fn one_more_with(
+        &self,
+        known: &Arc<SignIns>,
+        waiting: &Mutex<Waiting>,
+        asked: &Asked,
+        certificate: Option<&[u8]>,
+        basic: bool,
+        // The same sign-in in the account's own history, for a try kept apart from it.
+        shared: Option<&Asked>,
+    ) -> Result<Option<Trial>, TransportError> {
         if self.auth_problem().is_some() {
             return Ok(None);
         }
-        let refusal = self.known.refused(asked, certificate, basic, Instant::now());
+        let now = Instant::now();
+        let refusal = known.refused_within(asked, certificate, basic, now, || shared.is_none_or(|shared| self.known.lend_try(shared, basic, now)));
         if !matches!(refusal, Refusal::Counts) {
-            self.waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).begin(&self.known, asked);
+            waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).begin(known, asked);
         }
         match refusal {
             Refusal::Counts => Ok(None),
             // (The server did nothing with the request.)
             Refusal::Unclear => Err(TransportError::Unreachable),
-            Refusal::TryOnce(trial) => {
+            Refusal::TryOnce(mut trial) => {
+                if let Some(shared) = shared {
+                    trial.lent_by(self.known.clone(), shared.clone());
+                }
                 log::info!("exchange: a sign-in this server took before was refused; it is tried once more on a new connection");
                 Ok(Some(trial))
             }
         }
+    }
+
+    fn one_more(&self, asked: &Asked, certificate: Option<&[u8]>, basic: bool) -> Result<Option<Trial>, TransportError> {
+        self.one_more_with(&self.known, &self.waiting, asked, certificate, basic, None)
     }
 
     /// `request`, which the server answered with the 401 `refused` and so did nothing with, once more
@@ -570,6 +652,7 @@ impl Transport {
             Some(Scheme::Basic) => self.over_basic(state, request),
             Some(Scheme::Ntlm) => self.over_ntlm(state, request),
             None => {
+                request.url().clone_into(&mut state.learnt_at);
                 // The first request goes with no credential: the server says how to sign in. It goes
                 // with no body (a message being sent is not uploaded to be turned away, and then
                 // uploaded again): its answer is the probe's, and the request itself is made
@@ -586,10 +669,18 @@ impl Transport {
                     max_response: request.max_response_bytes(),
                     trusted: &self.trusted,
                 };
-                let answer = probe.send(&ask).map_err(|error| self.judged_for(error, request))?;
+                let mut answer = probe.send(&ask).map_err(|error| self.judged_for(error, request))?;
                 if answer.status != 401 {
-                    state.scheme = Some(Scheme::Basic);
-                    return self.over_basic(state, request);
+                    if !request.is_optional() {
+                        state.scheme = Some(Scheme::Basic);
+                        return self.over_basic(state, request);
+                    }
+                    // (Nobody asked for a password: a request the run can do without goes without,
+                    // unless the whole of it is asked for one.)
+                    answer = self.alone(request, false, &mut |_, _| {})?;
+                    if answer.status != 401 {
+                        return Ok(Self::response(answer));
+                    }
                 }
                 match auth::choose(&answer.challenges) {
                     Ok(Scheme::Basic) => {
@@ -603,10 +694,13 @@ impl Transport {
                         self.over_ntlm(state, request)
                     }
                     Err(error) => {
-                        self.note(match error {
-                            AuthError::NegotiateOnly => AuthProblem::NegotiateOnly,
-                            AuthError::NothingSupported => AuthProblem::NothingSupported,
-                        });
+                        self.note_unless_optional(
+                            request,
+                            match error {
+                                AuthError::NegotiateOnly => AuthProblem::NegotiateOnly,
+                                AuthError::NothingSupported => AuthProblem::NothingSupported,
+                            },
+                        );
                         // (Not a password the server turned down: no challenge goes with the answer.)
                         Ok(HttpResponse::new(401, Vec::new()))
                     }
@@ -671,7 +765,7 @@ impl Transport {
             // The server answered something else than a challenge: that answer is the run's.
             Err(ntlm::SignInError::Unexpected(status)) => Ok(Err(HttpResponse::new(status, Vec::new()))),
             Err(ntlm::SignInError::Ntlm(_)) => {
-                self.note(AuthProblem::NtlmFailed);
+                self.note_unless_optional(request, AuthProblem::NtlmFailed);
                 Ok(Err(HttpResponse::new(401, Vec::new())))
             }
         }
@@ -789,7 +883,7 @@ impl Transport {
     /// request only, #1085) is signed in again on a new connection and sent once more.
     fn over_ntlm(&self, state: &mut SignIn, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         let Some(credentials) = &self.ntlm else {
-            self.note(AuthProblem::NtlmFailed);
+            self.note_unless_optional(request, AuthProblem::NtlmFailed);
             return Ok(HttpResponse::new(401, Vec::new()));
         };
         for attempt in 0..2 {
@@ -871,7 +965,15 @@ impl Transport {
         // (Not reached the server, or not past the handshake: nothing of the request went out.)
         let after_write = !request.is_repeatable()
             && !matches!(error, NetError::Connect { .. } | NetError::Certificate(_) | NetError::Tls { .. } | NetError::Config(_));
-        let judged = self.judged(error);
+        let judged = match error {
+            // (A certificate nobody accepted on an optional request — a routing lookup that may
+            // reach another backend than the EWS one — is that lookup's failure, and the run
+            // goes on without its answer: the connection is still refused, but the problem isn't
+            // kept for the run's result, where a later successful EWS sign-in would never clear
+            // it (#1270 review).)
+            NetError::Certificate(_) if request.is_optional() => TransportError::Tls,
+            other => self.judged(other),
+        };
         if after_write { TransportError::Lost } else { judged }
     }
 
@@ -905,6 +1007,14 @@ impl Transport {
 }
 
 impl HttpExchange for Transport {
+    fn sign_in_answered(&self) {
+        self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).accepted = true;
+    }
+
+    fn isolate_sign_in(&self, isolate: bool) {
+        self.listing_isolated.store(isolate, Ordering::Relaxed);
+    }
+
     fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
         // (The call blocks, on the run's own thread.)
         self.count_request();
@@ -916,6 +1026,14 @@ impl HttpExchange for Transport {
             self.leave_place();
         }
         ready(answer)
+    }
+
+    fn sign_in_noted(&self) -> bool {
+        self.auth_problem().is_some()
+    }
+
+    fn forget_sign_in_trouble(&self) {
+        *self.auth_problem.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     }
 }
 
@@ -936,9 +1054,16 @@ fn say_why(errors: &mut [String], tls: Option<&str>) {
 /// the fingerprint of one the owner may be asked about, else the words that it can't be trusted. The
 /// line the run wrote for the secure connection that failed is replaced, not added to.
 pub(crate) fn settled(mut piece: EwsMailResult, problem: Option<&CertificateProblem>, tls: Option<&str>, auth: Option<AuthProblem>) -> EwsMailResult {
-    // A sign-in that could not be had is told in words, and is no password to ask for again.
-    if let Some(auth) = auth.filter(|_| !piece.partial) {
+    // A sign-in that could not be had is told in words, and is no password to ask for again. (Every
+    // piece says so, also of the directory in it: the window goes by the first refusal it hears.
+    // The words come with the last, CodeRabbit on #1270.)
+    if auth.is_some() {
         piece.auth_refused = false;
+        if let Some(directory) = piece.directory.as_deref_mut() {
+            directory.auth_refused = false;
+        }
+    }
+    if let Some(auth) = auth.filter(|_| !piece.partial) {
         piece.whole = false;
         if !piece.errors.iter().any(|line| line == auth.words()) {
             piece.errors.insert(0, auth.words().to_owned());

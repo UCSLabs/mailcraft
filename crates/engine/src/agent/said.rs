@@ -72,6 +72,7 @@ pub(super) const WORDS: &[(&str, &[&str])] = &[
     ("people.merge", &["keep", "others"]),
     ("people.moveToFolder", &["folder"]),
     ("people.categorize", &["category"]),
+    ("publicFolders.list", &["account"]),
     ("tasks.new", &["account"]),
     ("tasks.categorize", &["category"]),
     ("category.set", &["name", "account"]),
