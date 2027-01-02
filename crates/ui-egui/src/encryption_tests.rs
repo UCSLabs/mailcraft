@@ -106,6 +106,34 @@ fn send_unencrypted_is_refused_when_the_recipients_changed_while_asked() {
     }
 }
 
+/// Nor is it for other words, another subject or another attachment than the message had when it was
+/// asked: the stop comes up anew, and is for the message as it is then.
+#[test]
+fn send_unencrypted_asks_anew_when_the_message_changed_while_asked() {
+    for (command, params) in [
+        ("compose.set", json!({"body": "Other words"})),
+        ("compose.set", json!({"subject": "Rota, changed"})),
+        ("compose.attach", json!({"name": "plan.txt", "data": "AAAA"})),
+    ] {
+        let mut app = app();
+        let stop = crate::encryption::before_send(&app).unwrap();
+        app.session.run(command, &params).unwrap();
+        stop.send_unencrypted(&mut app);
+        assert!(app.session.compose.as_ref().is_some_and(|c| c.encrypt == Some(true)), "{params}");
+        assert!(app.session.mailbox.messages.values().all(|m| m.draft), "{params}: nothing was queued");
+        let Some(Dialog::EncryptStop(stop)) = app.dialog.take() else { panic!("{params}: not asked anew") };
+        assert!(app.question_by_hand.is_none(), "{params}: to be read first");
+        stop.send_unencrypted(&mut app);
+        assert!(app.session.compose.is_none(), "{params}: and that is for it");
+    }
+    // Saving it to Drafts is no change to it.
+    let mut app = app();
+    let stop = crate::encryption::before_send(&app).unwrap();
+    app.session.run("compose.saveDraft", &json!({})).unwrap();
+    stop.send_unencrypted(&mut app);
+    assert!(app.session.compose.is_none());
+}
+
 #[test]
 fn the_ribbons_encrypt_is_not_turned_off_by_input_the_control_channel_injected() {
     let mut app = app();
@@ -144,6 +172,12 @@ fn a_key_is_chosen_by_the_owners_hand_alone() {
     app.driven = false;
     assert!(stop.choose(&mut app, "kit@lumen.example", &"11".repeat(32)));
     assert!(crate::encryption::before_send(&app).is_none(), "the owner's word settles it");
+    // (The same word as Confirm address: a step an undo takes back; and no script's.)
+    assert!(app.session.mailbox.public_keys.of("kit@lumen.example").iter().any(|k| k.source == KeySource::Imported));
+    let v = json!({"address": "kit@lumen.example", "format": "smime", "fingerprint": "22".repeat(32)});
+    assert!(crate::encryption::refused_from_outside(&app, "keys.confirm", &v).is_some());
+    app.run("edit.undo", json!({})).unwrap();
+    assert!(crate::encryption::before_send(&app).is_some(), "asked again");
     // A key removed after the stop opened: clicked, it isn't taken, and the owner is told
     // (CodeRabbit on #1116).
     app.session.mailbox.public_keys.remove("kit@lumen.example", &"22".repeat(32));
@@ -177,7 +211,7 @@ fn the_line_says_what_will_happen_to_the_message() {
         conflicts: vec![KeyConflict { address: "bo@lumen.example".into(), candidates: Vec::new() }],
     })
     .unwrap();
-    assert!(problem && text.contains("bo@lumen.example") && text.contains("several keys"), "{text}");
+    assert!(problem && text.contains("bo@lumen.example") && text.contains("which key is theirs"), "{text}");
     assert!(say(Will::Clear).is_none());
 }
 
@@ -311,9 +345,9 @@ fn the_stop_says_how_many_conflicts_and_keys_it_doesnt_name() {
     use mailcraft_engine::cmd::encrypting::{Candidate, KeyConflict};
     let mut app = app();
     let compose = app.session.compose_id().unwrap();
-    let candidates: Vec<Candidate> = (0..14).map(|i| Candidate { fingerprint: format!("{i:040X}"), seen: NOW }).collect();
+    let candidates: Vec<Candidate> = (0..14).map(|i| Candidate { fingerprint: format!("{i:040X}"), seen: NOW, from_file: false }).collect();
     let conflicts = (0..13).map(|i| KeyConflict { address: format!("r{i}@lumen.example"), candidates: candidates.clone() }).collect();
-    let shown = (0, String::new(), String::new(), String::new(), String::new());
+    let shown = Box::new(app.session.compose.clone().unwrap());
     app.dialog = Some(Dialog::EncryptStop(Box::new(crate::encryption::Stop {
         addresses: Vec::new(),
         conflicts,
@@ -325,4 +359,124 @@ fn the_stop_says_how_many_conflicts_and_keys_it_doesnt_name() {
     h.run_steps(4);
     assert!(h.query_by_label("+1 more recipient").is_some(), "the thirteenth address is counted");
     assert_eq!(h.query_all_by_label("+2 more keys").count(), 12, "the keys past twelve are counted, for each address named");
+}
+
+/// While the host looks for the owner's own key the line says so, and it is worked out again at every frame.
+#[test]
+fn the_line_says_that_the_owners_own_key_is_being_looked_up() {
+    use mailcraft_engine::cmd::encrypting::{NotSealed, OwnKey, Sealer, Will};
+    struct Looking;
+    impl Sealer for Looking {
+        fn seal(&self, _: SignatureFormat, _: &str, _: &[u8], _: i64) -> Result<Vec<u8>, NotSealed> {
+            Err(NotSealed::LookingUp)
+        }
+        fn finds_own_key(&self, _: SignatureFormat, _: &str, _: i64) -> OwnKey {
+            OwnKey::LookingUp
+        }
+    }
+    let mut app = app();
+    app.run("compose.set", json!({"to": "ada@mail.example"})).unwrap();
+    app.session.sealer = Some(std::sync::Arc::new(Looking));
+    let will = crate::encryption::shown(&mut app).unwrap();
+    assert_eq!(will, Will::LookingUp);
+    assert!(app.encryption_shown.is_none());
+    let (text, problem) = crate::encryption::words(&will).unwrap();
+    assert!(!problem && text.contains("being looked up"), "{text}");
+    // (Quitting then stops, and says why: nothing is let go of, nor written down in the clear.)
+    assert!(!crate::windows::compose_window::save_all_for_quit(&mut app));
+    assert!(app.status_msg.as_ref().is_some_and(|(said, _)| said.contains("being looked up")), "{:?}", app.status_msg);
+}
+
+/// The owner has no key of their own, and the message isn't drawn (the Calendar is in front): the background save
+/// that waits for the look comes as soon as it has ended or is given up on, not five minutes later, when what was
+/// found is too old again and a new look begins.
+#[test]
+fn a_message_that_isnt_drawn_is_saved_once_the_look_for_the_owners_own_key_is_over() {
+    use mailcraft_engine::cmd::encrypting::{NotSealed, OwnKey, Sealer};
+    /// A look that takes so many seconds, found none, and holds for two minutes, as the host's does.
+    struct Takes(i64, std::sync::Mutex<Option<i64>>);
+    impl Sealer for Takes {
+        fn seal(&self, form: SignatureFormat, address: &str, _: &[u8], now: i64) -> Result<Vec<u8>, NotSealed> {
+            Err(if self.finds_own_key(form, address, now) == OwnKey::LookingUp { NotSealed::LookingUp } else { "none found".into() })
+        }
+        fn finds_own_key(&self, _: SignatureFormat, _: &str, now: i64) -> OwnKey {
+            let mut began = self.1.lock().unwrap();
+            if began.is_none_or(|at| now - at >= self.0 + 120) {
+                *began = Some(now);
+            }
+            if began.is_some_and(|at| now - at < self.0) { OwnKey::LookingUp } else { OwnKey::NotFound }
+        }
+    }
+    for lasts in [1, 120] {
+        let mut app = app();
+        app.run("view.calendar", json!({})).unwrap();
+        app.session.sealer = Some(std::sync::Arc::new(Takes(lasts, Default::default())));
+        app.session.compose.as_mut().unwrap().dirty = true;
+        let ctx = egui::Context::default();
+        let tried_again = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let asked = tried_again.clone();
+        ctx.set_request_repaint_callback(move |i| {
+            asked.fetch_or(i.delay == std::time::Duration::from_secs(10), std::sync::atomic::Ordering::SeqCst);
+        });
+        let saved = |app: &mut MailApp, secs: i64| {
+            app.session.clock.now = Some(NOW + secs);
+            app.draft_autosave_tick(&ctx);
+            app.session.mailbox.messages.values().any(|m| m.draft && m.subject == "Rota")
+        };
+        assert!(!saved(&mut app, 0) && !saved(&mut app, 300), "{lasts}: the look begins");
+        assert!(tried_again.load(std::sync::atomic::Ordering::SeqCst), "{lasts}: the window draws itself again");
+        assert!(lasts == 1 || !saved(&mut app, 300 + lasts - 1), "{lasts}: still looking");
+        assert!(saved(&mut app, 300 + lasts), "{lasts}: over");
+        assert!(!app.session.compose.as_ref().unwrap().dirty, "{lasts}");
+    }
+}
+
+/// A key the owner said was Kit's by mistake, and undid: no Redo of a script's says it again, by the command or
+/// by keys it injects. The owner's own Ctrl+Y does.
+#[test]
+fn a_scripts_redo_never_says_whose_a_key_is() {
+    use crate::people_view::testing;
+    let mut w = testing::window_on(Session::empty().mailbox, "view.mail");
+    let key = PublicKey {
+        format: SignatureFormat::Smime,
+        data: std::sync::Arc::new(SMIME_KIT.to_vec()),
+        fingerprint: "11".repeat(32),
+        not_after: 0,
+        seen: NOW,
+        verified: false,
+        source: KeySource::Collected,
+    };
+    let app = w.state_mut();
+    app.session.mailbox.public_keys.add("kit@lumen.example", key);
+    app.execute("keys.confirm", json!({"address": "kit@lumen.example", "format": "smime", "fingerprint": "11".repeat(32)})).unwrap();
+    app.execute("edit.undo", json!({})).unwrap();
+    let ctx = w.ctx.clone();
+    for (method, params) in [
+        ("engine.execute", json!({"command": "edit.redo"})),
+        ("edit.redo", json!({})),
+        ("ui.key", json!({"key": "Y", "command": true, "ctrl": true})),
+    ] {
+        let (req, _reply) = crate::ControlRequest::new(method, params);
+        let _ = crate::control::handle(w.state_mut(), &ctx, &req);
+        for _ in 0..4 {
+            let mut raw = std::mem::take(w.input_mut());
+            w.state_mut().raw_input_hook(&mut raw);
+            *w.input_mut() = raw;
+            w.step();
+        }
+        assert_eq!(w.state().session.mailbox.public_keys.of("kit@lumen.example")[0].source, KeySource::Collected, "{method}");
+        assert!(w.state().session.can_redo(), "{method}: the step is still the owner's to take");
+    }
+    // (The injected one was refused in a box, which has the keyboard until it is closed.)
+    let Some(Dialog::Refused { text }) = &w.state().dialog else { panic!("the injected key was refused in a box") };
+    assert!(text.contains("whose a Public key is"), "{text}");
+    w.state_mut().set_dialog(None);
+    w.run_steps(3);
+    let mac = cfg!(target_os = "macos");
+    w.key_press_modifiers(egui::Modifiers { alt: false, ctrl: !mac, mac_cmd: mac, command: true, shift: false }, egui::Key::Y);
+    let mut raw = std::mem::take(w.input_mut());
+    w.state_mut().raw_input_hook(&mut raw);
+    *w.input_mut() = raw;
+    w.run_steps(3);
+    assert_eq!(w.state().session.mailbox.public_keys.of("kit@lumen.example")[0].source, KeySource::Imported);
 }

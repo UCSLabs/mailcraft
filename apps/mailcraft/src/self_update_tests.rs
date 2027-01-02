@@ -517,6 +517,36 @@ fn a_mac_copy_that_doesnt_update_clears_its_update_folders() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// Only the folder of downloads itself is cleared, never one a link in its place leads to.
+#[test]
+#[cfg(unix)]
+fn a_folder_of_downloads_that_is_elsewhere_is_left_alone() {
+    let dir = scratch("mac-data-elsewhere");
+    let folders = Folders::new(dir.join("data"));
+    fs::create_dir_all(dir.join("data")).unwrap();
+    let elsewhere = dir.join("elsewhere");
+    fs::create_dir_all(elsewhere.join("handed")).unwrap();
+    for name in ["mailcraft-0.8.1-macos-universal.dmg", "backup.dmg", "handed/letter.txt"] {
+        fs::write(elsewhere.join(name), b"x").unwrap();
+    }
+    std::os::unix::fs::symlink(&elsewhere, folders.updates()).unwrap();
+    fs::create_dir_all(elsewhere.join("program")).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, folders.helper()).unwrap();
+    let _ = at_start(&folders, "0.8.1");
+    assert!(elsewhere.join("program").exists());
+    fs::remove_dir(elsewhere.join("program")).unwrap();
+    clear_mac_data(&folders);
+    assert!(elsewhere.join("handed/letter.txt").exists() && elsewhere.join("backup.dmg").exists());
+    assert!(elsewhere.join("mailcraft-0.8.1-macos-universal.dmg").exists());
+    // And in its own folder only what is named as a release's file is goes.
+    fs::remove_file(folders.updates()).unwrap();
+    fs::rename(&elsewhere, folders.updates()).unwrap();
+    clear_mac_data(&folders);
+    let left: Vec<_> = fs::read_dir(folders.updates()).unwrap().flatten().map(|e| e.file_name()).collect();
+    assert_eq!(left, vec![OsString::from("backup.dmg")]);
+    let _ = fs::remove_dir_all(&dir);
+}
+
 // #497: a signed app whose new copy doesn't pass `codesign` in its place is swapped back, and
 // a version that isn't kept isn't offered to go back to.
 #[test]

@@ -1,0 +1,4 @@
+- A mailbox keeps to the place it was opened from. When its folder is moved, renamed or replaced by another while MailCraft is open, nothing is saved to or removed from the folder that took its place. If the mailbox can't be saved in its place when MailCraft closes, it is kept whole in a new file, and the next start says where.
+- The files and folders MailCraft keeps beside a mailbox have to be its own, not links; only the content folder may be a link, to another disk for one, and then nothing in it is removed.
+- In a mailbox folder kept in step between computers, all header lines of a message can be shown again when MailCraft saved the mailbox before every file of it had arrived.
+- Turning on encryption for a mailbox below a linked folder, opened by a link beside it: the page no longer lists the report of an import twice, as one that goes and as one that stays.

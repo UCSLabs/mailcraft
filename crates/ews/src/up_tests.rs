@@ -1533,3 +1533,16 @@ fn a_delete_done_alone_is_kept_when_a_later_one_stops_the_run() {
     assert_eq!(result.messages.len(), 1, "{:?}", result.messages);
     assert!(matches!(done(&result, 0), MessageOutcome::Done { .. }), "{:?}", result.messages);
 }
+
+/// Encrypt on and nothing decided what it is encrypted to, a draft put in the Outbox included:
+/// held, and nothing of it reaches the server.
+#[test]
+fn a_message_or_a_draft_to_be_encrypted_with_no_key_is_held_and_never_handed_over() {
+    for draft in [false, true] {
+        let standin = StandIn::new();
+        let clear = Box::new(Message { encrypt: Some(true), draft, ..*message("zoe@example.org", "") });
+        let all = run(&standin, &bcc_send(clear));
+        assert!(matches!(all.sent.as_slice(), [d] if matches!(&d.outcome, SendOutcome::Held { lost: false, .. })), "{draft}: {:?}", all.sent);
+        assert!(!standin.state().requests.iter().any(|r| r.operation == "CreateItem"), "{draft}");
+    }
+}

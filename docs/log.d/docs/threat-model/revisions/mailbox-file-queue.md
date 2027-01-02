@@ -1,0 +1,1 @@
+| 2027-01-01 | patch | What waits in a mailbox file this installation did not write last (mail, changes and rules) is held as the file is read, wherever it lies, until the owner has seen it, and so is an earlier state of their own; holding costs no more than the file is large; each save is noted in the settings to tell |

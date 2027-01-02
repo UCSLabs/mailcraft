@@ -11,6 +11,9 @@ import uniffi.mailcraft_mobile.Platform
 import uniffi.mailcraft_mobile.RedirectKind
 import uniffi.mailcraft_mobile.SecretStore
 
+/** The credential store's folder, left out of every backup. */
+internal fun signInsFolder(context: Context) = java.io.File(context.noBackupFilesDir, "secrets")
+
 /**
  * What the app gives the Rust core: the Keystore-sealed credential store, the sign-in page and its
  * redirect, files, the clock and time zone, the memory budget and the network. Every entry is
@@ -25,8 +28,8 @@ internal class AndroidPlatform(
     foreground: () -> android.app.Activity?,
 ) : Platform {
     private val device = DeviceState(context)
-    private val secrets: SecretStore = SecretFiles(
-        java.io.File(context.noBackupFilesDir, "secrets"),
+    private val secrets = SecretFiles(
+        signInsFolder(context),
         AesGcmSealer { KeystoreKey().get() },
     )
     private val page = SignInPage(context, handback, foreground)

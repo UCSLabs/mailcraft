@@ -48,24 +48,21 @@ class CalendarMappingTest {
     }
 
     @Test
-    fun aCalendarFileIsHandedOverAsANameAndBase64() {
-        assertEquals("{\"name\":\"invite.ics\",\"data\":\"QUJD\"}", fileImportParams("invite.ics", "ABC".toByteArray()))
-        assertEquals("a.ics", icsFileName("/storage/../a.ics"))
-        assertEquals("b.ics", icsFileName("C:\\x\\b.ics"))
-        assertEquals("calendar.ics", icsFileName("evil.exe"))
-        assertEquals("calendar.ics", icsFileName(""))
-        assertEquals("a.ics", icsFileName("a\u0000\n.ics"))
-        assertTrue(icsFileName("x".repeat(1000) + ".ics").length <= 255)
+    fun whatAnImportDidIsSaidInWords() {
+        assertEquals("1 event added to the calendar.", importedNote(1, 0, EnglishTexts))
+        assertEquals("3 events added to the calendar.", importedNote(3, 0, EnglishTexts))
+        assertEquals("3 events added to the calendar, and the tasks in the file.", importedNote(3, 2, EnglishTexts))
+        assertEquals("2 tasks", importedNote(0, 2, EnglishTexts))
+        assertEquals("The file holds no events.", importedNote(0, 0, EnglishTexts))
     }
 
     @Test
-    fun whatAnImportDidIsSaidInWords() {
-        assertEquals("1 event added to the calendar.", importedNote("{\"format\":\"ics\",\"events\":1,\"tasks\":0}", EnglishTexts))
-        assertEquals("3 events added to the calendar.", importedNote("{\"events\": 3}", EnglishTexts))
-        assertEquals("The file holds no events.", importedNote("{\"events\":0,\"tasks\":0}", EnglishTexts))
-        assertEquals("The file holds no events.", importedNote("", EnglishTexts))
-        assertEquals(0, numberField("{\"events\":99999999999999}", "events"))
-        assertEquals(7, numberField("{\"a\":1,\"tasks\":7}", "tasks"))
+    fun theQuestionSaysHowManyEventsAndTasks() {
+        assertEquals("1 event · 2 tasks", importCounts(IcsLook.Holds("a.ics", 1, 2), EnglishTexts))
+        assertEquals("3 events", importCounts(IcsLook.Holds("a.ics", 3, 0), EnglishTexts))
+        assertEquals("1 task", importCounts(IcsLook.Holds("a.ics", 0, 1), EnglishTexts))
+        assertNull(importReplaces(IcsLook.Holds("a.ics", 3, 0), EnglishTexts))
+        assertEquals("It replaces 2 events that are in your calendar now.", importReplaces(IcsLook.Holds("a.ics", 3, 0, 2), EnglishTexts))
     }
 
     @Test
