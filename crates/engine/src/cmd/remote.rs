@@ -1039,12 +1039,6 @@ fn about_dav(mailbox: &Mailbox, change: &EventChange) -> bool {
     at_address(&change.remote) || at_address(&change.series) || change_calendar(mailbox, change).is_some_and(|c| from_dav(mailbox, c))
 }
 
-/// Refuse to change what is in a calendar that an account's server keeps and the account may
-/// only read (somebody else's, a calendar of holidays): the server would refuse it anyway.
-pub(crate) fn writable(mailbox: &Mailbox, calendar: Id) -> Result<(), CmdError> {
-    writable_of(mailbox, calendar, 0)
-}
-
 /// Whether new events may go into `calendar`, a calendar of an account's CalDAV server (#209
 /// D6): the server said the owner may write to it and that it holds events. What it has already
 /// may change from here as far as [`dav_changeable`] lets it.
