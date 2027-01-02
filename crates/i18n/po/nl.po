@@ -108,8 +108,9 @@ msgstr "\"{name}\" is geen categorie die alleen op deze computer wordt bewaard"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "\"{name}\" isn't a server's name"
-msgstr ""
+msgstr "‘{name}’ is geen servernaam"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -3399,8 +3400,9 @@ msgstr "Wees voorzichtig met dit bericht."
 
 #. interface
 #: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "Because your incoming server changed, saving will remove these names: they are trusted only for the server your mail already passed through. If your mail still passes another server first, add the names again after you have set the new incoming server."
-msgstr ""
+msgstr "Omdat uw server voor inkomende e-mail is gewijzigd, worden deze namen bij het opslaan verwijderd: ze worden alleen vertrouwd voor de server waar uw e-mail al via liep. Als uw e-mail nog steeds eerst via een andere server loopt, voeg de namen dan opnieuw toe nadat u de nieuwe server voor inkomende e-mail hebt ingesteld."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -9252,8 +9254,9 @@ msgstr "Als een andere computer deze map deelt, laat die dan eerst klaar zijn en
 
 #. interface
 #: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "If another server, such as a mail filter, receives your mail before yours does, enter the name its Authentication-Results header starts with. What it says of a sender is then believed when its header is the topmost one, so add only a server that all your mail passes through."
-msgstr ""
+msgstr "Als een andere server, zoals een e-mailfilter, uw e-mail eerder ontvangt dan uw eigen server, voer dan de naam in waarmee de Authentication-Results-header van die server begint. Wat die over een afzender meldt, wordt dan geloofd wanneer die header de bovenste is. Voeg dus alleen een server toe waar al uw e-mail doorheen gaat."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -15759,8 +15762,9 @@ msgstr "Agenda's van anderen kunnen worden geopend onder een werk- of schoolacco
 
 #. interface
 #: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "Other servers that receive your mail"
-msgstr ""
+msgstr "Andere servers die uw e-mail ontvangen"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -19473,8 +19477,9 @@ msgstr "Servercontroles"
 
 #. interface
 #: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "Server names, separated by commas"
-msgstr ""
+msgstr "Servernamen, gescheiden door komma's"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -19502,8 +19507,9 @@ msgstr "Afzenderadressen instellen"
 
 #. command label
 #: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
 msgid "Set Trusted Servers"
-msgstr ""
+msgstr "Vertrouwde servers instellen"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -22927,8 +22933,9 @@ msgstr "De inkomende e-mailserver is geen hostnaam (letters, cijfers, punten en 
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "The incoming server was changed elsewhere while these settings were open. Reopen the account settings before choosing servers to trust for it."
-msgstr ""
+msgstr "De server voor inkomende e-mail is elders gewijzigd terwijl deze instellingen geopend waren. Open de accountinstellingen opnieuw voordat u vertrouwde servers ervoor kiest."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -26261,8 +26268,9 @@ msgstr "Dit weekend"
 
 #. interface
 #: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "This works only if that server also adds a Received header under the same name. Don't enter a name your own mail server uses. Mail already on this computer may stay unconfirmed until it is downloaded again. If new mail stays unconfirmed too, remove the name."
-msgstr ""
+msgstr "Dit werkt alleen als die server ook een Received-header onder dezelfde naam toevoegt. Voer geen naam in die uw eigen e-mailserver gebruikt. E-mail die al op deze computer staat, kan onbevestigd blijven totdat deze opnieuw wordt gedownload. Blijft nieuwe e-mail ook onbevestigd, verwijder dan de naam."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -26668,8 +26676,9 @@ msgstr "Het certificaat van deze server vertrouwen?"
 
 #. command label
 #: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
 msgid "Trusted Servers"
-msgstr ""
+msgstr "Vertrouwde servers"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -29414,8 +29423,9 @@ msgstr "een account heeft hoogstens {max} afzenderadressen"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "an account names {max} servers at most"
-msgstr ""
+msgstr "een account kan maximaal {max} servers noemen"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -31166,8 +31176,9 @@ msgstr "alleen een IMAP-account verzendt vanaf andere adressen"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "only an IMAP account whose incoming server isn't at Microsoft names servers"
-msgstr ""
+msgstr "alleen een IMAP-account waarvan de server voor inkomende e-mail niet bij Microsoft staat, kan servers noemen"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs

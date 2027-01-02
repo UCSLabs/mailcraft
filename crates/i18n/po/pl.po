@@ -108,8 +108,9 @@ msgstr "„{name}” nie jest kategorią przechowywaną tylko na tym komputerze"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "\"{name}\" isn't a server's name"
-msgstr ""
+msgstr "„{name}” nie jest nazwą serwera"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -3490,8 +3491,9 @@ msgstr "Zachowaj ostrożność z tą wiadomością."
 
 #. interface
 #: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "Because your incoming server changed, saving will remove these names: they are trusted only for the server your mail already passed through. If your mail still passes another server first, add the names again after you have set the new incoming server."
-msgstr ""
+msgstr "Ponieważ serwer poczty przychodzącej się zmienił, zapisanie usunie te nazwy: są one zaufane tylko dla serwera, przez który Twoja poczta już przeszła. Jeśli Twoja poczta nadal przechodzi najpierw przez inny serwer, dodaj te nazwy ponownie po ustawieniu nowego serwera poczty przychodzącej."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -9558,8 +9560,9 @@ msgstr "Jeśli ten folder współdzieli inny komputer, poczekaj najpierw, aż sk
 
 #. interface
 #: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "If another server, such as a mail filter, receives your mail before yours does, enter the name its Authentication-Results header starts with. What it says of a sender is then believed when its header is the topmost one, so add only a server that all your mail passes through."
-msgstr ""
+msgstr "Jeśli inny serwer, na przykład filtr pocztowy, odbiera Twoją pocztę wcześniej niż Twój serwer, wpisz nazwę, od której zaczyna się jego nagłówek Authentication-Results. To, co mówi on o nadawcy, jest wtedy uznawane za wiarygodne, gdy jego nagłówek znajduje się najwyżej, dlatego dodawaj tylko serwer, przez który przechodzi cała Twoja poczta."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -16205,8 +16208,9 @@ msgstr "Kalendarze innych osób można otwierać na koncie służbowym lub szkol
 
 #. interface
 #: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "Other servers that receive your mail"
-msgstr ""
+msgstr "Inne serwery, które odbierają Twoją pocztę"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -20047,8 +20051,9 @@ msgstr "Kontrole serwera"
 
 #. interface
 #: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "Server names, separated by commas"
-msgstr ""
+msgstr "Nazwy serwerów oddzielone przecinkami"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -20076,8 +20081,9 @@ msgstr "Ustaw adresy nadawcy"
 
 #. command label
 #: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
 msgid "Set Trusted Servers"
-msgstr ""
+msgstr "Ustaw zaufane serwery"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23561,8 +23567,9 @@ msgstr "Serwer poczty przychodzącej nie jest nazwą hosta (litery, cyfry, kropk
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "The incoming server was changed elsewhere while these settings were open. Reopen the account settings before choosing servers to trust for it."
-msgstr ""
+msgstr "Serwer poczty przychodzącej został zmieniony w innym miejscu, gdy te ustawienia były otwarte. Otwórz ponownie ustawienia konta, zanim wybierzesz serwery, którym należy dla niego ufać."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -26923,8 +26930,9 @@ msgstr "W ten weekend"
 
 #. interface
 #: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "This works only if that server also adds a Received header under the same name. Don't enter a name your own mail server uses. Mail already on this computer may stay unconfirmed until it is downloaded again. If new mail stays unconfirmed too, remove the name."
-msgstr ""
+msgstr "Działa to tylko wtedy, gdy ten serwer dodaje także nagłówek Received pod tą samą nazwą. Nie wpisuj nazwy używanej przez Twój własny serwer pocztowy. Poczta znajdująca się już na tym komputerze może pozostać niepotwierdzona, dopóki nie zostanie pobrana ponownie. Jeśli nowa poczta także pozostaje niepotwierdzona, usuń tę nazwę."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -27344,8 +27352,9 @@ msgstr "Zaufać certyfikatowi tego serwera?"
 
 #. command label
 #: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
 msgid "Trusted Servers"
-msgstr ""
+msgstr "Zaufane serwery"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -30133,8 +30142,9 @@ msgstr "konto może mieć co najwyżej {max} adresów nadawcy"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "an account names {max} servers at most"
-msgstr ""
+msgstr "konto może wskazywać najwyżej {max} serwerów"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -31893,8 +31903,9 @@ msgstr "tylko konto IMAP wysyła z innych adresów"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "only an IMAP account whose incoming server isn't at Microsoft names servers"
-msgstr ""
+msgstr "serwery może wskazywać tylko konto IMAP, którego serwer poczty przychodzącej nie należy do firmy Microsoft"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs

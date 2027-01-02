@@ -111,8 +111,9 @@ msgstr "\"{name}\"은(는) 이 컴퓨터에만 보관되는 범주가 아닙니�
 
 #. interface, what a command says
 #: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "\"{name}\" isn't a server's name"
-msgstr ""
+msgstr "'{name}'은(는) 서버 이름이 아닙니다"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -3477,8 +3478,9 @@ msgstr "이 메시지를 주의하세요."
 
 #. interface
 #: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "Because your incoming server changed, saving will remove these names: they are trusted only for the server your mail already passed through. If your mail still passes another server first, add the names again after you have set the new incoming server."
-msgstr ""
+msgstr "받는 메일 서버가 변경되었으므로 저장하면 다음 이름이 제거됩니다. 이 이름들은 메일이 이미 거쳐 온 서버에 대해서만 신뢰됩니다. 메일이 여전히 다른 서버를 먼저 거친다면 새 받는 메일 서버를 설정한 후 이름을 다시 추가하세요."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -9518,8 +9520,9 @@ msgstr "다른 컴퓨터가 이 폴더를 공유한다면 그 컴퓨터의 작�
 
 #. interface
 #: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "If another server, such as a mail filter, receives your mail before yours does, enter the name its Authentication-Results header starts with. What it says of a sender is then believed when its header is the topmost one, so add only a server that all your mail passes through."
-msgstr ""
+msgstr "메일 필터와 같은 다른 서버가 사용자보다 먼저 메일을 수신하는 경우, 해당 서버의 Authentication-Results 헤더가 시작하는 이름을 입력하세요. 그러면 해당 헤더가 맨 위에 있을 때 보낸 사람에 대한 판정 내용을 신뢰하므로, 모든 메일이 거쳐 가는 서버만 추가하세요."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -16152,8 +16155,9 @@ msgstr "Microsoft 직장 또는 학교 계정으로 다른 사람의 캘린더�
 
 #. interface
 #: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "Other servers that receive your mail"
-msgstr ""
+msgstr "메일을 수신하는 기타 서버"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -19981,8 +19985,9 @@ msgstr "서버 검사"
 
 #. interface
 #: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "Server names, separated by commas"
-msgstr ""
+msgstr "서버 이름(쉼표로 구분)"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -20010,8 +20015,9 @@ msgstr "보낸 사람 주소 설정"
 
 #. command label
 #: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
 msgid "Set Trusted Servers"
-msgstr ""
+msgstr "신뢰할 수 있는 서버 설정"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23483,8 +23489,9 @@ msgstr "수신 메일 서버가 호스트 이름(문자, 숫자, 점, 대시)이
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "The incoming server was changed elsewhere while these settings were open. Reopen the account settings before choosing servers to trust for it."
-msgstr ""
+msgstr "이 설정이 열려 있는 동안 다른 곳에서 받는 메일 서버가 변경되었습니다. 신뢰할 서버를 선택하기 전에 계정 설정을 다시 여세요."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -26803,8 +26810,9 @@ msgstr "이번 주말"
 
 #. interface
 #: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "This works only if that server also adds a Received header under the same name. Don't enter a name your own mail server uses. Mail already on this computer may stay unconfirmed until it is downloaded again. If new mail stays unconfirmed too, remove the name."
-msgstr ""
+msgstr "해당 서버가 같은 이름으로 Received 헤더도 추가하는 경우에만 작동합니다. 사용자의 메일 서버가 사용하는 이름은 입력하지 마세요. 이 컴퓨터에 이미 있는 메일은 다시 다운로드할 때까지 확인되지 않은 상태로 남을 수 있습니다. 새 메일도 계속 확인되지 않으면 이름을 제거하세요."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -27224,8 +27232,9 @@ msgstr "이 서버의 인증서를 신뢰하시겠습니까?"
 
 #. command label
 #: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
 msgid "Trusted Servers"
-msgstr ""
+msgstr "신뢰할 수 있는 서버"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -30004,8 +30013,9 @@ msgstr "계정에는 최대 {max} 발신자 주소가 있습니다."
 
 #. interface, what a command says
 #: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "an account names {max} servers at most"
-msgstr ""
+msgstr "계정당 서버 이름은 최대 {max}개까지 지정할 수 있습니다"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -31752,8 +31762,9 @@ msgstr "IMAP 계정만 다른 주소에서 전송됩니다."
 
 #. interface, what a command says
 #: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
 msgid "only an IMAP account whose incoming server isn't at Microsoft names servers"
-msgstr ""
+msgstr "받는 메일 서버가 Microsoft가 아닌 IMAP 계정만 서버 이름을 지정할 수 있습니다"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs
