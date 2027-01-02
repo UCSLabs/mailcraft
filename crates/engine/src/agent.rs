@@ -5044,7 +5044,8 @@ fn cancelling(s: &Session, params: &Value) -> String {
 }
 
 fn where_kept(s: &Session, e: &mailcraft_model::Event) -> String {
-    s.mailbox.calendar(e.calendar).map_or_else(|| "calendar".to_string(), |c| calendar_text(s, c))
+    let row = crate::cmd::remote::row_of(&s.mailbox, e.calendar, e.origin.account);
+    row.map_or_else(|| "calendar".to_string(), |c| calendar_text(s, c))
 }
 
 /// The file of a message that a call names by `index`.
@@ -5153,7 +5154,9 @@ fn unsaved_item(params: &Value) -> (String, bool) {
 fn onto_server_text(s: &Session, id: &str, params: &Value, label: &str) -> String {
     let Some((event, destination)) = event_onto_server(s, id, params) else { return run_text(s, label, id, params) };
     let title = s.mailbox.event(event).map_or_else(|| "an appointment".to_string(), event_titled);
-    let into = s.mailbox.calendar(destination).map_or_else(|| "another calendar".to_string(), |c| calendar_text(s, c));
+    let whose = s.mailbox.event(event).map_or(0, |e| e.origin.account);
+    let row = crate::cmd::remote::row_of(&s.mailbox, destination, whose);
+    let into = row.map_or_else(|| "another calendar".to_string(), |c| calendar_text(s, c));
     let verb = if id == "calendar.copy" { "copy" } else { "move" };
     let mut what = format!("{verb} {title} into {into}, onto that account's server");
     append_reaches(&mut what, &reaches(s, id, params));

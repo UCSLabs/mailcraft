@@ -27,7 +27,8 @@ pub(super) fn by_key(s: &Session, key: &str, value: &Value) -> Option<String> {
 /// An event by its title, its day and its calendar.
 fn event(s: &Session, e: &mailcraft_model::Event) -> String {
     let day = if e.recurrence.is_some() { String::new() } else { format!(" on {}", e.start.date.iso()) };
-    let into = s.mailbox.calendar(e.calendar).map(|c| format!(" in the {}", calendar_text(s, c))).unwrap_or_default();
+    let row = crate::cmd::remote::row_of(&s.mailbox, e.calendar, e.origin.account);
+    let into = row.map(|c| format!(" in the {}", calendar_text(s, c))).unwrap_or_default();
     format!("{}{day}{into}", event_titled(e))
 }
 
