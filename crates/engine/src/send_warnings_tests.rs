@@ -431,3 +431,17 @@ fn a_signature_in_a_draft_opened_again_is_not_the_owners() {
         }
     }
 }
+
+#[test]
+fn a_table_at_the_end_is_the_signature_only_when_it_says_the_same() {
+    let table = |cell: &str| json!({"html": format!("<table><tr><td>Avery</td><td>{cell}</td></tr></table>")});
+    let mut s = session();
+    say(&mut s, "Plans", "");
+    s.run("edit.paste", &table("No attachments are opened here")).unwrap();
+    let rich = s.compose.as_ref().unwrap().body.text().clone();
+    s.mailbox.signatures.push(mailcraft_model::Signature::assemble("Work", rich, &[], Default::default()));
+    assert_eq!(kinds(&mut s), Vec::<String>::new(), "the signature");
+    say(&mut s, "Plans", "");
+    s.run("edit.paste", &table("Please see attached plan")).unwrap();
+    assert_eq!(kinds(&mut s), ["missingAttachment"]);
+}

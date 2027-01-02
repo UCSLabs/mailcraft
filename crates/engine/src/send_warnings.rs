@@ -66,10 +66,22 @@ fn own_paragraphs(c: &Compose) -> impl Iterator<Item = &Paragraph> {
     all.iter().enumerate().take_while(|(i, p)| !opens_original(p, all.get(i + 1))).map(|(_, p)| p).filter(|p| !p.signature)
 }
 
+/// What a paragraph says, line by line, with each line of a table's cells.
+fn lines_of(paragraph: &Paragraph) -> Vec<String> {
+    let mut lines: Vec<String> = paragraph.text().split(LINE_BREAK).map(str::to_string).collect();
+    for table in paragraph.runs.iter().filter_map(|run| run.table.as_deref()) {
+        for (r, row) in table.rows().iter().enumerate() {
+            let cells = (0..row.len()).filter_map(|cell| table.cell_text(r, cell));
+            lines.extend(cells.flat_map(|text| text.lines().map(str::to_string).collect::<Vec<_>>()));
+        }
+    }
+    lines
+}
+
 /// How many of the paragraphs `own` stand before one of `signatures` at their end: a draft opened
 /// again has its signature as text like any other.
 fn before_signature(own: &[&Paragraph], signatures: &[Signature]) -> usize {
-    let said = |p: &Paragraph| Some(p.text().trim().to_string()).filter(|text| !text.is_empty());
+    let said = |p: &Paragraph| Some(lines_of(p).join("\n").trim().to_string()).filter(|text| !text.is_empty());
     let written: Vec<(usize, String)> = own.iter().enumerate().filter_map(|(i, p)| Some((i, said(p)?))).collect();
     let at = signatures.iter().filter_map(|signature| {
         let lines: Vec<String> = signature.body().paragraphs().iter().filter_map(said).collect();
@@ -80,21 +92,11 @@ fn before_signature(own: &[&Paragraph], signatures: &[Signature]) -> usize {
     at.min().unwrap_or(own.len())
 }
 
-/// What the owner wrote in `c`, line by line, with each line of a table's cells, and without the
-/// lines quoted with `>`.
+/// What the owner wrote in `c`, line by line ([`lines_of`]), without the lines quoted with `>`.
 fn own_lines(c: &Compose, signatures: &[Signature]) -> Vec<String> {
     let own: Vec<&Paragraph> = own_paragraphs(c).collect();
     let before = before_signature(&own, signatures);
-    let mut lines = Vec::new();
-    for paragraph in own.into_iter().take(before) {
-        lines.extend(paragraph.text().split(LINE_BREAK).map(str::to_string));
-        for table in paragraph.runs.iter().filter_map(|run| run.table.as_deref()) {
-            for (r, row) in table.rows().iter().enumerate() {
-                let cells = (0..row.len()).filter_map(|cell| table.cell_text(r, cell));
-                lines.extend(cells.flat_map(|text| text.lines().map(str::to_string).collect::<Vec<_>>()));
-            }
-        }
-    }
+    let mut lines: Vec<String> = own.into_iter().take(before).flat_map(lines_of).collect();
     lines.retain(|line| !line.trim_start().starts_with('>'));
     lines
 }
