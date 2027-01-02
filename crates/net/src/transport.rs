@@ -20,12 +20,13 @@ use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, StreamOwned};
 
 use crate::NetError;
+use crate::port_hint::Mismatch;
 use mailcraft_i18n::{Text, said};
 
 /// How long connecting may take, over all of a server's addresses.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 /// How long one read or write may take, so a dead server can't hang the thread.
-const IO_TIMEOUT: Duration = Duration::from_secs(60);
+pub(crate) const IO_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long a command and its answer may take when nothing much moves...
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(300);
 /// ...and how many bytes have to move for it to be given another second: a large message over a
@@ -225,6 +226,31 @@ impl<'a> Stream<'a> {
         }
     }
 
+    /// The next command begins now, however long the connection has stood ready for it.
+    pub(crate) fn begin(&mut self) {
+        (self.since, self.moved) = (Instant::now(), 0);
+    }
+
+    /// Have a read give up after `poll` of silence from now on, for an answer read with
+    /// [`Stream::read_heard`]: writes, and the time a command has, are as they were.
+    /// ([`Stream::wait_for`] puts the reads back.)
+    pub(crate) fn look_every(&mut self, poll: Duration) -> std::io::Result<()> {
+        let tcp = match &self.io {
+            Io::Plain(tcp) => tcp,
+            Io::Tls(tls) => &tls.sock,
+        };
+        tcp.set_read_timeout(Some(poll.max(Duration::from_millis(1))))
+    }
+
+    /// [`Stream::read_watched`] for the answer of an ordinary command: like any other read of one it
+    /// has the time the command has, and what it brings is counted in.
+    pub(crate) fn read_heard(&mut self, buf: &mut [u8], go_on: &mut dyn FnMut() -> bool) -> std::io::Result<usize> {
+        self.before(false)?;
+        let n = self.read_watched(buf, go_on)?;
+        self.moved = self.moved.saturating_add(n as u64);
+        Ok(n)
+    }
+
     /// The DER of the certificate the server showed first (its end-entity certificate), on an
     /// encrypted connection whose handshake is done: for channel binding.
     pub(crate) fn server_certificate(&self) -> Option<Vec<u8>> {
@@ -362,7 +388,11 @@ pub(crate) fn open_reaching<'a>(
     let (connect, io) = (patience.connect.min(CONNECT_TIMEOUT), patience.io.min(IO_TIMEOUT));
     let tcp = dial(&host, port(server, service), server.security == Security::None, reach, connect, io, &left)?;
     let handshake = patience.handshake.min(HANDSHAKE_TIMEOUT).min(left());
-    let mut stream = if server.security == Security::Tls { secure(tcp, &host, tls, handshake, abort)? } else { Stream::over(Io::Plain(tcp)) };
+    let mut stream = if server.security == Security::Tls {
+        secure_expecting(tcp, &host, tls, handshake, abort, Mismatch::of(server, service))?
+    } else {
+        Stream::over(Io::Plain(tcp))
+    };
     stream.patience = patience.command.min(COMMAND_TIMEOUT);
     Ok((stream, host))
 }
@@ -400,7 +430,9 @@ fn dial(
 ) -> Result<TcpStream, NetError> {
     let failed = |reason: Text| NetError::Connect { host: host.to_string(), reason };
     let found: Vec<SocketAddr> = (host, port).to_socket_addrs().map_err(|_| failed(said!("the name couldn't be looked up")))?.collect();
-    let addresses = allowed(found, loopback_only, reach).map_err(failed)?;
+    let addresses =
+        allowed(found, loopback_only, reach, || nat64_answer(connect, left, || crate::pictures::system_addresses(crate::nat64::DISCOVERY_NAME, 0)))
+            .map_err(failed)?;
     let tcp = connect_first(&addresses, connect, left).map_err(failed)?;
     // No time at all would mean "wait for ever".
     let io = Some(io.max(Duration::from_millis(1)));
@@ -413,12 +445,39 @@ fn dial(
     Ok(tcp)
 }
 
-/// Those of the addresses a name has that may be connected to, or why none of them may.
-fn allowed(found: Vec<SocketAddr>, loopback_only: bool, reach: Reach) -> Result<Vec<SocketAddr>, Text> {
-    if reach == Reach::Public && !found.iter().all(|address| crate::pictures::is_public(address.ip())) {
-        return Err(said!("its address is on this computer or a private network"));
+/// Those of the addresses a name has that may be connected to, or why none of them may. With
+/// [`Reach::Public`], an IPv6 address is also judged by the IPv4 one it carries under a NAT64
+/// prefix of the network's own ([`crate::nat64`]), which `nat64` finds the addresses of
+/// `ipv4only.arpa` for; it is asked only when there is an IPv6 address to judge, and without an
+/// answer no IPv6 address is connected to.
+fn allowed(mut found: Vec<SocketAddr>, loopback_only: bool, reach: Reach, nat64: impl FnOnce() -> Vec<SocketAddr>) -> Result<Vec<SocketAddr>, Text> {
+    if reach == Reach::Public {
+        let inside = || said!("its address is on this computer or a private network");
+        if !found.iter().all(|address| crate::pictures::is_public(address.ip())) {
+            return Err(inside());
+        }
+        if found.iter().any(SocketAddr::is_ipv6) {
+            let answer = nat64();
+            if answer.is_empty() {
+                found.retain(SocketAddr::is_ipv4);
+                if found.is_empty() {
+                    return Err(said!("the name couldn't be looked up"));
+                }
+            }
+            let prefixes = crate::nat64::prefixes(&answer);
+            if found.iter().any(|address| crate::nat64::reaches_inside(&prefixes, address.ip())) {
+                return Err(inside());
+            }
+        }
     }
     Ok(found.into_iter().filter(|a| !loopback_only || a.ip().is_loopback()).take(MAX_ADDRESSES).collect())
+}
+
+/// The addresses `look` finds for [`crate::nat64::DISCOVERY_NAME`]; none when there are none, or when it
+/// doesn't say within `connect` and what is `left` of the caller's time (a few seconds of it at most).
+fn nat64_answer(connect: Duration, left: &dyn Fn() -> Duration, look: impl FnOnce() -> Vec<SocketAddr> + Send + 'static) -> Vec<SocketAddr> {
+    let patience = connect.min(left()).min(crate::pictures::NAT64_PATIENCE);
+    crate::pictures::within(patience, &crate::pictures::Cancel::new(), look).unwrap_or_default()
 }
 
 /// Connect using the bounded fallback loop shared with the deterministic regressions, within
@@ -478,13 +537,31 @@ fn tls_config() -> Result<Arc<ClientConfig>, String> {
 /// With `abort`, the handshake is given up (an error) soon after it is set, and a wait that runs out
 /// is not the end of it: only `handshake` is.
 fn secure<'a>(
-    mut tcp: TcpStream,
+    tcp: TcpStream,
     host: &str,
     tls: Option<Arc<ClientConfig>>,
     handshake: Duration,
     abort: Option<&AtomicBool>,
 ) -> Result<Stream<'a>, NetError> {
+    secure_expecting(tcp, host, tls, handshake, abort, None)
+}
+
+/// [`secure`] for a port whose usual encryption may be another (`mismatch`): when what the server
+/// says is no TLS at all, or it says nothing, the error tells what to choose. Not when it did
+/// speak TLS (a certificate that isn't good, or a connection lost after its first answer).
+pub(crate) fn secure_expecting<'a>(
+    mut tcp: TcpStream,
+    host: &str,
+    tls: Option<Arc<ClientConfig>>,
+    handshake: Duration,
+    abort: Option<&AtomicBool>,
+    mismatch: Option<Mismatch>,
+) -> Result<Stream<'a>, NetError> {
     let failed = |reason: Text| NetError::Tls { host: host.to_string(), reason };
+    let no_tls = |reason: Text| match mismatch {
+        Some(mismatch) => failed(mismatch.after(reason)),
+        None => failed(reason),
+    };
     let config = match tls {
         Some(config) => config,
         // (The system's own words, as it said them.)
@@ -505,8 +582,12 @@ fn secure<'a>(
     while connection.is_handshaking() || connection.wants_write() {
         let left = deadline.saturating_duration_since(Instant::now());
         // (Stopped, nobody waits for the reason any more.)
-        if left.is_zero() || abort.is_some_and(|abort| abort.load(Ordering::Relaxed)) {
+        if abort.is_some_and(|abort| abort.load(Ordering::Relaxed)) {
             return Err(failed(said!("the server took too long")));
+        }
+        if left.is_zero() {
+            let why = said!("the server took too long");
+            return Err(if answered(&connection) { failed(why) } else { no_tls(why) });
         }
         // (Short waits when it can be stopped, so that the flag is looked at.)
         waits(&tcp, if abort.is_some() { io.min(left).min(ABORT_LOOK) } else { io.min(left) })?;
@@ -514,7 +595,10 @@ fn secure<'a>(
             // A signal came in between: once more, with the time that is left.
             Err(e) if e.kind() == ErrorKind::Interrupted => {}
             Err(e) if abort.is_some() && matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
-            step => step.map_err(|e| failed(handshake_problem(&e)))?,
+            step => step.map_err(|e| {
+                let why = handshake_problem(&e);
+                if speaks_no_tls(&e) && !answered(&connection) { no_tls(why) } else { failed(why) }
+            })?,
         }
     }
     waits(&tcp, io)?;
@@ -562,6 +646,26 @@ fn handshake_problem(e: &std::io::Error) -> Text {
         ),
         // rustls says what is wrong with the certificate or the protocol, in its own words.
         _ => Text::verbatim(e.to_string().chars().filter(|c| !c.is_control()).take(200).collect::<String>()),
+    }
+}
+
+/// Whether the server has answered in TLS (its hello was taken in), whatever came of it then.
+fn answered(connection: &ClientConnection) -> bool {
+    connection.protocol_version().is_some()
+}
+
+/// Whether the server's side of a handshake was no TLS: silence, a closed connection, or bytes
+/// that make no TLS record (the greeting of a server that begins in the clear).
+fn speaks_no_tls(e: &std::io::Error) -> bool {
+    use rustls::Error;
+    match e.get_ref().and_then(|inner| inner.downcast_ref::<Error>()) {
+        Some(e) => matches!(e, Error::InvalidMessage(_)),
+        None => {
+            matches!(
+                e.kind(),
+                ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted
+            )
+        }
     }
 }
 

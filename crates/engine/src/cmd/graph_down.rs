@@ -114,6 +114,9 @@ pub struct Down {
     pub removed: usize,
     /// New messages a rule moved out of the account as they arrived (#567).
     pub left: usize,
+    /// New here but not new mail: of a folder's first round, or one read afresh
+    /// ([`crate::Session::filled`]).
+    pub filled: Vec<Id>,
     /// The clock the rules run by on what arrives ([`Session::rule_clock`](crate::Session::rule_clock));
     /// without one, this computer's.
     pub clock: Option<mailcraft_model::RuleClock>,
@@ -203,7 +206,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
         mb.messages
             .values()
             .filter(|m| {
-                m.account == account && m.server.is_none() && !m.draft && !m.sending && m.held.is_empty() && !m.message_id.is_empty() && m.sent_clear
+                m.account == account && m.server.is_none() && !m.draft && !m.sending && !m.on_hold() && !m.message_id.is_empty() && m.sent_clear
             })
             .map(|m| (m.message_id.clone(), m.id))
             .collect()
@@ -229,13 +232,16 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
     let refused_waiting: Vec<(String, Id)> = match mb.folder_of_kind(account, FolderKind::Outbox) {
         Some(outbox) if in_drafts => mb
             .messages_in(outbox)
-            .filter(|m| m.account == account && (!m.held.is_empty() || m.sending) && !m.message_id.is_empty())
+            // (Not one that came with a mailbox file: a draft of the owner's isn't its copy.)
+            .filter(|m| m.account == account && (m.on_hold() || m.sending) && !m.message_id.is_empty() && !mb.came_with_file(m.id))
             .map(|m| (m.message_id.clone(), m.id))
             .collect(),
         _ => Vec::new(),
     };
     // The server's copies of messages being moved out of the account are not new mail.
     let mut moving_out: HashSet<String> = index.moving.of(mb, account);
+    let mut added: Vec<Id> = Vec::new();
+    let mut restored: Vec<Id> = Vec::new();
     if page.afresh {
         for m in mb.messages.values_mut() {
             if m.account == account
@@ -339,6 +345,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                 m.folder = folder;
                 m.rules_waiting = None;
                 mb.messages.insert(id, kept);
+                restored.push(id);
                 index.note(mb, account, &there.server.id, id);
                 update(mb, account, id, folder, &page.folder, there, answers);
                 down.changed += 1;
@@ -362,6 +369,13 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
             None if in_drafts && !released && mb.sent_draft_left(account, &there.message_id, &there.server.id) => {}
             None => {
                 let mut message = new_message(folder, &page.folder, there);
+                // (The server's version of a draft an agent wrote that was changed in both places.)
+                message.agent_started = message.draft
+                    && mb.messages.values().any(|m| {
+                        m.agent_started
+                            && m.account == account
+                            && m.server_draft.as_ref().is_some_and(|d| !d.other.is_empty() && d.other == there.server.id)
+                    });
                 message.server_attachments = message.server_attachments.filter(|_| answers);
                 message.parts_sealed = mb.account(account).is_some_and(|a| a.encrypted_bodies);
                 // New to this mailbox and in Sent Items, it was sent: Exchange files the copy of a
@@ -474,6 +488,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                 }
                 if let Ok(m) = mb.add_message(message) {
                     index.note(mb, account, &there.server.id, m);
+                    added.push(m);
                     // By the Safe and Blocked Senders lists first (#504), then the rules: mail a
                     // list sends to Junk E-mail isn't the rules' to file, and a safe sender's taken
                     // out of Junk E-mail goes through them as any mail arriving in the Inbox does.
@@ -497,6 +512,13 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                 }
             }
         }
+    }
+    // Snoozed mail the server lists under a new id waits on (#949); what is here as it was needs
+    // nothing kept for it.
+    mb.snoozes_found(account, &restored);
+    mb.resume_snoozes(account, &added);
+    if !sorting {
+        down.filled.append(&mut added);
     }
     // A listing afresh that ended without a copy being moved out: it left that folder (#30).
     if page.caught_up {
@@ -540,7 +562,7 @@ fn edited_elsewhere(mb: &mut Mailbox, account: Id, id: Id, there: &GraphMessage)
     // (Not asked whether it is `gone`: a listing afresh marks what was there so before it reads.)
     let changed =
         m.server.as_ref().is_some_and(|s| !s.change_key.is_empty() && !there.server.change_key.is_empty() && s.change_key != there.server.change_key);
-    if !(changed && Some(m.folder) == outbox && !m.draft && !super::graph_send::from_server(m) && (!m.held.is_empty() || m.sending)) {
+    if !(changed && Some(m.folder) == outbox && !m.draft && !super::graph_send::from_server(m) && (m.on_hold() || m.sending)) {
         return false;
     }
     if let Ok(m) = mb.message_mut(id) {
@@ -600,6 +622,8 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
         copy.draft = there.draft.unwrap_or(true);
         // Plain text by the owner's choice, whatever form the draft went up in.
         copy.draft_plain = copy.draft && m.draft_plain;
+        // (What an agent wrote may have gone up before: the server's copy is as much its work.)
+        copy.agent_started = m.agent_started;
         // The server's own version, a draft on its word: so kept through a save and the repair
         // of sent copies an earlier version took for drafts, wherever the server has it.
         if copy.draft {
@@ -630,7 +654,7 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     let queued = Some(m.folder) == outbox
         && mb.account(account).is_some_and(|a| a.kind == AccountKind::Exchange)
         && !super::graph_send::from_server(m)
-        && (!m.held.is_empty() || m.sending || m.server_draft.as_ref().is_some_and(|sd| !sd.marker.is_empty()));
+        && (m.on_hold() || m.sending || m.server_draft.as_ref().is_some_and(|sd| !sd.marker.is_empty()));
     let follows = !unfiled && !queued && (last.gone || was_here.is_none_or(|was| m.folder == was));
     let in_drafts = mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Drafts);
     // Only of a JMAP account: a Microsoft server keeps a follow-up's dates and "complete" itself.
@@ -721,8 +745,10 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     // What was sent may not be what was last seen of the draft: it is fetched afresh.
     let sent = m.draft && there.draft == Some(false) && !m.server_draft.as_ref().is_some_and(|d| d.pending);
     if sent {
-        m.draft = false;
-        m.server_draft = None;
+        m.no_longer_draft();
+    } else if !m.draft && there.draft == Some(false) {
+        // (One queued here whose answer was lost, and which went: nothing to write it again with, #1652.)
+        m.signature = None;
     }
     // And the other way: one taken for sent because it was new to this mailbox in Sent Items (a
     // draft another program moved there, or in an account added fresh) is a draft again once the
@@ -850,7 +876,8 @@ pub fn sweep(mb: &mut Mailbox, account: Id, since: Option<Timestamp>, down: &mut
                 && !awaiting.contains(&m.id)
                 && since.is_some_and(|since| received != 0 && received < since)
                 && m.server.as_ref().is_some_and(|s| s.gone)
-                && super::graph_up::has_unsent(mb, account, m)
+                // (Nor does one lose its Return time, which only this device has, #949.)
+                && (m.snooze.is_some() || super::graph_up::has_unsent(mb, account, m))
         })
         .map(|m| m.id)
         .collect();
@@ -861,6 +888,8 @@ pub fn sweep(mb: &mut Mailbox, account: Id, since: Option<Timestamp>, down: &mut
             server.gone = false;
         }
     }
+    // (Before the snoozed mail that is gone takes its Return time with it, #949.)
+    down.changed += mb.resume_snoozes_by_id(account);
     let before = mb.messages.len();
     mb.messages.retain(|id, m| !(m.account == account && m.server.as_ref().is_some_and(|s| s.gone)) || awaiting.contains(id));
     down.removed += before - mb.messages.len();
@@ -1418,7 +1447,7 @@ pub fn refetch_hollow(mb: &mut Mailbox) -> usize {
     for m in mb.messages.values_mut() {
         let on_server = servers.contains(&m.account) && m.server.as_ref().is_some_and(|s| !s.gone && !s.id.is_empty());
         let original = m.moving_out.as_ref().is_some_and(|o| servers.contains(&o.account) && !o.left && !o.id.is_empty());
-        let candidate = !m.unfetched && !m.incomplete && !m.draft && m.server_draft.is_none() && m.held.is_empty() && (on_server || original);
+        let candidate = !m.unfetched && !m.incomplete && !m.draft && m.server_draft.is_none() && !m.on_hold() && (on_server || original);
         if candidate && m.looks_hollow() {
             let m = std::sync::Arc::make_mut(m);
             m.attachments_on_server = m.has_attachments();

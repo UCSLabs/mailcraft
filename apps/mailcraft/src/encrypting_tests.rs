@@ -320,6 +320,18 @@ fn the_owners_own_key_in_the_plan_is_not_looked_for_again() {
     assert!(read(&m, &ada).is_some(), "Sent Items stays readable");
 }
 
+/// A message to the owner alone, whose own key the host finds: Encrypted to that one.
+#[test]
+fn a_message_to_the_owner_alone_is_encrypted_to_the_key_found() {
+    let ada = public(&secret("Ada <ada@mail.example>", 75));
+    let mut m = Message { to: vec![Address::new("", "Ada@mail.example")], ..message(2) };
+    m.encrypt_with = Some(plan(SignatureFormat::OpenPgp, vec![]));
+    assert!(encrypt_with(&mut m, NOW, &mut seeded(2), &no_own).is_err());
+    assert!(mailcraft_mime_model::encryption_missing(&m));
+    encrypt_with(&mut m, NOW, &mut seeded(2), &|_, _, _, _| Ok(ada.clone())).unwrap();
+    assert!(read(&m, &secret("Ada <ada@mail.example>", 75)).is_some());
+}
+
 #[test]
 fn without_the_owners_own_key_it_is_held_and_never_sent_in_the_clear() {
     let maya = secret("Maya <maya@lumen.example>", 76);
@@ -458,19 +470,101 @@ fn the_owners_own_key_found_before_is_checked_again_when_used() {
     assert!(!still_usable(SignatureFormat::OpenPgp, b"junk", NOW));
 }
 
-/// #2222 (CodeRabbit on #1116): a look for the owner's own key that found none is kept a while, so
-/// that each save of a draft in between is refused at once and doesn't wait on GnuPG again.
+/// The owner's own key is looked for on a thread of its own: who asks is never kept waiting, and is told so.
+/// A look that found none is kept a while (#2222), so that no save of a draft in between asks GnuPG again.
 #[test]
-fn a_draft_save_doesnt_look_again_for_an_own_key_not_found() {
-    use mailcraft_engine::cmd::encrypting::Sealer;
-    static LOOKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+fn the_owners_own_key_is_looked_up_without_keeping_the_window_waiting() {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc::{Receiver, channel};
+
+    use mailcraft_engine::cmd::encrypting::{NotSealed, OwnKey, Sealer};
+    static LOOKS: AtomicUsize = AtomicUsize::new(0);
+    static GO: Mutex<Option<Receiver<()>>> = Mutex::new(None);
     fn none(_: SignatureFormat, _: &str, _: Option<&str>, _: i64) -> Result<Vec<u8>, String> {
-        LOOKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        LOOKS.fetch_add(1, Ordering::SeqCst);
+        // (It takes as long as this test likes, on a thread of its own.)
+        let go = GO.lock().unwrap().take().unwrap();
+        let _ = go.recv_timeout(std::time::Duration::from_secs(20));
         Err("none found".into())
     }
-    let sealer = crate::encrypting::DraftSealer::looking_with(none);
+    let (go, wait) = channel();
+    *GO.lock().unwrap() = Some(wait);
+    let (woken, wakes) = channel();
+    let woken = Mutex::new(woken);
+    let sealer = crate::encrypting::DraftSealer::looking_with(none, Arc::new(move || woken.lock().unwrap().send(()).unwrap()));
+    let form = SignatureFormat::OpenPgp;
     for _ in 0..3 {
-        assert_eq!(sealer.seal(SignatureFormat::OpenPgp, "ada@example.org", b"x", NOW), Err("none found".to_string()));
+        assert_eq!(sealer.finds_own_key(form, "ada@example.org", NOW), OwnKey::LookingUp);
+        assert_eq!(sealer.seal(form, "ada@example.org", b"x", NOW), Err(NotSealed::LookingUp));
     }
-    assert_eq!(LOOKS.load(std::sync::atomic::Ordering::SeqCst), 1);
+    go.send(()).unwrap();
+    wakes.recv().unwrap();
+    for _ in 0..3 {
+        assert_eq!(sealer.finds_own_key(form, "ada@example.org", NOW), OwnKey::NotFound);
+        assert_eq!(sealer.seal(form, "ada@example.org", b"x", NOW), Err(NotSealed::from("none found")));
+    }
+    assert_eq!(LOOKS.load(Ordering::SeqCst), 1);
+}
+
+/// A store that never answers: past a limit there is no own key, so that the owner is asked and told what to do,
+/// and no other look for that address is begun beside the one that hangs.
+#[test]
+fn a_look_that_never_ends_is_given_up_on_and_not_repeated() {
+    use mailcraft_engine::cmd::encrypting::{OwnKey, Sealer};
+    fn hangs(_: SignatureFormat, _: &str, _: Option<&str>, _: i64) -> Result<Vec<u8>, String> {
+        std::thread::sleep(std::time::Duration::from_secs(600));
+        Err("too late".into())
+    }
+    let form = SignatureFormat::Smime;
+    // (Each look holds the wake from before its thread runs: how many are going on.)
+    let wake = Arc::new(|| {});
+    let mut sealer = crate::encrypting::DraftSealer::looking_with(hangs, wake.clone());
+    let looks = || Arc::strong_count(&wake) - 2;
+    assert_eq!(sealer.finds_own_key(form, "ada@example.org", NOW), OwnKey::LookingUp);
+    assert_eq!(looks(), 1);
+    sealer.lasts = std::time::Duration::ZERO;
+    for _ in 0..3 {
+        assert_eq!(sealer.finds_own_key(form, "ada@example.org", NOW), OwnKey::NotFound);
+        assert!(sealer.seal(form, "ada@example.org", b"x", NOW).is_err());
+    }
+    assert_eq!(looks(), 1);
+}
+
+/// A look for one address that hangs says nothing of another's: that one is looked for itself.
+#[test]
+fn only_an_address_looked_for_is_not_found() {
+    use mailcraft_engine::cmd::encrypting::{NotSealed, OwnKey, Sealer};
+    fn adas_hangs(_: SignatureFormat, address: &str, _: Option<&str>, _: i64) -> Result<Vec<u8>, String> {
+        if address == "ada@example.org" {
+            std::thread::sleep(std::time::Duration::from_secs(600));
+        }
+        Err(format!("none for {address}"))
+    }
+    let (woken, wakes) = std::sync::mpsc::channel();
+    let woken = std::sync::Mutex::new(woken);
+    let sealer = crate::encrypting::DraftSealer::looking_with(adas_hangs, Arc::new(move || woken.lock().unwrap().send(()).unwrap()));
+    let form = SignatureFormat::Smime;
+    for address in ["ada@example.org", "office@example.org"] {
+        assert_eq!(sealer.finds_own_key(form, address, NOW), OwnKey::LookingUp, "{address}");
+    }
+    wakes.recv_timeout(std::time::Duration::from_secs(20)).expect("the other address was looked for");
+    assert_eq!(sealer.seal(form, "office@example.org", b"x", NOW), Err(NotSealed::from("none for office@example.org")));
+    assert_eq!(sealer.finds_own_key(form, "ada@example.org", NOW), OwnKey::LookingUp);
+}
+
+/// A look that breaks off has ended: no own key, and the window is told, rather than waited for.
+#[test]
+fn a_look_that_breaks_off_has_ended() {
+    use mailcraft_engine::cmd::encrypting::{OwnKey, Sealer};
+    fn breaks(_: SignatureFormat, _: &str, _: Option<&str>, _: i64) -> Result<Vec<u8>, String> {
+        panic!("a look that breaks off, for a test")
+    }
+    let (woken, wakes) = std::sync::mpsc::channel();
+    let woken = std::sync::Mutex::new(woken);
+    let sealer = crate::encrypting::DraftSealer::looking_with(breaks, Arc::new(move || woken.lock().unwrap().send(()).unwrap()));
+    let form = SignatureFormat::OpenPgp;
+    assert_eq!(sealer.finds_own_key(form, "ada@example.org", NOW), OwnKey::LookingUp);
+    wakes.recv_timeout(std::time::Duration::from_secs(20)).expect("the window is told");
+    assert_eq!(sealer.finds_own_key(form, "ada@example.org", NOW), OwnKey::NotFound);
 }

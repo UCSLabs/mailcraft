@@ -7,6 +7,7 @@ use std::sync::Arc;
 use crate::{AUTH_AS, DIRECTIONALITY, MAX_AUTH_AS, is_results_aside};
 use crate::{Attachment, FlagStatus, Importance, Message};
 
+use crate::body_parts::{Pieces, is_exchange_name};
 use crate::header::{self, Headers, Params, parse_params};
 use crate::words::{decode_words, has_words};
 use crate::{address, charset, media, transfer};
@@ -60,14 +61,18 @@ const MAX_IDS: usize = 1000;
 /// the unstructured ones, whose encoded-words are decoded).
 /// Leaves `id`, `account`, `folder` and `uid` at 0 and `draft`, `pinned`, `forwarded` false.
 ///
-/// The body: the first `text/plain` part that isn't an attachment is `body.text`, the first
-/// `text/html` part is `body.html`. Further text parts outside a `multipart/alternative` (a
-/// mailing list's footer) are added to the end. When there is HTML and no plain text, `body.text`
-/// is made from the HTML, so it is always the readable text. Line ends are `\n`.
+/// The body: every `text/plain` and `text/html` part that isn't an attachment, in order (a
+/// mailing list's footer, or what Apple Mail writes after a file); of a `multipart/alternative`,
+/// the first `text/plain` is `body.text` and the first `text/html` is `body.html`. When any part
+/// is HTML, `body.html` has them all, the plain ones written as HTML. When there is HTML and no
+/// plain text, `body.text` is made from the HTML, so it is always the readable text. A part that
+/// the body can't show whole is an attachment besides. Line ends are `\n`.
 ///
 /// Attachments: every part with `Content-Disposition: attachment`, every part with a file name,
-/// and every part that is neither text nor multipart. A `message/rfc822` part is one attachment;
-/// it is not opened. `inline` is set for `Content-Disposition: inline`, and for a part with a
+/// and every part that is neither text nor multipart. A text part under a name that Exchange made
+/// up (`ATT00001.htm`) is not one when it is a part of the `multipart/mixed` or
+/// `multipart/related` that the text before it is in: it goes on with that text. A
+/// `message/rfc822` part is one attachment; it is not opened. `inline` is set for `Content-Disposition: inline`, and for a part with a
 /// `Content-ID` inside `multipart/related`. An S/MIME opaque signed part (`application/pkcs7-mime`
 /// signed data, #30) is an attachment, and what it holds is read as if it stood in its place:
 /// its text joins the body and its files the attachments. A TNEF stream (`winmail.dat`,
@@ -79,14 +84,25 @@ pub fn parse(bytes: &[u8]) -> Message {
     parse_opening(bytes, MAX_OPAQUE_BYTES)
 }
 
+/// [`parse`] without opening a TNEF stream (`winmail.dat`): the files as they were attached, one for
+/// one, for a message to be compared with the one it was written from. One that came without a name
+/// has none here ([`unnamed_file`] says what it is called).
+pub fn parse_attached(bytes: &[u8]) -> Message {
+    parse_walking(bytes, Walk { opaque_limit: MAX_OPAQUE_BYTES, tnef: MAX_TNEF, nameless: true, ..Walk::default() })
+}
+
 /// [`parse`], opening at most `opaque_limit` bytes of opaque signed parts (for the tests, which
 /// have no 64 MB to spare).
 pub(crate) fn parse_opening(bytes: &[u8], opaque_limit: usize) -> Message {
+    parse_walking(bytes, Walk { opaque_limit, ..Walk::default() })
+}
+
+fn parse_walking(bytes: &[u8], mut walk: Walk) -> Message {
     let (headers, body) = header::split(bytes, true);
     let mut message = Message::default();
     read_headers(&headers, &mut message);
-    let mut walk = Walk { opaque_limit, ..Walk::default() };
     walk.part(&headers, body, 0, Parent::None);
+    (walk.text, walk.html) = walk.pieces.join();
     // The HTML is read once: its text (when there is no plain part to use) and the words it hides.
     let (html_text, hidden) = walk.html.as_deref().map(mailcraft_html::text_and_hidden).unzip();
     message.hidden_text = hidden.unwrap_or_default();
@@ -104,7 +120,7 @@ pub(crate) fn parse_opening(bytes: &[u8], opaque_limit: usize) -> Message {
         (None, None) => String::new(),
     };
     message.body.html = walk.html;
-    message.attachments = walk.attachments;
+    message.attachments = walk.pieces.with_listed(walk.attachments);
     message.parts_cut = walk.cut;
     message
 }
@@ -312,12 +328,15 @@ enum Parent {
     None,
     Alternative,
     Related,
+    Mixed,
     Other,
 }
 
 /// What a walk over the MIME tree has found.
 #[derive(Default)]
 struct Walk {
+    /// The text parts, and the body put together of them once the walk is over.
+    pieces: Pieces,
     text: Option<String>,
     html: Option<String>,
     attachments: Vec<Attachment>,
@@ -333,6 +352,8 @@ struct Walk {
     /// TNEF streams opened so far ([`MAX_TNEF`]), and the text of the first that had one.
     tnef: usize,
     tnef_text: Option<String>,
+    /// A file without a name is given none ([`parse_attached`]).
+    nameless: bool,
 }
 
 impl Walk {
@@ -353,39 +374,61 @@ impl Walk {
             }
             let Some(boundary) = content_type.get("boundary").filter(|b| !b.is_empty()) else {
                 // Nothing to split on: show what is there rather than nothing.
-                self.add_text(charset::unix_lines(&charset::guess(body)), parent);
+                let file = Attachment {
+                    name: media::default_name(UNDECLARED),
+                    mime: UNDECLARED.to_string(),
+                    data: Arc::new(body.to_vec()),
+                    ..Attachment::default()
+                };
+                self.pieces.add(charset::unix_lines(&charset::guess(body)), false, false, (self.attachments.len(), file));
                 return;
             };
             let kind = match subtype {
                 "alternative" => Parent::Alternative,
                 "related" => Parent::Related,
+                "mixed" => Parent::Mixed,
                 _ => Parent::Other,
             };
             // One piece more than there is room for says whether any were left out.
             let room = MAX_PARTS.saturating_sub(self.parts);
             let pieces = split_multipart(body, boundary, room.saturating_add(1));
             self.cut |= pieces.len() > room;
+            let start = self.pieces.enter();
+            let mut versions = Vec::new();
             for piece in pieces.into_iter().take(room) {
                 let (part_headers, part_body) = header::split(piece, false);
                 self.part(&part_headers, part_body, depth + 1, kind);
+                if kind == Parent::Alternative {
+                    versions.push(self.pieces.take_version());
+                }
             }
+            self.pieces.leave(start);
+            self.pieces.choose(versions);
             return;
         }
 
         let disposition = headers.get("content-disposition").map(parse_params).unwrap_or_default();
         let file_name = file_name(&content_type, &disposition);
         let attached = disposition.value == "attachment" || file_name.is_some();
+        // A text Exchange named is the body's, marked `attachment` or not, only as a direct part of
+        // the multipart whose text it goes on with.
+        let goes_on = matches!(disposition.value.as_str(), "" | "inline" | "attachment")
+            && matches!(parent, Parent::Mixed | Parent::Related)
+            && self.pieces.has_text_here()
+            && file_name.as_deref().is_some_and(|name| is_exchange_name(name, media_type));
+        let content_id =
+            headers.get("content-id").map(|v| v.trim().trim_start_matches('<').trim_end_matches('>').trim().to_string()).unwrap_or_default();
+        let inline = disposition.value == "inline" || (!content_id.is_empty() && parent == Parent::Related);
         let encoding = headers.get("content-transfer-encoding").map(|e| e.trim().to_ascii_lowercase()).unwrap_or_default();
 
-        if !attached && (media_type == "text/plain" || media_type == "text/html") {
+        if (!attached || goes_on) && (media_type == "text/plain" || media_type == "text/html") {
             // The line end that closes a message is not part of its text.
             let raw = if depth == 0 { body.strip_suffix(b"\r\n").or_else(|| body.strip_suffix(b"\n")).unwrap_or(body) } else { body };
-            let text = shown_text(&decode(raw, &encoding), &content_type);
-            if media_type == "text/html" {
-                self.add_html(text, parent)
-            } else {
-                self.add_text(text, parent)
-            }
+            let data = decode(raw, &encoding);
+            let text = shown_text(&data, &content_type);
+            let name = file_name.unwrap_or_else(|| if self.nameless { String::new() } else { media::default_name(media_type) });
+            let file = Attachment { name, mime: media_type.to_string(), content_id, inline, data: Arc::new(data) };
+            self.pieces.add(text, media_type == "text/html", goes_on, (self.attachments.len(), file));
             return;
         }
         // Other text alternatives (AMP, enriched, watch) are more renderings of the body, not files.
@@ -393,8 +436,6 @@ impl Walk {
             return;
         }
 
-        let content_id =
-            headers.get("content-id").map(|v| v.trim().trim_start_matches('<').trim_end_matches('>').trim().to_string()).unwrap_or_default();
         let mime = match declared {
             Some(t) => t.to_string(),
             None => media::media_type_for(file_name.as_deref().unwrap_or("")).to_string(),
@@ -402,12 +443,7 @@ impl Walk {
         let data = Arc::new(decode(body, &encoding));
         // An attached message with no name of its own goes by its subject (#3112), as Outlook
         // shows one: several `message.eml` say nothing of what they are.
-        let name = match file_name {
-            Some(name) => name,
-            None if media::is_message_type(&mime) => message_file_name(&data).unwrap_or_else(|| media::default_name(&mime)),
-            None => media::default_name(&mime),
-        };
-        let inline = disposition.value == "inline" || (!content_id.is_empty() && parent == Parent::Related);
+        let name = file_name.unwrap_or_else(|| if self.nameless { String::new() } else { unnamed_file(&mime, &data) });
         // A TNEF stream (`winmail.dat`): the files Outlook wrapped in it come first, then the
         // stream itself, which keeps what of it isn't read here.
         // (Never a signature's part, whatever it is called: files taken out of it would be shown as
@@ -470,35 +506,6 @@ impl Walk {
         }
         true
     }
-
-    fn add_text(&mut self, text: String, parent: Parent) {
-        match &mut self.text {
-            None => self.text = Some(text),
-            // Another rendering of the same body.
-            Some(_) if parent == Parent::Alternative => {}
-            Some(_) if text.trim().is_empty() => {}
-            Some(body) => {
-                if let Some(html) = &mut self.html {
-                    html.push_str(&mailcraft_html::from_text(&text));
-                }
-                if !body.is_empty() {
-                    body.push_str(if body.ends_with('\n') { "\n" } else { "\n\n" });
-                }
-                body.push_str(&text);
-            }
-        }
-    }
-
-    fn add_html(&mut self, html: String, parent: Parent) {
-        match &mut self.html {
-            None => self.html = Some(html),
-            Some(_) if parent == Parent::Alternative => {}
-            Some(body) => {
-                body.push('\n');
-                body.push_str(&html);
-            }
-        }
-    }
 }
 
 /// What a part that doesn't say what it is, is (RFC 2045 §5.2).
@@ -507,6 +514,12 @@ const UNDECLARED: &str = "text/plain";
 /// The media type a part says it is of, when it says one.
 fn declared_type(content_type: &Params) -> Option<&str> {
     Some(content_type.value.as_str()).filter(|t| is_media_type(t))
+}
+
+/// What a file that came without a name is called: by its type, and an attached message by its subject.
+pub fn unnamed_file(media_type: &str, data: &[u8]) -> String {
+    let subject = if media::is_message_type(media_type) { message_file_name(data) } else { None };
+    subject.unwrap_or_else(|| media::default_name(media_type))
 }
 
 /// The name of the file a part is sent as, when it is given one.

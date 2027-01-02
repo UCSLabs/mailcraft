@@ -444,6 +444,91 @@ fn a_signers_certificate_is_framed() {
     assert!(bare.is_empty(), "{bare:?}");
 }
 
+/// The titles of meetings whose answers are given up with a calendar server's settings are an
+/// organizer's words.
+#[test]
+fn the_meetings_a_server_change_leaves_unanswered_are_framed() {
+    use mailcraft_engine::model::{self, remote};
+    let elsewhere = Some("https://other.example.org/cal/");
+    // (One that waits here never went; one that is out may be on the server.)
+    for (command, homes, out, key) in [
+        ("account.davOff", None, None, "unsent"),
+        ("account.davSet", elsewhere, None, "unsent"),
+        ("account.davOff", None, Some(model::DavPutOver::NotNow), "unanswered"),
+        ("account.davSet", elsewhere, Some(model::DavPutOver::NotNow), "unanswered"),
+        ("account.edit", None, None, "unsent"),
+    ] {
+        let mut f = fixture();
+        let home = "https://dav.example.org/cal/ada/";
+        f.session.switch_dav(Some("1"));
+        let account = f.session.mailbox.account_mut(f.account).unwrap();
+        account.kind = model::AccountKind::Imap;
+        account.dav = Some(model::DavServer {
+            calendar_homes: vec![home.into()],
+            collections: vec![model::DavCollectionState { href: format!("{home}work/"), ..Default::default() }],
+            ..Default::default()
+        });
+        f.session.mailbox.event_changes.push(remote::EventChange {
+            account: f.account,
+            kind: remote::EventChangeKind::Respond,
+            remote: format!("{home}work/m.ics"),
+            base: Some(Box::new(model::Event { title: marked("title"), ..Default::default() })),
+            out,
+            ..Default::default()
+        });
+        let mut params = json!({"id": f.account});
+        if let Some(home) = homes {
+            params["calendarHomes"] = json!([home]);
+        }
+        if command == "account.edit" {
+            params["kind"] = json!("microsoft");
+        }
+        let mut h = Headless::new(f.session, mailcraft_engine::agent::Class::ALL.to_vec());
+        let r = call_tool(&mut h, &Policy::default(), "execute", &json!({"command": command, "params": params}));
+        let text = r.content[0]["text"].as_str().unwrap();
+        assert!(!r.is_error, "{command}: {text}");
+        let said: Value = serde_json::from_str(text).unwrap();
+        let title = said[key][0].as_str().unwrap();
+        assert!(title.starts_with(UNTRUSTED_OPEN) && title.ends_with(UNTRUSTED_CLOSE), "{command}: {title}");
+        let mut bare = Vec::new();
+        bare_marks(&said, "", &mut bare);
+        assert!(bare.is_empty() && said["untrusted"] == json!(true), "{command}: {bare:?}");
+    }
+}
+
+/// So is the title of the meeting whose earlier answer is taken back from the Outbox.
+#[test]
+fn the_meeting_of_an_answer_taken_back_is_framed() {
+    use mailcraft_engine::model::{Address, Attachment, FolderKind, Message};
+    let mut f = fixture();
+    f.session.mailbox.account_mut(f.account).unwrap().kind = mailcraft_engine::model::AccountKind::Imap;
+    let inbox = f.session.mailbox.folder_of_kind(f.account, FolderKind::Inbox).unwrap();
+    let ics = format!(
+        "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:taken\r\nDTSTART:20991120T100000Z\r\nDURATION:PT1H\r\nSUMMARY:{}\r\n\
+ORGANIZER:mailto:bo@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        marked("title")
+    );
+    let invitation = Message {
+        folder: inbox,
+        from: Address::new("Bo", "bo@example.org"),
+        attachments: vec![Attachment::new("invite.ics", "text/calendar", ics.into_bytes())],
+        ..Default::default()
+    };
+    let message = f.session.mailbox.add_message(invitation).unwrap();
+    f.session.run("calendar.respond", &json!({"message": message, "response": "decline", "send": true})).unwrap();
+    let mut h = Headless::new(f.session, mailcraft_engine::agent::Class::ALL.to_vec());
+    let params = json!({"message": message, "response": "accept", "send": true});
+    let r = call_tool(&mut h, &Policy::default(), "execute", &json!({"command": "calendar.respond", "params": params}));
+    let text = r.content[0]["text"].as_str().unwrap();
+    assert!(!r.is_error, "{text}");
+    let said: Value = serde_json::from_str(text).unwrap();
+    let title = said["takenBack"][0].as_str().unwrap();
+    assert!(title.starts_with(UNTRUSTED_OPEN) && title.ends_with(UNTRUSTED_CLOSE), "{title}");
+    let mut bare = Vec::new();
+    bare_marks(&said, "", &mut bare);
+    assert!(bare.is_empty() && said["untrusted"] == json!(true), "{bare:?}");
+}
+
 /// A host that answers every method with `answer`, a window and all.
 struct Answering(Value);
 
@@ -964,9 +1049,18 @@ const WRITTEN_PARAMS: &[&str] = &[
     "failure",
     "removed",
     "unknown",
+    "copies",
+    // (`account.senderAddresses`: framed as every such answer is.)
+    "told",
     // `compose.sign`'s answer: the label of the key the account signs with (#30). The key itself
     // is chosen only in the window (`account.setSigning` is never an agent's).
     "key",
+    // The titles of meetings whose answers go with a calendar server's settings (`account.davSet`,
+    // `account.davOff`): an organizer wrote them, so they are framed, and nothing takes them back.
+    "unanswered",
+    // The program's own word for what it showed (`sync.sendHeldChanges`, `sync.useFileRules`): 16
+    // hexadecimal digits, compared and nothing else. Neither command is ever an agent's.
+    "seen",
 ];
 
 #[test]
@@ -994,4 +1088,23 @@ fn every_param_that_takes_text_is_reviewed() {
         }
     }
     assert!(unreviewed.is_empty(), "params that take text, neither naming nor written: {unreviewed:?}");
+}
+
+/// The names and addresses of contacts folders, which a server gave, are framed too (#1275).
+#[test]
+fn what_people_folders_lists_is_framed() {
+    use mailcraft_engine::model::contact_sync::{ContactFolder, FolderOwner};
+    use mailcraft_engine::model::{Account, AccountKind};
+    let mut s = Session::at(mailcraft_engine::sample::mailbox(now(), 0), now(), 0);
+    let (account, id) = (s.mailbox.alloc_id(), s.mailbox.alloc_id());
+    s.mailbox.accounts.push(Account { id: account, kind: AccountKind::Jmap, email: "ada@example.org".into(), ..Default::default() });
+    let owner = FolderOwner::Person(marked("address"));
+    s.mailbox.contact_folders.push(ContactFolder { id, account, name: marked("name"), owner, ..Default::default() });
+    let mut h = Headless::new(s, Vec::new());
+    let r = call_tool(&mut h, &Policy::default(), "execute", &json!({"command": "people.folders", "params": {"account": account}}));
+    let text = r.content.first().and_then(|c| c["text"].as_str()).unwrap_or_default();
+    assert!(!r.is_error && text.contains("Hostile"), "{text}");
+    let mut bare = Vec::new();
+    bare_marks(&serde_json::from_str(text).unwrap(), "", &mut bare);
+    assert!(bare.is_empty(), "{bare:?}");
 }

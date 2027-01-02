@@ -74,7 +74,8 @@ impl Headless {
     fn run_gated(&mut self, id: &str, params: &Value) -> Result<Value, String> {
         // What the window would lose (`unsaved`) is the window's to say (#494); headless there is
         // none, and nothing is the owner's.
-        let mut params = params.clone();
+        // (And numbers are read as the commands read them, before anything judges them.)
+        let mut params = mailcraft_engine::p::plain_numbers(params.clone());
         if let Some(fields) = params.as_object_mut() {
             fields.remove("unsaved");
         }
@@ -115,7 +116,7 @@ impl Backend for Headless {
                 let p = params.get("params").cloned().filter(|v| !v.is_null()).unwrap_or(json!({}));
                 self.run(&id, &p)
             }
-            "engine.commands" => Ok(self.session.registry.describe()),
+            "engine.commands" => Ok(self.session.registry.describe(self.session.key_set())),
             "mailbox.inspect" => self.session.run("file.info", &json!({})).map_err(|e| e.to_string()),
             "ui.parity" => Ok(mailcraft_engine::catalog::parity(&self.session.registry)),
             // Headless, the mailbox is open from the start.
@@ -145,6 +146,8 @@ mod hidden_text_tests;
 #[cfg(test)]
 mod mailbox_lock_tests;
 #[cfg(test)]
+mod send_unanswered_tests;
+#[cfg(test)]
 mod send_warnings_tests;
 #[cfg(test)]
 mod server_tests;
@@ -154,5 +157,7 @@ mod shared_window_tests;
 mod shown_text_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod text_after_file_tests;
 #[cfg(test)]
 mod undo_zone_tests;

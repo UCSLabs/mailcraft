@@ -341,3 +341,21 @@ fn follows_the_server(held: bool) {
     apply_ews_mail(&mut s, EwsMailResult { pages: vec![page], partial: true, ..piece(account) }).unwrap();
     assert_eq!(s.mailbox.message(a).unwrap().folder, inbox, "held: {held}");
 }
+
+/// A message that came with a mailbox file and is held is nothing this server refused: a draft of the
+/// owner's with its Message-ID stays the owner's draft.
+#[test]
+fn a_draft_is_not_taken_for_a_held_message_that_came_with_a_file() {
+    for came in [false, true] {
+        let (mut s, account, original, _) = setup();
+        let (id, message_id) = queued(&mut s, account, original);
+        if came {
+            crate::cmd::from_file::hold(&mut s.mailbox, Default::default());
+        } else {
+            answered(&mut s, account, id, denied());
+        }
+        assert!(!s.mailbox.message(id).unwrap().held.is_empty());
+        drafts_listing(&mut s, account, vec![copy_in_drafts(&message_id, "D1")]);
+        assert_eq!((with_id(&s, &message_id).len(), in_drafts(&s, account)), if came { (2, 1) } else { (1, 0) });
+    }
+}

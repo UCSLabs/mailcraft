@@ -48,8 +48,8 @@ fn app(store: &Store, seen: &Seen) -> MailApp {
     a
 }
 
-const OLD: &str = "password:avery@mail.example|imap=imap.mail.example:993|smtp=smtp.mail.example:465";
-const NEW: &str = "password:avery@mail.example|imap=imap.attacker.example:993|smtp=smtp.mail.example:465";
+const OLD: &str = "password:avery@mail.example|imap=imap.mail.example:993|smtp=smtp.mail.example:465|user=avery@mail.example";
+const NEW: &str = "password:avery@mail.example|imap=imap.attacker.example:993|smtp=smtp.mail.example:465|user=avery@mail.example";
 
 fn add(a: &mut MailApp) -> u64 {
     let r = a.execute(
@@ -277,7 +277,10 @@ fn secrets_kept_the_old_way_move_once_to_the_servers_of_the_account() {
     crate::secret_read_tests::settle(&mut a);
 
     assert_eq!(store.get(OLD).as_deref(), Some("pw"));
-    assert_eq!(store.get("refresh:avery@mail.example|imap=imap.mail.example:993|smtp=smtp.mail.example:465").as_deref(), Some("ref"));
+    assert_eq!(
+        store.get("refresh:avery@mail.example|imap=imap.mail.example:993|smtp=smtp.mail.example:465|user=avery@mail.example").as_deref(),
+        Some("ref")
+    );
     assert!(store.get("password:avery@mail.example").is_none() && store.get("refresh:avery@mail.example").is_none());
     assert_eq!(store.get("password:other@mail.example").as_deref(), Some("not ours"));
     assert!(a.ui.sign_ins_bound);

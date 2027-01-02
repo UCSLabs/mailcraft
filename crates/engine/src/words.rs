@@ -502,7 +502,7 @@ pub struct Index {
     file_len: u64,
     /// First word number not yet written to the file.
     new_words_from: u32,
-    /// Records waiting to be written.
+    /// Records waiting to be written; none are added while there is no file to write ([`Index::logs`]).
     pending: Vec<u8>,
     /// Writing to the file failed: the index goes on in memory only.
     broken: bool,
@@ -524,10 +524,17 @@ impl Index {
     /// error says why the file can't be used (damaged, another version, too large), and it is
     /// for the caller to throw it away.
     pub fn open(file: &Path) -> Result<Index, String> {
+        Self::open_while(file, &|| true)?.ok_or_else(|| "reading the index was cancelled".into())
+    }
+
+    /// A cancelled read has no result. Only an error describes an unusable file.
+    fn open_while(file: &Path, active: &impl Fn() -> bool) -> Result<Option<Index>, String> {
         let mut index = Index::new(Some(file.to_path_buf()));
-        let f = match std::fs::File::open(file) {
+        #[cfg(any(test, feature = "test-support"))]
+        crate::test_support::wait_to_open(file);
+        let f = match crate::store::open_single(file, |o| o.read(true)) {
             Ok(f) => f,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(index),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(active().then_some(index)),
             Err(e) => return Err(format!("it can't be read ({e})")),
         };
         let len = f.metadata().map_err(|e| format!("it can't be read ({e})"))?.len();
@@ -535,15 +542,17 @@ impl Index {
             return Err("it is larger than an index is ever written".into());
         }
         let mut r = std::io::BufReader::with_capacity(1 << 20, f);
-        index.read_from(&mut r, len)?;
-        Ok(index)
+        Ok(index.read_from(&mut r, len, active)?.then_some(index))
     }
 
-    fn read_from(&mut self, r: &mut impl std::io::Read, len: u64) -> Result<(), String> {
+    fn read_from(&mut self, r: &mut impl std::io::Read, len: u64, active: &impl Fn() -> bool) -> Result<bool, String> {
+        if !active() {
+            return Ok(false);
+        }
         let mut head = [0u8; HEADER_LEN as usize];
         if len < HEADER_LEN || r.read_exact(&mut head).is_err() {
             // An empty file (created, then stopped before the header): nothing in it.
-            return if len == 0 { Ok(()) } else { Err("it is cut short".into()) };
+            return if len == 0 { Ok(true) } else { Err("it is cut short".into()) };
         }
         if head.get(..8) != Some(MAGIC.as_slice()) {
             return Err("it isn't a word index".into());
@@ -556,6 +565,9 @@ impl Index {
         let mut frame = [0u8; 5];
         let mut payload = Vec::new();
         loop {
+            if !active() {
+                return Ok(false);
+            }
             if len - at < FRAME {
                 // Nothing more, or a record cut short at its start.
                 break;
@@ -599,7 +611,7 @@ impl Index {
         self.order = order;
         self.new_words_from = count as u32;
         self.pack_in_memory();
-        Ok(())
+        Ok(active())
     }
 
     fn word(&self, id: u32) -> &str {
@@ -890,6 +902,12 @@ impl Index {
         slot
     }
 
+    /// Whether what changes is recorded for the file: not in memory only, where [`Index::flush`]
+    /// would throw the records away ([`Index::compact`] writes everything without them).
+    fn logs(&self) -> bool {
+        self.file.is_some() && !self.broken
+    }
+
     /// Take slot `slot` out; `log`: and say so in the file.
     fn kill(&mut self, slot: u32, log: bool) {
         let Some(s) = self.slots.get_mut(slot as usize) else { return };
@@ -902,7 +920,7 @@ impl Index {
         if self.by_id.get(&s.id) == Some(&slot) {
             self.by_id.remove(&s.id);
         }
-        if log {
+        if log && self.logs() {
             let mut p = Vec::new();
             put_varint(&mut p, 1);
             put_varint(&mut p, u64::from(slot));
@@ -1011,12 +1029,14 @@ impl Index {
     /// Use up the next slot as one already taken out, here and in the file: the postings that
     /// went in for it before one failed must not become a later message's.
     fn add_dead_slot(&mut self, id: Id, fp: u64) {
-        let mut p = Vec::with_capacity(18);
-        put_varint(&mut p, 1);
-        p.extend_from_slice(&id.to_le_bytes());
-        p.extend_from_slice(&fp.to_le_bytes());
-        p.push(0);
-        record(&mut self.pending, SLOTS, &p);
+        if self.logs() {
+            let mut p = Vec::with_capacity(18);
+            put_varint(&mut p, 1);
+            p.extend_from_slice(&id.to_le_bytes());
+            p.extend_from_slice(&fp.to_le_bytes());
+            p.push(0);
+            record(&mut self.pending, SLOTS, &p);
+        }
         let slot = self.add_slot(id, fp);
         self.kill(slot, false);
     }
@@ -1056,20 +1076,28 @@ impl Index {
             self.kill(old, true);
         }
         let slot = self.slots.len() as u32;
-        let mut p = Vec::with_capacity(16 + entries.len() * 4);
-        p.extend_from_slice(&doc.id.to_le_bytes());
-        p.extend_from_slice(&doc.fp.to_le_bytes());
-        put_varint(&mut p, entries.len() as u64);
+        let logs = self.logs();
+        let mut p = Vec::new();
+        if logs {
+            p.reserve(16 + entries.len() * 4);
+            p.extend_from_slice(&doc.id.to_le_bytes());
+            p.extend_from_slice(&doc.fp.to_le_bytes());
+            put_varint(&mut p, entries.len() as u64);
+        }
         for (id, mask) in entries {
             if !self.push_posting(id, slot, mask) {
                 self.add_dead_slot(doc.id, doc.fp);
                 log::warn!("search: a word's posting can't be added; leaving document for later retry");
                 return false;
             }
-            put_varint(&mut p, u64::from(id));
-            p.push(mask);
+            if logs {
+                put_varint(&mut p, u64::from(id));
+                p.push(mask);
+            }
         }
-        record(&mut self.pending, DOC, &p);
+        if logs {
+            record(&mut self.pending, DOC, &p);
+        }
         self.add_slot(doc.id, doc.fp);
         if let Some(m) = seen {
             self.note_seen(m);
@@ -1337,7 +1365,7 @@ fn append(file: &Path, len: u64, bytes: &[u8]) -> std::io::Result<u64> {
         f.write_all(&header())?;
         (f, HEADER_LEN)
     } else {
-        let f = std::fs::OpenOptions::new().write(true).open(file)?;
+        let f = crate::store::open_single(file, |o| o.write(true))?;
         f.set_len(len)?;
         (f, len)
     };
@@ -1369,6 +1397,8 @@ const BATCH: usize = 256;
 /// is read the next time).
 pub struct Words {
     mailbox: PathBuf,
+    // The target the worker uses even if the mailbox was opened through a retargeted link.
+    worker_mailbox: PathBuf,
     shared: Arc<Shared>,
     thread: Option<std::thread::JoinHandle<()>>,
     /// The accounts of the mailbox when it was last brought in step: one gone since takes its
@@ -1397,7 +1427,7 @@ struct Shared {
     total: AtomicUsize,
     /// The background is reading (its file, or messages).
     building: AtomicBool,
-    /// Stop at the next message.
+    /// Stop at the next index record or message.
     cancel: AtomicBool,
     /// Counts the times the background finished: what was searched before may be answered
     /// otherwise now.
@@ -1453,8 +1483,10 @@ impl Words {
             written: std::sync::Mutex::new(Vec::new()),
         });
         // Not complete until it has been brought in step with the mailbox as it is once read.
+        let worker_mailbox = crate::store::settled_at(mailbox);
         let mut words = Words {
             mailbox: mailbox.to_path_buf(),
+            worker_mailbox,
             shared,
             thread: None,
             accounts: Vec::new(),
@@ -1470,7 +1502,7 @@ impl Words {
     /// Read `messages` into the index on the background's thread (its file first, `open`).
     fn build(&mut self, messages: Vec<Arc<Message>>, open: bool) {
         let shared = self.shared.clone();
-        let mailbox = self.mailbox.clone();
+        let mailbox = self.worker_mailbox.clone();
         shared.done.store(0, Ordering::Relaxed);
         shared.total.store(messages.len(), Ordering::Relaxed);
         shared.building.store(true, Ordering::Relaxed);
@@ -1484,10 +1516,10 @@ impl Words {
             Err(e) => {
                 // No thread to be had: the index is read here, at the next search.
                 log::warn!("search: the word index can't be built in the background ({e})");
-                let file = crate::store::words_file(&self.mailbox);
+                let file = crate::store::words_file(&self.worker_mailbox);
                 let mut index = lock(&self.shared.index);
                 if index.is_none() {
-                    *index = Some(open_or_new(&file));
+                    *index = open_or_new(&file, &self.shared.cancel);
                 }
                 self.shared.building.store(false, Ordering::Relaxed);
             }
@@ -1497,6 +1529,10 @@ impl Words {
     /// The mailbox file it is the index of.
     pub fn mailbox(&self) -> &Path {
         &self.mailbox
+    }
+
+    pub(crate) fn worker_mailbox(&self) -> &Path {
+        &self.worker_mailbox
     }
 
     /// The index, while nothing else changes it; `None` while its file is being read.
@@ -1523,6 +1559,15 @@ impl Words {
     /// in step, with nothing being read.
     pub fn complete(&self) -> bool {
         !self.building() && self.left == 0 && self.lock().is_some()
+    }
+
+    /// Ask the worker to stop without joining it.
+    pub(crate) fn cancel(&self) {
+        self.shared.cancel.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn worker_running(&self) -> bool {
+        self.thread.as_ref().is_some_and(|thread| !thread.is_finished())
     }
 
     /// Wait for the background to finish (tests, and the bench).
@@ -1678,24 +1723,29 @@ pub fn on_disk(mb: &Mailbox, m: &Message) -> bool {
 
 impl Drop for Words {
     fn drop(&mut self) {
-        self.shared.cancel.store(true, Ordering::Relaxed);
+        self.cancel();
         self.wait();
     }
 }
 
 /// The index in `file`, or an empty one in its place when it can't be used.
-fn open_or_new(file: &Path) -> Index {
-    // (An encrypted mailbox's is built anew each time the mailbox is opened, in memory.)
+fn open_or_new(file: &Path, cancel: &AtomicBool) -> Option<Index> {
+    let active = || !cancel.load(Ordering::Relaxed);
+    // An encrypted mailbox's index is built anew in memory each time it opens.
     if !crate::store::keeps_words(file) {
-        return Index::new(None);
+        return active().then(|| Index::new(None));
     }
-    match Index::open(file) {
+    match Index::open_while(file, &active) {
         Ok(index) => index,
-        Err(why) => {
+        Err(why) if active() => {
             log::info!("search: the mailbox's word index is built again: {why}");
-            let _ = std::fs::remove_file(file);
-            Index::new(Some(file.to_path_buf()))
+            // (Asked again: reading it may have taken a while, and another's may be there by now.)
+            if crate::store::keeps_words(file) {
+                let _ = std::fs::remove_file(file);
+            }
+            Some(Index::new(Some(file.to_path_buf())))
         }
+        Err(_) => None,
     }
 }
 
@@ -1704,8 +1754,11 @@ fn open_or_new(file: &Path) -> Index {
 /// the content cache is left alone.
 fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open: bool) {
     if open {
-        let index = open_or_new(&crate::store::words_file(mailbox));
+        let Some(index) = open_or_new(&crate::store::words_file(mailbox), &shared.cancel) else { return };
         *lock(&shared.index) = Some(index);
+    }
+    if shared.cancel.load(Ordering::Relaxed) {
+        return;
     }
     messages.sort_by_key(|m| std::cmp::Reverse((crate::list::when(m), m.id)));
     let reader = crate::store::Reader::new(mailbox);
@@ -1776,7 +1829,8 @@ fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open:
 /// Remove the word index kept beside the mailbox file at `mailbox`, as a wipe of the mailbox
 /// does (#177).
 pub fn remove(mailbox: &Path) -> std::io::Result<()> {
-    match std::fs::remove_file(crate::store::words_file(mailbox)) {
+    let file = crate::store::place_of(mailbox).map_err(std::io::Error::other)?;
+    match std::fs::remove_file(crate::store::words_file_at(&file)) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         done => done,
     }

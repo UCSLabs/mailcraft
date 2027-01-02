@@ -98,6 +98,11 @@ impl<T: Shed> Queue<T> {
         Next { queue: self.clone(), id }
     }
 
+    /// Takes out what waits and `keep` says no to.
+    pub(crate) fn retain(&self, keep: impl FnMut(&T) -> bool) {
+        self.lock().items.retain(keep);
+    }
+
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.lock().items.len()

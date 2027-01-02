@@ -501,7 +501,7 @@ fn a_password_field_offers_paste_alone() {
     a.session.driver.set_auto_sync(false);
     let r = a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}}));
     let account = r.unwrap()["id"].as_u64().unwrap();
-    a.dialog = Some(Dialog::Password { account, password: String::new().into(), shown: false, outgoing: false });
+    a.dialog = Some(Dialog::Password { account, password: String::new().into(), shown: false, outgoing: false, asked_for: None });
     let mut h = window(a);
     settle(&mut h, 2);
     frame(&mut h, vec![Event::Text("typed first".into())]);
@@ -1642,7 +1642,7 @@ fn pasted(into: Into, board: &Board, menu: bool) -> (String, Option<Selection>, 
             let account = a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"]
                 .as_u64()
                 .unwrap();
-            a.dialog = Some(Dialog::Password { account, password: String::new().into(), shown: false, outgoing: false });
+            a.dialog = Some(Dialog::Password { account, password: String::new().into(), shown: false, outgoing: false, asked_for: None });
             let mut h = window(a);
             settle(&mut h, 2);
             if menu {
@@ -1765,7 +1765,13 @@ fn a_dialog_leaves_the_keyboard_to_its_fields_menu() {
             _ => {
                 let r = a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}}));
                 (
-                    Dialog::Password { account: r.unwrap()["id"].as_u64().unwrap(), password: String::new().into(), shown: false, outgoing: false },
+                    Dialog::Password {
+                        account: r.unwrap()["id"].as_u64().unwrap(),
+                        password: String::new().into(),
+                        shown: false,
+                        outgoing: false,
+                        asked_for: None,
+                    },
                     Role::PasswordInput,
                 )
             }

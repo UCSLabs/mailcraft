@@ -277,3 +277,141 @@ fn a_mailbox_that_cant_be_looked_at_is_never_taken_for_a_first_start() {
     // Nothing was written or made.
     assert_eq!(std::fs::read(&not_a_folder).unwrap(), b"a file, not a folder");
 }
+
+/// Starting with `file`, which isn't there: the mailbox begun, as the window has it.
+#[cfg(unix)]
+fn begun(file: &Path) -> Arrival {
+    first_mailbox(false, Some(file.to_path_buf()), &OpenProgress::default(), None, None)
+}
+
+/// A mailbox begun where no file was is saved there, not where a link put there since leads.
+#[cfg(unix)]
+#[test]
+fn a_mailbox_begun_is_saved_where_it_was_begun() {
+    for theirs_is_a_mailbox in [false, true] {
+        let tmp = Temp::new(&format!("begun-{theirs_is_a_mailbox}"));
+        let (file, theirs) = (tmp.0.join("mailbox.mailcraft"), tmp.0.join("theirs"));
+        match theirs_is_a_mailbox {
+            true => drop(mailcraft_engine::store::save(&theirs, &mailbox(3)).unwrap()),
+            false => std::fs::write(&theirs, "theirs").unwrap(),
+        }
+        let before = std::fs::read(&theirs).unwrap();
+        let arrival = begun(&file);
+        std::os::unix::fs::symlink(&theirs, &file).unwrap();
+        let mut s = mailcraft_engine::Session::new(arrival.mailbox);
+        s.path = arrival.path;
+        assert!(s.run("file.save", &serde_json::json!({})).unwrap_err().to_string().contains("leads to another place"));
+        assert_eq!(std::fs::read(&theirs).unwrap(), before);
+        // What another program put there meanwhile is kept beside it.
+        std::fs::remove_file(&file).unwrap();
+        mailcraft_engine::store::save(&tmp.0.join("other"), &mailbox(2)).unwrap();
+        std::fs::rename(tmp.0.join("other"), &file).unwrap();
+        s.run("file.save", &serde_json::json!({})).unwrap();
+        assert!(everything(&tmp.0).iter().any(|(f, _)| f.to_string_lossy().contains(".changed-")));
+    }
+}
+
+/// A mailbox whose name is a link that leads nowhere is not begun there: the owner is told where it leads.
+#[cfg(unix)]
+#[test]
+fn nothing_is_begun_where_a_link_leads_nowhere() {
+    let tmp = Temp::new("nowhere");
+    let (file, nowhere) = (tmp.0.join("mailbox.mailcraft"), tmp.0.join("nowhere.mailcraft"));
+    std::os::unix::fs::symlink("nowhere.mailcraft", &file).unwrap();
+    let arrival = begun(&file);
+    assert!(arrival.path.is_none());
+    assert!(format!("{:?}", arrival.trouble).contains("nowhere.mailcraft"));
+    // Its folder, too.
+    std::os::unix::fs::symlink(tmp.0.join("gone"), tmp.0.join("mail")).unwrap();
+    assert!(begun(&tmp.0.join("mail/mailbox.mailcraft")).path.is_none());
+    // A link to a mailbox that is there opens it (#2432).
+    mailcraft_engine::store::save(&nowhere, &mailbox(3)).unwrap();
+    let arrival = begun(&file);
+    assert!(arrival.path.is_some() && arrival.mailbox.messages.len() == 3);
+}
+
+/// What a start of the program finds held in its mailbox: messages, and whether its rules are off.
+/// Each start is a process of its own with the settings folder `home`, as [`note_saves`] is said once in
+/// a run.
+fn a_start(home: &Path, used_before: bool, named: Option<&Path>, no_prefs: bool) -> String {
+    let mut run = std::process::Command::new(std::env::current_exe().unwrap());
+    run.args(["--exact", "launch::launch_tests::the_first_start_after_an_update_is_told_by_the_mailboxs_place", "--nocapture"]);
+    for var in ["XDG_CONFIG_HOME", "HOME", "APPDATA"] {
+        run.env(var, home);
+    }
+    run.env("MAILCRAFT_TEST_START", if used_before { "used" } else { "new" }).env_remove("MAILCRAFT_NO_PREFS");
+    if let Some(named) = named {
+        run.env("MAILCRAFT_TEST_NAMED", named);
+    }
+    if no_prefs {
+        run.env("MAILCRAFT_NO_PREFS", "1");
+    }
+    let out = run.output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    let found = said.lines().find_map(|l| l.split_once("found: ").map(|(_, found)| found.to_string()));
+    found.unwrap_or_else(|| panic!("{said}{}", String::from_utf8_lossy(&out.stderr)))
+}
+
+/// As `main` begins, up to the mailbox it opens.
+fn started() {
+    let used = std::env::var("MAILCRAFT_TEST_START").unwrap() == "used";
+    if let Some(settings) = mailcraft_control_key::settings_dir().filter(|_| crate::prefs_enabled()) {
+        note_saves(&settings, used);
+    }
+    let named = std::env::var_os("MAILCRAFT_TEST_NAMED").map(PathBuf::from);
+    let mb = first_mailbox(false, named, &OpenProgress::default(), None, None).mailbox;
+    println!("found: {} {} {:?}", mailcraft_engine::cmd::from_file::held_mail(&mb).len(), mb.from_file.rules_off, mb.from_file.why);
+}
+
+/// Only the mailbox in the place the settings have for it is taken for one from before the update, once:
+/// what waits in it is asked about, and its rules go on. One that was named to start with, and any in a
+/// run that keeps nothing, is from elsewhere.
+#[test]
+fn the_first_start_after_an_update_is_told_by_the_mailboxs_place() {
+    if std::env::var_os("MAILCRAFT_TEST_START").is_some() {
+        return started();
+    }
+    let mut mb = mailbox(1);
+    let (account, blocked) = (mb.accounts[0].id, "mallory@example.net".to_string());
+    mb.add_folder(account, None, "Outbox").ok();
+    let outbox = mb.folder_of_kind(account, mailcraft_model::FolderKind::Outbox).unwrap();
+    mb.add_message(Message { folder: outbox, account, subject: "Waits".into(), ..Default::default() }).unwrap();
+    mb.junk_lists_mut(account).blocked.push(blocked);
+    let (own, from_elsewhere) = ("1 false Update", "1 true Elsewhere");
+    let computer = |name: &str| {
+        let t = Temp::new(name);
+        let settings = if cfg!(target_os = "macos") {
+            t.0.join("Library/Application Support/MailCraft")
+        } else {
+            t.0.join(if cfg!(windows) { "MailCraft" } else { "mailcraft" })
+        };
+        std::fs::create_dir_all(&settings).unwrap();
+        let kept = settings.join("mailbox.mailcraft");
+        mailcraft_engine::store::save(&kept, &mb).unwrap();
+        (t, kept)
+    };
+
+    let (t, kept) = computer("update");
+    assert_eq!(a_start(&t.0, true, None, true), "0 false Elsewhere", "a run that keeps nothing opens no mailbox of its own");
+    assert_eq!(a_start(&t.0, true, Some(&kept), true), from_elsewhere);
+    // Started with another first: that isn't the mailbox from before, and takes nothing from it.
+    let other = t.0.join("other.mailcraft");
+    mailcraft_engine::store::save(&other, &mb).unwrap();
+    assert_eq!(a_start(&t.0, true, Some(&other), false), from_elsewhere);
+    assert_eq!(a_start(&t.0, true, None, false), own);
+    // Put in its place afterwards, a file is from elsewhere.
+    let (t, kept) = (t, kept);
+    std::fs::remove_file(&kept).unwrap();
+    mailcraft_engine::store::save(&kept, &mailbox(3)).unwrap();
+    assert_eq!(a_start(&t.0, true, None, false), "0 false Elsewhere");
+    let (_u, again) = computer("put-there");
+    std::fs::copy(&again, &kept).unwrap();
+    assert_eq!(a_start(&t.0, true, None, false), from_elsewhere);
+
+    // An installation that wasn't used before has no mailbox from before.
+    let (new, _) = computer("new");
+    assert_eq!(a_start(&new.0, false, None, false), from_elsewhere);
+    // Named, also by the path of its own.
+    let (named, kept) = computer("named");
+    assert_eq!(a_start(&named.0, true, Some(&kept), false), from_elsewhere);
+}

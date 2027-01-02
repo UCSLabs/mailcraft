@@ -7,6 +7,7 @@ package work.mailcraft.android
 import java.util.Base64
 import uniffi.mailcraft_mobile.AddressRecord
 import uniffi.mailcraft_mobile.AlignView
+import uniffi.mailcraft_mobile.AttachmentCheck
 import uniffi.mailcraft_mobile.AttachmentRecord
 import uniffi.mailcraft_mobile.BlockKindView
 import uniffi.mailcraft_mobile.BlockView
@@ -18,7 +19,9 @@ import uniffi.mailcraft_mobile.LineHeightView
 import uniffi.mailcraft_mobile.LineStyleView
 import uniffi.mailcraft_mobile.LineView
 import uniffi.mailcraft_mobile.MarkerView
+import uniffi.mailcraft_mobile.LinkRules
 import uniffi.mailcraft_mobile.MessageView
+import uniffi.mailcraft_mobile.OpenVerdict
 import uniffi.mailcraft_mobile.RowView
 import uniffi.mailcraft_mobile.SidesView
 import uniffi.mailcraft_mobile.SpanView
@@ -108,6 +111,7 @@ internal object Corpus {
         MessageView(
             1uL, id, 1uL, 1uL, ada, listOf(me), emptyList(), subject, 1_730_000_000L, false, false, emptyList(),
             attachments, blocks, false, remote, true,
+            linkRules = LinkRules(emptyList(), false),
         )
 
     val plain = Entry(
@@ -193,7 +197,7 @@ internal object Corpus {
                 ),
                 B.p("Let me know if the second row needs another look."),
             ),
-            attachments = listOf(AttachmentRecord(0u, "numbers.xlsx", "application/vnd.ms-excel", 48_213uL, false)),
+            attachments = listOf(AttachmentRecord(0u, AttachmentCheck(OpenVerdict.OPEN, "numbers.xlsx", "numbers.xlsx", "", false), "application/vnd.ms-excel", 48_213uL, false)),
         ),
         emptyList(),
     )
@@ -309,6 +313,6 @@ internal object Corpus {
         entry.view,
         MessageFacts(entry.view.from.address, junk = junk, vouched = vouched, known = false),
         entry.links.associateWith { LinkInfo(if (it.startsWith("mailto:")) LinkGoes.Composer else if (it.startsWith("tel:")) LinkGoes.Dialer else LinkGoes.Browser, it) },
-        entry.view.attachments.map { item(it.name, index = it.index, size = it.size.toLong()) },
+        entry.view.attachments.map { item(it.check.name, index = it.index, size = it.size.toLong()) },
     )
 }

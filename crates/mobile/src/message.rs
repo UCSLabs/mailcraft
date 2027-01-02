@@ -9,7 +9,7 @@ use mailcraft_html::Env;
 use mailcraft_model::{Attachment, FlagStatus, Id, Importance, Message};
 
 use crate::blocks::{self, Pictures};
-use crate::records::{AttachmentRecord, MessageView, PictureBytes};
+use crate::records::{AttachmentRecord, LinkRules, MessageView, PictureBytes};
 use crate::text::{self, MAX_CATEGORIES, MAX_LISTED, MAX_NAME, MAX_PEOPLE_IN_ITEM, MAX_SUBJECT};
 use crate::{Core, CoreError};
 
@@ -106,6 +106,7 @@ impl Core {
                 .count();
             let people = |a: &[mailcraft_model::Address]| text::first(a, MAX_PEOPLE_IN_ITEM, crate::queries::address);
             let listed: std::collections::HashSet<usize> = m.listed_attachments().map(|(i, _)| i).collect();
+            let rules = mailcraft_model::link_rules::Rules::of(true, &m);
             Ok(MessageView {
                 rev: s.rev(),
                 id: m.id,
@@ -123,12 +124,14 @@ impl Core {
                 categories: text::first(&m.categories, MAX_CATEGORIES, |c| text::clip(c, MAX_NAME)),
                 attachments: text::first(m.attachments.iter().enumerate(), MAX_LISTED, |(i, a)| AttachmentRecord {
                     index: text::count_of(i),
-                    name: text::clip(&a.name, MAX_NAME),
+                    // (Judged here, on the whole name and the type: a name cut short ends in another kind.)
+                    check: crate::attachments::check_of(&a.name, &a.mime),
                     mime: text::clip(&a.mime, MAX_NAME),
                     size: u64::try_from(a.size()).unwrap_or(u64::MAX),
                     // The desktop's rule: a picture the HTML shows by `cid:` is the body's, however it was marked.
                     inline: !listed.contains(&i),
                 }),
+                link_rules: LinkRules { keep: rules.keep, untouched: rules.untouched },
                 blocks: views,
                 dark_design,
                 remote_pictures: text::count_of(remote_pictures),

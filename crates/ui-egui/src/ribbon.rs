@@ -85,7 +85,7 @@ impl Sizes {
 /// `ui.ribbonMode`): `Simplified`, one row of commands with what doesn't fit behind `…`, which
 /// is what a new installation starts with; or `Classic`, three rows in groups with their names.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(from = "String", into = "String")]
+#[serde(from = "serde_json::Value", into = "String")]
 pub enum Mode {
     #[default]
     Simplified,
@@ -117,10 +117,11 @@ impl Mode {
     }
 }
 
-/// An unknown saved value reads as the default rather than discarding the whole `ui.json`.
-impl From<String> for Mode {
-    fn from(s: String) -> Self {
-        Mode::from_code(&s).unwrap_or_default()
+/// An unknown saved value, or one that isn't text, reads as the default rather than discarding the
+/// whole `ui.json`.
+impl From<serde_json::Value> for Mode {
+    fn from(v: serde_json::Value) -> Self {
+        v.as_str().and_then(Mode::from_code).unwrap_or_default()
     }
 }
 
@@ -160,6 +161,8 @@ pub(crate) enum Menu {
     Rules,
     CategorizeMail,
     FollowUp,
+    /// Home › Tags › Snooze (#949).
+    Snooze,
     /// Follow Up in the message being written (#948).
     ComposeFollowUp,
     FilterMail,
@@ -204,6 +207,7 @@ impl Menu {
             Menu::FontColor => Some("format.color"),
             Menu::Highlight => Some("format.highlight"),
             Menu::RecentAttachments => Some("ui.attach"),
+            Menu::Snooze => Some("mail.snooze"),
             _ => None,
         }
     }
@@ -217,9 +221,7 @@ pub(crate) fn usable(app: &MailApp, ctx: &egui::Context, item: &Item) -> bool {
             let explicit_attachment = matches!(
                 *command,
                 "mail.openAttachment" | "mail.openAttachmentWith" | "mail.removeAttachment" | "mail.saveAttachment" | "mail.saveAllAttachments"
-            ) && params
-                .get("id")
-                .and_then(Value::as_u64)
+            ) && mailcraft_engine::p::u64(params, "id")
                 .is_some_and(|id| crate::attachment_preview::target(app, app.hit.window(), id).is_some());
             explicit_attachment || crate::text_menu::compose_clipboard_enabled(app, ctx, command).unwrap_or_else(|| app.enabled(command))
         }
@@ -230,7 +232,10 @@ pub(crate) fn usable(app: &MailApp, ctx: &egui::Context, item: &Item) -> bool {
 
 /// Whether a menu can be opened now: the command it stands for can run, or it stands for none.
 fn menu_usable(app: &MailApp, menu: Menu) -> bool {
-    (menu != Menu::RecentAttachments || crate::recent_attachments::available(app)) && menu.command().is_none_or(|command| app.enabled(command))
+    // (Return Now is in Snooze's, also where nothing selected can be snoozed again.)
+    let other = menu == Menu::Snooze && crate::snooze::selected_waits(app);
+    (menu != Menu::RecentAttachments || crate::recent_attachments::available(app))
+        && (other || menu.command().is_none_or(|command| app.enabled(command)))
 }
 
 /// Whether a menu holds a text field the owner clicks in and types into: the font menu's search
@@ -259,6 +264,7 @@ pub(crate) fn holds_a_field(menu: Menu) -> bool {
         | Menu::Highlight
         | Menu::CategorizeMail
         | Menu::FollowUp
+        | Menu::Snooze
         | Menu::ComposeFollowUp
         | Menu::FilterMail
         | Menu::ShowAs
@@ -649,6 +655,7 @@ fn home_mail(app: &MailApp) -> Tab {
                 Item::big("toggleRead", "Unread/\nRead", "mail.toggleRead", no()).at(3, 3),
                 Item::big_menu("categorize", "categorize", "Categorize", "Categorize", Menu::CategorizeMail).at(3, 3).plain(),
                 Item::big_menu("followUp", "flag", "Follow\nUp", "Follow Up", Menu::FollowUp).at(3, 3).plain(),
+                Item::big_menu("snooze", "snooze", "Snooze", "Snooze", Menu::Snooze).at(3, 4).plain(),
                 Item::small("pin", "Pin", "Pin to the top of the list", "mail.pin", no()).checked(pinned).at(5, 5),
             ],
         ),
@@ -850,6 +857,7 @@ pub(crate) fn move_params(app: &MailApp) -> Value {
 fn home_tasks(app: &MailApp) -> Tab {
     let task = app.session.sel.task.and_then(|id| app.session.mailbox.task(id));
     let done = task.is_some_and(|x| x.is_complete());
+    let repeats = task.is_some_and(|x| x.repeat.is_some());
     let importance = task.map(|x| x.importance);
     let today = app.session.today();
     let to_friday = (4 - i64::from(today.weekday().index())).max(0);
@@ -872,6 +880,8 @@ fn home_tasks(app: &MailApp) -> Tab {
             vec![
                 Item::big("complete", "Mark\nComplete", "tasks.complete", no()).checked(done).at(2, 2),
                 Item::big("edit", "Edit\nTask", "tasks.edit", no()).at(2, 3),
+                // (It opens a dialog, so it is a button, though it looks on.)
+                Item { checked: repeats, ..Item::big("recurrence", "Recurrence", "tasks.recurrence", no()).at(2, 5) },
                 Item::big("mail", "Send Status\nReport", "tasks.statusReport", no()).at(2, 4),
             ],
         ),
@@ -2045,6 +2055,12 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
                 Some("mail.clearCategories"),
             );
         }
+        Menu::Snooze => {
+            crate::snooze::items(ui, app);
+            if crate::snooze::any_waiting(app) {
+                mi(ui, app, "Return Now", "mail.unsnooze", json!({}));
+            }
+        }
         Menu::FollowUp => {
             let today = app.session.today();
             let weekday = i64::from(today.weekday().index());
@@ -2440,6 +2456,15 @@ fn entry(ui: &mut Ui, app: &mut MailApp, item: &Item) {
     }
 }
 
+/// Whether a button's command is to run. Send is run here ([`crate::compose::send_if_pressed`]).
+fn clicked(app: &mut MailApp, command: &str, button: &egui::Response) -> bool {
+    if command == "compose.send" {
+        crate::compose::send_if_pressed(app, "ribbon", button);
+        return false;
+    }
+    button.clicked()
+}
+
 fn run_ribbon_command(app: &mut MailApp, ui: &Ui, command: &'static str, params: &Value) {
     if !crate::text_menu::compose_clipboard(app, ui.ctx(), command) {
         let _ = app.run(pressed(ui, command), params.clone());
@@ -2675,7 +2700,7 @@ fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, lab
         return;
     };
     let main = command_tooltip(app, main, &item.tip_text(), item.key, command);
-    if main.clicked() && on {
+    if clicked(app, command, &main) && on {
         run_ribbon_command(app, ui, command, params);
     }
     if !b.has_drop() {
@@ -2794,7 +2819,7 @@ fn classic_big(app: &mut MailApp, ui: &mut Ui, item: &Item) {
             app.hit.add("ribbon", hit_id(item.key), resp.rect);
             app.hit.add("ribbonLabel", hit_id(item.key), text);
             let resp = command_tooltip(app, resp, &item.tip_text(), item.key, command);
-            if resp.clicked() && on {
+            if clicked(app, command, &resp) && on {
                 run_ribbon_command(app, ui, command, params);
             }
         }
@@ -2834,7 +2859,7 @@ fn classic_small(app: &mut MailApp, ui: &mut Ui, item: &Item, labelled: bool, wi
         }
         (Some((command, params)), _) => {
             let resp = command_tooltip(app, resp, &item.tip_text(), item.key, command);
-            if resp.clicked() && on {
+            if clicked(app, command, &resp) && on {
                 run_ribbon_command(app, ui, command, params);
             }
         }

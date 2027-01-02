@@ -109,7 +109,7 @@ impl Doc {
         // the text: decided as for everyone who reads the message (`mailcraft_html::shows_html`).
         let shows =
             |blocks: &[Block]| mailcraft_html::shows_html(blocks, &message.body.text, can_download, |src| images::attachment(message, src).is_some());
-        let (blocks, sender_dark, from_text) = match parsed {
+        let (mut blocks, sender_dark, from_text) = match parsed {
             Some(mut read) if shows(&read.blocks) => {
                 if link_addresses {
                     mailcraft_html::link_addresses(&mut read.blocks);
@@ -118,6 +118,9 @@ impl Doc {
             }
             _ => (mailcraft_html::text_blocks(&message.body.text), false, true),
         };
+        if message.links_inert {
+            mailcraft_html::without_links(&mut blocks);
+        }
         Doc { lists, responsive, sender_dark, from_text, ..Doc::from_blocks(blocks) }
     }
 
@@ -292,9 +295,11 @@ pub struct Store {
     made: usize,
 }
 
-/// Whether two messages show the same body: the same text, HTML and attached bytes.
+/// Whether two messages show the same body: the same text, HTML and attached bytes, with links that
+/// lead somewhere in both or in neither.
 fn same_body(a: &Message, b: &Message) -> bool {
     a.body == b.body
+        && a.links_inert == b.links_inert
         && a.attachments.len() == b.attachments.len()
         && a.attachments.iter().zip(&b.attachments).all(|(x, y)| x.content_id == y.content_id && Arc::ptr_eq(&x.data, &y.data))
 }
@@ -565,7 +570,10 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
         app.session.read_at(message.id, here, env, entry.doc.from_text && message.body.html.is_some());
     }
     if entry.doc.blocks.is_empty() {
-        ui.label(egui::RichText::new(tl!("This message has no text.")).color(t.text_dim));
+        // Not of one whose body isn't here: the line above it says so, and why (`unfetched_said`).
+        if !(message.unfetched && matches!(place, Place::Pane | Place::Window(_))) {
+            ui.label(egui::RichText::new(tl!("This message has no text.")).color(t.text_dim));
+        }
         if let Some(state) = app.text_selection.state(place) {
             state.no_body();
         }
@@ -642,14 +650,16 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
     let can_open_with = app.services.open_file_with.is_some();
     // The words of the search in view, tinted in the message being read from its list (#2086).
     let found = (place == Place::Pane).then(|| crate::search_marks::Found::in_view(app, &ctx, mailcraft_model::words::BODY)).flatten();
+    let rules = crate::links::shown(app, place, &entry.message);
     let mut state = app.text_selection.state(place);
     if let Some(state) = state.as_deref_mut() {
         state.set_can_open_with(can_open_with);
+        state.set_link_rules(rules.clone());
     }
     // A copy that waited for the layout to be whole is due now.
     let due = state.as_deref_mut().and_then(|state| state.bind(&entry.doc, entry.laid.done));
     let found = found.map(|found| found_in_texts(&ctx, &entry.message, entry.key, &entry.laid, &found));
-    let (origin, asked) = paint(ui, &entry.laid, &t, access, state, &flagged, found.as_deref());
+    let (origin, asked) = paint(ui, &entry.laid, &t, access, state, &flagged, found.as_deref(), &rules);
     #[cfg(test)]
     {
         entry.origin = origin;
@@ -793,6 +803,7 @@ pub fn paint(
     mut state: Option<&mut select::PlaceState>,
     flagged: &[String],
     found: Option<&FoundMarks>,
+    rules: &crate::links::Rules,
 ) -> (egui::Pos2, Option<Action>) {
     let (area, _) = ui.allocate_exact_size(vec2(laid.size.x.max(1.0), laid.size.y.max(1.0)), Sense::hover());
     let origin = area.min.to_vec2();
@@ -842,14 +853,19 @@ pub fn paint(
                 let mut galley = ctx.fonts_mut(|f| f.layout_job((*text.job).clone()));
                 let at = pos2(rect.min.x + text.anchor, rect.min.y);
                 if let Some(link) = over.and_then(|p| link_at(text, &galley, p - at)) {
-                    hover = Some(Hover { link: Some(Arc::clone(&link.url)), flagged: is_flagged(link, flagged), note: None });
+                    hover = Some(if link.leads {
+                        Hover { link: Some(Arc::clone(&link.url)), flagged: is_flagged(link, flagged), note: None }
+                    } else {
+                        // (Told as words only: no click, menu or key reaches it.)
+                        Hover { link: None, flagged: false, note: Some(link_tip(&link.url)) }
+                    });
                 }
                 if let (Some(marks), Some(part)) = (&marks, part(text.chars as usize)) {
                     marks.text(&mut galley, part);
                 }
                 if !flagged.is_empty() {
                     for link in &text.links {
-                        if is_flagged(link, flagged) {
+                        if link.leads && is_flagged(link, flagged) {
                             for r in char_rects(&galley, &link.range) {
                                 painter.rect_stroke(
                                     r.translate(at.to_vec2()).expand(1.5),
@@ -990,7 +1006,9 @@ pub fn paint(
         }
         let (on_link, on_picture) = (state.menu_link(), state.menu_picture());
         let can_open_with = state.can_open_with();
-        response.context_menu(|ui| asked = select::menu(ui, selected.is_some(), true, on_link.as_ref(), on_picture.as_ref(), can_open_with));
+        let cleaned = on_link.as_ref().is_some_and(|url| rules.clean(url).is_some());
+        let on_link = on_link.as_ref().map(|url| (url, cleaned));
+        response.context_menu(|ui| asked = select::menu(ui, selected.is_some(), true, on_link, on_picture.as_ref(), can_open_with));
         // A double-click on a picture opens it with the computer's program for pictures, as one
         // on an attachment does (#288). A picture that is a link is followed by one click instead.
         if asked.is_none()
@@ -1015,12 +1033,12 @@ pub fn paint(
                 if hover.flagged {
                     ui.label(egui::RichText::new(tl!("This link goes somewhere other than its text says.")).color(t.orange).strong());
                 }
-                ui.label(link_tip(url));
+                ui.label(crate::links::tip(rules, url));
             }
         });
     }
     if let Some(url) = followed {
-        ctx.open_url(egui::OpenUrl::new_tab(url.to_string()));
+        ctx.open_url(egui::OpenUrl::new_tab(rules.clean(&url).unwrap_or_else(|| url.to_string())));
     }
     (area.min, asked)
 }

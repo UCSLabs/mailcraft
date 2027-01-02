@@ -1,6 +1,6 @@
 # Contributing to MailCraft
 
-> **Status:** current · **Written:** 2026-10-15 · **Last updated:** 2026-12-08 · **Change:** patch
+> **Status:** current · **Written:** 2026-10-15 · **Last updated:** 2027-01-01 · **Change:** minor
 
 Thank you for wanting to help. MailCraft holds people's mail, so the way work comes in matters as
 much as the work.
@@ -56,7 +56,8 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
 - **`cargo xtask ci` passes** on your machine before every commit: the cheap checks first (fmt,
   assets, spdx, test-files, text-part (a message's text part read as it is only where
   `xtask/text-part-readers.txt` says why), account-list (no new read of `mailbox.accounts` outside
-  `crates/model`: ask `crates/model/src/accounts.rs`), workflows, layers, wasm-clock (no std clock in code the browser runs),
+  `crates/model`: ask `crates/model/src/accounts.rs`), temp-folder (the shared
+  temporary folder named only where `xtask/temp-folder-uses.txt` says why), workflows, layers, wasm-clock (no std clock in code the browser runs),
   i18n --check, release-notes, docs-log), then clippy, the tests, wasm, and cargo-deny when it is
   installed. Commits carry the task id (`R3.2: messages come down by delta`).
 - **No AI co-author lines.** Commits and pull requests carry no `Co-Authored-By` (or
@@ -128,11 +129,13 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
   on Linux, macOS and Windows before anything reaches `main`: macOS's runners are few and shared by
   every UCSLabs repository, so a busy pull request queue here can't hold up another repository's
   release. A change that breaks only macOS is caught there and leaves the queue.
-- **Windows and macOS test in parts**, a machine each, on a pull request and in the merge queue:
+- **The tests run in parts**, a machine each, on a pull request and in the merge queue:
   `core` (the engine, the mailbox model and Exchange), `ui` (the window) and `rest` (every other
-  package, new ones included). Linux tests everything together. To run a part here:
+  package, new ones included). In the merge queue Linux tests everything together, so that the
+  whole workspace is built as one before a merge. To run a part here:
   `XTASK_TEST_PART=core XTASK_CI_ONLY=test cargo xtask ci`. The parts are in
-  `xtask/src/test_parts.rs`.
+  `xtask/src/test_parts.rs`. CI builds the tests without debug information: a failed test says its
+  file and line, a backtrace doesn't.
 - **A push to `main`** of a commit the merge queue passed runs the suite again only on a system
   (macOS included) that has no build cache for the lock file, to make one: a cache saved in the
   queue can't be read by any other run. If that fails, `ci-ok` doesn't: the queue has passed the
@@ -185,6 +188,12 @@ issue the maintainers read. Don't press it to try the window out: build with
 
 | Date | Change | Summary |
 |---|---|---|
+| 2027-01-01 | patch | `cargo xtask ci` runs `temp-folder`: the system's temporary folder named only where `xtask/temp-folder-uses.txt` says why |
+| 2026-12-30 | minor | #2688: a pull request's tests run in three parts on Linux too; the merge queue keeps Linux whole |
+| 2026-12-26 | patch | The SPDX lines are asked of Kotlin files and of shell, Python and PowerShell scripts too, not of Rust alone |
+| 2026-12-26 | minor | #2688: Windows and macOS test the workspace in three parts, a machine each |
+| 2026-12-26 | patch | #2688: a push to `main` of a commit the merge queue passed runs the suite again only on a system whose build cache is missing, macOS included |
+| 2026-12-22 | patch | `cargo xtask ci` runs `account-list`: no new read of `mailbox.accounts` outside `crates/model` (#775) |
 | 2026-12-22 | minor | A change goes through the security baseline gate (CASA and DASA), and its report goes in the pull request |
 | 2026-12-19 | minor | Every change meets CASA, checked by whoever raises the pull request before review, which says which controls it touches; no change may erode the floor |
 | 2026-12-15 | minor | Security changes meet CASA at least: checked against `docs/casa-requirements.md`, their rows updated |
