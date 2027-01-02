@@ -4677,7 +4677,7 @@ msgstr "Valitse oletusallekirjoitukset"
 #: crates/ui-egui/src/folder_look.rs
 #, fuzzy
 msgid "Choose it by the folder's name"
-msgstr "Valitse kansion nimen mukaan"
+msgstr "Määräytyy kansion nimen mukaan"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8216,6 +8216,12 @@ msgstr "Kansiot"
 #, fuzzy
 msgid "Folders beside the mailbox"
 msgstr "Postilaatikon vieressä olevat kansiot"
+
+#. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "Folders of an online archive do not keep their icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "Online-arkiston kansiot eivät säilytä kuvaketta eivätkä väriä: ne luetaan joka kerta palvelimelta eikä niitä säilytetä tässä tietokoneessa"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
@@ -23154,12 +23160,6 @@ msgid "The client secret is kept for the settings as they were: enter it again t
 msgstr "Asiakassalaisuus on tallessa aiemmille asetuksille: anna se uudelleen, jos haluat käyttää sitä näiden kanssa, muuten se unohdetaan tallennettaessa."
 
 #. interface
-#: crates/ui-egui/src/folder_look.rs
-#, fuzzy
-msgid "The colour of the folder's name"
-msgstr "Kansion nimen väri"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
@@ -24396,6 +24396,12 @@ msgstr "Palvelimen sääntöjä ei voitu ottaa vastaan: {error}"
 #, fuzzy
 msgid "The rules sent couldn't be noted: {error}"
 msgstr "Lähetettyjä sääntöjä ei voitu kirjata: {error}"
+
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+#, fuzzy
+msgid "The same colour as the text"
+msgstr "Sama väri kuin tekstillä"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -30126,12 +30132,6 @@ msgstr "identiteetintarjoaja, joka ilmoittaa nimensä palauttaessaan sinut, tarv
 #, fuzzy
 msgid "an online archive stays under its mailbox: move that account"
 msgstr "online-arkisto pysyy postilaatikkonsa alla: siirrä sitä tiliä"
-
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-#, fuzzy
-msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
-msgstr "online-arkiston kansiot eivät säilytä kuvaketta eivätkä väriä: ne luetaan joka kerta palvelimelta eikä niitä säilytetä tässä tietokoneessa"
 
 #. what a command says
 #: crates/engine/src/cmd/organisation.rs

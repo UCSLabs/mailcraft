@@ -8210,6 +8210,12 @@ msgid "Folders beside the mailbox"
 msgstr "Carpetas junto al buzón"
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "Folders of an online archive do not keep their icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "Las carpetas de un archivo en línea no conservan su icono ni su color: se leen del servidor cada vez y no se guardan en este equipo"
+
+#. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "Folders up to date"
@@ -23130,12 +23136,6 @@ msgid "The client secret is kept for the settings as they were: enter it again t
 msgstr "El secreto de cliente se guarda para la configuración anterior: escríbalo de nuevo para usarlo con esta; si no, se olvidará al guardar."
 
 #. interface
-#: crates/ui-egui/src/folder_look.rs
-#, fuzzy
-msgid "The colour of the folder's name"
-msgstr "El color del nombre de la carpeta"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
@@ -24371,6 +24371,12 @@ msgstr "No se pudieron incorporar las reglas del servidor: {error}"
 #, fuzzy
 msgid "The rules sent couldn't be noted: {error}"
 msgstr "No se pudieron anotar las reglas enviadas: {error}"
+
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+#, fuzzy
+msgid "The same colour as the text"
+msgstr "El mismo color que el texto"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -30094,12 +30100,6 @@ msgstr "un proveedor de identidad que se nombra al devolverte necesita su direcc
 #, fuzzy
 msgid "an online archive stays under its mailbox: move that account"
 msgstr "un archivo en línea permanece bajo su buzón: mueva esa cuenta"
-
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-#, fuzzy
-msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
-msgstr "las carpetas de un archivo en línea no conservan icono ni color: se leen del servidor cada vez y no se guardan en este equipo"
 
 #. what a command says
 #: crates/engine/src/cmd/organisation.rs

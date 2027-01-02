@@ -495,7 +495,7 @@ fn set_icon(s: &mut Session, v: &Value) -> CmdResult {
     let id = target(s, v)?;
     if !keeps_look(s, id) {
         return Err(fail(
-            "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer",
+            "Folders of an online archive do not keep their icon or colour: they are read from the server each time and not kept on this computer",
         ));
     }
     let icon = match v.get("icon") {

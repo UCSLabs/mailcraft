@@ -8197,6 +8197,12 @@ msgid "Folders beside the mailbox"
 msgstr "邮箱旁边的文件夹"
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "Folders of an online archive do not keep their icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "联机存档的文件夹不保留图标或颜色：它们每次都从服务器读取，不保存在此计算机上"
+
+#. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "Folders up to date"
@@ -23108,12 +23114,6 @@ msgid "The client secret is kept for the settings as they were: enter it again t
 msgstr "客户端密钥是为原先的设置保存的：要在这些设置中使用，请重新输入，否则保存时会被忘记。"
 
 #. interface
-#: crates/ui-egui/src/folder_look.rs
-#, fuzzy
-msgid "The colour of the folder's name"
-msgstr "文件夹名称的颜色"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
@@ -24346,6 +24346,12 @@ msgstr "无法导入服务器上的规则：{error}"
 #, fuzzy
 msgid "The rules sent couldn't be noted: {error}"
 msgstr "无法记录已发送的规则：{error}"
+
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+#, fuzzy
+msgid "The same colour as the text"
+msgstr "与文字颜色相同"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -30052,12 +30058,6 @@ msgstr "在送你返回时会报出自身名称的身份提供商需要其地址
 #, fuzzy
 msgid "an online archive stays under its mailbox: move that account"
 msgstr "在线存档始终位于其邮箱之下：请移动该帐户"
-
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-#, fuzzy
-msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
-msgstr "联机存档的文件夹不保留图标或颜色：它们每次都从服务器读取，不保存在此计算机上"
 
 #. what a command says
 #: crates/engine/src/cmd/organisation.rs

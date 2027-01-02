@@ -8198,6 +8198,12 @@ msgid "Folders beside the mailbox"
 msgstr "メールボックスの横にあるフォルダー"
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "Folders of an online archive do not keep their icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "オンライン アーカイブのフォルダーにはアイコンや色を保存できません。毎回サーバーから読み込まれ、このコンピューターには保存されません"
+
+#. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "Folders up to date"
@@ -23119,12 +23125,6 @@ msgid "The client secret is kept for the settings as they were: enter it again t
 msgstr "クライアント シークレットは変更前の設定用に保存されています。この設定で使用するには再度入力してください。入力しない場合は、保存時に削除されます。"
 
 #. interface
-#: crates/ui-egui/src/folder_look.rs
-#, fuzzy
-msgid "The colour of the folder's name"
-msgstr "フォルダー名の色"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
@@ -24357,6 +24357,12 @@ msgstr "サーバー上のルールを取り込めませんでした: {error}"
 #, fuzzy
 msgid "The rules sent couldn't be noted: {error}"
 msgstr "送信したルールを記録できませんでした: {error}"
+
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+#, fuzzy
+msgid "The same colour as the text"
+msgstr "文字と同じ色"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -30057,12 +30063,6 @@ msgstr "戻るときに自身の名前を示す ID プロバイダーには、�
 #, fuzzy
 msgid "an online archive stays under its mailbox: move that account"
 msgstr "オンライン アーカイブはそのメールボックスの下に置かれます。そのアカウントを移動してください"
-
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-#, fuzzy
-msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
-msgstr "オンライン アーカイブのフォルダーにはアイコンや色を保存できません。毎回サーバーから読み込まれ、このコンピューターには保存されません"
 
 #. what a command says
 #: crates/engine/src/cmd/organisation.rs

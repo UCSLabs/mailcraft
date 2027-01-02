@@ -8215,6 +8215,12 @@ msgid "Folders beside the mailbox"
 msgstr "Pastas ao lado da caixa de correio"
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "Folders of an online archive do not keep their icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "As pastas de um arquivo online não mantêm ícone nem cor: são lidas do servidor de cada vez e não ficam guardadas neste computador"
+
+#. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "Folders up to date"
@@ -23154,12 +23160,6 @@ msgid "The client secret is kept for the settings as they were: enter it again t
 msgstr "O segredo do cliente fica guardado para as definições como estavam: introduza-o de novo para o usar com estas, ou é esquecido ao guardar."
 
 #. interface
-#: crates/ui-egui/src/folder_look.rs
-#, fuzzy
-msgid "The colour of the folder's name"
-msgstr "A cor do nome da pasta"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
@@ -24396,6 +24396,12 @@ msgstr "As regras no servidor não puderam ser recebidas: {error}"
 #, fuzzy
 msgid "The rules sent couldn't be noted: {error}"
 msgstr "As regras enviadas não puderam ser anotadas: {error}"
+
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+#, fuzzy
+msgid "The same colour as the text"
+msgstr "A mesma cor do texto"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -30125,12 +30131,6 @@ msgstr "um fornecedor de identidade que se identifica ao enviá-lo de volta prec
 #, fuzzy
 msgid "an online archive stays under its mailbox: move that account"
 msgstr "um arquivo online fica sob a sua caixa de correio: mova essa conta"
-
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-#, fuzzy
-msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
-msgstr "as pastas de um arquivo online não mantêm ícone nem cor: são lidas do servidor de cada vez e não ficam guardadas neste computador"
 
 #. what a command says
 #: crates/engine/src/cmd/organisation.rs

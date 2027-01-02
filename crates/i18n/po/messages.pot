@@ -6818,6 +6818,11 @@ msgid "Folders beside the mailbox"
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+msgid "Folders of an online archive do not keep their icon or colour: they are read from the server each time and not kept on this computer"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 msgid "Folders up to date"
 msgstr ""
@@ -19195,11 +19200,6 @@ msgid "The client secret is kept for the settings as they were: enter it again t
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/folder_look.rs
-msgid "The colour of the folder's name"
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
 msgstr ""
@@ -20230,6 +20230,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/sync_driver/rules.rs
 msgid "The rules sent couldn't be noted: {error}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+msgid "The same colour as the text"
 msgstr ""
 
 #. interface
@@ -24992,11 +24997,6 @@ msgstr ""
 #. what a command says
 #: crates/model/src/mailbox.rs
 msgid "an online archive stays under its mailbox: move that account"
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
 msgstr ""
 
 #. what a command says

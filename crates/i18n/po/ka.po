@@ -8215,6 +8215,12 @@ msgid "Folders beside the mailbox"
 msgstr "საქაღალდეები საფოსტო ყუთის გვერდით"
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "Folders of an online archive do not keep their icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "ონლაინ არქივის საქაღალდეები არ ინახავს ხატულას ან ფერს: ისინი ყოველ ჯერზე სერვერიდან იკითხება და ამ კომპიუტერში არ ინახება"
+
+#. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "Folders up to date"
@@ -23156,12 +23162,6 @@ msgid "The client secret is kept for the settings as they were: enter it again t
 msgstr "კლიენტის საიდუმლო შენახულია წინა პარამეტრებისთვის: ხელახლა შეიყვანეთ, რომ ამ პარამეტრებთან გამოიყენოთ, თორემ შენახვისას დაიკარგება."
 
 #. interface
-#: crates/ui-egui/src/folder_look.rs
-#, fuzzy
-msgid "The colour of the folder's name"
-msgstr "საქაღალდის სახელის ფერი"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
@@ -24398,6 +24398,12 @@ msgstr "სერვერზე არსებული წესების 
 #, fuzzy
 msgid "The rules sent couldn't be noted: {error}"
 msgstr "გაგზავნილი წესები ვერ აღირიცხა: {error}"
+
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+#, fuzzy
+msgid "The same colour as the text"
+msgstr "იგივე ფერი, რაც ტექსტს აქვს"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -30128,12 +30134,6 @@ msgstr "იდენტობის პროვაიდერს, რომე
 #, fuzzy
 msgid "an online archive stays under its mailbox: move that account"
 msgstr "ონლაინ არქივი რჩება თავისი საფოსტო ყუთის ქვეშ: გადაიტანეთ ის ანგარიში"
-
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-#, fuzzy
-msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
-msgstr "ონლაინ არქივის საქაღალდეები არ ინახავს ხატულას ან ფერს: ისინი ყოველ ჯერზე სერვერიდან იკითხება და ამ კომპიუტერში არ ინახება"
 
 #. what a command says
 #: crates/engine/src/cmd/organisation.rs

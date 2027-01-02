@@ -80,7 +80,7 @@ impl FolderLook {
             if ui.radio(color == FolderIconColor::Account, tl!("The account's colour")).clicked() {
                 self.set(app, "color", json!("account"));
             }
-            if ui.radio(color == FolderIconColor::Text, tl!("Black or white")).on_hover_text(tl!("The colour of the folder's name")).clicked() {
+            if ui.radio(color == FolderIconColor::Text, tl!("Black or white")).on_hover_text(tl!("The same colour as the text")).clicked() {
                 self.set(app, "color", json!("text"));
             }
             let custom = matches!(color, FolderIconColor::Custom(_));

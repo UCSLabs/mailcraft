@@ -4688,7 +4688,7 @@ msgstr "Izberi privzete podpise"
 #: crates/ui-egui/src/folder_look.rs
 #, fuzzy
 msgid "Choose it by the folder's name"
-msgstr "Izberi po imenu mape"
+msgstr "Izbrana po imenu mape"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8247,6 +8247,12 @@ msgstr "Mape"
 #, fuzzy
 msgid "Folders beside the mailbox"
 msgstr "Mape poleg nabiralnika"
+
+#. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "Folders of an online archive do not keep their icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "Mape spletnega arhiva ne ohranijo ikone ali barve: vsakič se preberejo iz strežnika in se ne hranijo v tem računalniku"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
@@ -23230,12 +23236,6 @@ msgid "The client secret is kept for the settings as they were: enter it again t
 msgstr "Skrivnost odjemalca je shranjena za prejšnje nastavitve: znova jo vnesite, če jo želite uporabiti s temi, sicer bo ob shranjevanju pozabljena."
 
 #. interface
-#: crates/ui-egui/src/folder_look.rs
-#, fuzzy
-msgid "The colour of the folder's name"
-msgstr "Barva imena mape"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
@@ -24480,6 +24480,12 @@ msgstr "Pravil s strežnika ni bilo mogoče naložiti: {error}"
 #, fuzzy
 msgid "The rules sent couldn't be noted: {error}"
 msgstr "Poslanih pravil ni bilo mogoče zabeležiti: {error}"
+
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+#, fuzzy
+msgid "The same colour as the text"
+msgstr "Enaka barva kot besedilo"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -30261,12 +30267,6 @@ msgstr "ponudnik identitete, ki se ob vračanju sam imenuje, potrebuje svoj nasl
 #, fuzzy
 msgid "an online archive stays under its mailbox: move that account"
 msgstr "spletni arhiv ostane pod svojim nabiralnikom: premaknite tisti račun"
-
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-#, fuzzy
-msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
-msgstr "mape spletnega arhiva ne ohranijo ikone ali barve: vsakič se preberejo iz strežnika in se ne hranijo v tem računalniku"
 
 #. what a command says
 #: crates/engine/src/cmd/organisation.rs

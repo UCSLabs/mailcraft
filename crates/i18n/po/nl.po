@@ -7978,6 +7978,12 @@ msgid "Folders beside the mailbox"
 msgstr "Mappen naast het postvak"
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "Folders of an online archive do not keep their icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "Mappen van een onlinearchief behouden geen pictogram of kleur: ze worden telkens van de server gelezen en niet op deze computer bewaard"
+
+#. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "Folders up to date"
@@ -22562,12 +22568,6 @@ msgid "The client secret is kept for the settings as they were: enter it again t
 msgstr "Het clientgeheim is bewaard voor de instellingen zoals ze waren: voer het opnieuw in om het met deze te gebruiken, anders wordt het bij opslaan vergeten."
 
 #. interface
-#: crates/ui-egui/src/folder_look.rs
-#, fuzzy
-msgid "The colour of the folder's name"
-msgstr "De kleur van de mapnaam"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
@@ -23802,6 +23802,12 @@ msgstr "De regels op de server konden niet worden overgenomen: {error}"
 #, fuzzy
 msgid "The rules sent couldn't be noted: {error}"
 msgstr "De verzonden regels konden niet worden vastgelegd: {error}"
+
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+#, fuzzy
+msgid "The same colour as the text"
+msgstr "Dezelfde kleur als de tekst"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -29474,12 +29480,6 @@ msgstr "een identiteitsprovider die zichzelf noemt als hij je terugstuurt, heeft
 #, fuzzy
 msgid "an online archive stays under its mailbox: move that account"
 msgstr "een onlinearchief blijft onder het postvak: verplaats dat account"
-
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-#, fuzzy
-msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
-msgstr "de mappen van een onlinearchief behouden geen pictogram of kleur: ze worden telkens van de server gelezen en niet op deze computer bewaard"
 
 #. what a command says
 #: crates/engine/src/cmd/organisation.rs

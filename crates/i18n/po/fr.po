@@ -4344,7 +4344,7 @@ msgstr "Choisir les signatures par défaut"
 #: crates/ui-egui/src/folder_look.rs
 #, fuzzy
 msgid "Choose it by the folder's name"
-msgstr "La choisir d'après le nom du dossier"
+msgstr "Déterminé à partir du nom du dossier"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -7810,6 +7810,12 @@ msgstr "Dossiers"
 #, fuzzy
 msgid "Folders beside the mailbox"
 msgstr "Dossiers à côté de la boîte aux lettres"
+
+#. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "Folders of an online archive do not keep their icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "Les dossiers d'une archive en ligne ne conservent ni leur icône ni leur couleur : ils sont lus sur le serveur à chaque fois et ne sont pas conservés sur cet ordinateur"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
@@ -22555,12 +22561,6 @@ msgid "The client secret is kept for the settings as they were: enter it again t
 msgstr "Le secret client est conservé pour les paramètres tels qu'ils étaient : saisissez-le à nouveau pour l'utiliser avec ceux-ci, sinon il sera oublié à l'enregistrement."
 
 #. interface
-#: crates/ui-egui/src/folder_look.rs
-#, fuzzy
-msgid "The colour of the folder's name"
-msgstr "La couleur du nom du dossier"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
@@ -23796,6 +23796,12 @@ msgstr "Les règles du serveur n'ont pas pu être reprises : {error}"
 #, fuzzy
 msgid "The rules sent couldn't be noted: {error}"
 msgstr "Les règles envoyées n'ont pas pu être enregistrées : {error}"
+
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+#, fuzzy
+msgid "The same colour as the text"
+msgstr "La même couleur que le texte"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -29476,12 +29482,6 @@ msgstr "un fournisseur d’identité qui se nomme lorsqu’il vous renvoie a bes
 #, fuzzy
 msgid "an online archive stays under its mailbox: move that account"
 msgstr "une archive en ligne reste sous sa boîte aux lettres : déplacez ce compte"
-
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-#, fuzzy
-msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
-msgstr "les dossiers d'une archive en ligne ne gardent ni icône ni couleur : ils sont lus sur le serveur à chaque fois et ne sont pas conservés sur cet ordinateur"
 
 #. what a command says
 #: crates/engine/src/cmd/organisation.rs

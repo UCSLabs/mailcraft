@@ -4680,7 +4680,7 @@ msgstr "Wybierz domyślne podpisy"
 #: crates/ui-egui/src/folder_look.rs
 #, fuzzy
 msgid "Choose it by the folder's name"
-msgstr "Wybierz według nazwy folderu"
+msgstr "Wybierana według nazwy folderu"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8229,6 +8229,12 @@ msgstr "Foldery"
 #, fuzzy
 msgid "Folders beside the mailbox"
 msgstr "Foldery obok skrzynki pocztowej"
+
+#. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "Folders of an online archive do not keep their icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "Foldery archiwum online nie zachowują ikony ani koloru: są za każdym razem odczytywane z serwera i nie są przechowywane na tym komputerze"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
@@ -23191,12 +23197,6 @@ msgid "The client secret is kept for the settings as they were: enter it again t
 msgstr "Klucz tajny klienta jest zachowany dla poprzednich ustawień: wpisz go ponownie, aby użyć go z tymi, w przeciwnym razie zostanie zapomniany przy zapisywaniu."
 
 #. interface
-#: crates/ui-egui/src/folder_look.rs
-#, fuzzy
-msgid "The colour of the folder's name"
-msgstr "Kolor nazwy folderu"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
@@ -24437,6 +24437,12 @@ msgstr "Nie udało się wczytać reguł z serwera: {error}"
 #, fuzzy
 msgid "The rules sent couldn't be noted: {error}"
 msgstr "Nie można zapisać informacji o wysłanych regułach: {error}"
+
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+#, fuzzy
+msgid "The same colour as the text"
+msgstr "Ten sam kolor co tekst"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -30193,12 +30199,6 @@ msgstr "dostawca tożsamości, który podaje swoją nazwę przy odsyłaniu, potr
 #, fuzzy
 msgid "an online archive stays under its mailbox: move that account"
 msgstr "archiwum online pozostaje pod swoją skrzynką: przenieś to konto"
-
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-#, fuzzy
-msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
-msgstr "foldery archiwum online nie zachowują ikony ani koloru: są za każdym razem odczytywane z serwera i nie są przechowywane na tym komputerze"
 
 #. what a command says
 #: crates/engine/src/cmd/organisation.rs

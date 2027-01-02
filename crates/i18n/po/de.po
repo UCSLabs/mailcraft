@@ -7864,6 +7864,12 @@ msgid "Folders beside the mailbox"
 msgstr "Ordner neben dem Postfach"
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "Folders of an online archive do not keep their icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "Ordner eines Onlinearchivs behalten weder Symbol noch Farbe: Sie werden jedes Mal vom Server gelesen und nicht auf diesem Computer gespeichert"
+
+#. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "Folders up to date"
@@ -22108,12 +22114,6 @@ msgid "The client secret is kept for the settings as they were: enter it again t
 msgstr "Der geheime Clientschlüssel ist für die bisherigen Einstellungen gespeichert: Geben Sie ihn erneut ein, um ihn mit diesen zu verwenden, sonst wird er beim Speichern vergessen."
 
 #. interface
-#: crates/ui-egui/src/folder_look.rs
-#, fuzzy
-msgid "The colour of the folder's name"
-msgstr "Farbe des Ordnernamens"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
@@ -23304,6 +23304,12 @@ msgstr "Die Regeln auf dem Server konnten nicht übernommen werden: {error}"
 #, fuzzy
 msgid "The rules sent couldn't be noted: {error}"
 msgstr "Die gesendeten Regeln konnten nicht vermerkt werden: {error}"
+
+#. interface
+#: crates/ui-egui/src/folder_look.rs
+#, fuzzy
+msgid "The same colour as the text"
+msgstr "Dieselbe Farbe wie der Text"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -28805,12 +28811,6 @@ msgstr "ein Identitätsanbieter, der sich beim Zurückschicken selbst nennt, bra
 #, fuzzy
 msgid "an online archive stays under its mailbox: move that account"
 msgstr "Ein Onlinearchiv bleibt unter seinem Postfach: Verschieben Sie dieses Konto"
-
-#. what a command says
-#: crates/engine/src/cmd/folder.rs
-#, fuzzy
-msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
-msgstr "die Ordner eines Onlinearchivs behalten weder Symbol noch Farbe: Sie werden jedes Mal vom Server gelesen und nicht auf diesem Computer gespeichert"
 
 #. what a command says
 #: crates/engine/src/cmd/organisation.rs
