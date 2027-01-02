@@ -5,13 +5,46 @@
 use egui::{Pos2, Rect, vec2};
 use mailcraft_model::Address;
 
-use super::header_date_on_own_line;
 use super::tests::{app_with, select, web_message, window};
+use super::{header_actions_apart, header_date_on_own_line};
 
 #[test]
 fn a_very_narrow_row_puts_the_date_on_its_own_line() {
     assert!(header_date_on_own_line(250.0, 130.0));
     assert!(!header_date_on_own_line(600.0, 130.0));
+}
+
+#[test]
+fn a_subject_with_no_room_beside_the_actions_has_a_line_of_its_own() {
+    // Room for its widest word: beside them.
+    assert!(!header_actions_apart(400.0, 135.0, 120.0));
+    // Not for that word, or not for a few words at the least: under them.
+    assert!(header_actions_apart(230.0, 135.0, 120.0));
+    assert!(header_actions_apart(260.0, 135.0, 60.0));
+}
+
+/// In a narrow card-look window the subject has the reading pane's whole width under the
+/// actions, so it breaks between its words.
+#[test]
+fn a_narrow_pane_puts_the_actions_over_the_subject() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut m = super::tests::web_message(0, "maya@lumen.example", "Long", &[]);
+    m.subject = "Homepage mockups, round three".into();
+    let (app, ids) = super::tests::app_with(vec![m]);
+    let mut harness = super::tests::window(app, (1280.0, 800.0));
+    harness.state_mut().execute("ui.theme", serde_json::json!({"value": "modernLight"})).unwrap();
+    harness.run_steps(4);
+    super::tests::select(&mut harness, ids[0]);
+    harness.run_steps(3);
+    let subject = |h: &egui_kittest::Harness<'static, crate::MailApp>| h.get_by_label_contains("Homepage mockups").rect();
+    let reply = |h: &egui_kittest::Harness<'static, crate::MailApp>| h.get_by_label_contains("Reply (").rect();
+    // Wide: the actions beside the subject.
+    let (s, r) = (subject(&harness), reply(&harness));
+    assert!(r.min.x >= s.max.x - 0.5 && r.min.y < s.max.y, "{s:?} {r:?}");
+    harness.set_size(egui::vec2(820.0, 800.0));
+    harness.run_steps(5);
+    let (s, r) = (subject(&harness), reply(&harness));
+    assert!(s.min.y >= r.max.y - 0.5, "the subject under the actions: {s:?} {r:?}");
 }
 
 /// (#630) At a narrow width the name, the address, the External tag and the date are drawn
@@ -59,6 +92,72 @@ fn a_compact_pane_gives_the_address_its_own_line() {
     let address = h.get_by_label("<maya.okafor@long-name.example>").rect();
     assert!((wide.width() - narrow.width()).abs() < 1.0, "{wide:?} → {narrow:?}");
     assert!(address.min.y >= narrow.max.y - 0.5, "{narrow:?} and {address:?}");
+}
+
+#[test]
+fn classic_reading_actions_keep_their_labels_on_narrow_and_wide_panes() {
+    use egui_kittest::kittest::Queryable as _;
+    for width in [960.0, 1600.0] {
+        let message = super::tests::web_message(0, "sender@example.org", "A readable subject", &[]);
+        let (mut app, ids) = super::tests::app_with(vec![message]);
+        app.execute("ui.theme", serde_json::json!({"value": "classicLight"})).unwrap();
+        let mut h = super::tests::window(app, (width, 800.0));
+        super::tests::select(&mut h, ids[0]);
+        h.run_steps(3);
+        let react = h.state().hit.rect("react", ids[0]).expect("the reading pane is visible");
+        let actions: Vec<_> = super::ACTIONS
+            .iter()
+            .map(|(_, label, _)| {
+                h.get_all_by_role_and_label(egui::accesskit::Role::Button, tl!(label))
+                    .map(|node| node.rect())
+                    .min_by(|a, b| (a.center().y - react.center().y).abs().total_cmp(&(b.center().y - react.center().y).abs()))
+                    .expect("labeled message action")
+            })
+            .collect();
+        for (index, rect) in actions.iter().enumerate() {
+            assert!(rect.right() <= width && rect.width() > 30.0);
+            assert!(!rect.intersects(react));
+            assert!(actions[index + 1..].iter().all(|other| !rect.intersects(*other)));
+        }
+    }
+}
+
+#[test]
+fn classic_reading_actions_share_a_short_subject_row_and_follow_a_long_subject() {
+    use egui_kittest::kittest::Queryable as _;
+    for high_contrast in [false, true] {
+        for (width, subject, below) in [
+            (1600.0, "Short subject", false),
+            (960.0, "A longer subject that requires room above the labeled reply and forwarding actions", true),
+            (1600.0, &"Long subject ".repeat(44), true),
+        ] {
+            let message = super::tests::web_message(0, "sender@example.org", subject, &[]);
+            let (mut app, ids) = super::tests::app_with(vec![message]);
+            app.execute("ui.theme", serde_json::json!({"value": "classicLight"})).unwrap();
+            app.execute("ui.highContrast", serde_json::json!({"on": high_contrast})).unwrap();
+            let mut h = super::tests::window(app, (width, 800.0));
+            super::tests::select(&mut h, ids[0]);
+            h.run_steps(3);
+            let subject_rect = h.get_by_label(subject).rect();
+            let action = h.state().hit.rect("react", ids[0]).unwrap();
+            let mut controls = vec![action];
+            controls.extend(super::ACTIONS.iter().map(|(_, label, _)| {
+                h.get_all_by_role_and_label(egui::accesskit::Role::Button, tl!(label))
+                    .map(|node| node.rect())
+                    .min_by(|a, b| (a.center().y - action.center().y).abs().total_cmp(&(b.center().y - action.center().y).abs()))
+                    .expect("a labeled reading action")
+            }));
+            for (index, rect) in controls.iter().enumerate() {
+                assert!(rect.left() >= subject_rect.left() && rect.right() <= width, "{width}: {rect:?}");
+                assert!(controls[index + 1..].iter().all(|other| !rect.shrink(0.5).intersects(other.shrink(0.5))));
+            }
+            if below {
+                assert!(action.top() >= subject_rect.bottom(), "{subject_rect:?} {action:?}");
+            } else {
+                assert!(action.center().y >= subject_rect.top() && action.center().y <= subject_rect.bottom(), "{subject_rect:?} {action:?}");
+            }
+        }
+    }
 }
 
 #[test]

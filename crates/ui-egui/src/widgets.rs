@@ -382,6 +382,89 @@ pub(crate) fn sub_menu<R>(ui: &mut Ui, icon: Option<&'static str>, ink: Option<C
     .inner
 }
 
+/// What the search in view looks for in a message's subject and in its body
+/// ([`crate::search_marks::Found`], #2086): read once for a whole list.
+#[derive(Clone, Default)]
+pub(crate) struct SearchFound {
+    in_subject: Option<std::sync::Arc<crate::search_marks::Found>>,
+    in_text: Option<std::sync::Arc<crate::search_marks::Found>>,
+}
+
+impl SearchFound {
+    pub(crate) fn in_view(app: &MailApp, ctx: &egui::Context) -> SearchFound {
+        let found = |field| crate::search_marks::Found::in_view(app, ctx, field);
+        SearchFound { in_subject: found(mailcraft_model::words::SUBJECT), in_text: found(mailcraft_model::words::BODY) }
+    }
+
+    /// Where in `text`, a message's `field` (its subject, or its body), the search finds its words.
+    pub(crate) fn found_spans(&self, text: &str, field: u8) -> Vec<std::ops::Range<usize>> {
+        let found = if field == mailcraft_model::words::SUBJECT { &self.in_subject } else { &self.in_text };
+        found.as_ref().map(|f| f.in_text(text)).unwrap_or_default()
+    }
+}
+
+/// Lay out text with the matching ranges on the find highlight (a range out of order, past the
+/// end or off a character's edge is left unmarked).
+pub(crate) fn found_job(
+    text: &str,
+    spans: Vec<std::ops::Range<usize>>,
+    format: egui::text::TextFormat,
+    background: Color32,
+    t: &Tokens,
+) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    let mut highlighted = None;
+    let mut at = 0;
+    for r in spans {
+        if r.start < at {
+            continue;
+        }
+        let (Some(before), Some(found)) = (text.get(at..r.start), text.get(r.clone())) else { continue };
+        if !before.is_empty() {
+            job.append(before, 0.0, format.clone());
+        }
+        let highlight = highlighted.get_or_insert_with(|| egui::text::TextFormat {
+            // (In the card look an ink that is readable on the tint.)
+            color: if t.cards { t.text_ink_on(format.color, crate::theme::over(t.find_highlight, background)) } else { format.color },
+            background: t.find_highlight,
+            ..format.clone()
+        });
+        job.append(found, 0.0, highlight.clone());
+        at = r.end;
+    }
+    if let Some(rest) = text.get(at..).filter(|rest| !rest.is_empty()) {
+        job.append(rest, 0.0, format);
+    }
+    job
+}
+
+/// One line of `text` cut to `width` with an ellipsis, as [`crate::theme::paint_clipped`] paints
+/// it, with what `spans` cover on the find highlight. Returns the width used.
+pub(crate) fn paint_found_clipped(
+    p: &egui::Painter,
+    pos: egui::Pos2,
+    width: f32,
+    text: &str,
+    spans: Vec<std::ops::Range<usize>>,
+    font: egui::FontId,
+    color: Color32,
+    background: Color32,
+    t: &Tokens,
+) -> f32 {
+    if spans.is_empty() {
+        return crate::theme::paint_clipped(p, pos, width, text, font, color);
+    }
+    if width <= 4.0 || text.is_empty() {
+        return 0.0;
+    }
+    let mut job = found_job(text, spans, egui::text::TextFormat { font_id: font, color, ..Default::default() }, background, t);
+    job.wrap = egui::text::TextWrapping { max_width: width, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+    let galley = p.layout_job(job);
+    let size = galley.size();
+    p.galley(pos2(pos.x, pos.y - size.y / 2.0), galley, color);
+    size.x
+}
+
 /// A small heading over the items of a menu (Categorize's Categories, an account's folders in
 /// Move), set in as its rows' names are, as the design has it.
 pub(crate) fn menu_heading(ui: &mut Ui, text: &str) {

@@ -41,7 +41,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     keyboard(app, ui, &layout);
     keep_picked(app);
     crate::nav::restore_side_width(app, ui);
-    let side = crate::nav::side_panel(app).show_separator_line(t.pane_rule).frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
+    let side = crate::nav::side_panel(app).show_separator_line(t.pane_rule && !t.cards).frame(crate::nav::side_frame(&t, t.surface)).show(ui, |ui| {
         let pane = crate::nav::left_sheet(app, ui, &t, t.surface);
         list(app, ui, &layout);
         crate::nav::sheet_line(ui.painter(), pane, &t);

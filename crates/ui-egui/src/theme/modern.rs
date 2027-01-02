@@ -61,6 +61,9 @@ impl Tokens {
                 self.backstage_column = self.panel;
             }
             self.shadow_card = Color32::from_black_alpha(14);
+        } else if self.high_contrast {
+            // (Opaque: the words found read at 7:1 on it whatever the row under them.)
+            self.find_highlight = Color32::from_rgb(0xE0, 0xBC, 0x00);
         }
         self.nav = self.panel;
         self.sheet_radius = CARD_RADIUS;

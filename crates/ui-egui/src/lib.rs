@@ -1838,6 +1838,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("ui.tab", "Show Ribbon Tab", "Ribbon", r#"{"tab": "Home"|"Send / Receive"|"Folder"|"View"|"Help"}"#),
     ("ui.backstage", "File", "Ribbon", r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"about"}"#),
     ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
+    (
+        "ui.searchKeyword",
+        "Refine Search",
+        "Search",
+        r#"{"keyword": "from:"|"subject:"|"has:attachment"|"is:unread"|"is:flagged"|"received:\"this week\""} — the Search tab's buttons: adds the keyword to the search in the box, or takes it out again when it is there (from: and subject: are always added, and the box takes the keyboard after them, for the name or the words); refused when it would take the search past 2,000 printable characters. Answers {"query"}, the search as it now is"#,
+    ),
     ("ui.ribbonMode", "Ribbon Layout", "View › Layout", r#"{"value": "simplified"|"classic"}"#),
     (
         "ui.showFormattingMarks",
@@ -4503,6 +4509,33 @@ impl MailApp {
             "ui.lightMessages" => {
                 self.ui.light_messages = b("value").unwrap_or(!self.ui.light_messages);
                 Ok(json!({"value": self.ui.light_messages}))
+            }
+            "ui.searchKeyword" => {
+                let Some(keyword) = s("keyword").and_then(|k| ribbon::SEARCH_KEYWORDS.into_iter().find(|w| w.eq_ignore_ascii_case(k))) else {
+                    return Some(Err(format!("`keyword` is one of {}", ribbon::SEARCH_KEYWORDS.join(", "))));
+                };
+                let query = ribbon::with_keyword(&self.session.view.search, keyword);
+                // The search keeps 2,000 printable characters: a filter that would go past them is
+                // refused rather than cut short (taking one out always fits).
+                if query.chars().filter(|c| !c.is_control()).count() > ribbon::SEARCH_MAX_CHARS {
+                    return Some(Err(tl!("The search is too long to add that to it.").to_string()));
+                }
+                if let Err(e) = self.execute("view.search", json!({"query": query})) {
+                    return Some(Err(e));
+                }
+                // The box says the search as it now is, the caret at its end, even while it has the
+                // keyboard (when it follows the engine's search only once it is left): what is typed
+                // next goes on after the keyword.
+                self.search_text.clone_from(&self.session.view.search);
+                if let Some(ctx) = &self.ctx {
+                    chrome::caret_at_end(ctx, &self.search_text);
+                }
+                // The name or the words go after from: and subject:, typed in the box.
+                if keyword.ends_with(':') {
+                    self.search_focus = true;
+                }
+                // (What the search now is, as the engine took it.)
+                Ok(json!({"query": self.session.view.search}))
             }
             // Hidden in the pane, All Accounts isn't put in view from elsewhere either (command
             // search, the CLI, an agent), but for a row of it that is a favourite: the refusal says
@@ -8725,6 +8758,8 @@ impl MailApp {
         } else {
             // In the card look the module bar runs the window's whole height, beside the title bar
             // too.
+            // The Search tab in front while a search starts, Home again when it ends.
+            ribbon::follow_search(self, &ctx);
             let rail_first = chrome::tabs_in_title(self, &t);
             if rail_first {
                 nav::module_bar(self, ui);
@@ -8748,16 +8783,23 @@ impl MailApp {
                 nav::module_bar(self, ui);
             }
             ribbon::show(self, ui);
-            // The panes keep the ribbon's gap (8) from the window's left and right edges.
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas).inner_margin(egui::Margin::symmetric(8, 0))).show(
-                ui,
-                |ui| match self.session.view.module {
+            let margin = if t.cards {
+                // Cards with a gap round them. (The ribbon leaves one under itself; folded away, the panes
+                // keep one under the title bar.)
+                let gap = theme::CARD_GAP as i8;
+                egui::Margin { left: gap, right: gap, top: if self.ui.ribbon_collapsed { gap } else { 0 }, bottom: gap }
+            } else {
+                // The panes keep the ribbon's gap (8) from the window's left and right edges.
+                egui::Margin::symmetric(8, 0)
+            };
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas).inner_margin(margin)).show(ui, |ui| {
+                match self.session.view.module {
                     mailcraft_engine::Module::Mail => mail_view::show(self, ui),
                     mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
                     mailcraft_engine::Module::People => people_view::show(self, ui),
                     mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
-                },
-            );
+                }
+            });
         }
         windows::compose_window::back(self, fronted);
         sync_panel::show(self, &ctx);

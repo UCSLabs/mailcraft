@@ -1844,8 +1844,11 @@ fn sheet(painter: &Painter, r: Rect, t: &Tokens, fill: Color32) {
 }
 
 /// The line of [`sheet`]. A pane whose rows or headings are filled to its edges draws it again
-/// over them, so they don't break it.
+/// over them, so they don't break it. (Not in the card look: a card has its own outline.)
 pub(crate) fn sheet_line(painter: &Painter, r: Rect, t: &Tokens) {
+    if t.cards {
+        return;
+    }
     let radius = f32::from(SHEET_CORNER);
     // Up the left edge from where the bottom corner ends, round the corner, along the top: half a
     // pixel in, so the line is crisp. ([`sheet_foot`] draws the bottom corner and the foot's line.)
@@ -1865,6 +1868,11 @@ pub(crate) fn sheet_line(painter: &Painter, r: Rect, t: &Tokens) {
 /// at its foot. The pane's contents follow. The answer is the pane's rect, for [`sheet_line`].
 pub(crate) fn left_sheet(app: &mut MailApp, ui: &mut Ui, t: &Tokens, fill: Color32) -> Rect {
     let whole = ui.max_rect();
+    // In the card look the panel is a card already ([`side_frame`]).
+    if t.cards {
+        module_foot(app, ui);
+        return whole;
+    }
     // (Before the module bar: the pane's colour would paint over it.)
     sheet(ui.painter(), whole, t, fill);
     let foot = foot_in_use(&app.session);
@@ -1938,8 +1946,11 @@ fn sheet_foot(painter: &Painter, r: Rect, t: &Tokens, foot: f32) {
 
 /// The line [`sheet`] draws for the pane at the window's left, for the one at its right: down its
 /// right edge and along its foot, rounded at the corners, and along its top (rounded) when `top`.
-/// (Its fill is the panel's own, rounded the same, see [`right_corner`].)
+/// (Its fill is the panel's own, rounded the same, see [`right_corner`]; nothing in the card look.)
 pub(crate) fn sheet_right(painter: &Painter, r: Rect, t: &Tokens, top: bool) {
+    if t.cards {
+        return;
+    }
     let radius = f32::from(SHEET_CORNER);
     let (right, upper, bottom) = (r.max.x - 0.5, r.min.y + 0.5, r.max.y - 0.5);
     let arc = |centre: Pos2, from: f32| {
@@ -1968,8 +1979,11 @@ pub(crate) fn right_corner(top: bool) -> CornerRadius {
 
 /// The frame of the pane at the window's right: its colour, its rounded corners, and the room of a
 /// corner at its foot, so that what is drawn to the edge of the pane (a scroll bar, the last cell
-/// of the month, a row's fill) ends inside the curve instead of over it.
+/// of the month, a row's fill) ends inside the curve instead of over it. In the card look a card.
 pub(crate) fn right_frame(t: &Tokens, top: bool) -> egui::Frame {
+    if t.cards {
+        return t.card(t.surface, egui::Margin::ZERO);
+    }
     egui::Frame::NONE.fill(t.surface).corner_radius(right_corner(top)).inner_margin(egui::Margin { bottom: SHEET_CORNER as i8, ..Default::default() })
 }
 
@@ -2073,6 +2087,12 @@ pub(crate) fn side_panel(app: &MailApp) -> egui::Panel {
     egui::Panel::left("folders").default_size(app.ui.folder_pane_width).size_range(160.0..=420.0).resizable(true)
 }
 
+/// The frame of the pane at the window's left ([`side_panel`]): in the card look a card of its
+/// colour `fill` with a gap after it, else the window's colour, on which [`left_sheet`] draws it.
+pub(crate) fn side_frame(t: &Tokens, fill: Color32) -> egui::Frame {
+    if t.cards { t.card(fill, egui::Margin { right: crate::theme::CARD_GAP as i8, ..Default::default() }) } else { egui::Frame::NONE.fill(t.canvas) }
+}
+
 /// After the pane at the window's left is shown: only the owner's resize changes the width kept
 /// for every module and the next start; a module that drew it narrower (a small window, or Tasks
 /// keeping room for its list beside a task's details) leaves the owner's width alone, and the next
@@ -2098,18 +2118,10 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
         // light window they are nearly one white, and a line parts them. In the card look the pane
         // is a card, with a gap before the list.
         .show_separator_line(t.pane_rule && !t.cards)
-        .frame(if t.cards {
-            t.card(t.panel, egui::Margin { right: crate::theme::CARD_GAP as i8, ..Default::default() })
-        } else {
-            egui::Frame::NONE.fill(t.canvas)
-        });
+        .frame(side_frame(&t, t.panel));
     let shown = panel.show(ui, |ui| {
         // (After the sheet: the pane's background would paint over the row.)
-        if t.cards {
-            module_foot(app, ui);
-        } else {
-            left_sheet(app, ui, &t, t.panel);
-        }
+        left_sheet(app, ui, &t, t.panel);
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         pane_top(app, ui, &t);
         // (Counted once per change to the mailbox, not at every frame: `Session::folder_counts`.)

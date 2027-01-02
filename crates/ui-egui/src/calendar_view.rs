@@ -1174,7 +1174,7 @@ impl Blocks {
 fn side_pane(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     crate::nav::restore_side_width(app, ui);
-    let panel = crate::nav::side_panel(app).show_separator_line(t.pane_rule).frame(egui::Frame::NONE.fill(t.canvas));
+    let panel = crate::nav::side_panel(app).show_separator_line(t.pane_rule && !t.cards).frame(crate::nav::side_frame(&t, t.panel));
     let shown = panel.show(ui, |ui| {
         crate::nav::left_sheet(app, ui, &t, t.panel);
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);

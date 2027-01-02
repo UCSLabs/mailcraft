@@ -411,7 +411,7 @@ fn filter_pane(app: &mut MailApp, ui: &mut Ui, counts: &[usize; 5]) {
     } else {
         panel
     };
-    let side = panel.show_separator_line(t.pane_rule).frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
+    let side = panel.show_separator_line(t.pane_rule && !t.cards).frame(crate::nav::side_frame(&t, t.panel)).show(ui, |ui| {
         crate::nav::left_sheet(app, ui, &t, t.panel);
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         ui.add_space(6.0);

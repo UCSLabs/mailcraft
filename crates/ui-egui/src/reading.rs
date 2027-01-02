@@ -246,6 +246,18 @@ fn draft_tag(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     app.hit.add("draftTag", 0, tag.rect);
 }
 
+/// Continue editing, over a draft: the command `mail.editDraft`, as a double click runs it.
+fn continue_button(app: &mut MailApp, ui: &mut Ui, m: &Message, t: &Tokens) {
+    let edit = crate::widgets::primary_button(ui, tl!("Continue editing"), true);
+    if edit.has_focus() {
+        // (Round it: on the button's own colour it wouldn't be seen.)
+        ui.painter().rect_stroke(edit.rect.expand(1.0), 7.0, Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Outside);
+    }
+    if edit.clicked() {
+        let _ = app.run("mail.editDraft", json!({"id": m.id}));
+    }
+}
+
 fn draft_tag_width(ui: &Ui, t: &Tokens) -> f32 {
     ui.painter().layout_no_wrap(tl!("Draft").to_string(), semibold(12.0), t.orange).size().x + 16.0
 }
@@ -589,6 +601,12 @@ pub(crate) const ACTIONS: [(&str, &str, &str); 4] = [
     ("delete", "Delete", "mail.delete"),
 ];
 
+/// Whether the actions go on a line of their own over the subject: beside them (`actions` wide,
+/// in a row `row` wide) the subject would have no room for its widest word (`widest`), or for a
+/// few words at the least, and would break inside its words.
+pub(crate) fn header_actions_apart(row: f32, actions: f32, widest: f32) -> bool {
+    row - actions < widest.max(140.0)
+}
 /// The room between Draft and the subject.
 const DRAFT_TAG_GAP: f32 = 10.0;
 
@@ -676,19 +694,77 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
         unsubscribe::bar(app, ui, m, place, &t);
         // What checking its Digital signature found (#30).
         signature::bar(app, ui, m, place, &t);
-        let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
+        let has_subject = !m.subject.trim().is_empty();
+        let subject = if has_subject { m.subject.as_str() } else { tl!("(no subject)") };
+        let found = if t.cards && place == Place::Pane && has_subject {
+            crate::widgets::SearchFound::in_view(app, ui.ctx()).found_spans(subject, mailcraft_model::words::SUBJECT)
+        } else {
+            Vec::new()
+        };
         let draft = as_draft(m, place);
         let mut show_subject = |ui: &mut Ui| {
             // A number or a Latin word in an Arabic or Hebrew subject keeps its order (#2909).
             let (shown, written) = ui.ctx().fonts_mut(|f| crate::upright::text(f, subject, semibold(17.0)));
-            fields.add_written(
-                ui,
-                select::Field::Subject,
-                egui::Label::new(egui::RichText::new(shown).font(semibold(17.0)).color(t.text)).wrap(),
-                written,
-            );
+            // (Put in another order, it is not where the search found its words.)
+            let label = if found.is_empty() || shown != subject {
+                egui::Label::new(egui::RichText::new(shown).font(semibold(17.0)).color(t.text))
+            } else {
+                let format = egui::text::TextFormat { font_id: semibold(17.0), color: t.text, ..Default::default() };
+                egui::Label::new(crate::widgets::found_job(subject, found.clone(), format, t.surface, &t))
+            };
+            fields.add_written(ui, select::Field::Subject, label.wrap(), written);
         };
-        if place == Place::Pane {
+        if place != Place::Pane {
+            show_subject(ui);
+        } else if t.cards {
+            // (From the right. A draft is gone on with or deleted, as in the other looks.)
+            let show_actions = |app: &mut MailApp, ui: &mut Ui| {
+                ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
+                for (icon, tip, id) in ACTIONS.iter().rev().filter(|(_, _, id)| !draft || *id == "mail.delete") {
+                    let sc = crate::widgets::shortcut_text(app, id);
+                    if crate::widgets::icon_button(ui, icon, &format!("{} ({sc})", tl!(tip)), 17.0, true).clicked() {
+                        let _ = app.run(id, json!({}));
+                    }
+                    // React sits between Forward and Delete (#1544).
+                    if *id == "mail.delete" && !draft {
+                        ui.push_id(("react", m.id), |ui| react::button(app, ui, m, false));
+                    }
+                }
+                if draft {
+                    ui.add_space(4.0);
+                    continue_button(app, ui, m, &t);
+                }
+            };
+            const ICON_W: f32 = 17.0 + 8.0 + 2.0;
+            let (actions_w, tag) = if draft {
+                let edit = crate::widgets::primary_button_width(ui, tl!("Continue editing"));
+                (edit + 4.0 + ICON_W, draft_tag_width(ui, &t) + DRAFT_TAG_GAP)
+            } else {
+                ((ACTIONS.len() + 1) as f32 * ICON_W, 0.0)
+            };
+            let widest = subject
+                .split_whitespace()
+                .map(|word| ui.painter().layout_no_wrap(word.to_owned(), semibold(17.0), t.text).size().x)
+                .fold(0.0, f32::max);
+            let apart = header_actions_apart(ui.available_width() - tag, actions_w, widest);
+            if apart {
+                ui.horizontal(|ui| ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| show_actions(app, ui)));
+            }
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    if !apart {
+                        show_actions(app, ui);
+                    }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                        if draft {
+                            draft_tag(app, ui, &t);
+                            ui.add_space(DRAFT_TAG_GAP - ui.spacing().item_spacing.x);
+                        }
+                        show_subject(ui);
+                    });
+                });
+            });
+        } else {
             let spacing = 4.0;
             let buttons = ACTIONS.iter().map(|(_, label, _)| crate::widgets::icon_text_width(ui, tl!(label))).sum::<f32>()
                 + if m.id == 0 { 3.0 * spacing } else { crate::widgets::icon_text_width(ui, react::label()) + 4.0 * spacing };
@@ -703,14 +779,7 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
             let show_actions = |app: &mut MailApp, ui: &mut Ui| {
                 ui.spacing_mut().item_spacing.x = spacing;
                 if draft {
-                    let edit = crate::widgets::primary_button(ui, tl!("Continue editing"), true);
-                    if edit.has_focus() {
-                        // (Round it: on the button's own colour it wouldn't be seen.)
-                        ui.painter().rect_stroke(edit.rect.expand(1.0), 7.0, Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Outside);
-                    }
-                    if edit.clicked() {
-                        let _ = app.run("mail.editDraft", json!({"id": m.id}));
-                    }
+                    continue_button(app, ui, m, &t);
                 }
                 for (icon, label, id) in ACTIONS {
                     if draft && id != "mail.delete" {
@@ -720,13 +789,12 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                         // Reserve the whole button before its ID scope, so a wrapped row moves it together.
                         let size = vec2(crate::widgets::icon_text_width(ui, react::label()), 24.0);
                         ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            ui.push_id(("react", m.id), |ui| react::button(app, ui, m));
+                            ui.push_id(("react", m.id), |ui| react::button(app, ui, m, true));
                         });
                     }
                     let label = tl!(label);
                     let key = crate::widgets::shortcut_text(app, id);
                     let button = crate::widgets::icon_text_button(ui, icon, label, true);
-                    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
                     let button = if key.is_empty() { button } else { button.on_hover_text(format!("{label} ({key})")) };
                     if button.clicked() {
                         let _ = app.run(id, json!({}));
@@ -760,8 +828,6 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                 show_subject(ui);
                 ui.horizontal_wrapped(|ui| show_actions(app, ui));
             }
-        } else {
-            show_subject(ui);
         }
         ui.add_space(4.0);
         // Who and when.
