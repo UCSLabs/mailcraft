@@ -202,7 +202,7 @@ fn google_security_an_account_edit_cancels_a_pending_refresh_before_it_can_be_re
 }
 
 #[test]
-fn google_security_login_and_security_edits_cancel_without_erasing_kept_credentials() {
+fn google_security_edits_cancel_and_only_another_user_erases_kept_credentials() {
     for (name, mut change) in [
         ("login", json!({"username":"alias@example.org"})),
         ("incoming security", json!({"incoming":{"host":"imap.gmail.com","port":993,"security":"starttls"}})),
@@ -224,7 +224,7 @@ fn google_security_login_and_security_edits_cancel_without_erasing_kept_credenti
 
         // Keep host and port intact: these edits must not exercise the existing key cleanup.
         let after = a.session.mailbox.account(id).unwrap();
-        assert_eq!(MailApp::secret_key("refresh", after), key, "{name}");
+        assert_eq!(MailApp::secret_key("refresh", after) == key, name != "login", "{name}");
         assert_eq!(after.oauth, before.oauth, "{name}");
         assert!(!a.signing_in(), "{name}");
         assert!(cancel.load(Ordering::Relaxed), "{name}");
@@ -232,6 +232,11 @@ fn google_security_login_and_security_edits_cancel_without_erasing_kept_credenti
         assert!(tx.send(Ok(tokens("one@example.org", "late-edit"))).is_err(), "{name}");
         a.poll_sign_in();
 
+        if name == "login" {
+            // What one user signed in with is not the next one's.
+            assert!(!a.tokens.contains_key(&id) && store.get(&key).is_none() && !a.secret_cache.contains_key(&key));
+            continue;
+        }
         let current = a.tokens.get(&id).unwrap();
         assert_eq!(current.access, kept.access, "{name}");
         assert_eq!(current.refresh, kept.refresh, "{name}");

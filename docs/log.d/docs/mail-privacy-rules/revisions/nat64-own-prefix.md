@@ -1,0 +1,1 @@
+| 2027-01-01 | patch | public hosts only also refuses an IPv6 address that carries a private IPv4 one under the network's own NAT64 prefix, and every IPv6 address when the network's prefixes can't be learnt |

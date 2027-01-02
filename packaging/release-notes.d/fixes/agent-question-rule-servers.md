@@ -1,0 +1,1 @@
+- When a change an agent asks for would let more mail reach rules that put it on another account's server, the question now names every such rule and account, instead of the first few; one too long to read is refused.

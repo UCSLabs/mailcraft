@@ -1,0 +1,1 @@
+| 2026-12-23 | patch | in the browser, a mailbox from a file kept in the browser's storage while it waits for Confirm servers is stored with a key that says so, and held back again at the next start of the page |

@@ -289,7 +289,7 @@ impl MailApp {
     /// the account dialog is about (the one being set up, while Add Account is at its sign-in
     /// with Microsoft); else the first account that signs in with Microsoft.
     fn approval_target(&self, p: &Value) -> Result<Target, String> {
-        if p.get("account").and_then(Value::as_u64).is_none()
+        if mailcraft_engine::p::u64(p, "account").is_none()
             && let Some(setup) = self.account_dialog()
             && setup.at_sign_in()
         {
@@ -299,6 +299,15 @@ impl MailApp {
             });
         }
         self.favorites_account(p).map(Target::Account)
+    }
+
+    /// The account the approval help is for when none is named; `None` while it is for the one
+    /// being set up, or when there is none.
+    pub(crate) fn approval_account(&self) -> Option<Id> {
+        match self.approval_target(&Value::Null).ok()? {
+            Target::Account(account) => Some(account),
+            Target::Wizard => None,
+        }
     }
 
     /// Whose approval a command asks for, for an account that exists.

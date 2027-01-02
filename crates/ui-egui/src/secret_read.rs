@@ -14,32 +14,41 @@
 //! owner acts: Send/Receive is held until it has answered ([`MailApp::hold_for_secrets`]), and a
 //! secret written this session goes into the answers as it is written.
 //!
-//! The one-time move of secrets filed under their old names to the names bound to servers
-//! (`ui.sign_ins_bound`) is done by the same thread, since it too reads the store.
+//! An IMAP account's secret that 0.19 filed under a name that doesn't say the user is found by the
+//! same thread, each time nothing is under the account's own name, unless that old name has ended
+//! (`ui.old_names_ended`); so are, once, those from before the names were bound to servers
+//! (`ui.sign_ins_bound`). What is found goes to the account's own name.
 
 use std::sync::mpsc;
 
 use serde_json::Value;
 
 use super::{Id, MailApp, SecretStore, StoreTrouble};
+use crate::unconfirmed::digest;
+
+/// How many names may be written down as ended; beyond it all of them are.
+const MAX_ENDED: usize = 4_000;
 
 /// What one background read of the store brought back.
+#[derive(Default)]
 pub(crate) struct SecretRead {
-    /// Each key asked for, with what was found under it (nothing when it isn't there or the
+    /// Each key asked for, with what the account signs in with (nothing when it isn't there or the
     /// store refused).
     pub(crate) answers: Vec<(String, Option<String>)>,
-    /// The new names of secrets moved from their old names.
-    pub(crate) moved: Vec<String>,
-    /// Whether the move from the old names was part of it.
+    /// The new names of secrets moved from an old name, with that one.
+    pub(crate) moved: Vec<(String, String)>,
+    /// The old names nothing is kept under any more.
+    pub(crate) left: Vec<String>,
+    /// Whether the move from the oldest names was part of it.
     pub(crate) migrated: bool,
     /// Why the store couldn't be used, when it said.
     pub(crate) trouble: Option<StoreTrouble>,
 }
 
-/// One key to read, and the old name to move a secret from first.
+/// One key to read, and the old names to look under when nothing is kept under it, the newest first.
 struct Ask {
     key: String,
-    old: Option<String>,
+    old: Vec<String>,
 }
 
 /// The reading itself; runs on a thread of its own, and may wait on the store for a long time.
@@ -48,28 +57,39 @@ fn read(store: &dyn SecretStore, asks: Vec<Ask>, forget: Vec<String>, migrated: 
     for key in forget {
         store.delete(&key);
     }
-    let (mut answers, mut moved) = (Vec::new(), Vec::new());
+    let mut read = SecretRead { migrated, ..SecretRead::default() };
     for Ask { key, old } in asks {
-        if let Some(old) = old
-            && let Some(secret) = store.get(&old).filter(|s| !s.is_empty())
-        {
-            match store.set(&key, &secret) {
-                Ok(()) => {
-                    store.delete(&old);
-                    moved.push(key.clone());
-                }
-                Err(_) => {
-                    // The store may echo the credential in its error. Keep the old entry and
-                    // do not expose or adopt a partially written replacement.
+        let mut answer = None;
+        for name in std::iter::once(&key).chain(&old) {
+            // (A read that failed says nothing: no older one is taken for it, and it is tried again.)
+            let Ok(found) = store.read(name) else { break };
+            let Some(mut secret) = found.filter(|s| !s.is_empty()) else { continue };
+            // (Written over nothing newer: a part of the store that is shut may hold it, or it was
+            // shut when it was asked and has been opened since.)
+            let writable = *name != key && key.len() <= crate::MAX_SECRET_NAME;
+            let open = writable && store.state() == crate::StoreState::Open;
+            let now = open.then(|| store.read(&key));
+            if let Some(Ok(Some(newer))) = now {
+                secret = newer;
+            } else if let Some(Ok(None)) = now {
+                if store.set(&key, &secret).is_ok() {
+                    read.moved.push((key.clone(), name.clone()));
+                    if store.remove(name).is_ok() {
+                        read.left.push(name.clone());
+                    }
+                } else {
+                    // (The store may echo the credential in its error; and part of it may be written.)
+                    store.delete(&key);
                     log::warn!("couldn't move a remembered sign-in to the operating system's credential store");
-                    continue;
                 }
             }
+            answer = Some(secret);
+            break;
         }
-        let secret = store.get(&key).filter(|s| !s.is_empty());
-        answers.push((key, secret));
+        read.answers.push((key, answer));
     }
-    SecretRead { answers, moved, migrated, trouble: store.take_trouble() }
+    read.trouble = store.take_trouble();
+    read
 }
 
 impl MailApp {
@@ -82,6 +102,13 @@ impl MailApp {
             return;
         }
         let Some(store) = self.services.secrets.clone() else { return };
+        // (Two accounts that could have made one old entry: it is neither's.)
+        let mut made_by = std::collections::HashMap::<String, usize>::new();
+        for old in self.session.mailbox.each_account().filter_map(|a| mailcraft_host::secrets::nameless_secret_key("password", a)) {
+            let made_by = made_by.entry(old).or_default();
+            *made_by = made_by.saturating_add(1);
+        }
+        let own = self.opened_own_mailbox();
         let mut asks: Vec<Ask> = self
             .session
             .mailbox
@@ -97,15 +124,18 @@ impl MailApp {
                 let kinds: &[&str] = if a.outgoing_own_sign_in { &["password", "refresh", "smtp"] } else { &["password", "refresh"] };
                 kinds.iter().map(|kind| {
                     let kind = *kind;
-                    Ask {
-                        key: Self::secret_key(kind, a),
-                        // (An Exchange server account is newer than the old names: nothing moves to it;
-                        // nor to either of two accounts with one address: the old name doesn't say
-                        // whose it was, AU3-03.)
-                        old: (migrate && kind != "smtp" && !self.address_shared(&a.email))
-                            .then(|| mailcraft_host::secrets::legacy_secret_key_for(kind, a))
-                            .flatten(),
-                    }
+                    let key = Self::secret_key(kind, a);
+                    // (Only in the owner's own mailbox: a file's account is the owner's by nobody's word.)
+                    let nameless = mailcraft_host::secrets::nameless_secret_key(kind, a);
+                    let alone = mailcraft_host::secrets::nameless_secret_key("password", a).is_none_or(|old| made_by.get(&old) == Some(&1));
+                    let lives = own && alone && nameless.as_ref().is_none_or(|old| self.old_name_lives(old));
+                    // (An Exchange server account is newer than the old names: nothing moves to it;
+                    // nor to either of two accounts with one address: the old name doesn't say
+                    // whose it was, AU3-03.)
+                    let legacy = (migrate && kind != "smtp" && !self.address_shared(&a.email))
+                        .then(|| mailcraft_host::secrets::legacy_secret_key_for(kind, a))
+                        .flatten();
+                    Ask { key, old: nameless.into_iter().chain(legacy).filter(|_| lives).collect() }
                 })
             })
             .collect();
@@ -117,7 +147,7 @@ impl MailApp {
             .iter()
             .filter(|a| a.goa.is_none())
             .filter(|a| a.oauth.as_ref().is_some_and(|o| o.has_secret && o.provider == mailcraft_model::OAuthProvider::Custom));
-        asks.extend(clients.map(|a| Ask { key: Self::secret_key(mailcraft_host::secrets::OAUTH_CLIENT, a), old: None }));
+        asks.extend(clients.map(|a| Ask { key: Self::secret_key(mailcraft_host::secrets::OAUTH_CLIENT, a), old: Vec::new() }));
         // What an earlier version filed under a JMAP account's names (a password moved there from
         // its old name, before the filter above) is removed unread, so that none of it stays.
         let forget: Vec<String> = self
@@ -136,7 +166,7 @@ impl MailApp {
             .iter()
             .filter_map(|c| c.subscription.as_ref().map(|sub| (c.id, sub)))
             .take(mailcraft_model::subscription::MAX_SUBSCRIBED);
-        asks.extend(subscribed.map(|(id, sub)| Ask { key: sub.secret_name(id), old: None }));
+        asks.extend(subscribed.map(|(id, sub)| Ask { key: sub.secret_name(id), old: Vec::new() }));
         let (send, receive) = mpsc::channel();
         let job = std::thread::Builder::new().name("secret-read".into()).spawn(move || {
             let _ = send.send(read(&*store, asks, forget, migrate));
@@ -147,12 +177,36 @@ impl MailApp {
         }
     }
 
+    /// Nothing kept under these names from before an IMAP account's said the user is used any more:
+    /// the account they were for is another now, or gone, or has a newer entry. Written down, since
+    /// the store may not let go of them. Gives whether any of them wasn't yet.
+    pub(crate) fn end_old_names(&mut self, names: impl IntoIterator<Item = String>) -> bool {
+        let before = self.ui.old_names_ended.len();
+        if self.services.secrets.is_some() {
+            for name in names.into_iter().map(|name| digest(name.as_bytes())) {
+                if self.ui.old_names_ended.len() < MAX_ENDED && !self.ui.old_names_ended.contains(&name) {
+                    self.ui.old_names_ended.push(name);
+                }
+            }
+        }
+        self.ui.old_names_ended.len() > before
+    }
+
+    /// Whether what is kept under this old name may be used. (Not when that can't be known: the
+    /// settings that say so can't be read, or say as much as they can hold.)
+    fn old_name_lives(&self, name: &str) -> bool {
+        let ended = &self.ui.old_names_ended;
+        self.settings_unread.is_none() && !self.has_sealed_settings() && ended.len() < MAX_ENDED && !ended.contains(&digest(name.as_bytes()))
+    }
+
     /// Once a frame: take in what the read brought, and start the read for a mailbox that has
     /// not had one (and again when remembering is switched on).
     pub(crate) fn secrets_tick(&mut self) {
         self.poll_dav_forgetting();
         self.poll_secret_read();
-        if self.secret_read.is_some() || self.data_removed || self.unconfirmed || self.services.secrets.is_none() {
+        // (The settings say which old names have ended: once they are read, or can't be.)
+        let waits = self.settings_awaited();
+        if self.secret_read.is_some() || self.data_removed || self.unconfirmed || self.services.secrets.is_none() || waits {
             return;
         }
         let (opening, remember) = (self.session.openings(), self.ui.remember_sign_in);
@@ -161,6 +215,9 @@ impl MailApp {
         if (remember || migrate) && self.secrets_asked != Some((opening, remember)) {
             self.secrets_asked = Some((opening, remember));
             self.start_secret_read(migrate);
+        } else if !self.sync_after_secrets.is_empty() {
+            // (Held for the settings, which are here now.)
+            self.start_secret_read(false);
         }
     }
 
@@ -175,6 +232,19 @@ impl MailApp {
         };
         self.secret_read = None;
         let forgotten = std::mem::take(&mut self.read_forgotten);
+        // What was moved is moved, whichever mailbox is open.
+        for (key, old) in brought.iter().flat_map(|brought| &brought.moved) {
+            // (Written or forgotten here while the read was out: that holds, in the store too.)
+            if let (Some(became), Some(store)) = (forgotten.get(key), &self.services.secrets) {
+                let newer = self.secret_cache.get(key).filter(|_| *became == crate::Overtaken::Written);
+                if newer.is_none_or(|newer| store.set(key, newer).is_err()) {
+                    store.delete(key);
+                }
+            }
+            self.index_secret_key(key.clone());
+            self.end_old_names([old.clone()]);
+        }
+        self.ui.remembered_keys.retain(|key| brought.as_ref().is_none_or(|brought| !brought.left.contains(key)));
         // A mailbox took the place of the one it was started for: its accounts are not these.
         if opening == self.session.openings()
             && let Some(brought) = brought
@@ -191,16 +261,14 @@ impl MailApp {
                     // mailbox is open then (AU3-18).
                     // (Forgotten since: gone, or kept by the store and then noted alone.)
                     let overtaken = forgotten.get(&key);
-                    if matches!(overtaken, None | Some(crate::Overtaken::Stayed)) {
+                    // (A longer name has nothing in the store: this came from the old one.)
+                    if matches!(overtaken, None | Some(crate::Overtaken::Stayed)) && key.len() <= crate::MAX_SECRET_NAME {
                         self.index_secret_key(key.clone());
                     }
                     if overtaken.is_none() {
                         self.secret_cache.insert(key, secret.into());
                     }
                 }
-            }
-            for key in brought.moved {
-                self.index_secret_key(key);
             }
             if brought.migrated {
                 self.ui.sign_ins_bound = true;
@@ -213,7 +281,12 @@ impl MailApp {
             }
         }
         // The Send/Receive the owner pressed while it was out goes on, with the answer in.
-        for mut p in std::mem::take(&mut self.sync_after_secrets) {
+        for (mut p, asked_for) in std::mem::take(&mut self.sync_after_secrets) {
+            let account = mailcraft_engine::p::u64(&p, "account").unwrap_or_default();
+            if p.get("smtpPassword").is_some() && !self.still_asked_for(account, asked_for.as_deref()) {
+                self.status(crate::of_the_mailbox::changed_since());
+                continue;
+            }
             if let Some(object) = p.as_object_mut() {
                 object.insert("secretsAsked".into(), Value::Bool(true));
             }
@@ -257,19 +330,24 @@ impl MailApp {
         if p.get("secretsAsked").and_then(Value::as_bool).unwrap_or(false) || p.get("password").is_some() {
             return false;
         }
-        let accounts = match p.get("account").and_then(Value::as_u64) {
+        let accounts = match mailcraft_engine::p::u64(p, "account") {
             Some(account) => vec![account],
             None => self.server_accounts(),
         };
         if !accounts.into_iter().any(|a| self.store_may_know(a)) {
             return false;
         }
-        self.start_secret_read(false);
+        // (The settings say which old names may be looked at: `secrets_tick` reads once they are here.)
+        let waits = self.settings_awaited();
+        if !waits {
+            self.start_secret_read(false);
+        }
         // (Few: a button pressed again and again holds one run, not a queue of them.)
-        if self.secret_read.is_none() || self.sync_after_secrets.len() >= 4 {
+        if !waits && self.secret_read.is_none() || self.sync_after_secrets.len() >= 4 {
             return false;
         }
-        self.sync_after_secrets.push(p.clone());
+        let asked_for = mailcraft_engine::p::u64(p, "account").and_then(|a| self.session.mailbox.account(a)).cloned().map(Box::new);
+        self.sync_after_secrets.push((p.clone(), asked_for));
         true
     }
 }

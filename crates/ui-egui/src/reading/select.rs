@@ -1374,7 +1374,7 @@ fn place_of(app: &MailApp, p: &Value) -> Result<Place, String> {
     match p.get("window") {
         None | Some(Value::Null) if p.get("pane").and_then(Value::as_bool) == Some(true) => Ok(Place::Pane),
         None | Some(Value::Null) => Ok(app.text_selection.focus.unwrap_or(Place::Pane)),
-        Some(id) => id.as_u64().map(Place::Window).ok_or_else(|| "`window` is a message window's number".to_string()),
+        Some(id) => mailcraft_engine::p::whole(id).map(Place::Window).ok_or_else(|| "`window` is a message window's number".to_string()),
     }
 }
 

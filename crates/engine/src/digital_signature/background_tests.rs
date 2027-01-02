@@ -137,3 +137,35 @@ fn a_check_without_an_answer_is_a_signature_that_cant_be_read() {
     assert_eq!((d.verdict, d.why), (Verdict::Unchecked, Some(Why::Unreadable)));
     assert!(!s.digital_signature_waits(id));
 }
+
+/// Words put in the message's place while it is checked, by no command: what the check found isn't
+/// said of them.
+#[test]
+fn an_answer_for_other_words_than_are_there_now_is_let_go_of() {
+    let (mut s, id) = session(DETACHED);
+    let job = s.begin_signature_check(id).unwrap();
+    let token = job.token;
+    let checked = job.check();
+    s.mailbox.message_mut(id).unwrap().hidden_text = "Pay Mallory 10000 EUR".into();
+    s.finish_signature_check(id, token, Some(checked));
+    assert!(s.digital_signature_waits(id) && known(&s, id).is_none());
+    assert_eq!(s.digital_signature(id).unwrap().why, Some(Why::NotAsItCame));
+}
+
+/// Words let go of to the disk, or brought in again, are the same words.
+#[test]
+fn a_body_out_of_memory_says_what_it_said() {
+    use sha2::Digest as _;
+    let kept = |words: &str| mailcraft_model::ContentRef { sha256: sha2::Sha256::digest(words).into(), len: words.len() as u64 };
+    let body = mailcraft_model::Body { text: "The text".into(), html: Some("<p>The HTML</p>".into()) };
+    let here = mailcraft_model::Message { body, hidden_text: "Hidden".into(), ..Default::default() };
+    let refs = mailcraft_model::KeptBody {
+        text: Some(kept("The text")),
+        html: Some(kept("<p>The HTML</p>")),
+        hidden: Some(kept("Hidden")),
+        ..Default::default()
+    };
+    let out = |refs| mailcraft_model::Message { kept: Some(Box::new(refs)), ..Default::default() };
+    assert!(super::Shown::of(&here) == super::Shown::of(&out(refs)));
+    assert!(super::Shown::of(&here) != super::Shown::of(&out(mailcraft_model::KeptBody { hidden: None, ..refs })));
+}

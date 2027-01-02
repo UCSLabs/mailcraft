@@ -25,6 +25,7 @@ use mailcraft_time::{Date, DateTime};
 use serde_json::{Value, json};
 
 use crate::MailApp;
+use crate::agent_gate::{Item, Press, send_pressed};
 use crate::forms::kit::{self, Pass};
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
 use crate::widgets::primary_button;
@@ -58,7 +59,7 @@ fn shown_name(name: &str, email: &str) -> String {
 }
 
 /// `Thursday, October 15, 2026 10:00 AM – 11:00 AM`.
-fn when_text(start: DateTime, end: DateTime, all_day: bool, twelve: bool) -> String {
+pub(crate) fn when_text(start: DateTime, end: DateTime, all_day: bool, twelve: bool) -> String {
     use crate::dates::{clock, long};
     if all_day {
         let last = end.add_minutes(-1).date.max(start.date);
@@ -112,7 +113,7 @@ pub struct ProposeTime {
 impl ProposeTime {
     fn open(app: &mut MailApp, p: &Value) -> Option<ProposeTime> {
         let twelve = app.session.prefs.twelve_hour;
-        let number = |key: &str| p.get(key).and_then(Value::as_u64).filter(|id| *id != 0);
+        let number = |key: &str| mailcraft_engine::p::id(p, key);
         let mut dialog = ProposeTime { focus: true, ..ProposeTime::empty() };
         let (start, end, all_day);
         if let Some(message) = number("message") {
@@ -296,6 +297,7 @@ impl ProposeTime {
         }
         kit::error(ui, &self.error);
         let ready = able && span.is_some();
+        let about = Item::Event(self.event.unwrap_or(0));
         let (mut close, mut picked) = (false, None);
         crate::dialogs::button_row(ui, |ui| {
             let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
@@ -303,18 +305,21 @@ impl ProposeTime {
             close = cancel.clicked();
             let decline = ui.add_enabled(ready, egui::Button::new(tl!("Decline and Propose")).min_size(vec2(72.0, 26.0)));
             app.hit.add("proposeDecline", 0, decline.rect);
-            if decline.clicked() {
-                picked = Some("decline");
+            let press = send_pressed(app, "decline", about, &decline);
+            if press != Press::No {
+                picked = Some(("decline", press));
             }
             let tentative = primary_button(ui, tl!("Tentative and Propose"), ready);
             app.hit.add("proposeTentative", 0, tentative.rect);
-            if tentative.clicked() {
-                picked = Some("tentative");
+            let press = send_pressed(app, "tentative", about, &tentative);
+            if press != Press::No {
+                picked = Some(("tentative", press));
             }
         });
         // The owner pressed one of the two: that is the yes the mail goes on.
-        if let Some(params) = picked.and_then(|response| self.command(response)) {
-            match app.execute("calendar.propose", params) {
+        if let Some((params, press)) = picked.and_then(|(response, press)| Some((self.command(response)?, press))) {
+            match crate::agent_gate::send(app, press, "calendar.propose", params) {
+                Ok(_) if press == Press::Asks => close = true,
                 Ok(_) => {
                     app.status(crate::i18n::fmt(tl!("Another time was proposed to {name}"), &[("name", &self.organizer)]));
                     close = true;
@@ -408,7 +413,7 @@ pub struct ForwardMeeting {
 impl ForwardMeeting {
     fn open(app: &MailApp, p: &Value) -> Option<ForwardMeeting> {
         let s = &app.session;
-        let number = |key: &str| p.get(key).and_then(Value::as_u64).filter(|id| *id != 0);
+        let number = |key: &str| mailcraft_engine::p::id(p, key);
         let event = s.mailbox.event(number("id").or(number("event")).or(s.sel.event)?)?;
         // Which of a series: as the command was told, or the occurrence that is selected when
         // it was told "this one"; the whole series when nothing says.
@@ -519,18 +524,19 @@ impl ForwardMeeting {
         ui.add(egui::Label::new(egui::RichText::new(how).color(t.text_dim)).wrap());
         kit::error(ui, &self.error);
         let ready = !good.is_empty() && bad.is_empty();
-        let (mut close, mut send) = (false, false);
+        let (mut close, mut send) = (false, Press::No);
         crate::dialogs::button_row(ui, |ui| {
             let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
             app.hit.add("dialogCancel", 0, cancel.rect);
             close = cancel.clicked();
             let button = primary_button(ui, tl!("Send"), ready);
             app.hit.add("forwardSend", 0, button.rect);
-            send = button.clicked();
+            send = send_pressed(app, "forward", Item::Event(self.event), &button);
         });
         // The owner pressed Send: that is the yes the mail goes on.
-        if send && ready {
-            match app.execute("calendar.forward", self.command()) {
+        if send != Press::No && ready {
+            match crate::agent_gate::send(app, send, "calendar.forward", self.command()) {
+                Ok(_) if send == Press::Asks => close = true,
                 Ok(answer) => {
                     let n = answer.get("to").and_then(Value::as_u64).unwrap_or(0);
                     app.status(tln!(n, "Forwarded to {n} person", "Forwarded to {n} people"));
@@ -566,7 +572,7 @@ impl Proposals {
     fn open(app: &mut MailApp, p: &Value) -> Option<Proposals> {
         let mut ask = serde_json::Map::new();
         for key in ["id", "message"] {
-            if let Some(said) = p.get(key).filter(|said| said.as_u64().is_some_and(|id| id != 0)) {
+            if let Some(said) = p.get(key).filter(|said| mailcraft_engine::p::whole(said).is_some_and(|id| id != 0)) {
                 ask.insert(key.to_string(), said.clone());
             }
         }
@@ -666,6 +672,20 @@ pub(crate) fn accept_proposal(app: &mut MailApp, event: Id, occurrence: Option<&
 }
 
 impl MeetingDialog {
+    /// The commands its buttons run ([`crate::dialogs::Dialog::runs`]).
+    pub(crate) fn runs(&self) -> Vec<(&'static str, Value)> {
+        let id = match self {
+            MeetingDialog::Propose(_) => "calendar.propose",
+            MeetingDialog::Forward(_) => "calendar.forward",
+            MeetingDialog::Proposals(_) => "ui.openWindow",
+            MeetingDialog::Share(d) if d.inserts() => "insert.calendar",
+            MeetingDialog::Share(_) => "calendar.email",
+            MeetingDialog::Tracking(_) => return Vec::new(),
+            MeetingDialog::Search(_) => "calendar.select",
+        };
+        vec![(id, json!({}))]
+    }
+
     /// The dialog `name` (`proposeTime`, `forwardMeeting`, `proposals`, `emailCalendar`,
     /// `insertCalendar`, `tracking`, `searchCalendar`), set up from the app's
     /// state and `params`; `None` for another name, or when there is nothing to open it on.
@@ -737,7 +757,7 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
     if id != "ui.joinMeeting" {
         return None;
     }
-    let event = p.get("event").and_then(Value::as_u64).or(app.session.sel.event);
+    let event = mailcraft_engine::p::u64(p, "event").or(app.session.sel.event);
     let Some(event) = event else { return Some(Err(tl!("Select a meeting first").to_string())) };
     let told = match app.session.run("calendar.join", &json!({"id": event})) {
         Ok(told) => told,

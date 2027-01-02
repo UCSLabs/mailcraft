@@ -124,6 +124,13 @@ pub fn shown_counted<'a>(html: Option<&str>, text: &'a str, can_download: bool, 
     (Shown { text: Cow::Owned(kept), withheld: dropped.then_some(Withheld::LooksDiffer) }, read)
 }
 
+/// Whether no pane shows the text part beside `html`: it has words of its own in every look, whatever
+/// becomes of its pictures (one that isn't there leaves the text part shown, not its alt text).
+pub fn never_shows_text_part(html: &str) -> bool {
+    let (envs, every) = crate::media::envs(&crate::media_lists(html));
+    every && envs.iter().all(|env| has_text(&crate::blocks::counted(html, env)))
+}
+
 /// The lines of `first` that each of `others` has too (as often, white space at their ends
 /// aside), in order, a run of blank lines kept as one; and whether a line that says something
 /// was left out.
