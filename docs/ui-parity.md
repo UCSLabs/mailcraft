@@ -1,6 +1,6 @@
 # Interface parity
 
-> **Last reviewed:** 2026-10-21 · **Last updated:** 2026-12-07 · **Change:** patch · **Target:** Microsoft Outlook (Microsoft 365, classic desktop)
+> **Last reviewed:** 2026-10-21 · **Last updated:** 2026-12-30 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365, classic desktop)
 
 How the window compares with the target's. The look is the Craft apps' own (MailCraft's own colours,
 a cool grey window and a blue accent, one set of tokens for every pane); the *arrangement* is the one
@@ -150,8 +150,36 @@ people use Outlook's to be told of some mail alone, and for a Gmail account set 
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-30 | minor | Add Account and Account Settings: typing port 993 or 465 chooses TLS, 143 or 587 STARTTLS, until the encryption is clicked; an error of a connection whose port and encryption don't go together says what to choose (#3629) |
+| 2026-12-29 | minor | #2868: a custom format for the dates in the message list |
+| 2026-12-28 | patch | #2932, #287: Folder pane: a total is quiet text without a pill; a module’s own window keeps the main window’s margin |
+| 2026-12-28 | patch | #1652: drafts opened again, plain-text ones and messages taken back from the Outbox keep their HTML signature |
+| 2026-12-28 | minor | #3489: a draft in the reading pane has Draft beside its subject, a From line, and Continue editing and Delete in place of the answers; no bar over it |
+| 2026-12-28 | minor | #3466: People starts by first name; by name, the rows show the last name first; those that begin with no letter come after Z; a row says where it is kept only when they are not all of one account |
+| 2026-12-28 | minor | #3041: People: the contact form's rows are dragged by a handle, not moved with arrow buttons; a star makes a row the primary (first) one; the card marks it |
+| 2026-12-28 | patch | #2089: File › Info says what is left of an IMAP mailbox's room, and a line above the message list says when it is nearly full |
+| 2026-12-28 | patch | #1996: Account Settings has Always Cc |
+| 2026-12-27 | patch | #3348: Message list: the flag button under the pointer is a grey outline on a message that isn't flagged and filled in red on one that is, and a flagged row stays red under the pointer |
+| 2026-12-27 | minor | #3231: Add Account: at a domain that names both its own IMAP servers and an Exchange server, the page with the IMAP servers has Use Exchange instead, beside Sign in with OAuth 2.0 instead |
+| 2026-12-27 | minor | #2313: Message list: View › Compact Rows, off by default, puts the time on the sender's line and runs the subject to under it and the preview to the row's end |
+| 2026-12-26 | patch | #3376: Keyboard: Ctrl+F is Find while a message is being written and Forward while reading |
+| 2026-12-25 | minor | #2868: Dates in the message list (Automatic, whole date, whole date and time) in File › Options › General |
+| 2026-12-25 | minor | #3122: Tasks: Task Recurrence, from the ribbon and the task's form, with a mark in the list and the rule in the details |
+| 2026-12-24 | patch | #1652: HTML signatures: a picture from a file on this computer is refused at Save, with the reason |
+| 2026-12-24 | minor | Folder pane: Inbox, Drafts, Sent Items and Deleted Items are dragged, or moved with Move Up and Move Down, like the other folders of an account |
+| 2026-12-24 | minor | #3259: reading pane: a web or e-mail address an HTML message has as ordinary text is a link, as in a plain-text message |
+| 2026-12-24 | minor | #3235: Ribbon: Print in Mail › Home |
+| 2026-12-23 | minor | #3227: Reading pane and composer: a GIF that moves has a circle saying GIF; a click plays it, another stops it |
+| 2026-12-23 | patch | #2996: a contact's picture beside mail to them only when the owner sent it, not for mail that came in and was moved to Sent Items |
+| 2026-12-23 | minor | #1628: Add Account: the password page of a new IMAP account asks for your name too |
+| 2026-12-22 | minor | #3173: Folder pane: New Folder… on an account's heading, and a folder dragged to another level of its account |
+| 2026-12-20 | minor | #2996: a contact's picture beside mail from them only when the mail server confirms it is from them, and never for a contact an agent made or gave the address to until the owner edits it |
+| 2026-12-20 | minor | #3112: Reading pane and a message's window: an attached message goes by its subject, with a letter for its icon, and opens in a read-only window of MailCraft's own; in a message-file window the chips open and save; two attached messages with one subject are numbered; such windows open at most 8 attached messages down and up to 256 MB in all |
+| 2026-12-20 | minor | #1097: Finnish as a preview language: Suomi (esikatselu) in File › Options, a 24-hour clock, Monday first, day-month-year written 3.10.2025 |
+| 2026-12-19 | minor | #3026: Reading pane and a message's window: an attached message's chip menu adds Files in This Message (each file's Open, Open With and Save As) and Save All Files in This Message |
 | 2026-12-19 | patch | #2937: on macOS the menu bar's items act on the window of its own that has the keyboard, or are greyed there, instead of acting on the main window's selection |
 | 2026-12-19 | patch | #2932: Folder pane: the totals of Drafts, the Outbox and Junk Email are drawn in square brackets |
+| 2026-12-18 | patch | #2988: Message list: over a row of two lines, delete sits under the flag at the end of the time's line, in the column right of the time, instead of beside the flag |
 | 2026-12-18 | minor | #2668: after moving or deleting, the selection goes on the way the arrow keys were going by default (below after a click), or always to the row below or always to the row above, as File › Options › Mail says |
 | 2026-12-17 | minor | #2935: Folder pane: a collapsed folder shows the unread mail under it |
 | 2026-12-17 | minor | #2904: All Inboxes and the other rows of All Accounts can be put among the Favorites from their right-click menu, kept in the mailbox alone |
@@ -159,8 +187,11 @@ people use Outlook's to be told of some mail alone, and for a Gmail account set 
 | 2026-12-17 | minor | #2776: the Reminders window's cards, mirrored in right-to-left languages |
 | 2026-12-16 | minor | #2727: Module bar and folder pane: Folders after Tasks (Ctrl+6) shows the pane as Outlook's folder list, an icon before each folder and each account's calendars, contacts folders and tasks under it, opening in their modules |
 | 2026-12-15 | minor | #2817: Message list: View › Highlight Unread Messages puts a bar in the accent down an unread row's left edge in place of the dot, with its subject and time in the accent; off unless turned on |
+| 2026-12-14 | patch | #2377: From offers a JMAP account's identities; Account Settings shows them read only |
 | 2026-12-14 | minor | #2859: on macOS the Dock icon shows the number of unread messages the tray's dot stands for, with a switch in File › Options › General |
+| 2026-12-13 | minor | #2626: Folder pane: a saved search in Favorites shows its unread count |
 | 2026-12-13 | minor | #2086: Title bar search: the words of the search in view are tinted in the list and the reading pane |
+| 2026-12-12 | minor | #287: Calendar and People open in windows of their own (View › Open in New Window, or a right-click on the module) |
 | 2026-12-12 | minor | #2734: reading pane header: a To, Cc or Bcc line wider than the pane has an arrow at its end that opens it and folds it again |
 | 2026-12-12 | patch | #1755: On macOS the tray icon is a one-colour menu bar template image with an unread dot at its top right; other platforms keep the app icon with the red circle |
 | 2026-12-11 | patch | #2720 uses Command+T for Mark as Read on macOS and keeps Command+Q for Quit. |
@@ -174,6 +205,7 @@ people use Outlook's to be told of some mail alone, and for a Gmail account set 
 | 2026-12-07 | minor | #2342: a message's window has Archive and Move to Folder, closing after successful filing and wrapping at narrow widths |
 | 2026-12-07 | patch | #2433: right-to-left: File pages and Folder Properties named by what is mirrored |
 | 2026-12-06 | minor | #2257: Rules: Create Rule… on a message's right-click menu and in Home › Rules, offering the message's sender, subject and the address it was sent to as conditions to tick |
+| 2026-12-05 | patch | #2369: a flagged message selected in the To-Do List: its details beside the list, Space ticks it off, Enter opens it |
 | 2026-12-05 | minor | #2369: Tasks shows the To-Do List, the tasks and the flagged messages together (every account's under All accounts; a shared mailbox's are left out), or the tasks alone; a message is ticked off with Mark Complete and taken off with Clear Flag, through Mail's flag commands; Next Week among the due-date groups |
 | 2026-12-05 | minor | #775: File › Info says which account is the default one, and Set as default chooses another |
 | 2026-12-04 | minor | #2370: Folder pane: Move Items and Copy Items show the folders as a tree opened down to the folder in view, folders open and close, and a search keeps the folders above each match |
@@ -183,6 +215,7 @@ people use Outlook's to be told of some mail alone, and for a Gmail account set 
 | 2026-12-03 | minor | #1420: a right click on a shown picture offers Save Picture As… (`mail.savePicture`) |
 | 2026-12-02 | patch | #2276: an online archive's mail in view, Always Move makes the mailbox's rule and Run Rules Now runs the mailbox's rules |
 | 2026-12-02 | patch | #2199: Folder pane: a folder holding unread mail has its name in bold, selected or not |
+| 2026-12-01 | minor | #2996: contact pictures: a contact's own picture in place of their initials in People, on the contact form and beside their mail (as Outlook shows it, never in Junk E-mail) |
 | 2026-12-01 | minor | #1683: right-to-left layout for Hebrew is started: the languages line says which parts are mirrored and which are not |
 | 2026-11-30 | patch | #2159: an unsuccessful IMAP authentication retry retains the first refusal and asks before another Send/Receive can reuse that password |
 | 2026-11-30 | patch | #2001: Message list: over a completed message, the quick action keeps its check mark, and a click clears it |
@@ -264,6 +297,7 @@ people use Outlook's to be told of some mail alone, and for a Gmail account set 
 | 2026-11-05 | minor | #601: Reading pane: a picture behind a table, a cell or a block is shown when it is in the message itself, never from the web |
 | 2026-11-05 | minor | #761: Add Account: an address at a domain nobody here knows says its servers are only a guess from its domain, and offers the Microsoft 365 and Exchange server choices on the same page |
 | 2026-11-05 | minor | #600: Reading pane: a message is drawn in the first of its fonts installed on this computer |
+| 2026-11-04 | minor | #566: the Rules dialog laid out as Outlook's list of rules, with a search and a menu for each rule (Edit Rule in it, and Delete Rule, which asks first), and every rule moved with its arrows; moved and sized by the owner |
 | 2026-11-04 | minor | #785: Reading pane and a message's window: a ▾ at each attachment chip's right end opens the chip's right-click menu (Open, Save As, Save All Attachments, Remove), by a click or by Enter or Space |
 | 2026-11-04 | patch | #795: Message list: a conversation is one thread, not every message with its subject |
 | 2026-11-03 | patch | #566 part 2: the Rules dialog's actions named, as more of Outlook's rather than all but forwarding |
