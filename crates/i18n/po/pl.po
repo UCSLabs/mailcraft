@@ -2858,6 +2858,12 @@ msgstr "Ponownie pytaj przed pobraniem obrazów tego nadawcy"
 msgid "Ask before previewing this type of file"
 msgstr "Pytaj przed wyświetleniem podglądu plików tego typu"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask before sending when a message mentions an attachment but has none"
+msgstr "Pytaj przed wysłaniem, gdy wiadomość wspomina o załączniku, a go nie ma"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -3107,6 +3113,12 @@ msgstr ""
 #, fuzzy
 msgid "Attach File"
 msgstr "Dołącz plik"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Attach File…"
+msgstr "Załącz plik…"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/ribbon.rs
@@ -4515,7 +4527,7 @@ msgid "Check the account's settings"
 msgstr "Sprawdź ustawienia konta"
 
 #. interface
-#: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/send_warnings.rs
+#: crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Check the recipients before this message goes:"
 msgstr "Sprawdź odbiorców, zanim ta wiadomość zostanie wysłana:"
@@ -11499,6 +11511,12 @@ msgid "Looking… {folders}, {files}, {messages} so far"
 msgstr "Wyszukiwanie… dotąd: {folders}, {files}, {messages}"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Looks for words such as \"attached\" in what you wrote, in any of MailCraft's languages."
+msgstr "Szuka w napisanym tekście słów takich jak „w załączniku”, we wszystkich językach programu MailCraft."
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Looks like a brand."
@@ -13912,6 +13930,12 @@ msgstr "Bez koloru"
 #, fuzzy
 msgid "No Date"
 msgstr "Brak daty"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "No File Attached"
+msgstr "Brak załączonego pliku"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -22381,6 +22405,12 @@ msgid "That key wasn't taken: the keys kept for this recipient changed. Press Se
 msgstr "Ten klucz nie został przyjęty: klucze przechowywane dla tego odbiorcy się zmieniły. Naciśnij ponownie Wyślij, aby je zobaczyć."
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "That message is no longer being written."
+msgstr "Ta wiadomość nie jest już pisana."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "That paste was just made, so nothing was pasted again"
@@ -29238,6 +29268,12 @@ msgstr "Twoja skrzynka pocztowa wysyła odpowiedzi automatyczne. Kliknij, aby je
 #, fuzzy
 msgid "Your mailbox was repaired"
 msgstr "Twoja skrzynka pocztowa została naprawiona"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Your message says \"{word}\", but no file is attached."
+msgstr "W wiadomości jest „{word}”, ale nie załączono żadnego pliku."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs

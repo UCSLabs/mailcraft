@@ -1405,11 +1405,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             |ui| {
                 ui.label(egui::RichText::new(tl!("An Agent Is Asking")).font(semibold(14.0)).color(t.text));
                 ui.label(egui::RichText::new(text).color(t.text));
-                if !warned.is_empty() {
-                    ui.label(egui::RichText::new(tl!("Check the recipients before this message goes:")).font(semibold(13.0)).color(t.text));
-                    for line in &warned {
-                        ui.label(egui::RichText::new(line).color(t.text));
-                    }
+                if let Some(heading) = crate::send_warnings::heading(&a.warnings) {
+                    ui.label(egui::RichText::new(heading).font(semibold(13.0)).color(t.text));
+                }
+                for line in &warned {
+                    ui.label(egui::RichText::new(line).color(t.text));
                 }
                 ui.label(
                     egui::RichText::new(tl!(

@@ -2369,6 +2369,11 @@ msgstr ""
 msgid "Ask before previewing this type of file"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Ask before sending when a message mentions an attachment but has none"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 msgid "Ask first again"
@@ -2574,6 +2579,11 @@ msgstr ""
 #. command label
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/lib.rs
 msgid "Attach File"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+msgid "Attach File…"
 msgstr ""
 
 #. command label, interface, name, ribbon
@@ -3745,7 +3755,7 @@ msgid "Check the account's settings"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/send_warnings.rs
+#: crates/ui-egui/src/send_warnings.rs
 msgid "Check the recipients before this message goes:"
 msgstr ""
 
@@ -9520,6 +9530,11 @@ msgid "Looking… {folders}, {files}, {messages} so far"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Looks for words such as \"attached\" in what you wrote, in any of MailCraft's languages."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 msgid "Looks like a brand."
 msgstr ""
@@ -11508,6 +11523,11 @@ msgstr ""
 #. interface, name, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 msgid "No Date"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+msgid "No File Attached"
 msgstr ""
 
 #. interface
@@ -18525,6 +18545,11 @@ msgid "That key wasn't taken: the keys kept for this recipient changed. Press Se
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+msgid "That message is no longer being written."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 msgid "That paste was just made, so nothing was pasted again"
 msgstr ""
@@ -24195,6 +24220,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/opening.rs
 msgid "Your mailbox was repaired"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+msgid "Your message says \"{word}\", but no file is attached."
 msgstr ""
 
 #. android, interface

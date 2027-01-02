@@ -338,7 +338,7 @@ warning says a message may not be what it seems, never what to do about it.
 **Send warnings.** Before a message goes (#509), `compose.send` and `send_message` look for a
 recipient who looks like somebody the owner writes to but isn't (`lookalikeRecipient`) and for 5
 or more people outside the owner's organisation, at 2 or more domains, who would see each other in
-To and Cc (`outsidersSeeEachOther`; never for an owner with personal accounts only, unless they added a domain of their organisation), and ask about a message to more different recipients than they check (`tooManyRecipients`) ([control protocol](control-protocol.md#commands-worth-knowing)).
+To and Cc (`outsidersSeeEachOther`; never for an owner with personal accounts only, unless they added a domain of their organisation), ask about a message to more different recipients than they check (`tooManyRecipients`), and, in the window only, about one that says a file comes with it and has none (`missingAttachment`) ([control protocol](control-protocol.md#commands-worth-knowing)).
 Which domains count as the organisation's, `mail.organisation` says: those of every address the
 owner takes mail at (an Exchange server's own word on the mailbox's other addresses included) and
 those the owner added in File > Options > Mail, which an agent can't change.

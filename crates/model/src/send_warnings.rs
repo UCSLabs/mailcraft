@@ -12,6 +12,9 @@
 //!   every one of them was already on the message replied to or forwarded (From, To, Cc): they saw
 //!   each other's addresses there. Never for an owner with personal accounts only (no
 //!   organisation): everybody would be outside, and every family mail asked about.
+//! - A **missing attachment** (#3740): the owner's own words say a file comes with the message
+//!   ([`crate::attachment_words`]), and none does. Which words those are, and whether there is a
+//!   file, the session says: [`check`] looks at the recipients only.
 //!
 //! The **known correspondents** are those of the sender warnings ([`Facts`]): the contacts and
 //! whoever mail in Sent Items or the Outbox went to; never somebody who only wrote to the owner,
@@ -50,6 +53,8 @@ pub enum SendWarning {
     /// More recipients than are looked at ([`MAX_RECIPIENTS`] different ones, or more entries
     /// in the lines than are read): those past them weren't checked; `checked` different ones were.
     TooManyRecipients { checked: usize },
+    /// The message says a file comes with it (`word`, as written), and has none (#3740).
+    MissingAttachment { word: String },
 }
 
 impl SendWarning {
@@ -59,6 +64,7 @@ impl SendWarning {
             SendWarning::LookalikeRecipient { .. } => "lookalikeRecipient",
             SendWarning::Outsiders { .. } => "outsidersSeeEachOther",
             SendWarning::TooManyRecipients { .. } => "tooManyRecipients",
+            SendWarning::MissingAttachment { .. } => "missingAttachment",
         }
     }
 
@@ -70,6 +76,7 @@ impl SendWarning {
                 json!({"kind": self.kind(), "count": count, "domains": domains, "addresses": addresses})
             }
             SendWarning::TooManyRecipients { checked } => json!({"kind": self.kind(), "checked": checked}),
+            SendWarning::MissingAttachment { word } => json!({"kind": self.kind(), "word": word}),
         }
     }
 }
@@ -273,6 +280,11 @@ pub fn check(to: &[Address], cc: &[Address], bcc: &[Address], facts: &Facts, see
         out.push(SendWarning::TooManyRecipients { checked });
     }
     out
+}
+
+/// Whether any of `warnings` is about the recipients.
+pub fn about_recipients(warnings: &[SendWarning]) -> bool {
+    warnings.iter().any(|w| !matches!(w, SendWarning::MissingAttachment { .. }))
 }
 
 /// Whether any of `warnings` is about outsiders, which moving them to Bcc settles.

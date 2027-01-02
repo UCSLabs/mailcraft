@@ -270,6 +270,7 @@ const LEFT_OUT: &[&str] = &[
 /// ask the owner, and those that have a command of their own to be read with.
 const OPTIONS_LEFT_OUT: &[&str] = &[
     "afterRemoval",
+    "attachmentReminder",
     "autoCapitalize",
     "autoLists",
     "clockChosen",

@@ -2754,6 +2754,12 @@ msgstr "Vor dem Herunterladen von Bildern dieses Absenders wieder fragen"
 msgid "Ask before previewing this type of file"
 msgstr "Vor der Vorschau dieses Dateityps nachfragen"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask before sending when a message mentions an attachment but has none"
+msgstr "Vor dem Senden fragen, wenn eine Nachricht eine Anlage erwähnt, aber keine hat"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -2998,6 +3004,12 @@ msgstr ""
 #, fuzzy
 msgid "Attach File"
 msgstr "Datei anfügen"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Attach File…"
+msgstr "Datei anfügen…"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/ribbon.rs
@@ -4332,7 +4344,7 @@ msgid "Check the account's settings"
 msgstr "Kontoeinstellungen überprüfen"
 
 #. interface
-#: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/send_warnings.rs
+#: crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Check the recipients before this message goes:"
 msgstr "Prüfen Sie die Empfänger, bevor diese Nachricht gesendet wird:"
@@ -10945,6 +10957,12 @@ msgid "Looking… {folders}, {files}, {messages} so far"
 msgstr "Suche läuft … bisher {folders} Ordner, {files} Dateien und {messages} Nachrichten"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Looks for words such as \"attached\" in what you wrote, in any of MailCraft's languages."
+msgstr "Sucht in Ihrem Text nach Wörtern wie „anbei“, in allen Sprachen von MailCraft."
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Looks like a brand."
@@ -13247,6 +13265,12 @@ msgstr "Keine Farbe"
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 msgid "No Date"
 msgstr "Kein Datum"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "No File Attached"
+msgstr "Keine Datei angefügt"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -21330,6 +21354,12 @@ msgid "That key wasn't taken: the keys kept for this recipient changed. Press Se
 msgstr "Dieser Schlüssel wurde nicht übernommen: Die für diesen Empfänger gespeicherten Schlüssel haben sich geändert. Klicken Sie erneut auf Senden, um sie zu sehen."
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "That message is no longer being written."
+msgstr "Diese Nachricht wird nicht mehr geschrieben."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "That paste was just made, so nothing was pasted again"
@@ -27884,6 +27914,12 @@ msgstr "Ihr Postfach sendet automatische Antworten. Klicken Sie hier, um diese z
 #: crates/ui-egui/src/opening.rs
 msgid "Your mailbox was repaired"
 msgstr "Ihr Postfach wurde repariert"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Your message says \"{word}\", but no file is attached."
+msgstr "In Ihrer Nachricht steht „{word}“, aber es ist keine Datei angefügt."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs

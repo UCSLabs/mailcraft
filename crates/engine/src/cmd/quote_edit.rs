@@ -197,6 +197,7 @@ fn edit_quote(s: &mut Session, v: &Value) -> CmdResult {
         c.body.append_marked(&fragment, Mark { picture: QUOTE_STEP, width: None }).map_err(|e| fail(e.to_string()))?;
     }
     (c.pictures, c.picture_seq) = (pictures, seq);
+    c.original_pictures = Some(rich.pictures().into_iter().collect());
     c.original_lines = from_line.is_some().then(|| super::compose::original_lines(&rich));
     c.original_in_text = from_line;
     let files: Vec<Attachment> = taken.iter().filter(|i| **i >= own).filter_map(|i| parts.get(*i).cloned()).collect();

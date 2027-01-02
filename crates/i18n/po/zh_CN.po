@@ -2844,6 +2844,12 @@ msgstr "再次下载该发件人的图片之前先询问"
 msgid "Ask before previewing this type of file"
 msgstr "预览此类文件前先询问"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask before sending when a message mentions an attachment but has none"
+msgstr "邮件提到附件却没有附件时，发送前询问"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -3093,6 +3099,12 @@ msgstr ""
 #, fuzzy
 msgid "Attach File"
 msgstr "附加文件"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Attach File…"
+msgstr "附加文件…"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/ribbon.rs
@@ -4500,7 +4512,7 @@ msgid "Check the account's settings"
 msgstr "检查账户设置"
 
 #. interface
-#: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/send_warnings.rs
+#: crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Check the recipients before this message goes:"
 msgstr "在发送此邮件之前，请检查收件人："
@@ -11449,6 +11461,12 @@ msgid "Looking… {folders}, {files}, {messages} so far"
 msgstr "正在查找…目前有 {folders}、{files}、{messages}"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Looks for words such as \"attached\" in what you wrote, in any of MailCraft's languages."
+msgstr "在您写的内容中查找“附件”等字词，涵盖 MailCraft 的所有语言。"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Looks like a brand."
@@ -13854,6 +13872,12 @@ msgstr "无颜色"
 #, fuzzy
 msgid "No Date"
 msgstr "无日期"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "No File Attached"
+msgstr "没有附加文件"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -22302,6 +22326,12 @@ msgid "That key wasn't taken: the keys kept for this recipient changed. Press Se
 msgstr "未采用该密钥：为此收件人保存的密钥已更改。请再次按“发送”查看。"
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "That message is no longer being written."
+msgstr "该邮件已不在撰写中。"
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "That paste was just made, so nothing was pasted again"
@@ -29097,6 +29127,12 @@ msgstr "您的邮箱正在发送自动回复。点击以更改设置。"
 #, fuzzy
 msgid "Your mailbox was repaired"
 msgstr "您的邮箱已修复"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Your message says \"{word}\", but no file is attached."
+msgstr "邮件中提到“{word}”，但没有附加任何文件。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs

@@ -7,10 +7,13 @@
 //! which Escape answers (Enter never sends), leaves the message as it is being written. An agent's send is
 //! asked about in the agent's question ([`crate::agent_gate`]), and an agent can't answer either
 //! for the owner.
+//!
+//! The same question asks about a message that says a file comes with it and has none (#3740), with
+//! Attach File to pick one: the message stays as it is being written.
 
 use mailcraft_engine::cmd::from_file;
 use mailcraft_engine::send_warnings::{CONFIRMED, Lines, MOVE_TO_BCC, said};
-use mailcraft_model::send_warnings::{SendWarning, has_outsiders};
+use mailcraft_model::send_warnings::{SendWarning, about_recipients, has_outsiders};
 use serde_json::{Value, json};
 
 use crate::MailApp;
@@ -19,6 +22,11 @@ use crate::dialogs::Question;
 /// Whether the question offers Move to Bcc: people outside the organisation would see each other.
 pub(crate) fn offers_bcc(warnings: &[SendWarning]) -> bool {
     has_outsiders(warnings)
+}
+
+/// What stands over the warnings: nothing when none is about the recipients.
+pub(crate) fn heading(warnings: &[SendWarning]) -> Option<&'static str> {
+    about_recipients(warnings).then(|| tl!("Check the recipients before this message goes:"))
 }
 
 /// Each warning as a line the owner reads.
@@ -43,6 +51,9 @@ pub(crate) fn lines(warnings: &[SendWarning]) -> Vec<String> {
                 "This message has more recipients than MailCraft checks: only the first one was looked at.",
                 "This message has more recipients than MailCraft checks: only the first {n} were looked at."
             ),
+            SendWarning::MissingAttachment { word } => {
+                crate::i18n::fmt(tl!("Your message says \"{word}\", but no file is attached."), &[("word", word.as_str())])
+            }
         })
         .collect()
 }
@@ -67,18 +78,40 @@ pub(crate) fn question(app: &mut MailApp, params: &Value) -> Option<Question> {
     if twice {
         text.push(tl!("It may have been sent already. Look in Sent Items, or ask a recipient, before you send it again.").to_string());
     }
-    if !warnings.is_empty() {
-        text.push(tl!("Check the recipients before this message goes:").to_string());
-        text.extend(lines(&warnings));
-    }
-    let title = if warnings.is_empty() { tl!("Send Again") } else { tl!("Check Recipients") };
+    let heading = heading(&warnings);
+    text.extend(heading.map(str::to_string));
+    text.extend(lines(&warnings));
+    let title = match heading {
+        Some(_) => tl!("Check Recipients"),
+        None if warnings.is_empty() => tl!("Send Again"),
+        None => tl!("No File Attached"),
+    };
     let ask = Question::new(title, text.join("\n\n"), tl!("Send Anyway"), Value::Null);
     // The owner saw every reason in this one question: moved, it goes.
-    Some(if offers_bcc(&warnings) && !said(params, MOVE_TO_BCC) {
+    let ask = if offers_bcc(&warnings) && !said(params, MOVE_TO_BCC) {
         ask.or(tl!("Move to Bcc"), json!({"moveToBcc": true, "confirmed": true}))
     } else {
         ask
-    })
+    };
+    let forgotten = warnings.iter().any(|w| matches!(w, SendWarning::MissingAttachment { .. }));
+    Some(if forgotten { ask.or(tl!("Attach File…"), json!({ATTACH_FILE: true})) } else { ask })
+}
+
+/// The parameter of the answer that picks a file instead of sending ([`attach_instead`]).
+const ATTACH_FILE: &str = "attachFile";
+
+/// The owner's answer Attach File to the question about `compose.send` with `params`: asks for a
+/// file for that message, which isn't sent. `None` for every other answer.
+pub(crate) fn attach_instead(app: &mut MailApp, params: &Value) -> Option<Result<Value, String>> {
+    if !said(params, ATTACH_FILE) {
+        return None;
+    }
+    if let Some(compose) = params.get("compose").and_then(Value::as_u64)
+        && !app.session.show_compose(compose)
+    {
+        return Some(Err(tl!("That message is no longer being written.").to_string()));
+    }
+    Some(app.run("compose.attach", json!({})))
 }
 
 /// The parameter that holds the recipient lines the owner's question was asked about, and the
@@ -124,6 +157,7 @@ pub(crate) fn for_agent(app: &mut MailApp, id: &str, mut params: Value) -> (Valu
     if let Some(fields) = params.as_object_mut() {
         fields.remove(CONFIRMED);
         fields.remove(MOVE_TO_BCC);
+        fields.remove(ATTACH_FILE);
     }
     let warnings = app.session.send_warnings(&params);
     (params, warnings)

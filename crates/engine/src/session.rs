@@ -1053,6 +1053,10 @@ pub struct Compose {
     /// Reopened inline pictures that still go as files when sent in Plain Text.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub(crate) pictures_as_files: BTreeSet<u32>,
+    /// Those of `pictures` that Edit Original took from the original. (Not written anywhere: a draft
+    /// opened again doesn't tell them from the owner's.)
+    #[serde(skip)]
+    pub(crate) original_pictures: Option<BTreeSet<u32>>,
     /// How many ids `pictures` have been given, so that none is given twice.
     #[serde(skip_serializing_if = "is_zero_u32")]
     pub picture_seq: u32,
@@ -1303,6 +1307,8 @@ pub struct Prefs {
     pub default_reminder: Option<u32>,
     /// Put the original message under a reply.
     pub quote_on_reply: bool,
+    /// Ask before a message that says a file comes with it goes without one (#3740).
+    pub attachment_reminder: bool,
     /// Put a reply's or forward's HTML original straight into the body as editable text.
     pub edit_original: bool,
     /// Typing `* `, `- `, `1. ` or `1) ` at the start of a paragraph of an HTML message starts a
@@ -1442,6 +1448,7 @@ impl Default for Prefs {
             read_delay: 0,
             default_reminder: Some(15),
             quote_on_reply: true,
+            attachment_reminder: true,
             edit_original: false,
             auto_lists: true,
             auto_capitalize: true,

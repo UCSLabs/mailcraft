@@ -11,6 +11,7 @@
 mod accounts;
 mod address;
 mod archive;
+pub mod attachment_words;
 pub mod auth_results;
 pub mod auto_replies;
 pub mod brands;
@@ -242,6 +243,8 @@ mod account_order_tests;
 mod accounts_tests;
 #[cfg(test)]
 mod archive_tests;
+#[cfg(test)]
+mod attachment_words_tests;
 #[cfg(test)]
 mod auth_results_tests;
 #[cfg(test)]

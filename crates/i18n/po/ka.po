@@ -2852,6 +2852,12 @@ msgstr "ამ გამგზავნის სურათების ჩა
 msgid "Ask before previewing this type of file"
 msgstr "ამ ტიპის ფაილის წინასწარ ნახვამდე კითხვა"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask before sending when a message mentions an attachment but has none"
+msgstr "მკითხოს გაგზავნამდე, თუ შეტყობინება დანართს ახსენებს, მაგრამ არ აქვს"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -3101,6 +3107,12 @@ msgstr ""
 #, fuzzy
 msgid "Attach File"
 msgstr "ფაილის მიმაგრება"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Attach File…"
+msgstr "ფაილის მიმაგრება…"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/ribbon.rs
@@ -4509,7 +4521,7 @@ msgid "Check the account's settings"
 msgstr "შეამოწმეთ ანგარიშის პარამეტრები"
 
 #. interface
-#: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/send_warnings.rs
+#: crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Check the recipients before this message goes:"
 msgstr "სანამ წერილი გაიგზავნება, შეამოწმეთ მიმღებები:"
@@ -11476,6 +11488,12 @@ msgid "Looking… {folders}, {files}, {messages} so far"
 msgstr "ძებნა… ჯერჯერობით {folders}, {files}, {messages}"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Looks for words such as \"attached\" in what you wrote, in any of MailCraft's languages."
+msgstr "თქვენს ტექსტში ეძებს ისეთ სიტყვებს, როგორიცაა „თანდართული“, MailCraft-ის ნებისმიერ ენაზე."
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Looks like a brand."
@@ -13886,6 +13904,12 @@ msgstr "ფერის გარეშე"
 #, fuzzy
 msgid "No Date"
 msgstr "თარიღის გარეშე"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "No File Attached"
+msgstr "ფაილი მიმაგრებული არ არის"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -22348,6 +22372,12 @@ msgid "That key wasn't taken: the keys kept for this recipient changed. Press Se
 msgstr "ეს გასაღები არ შეირჩა: ამ მიმღებისთვის შენახული გასაღებები შეიცვალა. მათ სანახავად კვლავ დააჭირეთ „გაგზავნას“."
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "That message is no longer being written."
+msgstr "ეს შეტყობინება აღარ იწერება."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "That paste was just made, so nothing was pasted again"
@@ -29173,6 +29203,12 @@ msgstr "თქვენი საფოსტო ყუთი ავტომა
 #, fuzzy
 msgid "Your mailbox was repaired"
 msgstr "თქვენი საფოსტო ყუთი აღდგენილია"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Your message says \"{word}\", but no file is attached."
+msgstr "შეტყობინებაში წერია „{word}“, მაგრამ ფაილი მიმაგრებული არ არის."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs

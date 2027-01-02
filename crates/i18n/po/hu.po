@@ -2851,6 +2851,12 @@ msgstr "Kérje meg, mielőtt letöltené a feladó képeit."
 msgid "Ask before previewing this type of file"
 msgstr "Mindig kérdezzen rá az ilyen típusú fájlok előnézete előtt"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask before sending when a message mentions an attachment but has none"
+msgstr "Kérdezzen rá küldés előtt, ha az üzenet mellékletet említ, de nincs benne"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -3100,6 +3106,12 @@ msgstr ""
 #, fuzzy
 msgid "Attach File"
 msgstr "Fájl csatolása"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Attach File…"
+msgstr "Fájl csatolása…"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/ribbon.rs
@@ -4506,7 +4518,7 @@ msgid "Check the account's settings"
 msgstr "Ellenőrizze a fiók beállításait"
 
 #. interface
-#: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/send_warnings.rs
+#: crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Check the recipients before this message goes:"
 msgstr "Ellenőrizze a címzetteket, mielőtt ez a levél elmegy:"
@@ -11457,6 +11469,12 @@ msgid "Looking… {folders}, {files}, {messages} so far"
 msgstr "{folders}, {files}, {messages} eddig"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Looks for words such as \"attached\" in what you wrote, in any of MailCraft's languages."
+msgstr "A beírt szövegben olyan szavakat keres, mint a „csatolva”, a MailCraft bármelyik nyelvén."
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Looks like a brand."
@@ -13863,6 +13881,12 @@ msgstr "Szín nélkül"
 #, fuzzy
 msgid "No Date"
 msgstr "Dátum nélkül"
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "No File Attached"
+msgstr "Nincs csatolt fájl"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -22315,6 +22339,12 @@ msgid "That key wasn't taken: the keys kept for this recipient changed. Press Se
 msgstr "Ez a kulcs nem lett elfogadva: a címzetthez tárolt kulcsok megváltoztak. Nyomja meg újra a Küldés gombot, hogy lássa őket."
 
 #. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "That message is no longer being written."
+msgstr "Ezt az üzenetet már nem írja."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "That paste was just made, so nothing was pasted again"
@@ -29133,6 +29163,12 @@ msgstr "A postafiókod automatikusan válaszol. Kattints ide a változáshoz."
 #, fuzzy
 msgid "Your mailbox was repaired"
 msgstr "A postafiókáját megjavították."
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "Your message says \"{word}\", but no file is attached."
+msgstr "Az üzenetben ez áll: „{word}”, de nincs csatolt fájl."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs
