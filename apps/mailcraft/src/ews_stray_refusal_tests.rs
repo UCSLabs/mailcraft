@@ -933,3 +933,30 @@ fn a_refusal_after_faults_alone_stays_the_public_folders() {
     assert_eq!(run().send(&inbox).unwrap().status(), 200, "the next run was turned down by the folder's refusal");
     assert!(server.standin.state().requests.len() > before, "the next run never reached the server");
 }
+
+/// Each Send/Receive keeps its listing's refusals in a state of its own, but the password goes to
+/// the same directory: with Basic, the tries of all of them are counted together, and after two in
+/// half an hour a refused listing is asked only once (CodeRabbit on #1270).
+#[test]
+fn listings_of_later_runs_share_the_budget_of_basic_tries() {
+    let server = serve(Mode::Basic);
+    {
+        let mut misbehaves = server.misbehaves.lock().unwrap();
+        (misbehaves.stray, misbehaves.stray_of) = (16, Some("publicfoldersroot"));
+    }
+    let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+    let known = Arc::<SignIns>::default();
+    let inbox = client.request(&mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::Inbox]).element()).unwrap();
+    let mut tries = Vec::new();
+    for _ in 0..3 {
+        let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+        transport.known = known.clone();
+        assert_eq!(transport.send(&inbox).unwrap().status(), 200, "the mail sign-in is untouched");
+        transport.isolate_sign_in(true);
+        let root = mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::PublicFoldersRoot]);
+        let root = client.request(&root.element()).unwrap();
+        assert_eq!(transport.send(&root).unwrap().status(), 401);
+        tries.push(refused(&server));
+    }
+    assert_eq!(tries, [2, 2, 1]);
+}

@@ -535,7 +535,12 @@ impl Transport {
             return Ok(answer);
         }
         let basic = state.scheme != Some(Scheme::Ntlm);
-        let Some(trial) = self.one_more_with(known, waiting, &asked, state.certificate.as_deref(), basic)? else { return Ok(answer) };
+        // (The listing's refusals are its own, but its tries send the same password to the same
+        // directory: with Basic they are booked where the mail's are, CodeRabbit on #1270.)
+        let shared = listing.then(|| self.known.asking(request.url(), request.field("authorization").unwrap_or_default()));
+        let Some(trial) = self.one_more_with(known, waiting, &asked, state.certificate.as_deref(), basic, shared.as_ref())? else {
+            return Ok(answer);
+        };
         self.send_again(state, request, trial, answer)
     }
 
@@ -568,11 +573,14 @@ impl Transport {
         asked: &Asked,
         certificate: Option<&[u8]>,
         basic: bool,
+        // The same sign-in in the account's own history, for a try kept apart from it.
+        shared: Option<&Asked>,
     ) -> Result<Option<Trial>, TransportError> {
         if self.auth_problem().is_some() {
             return Ok(None);
         }
-        let refusal = known.refused(asked, certificate, basic, Instant::now());
+        let now = Instant::now();
+        let refusal = known.refused_within(asked, certificate, basic, now, || shared.is_none_or(|shared| self.known.book_basic(shared, now)));
         if !matches!(refusal, Refusal::Counts) {
             waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).begin(known, asked);
         }
@@ -588,7 +596,7 @@ impl Transport {
     }
 
     fn one_more(&self, asked: &Asked, certificate: Option<&[u8]>, basic: bool) -> Result<Option<Trial>, TransportError> {
-        self.one_more_with(&self.known, &self.waiting, asked, certificate, basic)
+        self.one_more_with(&self.known, &self.waiting, asked, certificate, basic, None)
     }
 
     /// `request`, which the server answered with the 401 `refused` and so did nothing with, once more
