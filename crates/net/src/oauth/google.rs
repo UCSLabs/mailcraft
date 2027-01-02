@@ -173,7 +173,7 @@ fn exchange(endpoint: &Url, fields: &[(&str, &str)], previous: &str, id: &str, s
     // section 5.1). A returned narrower scope must explicitly include Gmail access.
     if scopes.is_some_and(|scope| !scope.split_ascii_whitespace().any(|part| part == "https://mail.google.com/")) {
         let error = NetError::Proto(ProtoError::Auth("Google did not grant Gmail IMAP/SMTP access".into()));
-        return Err(Refused { about: About::Scope, ..Refused::from(error) });
+        return Err(Refused { about: About::GivenWithoutMail, ..Refused::from(error) });
     }
     if identify && tokens.email.is_empty() {
         return Err(unusable(NetError::Proto(ProtoError::Auth("Google did not identify the signed-in email address".into())).into()));
@@ -205,7 +205,7 @@ pub fn sign_in_google_phone_via(
     via: &RedirectStrategy,
 ) -> Result<Tokens, Ending> {
     phone_attempt(endpoints, oauth, login_hint, open, cancel, via).map_err(|refused| match refused.about {
-        About::Scope => Ending::MailNotAllowed,
+        About::GivenWithoutMail => Ending::MailNotAllowed,
         About::Given => Ending::Unusable(refused.error),
         _ => Ending::from(refused),
     })

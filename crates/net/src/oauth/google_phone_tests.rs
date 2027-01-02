@@ -146,6 +146,12 @@ fn a_sign_in_without_mail_access_is_told_apart_and_brings_nothing() {
     // An answer that leaves the scope out gave what was asked (RFC 6749 §5.1).
     let server = FakeHttp::answering(answer(Some("ada@example.org"), None, CLIENT));
     assert!(back(&server, &phone(), &real()).0.is_ok());
+    // A scope Google refuses gave nothing, on the page or at the token address.
+    let refused = FakeHttp::answering(json_answer("400 Bad Request", r#"{"error":"invalid_scope"}"#));
+    for template in [real(), format!("{SCHEME}:/oauth2redirect?error=invalid_scope&state={{state}}")] {
+        let (end, _) = back(&refused, &phone(), &template);
+        assert!(matches!(end, Err(Ending::Other(_))), "{template}: {end:?}");
+    }
 }
 
 #[test]

@@ -661,3 +661,17 @@ fn a_sign_in_called_off_with_the_answer_waiting_adds_nothing() {
     assert!(remains(&rig));
     assert_eq!((rig.secrets_kept(), accounts(&rig).len()), (0, 0));
 }
+
+/// Google won't hand out what was asked for, on its page or at its token address: it gave nothing, and
+/// neither "leave Gmail ticked" nor "access stands at Google" is said.
+#[test]
+fn a_scope_google_refuses_is_not_a_sign_in_without_mail() {
+    let server = TokenServer::start(|_| (400, r#"{"error":"invalid_scope"}"#.into()));
+    let rig = rig(&server);
+    for tail in [BACK, "?error=invalid_scope&state={state}"] {
+        comes_back_with(&rig, tail);
+        let outcome = sign_in(&rig, "");
+        assert!(matches!(outcome, SignInOutcome::Failed { .. }), "{tail}: {outcome:?}");
+        assert!(!remains(&rig), "{tail}");
+    }
+}

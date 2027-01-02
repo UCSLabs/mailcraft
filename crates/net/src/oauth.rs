@@ -1637,6 +1637,8 @@ enum About {
     Consent,
     /// Nothing asked for: the provider gave a sign-in, and what came with it is of no use here.
     Given,
+    /// As [`About::Given`]: what came is without the access to mail.
+    GivenWithoutMail,
 }
 
 /// A sign-in or a renewal that came to nothing: the error to hand on, and what the no was about.
