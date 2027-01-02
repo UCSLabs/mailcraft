@@ -1,0 +1,1 @@
+| 2026-12-08 | minor | #2220 part 3: Modern Light's and Modern Dark's composer (its tabs, recipients as chips, Cc and Bcc as links, its bar, a reply's quoted original as a block); the ribbon's row says what a message being written's tabs are |

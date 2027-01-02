@@ -17,6 +17,7 @@ fn item(key: &'static str, section: u8, rank: u8, plain: bool) -> Item {
         checked: false,
         primary: false,
         on: true,
+        minor: false,
     }
 }
 

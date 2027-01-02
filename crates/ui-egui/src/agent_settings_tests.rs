@@ -230,6 +230,7 @@ const LEFT_OUT: &[&str] = &[
     "microsoftClientId",
     "oldNamesEnded",
     "peopleAccountAddress",
+    "peopleListWidth",
     "pictureDomains",
     "pictureSenders",
     "privateTitles",

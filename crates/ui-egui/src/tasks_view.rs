@@ -42,7 +42,7 @@ const LABEL_W: f32 = 112.0;
 const NOTES_MAX: usize = 20_000;
 /// The narrowest and widest the pane at the window's left is ([`crate::nav::side_panel`]).
 pub(crate) const SIDE_MIN: f32 = 160.0;
-const SIDE_MOST: f32 = 420.0;
+pub(crate) const SIDE_MOST: f32 = 420.0;
 /// The narrowest a task's details are, and the width they open with when there is room.
 pub(crate) const DETAILS_MIN: f32 = 260.0;
 const DETAILS_W: f32 = 340.0;
@@ -411,7 +411,7 @@ fn filter_pane(app: &mut MailApp, ui: &mut Ui, counts: &[usize; 5]) {
     } else {
         panel
     };
-    let side = panel.show_separator_line(t.pane_rule).frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
+    let side = panel.show_separator_line(t.pane_rule && !t.cards).frame(crate::nav::side_frame(&t, t.panel)).show(ui, |ui| {
         crate::nav::left_sheet(app, ui, &t, t.panel);
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         ui.add_space(6.0);
@@ -759,12 +759,12 @@ fn task_menu(app: &mut MailApp, ui: &mut Ui, id: Id, done: bool, importance: Imp
     mi(ui, app, if done { "Mark Incomplete" } else { "Mark Complete" }, "tasks.complete", json!({"id": id}));
     mi(ui, app, "Edit", "tasks.edit", json!({}));
     ui.separator();
-    ui.menu_button(tl!("Due"), |ui| {
+    crate::widgets::sub_menu(ui, None, None, tl!("Due"), |ui| {
         for (label, due) in due_choices(today) {
             mi(ui, app, label, "tasks.edit", json!({"id": id, "due": due.map(Date::iso)}));
         }
     });
-    ui.menu_button(tl!("Categorize"), |ui| {
+    crate::widgets::sub_menu(ui, None, None, tl!("Categorize"), |ui| {
         let task = app.session.mailbox.task(id);
         let (account, carried) = (task.map(|t| t.origin.account), task.map(|t| t.categories.clone()).unwrap_or_default());
         crate::ribbon::category_menu(
@@ -878,7 +878,7 @@ fn message_row(app: &mut MailApp, ui: &mut Ui, f: &Flagged, copy: u16, rect: Rec
 /// A menu item that runs a flag command on one message: Mail's own items are for the messages
 /// selected there, so the item is never greyed out for want of one.
 fn message_item(ui: &mut Ui, app: &mut MailApp, label: &str, id: &str, params: serde_json::Value) {
-    if ui.add(egui::Button::new(tl!(label)).min_size(vec2(190.0, 0.0))).clicked() {
+    if widgets::menu_row(ui, true, egui::Button::new(tl!(label))).clicked() {
         let _ = app.run(id, params);
         ui.close();
     }
@@ -891,12 +891,12 @@ fn message_menu(app: &mut MailApp, ui: &mut Ui, id: Id, done: bool, today: Date)
     } else {
         message_item(ui, app, "Mark Complete", "mail.complete", json!({"ids": [id]}));
     }
-    if ui.add(egui::Button::new(tl!("Open")).min_size(vec2(190.0, 0.0))).clicked() {
+    if widgets::menu_row(ui, true, egui::Button::new(tl!("Open"))).clicked() {
         open_message(app, id);
         ui.close();
     }
     ui.separator();
-    ui.menu_button(tl!("Due"), |ui| {
+    widgets::sub_menu(ui, None, None, tl!("Due"), |ui| {
         // A flag's due date is set, never taken away: No Date is not one of them.
         for (label, due) in due_choices(today).into_iter().filter_map(|(label, due)| due.map(|d| (label, d))) {
             message_item(ui, app, label, "mail.flag", json!({"ids": [id], "due": due.iso()}));

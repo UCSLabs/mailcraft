@@ -532,6 +532,8 @@ mod theme_choice_tests;
 mod theme_classic_tests;
 #[cfg(test)]
 mod theme_dark_style_tests;
+#[cfg(test)]
+mod theme_modern_tests;
 pub mod touchpad;
 #[cfg(test)]
 mod touchpad_tests;
@@ -1550,6 +1552,8 @@ pub struct UiState {
     /// Trusted local paths, scoped to the mailbox and named signature, never imported with mail.
     pub signature_files: std::collections::HashMap<String, signature_files::Setting>,
     pub folder_pane_width: f32,
+    /// The contact list's width where People's books are the pane at the window's left (#2220).
+    pub people_list_width: f32,
     pub list_width: f32,
     /// The message list's height with the reading pane at the bottom, as the owner dragged it
     /// (#1372; 0: a share of the window's height).
@@ -1730,6 +1734,7 @@ impl Default for UiState {
             people_account_address: String::new(),
             signature_files: Default::default(),
             folder_pane_width: 230.0,
+            people_list_width: people_view::LIST_W,
             list_width: 380.0,
             list_height: 0.0,
             sync_panel_width: sync_panel::WIDTH,
@@ -1836,6 +1841,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("ui.tab", "Show Ribbon Tab", "Ribbon", r#"{"tab": "Home"|"Send / Receive"|"Folder"|"View"|"Help"}"#),
     ("ui.backstage", "File", "Ribbon", r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"about"}"#),
     ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
+    (
+        "ui.searchKeyword",
+        "Refine Search",
+        "Search",
+        r#"{"keyword": "from:"|"subject:"|"has:attachment"|"is:unread"|"is:flagged"|"received:\"this week\""} — the Search tab's buttons: adds the keyword to the search in the box, or takes it out again when it is there (from: and subject: are always added, and the box takes the keyboard after them, for the name or the words); refused when it would take the search past 2,000 printable characters. Answers {"query"}, the search as it now is"#,
+    ),
     ("ui.ribbonMode", "Ribbon Layout", "View › Layout", r#"{"value": "simplified"|"classic"}"#),
     (
         "ui.showFormattingMarks",
@@ -1875,7 +1886,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"word": string} — ignore the word until MailCraft quits (not saved). A duplicate is a success. A full list (10000 words) is an error. Answers {"word", "ignored": true}"#,
     ),
     ("ui.dictionary.list", "List Dictionary", "File › Options", r#"{} — the custom dictionary, the owner's words. Answers {"words": [string]}"#),
-    ("ui.theme", "Interface Theme", "File › Options", r#"{"value": "light"|"classicLight"|"dark"|"system"}"#),
+    ("ui.theme", "Interface Theme", "File › Options", r#"{"value": "light"|"classicLight"|"dark"|"modernLight"|"modernDark"|"system"}"#),
     ("ui.highContrast", "High Contrast", "File › Options", r#"{"on": true|false}"#),
     (
         "ui.animations",
@@ -2942,6 +2953,9 @@ pub struct MailApp {
     /// The interface language last told the host ([`Services::on_language`]).
     applied_language: Option<i18n::Lang>,
     fonts_frames: u32,
+    /// Whether the fonts last asked for put Figtree in front (the card look), and in which pass
+    /// ([`egui::Context::cumulative_pass_nr`]) they were asked for; `None` until installed.
+    fonts_figtree: Option<(bool, u64)>,
     pub frame_ms: f64,
     /// When the last run of the logic began ([`now_ms`]).
     pub(crate) logic_began: f64,
@@ -3212,6 +3226,12 @@ pub(crate) enum MailRun {
 }
 
 impl MailApp {
+    /// Whether the window is in the card look ([`theme::Tokens::cards`]): Modern Light and Modern
+    /// Dark.
+    pub(crate) fn card_look(&self) -> bool {
+        self.ui.theme.is_modern()
+    }
+
     pub fn new(session: Session, services: Services) -> Self {
         let saved_rev = session.rev();
         let own_mailbox = session.path.as_ref().map(|p| unconfirmed::kept_path(&p.to_string_lossy()));
@@ -3387,6 +3407,7 @@ impl MailApp {
             motion: motion::Tracker::default(),
             applied_language: None,
             fonts_frames: 0,
+            fonts_figtree: None,
             frame_ms: 0.0,
             logic_began: now_ms(),
             unlisted_drawn: None,
@@ -3550,6 +3571,7 @@ impl MailApp {
         self.ui.tab = "Home".into();
         self.ui.backstage_page = "info".into();
         self.ui.folder_pane_width = if self.ui.folder_pane_width.is_finite() { self.ui.folder_pane_width.clamp(150.0, 500.0) } else { 230.0 };
+        self.ui.people_list_width = people_view::sane_list_width(self.ui.people_list_width);
         self.ui.list_width = if self.ui.list_width.is_finite() { self.ui.list_width.clamp(240.0, 900.0) } else { 380.0 };
         self.ui.list_height =
             if self.ui.list_height.is_finite() && self.ui.list_height > 0.0 { self.ui.list_height.clamp(120.0, 4000.0) } else { 0.0 };
@@ -4421,6 +4443,10 @@ impl MailApp {
             "ui.dismissSoftwareNotice" => software::dismiss(self),
             "ui.tab" => {
                 let Some(tab) = s("tab") else { return Some(Err("missing `tab`".into())) };
+                // (Review names Format in the card look's message being written, which has its
+                // proofing.)
+                let shown = ribbon::tabs(self);
+                let tab = if tab == "Review" && !shown.contains(&"Review") && shown.contains(&"Format Text") { "Format Text" } else { tab };
                 if tab == "File" {
                     if !self.ui.backstage {
                         self.ui.backstage_page = "info".into();
@@ -4491,6 +4517,33 @@ impl MailApp {
             "ui.lightMessages" => {
                 self.ui.light_messages = b("value").unwrap_or(!self.ui.light_messages);
                 Ok(json!({"value": self.ui.light_messages}))
+            }
+            "ui.searchKeyword" => {
+                let Some(keyword) = s("keyword").and_then(|k| ribbon::SEARCH_KEYWORDS.into_iter().find(|w| w.eq_ignore_ascii_case(k))) else {
+                    return Some(Err(format!("`keyword` is one of {}", ribbon::SEARCH_KEYWORDS.join(", "))));
+                };
+                let query = ribbon::with_keyword(&self.session.view.search, keyword);
+                // The search keeps 2,000 printable characters: a filter that would go past them is
+                // refused rather than cut short (taking one out always fits).
+                if query.chars().filter(|c| !c.is_control()).count() > ribbon::SEARCH_MAX_CHARS {
+                    return Some(Err(tl!("The search is too long to add that to it.").to_string()));
+                }
+                if let Err(e) = self.execute("view.search", json!({"query": query})) {
+                    return Some(Err(e));
+                }
+                // The box says the search as it now is, the caret at its end, even while it has the
+                // keyboard (when it follows the engine's search only once it is left): what is typed
+                // next goes on after the keyword.
+                self.search_text.clone_from(&self.session.view.search);
+                if let Some(ctx) = &self.ctx {
+                    chrome::caret_at_end(ctx, &self.search_text);
+                }
+                // The name or the words go after from: and subject:, typed in the box.
+                if keyword.ends_with(':') {
+                    self.search_focus = true;
+                }
+                // (What the search now is, as the engine took it.)
+                Ok(json!({"query": self.session.view.search}))
             }
             // Hidden in the pane, All Accounts isn't put in view from elsewhere either (command
             // search, the CLI, an agent), but for a row of it that is a favourite: the refusal says
@@ -4611,7 +4664,7 @@ impl MailApp {
                     self.ui.theme = a;
                     Ok(json!({"value": a.code()}))
                 }
-                None => Err("`value` is light, classicLight, dark or system".into()),
+                None => Err("`value` is light, classicLight, dark, modernLight, modernDark or system".into()),
             },
             "ui.animations" => match s("value").and_then(motion::Motion::from_code) {
                 Some(m) => {
@@ -7941,7 +7994,10 @@ impl MailApp {
         if self.styled {
             theme::set_cjk_preferred(ctx, region);
         } else {
-            theme::install_fonts_preferring(ctx, region);
+            // (With Figtree in front in the card look: see below for a change of theme.)
+            let figtree = self.card_look();
+            theme::install_interface_fonts(ctx, region, figtree);
+            self.fonts_figtree = Some((figtree, ctx.cumulative_pass_nr()));
             // Mod with -, = and 0 would also scale the whole window; interface size is in Options.
             ctx.options_mut(|o| o.zoom_with_keyboard = false);
             // On macOS Command+Q goes through the native Quit menu item. On other desktop
@@ -7967,9 +8023,25 @@ impl MailApp {
         };
         if self.applied_theme != Some((preference, choice)) {
             theme::apply(ctx, preference, &choice);
+            theme::apply_scroll_bars(ctx, self.card_look(), self.overlay_scroll_bars);
             self.applied_theme = Some((preference, choice));
             // (In case a theme ever sets them: its styles are told again whether animations play.)
             self.motion.applied = None;
+        }
+        // The card look draws in Figtree, the others in the system's face and Inter: installed
+        // with the rest at the start (above), then only put in front or taken out, in the fonts as
+        // they are, when the theme goes to or from a modern one. Checked against the fonts in
+        // force too: fonts asked for wait for the next pass (all the while the window is hidden,
+        // when only this runs), and a second change of theme before it reads the fonts as they
+        // were, which leaves the first change to win; once a pass has put that one in force, the
+        // theme's are asked for again. (Not twice in one pass: they are waiting.)
+        let figtree = self.card_look();
+        let pass = ctx.cumulative_pass_nr();
+        let asked = self.fonts_figtree;
+        let in_force = theme::figtree_in_front(ctx);
+        if asked != Some((figtree, pass)) && (asked.map(|(on, _)| on) != Some(figtree) || in_force.is_some_and(|on| on != figtree)) {
+            theme::use_figtree(ctx, figtree, region);
+            self.fonts_figtree = Some((figtree, pass));
         }
         let plays = self.motion.plays(self.ui.animations, ctx.input(|i| i.time), self.services.animations_enabled.as_deref());
         let plays = software::animations_play(self.ui.animations, plays, software::is_software());
@@ -8692,6 +8764,14 @@ impl MailApp {
         if self.ui.backstage {
             backstage::show(self, ui);
         } else {
+            // In the card look the module bar runs the window's whole height, beside the title bar
+            // too.
+            // The Search tab in front while a search starts, Home again when it ends.
+            ribbon::follow_search(self, &ctx);
+            let rail_first = chrome::tabs_in_title(self, &t);
+            if rail_first {
+                nav::module_bar(self, ui);
+            }
             // The module bar stands beside the tabs and the ribbon, from under the title bar down
             // to the status bar across the window's foot: both are laid out before the ribbon.
             chrome::title_bar(self, ui);
@@ -8707,18 +8787,27 @@ impl MailApp {
             unconfirmed::bar(self, ui);
             // Undo Send's wait is running: "Sending in 5 s · Undo".
             send_later::undo_bar(self, ui);
-            nav::module_bar(self, ui);
+            if !rail_first {
+                nav::module_bar(self, ui);
+            }
             ribbon::show(self, ui);
-            // The panes keep the ribbon's gap (8) from the window's left and right edges.
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas).inner_margin(egui::Margin::symmetric(8, 0))).show(
-                ui,
-                |ui| match self.session.view.module {
+            let margin = if t.cards {
+                // Cards with a gap round them. (The ribbon leaves one under itself; folded away, the panes
+                // keep one under the title bar.)
+                let gap = theme::CARD_GAP as i8;
+                egui::Margin { left: gap, right: gap, top: if self.ui.ribbon_collapsed { gap } else { 0 }, bottom: gap }
+            } else {
+                // The panes keep the ribbon's gap (8) from the window's left and right edges.
+                egui::Margin::symmetric(8, 0)
+            };
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas).inner_margin(margin)).show(ui, |ui| {
+                match self.session.view.module {
                     mailcraft_engine::Module::Mail => mail_view::show(self, ui),
                     mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
                     mailcraft_engine::Module::People => people_view::show(self, ui),
                     mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
-                },
-            );
+                }
+            });
         }
         windows::compose_window::back(self, fronted);
         sync_panel::show(self, &ctx);

@@ -38,6 +38,9 @@ list (author, source, license) is in ATTRIBUTION.md.
   assets/fonts/OFL-SourceSans3.txt.
 - JetBrains Mono (assets/fonts/JetBrainsMono-Regular.ttf) — SIL Open Font License 1.1. See
   assets/fonts/OFL-JetBrainsMono.txt.
+- Figtree (assets/fonts/Figtree-*.ttf) — SIL Open Font License 1.1. See assets/fonts/OFL-Figtree.txt.
+- Noto Sans Georgian (assets/fonts/NotoSansGeorgian-Regular.ttf) — SIL Open Font License 1.1. See
+  assets/fonts/OFL-NotoSansGeorgian.txt.
 - egui's built-in fonts, compiled in from the epaint_default_fonts crate
   (https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts), whose fonts folder
   carries each licence text: Ubuntu Light (Ubuntu Font Licence 1.0), Hack (MIT, with the

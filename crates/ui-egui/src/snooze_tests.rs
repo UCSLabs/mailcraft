@@ -292,6 +292,32 @@ fn the_right_click_menu_scrolls_to_its_last_item_in_a_small_window() {
 }
 
 #[test]
+fn the_card_looks_right_click_menu_can_be_reached_to_its_end_in_a_small_window() {
+    let (mut w, id) = small();
+    w.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+    w.run_steps(4);
+    let row = w.state().hit.rect("message", id).unwrap().center();
+    testing::click(&mut w, row, PointerButton::Secondary, 1);
+    w.run_steps(5);
+    let screen = w.ctx.content_rect();
+    let pointer = egui::pos2(item(&w, "More Actions").center().x, 300.0);
+    w.event(egui::Event::PointerMoved(pointer));
+    w.run_steps(2);
+    for _ in 0..10 {
+        w.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -200.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: Default::default(),
+            source: egui::MouseWheelSource::Unknown,
+        });
+        w.run_steps(2);
+    }
+    w.run_steps(10);
+    assert!(screen.contains_rect(item(&w, "More Actions")), "{:?}", item(&w, "More Actions"));
+}
+
+#[test]
 fn return_now_is_there_with_mail_another_computer_snoozed_selected_too() {
     let (mut w, id) = window();
     w.state_mut().run("mail.snooze", json!({"ids": [id], "until": testing::now() + 3600})).unwrap();

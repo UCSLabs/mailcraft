@@ -149,11 +149,11 @@ pub(crate) fn menu(ui: &mut Ui, app: &mut MailApp, id: Id, index: usize) {
     let files = listing(app, id, index);
     let any = files.as_ref().is_ok_and(|f| !f.is_empty());
     let inner = ui.add_enabled_ui(any, |ui| {
-        ui.menu_button(tl!("Files in This Message"), |ui| {
+        crate::widgets::sub_menu(ui, None, None, tl!("Files in This Message"), |ui| {
             // (A menu doesn't scroll by itself: the last of many files would be off the screen.)
             egui::ScrollArea::vertical().max_height(MENU_HEIGHT).show(ui, |ui| {
                 for f in files.iter().flat_map(|f| f.iter()) {
-                    let entry = ui.menu_button(shown(f), |ui| {
+                    let entry = crate::widgets::sub_menu(ui, None, None, &shown(f), |ui| {
                         let params = json!({"id": id, "index": index, "inner": f.inner});
                         crate::widgets::mi(ui, app, "Open", "mail.openAttachment", params.clone());
                         // (Only where the system has a window to pick the program in, #288.)
@@ -163,11 +163,11 @@ pub(crate) fn menu(ui: &mut Ui, app: &mut MailApp, id: Id, index: usize) {
                         crate::widgets::mi(ui, app, "Save As…", "mail.saveAttachment", params);
                     });
                     // One the keyboard comes to is brought into sight (benandez on #3078).
-                    if entry.response.gained_focus() {
-                        entry.response.scroll_to_me(None);
+                    if entry.gained_focus() {
+                        entry.scroll_to_me(None);
                     }
                     // The whole name it is saved under.
-                    entry.response.on_hover_text(f.saved.as_str());
+                    entry.on_hover_text(f.saved.as_str());
                 }
             });
             // Files past what the reader takes of a message aren't in the list (#3139).
