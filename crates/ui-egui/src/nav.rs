@@ -2046,19 +2046,22 @@ pub(crate) fn folder_label(mb: &Mailbox, f: &Folder) -> String {
 }
 
 /// A folder's name on a row of a search of every mailbox (#195): [`folder_label`], and for a
-/// folder whose name a folder of another account of the owner's has too (two Inboxes), its
-/// account's name after it, so the row says which one. Short otherwise: the name alone. A shared
-/// mailbox's folders are named with their mailbox already, so they make no twin.
+/// folder that is called what a folder of another account of the owner's is called too (two
+/// Inboxes), its account's name after it, so the row says which one: called as [`folder_name`]
+/// shows them, as two servers may name their Inbox differently and both read the same here
+/// (#3797). Short otherwise: the name alone. A shared mailbox's folders are named with their
+/// mailbox already, so they make no twin.
 pub(crate) fn result_folder_label(mb: &Mailbox, f: &Folder) -> String {
     let shared = mb.account(f.account).is_some_and(|a| a.is_shared());
     let own = |id: Id| mb.account(id).is_some_and(|a| !a.is_shared());
-    let twin = || mb.folders.iter().any(|o| o.account != f.account && own(o.account) && o.name.eq_ignore_ascii_case(&f.name));
+    let name = folder_name(f);
+    let twin = || mb.folders.iter().any(|o| o.account != f.account && own(o.account) && folder_name(o).eq_ignore_ascii_case(name));
     match mb.account(f.account) {
         Some(a) if !shared && twin() => {
             // (An online archive by the name the interface gives it, never the one it is kept
             // under, #1834 review.)
             let account = account_label(a);
-            crate::i18n::fmt(tl!("{folder} - {mailbox}"), &[("folder", folder_name(f)), ("mailbox", &account)])
+            crate::i18n::fmt(tl!("{folder} - {mailbox}"), &[("folder", name), ("mailbox", &account)])
         }
         _ => folder_label(mb, f),
     }
