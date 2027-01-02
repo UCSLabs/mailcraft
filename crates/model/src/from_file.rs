@@ -1073,6 +1073,7 @@ impl Mailbox {
             tasks_awaiting_message: _,
             moved_across: _,
             gone_with_folders: _,
+            contacts_merged: _,
         } = self;
         let places = Places::of(self);
         for m in messages.values() {
