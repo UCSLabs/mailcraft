@@ -27,6 +27,8 @@ import uniffi.mailcraft_mobile.Event
  * the source's, off it. There is one for the app, made with the core, so that the list outlives a
  * window; the windows only read [ui].
  */
+// One state and the functions that change it, which stay together.
+@Suppress("TooManyFunctions")
 internal class MailListController(
     internal val source: MailSource,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -107,6 +109,14 @@ internal class MailListController(
         // The screen may have reported rows further down while the first page was on its way.
         showRange(visible.first, visible.last)
         if (query.unified == null && query.search.isBlank()) loadTabs(mine, query.folder)
+    }
+
+    /** The mailbox was removed: nothing of its rows is held, nor of a question or a word about them. */
+    fun forget() {
+        generation.incrementAndGet()
+        switching = false
+        visible = 0..0
+        state.value = MailListUi.Start
     }
 
     private suspend fun loadTabs(mine: Int, folder: ULong) {

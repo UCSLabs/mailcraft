@@ -1,0 +1,1 @@
+| 2026-12-30 | patch | CASA-2.4.1, DASA-1.4.1 and DASA-1.10.1: an agent's commands leave the fields for a secret, and their keyboard, as they are, and the group of the recovery key typed back is dots while a picture is taken |

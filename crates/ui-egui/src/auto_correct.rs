@@ -30,6 +30,14 @@ struct Followed {
     undo: Vec<char>,
 }
 
+/// A box left with a word just typed at its end, which was replaced: what it says since, and what
+/// was typed, for an undo once it is come back to.
+#[derive(Clone)]
+struct Ended {
+    text: String,
+    typed: String,
+}
+
 /// What this frame's input did in a text box.
 #[derive(Debug, PartialEq, Eq)]
 enum Did {
@@ -110,9 +118,15 @@ fn correction(list: &List, language: &str, before: &[char], run: Run) -> Option<
 }
 
 /// The language that is written: its rules are those of the capitals of what goes in, and the
-/// list there is to start with is only for English.
-fn language(app: &MailApp, ctx: &Context) -> String {
-    crate::spelling::locale(app, ctx).or_else(|| crate::spelling::writing_locale(app, ctx)).unwrap_or_else(|| app.language().code().to_string())
+/// list there is to start with is only for English. A signature has none of its own chosen, and the
+/// message behind it has nothing to say of it.
+pub(crate) fn language(app: &MailApp, ctx: &Context) -> String {
+    let written = if app.session.signature_edit.is_some() {
+        crate::spelling::default_locale(app)
+    } else {
+        crate::spelling::locale(app, ctx).or_else(|| crate::spelling::writing_locale(app, ctx))
+    };
+    written.filter(|locale| !locale.is_empty()).unwrap_or_else(|| app.language().code().to_string())
 }
 
 fn on(app: &MailApp) -> bool {
@@ -195,6 +209,7 @@ pub(crate) fn ended(app: &MailApp, ctx: &Context, id: egui::Id, text: &str) -> O
     let (from, found) = last_word(app, ctx, &f, text)?;
     let replaced: String = text.chars().take(from).chain(found.with.chars()).collect();
     put_caret(ctx, id, replaced.chars().count(), None);
+    ctx.data_mut(|d| d.insert_temp(id.with("auto-correct-ended"), Ended { text: replaced.clone(), typed: text.to_string() }));
     Some(replaced)
 }
 
@@ -211,10 +226,19 @@ fn last_word(app: &MailApp, ctx: &Context, f: &Followed, text: &str) -> Option<(
 /// An undo that isn't the box's own had the box `id` say `text`: where that took back the last
 /// replacement, the caret goes after what was typed.
 pub(crate) fn undone(ctx: &Context, id: egui::Id, text: &str) {
-    let Some(f) = ctx.data_mut(|d| d.remove_temp::<Followed>(id.with("auto-correct"))) else { return };
-    let typed = f.undo.len();
-    if typed > 0 && f.text != text && text.chars().take(typed).eq(f.undo.iter().copied()) {
-        put_caret(ctx, id, typed, None);
+    if let Some(f) = ctx.data_mut(|d| d.remove_temp::<Followed>(id.with("auto-correct"))) {
+        let typed = f.undo.len();
+        if typed > 0 && f.text != text && text.chars().take(typed).eq(f.undo.iter().copied()) {
+            put_caret(ctx, id, typed, None);
+            return;
+        }
+    }
+    // (Or the one that was made when the box was left. What was typed since goes first.)
+    let key = id.with("auto-correct-ended");
+    let Some(left) = ctx.data(|d| d.get_temp::<Ended>(key)).filter(|left| left.text != text) else { return };
+    ctx.data_mut(|d| d.remove::<Ended>(key));
+    if left.typed == text {
+        put_caret(ctx, id, text.chars().count(), None);
     }
 }
 

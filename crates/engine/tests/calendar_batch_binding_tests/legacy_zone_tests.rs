@@ -122,7 +122,8 @@ fn a_legacy_occurrence_yes_is_refused_after_the_display_zone_remaps_the_shown_da
             // zone B that is the other day, so its words change too.)
             assert_ne!(agent::describe(&session, command, &params), what, "the Delete's question would now name the other day");
         } else {
-            assert_eq!(agent::describe(&session, command, &params), what, "fixture: the question's words are unchanged");
+            // (An Edit's and a Move's name the clock their day is by: their words change too.)
+            assert_ne!(agent::describe(&session, command, &params), what, "the question would now name the other clock");
         }
 
         // The same command under the two clocks, in separate Session copies, shows the resolved

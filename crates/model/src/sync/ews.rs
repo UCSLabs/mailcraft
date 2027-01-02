@@ -208,7 +208,8 @@ pub struct EwsDirectoryRequest {
     pub background: bool,
     /// When the run started here (Unix seconds, this computer's clock): every contacts list it
     /// reads says so ([`crate::remote::ContactsDownload::read_at`]), which is how a lost answer
-    /// to a new contact is found again.
+    /// to a new contact is found again, and every calendar
+    /// ([`crate::remote::EventsDownload::read_at`]).
     #[serde(skip_serializing_if = "is_zero")]
     pub read_at: i64,
     /// The number of this request, counted up through a session, which its answer says again

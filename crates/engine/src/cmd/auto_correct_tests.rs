@@ -268,3 +268,40 @@ fn a_file_with_only_what_the_list_has_is_taken() {
     let file = base64_encode(b"teh\tthe\nnothing here\n");
     assert_eq!(run(&mut s, "autoCorrect.import", json!({"data": file})), json!({"added": 0, "changed": 0, "leftOut": 1, "entries": 1}));
 }
+
+/// The entry in `was` goes, and that is a change, also when the list had the pair that takes its place.
+#[test]
+fn an_entry_that_gives_way_to_one_that_is_there_is_a_change() {
+    let mut s = session();
+    run(&mut s, "autoCorrect.set", json!({"replace": "adn", "with": "and"}));
+    let set = json!({"replace": "adn", "with": "and", "was": "teh"});
+    assert_eq!(run(&mut s, "autoCorrect.set", set.clone()), json!({"done": "changed", "entries": 1}));
+    assert_eq!(run(&mut s, "autoCorrect.set", set), json!({"done": "unchanged", "entries": 1}));
+}
+
+/// A large file at a path is refused by its size, before any of it is read.
+#[test]
+fn a_file_that_is_too_large_is_refused_by_its_size() {
+    let dir = std::env::temp_dir().join(format!("mc-auto-correct-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("list.txt");
+    std::fs::File::create(&path).unwrap().set_len(MAX_FILE as u64 + 1).unwrap();
+    assert!(matches!(crate::io::read_regular_file(&path, MAX_FILE as u64), Err(crate::io::ReadError::TooLarge)));
+    let said = session().run("autoCorrect.import", &json!({"path": path.to_str().unwrap()})).unwrap_err().to_string();
+    assert!(said.contains("4 MB"), "{said}");
+    std::fs::write(&path, "adn\tand\n").unwrap();
+    assert_eq!(run(&mut session(), "autoCorrect.import", json!({"path": path.to_str().unwrap()}))["added"], 1);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_file_without_an_entry_is_refused_and_one_for_a_full_list_is_not() {
+    let mut s = session();
+    for empty in ["", "\n  \n", "nothing here\n"] {
+        assert!(s.run("autoCorrect.import", &json!({"data": base64_encode(empty.as_bytes())})).is_err(), "{empty:?}");
+    }
+    let many: String = (0..mailcraft_model::auto_correct::MAX_ENTRIES).map(|n| format!("x{n}y\tz{n}\n")).collect();
+    run(&mut s, "autoCorrect.import", json!({"data": base64_encode(many.as_bytes())}));
+    let said = run(&mut s, "autoCorrect.import", json!({"data": base64_encode(b"adn\tand\n")}));
+    assert_eq!((said["added"].as_u64(), said["leftOut"].as_u64()), (Some(0), Some(1)), "{said}");
+}

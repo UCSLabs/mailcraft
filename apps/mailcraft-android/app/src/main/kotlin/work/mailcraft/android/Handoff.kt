@@ -12,8 +12,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * Calendar files other apps hand over, read off the main thread ([io]: a slow sender must not hold
- * up the window) and kept until the window has taken them in. An earlier read that comes back after a
- * later one is not kept, and an intent that is not a calendar file leaves a waiting file as it is.
+ * up the window) and kept until the owner has answered for them, one at a time: a file that comes
+ * meanwhile is turned away and the owner told ([turnedAway]), as is an earlier one whose read comes
+ * back after a later one's. An intent that is not a calendar file leaves a waiting file as it is.
  * [pending] is what the system kept of an earlier window: a file that was handed over and never taken
  * in; [remember] tells the system whether one is waiting now.
  */
@@ -27,6 +28,11 @@ internal class Handoff(
 
     /** The file read and waiting to be taken in, if any. */
     val file: StateFlow<IcsRead?> = _file
+
+    private val _turnedAway = MutableStateFlow(false)
+
+    /** A file came while another waited for the owner's answer, and was let go of: to be said. */
+    val turnedAway: StateFlow<Boolean> = _turnedAway
 
     private var started = 0L
     private var applied = 0L
@@ -58,15 +64,24 @@ internal class Handoff(
                 IcsRead.Unreadable
             }
             reading -= 1
-            if (got !is IcsRead.NotOurs && mine > applied) {
-                applied = mine
-                _file.value = got
+            when {
+                got is IcsRead.NotOurs -> Unit
+                mine > applied && _file.value == null -> {
+                    applied = mine
+                    _file.value = got
+                }
+                else -> _turnedAway.value = true
             }
             if (reading == 0 && _file.value == null) mark(false)
         }
     }
 
-    /** The window took the file in. */
+    /** The owner was told that a file was turned away. */
+    fun turnedAwaySaid() {
+        _turnedAway.value = false
+    }
+
+    /** The owner answered for the file, or was told that it can't be read. */
     fun handled() {
         _file.value = null
         if (reading == 0) mark(false)

@@ -130,6 +130,8 @@ fn signature_home(home: Option<std::ffi::OsString>, profile: Option<std::ffi::Os
     (if windows { profile } else { home }).filter(|p| !p.is_empty()).map(std::path::PathBuf::from)
 }
 
+/// (A label that the catalogues don't have yet stays as it is written here: all but that of an
+/// autocorrect list.)
 fn open_filters(d: rfd::AsyncFileDialog, purpose: &str) -> rfd::AsyncFileDialog {
     let d = if purpose == "signatureFile" { signature_directory(d) } else { d };
     filter_list(purpose, cfg!(target_os = "macos")).into_iter().fold(d, |d, (name, exts)| d.add_filter(i18n::t(name), exts))

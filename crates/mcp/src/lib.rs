@@ -74,7 +74,8 @@ impl Headless {
     fn run_gated(&mut self, id: &str, params: &Value) -> Result<Value, String> {
         // What the window would lose (`unsaved`) is the window's to say (#494); headless there is
         // none, and nothing is the owner's.
-        let mut params = params.clone();
+        // (And numbers are read as the commands read them, before anything judges them.)
+        let mut params = mailcraft_engine::p::plain_numbers(params.clone());
         if let Some(fields) = params.as_object_mut() {
             fields.remove("unsaved");
         }
@@ -156,5 +157,7 @@ mod shared_window_tests;
 mod shown_text_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod text_after_file_tests;
 #[cfg(test)]
 mod undo_zone_tests;

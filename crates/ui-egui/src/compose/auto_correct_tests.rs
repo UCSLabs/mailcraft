@@ -419,6 +419,23 @@ fn in_a_cell_undo_puts_the_caret_after_what_was_typed() {
     assert_eq!(cell(&h, 0, 1), "omw xtail");
 }
 
+/// The same for a word that leaving the cell ended, once the cell is come back to.
+#[test]
+fn undo_back_in_a_cell_puts_the_caret_after_what_was_typed() {
+    let mut h = in_a_cell(GRID);
+    have(&mut h, "abcde", "x");
+    keys(&mut h, "abcde");
+    key(&mut h, Key::Tab);
+    h.run_steps(3);
+    assert_eq!(cell(&h, 0, 1), "x");
+    key_with(&mut h, Modifiers::SHIFT, Key::Tab);
+    h.run_steps(3);
+    key_with(&mut h, Modifiers::COMMAND, Key::Z);
+    assert_eq!(cell(&h, 0, 1), "abcde");
+    keys(&mut h, "!");
+    assert_eq!(cell(&h, 0, 1), "abcde!");
+}
+
 #[test]
 fn in_a_cell_not_in_an_address_a_link_nor_what_was_pasted() {
     let mut h = in_a_cell(GRID);
@@ -534,6 +551,8 @@ fn a_signature_goes_by_its_own_language() {
             h.step();
         }
         h.run_steps(1);
+        // (A table in it asks for the language here.)
+        assert_eq!(crate::auto_correct::language(h.state(), &h.ctx), default);
         keys(&mut h, "teh ");
         h.state().session.signature_edit.as_ref().unwrap().body.plain()
     };

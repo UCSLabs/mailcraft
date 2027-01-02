@@ -274,7 +274,8 @@ impl Endpoint {
         let body = document(
             "d:propfind",
             "<d:prop><d:resourcetype/><d:displayname/><a:calendar-color/><c:supported-calendar-component-set/>\
-             <card:supported-address-data/><d:supported-report-set/><d:current-user-privilege-set/><cs:getctag/><d:sync-token/></d:prop>",
+             <card:supported-address-data/><d:supported-report-set/><d:current-user-privilege-set/><cs:getctag/><d:sync-token/>\
+             <d:owner/><d:current-user-principal/></d:prop>",
         );
         self.xml(Method::Propfind, home, Some("1"), body)
     }
