@@ -11,7 +11,7 @@ use egui::{RichText, TextEdit, Ui};
 use mailcraft_model::{Account, Id, MAX_ADDRESS, MAX_NAME, MAX_SENDER_ADDRESSES, SenderAddress, SenderKind, SenderProblem, clean_sender_addresses};
 use serde_json::{Value, json};
 
-use super::{FIELD_MARGIN, caption, field_id};
+use super::{caption, field_id, sized};
 use crate::forms::kit::shown;
 use crate::i18n::fmt;
 use crate::theme::Tokens;
@@ -127,7 +127,7 @@ impl Senders {
             ))
             .color(t.text_dim),
         );
-        let alias = self.list(ui, signatures, SenderKind::Alias);
+        let alias = self.list(ui, t, signatures, SenderKind::Alias);
         caption(ui, tl!("Addresses you may send as"), t);
         ui.label(
             RichText::new(tl!(
@@ -135,7 +135,7 @@ impl Senders {
             ))
             .color(t.text_dim),
         );
-        let send_as = self.list(ui, signatures, SenderKind::SendAs);
+        let send_as = self.list(ui, t, signatures, SenderKind::SendAs);
         // Moves and removals once both lists are drawn, so no row is drawn twice in a frame or
         // takes another's widget ids. The higher row goes first, so the lower stays where it is.
         let (mut moves, mut gone): (Vec<_>, Vec<_>) = (Vec::new(), Vec::new());
@@ -161,7 +161,7 @@ impl Senders {
 
     /// The rows of one kind, each with a way to move it to the other list, and a way to add
     /// another of it. Gives back the row asked to move and the one asked to go, for `show` to do.
-    fn list(&mut self, ui: &mut Ui, signatures: &[String], kind: SenderKind) -> (Option<usize>, Option<usize>) {
+    fn list(&mut self, ui: &mut Ui, t: &Tokens, signatures: &[String], kind: SenderKind) -> (Option<usize>, Option<usize>) {
         let (add, move_to, arrow) = match kind {
             SenderKind::Alias => (tl!("Add alias"), tl!("Move to Addresses you may send as"), "↓"),
             SenderKind::SendAs => (tl!("Add send-as address"), tl!("Move to Your other addresses (aliases)"), "↑"),
@@ -175,17 +175,15 @@ impl Senders {
                 let email = TextEdit::singleline(&mut row.email)
                     .id(field_id(("account", "sender", at, "email")))
                     .desired_width(room * 0.6)
-                    .margin(FIELD_MARGIN)
                     .char_limit(MAX_ADDRESS)
                     .hint_text(tl!("Address"));
-                crate::text_menu::field(ui.add(email)).on_hover_text(tl!("An address this account may send from"));
+                crate::text_menu::field(ui.add(sized(email, t))).on_hover_text(tl!("An address this account may send from"));
                 let name = TextEdit::singleline(&mut row.name)
                     .id(field_id(("account", "sender", at, "name")))
                     .desired_width(room * 0.4)
-                    .margin(FIELD_MARGIN)
                     .char_limit(MAX_NAME)
                     .hint_text(tl!("Name (optional)"));
-                crate::text_menu::field(ui.add(name)).on_hover_text(tl!("The name recipients see; your own when empty"));
+                crate::text_menu::field(ui.add(sized(name, t))).on_hover_text(tl!("The name recipients see; your own when empty"));
                 let shown = if row.signature.is_empty() { tl!("Account's signature").to_string() } else { row.signature.clone() };
                 egui::ComboBox::from_id_salt(("account", "sender", at, "signature")).width(150.0).selected_text(shown).show_ui(ui, |ui| {
                     ui.selectable_value(&mut row.signature, String::new(), tl!("Account's signature"));

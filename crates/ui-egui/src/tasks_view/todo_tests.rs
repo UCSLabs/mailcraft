@@ -270,3 +270,21 @@ fn a_tasks_dates_are_in_the_owners_language() {
         assert!(painted.iter().any(|(said, at)| *said == due && (at - x).abs() < 1.0), "{lang}: {painted:?}");
     }
 }
+
+/// In the card look the menu of a flagged message has its rows as the other menus have them.
+#[test]
+fn a_flagged_messages_menu_has_the_card_looks_rows() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut w = testing::modern_window("view.tasks");
+    w.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    w.state_mut().execute("view.todoList", json!({"value": true})).unwrap();
+    w.run_steps(4);
+    let flagged = w.state().session.mailbox.messages.values().find(|m| m.flag == mailcraft_model::FlagStatus::Flagged).map(|m| m.id).unwrap();
+    let row = w.state().hit.rect("todoMessage", flagged).expect("its row");
+    testing::click(&mut w, row.center(), egui::PointerButton::Secondary, 1);
+    w.run_steps(3);
+    for label in ["Open", "Due", "Clear Flag"] {
+        let sizes: Vec<egui::Vec2> = w.query_all_by_label(label).map(|n| n.rect().size()).collect();
+        assert!(sizes.iter().any(|s| s.x >= 218.0 && s.y >= 24.0), "{label}: {sizes:?}");
+    }
+}
