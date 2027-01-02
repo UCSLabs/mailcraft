@@ -530,7 +530,9 @@ impl Index {
     /// A cancelled read has no result. Only an error describes an unusable file.
     fn open_while(file: &Path, active: &impl Fn() -> bool) -> Result<Option<Index>, String> {
         let mut index = Index::new(Some(file.to_path_buf()));
-        let f = match std::fs::File::open(file) {
+        #[cfg(any(test, feature = "test-support"))]
+        crate::test_support::wait_to_open(file);
+        let f = match crate::store::open_single(file, |o| o.read(true)) {
             Ok(f) => f,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(active().then_some(index)),
             Err(e) => return Err(format!("it can't be read ({e})")),
@@ -1347,7 +1349,7 @@ fn append(file: &Path, len: u64, bytes: &[u8]) -> std::io::Result<u64> {
         f.write_all(&header())?;
         (f, HEADER_LEN)
     } else {
-        let f = std::fs::OpenOptions::new().write(true).open(file)?;
+        let f = crate::store::open_single(file, |o| o.write(true))?;
         f.set_len(len)?;
         (f, len)
     };
@@ -1465,8 +1467,7 @@ impl Words {
             written: std::sync::Mutex::new(Vec::new()),
         });
         // Not complete until it has been brought in step with the mailbox as it is once read.
-        let target = crate::store::resolve(mailbox);
-        let worker_mailbox = std::fs::canonicalize(&target).or_else(|_| std::path::absolute(&target)).unwrap_or(target);
+        let worker_mailbox = crate::store::settled_at(mailbox);
         let mut words = Words {
             mailbox: mailbox.to_path_buf(),
             worker_mailbox,
@@ -1722,7 +1723,10 @@ fn open_or_new(file: &Path, cancel: &AtomicBool) -> Option<Index> {
         Ok(index) => index,
         Err(why) if active() => {
             log::info!("search: the mailbox's word index is built again: {why}");
-            let _ = std::fs::remove_file(file);
+            // (Asked again: reading it may have taken a while, and another's may be there by now.)
+            if crate::store::keeps_words(file) {
+                let _ = std::fs::remove_file(file);
+            }
             Some(Index::new(Some(file.to_path_buf())))
         }
         Err(_) => None,
@@ -1809,7 +1813,8 @@ fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open:
 /// Remove the word index kept beside the mailbox file at `mailbox`, as a wipe of the mailbox
 /// does (#177).
 pub fn remove(mailbox: &Path) -> std::io::Result<()> {
-    match std::fs::remove_file(crate::store::words_file(mailbox)) {
+    let file = crate::store::place_of(mailbox).map_err(std::io::Error::other)?;
+    match std::fs::remove_file(crate::store::words_file_at(&file)) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         done => done,
     }

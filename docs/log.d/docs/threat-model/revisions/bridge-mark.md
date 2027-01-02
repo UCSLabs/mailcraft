@@ -1,0 +1,1 @@
+| 2027-01-01 | minor | The MCP bridge keeps its place from its first line on, and what happens before that; little is kept of a line before the key; a later start hands links and paths over only by an address file judged to be its user's alone, by owner and mode or, on Windows, by its folder; an SSH tunnel counts as a relay |

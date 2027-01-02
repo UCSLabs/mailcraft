@@ -59,7 +59,7 @@ pub fn same_sign_in_identity(before: &Account, after: &Account) -> bool {
     before.id == after.id
         && before.kind == after.kind
         && before.shared_of == after.shared_of
-        && before.login() == after.login()
+        && crate::secrets::user_of(before) == crate::secrets::user_of(after)
         && crate::secrets::secret_key("refresh", before) == crate::secrets::secret_key("refresh", after)
         && before.incoming.as_ref().map(|s| s.security) == after.incoming.as_ref().map(|s| s.security)
         && before.outgoing.as_ref().map(|s| s.security) == after.outgoing.as_ref().map(|s| s.security)

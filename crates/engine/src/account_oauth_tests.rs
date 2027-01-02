@@ -306,7 +306,7 @@ fn an_agent_adding_an_account_is_shown_where_its_sign_in_goes() {
         format!("the refresh token is given back to {ISSUER}/revoke when the account is removed"),
         "as the client \u{201c}mailcraft\u{201d}".to_string(),
         format!("its identity provider is {ISSUER}"),
-        "it asks its identity provider for: openid email offline_access mail".to_string(),
+        "it asks its identity provider for: \u{201c}openid email offline_access mail\u{201d}".to_string(),
     ] {
         assert!(said.contains(&part), "{part:?} in {said}");
     }
@@ -347,10 +347,10 @@ fn an_agent_is_told_which_permissions_and_identity_provider_a_changed_sign_in_as
     let mut s = Session::empty();
     let id = add(&mut s, &own(json!({"scopes": "mail"})));
     let scopes = crate::agent::describe(&s, "account.edit", &json!({"id": id, "scopes": "mail calendar"}));
-    assert!(scopes.contains("it asks its identity provider for: openid email offline_access mail calendar"), "{scopes}");
+    assert!(scopes.contains("it asks its identity provider for: \u{201c}openid email offline_access mail calendar\u{201d}"), "{scopes}");
     assert!(!scopes.contains("its identity provider is"), "{scopes}");
     let base = crate::agent::describe(&s, "account.edit", &json!({"id": id, "baseScopes": "openid"}));
-    assert!(base.contains("it asks its identity provider for: openid mail"), "{base}");
+    assert!(base.contains("it asks its identity provider for: \u{201c}openid mail\u{201d}"), "{base}");
     let issuer = crate::agent::describe(&s, "account.edit", &json!({"id": id, "issuer": "https://login.example.net/realms/other"}));
     assert!(issuer.contains("its identity provider is https://login.example.net/realms/other"), "{issuer}");
     assert!(!issuer.contains("asks its identity provider for"), "{issuer}");
@@ -366,7 +366,7 @@ fn an_agent_is_told_which_permissions_and_identity_provider_a_changed_sign_in_as
     );
     assert!(
         moved.contains(&format!("its identity provider is {ISSUER}"))
-            && moved.contains("asks its identity provider for: openid email offline_access"),
+            && moved.contains("asks its identity provider for: \u{201c}openid email offline_access\u{201d}"),
         "{moved}"
     );
 }
@@ -437,7 +437,7 @@ fn an_own_provider_is_refused_with_microsofts_or_googles_mail_servers() {
 }
 
 /// A long address the sign-in goes to is never shortened in its host: two that differ only at the
-/// end of the domain are told apart, the path alone is shortened, and a short one is said whole
+/// end of the domain are told apart, and so is its path
 /// (#1844 review).
 #[test]
 fn an_agent_is_always_shown_the_whole_host_a_sign_in_goes_to() {
@@ -449,7 +449,7 @@ fn an_agent_is_always_shown_the_whole_host_a_sign_in_goes_to() {
         let token = format!("https://{host}{suffix}:8443{path}");
         let said = crate::agent::describe(&s, "account.edit", &json!({"id": id, "tokenUrl": token}));
         assert!(said.contains(&format!("https://{host}{suffix}:8443/realms/")), "{said}");
-        assert!(said.contains("openid-connect/token") && !said.contains(&path), "the path is shortened: {said}");
+        assert!(said.contains(&token), "{said}");
     }
     let short = format!("{ISSUER}/token-elsewhere");
     let said = crate::agent::describe(&s, "account.edit", &json!({"id": id, "tokenUrl": short}));

@@ -17,7 +17,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.new", "New Mailbox", "File", new).pure().params(r#"{"sample"?: bool (start with the sample mailbox)}"#),
         CommandSpec::new("file.open", "Open Mailbox", "File › Open & Export", open).pure().key("Mod+O").params(r#"{"path": string} | {"name": string, "data": base64}"#),
         CommandSpec::new("file.save", "Save Mailbox", "File", save).pure().key("Mod+Shift+S").params(
-            r#"{"path"?: string} — the mailbox file, with its messages' content in the folder `<file>.blobs` beside it, encrypted when the mailbox is (an encrypted mailbox isn't saved over another file that isn't encrypted); without a path or an open file, answers one self-contained file's bytes as base64 `data`"#,
+            r#"{"path"?: string} — the mailbox file, with its messages' content in the folder `<file>.blobs` beside it, encrypted when the mailbox is (an encrypted mailbox isn't saved over another file that isn't encrypted); without a path or an open file, answers one self-contained file's bytes as base64 `data`. `removedMailStays` in the answer: why mail removed for good can still be read in the file, which couldn't be written without it (tried again at a later save)"#,
         ),
         CommandSpec::new("file.saveAs", "Save Mailbox As", "File › Open & Export", save_as)
             .pure()
@@ -62,12 +62,23 @@ fn settle(s: &Session) -> Result<(), crate::CmdError> {
     {
         if let Some(path) = &s.path
             && crate::store::followed(path)
+            // (With nothing to lose, a mailbox whose name leads elsewhere by now gives way.)
+            && (s.dirty || !crate::store::is_elsewhere(path))
         {
-            crate::store::save_within(path, &s.mailbox, SETTLE_WAIT)
-                .map_err(|e| failed!("the mailbox couldn't be saved first, so it stays open ({e})", e))?;
+            crate::store::save_within(path, &s.mailbox, SETTLE_WAIT).map_err(|e| match crate::store::is_elsewhere(path) {
+                true => not_saved(e),
+                false => failed!("the mailbox couldn't be saved first, so it stays open ({e})", e),
+            })?;
         }
     }
     Ok(())
+}
+
+/// Why the store didn't save: in the interface language where there are words for it.
+#[cfg(not(target_arch = "wasm32"))]
+fn not_saved(why: String) -> crate::CmdError {
+    let elsewhere = crate::io::elsewhere_text();
+    if why.ends_with(&elsewhere.to_string()) { crate::CmdError::Said(elsewhere) } else { fail(why) }
 }
 
 /// How long [`settle`] waits for a save in the background to be done with the file.
@@ -78,6 +89,8 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
     settle(s)?;
     let mailbox =
         if p::bool(v, "sample") == Some(true) { crate::sample::mailbox(s.now(), s.offset_at(s.now())) } else { Mailbox::with_local_account("", "") };
+    #[cfg(not(target_arch = "wasm32"))]
+    leaves(s, None);
     s.replace_mailbox(mailbox, None);
     s.path = None;
     Ok(json!({"sample": p::bool(v, "sample") == Some(true)}))
@@ -114,7 +127,9 @@ fn read(s: Option<&Session>, v: &Value) -> Result<(Mailbox, Left), crate::CmdErr
             if let Some(keys) = s.and_then(|s| s.mailbox_keys.as_deref()) {
                 crate::store::unlock_with(std::path::Path::new(path), keys).map_err(fail)?;
             }
-            let opened = crate::store::open(std::path::Path::new(path)).map_err(fail)?;
+            let file = std::path::Path::new(path);
+            let mut opened = if s.is_some() { crate::store::open(file) } else { crate::store::open_to_look(file) }.map_err(fail)?;
+            opened.hold(file);
             let left = Left {
                 unavailable: opened.unavailable,
                 lost_saves: opened.lost_saves,
@@ -131,7 +146,9 @@ fn read(s: Option<&Session>, v: &Value) -> Result<(Mailbox, Left), crate::CmdErr
         Some(_) => return Err(failed!("{name} isn't a mailbox; bring it in with File › Import", name)),
         None => return Err(failed!("{name} isn't a MailCraft mailbox", name)),
     }
-    Ok((crate::io::read_mailbox(&bytes).map_err(fail)?, Left::default()))
+    let mut mailbox = crate::io::read_mailbox(&bytes).map_err(fail)?;
+    super::from_file::hold(&mut mailbox, Default::default());
+    Ok((mailbox, Left::default()))
 }
 
 /// What a mailbox file would connect to, for the question put to the owner when an agent asks to
@@ -143,8 +160,7 @@ pub(crate) fn servers_in(v: &Value) -> String {
         .accounts
         .iter()
         .filter(|a| a.kind.has_server())
-        .take(10)
-        .map(|a| format!("{} ({})", a.email.chars().take(80).collect::<String>(), super::account::connects_text(a)))
+        .map(|a| format!("{} ({})", crate::agent::address(&a.email), super::account::connects_text(a)))
         .collect();
     if accounts.is_empty() { "no account connects to a server".to_string() } else { format!("accounts connect to {}", accounts.join("; ")) }
 }
@@ -204,9 +220,15 @@ pub fn after_opening(s: &mut Session) -> AfterOpening {
 fn open(s: &mut Session, v: &Value) -> CmdResult {
     // First, so that opening the file the mailbox is kept in reads what was just written.
     settle(s)?;
-    let (mailbox, left) = read(Some(s), v)?;
+    let (mut mailbox, left) = read(Some(s), v)?;
+    if s.agent.is_some() {
+        // (What a file an agent names says was sent from here isn't known to have been.)
+        mailbox.messages.values_mut().filter(|m| m.went_from_here).for_each(|m| std::sync::Arc::make_mut(m).went_from_here = false);
+    }
     // Only a real file is a place to save back to.
     let path: Option<std::path::PathBuf> = if v.get("data").is_some() { None } else { p::str(v, "path").map(Into::into) };
+    #[cfg(not(target_arch = "wasm32"))]
+    leaves(s, path.as_deref());
     s.replace_mailbox(mailbox, path.clone());
     s.path = path;
     // (What a change of its encryption, cut short, left beside it goes now that it is open.)
@@ -297,37 +319,124 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     // may or may not be kept, so the mailbox stays edited.
     let Some(path) = path else { return deliver(v, &format!("mailbox.{MAILBOX_EXT}"), single_file(s)?) };
     #[cfg(not(target_arch = "wasm32"))]
+    let mut whole = true;
+    #[cfg(target_arch = "wasm32")]
+    let whole = true;
+    #[cfg(not(target_arch = "wasm32"))]
     let r = {
         // Saved somewhere else than where it is kept, the mailbox takes everything along: the
         // content folder there has none of what this one keeps.
-        let elsewhere = s.path.as_ref().is_none_or(|kept| kept.as_path() != std::path::Path::new(&path));
-        if elsewhere {
+        if s.path.as_ref().is_none_or(|kept| kept.as_path() != std::path::Path::new(&path)) {
             refuse_while_importing(s)?;
-        }
-        let saved = if elsewhere {
             // The content the mailbox keeps outside memory is copied (or linked) beside the new
             // file, one file at a time, rather than every part of every message read in at once.
-            if let Some(from) = s.path.as_deref() {
-                crate::store::keep_sealed(from, std::path::Path::new(&path)).map_err(fail)?;
-                crate::store::copy_content(from, std::path::Path::new(&path), &s.mailbox).map_err(fail)?;
-            }
-            crate::store::save(std::path::Path::new(&path), &s.mailbox).map_err(fail)?
+            let Moved { saved, missing, waiting, whole: written } = goes_to(s, std::path::Path::new(&path), false).map_err(not_saved)?;
+            whole = written;
+            json!({"path": path, "bytes": saved.bytes, "blobs": saved.blobs, "unavailable": missing, "waiting": waiting})
         } else {
-            let saved = crate::store::save(std::path::Path::new(&path), &s.mailbox).map_err(fail)?;
+            let saved = crate::store::save(std::path::Path::new(&path), &s.mailbox).map_err(not_saved)?;
             // What mail outside its window let go of goes from disk now (#143).
             crate::store::forget_due(std::path::Path::new(&path), s.rev());
-            saved
-        };
-        json!({"path": path, "bytes": saved.bytes, "blobs": saved.blobs})
+            let mut r = json!({"path": path, "bytes": saved.bytes, "blobs": saved.blobs});
+            if let Some(why) = crate::store::removed_mail_stays(std::path::Path::new(&path)) {
+                r["removedMailStays"] = why.into();
+            }
+            r
+        }
     };
     #[cfg(target_arch = "wasm32")]
     let r = deliver(&json!({"path": path}), "", single_file(s)?)?;
     if r.get("path").is_some() {
         kept_at(s, path.into());
-        s.dirty = false;
-        s.note_saved();
+        saved_as(s, whole);
     }
     Ok(r)
+}
+
+/// The mailbox was saved; not `whole`: something of it changed that couldn't be written, so it is saved again.
+fn saved_as(s: &mut Session, whole: bool) {
+    s.dirty = !whole;
+    if whole {
+        s.note_saved();
+    }
+}
+
+/// What came of [`goes_to`].
+#[cfg(not(target_arch = "wasm32"))]
+struct Moved {
+    saved: crate::store::Saved,
+    /// How many pieces of its content couldn't be read.
+    missing: usize,
+    /// How many changes that wait to go to a calendar or contacts server wait for what they are made on to be read
+    /// from there again, since it couldn't come along.
+    waiting: usize,
+    /// All of it is in the file, that those wait too.
+    whole: bool,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// For a test: run once, before [`goes_to`] saves again.
+    pub(super) static BEFORE_SECOND_SAVE: std::cell::Cell<Option<Box<dyn FnOnce()>>> = const { std::cell::Cell::new(None) };
+}
+
+/// Save the mailbox at `to`, where it is kept from now on (`new`: a name picked because nothing is there).
+#[cfg(not(target_arch = "wasm32"))]
+fn goes_to(s: &mut Session, to: &std::path::Path, new: bool) -> Result<Moved, String> {
+    let from = s.path.as_deref();
+    let (mut saved, missing) = if new { crate::store::save_new(from, to, &s.mailbox) } else { crate::store::save_elsewhere(from, to, &s.mailbox) }?;
+    let waiting = super::dav_sync::wait_for_documents(s, to).saturating_add(super::dav_contacts_up::wait_for_cards(s, to));
+    let mut whole = true;
+    if waiting > 0 {
+        s.mailbox_changed();
+        #[cfg(test)]
+        if let Some(hook) = BEFORE_SECOND_SAVE.take() {
+            hook();
+        }
+        match crate::store::save(to, &s.mailbox) {
+            Ok(again) => saved = again,
+            Err(e) => {
+                log::warn!("{}: that {waiting} changes wait to be read again couldn't be written ({e})", to.display());
+                whole = false;
+            }
+        }
+    }
+    Ok(Moved { saved, missing, waiting, whole })
+}
+
+/// At the end, when the mailbox's name leads to another place, or its folder is gone, and nothing is written there: all of it goes into
+/// a new file of its own, beside its real one or, where that can't be, in `spare`, MailCraft's own folder. An
+/// import under way doesn't stop it: what it brought in so far is kept, as at any other end. Where it is, and
+/// what of it [`goes_to`] counts.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn keep_unsaved(s: &mut Session, spare: Option<&std::path::Path>) -> Result<(std::path::PathBuf, usize, usize), String> {
+    let from = s.path.clone().ok_or("the mailbox is kept in no file")?;
+    let stem = from.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let now = u64::try_from(s.now()).unwrap_or(0);
+    let beside = crate::store::away_at(&from).and_then(|real| real.parent().map(std::path::Path::to_path_buf));
+    let mut why = "there is no folder to keep it in".to_string();
+    for dir in beside.into_iter().chain(spare.map(std::path::Path::to_path_buf)) {
+        let names = (now..now.saturating_add(100)).map(|n| dir.join(format!("{stem} unsaved {n}.{MAILBOX_EXT}")));
+        let Some(new) = names.into_iter().find(|new| crate::store::nothing_at(new)) else { continue };
+        match goes_to(s, &new, true) {
+            Ok(Moved { missing, waiting, whole, .. }) => {
+                kept_at(s, new.clone());
+                saved_as(s, whole);
+                return Ok((new, missing, waiting));
+            }
+            Err(e) => why = e,
+        }
+    }
+    Err(why)
+}
+
+/// The mailbox kept at `s.path` gives way to the one at `path`.
+#[cfg(not(target_arch = "wasm32"))]
+fn leaves(s: &Session, path: Option<&std::path::Path>) {
+    // (The same one by another way of writing its path stays open.)
+    if let Some(was) = s.path.as_deref().filter(|was| !path.is_some_and(|path| crate::store::is_one_name(was, path))) {
+        crate::store::left(was);
+    }
 }
 
 /// The mailbox is kept at `path` from now on: its place is worked out now, and what its documents
@@ -335,6 +444,11 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
 fn kept_at(s: &mut Session, path: std::path::PathBuf) {
     #[cfg(not(target_arch = "wasm32"))]
     let was = s.mailbox_place();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        leaves(s, Some(&path));
+        crate::store::is_kept_at(&path);
+    }
     s.path = Some(path);
     #[cfg(not(target_arch = "wasm32"))]
     if let (Some(was), Some(now)) = (was, s.mailbox_place()) {
@@ -384,6 +498,11 @@ fn save_as(s: &mut Session, v: &Value) -> CmdResult {
     #[cfg(not(target_arch = "wasm32"))]
     if s.path.as_deref().is_some_and(|kept| crate::io::same_file(kept, std::path::Path::new(&path))) {
         return save(s, &json!({"path": s.path.as_ref().map(|p| p.to_string_lossy().to_string())})).map(|r| with(r, "copy", json!(false)));
+    }
+    // Its own place is another's now: it is kept at the new one from here on.
+    #[cfg(not(target_arch = "wasm32"))]
+    if s.path.as_deref().is_some_and(crate::store::is_elsewhere) {
+        return save(s, &json!({"path": path})).map(|r| with(r, "copy", json!(false)));
     }
     #[cfg(not(target_arch = "wasm32"))]
     let r = {

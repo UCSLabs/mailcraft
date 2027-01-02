@@ -200,9 +200,11 @@ fn a_member_gone_while_the_owner_is_asked_refuses_the_whole_batch() {
     let (mut a, ids) = app();
     let (_, rx) = agent(&mut a, "calendar.paste", json!({"items": [{"id": ids.kickoff}, {"id": ids.review}], "start": START, "cut": true}));
     assert!(asked(&a).is_some(), "a cut waits for the owner");
-    // Another agent, allowed to delete, takes one of the two away meanwhile.
-    let (said, _) = agent_allowed(&mut a, "calendar.delete", json!({"id": ids.review}), vec![Class::Delete]);
-    assert_eq!(said.expect("the other agent's delete answers at once")["ok"], true, "the other command runs at once");
+    // A script of the owner's takes one of the two away meanwhile; another agent can't.
+    let gone = json!({"id": ids.review});
+    let (said, _) = agent_allowed(&mut a, "calendar.delete", gone.clone(), vec![Class::Delete]);
+    assert_eq!(said.expect("answered at once")["ok"], false);
+    a.execute("calendar.delete", gone).expect("the owner's delete runs at once");
     assert!(a.session.mailbox.event(ids.review).is_none());
     let kickoff = a.session.mailbox.event(ids.kickoff).cloned();
     answer(&mut a, true);

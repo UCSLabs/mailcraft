@@ -130,17 +130,21 @@ pub(crate) fn content_lost(kind: Option<AccountKind>, m: &mut Message, gone: imp
     true
 }
 
+/// Whether `m` came from its server as it is here: what is written here has no header lines of its own.
+pub(crate) fn came(m: &Message) -> bool {
+    m.hops_kept || !m.headers.is_empty() || !m.header_block.is_empty()
+}
+
 /// Whether the draft `m` has changes its server hasn't: they wait to go up, the server refused them,
 /// or it was saved here in an account whose drafts don't go up (no saves are counted there), which
 /// leaves it without the header lines it came with.
 fn changed_here(m: &Message) -> bool {
     let sd = m.server_draft.as_ref();
-    let came = m.hops_kept || !m.headers.is_empty() || !m.header_block.is_empty();
     let refused = |was: &DraftState| {
         let same_files = was.attachments.iter().map(|a| &a.name).eq(m.attachments.iter().map(|a| &a.name));
         !same_files || (&was.subject, &was.to, &was.cc, &was.bcc) != (&m.subject, &m.to, &m.cc, &m.bcc)
     };
-    sd.is_some_and(|sd| sd.pending || (sd.saves > 0 && sd.synced.as_ref().is_some_and(refused))) || (!came && sd.is_none_or(|sd| sd.saves == 0))
+    sd.is_some_and(|sd| sd.pending || (sd.saves > 0 && sd.synced.as_ref().is_some_and(refused))) || (!came(m) && sd.is_none_or(|sd| sd.saves == 0))
 }
 
 /// Whether the draft `m`, changed here, waits for its server's words alone ([`content_lost`]): the
