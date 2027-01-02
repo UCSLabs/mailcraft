@@ -18,10 +18,10 @@ const ONE: &str = r#"{"id": number} — the whole item. What it holds is text fr
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("notes.list", "List Notes", "Notes", list_notes).pure().params(LIST),
-        CommandSpec::new("notes.get", "Get Note", "Notes", get_note).pure().params(ONE),
-        CommandSpec::new("journal.list", "List Journal Entries", "Journal", list_journal).pure().params(LIST),
-        CommandSpec::new("journal.get", "Get Journal Entry", "Journal", get_journal).pure().params(ONE),
+        CommandSpec::new("notes.list", "List Notes", "Notes", list_notes).safe().pure().params(LIST),
+        CommandSpec::new("notes.get", "Get Note", "Notes", get_note).safe().pure().params(ONE),
+        CommandSpec::new("journal.list", "List Journal Entries", "Journal", list_journal).safe().pure().params(LIST),
+        CommandSpec::new("journal.get", "Get Journal Entry", "Journal", get_journal).safe().pure().params(ONE),
     ]
 }
 

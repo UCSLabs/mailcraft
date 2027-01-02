@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use super::contacts_remote;
 use super::tasks::kept_at;
 use super::{bad, done, fail, needs_message};
+use crate::agent::Class;
 use crate::session::parse_enum;
 use crate::{CmdError, CmdResult, CommandSpec, Module, PeopleSort, Session, p};
 
@@ -29,40 +30,62 @@ mod sort_tests;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("people.new", "New Contact", "Home › New", new).key("Mod+Shift+C").params(CONTACT),
+        CommandSpec::new("people.new", "New Contact", "Home › New", new).safe().key("Mod+Shift+C").params(CONTACT),
         CommandSpec::new("people.edit", "Edit Contact", "Contact", edit)
+            .safe()
             .params(r#"{"id"?: number, …the fields of people.new}"#)
             .selection(needs_changeable_contact),
-        CommandSpec::new("people.delete", "Delete", "Home › Delete", delete).params(ONE).selection(needs_changeable_contact),
-        CommandSpec::new("people.select", "Select Contact", "People", select).pure().params(r#"{"id": number | null} (null selects nothing; anything else that isn't an id is refused)"#),
-        CommandSpec::new("people.get", "Get Contact", "People", get).pure().params(GET),
+        // No Deleted Items to come back from, as `calendar.delete`.
+        CommandSpec::new("people.delete", "Delete", "Home › Delete", delete).asks(Class::Delete).params(ONE).selection(needs_changeable_contact),
+        CommandSpec::new("people.select", "Select Contact", "People", select)
+            .safe()
+            .pure()
+            .params(r#"{"id": number | null} (null selects nothing; anything else that isn't an id is refused)"#),
+        CommandSpec::new("people.get", "Get Contact", "People", get).safe().pure().params(GET),
         CommandSpec::new("people.list", "List Contacts", "People", list)
+            .safe()
             .pure()
             .params(r#"{"query"?: string, "account"?: "all" | "here" | number} (default: what the list shows; 0 is "here"); each row says whether the contact has a picture ("hasPicture")"#),
-        CommandSpec::new("people.search", "Search People", "Home › Find", search).pure().params(r#"{"query": string}"#),
+        CommandSpec::new("people.search", "Search People", "Home › Find", search).safe().pure().params(r#"{"query": string}"#),
         CommandSpec::new("people.favorite", "Add to Favorites", "Home › Actions", favorite)
+            .safe()
             .params(r#"{"value"?: bool (default: toggle), "id"?: number}"#)
             .selection(needs_contact),
         CommandSpec::new("people.categorize", "Categorize", "Home › Tags", categorize)
+            .safe()
+            .says(&["category"])
             .params(r#"{"category": string, "value"?: bool, "id"?: number}"#)
             .selection(needs_changeable_contact),
-        CommandSpec::new("people.arrange", "Arrange Contacts By", "View › Arrangement", arrange).pure().params(r#"{"by": "name"|"firstName"|"categories"}"#),
+        CommandSpec::new("people.arrange", "Arrange Contacts By", "View › Arrangement", arrange)
+            .safe()
+            .pure()
+            .params(r#"{"by": "name"|"firstName"|"categories"}"#),
         CommandSpec::new("people.email", "Email", "Home › Communicate", email)
+            .safe()
             .pure()
             .params(r#"{"id"?: number, "discard"?: true} (default: the selected contact; a message being written stays open beside it, #286; `discard` changes nothing)"#)
             .selection(needs_contact),
+        // A meeting as `calendar.newMeeting` (`"send": true` is asked about, `agent::classify`).
         CommandSpec::new("people.meeting", "Meeting", "Home › Communicate", meeting)
+            .safe()
+            .says(super::calendar::MEETING_SAYS)
             .params(r#"{"id"?: number (the contact; default: the selected one), …the fields of calendar.newMeeting} — a new meeting with the contact invited, beside anyone "attendees" names: calendar.newMeeting, with its rules ("send": true invites them by mail from an account's calendar)"#)
             .selection(needs_contact),
+        // A message opened for the owner to send.
         CommandSpec::new("people.forward", "Forward Contact", "Home › Share", forward)
+            .safe()
             .pure()
             .params(r#"{"id"?: number (default: the selected contact), "discard"?: true} — starts a new message with the contact attached as a vCard (.vcf), for the owner to address and send; nothing is sent (a message being written stays open beside it, #286; `discard` changes nothing)"#)
             .selection(needs_contact),
+        // (People shows the address list; nothing is looked up for an agent: only what the owner types in the
+        // window's search box is, #1262.)
         CommandSpec::new("people.addressBook", "Address Book", "Home › Find", address_book)
+            .safe()
             .reads()
             .params(r#"{"account"?: number} (an Exchange server account; default: the first down the folder pane) — People shows that account's organisation's address list in place of the contacts, searched for what is typed in its search box: the window looks it up on the account's server, and who is found is shown there and kept nowhere (a script or an agent is shown nothing of it and has nothing looked up). view.peopleAccount goes back to the contacts"#)
             .when(needs_address_list),
         CommandSpec::new("people.fromMessage", "Add to Contacts", "Home › Actions", from_message)
+            .safe()
             .params(r#"{"id"?: number} (a message; default: the selected one) — a new contact is kept on this computer; the list moves to show the contact"#)
             .selection(needs_message),
     ]

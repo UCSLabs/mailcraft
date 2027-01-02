@@ -15,6 +15,7 @@ use mailcraft_model::{AccountKind, Id, clean_name};
 use serde_json::{Value, json};
 
 use super::{bad, done, fail};
+use crate::agent::{Class, FileUse};
 use crate::{CmdError, CmdResult, CommandSpec, Session, SignatureEdit, p};
 
 /// Most signatures one mailbox keeps.
@@ -22,34 +23,42 @@ const MAX_SIGNATURES: usize = 100;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("signature.set", "Signatures", "File › Signatures", set).params(
+        CommandSpec::new("signature.set", "Signatures", "File › Signatures", set).asks(Class::Settings).params(
             r#"{"name": string, "text"?: string (plain text) | "body"?: RichText | "html"?: string (pasted HTML, reduced to the set; pictures in it are not taken), "default"?: bool (use it for this account's new messages, and replies and forwards), "account"?: number} — makes the signature or replaces its text"#,
         ),
-        CommandSpec::new("signature.remove", "Delete Signature", "File › Signatures", remove).params(r#"{"name": string}"#),
-        CommandSpec::new("signature.rename", "Rename Signature", "File › Signatures", rename).params(r#"{"name": string, "to": string}"#),
-        CommandSpec::new("signature.defaults", "Choose Default Signature", "File › Signatures", defaults).params(
+        CommandSpec::new("signature.remove", "Delete Signature", "File › Signatures", remove).asks(Class::Settings).params(r#"{"name": string}"#),
+        CommandSpec::new("signature.rename", "Rename Signature", "File › Signatures", rename)
+            .asks(Class::Settings)
+            .params(r#"{"name": string, "to": string}"#),
+        CommandSpec::new("signature.defaults", "Choose Default Signature", "File › Signatures", defaults).asks(Class::Settings).params(
             r#"{"account"?: number (default: the default account), "new"?: string ("" for none), "reply"?: string (replies and forwards; "" for none)}"#,
         ),
-        CommandSpec::new("signature.picture.add", "Insert Picture", "File › Signatures", picture_add).params(
-            r#"{"name": string (the signature), "data"?: base64 | "path"?: string (PNG, JPEG or GIF; never a web address), "file"?: string (its name), "alt"?: string, "at"?: number (a position in the text; default: the start)} — answers the picture's id"#,
-        ),
+        CommandSpec::new("signature.picture.add", "Insert Picture", "File › Signatures", picture_add)
+            .asks(Class::Settings)
+            .file("path", FileUse::Reads { name_key: "file" })
+            .params(r#"{"name": string (the signature), "data"?: base64 | "path"?: string (PNG, JPEG or GIF; never a web address), "file"?: string (its name), "alt"?: string, "at"?: number (a position in the text; default: the start)} — answers the picture's id"#),
         CommandSpec::new("signature.picture.set", "Picture Size and Description", "File › Signatures", picture_set)
+            .asks(Class::Settings)
             .params(r#"{"name": string, "id": number, "width"?: number (pixels, at most 600) | null (its own), "alt"?: string}"#),
         CommandSpec::new("signature.picture.remove", "Remove Picture", "File › Signatures", picture_remove)
+            .asks(Class::Settings)
             .params(r#"{"name": string, "id": number}"#),
         CommandSpec::new("signature.layout", "Picture Layout", "File › Signatures", layout)
+            .asks(Class::Settings)
             .params(r#"{"name": string, "value": "inline"|"pictureLeft"|"pictureAbove"}"#),
-        CommandSpec::new("signature.details", "Create from Details", "File › Signatures", details).params(
+        CommandSpec::new("signature.details", "Create from Details", "File › Signatures", details).asks(Class::Settings).params(
             r#"{"name": string, "details": {"name"?, "title"?, "organisation"?, "phone"?, "mobile"?, "email"?, "website"?, "address"?: string}, "restart"?: bool (lay it out again after it was edited by hand)} — lays the signature out from the details (the logo is its first picture); after a hand edit only keeps them, unless restart"#,
         ),
-        CommandSpec::new("signature.html", "HTML Signature", "File › Signatures", html).params(
+        CommandSpec::new("signature.html", "HTML Signature", "File › Signatures", html).asks(Class::Settings).params(
             r#"{"name"?: string (default: the open one), "html": string (the signature's own HTML, at most 64 KB; sent as written once cleaned of what runs or tracks; pictures only from their web address or written in as data:, never from a file: one that names a file is refused, by signature.save when the signature is open) | null (rich text again, of what the HTML made)} — makes it an HTML signature, or a rich one again"#,
         ),
         CommandSpec::new("signature.open", "Edit Signature", "File › Signatures", open)
+            .asks(Class::Settings)
             .pure()
             .params(r#"{"name": string} — the editing commands work on it until signature.close"#),
-        CommandSpec::new("signature.save", "Save Signature", "File › Signatures", save).when(needs_edit),
+        CommandSpec::new("signature.save", "Save Signature", "File › Signatures", save).asks(Class::Settings).when(needs_edit),
         CommandSpec::new("signature.close", "Close Signature", "File › Signatures", close)
+            .asks(Class::Settings)
             .pure()
             .params(r#"{"discard"?: bool} — refused while it has changes, unless discard"#)
             .when(needs_edit),

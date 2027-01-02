@@ -25,14 +25,19 @@ use mailcraft_model::{FolderKind, Id, Mailbox, Queued};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
+use crate::agent::Class;
 use crate::{CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("mail.sendAgain", "Send Again", "Mail", send_again)
+            .asks(Class::Send)
+            .names_one_message()
             .params(r#"{"id"?: number} (default: the selected message; an `id` that is null or isn't an id is refused) — a held message in the Outbox goes with the next Send/Receive"#)
             .selection(super::needs_message),
+        // The host's side of a synchronisation, as `sync.request`.
         CommandSpec::new("sync.holdSends", "Hold Unsent Mail", "Send / Receive", hold_sends)
+            .never()
             .params(r#"{"account": number (a shared mailbox), "why": "declined"|"approval"|"organisation"} — what waits in a shared mailbox's Outbox is held, with that reason: sending from shared mailboxes was not allowed on Microsoft's page ("declined"), waits on an administrator's approval ("approval"), or the organisation doesn't allow it ("organisation"). Nothing is sent from another address. Send Again puts a held message back. Answers {"held": [ids]}"#),
     ]
 }

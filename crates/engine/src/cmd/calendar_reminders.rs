@@ -35,10 +35,14 @@ pub const MAX_SNOOZE_MINUTES: u64 = 10_080;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // The owner's Dismiss and Snooze of an event's reminder (#2860), telling the server that keeps the
+        // event, which Outlook on the owner's other devices follows: an agent never does either for the owner.
         CommandSpec::new("calendar.dismissReminder", "Dismiss Reminder on the Server", "Reminders", dismiss)
+            .never()
             .params(r#"{"event": number, "occurrence"?: "YYYY-MM-DDTHH:MM" (when the occurrence starts, on this computer's clock; required for a series)} or {"reminders": [{"event": number, "occurrence"?: "YYYY-MM-DDTHH:MM"}]} (100 at most) — tells the server that keeps the event that the owner dismissed its reminder (#2860), so that Outlook on the owner's other devices doesn't raise it again: for the events of a Microsoft account's own calendars. The reminders window runs it with its own Dismiss, which hides the reminder on this computer. Noted at once, kept in the mailbox file until it is sent, and sent with the calendar's next changes; nothing of the event changes, and it isn't an undo step. An event that no such server keeps (one kept on this computer only, or not sent yet, a shared or an opened calendar's, an Exchange server account's) is refused when named alone and left out of a list. Answers {"noted": number, "skipped": number, "waiting": number (actions of every account that wait for their server)}. The owner's alone: never an agent's."#)
             .pure(),
         CommandSpec::new("calendar.snoozeReminder", "Snooze Reminder on the Server", "Reminders", snooze)
+            .never()
             .params(r#"{"minutes": number (1 to 10080), "event": number, "occurrence"?: "YYYY-MM-DDTHH:MM"} or {"minutes", "reminders": [{"event", "occurrence"?}]} — tells the server that keeps the event that the owner put its reminder off for `minutes` (#2860), so that Outlook on the owner's other devices raises it again then and not before; as `calendar.dismissReminder` in everything else. A Snooze that couldn't be sent before its time came is given up. Answers {"noted", "skipped", "waiting"}. The owner's alone: never an agent's."#)
             .pure(),
     ]

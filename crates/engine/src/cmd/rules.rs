@@ -18,32 +18,45 @@ use mailcraft_model::{
 use serde_json::{Value, json};
 
 use super::{bad, fail, needs_message};
+use crate::agent::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 use mailcraft_model::MAX_RULES;
 
+/// What the question about a rule says of its params in words ([`CommandSpec::says`]).
+const RULE_SAYS: &[&str] = &["name", "conditions", "exceptions", "actions", "alert", "account", "server"];
+
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("rules.add", "Create Rule", "Home › Move", add).params(
+        CommandSpec::new("rules.add", "Create Rule", "Home › Move", add).asks(Class::Settings).says(RULE_SAYS).params(
             r#"{"name": string, "conditions": [condition] (at most 20, as exceptions and actions), "exceptions"?: [condition] (any one of them holding leaves the message alone), "actions": [{"type": "moveTo"|"copyTo", "value": folder id} | {"type": "categorize", "value": string} | {"type": "flag"} | {"type": "flagFor", "value": "today"|"tomorrow"|"thisWeek"|"nextWeek"} | {"type": "clearFlag"} | {"type": "clearCategories"} | {"type": "markRead"} | {"type": "setImportance", "value": string} | {"type": "delete"} (to Deleted Items; mail there already stays)], "stop"?: bool, "alert"?: bool (a desktop alert for the mail it acts on as it arrives), "account"?: number (whose arriving mail it is for, an online archive's owner for the archive; default: the account of the folder in view, a shared mailbox's or an online archive's owner's), "server"?: bool (false keeps it on this computer; true refuses a rule the server can't keep; default: on the server when it can)}, where a condition is {"type": "fromContains"|"toContains"|"subjectContains"|"bodyContains"|"subjectOrBodyContains"|"headerContains", "value": string or [string] (any one of the words)} | {"type": "from"|"sentTo", "value": address or [address]} | {"type": "category", "value": string or [string]} | {"type": "sentOnlyToMe"|"toMe"|"ccMe"|"toOrCcMe"|"notToMe"|"hasAttachment"|"meetingRequest"|"automaticReply"|"flagged"} | {"type": "importance", "value": "high"|"normal"|"low"} | {"type": "sensitivity", "value": "normal"|"personal"|"private"|"confidential"} | {"type": "sizeBetween", "value": {"min": KB, "max": KB}} | {"type": "receivedBetween", "value": {"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD"} (the days in the calendar's time zone, both included)} — on a Microsoft account the rule is kept on its server when the server can do all of it (it then runs there, whether MailCraft is open or not; the sender's and recipients' words are looked for in their addresses alone, as the server does); answers {"id", "keep": "server"|"here"}"#,
         ),
-        CommandSpec::new("rules.edit", "Edit Rule", "Home › Move", edit).params(
+        CommandSpec::new("rules.edit", "Edit Rule", "Home › Move", edit).asks(Class::Settings).says(RULE_SAYS).params(
             r#"{"id": number, "name"?: string, "conditions"?: [condition], "exceptions"?: [condition], "actions"?: [action], "stop"?: bool, "alert"?: bool, "account"?: number (the rule's own, an online archive's owner's for the archive; another's is refused), "server"?: bool (true: keep it on its Microsoft account's server, refused when the server can't do all of it; false: keep it on this computer, deleting it from the server or no longer sending it there)} — edit a rule; what isn't given stays, and conditions and actions are as for `rules.add`. A rule kept on the server is changed there, and an edit that adds what the server can't do is refused; one with parts MailCraft doesn't know is switched on or off, moved or deleted only, never rewritten; one whose making the server hasn't answered yet is edited once it has. Answers {"id"}"#,
         ),
-        CommandSpec::new("rules.remove", "Delete Rule", "Home › Move", remove).params(r#"{"id": number} — a rule its server has is deleted there too"#),
-        CommandSpec::new("rules.enable", "Enable Rule", "Home › Move", enable).params(r#"{"id": number, "value"?: bool (default: toggle)}"#),
-        CommandSpec::new("rules.list", "Manage Rules", "Home › Move", list).pure().params(
+        CommandSpec::new("rules.remove", "Delete Rule", "Home › Move", remove)
+            .asks(Class::Settings)
+            .params(r#"{"id": number} — a rule its server has is deleted there too"#),
+        CommandSpec::new("rules.enable", "Enable Rule", "Home › Move", enable)
+            .asks(Class::Settings)
+            .says(&["value"])
+            .params(r#"{"id": number, "value"?: bool (default: toggle)}"#),
+        CommandSpec::new("rules.list", "Manage Rules", "Home › Move", list).asks(Class::Settings).pure().params(
             r#"{"account"?: number} — the rules (of that account, an online archive's owner's for the archive, and those for every account, in the order they run); each says where it is kept: "server", "waiting" (to go to the server), "here" (with why when it can't go there) or "everyAccount""#,
         ),
         CommandSpec::new("rules.run", "Run Rules Now", "Folder › Clean Up", run)
+            .asks(Class::Settings)
+            .says(&["folder", "everyAccount"])
             .params(r#"{"folder"?: number (default: the folder in view), "id"?: number (that rule alone), "everyAccount"?: bool (true: the rules for every account alone, as the Rules window's All accounts lists them; not with `id`)} — the enabled rules for the folder's account (an online archive's folder: its owner's), those its server keeps too, over the mail in it (not a shared mailbox's folder: the rules leave its mail alone); answers {"matched": how many messages the rules changed}"#),
         CommandSpec::new("rules.fromMessage", "Always Move Messages From", "Home › Move", from_message)
+            .asks(Class::Settings)
+            .says(&["folder", "server"])
             .params(r#"{"folder": number, "id"?: number, "server"?: bool (as for `rules.add`)} — a rule moving this sender's mail to the folder, run at once over the mail in the message's folder (not for a shared mailbox's message: its rules are its own; for an online archive's, its owner's rule); the window opens the New rule builder filled in instead (`ui.dialog` "rules" with "folder")"#)
             .selection(needs_message),
-        CommandSpec::new("rules.move", "Move Rule", "Home › Move", move_rule).params(
+        CommandSpec::new("rules.move", "Move Rule", "Home › Move", move_rule).asks(Class::Settings).says(&["direction"]).params(
             r#"{"id": number, "direction": "up"|"down"} — within its list: the rules its account's server keeps, those of this computer for its account, or those for every account (from before rules had accounts; they run after the server's rules and before the account's own of this computer); a rule the server doesn't let be changed moves too, and goes back to its place there if the server won't have it"#,
         ),
-        CommandSpec::new("rules.keepOnServer", "Keep Rule on Server", "Home › Move", keep_on_server).params(
+        CommandSpec::new("rules.keepOnServer", "Keep Rule on Server", "Home › Move", keep_on_server).asks(Class::Settings).says(&["account"]).params(
             r#"{"id": number, "account"?: number (for a rule for every account: the Microsoft account whose server is to keep it, which it is then for alone)} — a rule kept on this computer goes to its Microsoft account's server at the next look, when the server can do all of it"#,
         ),
     ]

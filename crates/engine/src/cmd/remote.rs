@@ -107,28 +107,37 @@ const LONGEST_WAIT: i64 = 900;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // The host's side of a synchronisation, as `sync.request`.
         CommandSpec::new("sync.eventChanges", "Calendar Changes to Send", "Send / Receive", event_changes_command)
+            .never()
             .pure()
             .params(r#"{"account": number} — what that account's server is to be told of events made, changed or deleted here: {"account", "email", "ops": [{"kind": "create"|"update"|"delete"|"respond"|"forward", "event": number, "remote"?: string, "token"?: string, "calendar"?: string, "fields": {…}, "send"?: bool, "comment"?: string, "proposed"?: {"start": seconds, "end": seconds} (another time, with an answer that is sent), "to"?: [{"name", "email"}] (who a meeting is forwarded to)}], "dropped": {"count": number, "reasons": [string], "messages": [string]}} — "dropped": the waiting changes that can't be sent any more and were given up just now (what they changed was put back), for a host to log and to tell the owner. Nothing that writes to other people is listed without the owner's yes to it"#),
         CommandSpec::new("sync.applyEventChanges", "Apply Sent Calendar Changes", "Send / Receive", apply_event_changes_command)
+            .never()
             .pure()
             .params(r#"{"result": EventsUploaded} — what a host heard from the server: {"account": number, "email"?: string, "outcomes": [{"op": EventOp, "result": "done"|"gone"|"refused"|"denied"|"failed", "remote"?: string, "changeKey"?: string, "modified"?: seconds, "error"?: string, "retryAfter"?: seconds}]} — answers {"done", "refused", "failed", "denied", "waiting", "unverified" (changes the server said it took that no download has shown yet), "messages": [string], "dropped": {"count", "reasons": [string], "messages": [string]}}"#),
         CommandSpec::new("sync.applyEvents", "Apply Downloaded Calendar", "Send / Receive", apply_events_command)
+            .never()
             .pure()
             .params(r#"{"download": EventsDownload} — what a host brought from the account's server: {"account": number, "email"?: string, "calendar"?: string, "from": seconds, "to": seconds, "complete": bool, "events": [RemoteEvent], "readAt"?: seconds (when the host started reading it; without it, it can't say that a meeting isn't there)} — answers {"added", "updated", "removed", "unchanged", "skipped", "complete", "calendar", "verified" (changes that were sent and are now seen there), "putBack" (changes the server said it took and doesn't show: the events are as the server has them again), "unverified", "messages": [string], "dropped": {"count", "reasons": [string], "messages": [string]}}"#),
         CommandSpec::new("sync.applyContacts", "Apply Downloaded Contacts", "Send / Receive", apply_contacts_command)
+            .never()
             .pure()
             .params(r#"{"download": ContactsDownload} — what a host brought of one contacts folder from the account's server: {"account": number, "email"?: string, "complete": bool, "contacts": [RemoteContact], "folder"?: {"id": string (none: the main one), "name", "parent"?: string, "owner"?: {"mailbox": address} | {"person": address}, "writable": bool} (none: the account's own main folder), "gone"?: [string] (contacts the server deleted), "delta"?: string (where its list of changes is read up to)} — a contact changed here keeps the fields the owner changed (field by field), and one deleted there that was changed here is made again"#),
         CommandSpec::new("sync.applyCalendars", "Apply Downloaded Calendar List", "Send / Receive", apply_calendars_command)
+            .never()
             .pure()
             .params(r#"{"download": CalendarsDownload} — the account's calendars as a host brought them from its server: {"account": number, "email"?: string, "complete": bool, "calendars": [{"id": string, "name": string, "color"?: [r, g, b], "group"?: string, "readOnly": bool, "main": bool}]}"#),
         CommandSpec::new("sync.applyCategories", "Apply Downloaded Categories", "Send / Receive", apply_categories_command)
+            .never()
             .pure()
             .params(r#"{"download": CategoriesDownload} — the mailbox's categories as a host brought them from the account's server: {"account": number, "email"?: string, "categories": [{"name": string, "color": [r, g, b]}], "complete"?: bool (every category the server has is here; without it, none is taken for deleted there for not being here)}"#),
         CommandSpec::new("sync.applyFavorites", "Apply Downloaded Favorites", "Send / Receive", apply_favorites_command)
+            .never()
             .pure()
             .params(r#"{"download": FavoritesDownload} — the account's Favorites as a host read them from its server (the folders Outlook shows under Favorites): {"account": number, "email"?: string, "outcome": "read"|"missing"|"notPermitted"|"failed", "folders": [{"path": [string] (names from the top of the mailbox down to the folder), "kind": "inbox"|"drafts"|"sent"|"deleted"|"junk"|"archive"|"outbox"|"custom", "root"?: the same (which special folder the first name of the path is)}], "skipped": number, "unresolved": number} — "read": the folders of that account that match (by kind first, then by path, whatever the case) are its Favorites from now on, in that order, and `folder.favorite` is refused for it; "missing" or "notPermitted": the server has no list to show, and the Favorites marked here are what there is; "failed": nothing changes. The marks made here are never touched. Answers {"outcome", "from": "server"|"mailbox", "favorites": [number], "absent": number (listed by the server, not a folder here), "changed": bool}"#),
         CommandSpec::new("sync.forgetRemote", "Forget Downloaded Calendar and Contacts", "Send / Receive", forget_command)
+            .never()
             .pure()
             .params(r#"{"account": number} — removes the events, contacts and calendars that came from that account's server. Answers {"events": n, "contacts": n, "calendars": n, "messages"?: [string] (what the owner is to be told: an appointment kept on this computer)}"#),
     ]

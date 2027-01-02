@@ -34,15 +34,23 @@ use crate::{CmdResult, CommandSpec, Compose, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // Encrypt (#30 part 7): an agent may turn it on, never off (`agent::classify`: sending in the clear is
+        // the owner's choice alone); only Public keys are used, and the message is sent only at Send, which an
+        // agent asks the owner about.
         CommandSpec::new("compose.encrypt", "Encrypt", "Options › Encrypt", encrypt)
+            .safe()
             .pure()
             .params(r#"{"value"?: bool} (default: the other way round) — whether the message being written is Encrypted at Send, to every recipient's Public key and to the owner's own; until this is set the account's Encrypt when every recipient has a key holds, and a change of that setting applies to it. A recipient with no key stops the send and is named. Kept with its draft, which then stays on this computer. Agents may turn it on, never off. Answers {"encrypt": bool, "form"?: "smime"|"openpgp", "missing"?: [address], "conflicts"?: [address]} (conflicts: addresses several keys that arrived with mail were found for, none known to be theirs: the owner chooses in the window)"#)
             .when_writing(needs_compose),
+        // Taking recipients off is a local edit, as `compose.set`.
         CommandSpec::new("compose.removeRecipients", "Remove Recipients", "Options › Encrypt", remove_recipients)
+            .safe()
             .pure()
             .params(r#"{"addresses": [string]} — takes these addresses off the To, Cc and Bcc lines of the message being written (the ones a send named as having no key, say). Answers {"removed": number}"#)
             .when_writing(needs_compose),
+        // Whether an account Encrypts when every recipient has a key (#30): the owner's alone.
         CommandSpec::new("account.setEncryption", "Encryption", "File › Account Settings", set_encryption)
+            .never()
             .params(r#"{"account": number, "whenPossible"?: bool} — whether every message from the account is Encrypted when every recipient has a Public key (it goes as it is when some recipient has none). The window's only"#),
     ]
 }

@@ -1092,7 +1092,7 @@ pub(crate) fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], o
     }
 }
 
-/// The messages an agent's Delete or Move names (`ids` or `id`, which it must: [`agent::NEEDS_IDS`])
+/// The messages an agent's Delete or Move names (`ids` or `id`, which it must: [`agent::needs_ids`])
 /// and the folder each is in, as the owner is asked about them (#503). One that isn't in the
 /// mailbox is refused, never asked about: a message that comes in meanwhile, or one an undo puts
 /// back, could take its id, and the yes would reach a message the owner wasn't shown.
@@ -1504,7 +1504,7 @@ mod tests {
     #[test]
     fn every_window_command_has_a_class() {
         let missing: Vec<&str> = crate::UI_COMMANDS.iter().map(|c| c.0).filter(|id| agent::access(id).is_none()).collect();
-        assert!(missing.is_empty(), "classify these for agents in crates/engine/src/agent.rs: {missing:?}");
+        assert!(missing.is_empty(), "classify these for agents in crates/engine/src/agent/window_commands.rs: {missing:?}");
         assert_eq!(agent::access("ui.previewAttachment"), Some(agent::Access::Never));
         assert_eq!(agent::access("ui.googleClientId"), Some(mailcraft_engine::agent::Access::Never));
         // The retired secret setter stays explicitly denied, but is no longer a window command.

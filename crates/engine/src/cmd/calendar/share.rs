@@ -45,26 +45,37 @@ macro_rules! range {
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // A message opened for the owner to send.
         CommandSpec::new("calendar.email", "Email Calendar", "Home › Share", email)
+            .safe()
             .pure()
             .params(concat!("{", range!(), r#", "ics"?: bool (an iCalendar file of the same goes along; default true), "discard"?: true} — starts a new message with a summary of those days in it, for the owner to address and send; nothing is sent (a message being written stays open beside it; `discard` is no longer needed and changes nothing)"#)),
+        // A summary put in the message being written.
         CommandSpec::new("insert.calendar", "Calendar", "Insert › Include", insert)
+            .safe()
             .pure()
             .params(concat!("{", range!(), "} — puts the summary into the message being written, where the caret is"))
             .when_writing(needs_compose),
+        // A message opened for the owner to send, as `calendar.email`.
         CommandSpec::new("calendar.contactAttendees", "Contact Attendees", "Meeting › Attendees", contact_attendees)
+            .safe()
             .pure()
             .params(r#"{"id"?: number (default: the selected appointment), "discard"?: true} — starts a new message to its organizer and everyone invited, but the owner; nothing is sent"#)
             .selection(needs_event),
+        // A message opened for the owner to send, as `calendar.email`.
         CommandSpec::new("calendar.respondEmail", "Reply by Email", "Meeting › Respond", respond_email)
+            .safe()
             .pure()
             .params(r#"{"id"?: number (default: the selected meeting), "all"?: bool (everyone invited too; default: the organizer alone), "discard"?: true} — starts a new message to the meeting's organizer about it; nothing is sent, and the meeting isn't answered"#)
             .selection(needs_event),
+        // What is known of answers.
         CommandSpec::new("calendar.tracking", "Tracking", "Meeting › Show", tracking)
+            .safe()
             .pure()
             .params(r#"{"id"?: number} (default: the selected meeting) — who is invited and how each has answered, as far as is known here: {"id", "title", "organizer", "organizes", "attendees": [{"name", "email", "optional", "response"}], "counts": {"accepted", "tentative", "declined", "none"}}"#)
             .selection(needs_event),
         CommandSpec::new("calendar.search", "Search Calendar", "Home › Find", search)
+            .safe()
             .pure()
             .params(r#"{"query": string (as the mail search box reads it: words, "quoted phrases", subject:, from: (the organizer), to: (who is invited), body: (where, and the notes), category:, on:, before:, after:, received: (the day it starts), importance:, and - to leave out), "all"?: bool (every calendar; default: those shown)} — the appointments that match, each once, by when they start: {"query", "events": [{"id", "title", "start", "end", "allDay", "location", "repeats", "calendar"}], "more": number}"#),
     ]

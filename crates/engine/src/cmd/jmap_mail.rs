@@ -60,16 +60,23 @@ use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // The host's side of a synchronisation, as `sync.request`.
         CommandSpec::new("sync.jmapRequest", "Send/Receive with JMAP", "Send / Receive", request)
+            .never()
             .pure()
             .params(r#"{"account"?: number, "light"?: bool (the Inbox and the folder on screen only), "background"?: bool} — for an account kept in step over JMAP: answers what a host should read there"#)
             .when(has_jmap_account),
-        CommandSpec::new("sync.applyJmap", "Apply Send/Receive with JMAP", "Send / Receive", apply).pure().params(r#"{"result": JmapMailResult}"#),
+        CommandSpec::new("sync.applyJmap", "Apply Send/Receive with JMAP", "Send / Receive", apply)
+            .never()
+            .pure()
+            .params(r#"{"result": JmapMailResult}"#),
         CommandSpec::new("sync.jmapFetchRequest", "Download JMAP Messages in Full", "Send / Receive", fetch_request)
+            .never()
             .pure()
             .params(r#"{"account"?: number, "message"?: number (one message, at once), "most"?: number (default 10)} — answers which messages of an account kept in step over JMAP a host should fetch whole: the one asked for, or the next ones in the background (the Inbox's newest that aren't here whole, within the account's Download messages in full)"#)
             .when(has_jmap_account),
         CommandSpec::new("sync.applyJmapFetch", "Apply Downloaded JMAP Messages", "Send / Receive", apply_fetch)
+            .never()
             .pure()
             .params(r#"{"result": GraphFetchResult}"#),
     ]

@@ -26,9 +26,13 @@ use super::graph_down;
 use crate::{CmdResult, CommandSpec, Session};
 
 pub fn specs() -> Vec<CommandSpec> {
-    vec![CommandSpec::new("sync.progress", "Show Progress", "Send / Receive", progress).pure().params(
-        r#"{} — answers {"running": bool, "accounts": [{"id", "name", "state": "waiting"|"running"|"done"|"stopped"|"skipped", "phase": "inbox"|"sending"|"folders"|"newMail"|"renaming"|"calendarAndContacts"|null, "folder", "done", "total", "new", "sent", "problems": [string], "kept": bool, "timings": {"millis", "requests", "skipped", "phases": [{"phase", "millis", "requests"}]}, "fullMessages": {"done", "total", "paused"}|null}], "held": [{"account", "name", "count", "messages": [{"id", "why"}]}]} ("held": the Outbox messages that wait for the owner's decision, run or no run); opens nothing"#,
-    )]
+    vec![
+        // What Send/Receive is doing, or did: read only.
+        CommandSpec::new("sync.progress", "Show Progress", "Send / Receive", progress)
+            .safe()
+            .pure()
+            .params(r#"{} — answers {"running": bool, "accounts": [{"id", "name", "state": "waiting"|"running"|"done"|"stopped"|"skipped", "phase": "inbox"|"sending"|"folders"|"newMail"|"renaming"|"calendarAndContacts"|null, "folder", "done", "total", "new", "sent", "problems": [string], "kept": bool, "timings": {"millis", "requests", "skipped", "phases": [{"phase", "millis", "requests"}]}, "fullMessages": {"done", "total", "paused"}|null}], "held": [{"account", "name", "count", "messages": [{"id", "why"}]}]} ("held": the Outbox messages that wait for the owner's decision, run or no run); opens nothing"#),
+    ]
 }
 
 /// Problems kept for an account, at most, and how long each may be.

@@ -506,7 +506,7 @@ impl Shown {
         // command reads nothing else of the window but the folder in view.
         let accounts: Vec<Id> = s.mailbox.accounts.iter().map(|a| a.id).collect();
         let window = s.sel != self.sel || s.view != self.view || accounts != self.accounts || digest(&self.keys, s.all_composing()) != self.composing;
-        // The messages of a Delete or a Move are named (`NEEDS_IDS`) and counted where they are by
+        // The messages of a Delete or a Move are named ([`super::names`]) and counted where they are by
         // the window, which takes on the yes those of them still there (#503).
         if window && !COUNTED.contains(&id) && (self.object != Object::FolderContent || s.view.folder != self.view.folder) {
             return changed();

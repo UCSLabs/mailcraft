@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use super::tasks_remote::{keeps_tasks, task_accounts, tasks_home};
 use super::{bad, done, fail, needs_message};
+use crate::agent::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, TaskFilter, p};
 
 mod status;
@@ -16,31 +17,46 @@ mod status_tests;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("tasks.new", "New Task", "Home › New", new).key("Mod+Shift+K").params(TASK),
+        CommandSpec::new("tasks.new", "New Task", "Home › New", new).safe().says(&["account"]).key("Mod+Shift+K").params(TASK),
         CommandSpec::new("tasks.edit", "Edit Task", "Task", edit)
+            .safe()
             .params(r#"{"id"?: number, …the fields of tasks.new but `account`: a task stays in its account}"#)
             .selection(needs_task),
-        CommandSpec::new("tasks.delete", "Delete", "Home › Delete", delete).params(ONE).selection(needs_task),
+        // No Deleted Items to come back from, as `calendar.delete`.
+        CommandSpec::new("tasks.delete", "Delete", "Home › Delete", delete).asks(Class::Delete).params(ONE).selection(needs_task),
         CommandSpec::new("tasks.complete", "Mark Complete", "Home › Manage Task", complete)
+            .safe()
             .params(r#"{"value"?: bool (default: toggle), "id"?: number} — a task that repeats makes the next one, which the answer has as `next`"#)
             .selection(needs_task),
         CommandSpec::new("tasks.recurrence", "Recurrence", "Home › Manage Task", recurrence)
+            .safe()
             .params(r#"{"recurrence": the rule as in tasks.new | null (it no longer repeats), "id"?: number}"#)
             .selection(needs_repeatable),
-        CommandSpec::new("tasks.select", "Select Task", "Tasks", select).pure().params(r#"{"id": number | null} (null selects nothing; anything else that isn't an id is refused)"#),
-        CommandSpec::new("tasks.get", "Get Task", "Tasks", get).pure().params(ONE),
+        CommandSpec::new("tasks.select", "Select Task", "Tasks", select)
+            .safe()
+            .pure()
+            .params(r#"{"id": number | null} (null selects nothing; anything else that isn't an id is refused)"#),
+        CommandSpec::new("tasks.get", "Get Task", "Tasks", get).safe().pure().params(ONE),
+        // A message opened for the owner to send.
         CommandSpec::new("tasks.statusReport", "Send Status Report", "Home › Manage Task", status::report)
+            .safe()
             .pure()
             .params(r#"{"id"?: number (default: the selected task), "discard"?: true} — starts a new message saying how the task stands (its title, status, dates, importance, categories and notes), for the owner to address and send; nothing is sent (a message being written stays open beside it, #286; `discard` changes nothing)"#)
             .selection(needs_task),
-        CommandSpec::new("tasks.arrange", "Arrange Tasks By", "View › Arrangement", arrange).pure().params(r#"{"by": "dueDate"|"categories"}"#),
-        CommandSpec::new("tasks.list", "List Tasks", "Tasks", list).pure().params(
+        CommandSpec::new("tasks.arrange", "Arrange Tasks By", "View › Arrangement", arrange)
+            .safe()
+            .pure()
+            .params(r#"{"by": "dueDate"|"categories"}"#),
+        CommandSpec::new("tasks.list", "List Tasks", "Tasks", list).safe().pure().params(
             r#"{"filter"?: "active"|"today"|"overdue"|"completed"|"all", "account"?: "all" | "here" | number} (default: what the list shows; 0 is "here"; an account without To Do is refused)"#,
         ),
         CommandSpec::new("tasks.categorize", "Categorize", "Home › Tags", categorize)
+            .safe()
+            .says(&["category"])
             .params(r#"{"category": string, "value"?: bool, "id"?: number}"#)
             .selection(needs_task),
         CommandSpec::new("tasks.fromMessage", "Add to Tasks", "Home › Tags", from_message)
+            .safe()
             .params(r#"{"id"?: number, "due"?: "YYYY-MM-DD"} (a message; default: the selected one) — the task goes to the message's account when it keeps to-dos, else where a new task goes; a message with a task already shows that one. The list moves to show it"#)
             .selection(needs_message),
     ]

@@ -22,10 +22,13 @@ use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // The host's side of a synchronisation, as `sync.request`.
         CommandSpec::new("sync.imapFetchRequest", "IMAP Fetch Request", "Send / Receive", fetch_request)
+            .never()
             .pure()
             .params(r#"{"account"?: number (an IMAP account; default the first), "message"?: number (fetch this one now), "most"?: number (default 10, at most 100)} — which messages of an IMAP account a host should fetch whole (#653): one the owner opened, or else the next ones within its mail to keep offline that are only headers and a preview here, newest first. Each is named "uidvalidity/uid/mailbox". The password or token is not in it: the host adds it. Answers {"account": {…}, "ids": [string], "background"?: true}"#),
         CommandSpec::new("sync.applyImapFetch", "Apply IMAP Fetch", "Send / Receive", apply_fetch)
+            .never()
             .params(r#"{"result": {"account": number, "email": string, "fetched"?: [{"id": string, "mime": [bytes]}], "missing"?: [string], "failed"?: [string], "errors"?: [string], "offline"?: bool}} — take in IMAP messages fetched whole: each one's text, attachments and headers from its MIME, where it is and its marks as they were. Not an undo step. Answers {"fetched", "missing", "failed", "waiting", "all", "errors", "offline"}"#),
     ]
 }

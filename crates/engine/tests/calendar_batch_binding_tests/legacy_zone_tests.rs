@@ -110,7 +110,7 @@ fn a_legacy_occurrence_yes_is_refused_after_the_display_zone_remaps_the_shown_da
         let event_before = session.mailbox.event(id).cloned().expect("fixture: the series is there");
 
         // The supported command an agent may run while a legacy question waits (`view.timeZone` is
-        // in the agent's SAFE list). `Session::run` settles the mailbox to the new named zone.
+        // safe for an agent). `Session::run` settles the mailbox to the new named zone.
         let changed = session.run("view.timeZone", &json!({ "zone": zone_b.id() })).expect("fixture: choosing a real named zone");
         assert_eq!(changed["zone"], json!(zone_b.id()), "fixture: the command reports the new zone");
         assert_eq!(session.zone(), zone_b, "fixture: the effective zone is the new named zone");

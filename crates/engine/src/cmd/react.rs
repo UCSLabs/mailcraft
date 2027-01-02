@@ -11,11 +11,16 @@ use mailcraft_model::{AccountKind, Address, Body, FolderKind, Id, Message};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
+use crate::agent::Class;
 use crate::{CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // A reaction (#1544) is a mail to the sender: one emoji, sent without a message to write.
         CommandSpec::new("mail.react", "React", "Home › Respond", react)
+            .asks(Class::Send)
+            .names_one_message()
+            .says(&["emoji"])
             .params(r#"{"id"?: number, "emoji": "👍"|"❤️"|"🎉"|"😂"|"😮"|"😢"} (default `id`: the selected message; an `id` that is null or isn't an id, or `ids` naming other than one message, is refused) — answers the message with one emoji, as a short mail to its sender (RFC 9078: In-Reply-To, References and a part marked Content-Disposition: reaction beside the same emoji as plain text), sent like any mail (with the wait of Undo Send, if the owner set one) and filed in Sent Items; no message is opened to write. Only those six emoji; a draft, mail the owner sent, mail in Junk E-mail, mail without a sender, automated mail (Auto-Submitted, Precedence: bulk/list/junk, a no-reply sender) and mail of a Microsoft or Exchange server account are refused. Goes to one address, the message's sender (From; its Reply-To is never used, so the owner sees whom it goes to: the window shows it beside the emoji); a message with a sender warning (a lookalike domain, a name that shows another address) is refused; a second reaction with the same emoji is refused. Answers {"id", "queued", "emoji", "sendAt", "wait"}"#)
             .selection(needs_reactable),
     ]

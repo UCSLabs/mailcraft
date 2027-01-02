@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Every command asked about as a send names everybody its yes writes to, or is refused as too
-//! long to show: one row for each command of [`SEND`], and one for each
+//! long to show: one row for each command asked as [`Class::Send`], and one for each
 //! asked as a send only now and then ([`classify`]). A command added to either without a row
 //! here fails, so that a new way of sending says whom it reaches from its first day.
 
@@ -264,13 +264,16 @@ fn every_row_names_everybody(rows: &[Row]) {
 
 #[test]
 fn every_send_names_everybody_it_writes_to() {
-    assert_eq!(SENDS.iter().map(|(id, _)| *id).collect::<Vec<_>>(), SEND, "a command asked as a send needs a row that says whom it writes to");
+    let sends: std::collections::BTreeSet<&str> = runnable().filter(|id| access(id) == Some(Access::Owner(Class::Send))).collect();
+    let rows: std::collections::BTreeSet<&str> = SENDS.iter().map(|(id, _)| *id).collect();
+    assert_eq!(rows.len(), SENDS.len(), "a command has two rows");
+    assert_eq!(rows, sends, "a command asked as a send needs a row that says whom it writes to");
     every_row_names_everybody(SENDS);
 }
 
 #[test]
 fn every_command_that_is_a_send_now_and_then_names_everybody_it_writes_to() {
-    let asked = |id: &&str| SAFE.contains(id) && !id.starts_with("calendar.") && bind::object(id).is_some();
+    let asked = |id: &&str| access(id) == Some(Access::Safe) && !id.starts_with("calendar.") && bind::object(id).is_some();
     let ids: std::collections::BTreeSet<&str> = runnable().filter(asked).collect();
     let rows: std::collections::BTreeSet<&str> = NOW_AND_THEN.iter().map(|(id, _)| *id).collect();
     assert_eq!(rows, ids, "a command that is asked about now and then needs a row that says whom it writes to");
@@ -281,15 +284,16 @@ fn every_command_that_is_a_send_now_and_then_names_everybody_it_writes_to() {
 /// people it writes to.
 #[test]
 fn every_calendar_send_names_everybody_it_writes_to() {
-    for id in SAFE.iter().chain(DELETE).filter(|id| {
-        id.starts_with("calendar.")
-            && !matches!(**id, "calendar.removeCalendar" | "calendar.removeShared")
+    for id in runnable().filter(|id| {
+        matches!(access(id), Some(Access::Safe | Access::Owner(Class::Delete)))
+            && id.starts_with("calendar.")
+            && !matches!(*id, "calendar.removeCalendar" | "calendar.removeShared")
             && bind::object(id) == Some(bind::Object::Event)
     }) {
         for (n, long) in [(13, false), (90, true)] {
             let mut s = session();
             let (event, who) = meeting(&mut s, n, false);
-            let (params, who) = match *id {
+            let (params, who) = match id {
                 "calendar.respond" => match organizer(&mut s, json!({"response": "accept"})) {
                     To(params, who) => (params, who),
                     Nobody(why) => panic!("{why}"),

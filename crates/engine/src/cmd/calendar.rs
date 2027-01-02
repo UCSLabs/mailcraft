@@ -7,6 +7,7 @@ use mailcraft_time::{Date, DateTime, Weekday};
 use serde_json::{Value, json};
 
 use super::{bad, fail, needs_message, remote};
+use crate::agent::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
 
 #[cfg(test)]
@@ -34,6 +35,9 @@ pub use selection::{
     Notice, NoticeKind, delete_items, delete_notice, delete_notices, item_starts, paste_notices, paste_places, reached, recipients, selected_items,
 };
 
+/// What the question about a meeting says of its params in words ([`CommandSpec::says`]).
+pub(super) const MEETING_SAYS: &[&str] = &["title", "start", "attendees", "optional"];
+
 pub fn specs() -> Vec<CommandSpec> {
     let mut specs = own_specs();
     specs.extend(selection::specs());
@@ -43,51 +47,79 @@ pub fn specs() -> Vec<CommandSpec> {
     specs
 }
 
+/// (An agent's call of any of the calendar's commands with `"send": true` is asked about: [`crate::agent::classify`].)
 fn own_specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("calendar.freeBusy", "Free and Busy Times", "Meeting › Attendees", free_busy)
+            .safe()
             .pure()
             .params(r#"{"people": ["a@x", …] | "a@x; b@y", "from": "YYYY-MM-DDTHH:MM", "to": same (62 days at most), "result"?: FreeBusy} — without "result": what a host is to ask the account's server ({"ask": {"people", "from": seconds, "to": seconds}}, for `mailcraft-net`'s `graph::schedule`); with what the host brought back: when each of them is busy, as stretches that don't overlap ({"from", "to", "people": [{"email", "busy": [{"start", "end", "showAs": "tentative"|"busy"|"outOfOffice"|"workingElsewhere"}], "error"?: string}]}), in the times of this computer"#),
-        CommandSpec::new("calendar.new", "New Appointment", "Home › New", new).key("Mod+Shift+A").params(EVENT),
-        CommandSpec::new("calendar.newMeeting", "New Meeting", "Home › New", new_meeting).key("Mod+Shift+Q").params(EVENT),
+        CommandSpec::new("calendar.new", "New Appointment", "Home › New", new).safe().says(MEETING_SAYS).key("Mod+Shift+A").params(EVENT),
+        CommandSpec::new("calendar.newMeeting", "New Meeting", "Home › New", new_meeting).safe().says(MEETING_SAYS).key("Mod+Shift+Q").params(EVENT),
         CommandSpec::new("calendar.edit", "Edit Event", "Appointment", edit)
+            .safe()
+            .says(&["attendees", "optional"])
             .params(r#"{"id"?: number, …the fields of calendar.new; "recurrence": null ends a series; for an event that repeats: "scope"?: "series" (default) | "occurrence" with "occurrence"?: "YYYY-MM-DD" (default: the selected day) — one occurrence becomes an event of its own, changed by as much as the fields change the series (a start an hour later is that occurrence an hour later); "send"?: true is required when the change makes the account's server write to the people invited. "calendar" moves it: an event of this computer's into any calendar, and an appointment that an account's server keeps into another calendar of the same account (made there, then deleted where it was: the answer says "moved": true); a meeting, a series and an item with files attached stay where they are, and the refusal says why}"#)
             .selection(needs_event),
         CommandSpec::new("calendar.move", "Move Event", "Appointment", move_event)
+            .safe()
             .params(r#"{"start": "YYYY-MM-DDTHH:MM", "end"?: same (default: keep the length), "id"?: number, "scope"?: "series" | "occurrence", "occurrence"?: "YYYY-MM-DD" — as for calendar.edit: with "occurrence", `start` is where the series would start, and that one occurrence moves by as much, "send"?: true (required for a meeting the owner organizes on a server: the people invited are sent the update)}"#)
             .selection(needs_event),
+        // Local contacts, tasks, events and categories have no Deleted Items to come back from, and undo is
+        // short-lived (what a server has been told of events and tasks clears it).
         CommandSpec::new("calendar.delete", "Delete", "Appointment › Actions", delete)
+            .asks(Class::Delete)
+            .says(&["scope", "occurrence", "decline"])
             .params(r#"{"id"?: number, "items"?: [{"id": number, "day"?: "YYYY-MM-DD"}, …], "scope"?: "series" | "occurrence", "occurrence"?: "YYYY-MM-DD" (only that day of a series), "send"?: true (required for a meeting the owner organizes on a server: the people invited are sent a cancellation), "comment"?: string (a note for them), "decline"?: true (somebody else's meeting: decline it rather than only delete the owner's copy; the organizer is told when "send" is true)} — "items" deletes that set in one step (1 to 200; a day of a series needs its "day", and "scope": "series" deletes all of a series named without one); without "items" or "id", Delete takes a typed selection of two or more as such a set (and one of one item that isn't the event in focus); a typed selection of one item that has the focus (what a click selects) is the one event it names, as `id` is (or nothing, with no typed selection: the event in focus), with the older scope rules: of a series, the whole series unless "scope": "occurrence" names that day. A set answers {"deleted": n, "items": [...]}, n being a count; one whole event answers {"deleted": id}, its id; one day of a series answers {"id", "occurrence"}"#)
             .selection(needs_event),
-        CommandSpec::new("calendar.select", "Select Event", "Calendar", selection::select).reads().params(r#"{"id"?: number | null, "day"?: "YYYY-MM-DD", "items"?: [{"id": number, "day"?: "YYYY-MM-DD"}, …], "extend"?: bool} — "items" is the typed selection: whole events, and occurrences of a series by the day the series names them by; "extend" toggles each named item in or out. `id`: null selects nothing; `id`/`day` is the older single-event selection, and replaces the typed set"#),
-        CommandSpec::new("calendar.get", "Get Event", "Calendar", get).pure().params(r#"{"id"?: number}"#),
+        CommandSpec::new("calendar.select", "Select Event", "Calendar", selection::select)
+            .safe()
+            .reads()
+            .params(r#"{"id"?: number | null, "day"?: "YYYY-MM-DD", "items"?: [{"id": number, "day"?: "YYYY-MM-DD"}, …], "extend"?: bool} — "items" is the typed selection: whole events, and occurrences of a series by the day the series names them by; "extend" toggles each named item in or out. `id`: null selects nothing; `id`/`day` is the older single-event selection, and replaces the typed set"#),
+        CommandSpec::new("calendar.get", "Get Event", "Calendar", get).safe().pure().params(r#"{"id"?: number}"#),
         CommandSpec::new("calendar.list", "List Events", "Calendar", list)
+            .safe()
             .pure()
             .params(r#"{"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD", "calendars"?: [id, …]} (default range: the one in view; "calendars" are 1 to 64 ids from calendar.calendars, listed shown or not; left out, the calendars shown; null, an id as text, zero, a fraction, an unknown calendar or more than 64 is refused). Each event says "calendar", "uid" (from the invitation: untrusted text), "private", "cancelled" and "response" (the owner's own answer when among the people invited, else null)"#),
         CommandSpec::new("calendar.respond", "Respond", "Meeting › Respond", respond)
+            .safe()
+            .says(&["message", "response"])
             .params(r#"{"response": "accept"|"tentative"|"decline", "id"?: number, "send"?: bool (tell the organizer by mail; default false: the answer is kept in the calendar and nobody is written to), "comment"?: string (goes with the answer when it is sent), "scope"?: "series" | "occurrence", "occurrence"?: "YYYY-MM-DD"} — a declined meeting is taken out of the calendar; the answer says {"id", "response", "sent": bool}. A meeting on a calendar server (CalDAV) is answered there and its server tells the organizer by itself: `send` must be true, `comment` and one day of a series are refused, a declined meeting stays in the calendar, and "sent" is false, with "already": true, when the server has that answer already (refused when it also says that it couldn't tell the organizer, unless another answer still waited here: that one is taken back, and "undelivered" names the meeting). At most one answer to a meeting waits or is on its way: one by mail that still lies in the Outbox goes to Deleted Items and "takenBack": [title] names it ("mayHaveGone": [title] instead when it was held because it may have been sent, so that the organizer may have it), refused while it is being sent; nothing before that can be undone"#)
             .selection(needs_event),
         CommandSpec::new("calendar.showAs", "Show As", "Appointment › Options", show_as)
+            .safe()
             .params(r#"{"value": "free"|"tentative"|"busy"|"outOfOffice"|"workingElsewhere", "id"?: number}"#)
             .selection(needs_event),
         CommandSpec::new("calendar.reminder", "Reminder", "Appointment › Options", reminder)
+            .safe()
             .params(r#"{"minutes": number | null, "id"?: number}"#)
             .selection(needs_event),
         CommandSpec::new("calendar.private", "Private", "Appointment › Tags", private)
+            .safe()
             .params(r#"{"value"?: bool, "id"?: number}"#)
             .selection(needs_event),
         CommandSpec::new("calendar.categorize", "Categorize", "Appointment › Tags", categorize)
+            .safe()
             .params(r#"{"category": string, "value"?: bool, "id"?: number}"#)
             .selection(needs_event),
-        CommandSpec::new("calendar.fromMessage", "Reply with Meeting", "Home › Respond", from_message).key("Mod+Alt+R").selection(needs_message),
+        CommandSpec::new("calendar.fromMessage", "Reply with Meeting", "Home › Respond", from_message)
+            .safe()
+            .key("Mod+Alt+R")
+            .selection(needs_message),
         CommandSpec::new("calendar.addCalendar", "Add Calendar", "Home › Manage Calendars", add_calendar)
+            .safe()
             .params(r##"{"name": string, "color"?: "#RRGGBB"}"##),
-        CommandSpec::new("calendar.removeCalendar", "Delete Calendar", "Folder › Actions", remove_calendar).params(r#"{"id": number}"#),
+        CommandSpec::new("calendar.removeCalendar", "Delete Calendar", "Folder › Actions", remove_calendar)
+            .asks(Class::Delete)
+            .params(r#"{"id": number}"#),
         CommandSpec::new("calendar.showCalendar", "Show Calendar", "Home › Manage Calendars", show_calendar)
+            .safe()
             .params(r#"{"id": number, "value"?: bool (default: toggle)}"#),
         CommandSpec::new("calendar.moveToAccount", "Move to the Account's Calendar", "Home › Manage Calendars", move_to_account)
+            .asks(Class::Accounts)
             .params(r#"{"calendar"?: number (default: every calendar on this computer), "send"?: bool} — puts what is only on this computer into the main calendar of the account's server, so that it is in the owner's Outlook calendar too: an appointment simply moves; a meeting with people invited moves only with "send": true, which makes the server send them the invitation (with "send": false it stays where it is; with neither, and meetings among them, nothing is moved and the command says so); one that the account's calendar has already (the same title at the same time) is not made a second time there: the copy on this computer goes; what can't go says why. A calendar on this computer that is empty afterwards goes away. Answers {"moved": number, "already": number, "kept": [{"id", "title", "why"}], "calendar": number, "removed": number}"#),
         CommandSpec::new("calendar.setCurrent", "Work in Calendar", "Home › Manage Calendars", set_current)
+            .safe()
             .pure()
             .params(r#"{"id": number | null} — the calendar new events go into (null: the account's server calendar when there is one, else the mailbox's own)"#),
     ]

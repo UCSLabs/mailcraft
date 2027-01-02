@@ -22,7 +22,10 @@ use crate::{CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // Moving between Gmail's categories is a move, and asks what a move asks (#911): the messages named.
         CommandSpec::new("mail.setGmailCategory", "Move to Category", "Home › Move", set_category)
+            .safe()
+            .names_messages()
             .params(
                 r#"{"category": "primary"|"social"|"promotions"|"updates"|"forums", "ids"?: [number]} (messages of a Gmail account's Inbox, of an account that signs in with Google; named ids move those messages and every copy here of the same Gmail message (Gmail keeps one category for a message), never other messages of their conversations; without ids, the selection, and in conversation view every message of its conversations in that Inbox)"#,
             )

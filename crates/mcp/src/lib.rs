@@ -56,7 +56,7 @@ impl Headless {
 
     /// Hold `lock`, the lock of the file the session is open from, while the session is on that
     /// file. Once another mailbox or a new one is open the lock goes (#2432): an agent never names
-    /// the mailbox file to open or save (`agent::FILE_PARAMS`), so the session never writes that
+    /// the mailbox file to open or save (`agent::file_params`), so the session never writes that
     /// file again, and the window may have it.
     pub fn holding(mut self, lock: Option<Lock>) -> Self {
         self.held = self.session.path.clone().zip(lock);

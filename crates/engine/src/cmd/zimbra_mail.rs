@@ -53,18 +53,23 @@ pub fn refusal_text(s: &Session) -> &'static str {
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // The host's side of a synchronisation, as `sync.request`, for a Zimbra account's mail.
         CommandSpec::new("sync.zimbraRequest", "Send/Receive with Zimbra", "Send / Receive", request)
+            .never()
             .pure()
             .params(r#"{"account"?: number, "background"?: bool} — for a Zimbra account: answers what a host should read there (its folders, and its changes since the token it goes on from). Only while Zimbra accounts are being tested (MAILCRAFT_ZIMBRA=1)"#)
             .when(available),
         CommandSpec::new("sync.applyZimbra", "Apply Send/Receive with Zimbra", "Send / Receive", apply)
+            .never()
             .pure()
             .params(r#"{"result": ZimbraMailResult} — takes in what a host read from a Zimbra account. Only while Zimbra accounts are being tested (MAILCRAFT_ZIMBRA=1)"#),
         CommandSpec::new("sync.zimbraFetchRequest", "Download Zimbra Messages in Full", "Send / Receive", fetch_request)
+            .never()
             .pure()
             .params(r#"{"account"?: number, "message"?: number (one message, at once), "most"?: number (default 10)} — answers which messages of a Zimbra account a host should fetch whole. Only while Zimbra accounts are being tested (MAILCRAFT_ZIMBRA=1)"#)
             .when(available),
         CommandSpec::new("sync.applyZimbraFetch", "Apply Downloaded Zimbra Messages", "Send / Receive", apply_fetch)
+            .never()
             .pure()
             .params(r#"{"result": GraphFetchResult} — takes in messages a host fetched whole from a Zimbra account. Only while Zimbra accounts are being tested (MAILCRAFT_ZIMBRA=1)"#),
     ]

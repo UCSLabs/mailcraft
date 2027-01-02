@@ -500,7 +500,7 @@ fn an_agent_moves_as_it_moves_to_a_folder_naming_the_messages() {
     let (mut s, account, _) = sorted_inbox(true);
     let three = id_of(&s, account, 3);
     assert_eq!(access(ID), access("mail.move"));
-    assert!(crate::agent::NEEDS_IDS.contains(&ID));
+    assert_eq!(crate::agent::names(ID), crate::agent::Names::Messages);
     // The selection is the owner's: an agent names the messages.
     s.run("mail.select", &json!({"id": three})).unwrap();
     assert!(matches!(check(&s, ID, &json!({"category": "primary"}), &[]), Verdict::Refuse(_)));

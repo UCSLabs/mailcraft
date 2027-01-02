@@ -42,14 +42,19 @@ const MAX_RESULTS: usize = 5_000;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // A search of the server goes only on the owner's own click (R6.2).
         CommandSpec::new("sync.graphSearchRequest", "More Results on the Server", "Search", request)
+            .never()
             .pure()
             .params("{} — for the search in view: answers which page of which Microsoft mailbox a host should search on its server (the first, or the next)")
             .when(offered_reason),
         CommandSpec::new("sync.applyGraphSearch", "Apply Results from the Server", "Search", apply_command)
+            .never()
             .pure()
             .params(r#"{"result": GraphSearchResult}"#),
+        // A result the servers found for the owner's search, opened (and so fetched) as any message.
         CommandSpec::new("search.openServerResult", "Open Result from the Server", "Search", open_command)
+            .safe()
             .pure()
             .params(r#"{"index": number} — puts that result of the server into its folder (to be fetched whole) and selects it"#),
     ]

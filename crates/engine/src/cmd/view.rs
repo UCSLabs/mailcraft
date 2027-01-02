@@ -24,95 +24,123 @@ mod week_range_tests;
 pub fn specs() -> Vec<CommandSpec> {
     let mut specs = vec![
         CommandSpec::new("view.reminders", "Reminders Window", "View › Window", reminders)
+            .safe()
             .pure()
             .params("{} — answers the reminders that are due now: events inside their reminder time, or that ended less than a day ago"),
-        CommandSpec::new("view.newWindow", "Open in New Window", "View › Window", new_window).reads().params(
+        CommandSpec::new("view.newWindow", "Open in New Window", "View › Window", new_window).safe().reads().params(
             r#"{"module"?: "calendar"|"people" (default: People when it is in view, else the calendar)} — a window of its own with that module, beside what the main window shows: it goes to other days, views and contacts by itself. Answers {"module", "window"}; without a window to open one from (the CLI, headless MCP), {"module"}"#,
         ),
-        CommandSpec::new("view.mail", "Mail", "Navigation", mail).reads().key("Mod+1"),
-        CommandSpec::new("view.calendar", "Calendar", "Navigation", calendar).reads().key("Mod+2"),
-        CommandSpec::new("view.people", "People", "Navigation", people).reads().key("Mod+3"),
-        CommandSpec::new("view.tasks", "Tasks", "Navigation", tasks).reads().key("Mod+4"),
+        CommandSpec::new("view.mail", "Mail", "Navigation", mail).safe().reads().key("Mod+1"),
+        CommandSpec::new("view.calendar", "Calendar", "Navigation", calendar).safe().reads().key("Mod+2"),
+        CommandSpec::new("view.people", "People", "Navigation", people).safe().reads().key("Mod+3"),
+        CommandSpec::new("view.tasks", "Tasks", "Navigation", tasks).safe().reads().key("Mod+4"),
         CommandSpec::new("view.folders", "Folders", "Navigation", folders)
+            .safe()
             .reads()
             .key("Mod+6")
             .params("{} — Mail with the folder pane as Outlook's Folders view (#2727): each folder with an icon of its kind, and under each account its calendars, contacts folders and tasks, which open in Calendar, People or Tasks; view.mail (or another module) leaves it"),
-        CommandSpec::new("view.readingPane", "Reading Pane", "View › Layout", reading_pane).reads().params(r#"{"value": "right"|"bottom"|"off"}"#),
+        CommandSpec::new("view.readingPane", "Reading Pane", "View › Layout", reading_pane)
+            .safe()
+            .reads()
+            .params(r#"{"value": "right"|"bottom"|"off"}"#),
         CommandSpec::new("view.gmailCategories", "Gmail Categories", "View › Layout", gmail_categories)
+            .safe()
             .reads()
             .when(crate::gmail::offered)
             .params(r#"{"value": "folders"|"tabs"} — Gmail's inbox categories as five folders under a Gmail account's Inbox in the folder pane, or as a row of tabs above its message list (#911)"#),
+        // Every account's folder of a kind in one list (#625): only what the window shows.
         CommandSpec::new("view.allAccounts", "All Accounts", "Folder Pane", all_accounts)
+            .safe()
             .reads()
             .when(two_mailboxes)
             .params(r#"{"kind"?: "inbox"|"drafts"|"sent"|"deleted"|"archive" (default inbox)} — lists every account's folder of that kind together, newest first, each message in its own account (#625): what is done to one (read, flag, move, delete, reply) is done in that account, as from its own folder. Shared mailboxes are listed with the accounts. The window opens on it again at the next start when it was open at quit. Opening one account's folder (folder.select) leaves it. Answers {"kind", "folders": [id] (the accounts' folders it lists), "messages": n, "unread": n}"#),
-        CommandSpec::new("view.folderPane", "Folder Pane", "View › Layout", folder_pane).reads().params(TOGGLE),
+        CommandSpec::new("view.folderPane", "Folder Pane", "View › Layout", folder_pane).safe().reads().params(TOGGLE),
         CommandSpec::new("view.navigationBar", "Navigation Bar", "View › Layout", navigation_bar)
+            .safe()
             .reads()
             .params(r#"{"value": "bar"|"foot"} — the switch between Mail, Calendar, People and Tasks as the bar of icons down the window's left edge, or as a row of names at the foot of the pane on the left, where older mail programs had it (#1174)"#),
-        CommandSpec::new("view.conversations", "Show as Conversations", "View › Messages", conversations).reads().params(TOGGLE),
+        CommandSpec::new("view.conversations", "Show as Conversations", "View › Messages", conversations).safe().reads().params(TOGGLE),
         CommandSpec::new("view.sort", "Arrange By", "View › Arrangement", sort)
+            .safe()
             .reads()
             .params(r#"{"by": "date"|"from"|"subject"|"size"|"importance"|"categories"|"attachments"|"flag"|"read", "descending"?: bool, "then"?: [{"by": as above but not "categories", "descending"?: bool}]} — `then` (at most 3 further keys, none twice) orders what `by` ranks alike; without it the list is arranged by `by` alone (#2828)"#),
         CommandSpec::new("view.columns", "Columns", "View › Arrangement", crate::columns::command)
+            .safe()
             .reads()
             .params(r#"{"enabled"?: bool, "items"?: [{"column": "from"|"subject"|"date"|"size"|"importance"|"attachments"|"flag"|"categories"|"folder", "width": 36-800}]} — omit fields to read; Subject stays visible; items sets order"#),
-        CommandSpec::new("view.reverseSort", "Reverse Sort", "View › Arrangement", reverse_sort).reads(),
+        CommandSpec::new("view.reverseSort", "Reverse Sort", "View › Arrangement", reverse_sort).safe().reads(),
         CommandSpec::new("view.filter", "Filter Email", "Home › Find", filter)
+            .safe()
             .reads()
             .params(r#"{"value": "all"|"unread"|"flagged"|"attachments"|"toMe"}"#),
         CommandSpec::new("view.search", "Search", "Search", search)
+            .safe()
             .reads()
             .key("Mod+E / F3")
             .params(r#"{"query": string, "scope"?: "folder"|"subfolders"|"mailbox"|"everywhere"}"#),
-        CommandSpec::new("search.favorite", "Save as a favorite", "Search", save_favorite).params(
+        CommandSpec::new("search.favorite", "Save as a favorite", "Search", save_favorite).safe().params(
             r#"{"name": string, "query": string, "scope"?: "folder"|"subfolders"|"mailbox"|"everywhere"} — keeps this search at the top of Favorites, newest first, at most 50, with the folder that is open. The same query, scope and folder is kept once. Answers {"id", "name", "query", "scope", "folder"}"#,
         ),
         CommandSpec::new("search.unfavorite", "Remove from Favorites", "Search", remove_favorite)
+            .safe()
             .params(r#"{"id": number} — takes that saved search out of Favorites"#),
-        CommandSpec::new("view.clearSearch", "Close Search", "Search", clear_search).reads(),
-        CommandSpec::new("view.searchSuggestions", "Search Suggestions", "Search", search_suggestions_command).reads().params(
+        CommandSpec::new("view.clearSearch", "Close Search", "Search", clear_search).safe().reads(),
+        CommandSpec::new("view.searchSuggestions", "Search Suggestions", "Search", search_suggestions_command).safe().reads().params(
             r#"{"query": string, "cursor"?: number (characters; default: the end)} — answers what the search box offers for the word the cursor is at the end of: keywords, categories, what is: and has: take, and after from:, to: and cc: people from the contacts and the mail on this computer. Each with "name" (what the list shows), "text" (what goes in place of characters "start" to "end"), and "email" (a person's address) or "color" (a category)"#,
         ),
-        CommandSpec::new("view.previewLines", "Message Preview", "View › Arrangement", preview_lines).reads().params(r#"{"value": 0-3}"#),
-        CommandSpec::new("view.groups", "Show in Groups", "View › Arrangement", groups).reads().params(TOGGLE),
+        CommandSpec::new("view.previewLines", "Message Preview", "View › Arrangement", preview_lines).safe().reads().params(r#"{"value": 0-3}"#),
+        CommandSpec::new("view.groups", "Show in Groups", "View › Arrangement", groups).safe().reads().params(TOGGLE),
         CommandSpec::new("view.collapseGroup", "Collapse This Group", "View › Arrangement", collapse_group)
+            .safe()
             .reads()
             .key("ArrowLeft")
             .selection(can_collapse_group)
             .params(GROUP),
         CommandSpec::new("view.expandGroup", "Expand This Group", "View › Arrangement", expand_group)
+            .safe()
             .reads()
             .key("ArrowRight")
             .selection(can_expand_group)
             .params(GROUP),
-        CommandSpec::new("view.olderByMonth", "Older Mail by Month and Year", "View › Arrangement", older_by_month).reads().params(TOGGLE),
-        CommandSpec::new("view.collapseAllGroups", "Collapse All Groups", "View › Arrangement", collapse_all_groups).reads().when(can_collapse_all).params("{}"),
-        CommandSpec::new("view.expandAllGroups", "Expand All Groups", "View › Arrangement", expand_all_groups).reads().when(can_expand_all).params("{}"),
-        CommandSpec::new("view.oneLine", "Single Line", "View › Arrangement", one_line).reads().params(TOGGLE),
-        CommandSpec::new("view.day", "Day", "Home › Arrange", day).reads().key(mac_or("Mod+Ctrl+1", "Mod+Alt+1")),
-        CommandSpec::new("view.workWeek", "Work Week", "Home › Arrange", work_week).reads().key(mac_or("Mod+Ctrl+2", "Mod+Alt+2")),
-        CommandSpec::new("view.week", "Week", "Home › Arrange", week).reads().key(mac_or("Mod+Ctrl+3", "Mod+Alt+3")),
-        CommandSpec::new("view.month", "Month", "Home › Arrange", month).reads().key(mac_or("Mod+Ctrl+4", "Mod+Alt+4"))
+        CommandSpec::new("view.olderByMonth", "Older Mail by Month and Year", "View › Arrangement", older_by_month).safe().reads().params(TOGGLE),
+        CommandSpec::new("view.collapseAllGroups", "Collapse All Groups", "View › Arrangement", collapse_all_groups)
+            .safe()
+            .reads()
+            .when(can_collapse_all)
+            .params("{}"),
+        CommandSpec::new("view.expandAllGroups", "Expand All Groups", "View › Arrangement", expand_all_groups)
+            .safe()
+            .reads()
+            .when(can_expand_all)
+            .params("{}"),
+        CommandSpec::new("view.oneLine", "Single Line", "View › Arrangement", one_line).safe().reads().params(TOGGLE),
+        CommandSpec::new("view.day", "Day", "Home › Arrange", day).safe().reads().key(mac_or("Mod+Ctrl+1", "Mod+Alt+1")),
+        CommandSpec::new("view.workWeek", "Work Week", "Home › Arrange", work_week).safe().reads().key(mac_or("Mod+Ctrl+2", "Mod+Alt+2")),
+        CommandSpec::new("view.week", "Week", "Home › Arrange", week).safe().reads().key(mac_or("Mod+Ctrl+3", "Mod+Alt+3")),
+        CommandSpec::new("view.month", "Month", "Home › Arrange", month).safe().reads().key(mac_or("Mod+Ctrl+4", "Mod+Alt+4"))
             .params(r#"{"weeks"?: 2-6, "start"?: "YYYY-MM-DD"} — show whole weeks from the week containing start, or the full month by default"#),
-        CommandSpec::new("view.today", "Today", "Home › Go To", today).reads(),
-        CommandSpec::new("view.next", "Forward", "Home › Go To", forward).reads(),
-        CommandSpec::new("view.previous", "Back", "Home › Go To", back).reads(),
-        CommandSpec::new("view.goToDate", "Go to Date", "Home › Go To", go_to_date).reads().key("Mod+G").params(r#"{"date": "YYYY-MM-DD"}"#),
+        CommandSpec::new("view.today", "Today", "Home › Go To", today).safe().reads(),
+        CommandSpec::new("view.next", "Forward", "Home › Go To", forward).safe().reads(),
+        CommandSpec::new("view.previous", "Back", "Home › Go To", back).safe().reads(),
+        CommandSpec::new("view.goToDate", "Go to Date", "Home › Go To", go_to_date).safe().reads().key("Mod+G").params(r#"{"date": "YYYY-MM-DD"}"#),
         CommandSpec::new("view.taskFilter", "Filter Tasks", "Home › Current View", task_filter)
+            .safe()
             .reads()
             .params(r#"{"value": "active"|"today"|"overdue"|"completed"|"all"}"#),
         CommandSpec::new("view.taskAccount", "Show Tasks Of", "Tasks", task_account)
+            .safe()
             .reads()
             .params(r#"{"value": "all" | "here" | number} — every account's tasks, those kept on this computer (0 is the same), or one account's"#),
         CommandSpec::new("view.peopleAccount", "Show Contacts Of", "People", people_account)
+            .safe()
             .reads()
             .params(r#"{"value": "all" | "here" | number} — every account's contacts, those kept on this computer (0 is the same), or one account's"#),
         CommandSpec::new("view.peopleFolder", "Show Contacts Folder", "People", people_folder)
+            .safe()
             .reads()
             .params(r#"{"value": number} — the contacts of one of an account's contacts folders alone (people.get says a contact's "folder"); view.peopleAccount shows all of them again"#),
-        CommandSpec::new("view.reset", "Reset View", "View › Current View", reset).pure(),
-        CommandSpec::new("view.inspect", "Inspect View", "View", inspect).reads(),
+        CommandSpec::new("view.reset", "Reset View", "View › Current View", reset).safe().pure(),
+        CommandSpec::new("view.inspect", "Inspect View", "View", inspect).safe().reads(),
     ];
     specs.extend(display::specs());
     specs

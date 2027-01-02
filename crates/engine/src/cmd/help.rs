@@ -17,22 +17,23 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("help.help", "Help", "Help › Help", help).pure().params(
+        // Help: the addresses of the project's own pages, and what this copy is.
+        CommandSpec::new("help.help", "Help", "Help › Help", help).safe().pure().params(
             r#"{} — answers {"url"}: MailCraft's own help pages (the project's read-me). The window opens it in the system's browser; nothing about the owner is in the address"#,
         ),
-        CommandSpec::new("help.training", "Show Training", "Help › Help", training).pure().params(
+        CommandSpec::new("help.training", "Show Training", "Help › Help", training).safe().pure().params(
             r#"{} — answers {"url"}: MailCraft's documentation (the `docs` folder of the project's repository: how it is put together, the parity checklists, driving it from scripts and agents). The window opens it in the system's browser; nothing about the owner is in the address"#,
         ),
-        CommandSpec::new("help.support", "Get Support", "Help › Help", support).pure().params(
+        CommandSpec::new("help.support", "Get Support", "Help › Help", support).safe().pure().params(
             r#"{} — answers {"url"}: the project's list of issues, where questions are asked and answered in public. The window opens it in the system's browser; nothing about the owner is in the address"#,
         ),
-        CommandSpec::new("help.feedback", "Feedback", "Help › Help", feedback).pure().params(
+        CommandSpec::new("help.feedback", "Feedback", "Help › Help", feedback).safe().pure().params(
             r#"{} — answers {"url", "dialog": "reportProblem"}: the project's page for a new issue. The window opens its Report a Problem window instead, which says what goes with a report before anything is opened or sent"#,
         ),
-        CommandSpec::new("help.whatsNew", "What's New", "Help › Help", whats_new).pure().params(
+        CommandSpec::new("help.whatsNew", "What's New", "Help › Help", whats_new).safe().pure().params(
             r#"{} — answers {"url", "version"}: the release notes of this version, on the project's releases page. The window opens it in the system's browser"#,
         ),
-        CommandSpec::new("file.account", "Account", "File", account).pure().params(
+        CommandSpec::new("file.account", "Account", "File", account).safe().pure().params(
             r#"{} — answers {"version", "accounts": [{"id", "name", "email", "kind"}], "offline": bool}: this copy of MailCraft and the accounts it has. The window shows File › About"#,
         ),
     ]

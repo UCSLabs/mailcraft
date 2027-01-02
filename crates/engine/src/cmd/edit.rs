@@ -23,7 +23,7 @@ const IMPORTING: &str = "Undo waits until the .pst file is imported";
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("edit.undo", "Undo", "Quick Access", undo).key("Mod+Z").when(|s| {
+        CommandSpec::new("edit.undo", "Undo", "Quick Access", undo).safe().key("Mod+Z").when(|s| {
             if s.pst_running.is_some() {
                 Some(IMPORTING)
             } else if s.can_undo() {
@@ -32,7 +32,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 Some("nothing to undo")
             }
         }),
-        CommandSpec::new("edit.redo", "Redo", "Quick Access", redo).key("Mod+Y / Mod+Shift+Z").when(|s| {
+        CommandSpec::new("edit.redo", "Redo", "Quick Access", redo).safe().key("Mod+Y / Mod+Shift+Z").when(|s| {
             if s.pst_running.is_some() {
                 Some(IMPORTING)
             } else if s.can_redo() {
@@ -42,16 +42,19 @@ pub fn specs() -> Vec<CommandSpec> {
             }
         }),
         CommandSpec::new("edit.formatPainter", "Format Painter", "Message › Clipboard", format_painter)
+            .safe()
             .pure()
             .params(r#"{"apply"?: bool, "from"?: number, "to"?: number} — copies the look of the selection (or puts away a look copied before); apply: puts the copied look on the selection, or on from–to, as one step, and puts it away. Answers {"copied", "look"}"#)
             .when_writing(needs_html),
         // (Ctrl+F is Forward's while reading; a command on the message being written goes first.)
         CommandSpec::new("edit.find", "Find", "Format Text › Editing", find)
+            .safe()
             .pure()
             .key("Mod+F")
             .params(r#"{"text": string (1–255 characters, one line), "matchCase"?: bool, "wholeWord"?: bool, "backward"?: bool} — selects the next place the text is after the selection (before it, backward), going round from the other end; wholeWord: only where the text is a whole word; answers {"found", "from", "to", "count", "place"} (count: the places in all; place: which of them it is, from 1)"#)
             .when_writing(needs_doc),
         CommandSpec::new("edit.replace", "Replace", "Format Text › Editing", replace)
+            .safe()
             .pure()
             .params(r#"{"text": string (1–255 characters, one line), "with": string (0–255 characters, one line), "matchCase"?: bool, "wholeWord"?: bool, "all"?: bool, "spans"?: [{"from": number, "to": number}]} — puts `with` in place of the selection when it is the text, then selects the next place; wholeWord: only where the text is a whole word; all: in place of every one, as one step of the message's undo. Both search the whole body. spans: those places only, when each one is exactly `text`, as one undo step (at most 100000, in any order). A span past where the spelling check stops (inside a plain-text quoted original of a reply or forward) is refused. spans takes precedence over wholeWord, matchCase and all, so a caller can replace the exact places it found. Answers {"replaced", "found", "from", "to", "count", "place"} (the last four: the next place, as Find answers)"#)
             .when_writing(needs_doc),

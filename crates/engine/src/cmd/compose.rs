@@ -20,6 +20,7 @@ use super::encrypting::SEALED_DRAFT;
 use super::followup::FollowUpPlan;
 use super::zimbra_mail::SENDING_NOT_BUILT;
 use super::{bad, base64_decode, done, fail, needs_compose, needs_message, source};
+use crate::agent::{Class, FileUse};
 use crate::composing::BegunBy;
 use crate::session::SubjectStep;
 use crate::{BodyFormat, CmdError, CmdResult, CommandSpec, Compose, ComposeMode, InsertedSignature, Quote, Session, p};
@@ -32,98 +33,158 @@ pub(crate) const MAX_ATTACHMENTS: usize = 200;
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("mail.new", "New Email", "Home › New", new)
+            .safe()
             .pure()
             .key("Mod+N")
             .params(
                 r#"{"to"?: string, "cc"?: string, "bcc"?: string, "subject"?: string, "body"?: string, "account"?: number, "from"?: string (one of the account's sender addresses, account.senderAddresses; default: its own), "mailto"?: string (a mailto: link: its recipients, subject and body start the message, and nothing else in it is used)}"#,
             ),
-        CommandSpec::new("mail.reply", "Reply", "Home › Respond", reply).pure().key("Mod+R").params(REPLY).selection(needs_message),
-        CommandSpec::new("mail.replyAll", "Reply All", "Home › Respond", reply_all).pure().key("Mod+Shift+R").params(REPLY).selection(needs_message),
+        CommandSpec::new("mail.reply", "Reply", "Home › Respond", reply)
+            .safe()
+            .names_one_message()
+            .pure()
+            .key("Mod+R")
+            .params(REPLY)
+            .selection(needs_message),
+        CommandSpec::new("mail.replyAll", "Reply All", "Home › Respond", reply_all)
+            .safe()
+            .names_one_message()
+            .pure()
+            .key("Mod+Shift+R")
+            .params(REPLY)
+            .selection(needs_message),
         CommandSpec::new("mail.replyAndDelete", "Reply and Delete", "Home › Respond", reply_and_delete)
+            .safe()
+            .names_one_message()
             .params(r#"{"id"?: number, "window"?: number} (default: the selected message; `window`: as for Reply) — Reply, and the original goes to its account's Deleted Items; one there already stays (never deleted for good). A message being written stays open beside it, as it is, and its id is answered as `compose` (#286). An `id` that is null or isn't an id, or `ids` naming other than one message, is refused"#)
             .selection(super::needs_message),
-        CommandSpec::new("mail.forward", "Forward", "Home › Respond", forward).pure().key("Mod+F").params(FORWARD).selection(needs_forwardable),
+        CommandSpec::new("mail.forward", "Forward", "Home › Respond", forward)
+            .safe()
+            .names_messages()
+            .pure()
+            .key("Mod+F")
+            .params(FORWARD)
+            .selection(needs_forwardable),
         CommandSpec::new("mail.forwardAsAttachment", "Forward as Attachment", "Home › Respond", forward_as_attachment)
+            .safe()
+            .names_messages()
             .pure()
             .key("Mod+Alt+F")
             .params(FORWARD)
             .selection(needs_forwardable),
-        CommandSpec::new("mail.editDraft", "Open Draft", "Mail", edit_draft).pure().params(SOURCE).selection(needs_message),
+        CommandSpec::new("mail.editDraft", "Open Draft", "Mail", edit_draft)
+            .safe()
+            .names_one_message()
+            .pure()
+            .params(SOURCE)
+            .selection(needs_message),
+        // A sent message opened again to send (nothing goes until Send, which is asked about).
         CommandSpec::new("mail.resend", "Resend Message", "Home › Actions", resend)
+            .safe()
+            .names_one_message()
             .pure()
             .params(r#"{"id"?: number} (default: the selected message) — a message the owner sent, opened again as a new message to send: its recipients, subject, text and files, nothing sent until Send. A message being written stays open beside it, as it is, and its id is answered as `compose` (#286). An `id` that is null or isn't an id, or `ids` naming other than one message, is refused"#)
             .selection(needs_message),
+        // Writing is an agent's to do; sending is asked about.
         CommandSpec::new("compose.set", "Edit Message", "Message", set)
+            .safe()
             .pure()
             .params(r#"{"to"?: string, "cc"?: string, "bcc"?: string, "subject"?: string, "body"?: string, "importance"?: "low"|"normal"|"high", "account"?: number, "from"?: string (the address it is from: the account's own, or one of its sender addresses, account.senderAddresses; "" for its own. Another account without `from` sends from that one's own)}"#)
             .when_writing(needs_compose),
         CommandSpec::new("compose.prependText", "Prepend Text", "Message", prepend_text)
+            .safe()
             .pure()
             .params(r#"{"compose"?: number, "text": string} — insert plain text at the start of the named message being written (default: the current one), in one undo step. The existing text and the signature editor are left alone. The selection stays on what it selected before"#)
             .when_writing(needs_compose),
         CommandSpec::new("compose.replaceSubject", "Replace Subject Text", "Message", replace_subject)
+            .safe()
             .pure()
             .params(r#"{"from": number, "to": number, "expected": string, "text": string} — replace the expected text at [from, to) in the Subject as one undo step (`compose.undo`). Offsets count characters. Each string is on one line and at most 256 characters. A stale range or different text leaves the Subject alone"#)
             .when_writing(needs_compose),
         CommandSpec::new("compose.attach", "Attach File", "Message › Include", attach)
+            .safe()
+            .file("path", FileUse::Reads { name_key: "name" })
             .pure()
             .params(r#"{"path": string} | {"name": string, "data": base64}, "mime"?: string"#)
             .when_writing(needs_compose),
         CommandSpec::new("compose.attachItem", "Attach Item", "Insert › Include", attach_item::attach_item)
+            .safe()
             .pure()
             .params(r#"{"id": number} — a message, attached whole as an .eml file (no Bcc, none of the owner's marks)"#)
             .when_writing(needs_compose),
         CommandSpec::new("insert.businessCard", "Contact Card", "Insert › Include", attach_item::business_card)
+            .safe()
             .pure()
             .params(r#"{"id": number} — a contact, attached as a vCard (.vcf) file"#)
             .when_writing(needs_compose),
         CommandSpec::new("compose.removeForwardHeaders", "Remove Forwarded Headers", "Message", remove_forward_headers)
+            .safe()
             .pure()
             .when_writing(has_forward_headers),
-        CommandSpec::new("compose.removeAttachment", "Remove Attachment", "Message › Include", remove_attachment).pure().params(r#"{"index": number}"#).when_writing(needs_compose),
-        CommandSpec::new("compose.signature", "Signature", "Message › Include", signature).pure().params(r#"{"name"?: string} (default: the account's signature)"#).when_writing(needs_compose),
+        CommandSpec::new("compose.removeAttachment", "Remove Attachment", "Message › Include", remove_attachment)
+            .safe()
+            .pure()
+            .params(r#"{"index": number}"#)
+            .when_writing(needs_compose),
+        CommandSpec::new("compose.signature", "Signature", "Message › Include", signature)
+            .safe()
+            .pure()
+            .params(r#"{"name"?: string} (default: the account's signature)"#)
+            .when_writing(needs_compose),
         CommandSpec::new("compose.signatureAsText", "Edit Signature as Text", "Message › Include", signature_as_text)
+            .safe()
             .pure()
             .params(r#"{"value": bool} (true: an HTML signature's simpler copy is shown and sent in place of the HTML; false: the HTML again, while that copy is unedited)"#)
             .when_writing(needs_compose),
         CommandSpec::new("compose.checkNames", "Check Names", "Message › Names", check_names)
+            .safe()
             .pure()
             .key("Mod+K")
             .params(r#"{"found"?: {name: [{"name": string, "email": string, "kind"?: "mailbox"|"list"|"contact"|"group"|"publicFolder"|"other", "company"?, "department"?, "title"?}]} (the people an Exchange server account's address list has for each name, looked up by the window), "more"?: [name] (names the address list has more people for than `found` lists: never put in by themselves, always a choice), "pick"?: {name: {"name": string, "email": string}} (the one chosen for a name of `choices`)} — replaces each name typed on the recipient lines with the one person it stands for, among the contacts and the people `found` gives for it; a name left is kept as it was typed. Answers `unresolved` (the names with nobody or several), `choices` (for a name with several: who they are, for the owner to choose one, given back as `pick`), `picked` (the names of `pick` that were still on the lines and were put in) and `directory` (the message's account has an address list to look names up in)"#)
             .when_writing(needs_compose),
         CommandSpec::new("compose.suggest", "Suggest Recipients", "Message › Names", suggest_command)
+            .safe()
             .pure()
             .params(r#"{"query": string, "limit"?: 1-20} — answers who the start of a name or address could be, those written to most lately first (each message in Sent Items and the Outbox counts 1, halved for every 90 days since it; an incoming From is not a send), then favourites and other contacts before anyone only seen in mail. The owner's own addresses are included. An address a delivery report says doesn't exist (status 5.1.1 or 5.1.10, for a message the owner sent there within a week of the report) comes last until, after the report, mail comes from it or it is written to without another. Junk E-mail and Drafts are left out, and a date after now counts as now"#),
         CommandSpec::new("compose.replyTo", "Direct Replies To", "Options › More Options", reply_to)
+            .safe()
             .pure()
             .params(r#"{"value": string} — the addresses replies to the message being written go to (its `Reply-To` line), separated by `;` or `,`, at most 20; "" sends replies to the sender again. Each must be an e-mail address"#)
             .when_writing(needs_compose),
         CommandSpec::new("compose.readReceipt", "Request a Read Receipt", "Options › Tracking", read_receipt)
+            .safe()
             .pure()
             .params(r#"{"value"?: bool} (default: the other way round) — whether the message being written asks for a read receipt: `Disposition-Notification-To` naming its sender, or Exchange's flag for one. Kept with its draft. MailCraft only ever asks for receipts: it never answers a request in mail that comes in"#)
             .when_writing(needs_compose),
         CommandSpec::new("compose.deliveryReceipt", "Request a Delivery Receipt", "Options › Tracking", delivery_receipt)
+            .safe()
             .pure()
             .params(r#"{"value"?: bool} (default: the other way round) — whether the message being written asks for a delivery receipt. Kept with its draft, off until asked. A Microsoft account sets `isDeliveryReceiptRequested`; an Exchange server account sets `IsDeliveryReceiptRequested`; an IMAP account asks with SMTP delivery status notifications (RFC 3461) when the server offers them, and otherwise the message is sent and the owner is told. A JMAP account does not ask yet, and the owner is told when the message is sent. MailCraft only ever asks: it never answers a receipt that comes in"#)
             .when_writing(needs_compose),
         CommandSpec::new("compose.followUp", "Follow Up", "Message › Tags", super::followup::compose_follow_up)
+            .safe()
             .pure()
             .when_writing(needs_compose)
             .params(r#"{"days": 1-365 | "at": number | "YYYY-MM-DDTHH:MM", or "clear": true} — remind me if nobody replies: once the message has gone, after that many days (or at that time), if nobody it went to has replied in its conversation by then, a reminder is raised and the message flagged; a reply is noticed when the time comes, and then there is no reminder. Kept on this computer only"#),
-        CommandSpec::new("compose.highImportance", "High Importance", "Message › Tags", high_importance).pure().when_writing(needs_compose),
-        CommandSpec::new("compose.lowImportance", "Low Importance", "Message › Tags", low_importance).pure().when_writing(needs_compose),
+        CommandSpec::new("compose.highImportance", "High Importance", "Message › Tags", high_importance).safe().pure().when_writing(needs_compose),
+        CommandSpec::new("compose.lowImportance", "Low Importance", "Message › Tags", low_importance).safe().pure().when_writing(needs_compose),
         CommandSpec::new("compose.send", "Send", "Message", send)
+            .asks(Class::Send)
             .key(super::mac_or("Mod+Enter", "Mod+Enter / Alt+S"))
             .params(r#"{"confirmed"?: true, "moveToBcc"?: true} — a message with a send warning (#509: a recipient one character from somebody the owner writes to, or 5 or more people outside the organisation, at 2 or more domains, who would see each other in To and Cc) is refused, and stays as it is being written, unless `confirmed` sends it anyway or `moveToBcc` moves those people to Bcc first. The window asks the owner which; an agent's send is asked about in the window, whatever it says"#)
             .when_writing(needs_compose),
-        CommandSpec::new("compose.saveDraft", "Save Draft", "Message", save_draft).key("Mod+S").when_writing(needs_compose),
+        CommandSpec::new("compose.saveDraft", "Save Draft", "Message", save_draft).safe().key("Mod+S").when_writing(needs_compose),
         CommandSpec::new("compose.close", "Close Message", "Message", close)
+            .safe()
+            .says(&["discard"])
             .pure()
             .key("Escape")
             .params(r#"{"discard"?: true, "compose"?: number} (a message with changes that aren't saved is saved to Drafts first, unless `discard`, which also takes out of Drafts what only the background saves put there; `compose`: which message being written, default the current one; the one put aside last is current after it)"#)
             .when_writing(needs_compose),
-        CommandSpec::new("compose.discard", "Discard", "Message", discard).when_writing(needs_compose),
+        CommandSpec::new("compose.discard", "Discard", "Message", discard).asks(Class::Delete).when_writing(needs_compose),
+        // Moves a message being written into a window of its own (#286): nothing of it changes.
         CommandSpec::new("compose.popOut", "Pop Out", "Message", pop_out)
+            .safe()
             .pure()
             .params(r#"{"compose"?: number} (default: the current one, the reading pane's) — the message being written goes into a window of its own, as it is: nothing of it changes, and the reading pane is free again. The window does it (answered as `window`); a host without windows (the command line, headless MCP) leaves it where it is. Its id is answered as `compose`"#)
             .when_writing(needs_compose),

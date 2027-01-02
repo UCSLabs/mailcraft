@@ -226,6 +226,15 @@ pub struct CommandSpec {
     /// It acts on a message being written (#286): it takes an optional `compose` id naming which
     /// one ([`Session::run`]), and an agent names it whenever more than one is open.
     pub writing: bool,
+    /// What an agent may do with it ([`CommandSpec::safe`], [`CommandSpec::asks`],
+    /// [`CommandSpec::never`]). `None`: not decided, and so refused (a test fails).
+    pub agent: Option<agent::Access>,
+    /// Whether an agent names the messages it acts on ([`CommandSpec::names_messages`]).
+    pub names: agent::Names,
+    /// Its param that names a file on disk, and what for ([`CommandSpec::file`]).
+    pub file: Option<(&'static str, agent::FileUse)>,
+    /// The params that the question about it says in words ([`CommandSpec::says`]).
+    pub says: &'static [&'static str],
     pub run: fn(&mut Session, &Value) -> CmdResult,
 }
 
@@ -246,8 +255,52 @@ impl CommandSpec {
             enabled: always,
             selection: false,
             writing: false,
+            agent: None,
+            names: agent::Names::Any,
+            file: None,
+            says: &[],
             run,
         }
+    }
+    /// An agent runs it unasked: reading, searching, flagging, filing, local edits, ordinary
+    /// synchronisation. What only the params and the mailbox can tell is [`agent::classify`]'s.
+    pub const fn safe(mut self) -> Self {
+        self.agent = Some(agent::Access::Safe);
+        self
+    }
+    /// An agent runs it only with the owner's yes, asked for as `class`.
+    pub const fn asks(mut self, class: agent::Class) -> Self {
+        self.agent = Some(agent::Access::Owner(class));
+        self
+    }
+    /// Not for agents at all, asked or not.
+    pub const fn never(mut self) -> Self {
+        self.agent = Some(agent::Access::Never);
+        self
+    }
+    /// It destroys, moves, sends from or opens messages, or is costly: an agent names the
+    /// messages (`ids`, or `id`), never leaving them to the window's selection, which the owner may
+    /// have changed a moment ago (#620). The owner's own runs keep the selection.
+    pub const fn names_messages(mut self) -> Self {
+        self.names = agent::Names::Messages;
+        self
+    }
+    /// [`CommandSpec::names_messages`], and it acts on one message ([`p::message_strict`]).
+    pub const fn names_one_message(mut self) -> Self {
+        self.names = agent::Names::OneMessage;
+        self
+    }
+    /// `param` names a file on disk, which an agent never does. (`folder.select`'s `path` is a
+    /// folder of the mailbox, not a file.)
+    pub const fn file(mut self, param: &'static str, used: agent::FileUse) -> Self {
+        self.file = Some((param, used));
+        self
+    }
+    /// The params that the question to the owner about it says in words, in a sentence of its own
+    /// (`agent::describe`); any other is shown as it came. (Tests hold each to it: `said_tests.rs`.)
+    pub const fn says(mut self, params: &'static [&'static str]) -> Self {
+        self.says = params;
+        self
     }
     pub const fn key(mut self, s: &'static str) -> Self {
         self.shortcut = s;

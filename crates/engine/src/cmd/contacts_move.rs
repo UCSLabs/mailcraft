@@ -29,6 +29,7 @@ use serde_json::{Value, json};
 
 use super::contacts_remote::{called, home, note_contact, server_copy};
 use super::{bad, fail};
+use crate::agent::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Most contacts one move takes.
@@ -39,9 +40,15 @@ const ADDRESSES_EACH: usize = 50;
 pub const NAMED: usize = 5;
 
 pub fn specs() -> Vec<CommandSpec> {
-    vec![CommandSpec::new("people.moveToFolder", "Move to Contacts Folder", "Home › Actions", move_to_folder)
-        .params(r#"{"ids"?: [number] (1 to 1000 contacts; default: the selected one), "folder": number (a contacts folder's id, as people.get gives it, or 0 for On this computer)} — each contact goes into that folder: made on its server, and deleted from the server it leaves only once the new one is made there (until then it is in both places, never in neither); onto this computer at once, the server deleting its copy. A folder that may only be read, either way, refuses the whole move with the reason. Moves without asking about a contact the folder has already. A contact still being sent to its server isn't moved into a server's folder yet: it is left out and named, and when that is every one the move is refused. Answers {"moved": [{"from": id, "id": id now}], "folder", "skipped": [{"contact": id, "name"}]}"#)
-        .selection(needs_contact)]
+    vec![
+        // A move into another contacts folder (#1144) deletes the contacts where they were, on that account's
+        // server too, once the new folder has them.
+        CommandSpec::new("people.moveToFolder", "Move to Contacts Folder", "Home › Actions", move_to_folder)
+            .asks(Class::Delete)
+            .says(&["folder"])
+            .params(r#"{"ids"?: [number] (1 to 1000 contacts; default: the selected one), "folder": number (a contacts folder's id, as people.get gives it, or 0 for On this computer)} — each contact goes into that folder: made on its server, and deleted from the server it leaves only once the new one is made there (until then it is in both places, never in neither); onto this computer at once, the server deleting its copy. A folder that may only be read, either way, refuses the whole move with the reason. Moves without asking about a contact the folder has already. A contact still being sent to its server isn't moved into a server's folder yet: it is left out and named, and when that is every one the move is refused. Answers {"moved": [{"from": id, "id": id now}], "folder", "skipped": [{"contact": id, "name"}]}"#)
+            .selection(needs_contact),
+    ]
 }
 
 fn needs_contact(s: &Session) -> Option<&'static str> {

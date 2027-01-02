@@ -29,10 +29,11 @@ mod selection_tests;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("calendar.selectAll", "Select All", "Calendar", select_all).reads().key("Mod+A").params(
+        CommandSpec::new("calendar.selectAll", "Select All", "Calendar", select_all).safe().reads().key("Mod+A").params(
             r#"{} — every distinct appointment shown in the range in view and in the calendars shown, up to 200; answers {"selected": n, "capped": bool} (capped says the range holds more than 200)"#,
         ),
-        CommandSpec::new("calendar.paste", "Paste", "Calendar", paste).params(
+        // A paste is a copy unless its params cut items or put them onto another account's server.
+        CommandSpec::new("calendar.paste", "Paste", "Calendar", paste).safe().says(&["start", "calendar", "cut"]).params(
             r#"{"items": [{"id": number, "day"?: "YYYY-MM-DD"}, …], "start": "YYYY-MM-DDTHH:MM", "cut"?: bool, "calendar"?: number, "send"?: bool} — pastes the named items at `start`: the earliest timed one there, the others by their own day and time-of-day offsets from it, whole-day ones as whole days. "cut": true moves them (a series' occurrence as that occurrence changed, never a cancellation); "calendar" is where they go (default: each one's own; a series' occurrence stays in its series' calendar). Answers {"ids": [...], "cut": bool}, the ids in the order of the items. Items are required, 1 to 200, and the same item twice is refused, and so is a copy (not a cut) of an item with files attached, as Copy Event refuses one (only its server keeps them). "send": true is required when cutting makes the account's server write to the people invited"#,
         ),
     ]

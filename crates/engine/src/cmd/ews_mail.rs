@@ -44,6 +44,7 @@ use super::graph_mail::{self, Taken};
 use super::graph_up::{self, Refusals};
 use super::sync_progress::{self, Piece};
 use super::{bad, ews_down, fail};
+use crate::agent::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// What a piece is refused with when the account would keep more sync state than is taken in.
@@ -57,24 +58,35 @@ pub const NOT_IMAP: &str = "an Exchange server account is sent and received thro
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // The host's side of a synchronisation, as `sync.request`.
         CommandSpec::new("sync.ewsRequest", "Send/Receive with Exchange Web Services", "Send / Receive", request)
+            .never()
             .pure()
             .params(r#"{"account"?: number, "light"?: bool (the Inbox and the folder on screen only), "inboxPass"?: bool (the Inbox alone), "pushOnly"?: bool (only what was done here goes up, nothing is read), "background"?: bool} — for an Exchange server account: answers what a host should read there."#)
             .when(available),
         CommandSpec::new("sync.applyEws", "Apply Send/Receive with Exchange Web Services", "Send / Receive", apply)
+            .never()
             .pure()
             .params(r#"{"result": EwsMailResult} — takes in what a host read from an Exchange server account."#),
         CommandSpec::new("sync.ewsFetchRequest", "Download Exchange Messages in Full", "Send / Receive", fetch_request)
+            .never()
             .pure()
             .params(r#"{"account"?: number, "message"?: number (one message, at once), "most"?: number (default 10)} — answers which messages of an Exchange server account a host should fetch whole: the one asked for, or the next ones in the background (within the account's mail to keep offline and its Download messages in full)."#)
             .when(available),
         CommandSpec::new("sync.applyEwsFetch", "Apply Downloaded Exchange Messages", "Send / Receive", apply_fetch)
+            .never()
             .pure()
             .params(r#"{"result": GraphFetchResult} — takes in messages a host fetched whole from an Exchange server account."#),
+        // An Exchange server account's online archive (#1818): whether it is shown and asked about, and so
+        // whether mail is read from it, is the owner's.
         CommandSpec::new("account.archive.hide", "Hide Online Archive", "Folder Pane", hide_archive)
+            .asks(Class::Accounts)
+            .says(&["account"])
             .params(r#"{"account": number (the online archive, or the Exchange server account it belongs to)} — takes the account's online archive off the folder pane, and the server isn't asked about it again until account.archive.show; nothing of it was kept on this computer, and nothing on the server changes. Answers {"hidden": owner id}"#)
             .when(available),
         CommandSpec::new("account.archive.show", "Show Online Archive", "Folder Pane", show_archive)
+            .asks(Class::Accounts)
+            .says(&["account"])
             .params(r#"{"account": number (an Exchange server account)} — shows the account's online archive again: takes effect at the next Send/Receive of the account (this starts none), which asks the server and adds it when there is one, or says that there is none. For an archive the setup found kept in Exchange Online, the account's own server is asked once: one there is shown; none, and it is taken to be in Exchange Online again (said once more). Answers {"shown": owner id, "askingAgain": bool}"#)
             .when(available),
     ]

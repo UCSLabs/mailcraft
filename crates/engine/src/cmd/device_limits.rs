@@ -28,6 +28,7 @@ use serde_json::{Value, json};
 
 use super::bad;
 use super::offline::{content_bytes, thin_these, too_large_to_fetch_again};
+use crate::agent::Class;
 use crate::{CmdResult, CommandSpec, Session, p};
 
 /// Most messages one `account.trimDevice` thins or takes off this device.
@@ -42,10 +43,13 @@ const LARGEST: u64 = 64 << 20;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // Device limits (MB3.16): what a phone keeps; the server keeps it all.
         CommandSpec::new("account.deviceLimits", "Mail Kept on This Device", "File › Info", device_limits)
+            .asks(Class::Accounts)
             .pure()
             .params(r#"{"storage"?: number (bytes of mail kept on this device, 50 MB to 64 GB), "messages"?: number (messages kept on this device, 2000 to 500000), "defaults"?: number (the version of the phone's defaults the mailbox was moved to), "off"?: true (no limits: a computer's way)} — a device that can't hold a whole mailbox (a phone): mail older than an account's mail to keep offline isn't listed from the server at all, and past either cap the oldest mail goes back to its headers, then leaves this device (never the server, never mail not sent or uploaded yet). With nothing given, changes nothing. Answers {"on": bool, "storage": number, "messages": number, "defaults": number}"#),
         CommandSpec::new("account.trimDevice", "Keep Mail Within This Device's Limits", "File › Info", trim_device)
+            .asks(Class::Accounts)
             .pure()
             .params(r#"{"most"?: number (default and at most 100000)} — on a device with limits (account.deviceLimits): mail older than its account's mail to keep offline leaves this device (an IMAP account's goes back to its headers and preview); past the cap of messages the oldest leave; past the cap of storage the oldest go back to their headers and preview first, then leave. Only mail the server has as it is here: never the Outbox, Drafts, held mail, mail not uploaded or with a change waiting to go up, the message shown or one fetched this session, nor an IMAP message too large to be downloaded whole again. Nothing on the server changes. Not an undo step. Answers {"thinned": number, "dropped": number, "bytes": number (estimated, kept after), "messages": number (kept after), "left": number (still to do, past "most")}"#),
     ]

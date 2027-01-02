@@ -261,14 +261,19 @@ pub fn asks_owner(s: &Session, id: &str, params: &Value) -> bool {
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // The owner's yes to the changes a mailbox file had queued for its servers, some of which write to
+        // other people: an agent never gives it, asked or not.
         CommandSpec::new("sync.sendHeldChanges", "Send Changes From This Mailbox File", "Send / Receive", send_held_changes)
+            .never()
             .pure()
             .when(|s| {
                 let held = s.mailbox.from_file.mail || s.mailbox.from_file.left_out > 0 || s.mailbox.held_count() > 0;
                 if held || !held_mail(&s.mailbox).is_empty() { None } else { Some("nothing from a mailbox file waits") }
             })
             .params(r#"{"seen": string, "discard"?: bool, "all"?: bool} | {"show": true} — the owner's word on the changes that came with a mailbox file and wait (to events, contacts, to-dos and rules, where a meeting's may write to the people invited, and to its mail, folders and categories): they go at the next Send/Receive. With all, the messages held in its Outbox go as well, but for those that stay there, held, to be sent one at a time: one that may have been sent already or was held for another reason, and a draft open to be written. (Its rules on this computer are a word of their own, sync.useFileRules.) With discard the changes never go: what its servers have is shown again, and what no server has stays on this computer. seen says what was looked at: show answers it, with what waits ({"seen", "groups": [{"does", "changes", "more"}], "mail": [message ids], "stays": [message ids], "leftOut"}), and does nothing else; without it, or when what waits is no longer what was shown, nothing is done. Answers {"sent": number (how many changes are to go), "mail": number (how many messages), "discarded": number}"#),
+        // Nor the owner's yes to what such a file's rules and Blocked Senders do to their mail.
         CommandSpec::new("sync.useFileRules", "Turn On Rules From This Mailbox File", "Send / Receive", use_file_rules)
+            .never()
             .pure()
             .when(|s| if s.mailbox.from_file.rules_off { None } else { Some("no rules from a mailbox file are off") })
             .params(r#"{"seen": string} | {"show": true} — the owner's yes to the rules on this computer and the Safe and Blocked Senders that came with a mailbox file: from now on they sort mail as it comes. seen says what was looked at: show answers it, with them ({"seen", "rules", "junk", "junkAccounts"}), and does nothing else; without it, or when they are no longer what was shown, nothing is done. Answers {"on": true}"#),

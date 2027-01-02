@@ -27,11 +27,16 @@ use crate::{CmdError, CmdResult, CommandSpec, Compose, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // Sign (#30 R23): the key is used only at Send, which an agent asks the owner about; turning Sign off
+        // is asked about every time (`agent::classify`).
         CommandSpec::new("compose.sign", "Sign", "Options › Encrypt", sign)
+            .safe()
+            .says(&["value"])
             .pure()
             .params(r#"{"value"?: bool} (default: the other way round) — whether the message being written goes with a Digital signature, made at Send with the key its account signs with (File › Info › Settings › Digital Signatures); until this is set the account's Always add a Digital signature holds, and a change of that setting applies to it. Kept with its draft. Answers {"sign": bool, "key"?: string, "form": "clear-signed"}"#)
             .when_writing(needs_compose),
-        CommandSpec::new("account.setSigning", "Digital Signatures", "File › Info › Settings", set_signing).params(
+        // Which key an account Digitally signs with, and whether always (#30): the owner's alone.
+        CommandSpec::new("account.setSigning", "Digital Signatures", "File › Info › Settings", set_signing).never().params(
             r#"{"account": number, "key"?: {"format": "smime"|"openpgp", "fingerprint": string, "label"?: string} | null, "always"?: bool} — the certificate or OpenPGP key the account signs with (by its fingerprint; null: none) and whether every message from it is Digitally signed. The window's only"#,
         ),
     ]
