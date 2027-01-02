@@ -749,6 +749,29 @@ fn a_download_that_waited_for_its_place_does_not_send_a_password_turned_down_mea
     }
 }
 
+/// A listing's first request is answered with the fault of a version the server doesn't know, and
+/// the request asked again in the older one is refused twice: both refusals stay the listing's, and
+/// the account's next request still reaches the server (CodeRabbit on #3184).
+#[test]
+fn refusals_after_a_listing_steps_the_version_down_stay_the_listings() {
+    let server = serve(Mode::Basic);
+    server.standin.state().exchange2010 = true;
+    {
+        let mut misbehaves = server.misbehaves.lock().unwrap();
+        (misbehaves.stray, misbehaves.stray_of) = (2, Some("Exchange2010_SP2"));
+    }
+    let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+    let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+    transport.known = Arc::<SignIns>::default();
+    transport.isolate_sign_in(true);
+    let listed = crate::block_on::block_on(client.check(&transport));
+    transport.isolate_sign_in(false);
+    assert!(listed.is_err(), "{listed:?}");
+    assert_eq!(refused(&server), 2, "the request asked again, and its one more try");
+    let next = crate::block_on::block_on(client.check(&transport));
+    assert!(next.is_ok(), "{next:?}");
+}
+
 #[test]
 fn a_hierarchy_only_refusal_keeps_the_next_required_request() {
     let server = serve(Mode::Basic);

@@ -76,12 +76,18 @@ fn a_refused_file_open_leaves_what_the_servers_were_said() {
     s.graph_said.insert(account, vec!["The server refused the change.".into()]);
     s.run_had.insert(account, std::iter::once("<ada-before-run@example.org>".to_string()).collect());
     s.jmap_calendars_read.insert(account, 1_700_000_000_000);
+    // (A run read only in part: its last piece must not take the windows for the whole.)
+    s.jmap_cut.insert(account);
     s.agent = Some(vec![Class::Mailbox]);
     s.run("file.open", &json!({"name": "waiting.mailcraft", "data": data.clone()})).unwrap_err();
     assert_eq!(s.graph_said.get(&account), Some(&vec!["The server refused the change.".to_string()]), "the refused swap keeps what the run was told");
     assert!(s.run_had.contains_key(&account), "and what the Inbox held before it brought mail in");
     assert_eq!(s.jmap_calendars_read.get(&account).copied(), Some(1_700_000_000_000));
+    assert!(s.jmap_cut.contains(&account), "and that its windows were cut short");
     s.agent = None;
     s.run("file.open", &json!({"name": "waiting.mailcraft", "data": data})).unwrap();
-    assert!(s.graph_said.is_empty() && s.run_had.is_empty() && s.jmap_calendars_read.is_empty(), "the mailbox that came in starts afresh");
+    assert!(
+        s.graph_said.is_empty() && s.run_had.is_empty() && s.jmap_calendars_read.is_empty() && s.jmap_cut.is_empty(),
+        "the mailbox that came in starts afresh"
+    );
 }
