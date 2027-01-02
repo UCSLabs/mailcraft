@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The number on MailCraft's icon in the macOS Dock (#2859): the unread mail in the Inboxes of
 //! the owner's server accounts, the tray dot's count (`tray::unread_inbox_count`), gone at zero
-//! or when File › Options › General › Show the unread count on the Dock icon is off.
+//! or when File › Options › Notifications › Show the unread count on the Dock icon is off.
 //!
 //! AppKit is told only when the number changes, never on each frame.
 

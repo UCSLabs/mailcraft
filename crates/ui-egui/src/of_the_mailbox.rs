@@ -488,6 +488,7 @@ impl MailApp {
             row_checks_wanted: _,
             security: _,
             ui: _,
+            options: _,
             spelling_ignored: _,
             spelling_rev: _,
             services: _,

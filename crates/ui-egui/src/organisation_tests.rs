@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Your organisation (File > Options > Mail): an Exchange server account's server is asked once,
+//! Your organisation (File > Options > Accounts and sync): an Exchange server account's server is asked once,
 //! by itself, what else its mailbox takes mail at, and again when the owner asks; what it says
 //! is kept on the account and counts for the External tag. The host is a stand-in that answers as
 //! told.
@@ -234,7 +234,7 @@ fn a_failed_read_and_many_domains_stay_within_a_small_window() {
         poll(&mut app);
         let added: Vec<String> = (1..=count).map(|n| format!("branch-{n}.harbor.example")).collect();
         app.run("mail.setOrganisationDomains", json!({"domains": added})).unwrap();
-        app.execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+        app.execute("ui.backstage", json!({"value": true, "page": "options", "section": "accounts"})).unwrap();
         let mut harness = egui_kittest::Harness::builder()
             .with_accessibility_check(false)
             .allow_missing_glyphs()
@@ -361,7 +361,7 @@ fn refused(account: Id) -> EwsResolveResult {
 
 /// A read by itself that the server turns the password down for keeps the password and asks for
 /// no sign-in (the account's mail, which signs in the same way, says whether it is wrong); the
-/// refusal is said in File > Options > Mail, and the read is not tried again a minute later.
+/// refusal is said in File > Options > Accounts and sync, and the read is not tried again a minute later.
 #[test]
 fn a_read_by_itself_turned_down_keeps_the_password_and_asks_nothing() {
     let (mut app, account, asked, _) = window_answering(|_, request| Some(refused(request.account)));

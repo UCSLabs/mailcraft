@@ -14,8 +14,10 @@ use crate::{MailApp, icons};
 
 fn qat_button(ui: &mut Ui, app: &mut MailApp, icon: &str, tip: &str, id: &str) -> egui::Response {
     let t = Tokens::get(ui.ctx());
-    let enabled = app.enabled(id);
+    // (File covers what Undo and Redo change: they are off there, as their keys are.)
+    let enabled = app.enabled(id) && (id == "ui.sync" || !crate::keys::file_is_open(app));
     let (r, resp) = ui.allocate_exact_size(vec2(QAT_BUTTON, QAT_BUTTON.min(ui.available_height())), Sense::click());
+    app.hit.add("qat", crate::ribbon::hit_id(id), r);
     if resp.hovered() && enabled {
         ui.painter().rect_filled(r, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
     }
@@ -181,10 +183,11 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
             ui.painter().rect_filled(advanced, 4.0, if open { t.pressed } else { t.hover });
         }
         icons::paint(ui.painter(), Rect::from_center_size(advanced.center(), vec2(15.0, 15.0)), "filter", t.text_dim, t.accent);
-        if aresp.clicked()
-            && let Err(e) = crate::advanced_search::set_open(app, !open)
-        {
-            app.say_refused("ui.advancedSearch", e);
+        if aresp.clicked() {
+            crate::backstage::leave(app);
+            if let Err(e) = crate::advanced_search::set_open(app, !open) {
+                app.say_refused("ui.advancedSearch", e);
+            }
         }
     }
     let panel = app.advanced_search.is_some();
@@ -250,6 +253,10 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
         resp.request_focus();
     }
     if resp.changed() {
+        // What it finds is in the module's list, not in File (which is over the main window alone).
+        if main {
+            crate::backstage::leave(app);
+        }
         let text = app.search_text.clone();
         if mail_search {
             let _ = app.execute("view.search", json!({"query": text}));
@@ -261,8 +268,13 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     // either (#406), so nothing drawn after it does something with the same key (a selection in
     // the message being read stays). Only a press clears the search: the repeats of one that
     // closed a dialog leave it.
-    let pressed = focused && free && crate::keys::take_escape_in(ui.ctx(), ui.layer_id(), id);
-    if pressed {
+    let file = crate::keys::file_is_open(app) && app.dialog.is_none() && app.asking.is_empty() && app.data_removal.is_none();
+    let pressed = focused && (free || file) && crate::keys::take_escape_in(ui.ctx(), ui.layer_id(), id);
+    if pressed && file {
+        // In File there is no search to end: it is File that it leaves.
+        resp.surrender_focus();
+        crate::backstage::leave(app);
+    } else if pressed {
         app.search_text.clear();
         // (The search of the mail is the main window's: one of People's own leaves it, #287.)
         if main {
@@ -329,6 +341,7 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     egui::Popup::menu(&sresp).show(|ui| {
         for (scope, name, code) in scopes {
             if ui.selectable_label(scope == now, name).clicked() {
+                crate::backstage::leave(app);
                 let query = app.session.view.search.clone();
                 let _ = app.execute("view.search", json!({"query": query, "scope": code}));
                 ui.close();
@@ -659,7 +672,7 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
                         // Reading pane: right, bottom, off.
-                        if app.session.view.module == Module::Mail {
+                        if app.session.view.module == Module::Mail && !app.ui.backstage {
                             let pane = app.session.view.reading_pane;
                             for (icon, value, on, tip) in [
                                 ("list", "off", pane == Pane::Off, tl_later!("Reading pane off")),

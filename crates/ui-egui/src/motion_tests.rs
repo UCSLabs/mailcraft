@@ -129,7 +129,7 @@ fn click(harness: &mut egui_kittest::Harness<'static, MailApp>, pos: egui::Pos2)
     harness.run_steps(3);
 }
 
-/// File › Options › General has the choice, in both themes.
+/// File › Options › Appearance has the choice, in both themes.
 #[test]
 fn the_choice_is_in_options() {
     use egui_kittest::kittest::Queryable as _;
@@ -152,7 +152,7 @@ fn the_choice_is_in_options() {
             );
         harness.run_steps(4);
         let _ = harness.state_mut().execute("ui.dismissReminder", json!({"all": true}));
-        harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+        harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "appearance"})).unwrap();
         harness.run_steps(4);
         if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
             harness.render().unwrap().save(std::path::Path::new(&dir).join(format!("animations-{theme}.png"))).unwrap();

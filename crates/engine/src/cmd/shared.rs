@@ -37,7 +37,7 @@
 //! whether that is as it or on its behalf. The owner is asked for `Mail.Send.Shared` at the
 //! first send from one, by itself; when that, or Exchange, says no, the message is held in its
 //! Outbox with why, and never sent from the owner's own address. It has its own signatures, none
-//! until the owner chooses one (File › Options › Mail › Signatures).
+//! until the owner chooses one (File › Signatures).
 //!
 //! Its calendars are listed under **My Calendars** with the mailbox's address, unticked: ticking one
 //! reads them, through the owner's sign-in at the mailbox's own address, after the owner has been

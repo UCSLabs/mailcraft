@@ -36,14 +36,14 @@ fn the_command_sets_and_toggles_but_refuses_invalid_values() {
 
 #[cfg(target_os = "macos")]
 #[test]
-fn the_checkbox_is_in_general_on_by_default_in_light_and_dark() {
+fn the_checkbox_is_in_notifications_on_by_default_in_light_and_dark() {
     use egui_kittest::kittest::Queryable as _;
     for theme in ["light", "dark"] {
         let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), Services::default());
         app.session.driver.set_auto_sync(false);
         app.autosave = false;
         app.execute("ui.theme", json!({"value": theme})).unwrap();
-        app.execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+        app.execute("ui.backstage", json!({"value": true, "page": "options", "section": "notifications"})).unwrap();
         let mut harness = egui_kittest::Harness::builder()
             .with_accessibility_check(false)
             .allow_missing_glyphs()

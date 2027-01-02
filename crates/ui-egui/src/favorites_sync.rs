@@ -335,24 +335,9 @@ impl MailApp {
     }
 }
 
-/// File › Options: whether the folder pane shows Outlook's Favorites for an account that has
-/// them, and the way to connect them when its sign-in doesn't cover reading them yet. Nothing is
-/// shown while no account signs in with Microsoft.
-pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::Tokens) {
-    let ids: Vec<Id> = app.session.mailbox.accounts.iter().map(|a| a.id).collect();
-    if !ids.iter().any(|id| app.is_microsoft(*id)) {
-        return;
-    }
-    let mut outlook = !app.session.prefs.own_favorites;
-    let about = tl!(
-        "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
-    );
-    let resp = ui.checkbox(&mut outlook, tl!("Show the Favorites from Outlook in the folder pane")).on_hover_text(about);
-    app.hit.add("favoritesOption", 0, resp.rect);
-    if resp.changed() {
-        let _ = app.run("view.favorites", json!({"own": !outlook}));
-    }
-    if !outlook {
+/// Under the switch of File › Options that shows Outlook's Favorites in the folder pane.
+pub(crate) fn option_offer(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::Tokens) {
+    if app.session.prefs.own_favorites {
         return;
     }
     // The sign-in doesn't cover reading them yet: the same offer as under the Favorites heading.
@@ -361,8 +346,7 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::To
             Some(Note::Refused(why)) => tl!(&why).to_string(),
             _ => String::new(),
         };
-        ui.horizontal(|ui| {
-            ui.add_space(24.0);
+        crate::rtl::line_wrapped(ui, |ui| {
             let link = ui.link(tl!("Connect Outlook's Favorites")).on_hover_text(tl!(
                 "Sign in with Microsoft once more to let MailCraft read the folders you keep under Favorites in Outlook. They are only read, never changed, and everything else stays as it is."
             ));

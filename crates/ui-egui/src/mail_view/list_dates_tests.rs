@@ -103,7 +103,7 @@ fn the_choice_of_dates_has_a_name_for_a_screen_reader() {
     crate::i18n::set_current(crate::i18n::Lang::English);
     crate::i18n::set_region(None);
     let mut harness = window(|_| {});
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "reading"})).unwrap();
     harness.run_steps(3);
     let combos: Vec<_> = harness.root().query_all_by_role(egui::accesskit::Role::ComboBox).collect();
     let said: Vec<_> = combos.iter().map(|c| (c.accesskit_node().label(), c.accesskit_node().value())).collect();
@@ -323,7 +323,7 @@ fn the_field_says_what_is_wrong_and_keeps_the_last_good_format() {
     let mut harness = window(|app| {
         app.execute("file.options", json!({"listDates": "custom"})).unwrap();
     });
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "reading"})).unwrap();
     harness.run_steps(3);
     harness.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Dates in the message list").focus();
     harness.run_steps(2);
@@ -390,7 +390,7 @@ fn options_window() -> Window {
 }
 
 fn open_options(harness: &mut Window) {
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "reading"})).unwrap();
     harness.run_steps(3);
 }
 
@@ -444,14 +444,14 @@ fn a_wrong_draft_is_gone_when_options_is_opened_again_and_a_good_one_is_not_lost
         assert_eq!((field_text(&harness).as_str(), format_of(&harness).as_str()), ("d MMM yyyy", "d MMM yyyy"), "{page}");
     }
     // A click that leaves the page takes a good format with it.
-    for (label, format) in [("About", "d M"), ("Back", "dd MM")] {
+    for (label, format) in [("About", "d M"), ("Calendar", "dd MM")] {
         open_options(&mut harness);
         focus_field(&mut harness);
         type_over(&mut harness, format);
-        // (The rail's words are painted; Back stands above the first page.)
+        // (The words of the column and of the modules are painted.)
         let at = match label {
-            "About" => harness.state().hit.rect("backstagePage_about", 0).unwrap().center(),
-            _ => harness.state().hit.rect("backstagePage_info", 0).unwrap().center_top() - vec2(0.0, 30.0),
+            "About" => harness.state().hit.rect("filePage_about", 0).unwrap().center(),
+            _ => harness.state().hit.rect("module", 1).unwrap().center(),
         };
         harness.drag_at(at);
         harness.run_steps(1);
@@ -460,6 +460,13 @@ fn a_wrong_draft_is_gone_when_options_is_opened_again_and_a_good_one_is_not_lost
         assert_eq!(format_of(&harness), format, "{label}");
         assert_eq!(harness.state().ui.backstage, label == "About", "{label}");
     }
+    // So does another page of Options.
+    open_options(&mut harness);
+    focus_field(&mut harness);
+    type_over(&mut harness, "d MMM yy");
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "general"})).unwrap();
+    harness.run_steps(3);
+    assert_eq!(format_of(&harness), "d MMM yy");
 }
 
 /// In a single line the whole date is under the pointer only where the date is drawn.

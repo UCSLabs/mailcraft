@@ -446,7 +446,13 @@ msgid "12 months"
 msgstr "12 חודשים"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "12-hour"
+msgstr "12 שעות"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "12-hour (3:05 PM)"
 msgstr "12 שעות (3:05 PM)"
@@ -506,7 +512,13 @@ msgid "2. When they have approved MailCraft, come back here and sign in again."
 msgstr "2. לאחר שמנהל המערכת יאשר את MailCraft, חזרו לכאן והתחברו שוב."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "24-hour"
+msgstr "24 שעות"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "24-hour (15:05)"
 msgstr "24 שעות (15:05)"
@@ -728,6 +740,12 @@ msgstr "לוח שנה של עמית, לפי כתובתו, באמצעות חשב�
 #, fuzzy
 msgid "A condition, or the exceptions of one kind together, can look for at most 20 words or addresses."
 msgstr "תנאי, או כל החריגות מסוג אחד יחד, יכולים לחפש עד 20 מילים או כתובות."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "A contact an agent made or gave an address to doesn't count until you edit it."
+msgstr "איש קשר שסוכן יצר או נתן לו כתובת אינו נחשב עד לעריכתו."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -1005,17 +1023,17 @@ msgstr "חלק ממפתח זה הוא מסוג RSA (ייתכן שתת-מפתח �
 msgid "A picture couldn't be downloaded."
 msgstr "לא ניתן להוריד את התמונה."
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/reading/remote.rs
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A picture on the web tells its sender that you opened the message, and when."
+msgstr "תמונה מהאינטרנט מדווחת לשולח שההודעה נפתחה, ומתי."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "A picture on the web tells its sender that you opened the message, and when. Left off, pictures are downloaded only for the messages, senders and domains you say."
 msgstr "תמונה מהאינטרנט מדווחת לשולח שההודעה נפתחה, ומתי. כשהאפשרות כבויה, התמונות מורדות רק עבור ההודעות, השולחים והדומיינים שנבחרו."
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "A picture you asked for is kept for a month, so that reading the message again doesn't ask its sender's server again. Nothing kept is ever run, and it is checked like a new download before it is shown."
-msgstr "תמונה שהורדתה אושרה נשמרת למשך חודש, כדי שקריאה חוזרת של ההודעה לא תפנה שוב לשרת השולח. דבר מהשמור אינו מורץ לעולם, והתמונה נבדקת כהורדה חדשה לפני הצגתה."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/ui-egui/src/account_setup.rs
@@ -1030,7 +1048,13 @@ msgid "A preview may omit some content from the original file."
 msgstr "תצוגה מקדימה עשויה להשמיט חלק מהתוכן של הקובץ המקורי."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A program on this computer opens the file, with your permissions"
+msgstr "תוכנה במחשב זה פותחת את הקובץ, עם ההרשאות שלך"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "A quote is opened and not closed."
 msgstr "נפתחה מירכה ולא נסגרה."
@@ -1192,10 +1216,22 @@ msgid "A time zone of its own"
 msgstr "אזור זמן משלו"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "קישור מעקב שעובר דרך השרת של השולח או של שירות אבטחה עדיין מודיע להם על הלחיצה שלך."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
 msgstr "כתובת אתר, כתובת דוא\"ל, מספר טלפון (tel:) או כתובת אחרת כגון ms-settings:network-vpn. אם לא נבחר דבר, הכתובת מוכנסת כפי שהיא."
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "A white page, with the colours the sender chose"
+msgstr "דף לבן, בצבעים שהשולח בחר"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -1249,6 +1285,12 @@ msgstr "אודות MailCraft"
 msgid "About {size} of mail older than {window} will be removed from this computer. It stays on the server."
 msgstr "כ־{size} של דואר שגילו עולה על {window} יוסר מהמחשב. הדואר יישאר בשרת."
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Above after Up, below after Down or a click"
+msgstr "שמעל אחרי חץ למעלה, שמתחת אחרי חץ למטה או לחיצה"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -1256,7 +1298,7 @@ msgid "Above the status bar"
 msgstr "מעל שורת המצב"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Accent"
 msgstr "צבע הדגשה"
@@ -1266,12 +1308,6 @@ msgstr "צבע הדגשה"
 #, fuzzy
 msgid "Accent Colour"
 msgstr "צבע הדגשה"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Accent colour as hex"
-msgstr "צבע הדגשה כערך הקסדצימלי"
 
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -1379,6 +1415,12 @@ msgstr "חתימת החשבון"
 msgid "Accounts"
 msgstr "חשבונות"
 
+#. interface, name
+#: crates/ui-egui/src/options.rs
+#, fuzzy
+msgid "Accounts and sync"
+msgstr "חשבונות וסנכרון"
+
 #. interface, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -1398,7 +1440,7 @@ msgid "Actual Size"
 msgstr "גודל בפועל"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/organisation.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
 msgid "Add"
 msgstr "הוספה"
@@ -1824,31 +1866,19 @@ msgid "After 5 seconds"
 msgstr "לאחר 5 שניות"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "After Send, a message waits in the Outbox for this long and shows Undo. Off sends it with the next Send/Receive."
-msgstr "לאחר לחיצה על שליחה, הודעה ממתינה בתיבת הדואר היוצא למשך זמן זה ומציגה אפשרות לביטול. כשהאפשרות כבויה, ההודעה נשלחת בשליחה/קבלה הבאה."
-
-#. interface
 #: crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "After a time from now"
 msgstr "בעוד זמן מעכשיו"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "After moving or deleting"
 msgstr "לאחר העברה או מחיקה"
 
 #. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
-msgstr "לאחר אישור, אישור בסימן שאלה או דחייה של בקשה לפגישה בדואר, או הסרה של פגישה מבוטלת מלוח השנה, ההודעה עוברת אל 'פריטים שנמחקו'. כשהאפשרות כבויה, היא נשארת במקומה ומציגה את התשובה שנמסרה."
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "After {n} second"
 msgid_plural "After {n} seconds"
@@ -1868,10 +1898,10 @@ msgid "Agree to the addresses outside your identity provider's domain, or enter 
 msgstr "יש לאשר את הכתובות שמחוץ לדומיין של ספק הזהויות, או להזין כתובות אחרות"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/options/notifications.rs
 #, fuzzy
-msgid "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
-msgstr "ההתראות מציינות רק שהגיע דואר או שהגיע מועדה של תזכורת. מתאים למסך משותף, או להתראות שמוצגות כשהמחשב נעול."
+msgid "Alerts say only that mail arrived or a reminder is due"
+msgstr "ההתראות מציינות רק שהגיע דואר או שהגיע מועדה של תזכורת"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -1892,7 +1922,7 @@ msgid "Align Text"
 msgstr "יישור טקסט"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt crates/engine/src/session.rs crates/model/src/offline.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/keep_offline.rs crates/ui-egui/src/printing.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt crates/engine/src/session.rs crates/model/src/offline.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/keep_offline.rs crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "All"
 msgstr "הכול"
@@ -2392,7 +2422,7 @@ msgid "Android closed MailCraft while Microsoft's page was open, so that sign-in
 msgstr "Android סגר את MailCraft בזמן שהדף של Microsoft היה פתוח, ולכן לא ניתן היה להשלים את ההתחברות. דבר לא נוסף."
 
 #. command label, interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Animations"
 msgstr "הנפשות"
@@ -2511,8 +2541,8 @@ msgstr "כל ספק שמציע IMAP. נכנסים עם סיסמה, או עם ס�
 msgid "Anything still waiting to go to the server goes first: mail in the Outbox, and flags and moves made while you were offline. If MailCraft can't reach the server, the switch waits until it can."
 msgstr "כל מה שעדיין ממתין להישלח לשרת יישלח תחילה: דואר בתיבת הדואר היוצא, וכן דגלים והעברות שבוצעו בזמן עבודה במצב לא מקוון. אם MailCraft לא מצליח להגיע לשרת, המעבר ימתין עד שיתאפשר חיבור."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "Appearance"
 msgstr "מראה"
@@ -2522,6 +2552,12 @@ msgstr "מראה"
 #, fuzzy
 msgid "Application (client) ID"
 msgstr "מזהה יישום (לקוח)"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "Application IDs"
+msgstr "מזהי יישום"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/ribbon.rs
@@ -2721,6 +2757,12 @@ msgstr "פעילות חוזרת"
 msgid "Appointment Window"
 msgstr "חלון פגישה"
 
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Appointments and meetings"
+msgstr "פעילויות ופגישות"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/share.rs
 #, fuzzy
@@ -2820,6 +2862,12 @@ msgstr "ככרטיסיות מעל תיבת הדואר הנכנס"
 #, fuzzy
 msgid "As recipients see it"
 msgstr "כפי שהנמענים רואים אותה"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "As you type"
+msgstr "תוך כדי הקלדה"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -3050,13 +3098,13 @@ msgid "At most {n} requests by mail go at once."
 msgstr "לכל היותר {n} בקשות בדואר נשלחות בבת אחת."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "At once"
 msgstr "מיד"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/options/calendar.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "At start time"
 msgstr "בשעת ההתחלה"
@@ -3151,8 +3199,14 @@ msgstr "אפשרויות קובץ מצורף"
 msgid "Attachment options for {name}"
 msgstr "אפשרויות לקובץ המצורף {name}"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Attachment preview warnings"
+msgstr "אזהרות בתצוגה מקדימה של קבצים מצורפים"
+
 #. android, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/mail.rs crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/mail.rs crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Attachments"
 msgstr "קבצים מצורפים"
@@ -3212,7 +3266,7 @@ msgid "AutoArchive"
 msgstr "העברה אוטומטית לארכיון"
 
 #. interface
-#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/options/general.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Automatic"
 msgstr "אוטומטי"
@@ -3224,13 +3278,13 @@ msgid "Automatic (OAUTHBEARER, else XOAUTH2)"
 msgstr "אוטומטי (OAUTHBEARER, ואחרת XOAUTH2)"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Automatic (as short as possible)"
 msgstr "אוטומטי (קצר ככל האפשר)"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "Automatic (the language's)"
 msgstr "אוטומטי (לפי השפה)"
@@ -3254,7 +3308,7 @@ msgid "Automatic Replies for {address}"
 msgstr "תשובות אוטומטיות עבור {address}"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Automatic bulleted and numbered lists"
 msgstr "רשימות תבליטים ומספור אוטומטיות"
@@ -3398,7 +3452,7 @@ msgid "Available formats:"
 msgstr "תבניות זמינות:"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Back"
 msgstr "חזרה"
@@ -3518,7 +3572,7 @@ msgid "Blocked Senders"
 msgstr "שולחים חסומים"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Blue"
 msgstr "כחול"
@@ -3686,7 +3740,7 @@ msgid "By mail"
 msgstr "בדוא\"ל"
 
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/options.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Calendar"
 msgstr "לוח שנה"
@@ -4002,16 +4056,10 @@ msgid "Cancelled"
 msgstr "בוטל"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Capitalize the first word of sentences"
 msgstr "שימוש באות רישית במילה הראשונה בכל משפט"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Capitalizes after you finish typing a word. Undo restores what you typed."
-msgstr "משנה לאות רישית לאחר סיום הקלדת המילה. ביטול הפעולה משחזר את מה שהוקלד."
 
 #. interface, name
 #: crates/engine/src/session.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
@@ -4180,6 +4228,12 @@ msgstr "מרכוז"
 #, fuzzy
 msgid "Certificates"
 msgstr "תעודות דיגיטליות"
+
+#. interface
+#: crates/ui-egui/src/options/security.rs
+#, fuzzy
+msgid "Certificates and keys"
+msgstr "תעודות ומפתחות"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
@@ -4490,7 +4544,7 @@ msgid "Check for new versions"
 msgstr "בדיקת גרסאות חדשות"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Check spelling as you type"
 msgstr "בדיקת איות תוך כדי הקלדה"
@@ -4718,7 +4772,7 @@ msgid "Clean Up"
 msgstr "ניקוי"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/reading/remote.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/options.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "Clear"
 msgstr "ניקוי"
@@ -4838,7 +4892,7 @@ msgid "Clipboard"
 msgstr "לוח"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "Clock"
 msgstr "שעון"
@@ -4910,7 +4964,7 @@ msgid "Close this shared mailbox and remove the mail kept for it here. Nothing o
 msgstr "יש לסגור תיבת דואר משותפת זו ולהסיר את הדואר שנשמר עבורה כאן. דבר אינו משתנה בשרת."
 
 #. command label, interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "Close to system tray"
 msgstr "סגירה למגש המערכת"
@@ -4974,6 +5028,12 @@ msgstr "מזער את רצועת הכלים"
 #, fuzzy
 msgid "Colour"
 msgstr "צבע"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Colours"
+msgstr "צבעים"
 
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
@@ -5725,6 +5785,12 @@ msgstr "להתייחס לדואר מתחום זה כדואר מתוך הארגו
 msgid "Country"
 msgstr "מדינה"
 
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "Counts your own Inboxes. macOS's notification settings can hide it too."
+msgstr "נספרות רק תיבות הדואר הנכנס שלך. גם הגדרות ההתראות של macOS עשויות להסתיר את המספר."
+
 #. name
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -5780,7 +5846,7 @@ msgid "Current View"
 msgstr "תצוגה נוכחית"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Custom"
 msgstr "מותאם אישית"
@@ -5792,13 +5858,19 @@ msgid "Custom Dictionary…"
 msgstr "מילון מותאם אישית…"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/accent_picker.rs crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Custom color"
 msgstr "צבע מותאם אישית"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Custom color as hex"
+msgstr "צבע מותאם אישית כערך הקסדצימלי"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Custom dictionary"
 msgstr "מילון מותאם אישית"
@@ -5864,7 +5936,7 @@ msgid "Dark page in the dark theme"
 msgstr "דף כהה בערכת הנושא הכהה"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Dark theme"
 msgstr "ערכת נושא כהה"
@@ -5922,7 +5994,7 @@ msgid "Date and Time"
 msgstr "תאריך ושעה"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Date format"
 msgstr "תבנית תאריך"
@@ -5934,7 +6006,7 @@ msgid "Date received"
 msgstr "תאריך קבלה"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Dates in the message list"
 msgstr "תאריכים ברשימת ההודעות"
@@ -6048,7 +6120,7 @@ msgid "Default account"
 msgstr "חשבון ברירת מחדל"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "שפת איות ברירת מחדל"
@@ -6282,7 +6354,7 @@ msgid "Desktop Alerts"
 msgstr "התראות שולחן עבודה"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/notifications.rs
 #, fuzzy
 msgid "Desktop alerts"
 msgstr "התראות שולחן עבודה"
@@ -6358,18 +6430,6 @@ msgstr "חתימות דיגיטליות…"
 #, fuzzy
 msgid "Digital signature can't be checked"
 msgstr "לא ניתן לאמת את החתימה הדיגיטלית"
-
-#. interface
-#: crates/ui-egui/src/security.rs
-#, fuzzy
-msgid "Digital signatures and encryption"
-msgstr "חתימות דיגיטליות והצפנה"
-
-#. interface
-#: crates/ui-egui/src/security.rs
-#, fuzzy
-msgid "Digital signatures are checked with these. They are collected from Digitally signed mail you receive, or imported here."
-msgstr "חתימות דיגיטליות נבדקות באמצעותם. הם נאספים מדואר חתום דיגיטלית שמתקבל, או מיובאים לכאן."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -6527,6 +6587,12 @@ msgstr "לא למסור לפני תאריך ושעה"
 msgid "Do not deliver before:"
 msgstr "לא למסור לפני:"
 
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "Dock"
+msgstr "Dock"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -6534,10 +6600,10 @@ msgid "Doesn't repeat"
 msgstr "ללא חזרה"
 
 #. interface
-#: crates/ui-egui/src/organisation.rs
+#: crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
-msgid "Domain, such as example.org"
-msgstr "שם תחום, למשל example.org"
+msgid "Domains of your organisation"
+msgstr "שמות התחום של הארגון"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -6762,13 +6828,13 @@ msgid "Download pictures in every message without asking, except in Junk E-mail.
 msgstr "הורדת תמונות בכל הודעה מבלי לשאול, למעט בדואר זבל. שם תוצג בקשת אישור תחילה; ניתן לכבות זאת שוב תחת קובץ › אפשרויות."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/reading/remote.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Download pictures in mail automatically"
 msgstr "הורדת תמונות בדואר באופן אוטומטי"
 
 #. interface
-#: crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Download pictures in mail from people in my contacts"
 msgstr "הורדת תמונות בדואר מאנשים שבאנשי הקשר שלי"
@@ -6810,7 +6876,7 @@ msgid "Downloaded automatically"
 msgstr "הורדה אוטומטית"
 
 #. interface
-#: crates/ui-egui/src/data_removal.rs
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Downloaded pictures"
 msgstr "תמונות שהורדו"
@@ -7138,10 +7204,10 @@ msgid "Edit task"
 msgstr "עריכת משימה"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
-msgid "Edit the original message in replies and forwards as part of my text"
-msgstr "ערוך את ההודעה המקורית בתשובות ובהעברות כחלק מהטקסט שלי"
+msgid "Edit the original as part of my text"
+msgstr "עריכת ההודעה המקורית כחלק מהטקסט שלי"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/ribbon.rs
@@ -7304,7 +7370,7 @@ msgid "Encryption"
 msgstr "הצפנה"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "End"
 msgstr "סיום"
@@ -7420,7 +7486,7 @@ msgid "Every message with this signature gets heavier by as much."
 msgstr "גודלה של כל הודעה הכוללת חתימה זו יגדל בהתאם."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Every minute"
 msgstr "כל דקה"
@@ -7480,7 +7546,7 @@ msgstr[0] "כל {n} דקה"
 msgstr[1] "כל {n} דקות"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Every {n} minutes"
 msgstr "כל {n} דקות"
@@ -7566,8 +7632,8 @@ msgstr "כל מה שנשמר בטלפון זה הוסר."
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Everything the interface does is a command: {commands} of them, covering {percent}% of the feature catalog. The command line, the control channel and the MCP server run the same commands."
-msgstr "כל פעולה שהממשק מבצע היא פקודה: {commands} פקודות, המכסות {percent}% מקטלוג היכולות. שורת הפקודה, ערוץ הבקרה ושרת ה־MCP מריצים את אותן הפקודות."
+msgid "Everything the interface does is a command: {commands} of them, for {done} of the {all} Outlook features on our list. The command line, the control channel and the MCP server run the same commands."
+msgstr "כל פעולה שהממשק מבצע היא פקודה: {commands} פקודות, עבור {done} מתוך {all} היכולות של Outlook שברשימה שלנו. שורת הפקודה, ערוץ הבקרה ושרת ה־MCP מריצים את אותן הפקודות."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -7788,7 +7854,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "נותרו כאן פחות משני אנשי קשר, ולכן אין מה למזג."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "קובץ"
@@ -7928,6 +7994,12 @@ msgstr "חיפוש מועד"
 #, fuzzy
 msgid "Find a font"
 msgstr "חיפוש גופן"
+
+#. interface
+#: crates/ui-egui/src/options.rs
+#, fuzzy
+msgid "Find a setting"
+msgstr "חיפוש הגדרה"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -8160,6 +8232,12 @@ msgid "Folder name"
 msgstr "שם התיקייה"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Folder pane"
+msgstr "חלונית תיקיות"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Folder {folder} ({n} of {of})"
@@ -8212,6 +8290,12 @@ msgid "Follow system"
 msgstr "לפי הגדרות המערכת"
 
 #. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Follow this computer's time zone"
+msgstr "לפי אזור הזמן של מחשב זה"
+
+#. interface
 #: crates/ui-egui/src/alerts.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "Follow up"
@@ -8248,12 +8332,6 @@ msgid "Font Size"
 msgstr "גודל גופן"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."
-msgstr "עבור חשבונות IMAP. חשבונות Microsoft ושרת Exchange שומרים דואר לפי ההגדרה ״דואר לשמירה במצב לא מקוון״ תחת קובץ › מידע."
-
-#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "For a mail server your organisation runs itself. MailCraft looks for the server from your address, or you can type its address in Server settings. Nothing is sent until you press Connect."
@@ -8272,10 +8350,10 @@ msgid "For a server that wants a user name and password of its own, such as anot
 msgstr "לשרת שדורש שם משתמש וסיסמה משלו, כמו ממסר של ספק אחר."
 
 #. interface
-#: crates/ui-egui/src/favorites_sync.rs
+#: crates/ui-egui/src/options/security.rs
 #, fuzzy
-msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
-msgstr "עבור חשבון שנכנס באמצעות Microsoft: התיקיות שמוגדרות תחת מועדפים ב־Outlook, באותו סדר. הן נקראות מהשרת ולעולם אינן משתנות שם. בלי אפשרות זו, יוצגו המועדפים שסומנו ב־MailCraft."
+msgid "For checking Digital signatures. Collected from signed mail, or imported."
+msgstr "לבדיקת חתימות דיגיטליות. נאספים מדואר חתום, או מיובאים."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -8308,10 +8386,22 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "לעת עתה התשובות האוטומטיות אינן משתנות: {error}"
 
 #. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "For reminders"
+msgstr "עבור תזכורות"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
 msgstr "לשעות הדואר של חשבון זה ברשימה ובחלונית הקריאה. בלעדיו, הן לפי קובץ › אפשרויות."
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "For your own Inboxes, while another window is in front"
+msgstr "עבור תיבות הדואר הנכנס שלך, כאשר חלון אחר נמצא בחזית"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -8622,7 +8712,7 @@ msgid "GNOME sign-in is unavailable."
 msgstr "הכניסה ל-GNOME אינה זמינה."
 
 #. interface, name, ribbon location
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "General"
 msgstr "כללי"
@@ -8868,7 +8958,7 @@ msgid "Go back to version {version}"
 msgstr "חזרה לגרסה {version}"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Go on the way I was going"
 msgstr "להמשיך באותו כיוון"
@@ -8892,13 +8982,13 @@ msgid "Go to the folder"
 msgstr "מעבר לתיקייה"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Go to the message above"
 msgstr "מעבר להודעה שמעל"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Go to the message below"
 msgstr "מעבר להודעה שמתחת"
@@ -8939,6 +9029,12 @@ msgstr "Google"
 msgid "Google (built in)"
 msgstr "Google (מובנה)"
 
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "Google Desktop"
+msgstr "Google Desktop"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -8946,7 +9042,7 @@ msgid "Google Desktop Application ID"
 msgstr "מזהה יישום שולחן עבודה של Google"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Google Desktop application ID"
 msgstr "מזהה יישום שולחן עבודה של Google"
@@ -9054,7 +9150,7 @@ msgid "Grab bag"
 msgstr "שונות"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Graphite"
 msgstr "גרפיט"
@@ -9276,7 +9372,7 @@ msgid "Hide details"
 msgstr "הסתרת פרטים"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/options/notifications.rs
 #, fuzzy
 msgid "Hide names and subjects in desktop alerts and window titles"
 msgstr "הסתרת שמות ונושאים בהתראות שולחן העבודה ובכותרות החלונות"
@@ -9342,7 +9438,7 @@ msgid "High Importance"
 msgstr "חשיבות גבוהה"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "High contrast"
 msgstr "ניגודיות גבוהה"
@@ -9454,6 +9550,12 @@ msgid "How would you like to add it?"
 msgstr "באיזו דרך להוסיף אותו?"
 
 #. interface
+#: crates/ui-egui/src/options/accent_picker.rs
+#, fuzzy
+msgid "Hue"
+msgstr "גוון"
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "I Have the Copy: Open It"
@@ -9494,6 +9596,12 @@ msgstr "אני מנהל מערכת: אישור עבור הארגון שלי"
 #, fuzzy
 msgid "IMAP Fetch Request"
 msgstr "בקשת הורדת IMAP"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "IMAP accounts only. Others use Mail to keep offline, in File › Info."
+msgstr "חשבונות IMAP בלבד. אחרים פועלים לפי ״דואר לשמירה במצב לא מקוון״, תחת קובץ › מידע."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -9657,13 +9765,13 @@ msgid "Ignore Once"
 msgstr "התעלמות פעם אחת"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Ignore words in UPPERCASE"
 msgstr "התעלמות ממילים באותיות רישיות"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Ignore words that contain numbers"
 msgstr "התעלמות ממילים המכילות מספרים"
@@ -9905,6 +10013,18 @@ msgid "Importing… {messages} of {total}"
 msgstr "מתבצע ייבוא… {messages} מתוך {total}"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Import…"
+msgstr "ייבוא…"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "In Junk E-mail they are always shown by name"
+msgstr "בדואר זבל הם מוצגים תמיד בשמם"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "In Junk E-mail, preview an attachment from its menu."
@@ -9947,6 +10067,12 @@ msgid "In one click"
 msgstr "בלחיצה אחת"
 
 #. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "In replies and forwards"
+msgstr "בתשובות ובהעברות"
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "In the Authorization header (client_secret_basic)"
@@ -9963,6 +10089,12 @@ msgstr "בתיבת הדואר היוצא: ההודעה בדרך"
 #, fuzzy
 msgid "In the Outbox: it waits for its time"
 msgstr "בתיבת הדואר היוצא: ההודעה ממתינה למועד שלה"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "In the desktop program only"
+msgstr "רק בתוכנת שולחן העבודה"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -10031,7 +10163,7 @@ msgid "Include diagnostics"
 msgstr "הכללת נתוני אבחון"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Include the original message when replying"
 msgstr "הכללת ההודעה המקורית במענה"
@@ -10126,6 +10258,12 @@ msgstr "התקנת עדכונים באופן אוטומטי"
 msgid "Install updates automatically"
 msgstr "התקנת עדכונים באופן אוטומטי"
 
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Instead of those in your Microsoft 365 mailbox"
+msgstr "במקום אלה שבתיבת הדואר ב־Microsoft 365"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -10145,13 +10283,13 @@ msgid "Interface Theme"
 msgstr "ערכת נושא לממשק"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Interface size"
 msgstr "גודל הממשק"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Interface theme"
 msgstr "ערכת הנושא של הממשק"
@@ -10737,12 +10875,6 @@ msgid "Keep Mail Within This Device's Limits"
 msgstr "שמירת דואר במגבלות המכשיר הזה"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
-msgstr "השארת MailCraft פועל עבור דואר ותזכורות גם בעת סגירת החלון. יש ללחוץ על הסמל שלו ליד השעון כדי להציג אותו שוב, או לבחור ״יציאה״ מתפריט הסמל. אם אין מגש מערכת זמין, סגירת החלון תביא ליציאה מ־MailCraft."
-
-#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Keep Read-Only"
@@ -10797,7 +10929,7 @@ msgid "Keep data"
 msgstr "שמירת נתונים"
 
 #. interface
-#: crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Keep downloaded pictures on this computer"
 msgstr "שמירת תמונות שהורדו במחשב זה"
@@ -10922,6 +11054,12 @@ msgstr "שמירה על סנכרון"
 msgid "Kept Public key"
 msgstr "מפתח ציבורי שמור"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Kept for a month, so that the sender's server isn't asked again"
+msgstr "נשמרות למשך חודש, כדי שלא תהיה פנייה חוזרת לשרת השולח"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -10929,10 +11067,10 @@ msgid "Kept in"
 msgstr "נשמר ב־"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
-msgid "Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time MailCraft starts."
-msgstr "נשמר במאגר פרטי ההתחברות של המערכת, ולעולם לא בתיבת הדואר או בהגדרותיה. בלעדיו תידרש כניסה מחדש בכל פעם ש־MailCraft מופעל."
+msgid "Kept in the system's credential store, never in the mailbox or its settings"
+msgstr "נשמר במאגר פרטי ההתחברות של המערכת, ולעולם לא בתיבת הדואר או בהגדרותיה"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -11007,16 +11145,22 @@ msgid "Keychain"
 msgstr "צרור מפתחות"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Label"
 msgstr "תווית"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/options/general.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Language"
 msgstr "שפה"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "Language and time"
+msgstr "שפה וזמן"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -11487,7 +11631,7 @@ msgid "Looks like a brand."
 msgstr "נראה כמו שם מותג."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "Looks like: {example}"
 msgstr "ייראה כך: {example}"
@@ -11541,7 +11685,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "נוצר בתוכנה אחרת או באינטרנט, וכולל חלקים ש־MailCraft אינו יכול להציג"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "דואר"
@@ -11551,6 +11695,12 @@ msgstr "דואר"
 #, fuzzy
 msgid "Mail Kept on This Device"
 msgstr "דואר שנשמר במכשיר זה"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "Mail and reminders keep coming after you close the window. To quit, use the icon's menu."
+msgstr "דואר ותזכורות ממשיכים להגיע גם לאחר סגירת החלון. ליציאה יש להשתמש בתפריט הסמל."
 
 #. interface
 #: crates/ui-egui/src/close_to_tray.rs
@@ -11599,6 +11749,12 @@ msgstr "תיקיית דואר: {folder} של החשבון"
 #, fuzzy
 msgid "Mail from another mailbox can't go into an Outbox: the next Send/Receive would send it"
 msgstr "דואר מתיבת דואר אחרת אינו יכול לעבור לתיבת דואר יוצא: פעולת השליחה והקבלה הבאה תשלח אותו"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "Mail from these domains is not marked External"
+msgstr "דואר משמות תחום אלה אינו מסומן כחיצוני"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -11745,10 +11901,10 @@ msgid "Mail, calendar, people and tasks, written from scratch in Rust. It runs n
 msgstr "דואר, לוח שנה, אנשי קשר ומשימות, שנכתבו מאפס ב־Rust. היישום פועל באופן טבעי ב־macOS, Windows, Linux ו־BSD, וכן בדפדפן."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
-msgid "Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks."
-msgstr "דואר, או המודול שהיה פתוח כש-MailCraft נסגר: דואר, לוח שנה, אנשי קשר או משימות."
+msgid "Mail, or what was open when MailCraft was closed"
+msgstr "דואר, או מה שהיה פתוח כש־MailCraft נסגר"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -12366,12 +12522,6 @@ msgstr "סימון המפתח כמאומת"
 msgid "Mark Shown Message Read"
 msgstr "סימון ההודעה המוצגת כנקראה"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Mark a message as read when it is opened in the reading pane"
-msgstr "סימון הודעה כנקראה בעת פתיחתה בחלונית הקריאה"
-
 #. command label, interface
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs
 #, fuzzy
@@ -12390,6 +12540,12 @@ msgstr "סימון כלא נקרא"
 msgid "Mark as read"
 msgstr "סימון כנקרא"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Mark as read in the reading pane"
+msgstr "סימון כנקרא בחלונית הקריאה"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt crates/ui-egui/src/mail_view.rs
 #, fuzzy
@@ -12403,7 +12559,7 @@ msgid "Mark as verified"
 msgstr "סימון כמאומת"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Mark it as read"
 msgstr "סימון כנקראה"
@@ -12520,6 +12676,12 @@ msgstr "פרטי ההודעה"
 msgid "Message Preview"
 msgstr "תצוגה מקדימה של הודעה"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Message list"
+msgstr "רשימת ההודעות"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 #, fuzzy
@@ -12559,8 +12721,8 @@ msgstr "הודעות שכבר נמצאות בתיקייה זו אינן נכלל
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Messages are shown without running anything in them, and the pictures a message keeps on the web are downloaded only when you ask. Passwords are kept in memory only while the app is open."
-msgstr "הודעות מוצגות מבלי להריץ שום קוד שבהן, ותמונות שהודעה מקשרת אליהן מהרשת מורדות רק כשאתה מבקש. סיסמאות נשמרות בזיכרון רק בזמן שהיישום פתוח."
+msgid "Messages are shown without running anything in them, and the pictures a message keeps on the web are downloaded only when you ask. Passwords are kept in memory, or in the system's credential store if you choose to remember them."
+msgstr "הודעות מוצגות מבלי להריץ שום דבר שבהן, ותמונות שההודעה שומרת באינטרנט מורדות רק לפי בקשה. סיסמאות נשמרות בזיכרון, או במאגר פרטי ההתחברות של המערכת אם נבחר לזכור אותן."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -12573,6 +12735,12 @@ msgstr "הודעות שנמחקו מתוך ״{name}״ עדיין נמצאות ב
 #, fuzzy
 msgid "Messages from Sender"
 msgstr "הודעות מאת השולח"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Messages in the dark theme"
+msgstr "הודעות בערכת הנושא הכהה"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -12591,12 +12759,6 @@ msgstr "מספר ההודעות בתיקייה לפי ספירת השרת בעת
 #, fuzzy
 msgid "Messages in the folder itself"
 msgstr "הודעות בתיקייה עצמה"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Messages keep the colours their senders chose, on a white page, while the rest of the window stays dark."
-msgstr "הודעות שומרות על הצבעים שבחרו שולחיהן, על דף לבן, בעוד ששאר החלון נשאר כהה."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -12617,7 +12779,7 @@ msgid "Messages on a Light Background"
 msgstr "הודעות על רקע בהיר"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Messages to download per folder"
 msgstr "מספר הודעות להורדה בכל תיקייה"
@@ -12628,8 +12790,8 @@ msgstr "מספר הודעות להורדה בכל תיקייה"
 msgid "Messages waiting to be sent"
 msgstr "הודעות שממתינות לשליחה"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Microsoft"
 msgstr "Microsoft"
@@ -12652,6 +12814,12 @@ msgstr "דואר של Microsoft 365 נוסף כחשבון Microsoft: ההתחב�
 msgid "Microsoft 365 or Outlook.com (built in)"
 msgstr "Microsoft 365 או Outlook.com (מובנה)"
 
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Microsoft 365, mailbox, office"
+msgstr "Microsoft 365, תיבת דואר, משרד, עבודה"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -12671,7 +12839,7 @@ msgid "Microsoft answered: {words}"
 msgstr "תשובת Microsoft: {words}"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Microsoft application ID"
 msgstr "מזהה יישום של Microsoft"
@@ -13497,7 +13665,7 @@ msgid "Navy"
 msgstr "כחול כהה"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Needed for Outlook.com and Microsoft 365 accounts"
 msgstr "נדרש עבור חשבונות Outlook.com ו־Microsoft 365"
@@ -13537,6 +13705,12 @@ msgstr "לעולם לא לחסום את השולח"
 #, fuzzy
 msgid "Never Block Sender's Domain"
 msgstr "לעולם לא לחסום את הדומיין של השולח"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Never changed on the server. Turned off, the ones you mark in MailCraft are shown."
+msgstr "לעולם לא משתנים בשרת. כשהאפשרות כבויה, מוצגים המועדפים שסומנו ב־MailCraft."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -13773,6 +13947,12 @@ msgstr "הודעה חדשה"
 #, fuzzy
 msgid "New messages"
 msgstr "הודעות חדשות"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "New messages and replies"
+msgstr "הודעות חדשות ותשובות"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt
@@ -14343,6 +14523,12 @@ msgid "No server answered at the usual places for this address. Check the networ
 msgstr "לא התקבלה תשובה מאף שרת בכתובות המקובלות עבור כתובת זו. יש לבדוק את חיבור הרשת, או להזין את כתובת השרת בהגדרות השרת."
 
 #. interface
+#: crates/ui-egui/src/options.rs
+#, fuzzy
+msgid "No settings found"
+msgstr "לא נמצאו הגדרות"
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "No sign-in with Microsoft is under way"
@@ -14493,7 +14679,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "אף אחד מאנשי הקשר אינו תואם, או שקיימת יותר מהתאמה אחת, עבור: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/options/calendar.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "ללא"
@@ -15062,8 +15248,8 @@ msgstr "דבר לא נשלח: תיבת הדואר של הכרטיסייה הזו
 msgid "Notification buttons"
 msgstr "לחצני התראה"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface, name, ribbon location
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/lib.rs crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "Notifications"
 msgstr "התראות"
@@ -15147,16 +15333,10 @@ msgid "Of these, the following keep their messages' text and attachments in the 
 msgstr "מתוכם, הבאים שומרים את טקסט ההודעות ואת הקבצים המצורפים בתיקייה של תיבת הדואר עצמה: אם יועברו לבדם, הם יאבדו אותם. כדי לשמור אותם בשלמותם, יש להעתיק תחילה למקום אחר את כל התיקייה שבה נמצאת תיבת הדואר:"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/options/writing.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Off"
 msgstr "כבוי"
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
-msgstr "כבוי: תמונות נשמרות בזיכרון בלבד ויורדות שוב כשצריך אותן בפעם הבאה, ולכן השרת שלהן עשוי לראות יותר פתיחות."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
@@ -15195,10 +15375,16 @@ msgid "On"
 msgstr "מופעל"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
-msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
-msgstr "ב־Wayland, יש להפעיל מחדש את MailCraft לאחר הפעלת אפשרות זו. נדרשים שרת X11/XWayland זמין ומגש מערכת."
+msgid "On Wayland, this needs XWayland, a system tray and a restart of MailCraft."
+msgstr "ב־Wayland נדרשים XWayland, מגש מערכת והפעלה מחדש של MailCraft."
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "On Windows, a horizontal mouse wheel does it too"
+msgstr "ב־Windows, גם גלגלת עכבר אופקית עושה זאת"
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -15337,6 +15523,12 @@ msgstr "כשהיא מלאה, השרת אינו מקבל דואר חדש. כדא�
 #, fuzzy
 msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
 msgstr "לאחר שהשרת קיבל את הסיסמה, MailCraft שומר אותה במאגר פרטי ההתחברות של המערכת, בהתאם להגדרה תחת קובץ › אפשרויות."
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Once you answer one, or remove a cancelled meeting, its message goes to Deleted Items"
+msgstr "לאחר מענה לבקשה, או הסרה של פגישה שבוטלה, ההודעה עוברת אל 'פריטים שנמחקו'"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_answers.rs
@@ -15575,16 +15767,10 @@ msgid "Only used to fill in Microsoft's page for you."
 msgstr "משמש רק למילוי אוטומטי של הדף של Microsoft."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Only when I ask"
 msgstr "רק לפי בקשתי"
-
-#. interface
-#: crates/ui-egui/src/alerts.rs
-#, fuzzy
-msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
-msgstr "רק כאשר MailCraft אינו החלון הפעיל בחזית, ורק עבור תיבות הדואר הנכנס של החשבונות המקומיים."
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -15819,10 +16005,10 @@ msgid "Open in a Window of Its Own"
 msgstr "פתיחה בחלון נפרד"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
-msgid "Open new messages, replies and forwards in a new window"
-msgstr "פתיחת הודעות חדשות, תשובות והעברות בחלון חדש"
+msgid "Open in a new window"
+msgstr "פתיחה בחלון חדש"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -15999,6 +16185,12 @@ msgid "Opening Mail Attachment"
 msgstr "פתיחת קובץ מצורף לדואר"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Opening a message"
+msgstr "פתיחת הודעה"
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Opening this message…"
@@ -16172,18 +16364,6 @@ msgstr "ניתן לפתוח לוחות שנה של אנשים אחרים תחת 
 msgid "Otherwise a notification shows the sender and the subject, never the message text or its pictures. What shows on the lock screen follows the phone's own privacy setting."
 msgstr "אחרת, ההתראה תציג רק את השולח ואת הנושא, ולעולם לא את תוכן ההודעה או את התמונות שבה. מה שמופיע במסך הנעילה נקבע לפי הגדרת הפרטיות של הטלפון."
 
-#. interface
-#: crates/ui-egui/src/reading/attachment_pictures.rs
-#, fuzzy
-msgid "Otherwise they are shown by their names. In Junk E-mail they are always shown by their names."
-msgstr "אחרת הם יוצגו בשמם. בדואר זבל הם יוצגים תמיד בשמם."
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Otherwise they start in the reading pane, where Pop Out moves them into a window of their own."
-msgstr "אחרת הן נפתחות תחילה בחלונית הקריאה, ושם \"פתיחה בחלון נפרד\" תעביר אותן לחלון משלהן."
-
 #. name
 #: crates/model/src/calendar.rs
 #, fuzzy
@@ -16297,6 +16477,12 @@ msgstr "באיחור: תאריך היעד היה {when}"
 #, fuzzy
 msgid "Overlay"
 msgstr "תצוגת שכבות"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "PDF, images, open, viewer"
+msgstr "PDF, תמונות, פתיחה, מציג, צפייה"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/password.rs
@@ -16610,8 +16796,8 @@ msgstr "תמונה לצד הטקסט"
 msgid "Picture size"
 msgstr "גודל התמונה"
 
-#. android, command label, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/picture.rs crates/ui-egui/src/ribbon.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/picture.rs crates/ui-egui/src/options/reading.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Pictures"
 msgstr "תמונות"
@@ -16633,18 +16819,6 @@ msgstr "תמונות אינן נכללות בהודעות טקסט רגיל. י�
 #, fuzzy
 msgid "Pictures from the web weren't printed."
 msgstr "תמונות מהאינטרנט לא הודפסו."
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Pictures in mail"
-msgstr "תמונות בדואר"
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "Pictures in mail from an address in your contacts are downloaded without asking: that address exactly, only when your mail server confirms the message came from that address's domain (it can't confirm the address itself), and never in Junk E-mail. Each such sender's server learns that you opened the message, when, and from which internet address. A contact an agent made or gave an address to doesn't count until you edit it."
-msgstr "תמונות בדואר מכתובת שבאנשי הקשר מורדות בלי לשאול: בדיוק אותה כתובת, רק כששרת הדואר מאשר שההודעה הגיעה מהדומיין של הכתובת (את הכתובת עצמה הוא אינו יכול לאשר), ולעולם לא בדואר זבל. השרת של כל שולח כזה יודע שההודעה נפתחה, מתי ומאיזו כתובת אינטרנט. איש קשר שסוכן יצר או נתן לו כתובת אינו נחשב עד לעריכתו."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/ui-egui/src/reading/remote.rs
@@ -16835,6 +17009,12 @@ msgid "Preview File"
 msgstr "תצוגה מקדימה של קובץ"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Preview attachments"
+msgstr "תצוגה מקדימה של קבצים מצורפים"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Preview attachments with local PdfCraft"
@@ -16859,10 +17039,10 @@ msgid "Preview files only when you trust the sender."
 msgstr "מומלץ להציג תצוגה מקדימה של קבצים רק כשהשולח מהימן."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
-msgid "Preview lines in the message list"
-msgstr "שורות תצוגה מקדימה ברשימת ההודעות"
+msgid "Preview lines"
+msgstr "שורות תצוגה מקדימה"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -17077,13 +17257,19 @@ msgid "Public folder"
 msgstr "תיקייה ציבורית"
 
 #. interface
+#: crates/ui-egui/src/options/security.rs
+#, fuzzy
+msgid "Public keys"
+msgstr "מפתחות ציבוריים"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Public keys kept ({n}):"
 msgstr "מפתחות ציבוריים שמורים ({n}):"
 
 #. interface
-#: crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/options/security.rs
 #, fuzzy
 msgid "Public keys of other people"
 msgstr "מפתחות ציבוריים של אנשים אחרים"
@@ -17232,8 +17418,8 @@ msgstr "קריאה מחדש של המועדפים מ־Outlook כעת"
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let MailCraft read other people's calendars."
 msgstr "נקרא באמצעות ההתחברות של {owner}, כל עוד הלוח פתוח: על האדם האחר לשתף את לוח השנה שלו. הלוח נשמר במחשב זה בלבד: הוא לא יופיע ב־Outlook או במכשירים אחרים. Microsoft תבקש פעם אחת לאפשר ל־MailCraft לקרוא לוחות שנה של אנשים אחרים."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "Reading"
 msgstr "קריאה"
@@ -17511,7 +17697,7 @@ msgid "Remember Passwords and Sign-Ins"
 msgstr "שמירת סיסמאות ופרטי התחברות"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Remember passwords and sign-ins on this computer"
 msgstr "שמירת סיסמאות ופרטי התחברות במחשב זה"
@@ -17547,7 +17733,7 @@ msgid "Reminder"
 msgstr "תזכורת"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Reminder for new appointments"
 msgstr "תזכורת לפעילויות חדשות"
@@ -17575,7 +17761,7 @@ msgid "Reminders Window"
 msgstr "חלון תזכורות"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Remove"
 msgstr "הסרה"
@@ -17715,7 +17901,7 @@ msgid "Remove Shared Mailbox"
 msgstr "הסרת תיבת דואר משותפת"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Remove Sign-ins"
 msgstr "הסרת פרטי התחברות"
@@ -17881,7 +18067,7 @@ msgid "Remove this exception"
 msgstr "הסרת חריגה זו"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Remove tracking codes from links I open or copy"
 msgstr "להסיר קודי מעקב מקישורים שאני פותח או מעתיק"
@@ -18575,6 +18761,12 @@ msgid "S/MIME certificate"
 msgstr "תעודת S/MIME"
 
 #. interface
+#: crates/ui-egui/src/options/security.rs
+#, fuzzy
+msgid "S/MIME, PGP, OpenPGP, signature, verify, fingerprint, import"
+msgstr "S/MIME, PGP, OpenPGP, חתימה, אימות, טביעת אצבע, ייבוא"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "SHA-256 fingerprint"
@@ -19183,13 +19375,19 @@ msgid "Searching…"
 msgstr "חיפוש…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Second time zone"
 msgstr "אזור זמן שני"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Second time zone in the time bar"
+msgstr "אזור זמן שני בסרגל הזמן"
+
+#. interface, name, ribbon location
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "Security"
 msgstr "אבטחה"
@@ -19475,7 +19673,13 @@ msgid "Send all of it"
 msgstr "שליחת הכול"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "Send and receive"
+msgstr "שליחה וקבלה"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Send and receive automatically"
 msgstr "שליחה וקבלה באופן אוטומטי"
@@ -19798,6 +20002,12 @@ msgstr "שולחים"
 msgid "Senders in {folder}"
 msgstr "שולחים ב-{folder}"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Senders remembered for their pictures"
+msgstr "שולחים שנשמרו להורדת תמונותיהם"
+
 #. name
 #: crates/model/src/sync/progress.rs
 #, fuzzy
@@ -20100,6 +20310,12 @@ msgstr "כמה כתובות: יש להפריד ביניהן בנקודה־פסי
 msgid "Several texts: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "כמה טקסטים: יש להפריד ביניהם בנקודה־פסיק (;). די באחד מהם."
 
+#. interface
+#: crates/ui-egui/src/options/accent_picker.rs
+#, fuzzy
+msgid "Shade"
+msgstr "רוויה ובהירות"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -20369,13 +20585,7 @@ msgid "Show a desktop alert"
 msgstr "הצגת התראת שולחן עבודה"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
-#, fuzzy
-msgid "Show a desktop alert for reminders"
-msgstr "הצגת התראת שולחן עבודה עבור תזכורות"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Show a desktop alert when new mail arrives"
 msgstr "הצגת התראת שולחן עבודה בעת הגעת דואר חדש"
@@ -20438,20 +20648,20 @@ msgstr "הצגה בלוח השנה"
 msgid "Show in Groups"
 msgstr "הצגה בקבוצות"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Show in the time bar"
-msgstr "הצגה בסרגל הזמן"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
 msgid "Show less"
 msgstr "הצגת פחות"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Show messages on a light background"
+msgstr "הצגת הודעות על רקע בהיר"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "הצגת הודעות על רקע בהיר בערכת הנושא הכהה"
@@ -20487,13 +20697,13 @@ msgid "Show password"
 msgstr "הצגת סיסמה"
 
 #. interface
-#: crates/ui-egui/src/reading/attachment_pictures.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Show picture attachments as pictures"
 msgstr "הצגת קובצי תמונה מצורפים כתמונות"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Show sender images from Gravatar, favicon.im and Google"
 msgstr "הצגת תמונות שולחים מ־Gravatar, favicon.im ו־Google"
@@ -20511,7 +20721,7 @@ msgid "Show the Copy under Shared Calendars"
 msgstr "הצגת העותק תחת לוחות שנה משותפים"
 
 #. interface
-#: crates/ui-egui/src/favorites_sync.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Show the Favorites from Outlook in the folder pane"
 msgstr "הצגת המועדפים מ־Outlook בחלונית התיקיות"
@@ -20547,7 +20757,7 @@ msgid "Show the picture at its own size"
 msgstr "הצגת התמונה בגודלה המקורי"
 
 #. command label, interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/options/notifications.rs
 #, fuzzy
 msgid "Show the unread count on the Dock icon"
 msgstr "הצגת מספר ההודעות שלא נקראו על הסמל ב-Dock"
@@ -20583,7 +20793,7 @@ msgid "Show usernames, display names or real names"
 msgstr "הצגת שמות משתמש, שמות תצוגה או שמות אמיתיים"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "הצגת מספרי שבועות בתצוגת החודש ובנווט התאריכים"
@@ -20977,6 +21187,12 @@ msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {acco
 msgstr "ההתחברות הצליחה, אך Microsoft עדיין אינה מאפשרת ל־MailCraft לקרוא את הדואר של {account}. יש לנסות שוב מאוחר יותר באמצעות ״שליחה/קבלה״."
 
 #. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "Signing in"
+msgstr "כניסה לחשבון"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signing in brought nothing back"
@@ -21095,6 +21311,12 @@ msgstr "שורה אחת"
 #, fuzzy
 msgid "Size"
 msgstr "גודל"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Size and movement"
+msgstr "גודל ותנועה"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -21369,7 +21591,7 @@ msgid "Spam level (SCL)"
 msgstr "רמת דואר זבל (SCL)"
 
 #. interface, ribbon
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Spelling"
 msgstr "איות"
@@ -21393,7 +21615,7 @@ msgid "Spelling is off for this message"
 msgstr "בדיקת האיות כבויה עבור הודעה זו"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Spelling is unavailable on this platform"
 msgstr "בדיקת איות אינה זמינה בפלטפורמה זו"
@@ -21417,7 +21639,7 @@ msgid "Stand this calendar beside the others"
 msgstr "הצגת לוח שנה זה לצד האחרים"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/options/calendar.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Start"
 msgstr "התחלה"
@@ -21463,6 +21685,12 @@ msgstr "התחלה מחדש"
 #, fuzzy
 msgid "Start time:"
 msgstr "שעת התחלה:"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "Starting and closing"
+msgstr "הפעלה וסגירה"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -21543,7 +21771,7 @@ msgid "Stop Encrypting This Mailbox…"
 msgstr "הפסקת ההצפנה של תיבת דואר זו…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Stop Tracking"
 msgstr "הפסקת מעקב"
@@ -21663,10 +21891,10 @@ msgid "Street"
 msgstr "רחוב"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
-msgid "Stronger text and edges, in the light or the dark theme."
-msgstr "טקסט וקווים ברורים יותר, בערכת הנושא הבהירה או הכהה."
+msgid "Stronger text and edges"
+msgstr "טקסט וקווים ברורים יותר"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -21794,20 +22022,14 @@ msgstr "פעולת החלקה"
 msgid "Swipe actions"
 msgstr "פעולות החלקה"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Swipe horizontally over a message to run its chosen action. On Windows, a horizontal mouse wheel can also trigger it."
-msgstr "החלק אופקית על גבי הודעה כדי להפעיל את הפעולה שנבחרה. ב־Windows, גם גלגלת עכבר אופקית יכולה להפעיל פעולה זו."
-
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Swipe to the left"
 msgstr "החלקה שמאלה"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Swipe to the right"
 msgstr "החלקה ימינה"
@@ -21962,8 +22184,8 @@ msgstr "הסרת הפגישה שבוטלה מלוח השנה. לא תישלח ה
 msgid "Take this key off the card"
 msgstr "הסרת מפתח זה מכרטיס איש הקשר"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
 msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
 msgstr "מסיר מקישור את הקודים המוכרים, כגון utm_source, ‏fbclid ו־gclid. קישור מעקב שעובר דרך השרת של השולח או של שירות אבטחה עדיין מודיע להם על הלחיצה שלך."
@@ -22053,7 +22275,7 @@ msgid "Tasks: waiting for your permission"
 msgstr "משימות: ממתינות להרשאה"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Teal"
 msgstr "טורקיז"
@@ -22081,6 +22303,12 @@ msgstr "פגישת Teams"
 #, fuzzy
 msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
 msgstr "ניתן לדווח למפתחי MailCraft על התקלה ב־GitHub או בדוא״ל, לעיין בדוח ולשלוח אותו ישירות."
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Tells them that you opened the message, and when. Only if your server confirms their domain, never in Junk E-mail."
+msgstr "מדווח להם שההודעה נפתחה, ומתי. רק אם השרת שלך מאשר את הדומיין שלהם, ולעולם לא בדואר זבל."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -23431,19 +23659,19 @@ msgid "The folder these copies of the mailbox were in was moved or replaced whil
 msgstr "התיקייה שבה היו העותקים האלה של תיבת הדואר הועברה או הוחלפה בזמן הסרתם. מה שנותר מהם עלול להכיל דואר לא מוצפן. חפשו אותם במקום שבו התיקייה נמצאת כעת והסירו אותם שם, ולא בתיקייה שתפסה את מקומה:"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "The format can't have control or direction characters."
 msgstr "התבנית לא יכולה להכיל תווי בקרה או תווי כיוון."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "The format is longer than {n} characters."
 msgstr "התבנית ארוכה מ־{n} תווים."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "The format needs the day (d) and the month (M)."
 msgstr "התבנית צריכה את היום (d) ואת החודש (M)."
@@ -23461,10 +23689,10 @@ msgid "The full report is in:"
 msgstr "הדוח המלא נמצא כאן:"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
-msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
-msgstr "גוני האפור של ערכת הנושא הכהה: ניטרלי או בגוון כחלחל. ערכת הנושא הבהירה נשארת כפי שהיא."
+msgid "The greys of the dark theme"
+msgstr "גוני האפור של ערכת הנושא הכהה"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23615,12 +23843,6 @@ msgstr "שרת הרשימה קיבל את הבקשה. ייתכן שיידרשו 
 #, fuzzy
 msgid "The lists not yet asked aren't asked; the one being asked still is."
 msgstr "לא יישלחו בקשות ביטול הרשמה לרשימות שעדיין לא נשלחה אליהן בקשה; הבקשה שכבר מתבצעת תימשך."
-
-#. interface
-#: crates/ui-egui/src/attachment_preview.rs
-#, fuzzy
-msgid "The local program receives the selected attachment and runs with your permissions."
-msgstr "התוכנה המקומית מקבלת את הקובץ המצורף שנבחר ופועלת עם ההרשאות הקיימות."
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -23808,12 +24030,6 @@ msgstr "לאיש הקשר הממוזג יהיו יותר תעודות דיגיט
 msgid "The merged contact's {field} would be too large ({now}, at most {max}), so the contacts aren't merged. Choose one contact's {field} for it, or shorten them first."
 msgstr "השדה {field} של איש הקשר הממוזג יהיה גדול מדי ({now}, לכל היותר {max}), ולכן אנשי הקשר אינם ממוזגים. יש לבחור עבורו את {field} של איש קשר אחד, או לקצר אותם תחילה."
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The message above after Up, below after Down; below after a click"
-msgstr "ההודעה שמעל אחרי חץ למעלה, שמתחת אחרי חץ למטה; שמתחת אחרי לחיצה"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
@@ -23941,12 +24157,6 @@ msgid "The message you were writing was saved to Drafts; what was shared is in a
 msgstr "ההודעה שנכתבה נשמרה בטיוטות; מה ששותף נמצא בהודעה חדשה"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
-msgstr "ההודעה שאתם כותבים, החתימה שלה וההודעה המקורית מתחת לתשובה מוצגות על דף לבן, בעוד ששאר החלון נשאר כהה. מה שנשלח אינו משתנה."
-
-#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -24025,12 +24235,6 @@ msgid "The notes are too long to edit here."
 msgstr "ההערות ארוכות מדי לעריכה כאן."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
-msgstr "מספר ההודעות שלא נקראו בתיבות הדואר הנכנס של החשבונות שלך, על הסמל של MailCraft ב-Dock. תיבות דואר משותפות, דואר במחשב זה, דואר זבל ותיקיות אחרות אינם נספרים. גם הגדרות ההתראות של macOS עבור MailCraft עשויות להסתיר אותו."
-
-#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "The one in File › Options"
@@ -24043,7 +24247,7 @@ msgid "The one registered for MailCraft"
 msgstr "זה שנרשם עבור MailCraft"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "The one this build came with"
 msgstr "זה שצורף לגרסה זו"
@@ -25575,6 +25779,12 @@ msgid "They don't fit the mailbox file there is now, or didn't once, and may hol
 msgstr "הם אינם תואמים לקובץ תיבת הדואר הנוכחי, או שלא תאמו לו בעבר, ועשויים להכיל את העותק היחיד של דואר כלשהו, ולכן אפשר רק להזיז אותם הצידה."
 
 #. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "They may still be in the system's credential store, in entries named MailCraft"
+msgstr "ייתכן שהם עדיין נמצאים במאגר פרטי ההתחברות של המערכת, ברשומות בשם MailCraft"
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "They share {what}."
@@ -25977,7 +26187,7 @@ msgid "This computer's time"
 msgstr "השעה של מחשב זה"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "This computer's, wherever it goes"
 msgstr "של מחשב זה, בכל מקום שבו הוא נמצא"
@@ -26943,13 +27153,19 @@ msgid "Time Zones"
 msgstr "אזורי זמן"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Time scale"
 msgstr "קנה מידה של זמן"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "Time to undo, in the Outbox. Off sends with the next Send/Receive."
+msgstr "זמן לביטול, בתיבת הדואר היוצא. כשהאפשרות כבויה, ההודעה נשלחת בשליחה/קבלה הבאה."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "אזור זמן"
@@ -26961,7 +27177,7 @@ msgid "Time zone:"
 msgstr "אזור זמן:"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Time zones"
 msgstr "אזורי זמן"
@@ -27327,6 +27543,18 @@ msgid "Turned off by your organisation"
 msgstr "כובה על ידי הארגון"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Turned off, new ones are never written to disk, so servers may see more openings. Those kept stay until cleared."
+msgstr "כשהאפשרות כבויה, תמונות חדשות אינן נכתבות לדיסק, ולכן שרתים עשויים לראות יותר פתיחות. אלה שנשמרו נשארות עד לניקוין."
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "Turned off, they start in the reading pane"
+msgstr "כשהאפשרות כבויה, הן נפתחות תחילה בחלונית הקריאה"
+
+#. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Turns {age} on {date}"
@@ -27363,7 +27591,13 @@ msgid "Type"
 msgstr "סוג"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "Type * or - for bullets, 1. or 1) for numbers, then a space"
+msgstr "הקלדת * או - לתבליטים, 1. או 1) למספרים, ואז רווח"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "Type a format."
 msgstr "הקלידו תבנית."
@@ -27441,12 +27675,6 @@ msgid "Type your whole e-mail address."
 msgstr "הקלידו את כתובת הדואר האלקטרוני המלאה שלכם."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back."
-msgstr "הקלדת * או - ורווח בתחילת שורה מתחילה רשימת תבליטים, ו־1. או 1) מתחילות רשימה ממוספרת. ״ביטול פעולה״ מחזיר את מה שהוקלד."
-
-#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Under a folder on this computer:"
@@ -27475,6 +27703,12 @@ msgstr "ביטול שליחה"
 #, fuzzy
 msgid "Undo Typing"
 msgstr "ביטול הקלדה"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "Undo restores what you typed"
+msgstr "ביטול הפעולה משחזר את מה שהוקלד"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -27821,7 +28055,7 @@ msgid "Use my own identity provider"
 msgstr "שימוש בספק זהויות משלי"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Use my own working hours"
 msgstr "שימוש בשעות העבודה שלי"
@@ -27831,12 +28065,6 @@ msgstr "שימוש בשעות העבודה שלי"
 #, fuzzy
 msgid "Use system setting"
 msgstr "שימוש בהגדרת המערכת"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
-msgstr "״שימוש בהגדרת המערכת״ פועל לפי ״אפקטי הנפשה״ בהגדרות של Windows. במקום שבו MailCraft עדיין אינו יכול לקרוא את הגדרת המערכת, ההנפשות פועלות עד לבחירה ב״לעולם לא להפעיל״."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -27983,7 +28211,7 @@ msgid "View Source"
 msgstr "הצגת המקור"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Violet"
 msgstr "סגול"
@@ -27995,7 +28223,7 @@ msgid "Wait Before Sending"
 msgstr "המתנה לפני שליחה"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Wait before sending"
 msgstr "המתנה לפני שליחה"
@@ -28031,7 +28259,7 @@ msgid "Waiting Since Before the Update"
 msgstr "ממתין מלפני העדכון"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Waiting for MailCraft's Google registration"
 msgstr "המתנה לרישום של MailCraft ב־Google"
@@ -28115,7 +28343,13 @@ msgid "Week Numbers"
 msgstr "מספרי שבועות"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Week and hours"
+msgstr "שבוע ושעות"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Week starts on"
 msgstr "יום תחילת השבוע"
@@ -28173,6 +28407,12 @@ msgstr "מה שנשמר עכשיו בדפדפן הזה, כפי שהוא"
 #, fuzzy
 msgid "What is on the system's clipboard isn't this appointment"
 msgstr "מה שבלוח של המערכת אינו הפעילות הזו"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "What is sent doesn't change"
+msgstr "מה שנשלח אינו משתנה"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -28371,10 +28611,16 @@ msgid "When MailCraft last closed, your mailbox couldn't be saved in its place. 
 msgstr "כש-MailCraft נסגר לאחרונה, לא ניתן היה לשמור את תיבת הדואר במקומה. היא נשמרה בתור {file}."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "When MailCraft starts, show"
 msgstr "בעת הפעלת MailCraft, הצגת"
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "When new mail arrives"
+msgstr "כשמגיע דואר חדש"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt
@@ -28437,6 +28683,12 @@ msgid "Where the card says the key is: MailCraft doesn't fetch it."
 msgstr "במקום שבו הכרטיס מציין שהמפתח נמצא: MailCraft אינו מאחזר אותו."
 
 #. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Where the system's setting can't be read, animations play"
+msgstr "כשלא ניתן לקרוא את הגדרת המערכת, ההנפשות פועלות"
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "Where they differ, the kept contact has:"
@@ -28479,13 +28731,13 @@ msgid "Who signed this message, and the certificate"
 msgstr "מי חתם על הודעה זו, והתעודה הדיגיטלית"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Whole date ({example})"
 msgstr "תאריך מלא ({example})"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "תאריך מלא ושעה ({example})"
@@ -28527,12 +28779,6 @@ msgid "With the note: {note}"
 msgstr "עם ההערה: {note}"
 
 #. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
-msgstr "כשהאפשרות כבויה, שום דבר מתמונות מהאינטרנט לא נכתב לדיסק של מחשב זה. הן מוחזקות בזיכרון בלבד כל עוד MailCraft פועל, ומוסרות כשהחלון מוסתר או בעת ניקוי תמונות. לאחר מכן תמונה מורדת שוב בעת הצורך, ולכן השרת שלה עשוי לראות יותר פתיחות. תמונות שכבר נשמרו נשארות עד לניקוין."
-
-#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Without a tick, these can only be read here. Meetings with other people can be answered here, but not changed yet: change them in your provider's own calendar."
@@ -28543,12 +28789,6 @@ msgstr "ללא סימון אפשר רק לקרוא אותם כאן. לפגישו
 #, fuzzy
 msgid "Without it MailCraft starts with an empty mailbox that is kept nowhere, and leaves the encrypted one as it is."
 msgstr "בלי המפתח, MailCraft מופעל עם תיבת דואר ריקה שאינה נשמרת בשום מקום, ומשאיר את התיבה המוצפנת כפי שהיא."
-
-#. interface
-#: crates/ui-egui/src/calendar_view.rs
-#, fuzzy
-msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
-msgstr "בלי אפשרות זו, לוח השנה משתמש בשעות העבודה של תיבת הדואר ב־Microsoft 365, ברגע ש־MailCraft מורשה לקרוא אותן. עד אז נעשה שימוש בשעות שלמעלה."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -28579,7 +28819,7 @@ msgid "Words, from:, to:, category:, on:…"
 msgstr "מילים, from:, to:, category:, on:…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Words, separated by commas or spaces"
 msgstr "מילים, מופרדות בפסיקים או ברווחים"
@@ -28653,7 +28893,7 @@ msgid "Working Offline"
 msgstr "עבודה במצב לא מקוון"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Working hours"
 msgstr "שעות עבודה"
@@ -28683,10 +28923,10 @@ msgid "Write a Note with the Response…"
 msgstr "כתיבת הערה עם התשובה…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
-msgid "Write messages on a light background in the dark theme"
-msgstr "כתיבת הודעות על רקע בהיר בערכת הנושא הכהה"
+msgid "Write messages on a light background"
+msgstr "כתיבת הודעות על רקע בהיר"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -28735,6 +28975,12 @@ msgstr "כתיבת ההודעה"
 #, fuzzy
 msgid "Write your signature"
 msgstr "כתיבת החתימה"
+
+#. interface, name
+#: crates/ui-egui/src/options.rs
+#, fuzzy
+msgid "Writing"
+msgstr "כתיבה"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -29013,7 +29259,7 @@ msgid "Your calendar: {day}"
 msgstr "לוח השנה: {day}"
 
 #. interface
-#: crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/options/security.rs
 #, fuzzy
 msgid "Your certificates and keys"
 msgstr "תעודות ומפתחות"
@@ -29187,7 +29433,7 @@ msgid "Your name"
 msgstr "שם מלא"
 
 #. interface
-#: crates/ui-egui/src/organisation.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Your organisation"
 msgstr "הארגון שלך"
@@ -29943,6 +30189,12 @@ msgstr "משימה חוזרת זקוקה לתאריך יעד"
 msgid "access was refused on the sign-in page"
 msgstr "הגישה נדחתה בדף הכניסה"
 
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "accessibility, bold, readable"
+msgstr "נגישות, מודגש, קריא, קריאות"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
@@ -29966,6 +30218,24 @@ msgstr "יש להוסיף תחילה חשבון (קובץ › הוספת חשב�
 #, fuzzy
 msgid "add at least one recipient"
 msgstr "יש להוסיף נמען אחד לפחות"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "add word, remove word, personal dictionary, spell check"
+msgstr "הוספת מילה, הסרת מילה, מילון אישי, בדיקת איות"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "alert, alarm, snooze, default"
+msgstr "התראה, תזכורת, נודניק, השהיה, ברירת מחדל"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "always download pictures from, domains, images, trusted, exceptions"
+msgstr "להוריד תמיד תמונות, דומיינים, תמונות, מהימנים, חריגים"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -30126,10 +30396,28 @@ msgid "another title"
 msgstr "כותרת אחרת"
 
 #. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "application ID, OAuth, Gmail, client ID"
+msgstr "מזהה יישום, מזהה אפליקציה, OAuth, Gmail, client ID, מזהה לקוח"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "application ID, OAuth, Office 365, Outlook, client ID"
+msgstr "מזהה יישום, מזהה אפליקציה, OAuth, Office 365, Outlook, client ID, מזהה לקוח"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "arrived {date}"
 msgstr "הגיעה {date}"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "ask again, don't ask, restore"
+msgstr "לשאול שוב, אל תשאל, שחזור, איפוס"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -30144,6 +30432,36 @@ msgid "attachment {index} isn't an attached message"
 msgstr "הקובץ המצורף {index} אינו הודעה מצורפת"
 
 #. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "autocorrect, autoformat, capital letters, upper case"
+msgstr "תיקון אוטומטי, עיצוב אוטומטי, אותיות רישיות, אותיות גדולות"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "autoformat, bullets, numbering"
+msgstr "עיצוב אוטומטי, תבליטים, מספור, רשימה"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "avatar, photo, icon, logo, privacy"
+msgstr "אווטאר, תמונת פרופיל, צילום, סמל, לוגו, פרטיות"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "background, keep running, quit, exit, minimise, minimize, notification area"
+msgstr "רקע, המשך פעילות, יציאה, סגירה, מזעור, אזור ההודעות, מגש"
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "badge, number, app icon"
+msgstr "תג, מספר, סמל היישום, אייקון"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgctxt "between e-mail addresses"
@@ -30156,11 +30474,29 @@ msgstr "{others}, {last}"
 msgid "body contains {words}"
 msgstr "גוף ההודעה מכיל {words}"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "cache, disk, images, privacy, offline"
+msgstr "מטמון, cache, דיסק, תמונות, פרטיות, לא מקוון"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "cache, disk, size, clear, delete, images"
+msgstr "מטמון, cache, דיסק, גודל, ניקוי, מחיקה, תמונות"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "calendar"
 msgstr "לוח שנה"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "calendar week"
+msgstr "שבוע קלנדרי, מספר שבוע"
 
 #. interface
 #: crates/ui-egui/src/import_tree.rs
@@ -30193,6 +30529,12 @@ msgid "cancelled"
 msgstr "בוטל"
 
 #. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "capitals, spell check"
+msgstr "אותיות רישיות, אותיות גדולות, בדיקת איות"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "categorize it as {category}"
@@ -30221,6 +30563,12 @@ msgstr "שינויים שהגיעו עם קובץ תיבת הדואר עדיין
 #, fuzzy
 msgid "changes to contacts are not sent to this account's server: File › Info › Calendars and Contacts turns that on"
 msgstr "שינויים באנשי קשר אינם נשלחים לשרת של חשבון זה: קובץ › מידע › לוחות שנה ואנשי קשר מפעיל זאת"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "check mail, refresh, interval, minutes, how often"
+msgstr "בדיקת דואר, רענון, מרווח, דקות, תדירות, כל כמה זמן"
 
 #. what a command says
 #: crates/engine/src/cmd/send_later.rs
@@ -30275,6 +30623,12 @@ msgstr "יש לסגור תחילה שיחה: בכל אחת מ־1,000 השיחו�
 #, fuzzy
 msgid "collected from mail"
 msgstr "נאסף מהדואר"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "color, blue, teal, violet, graphite, custom, hex"
+msgstr "צבע, כחול, טורקיז, סגול, גרפיט, מותאם אישית, hex"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30343,16 +30697,34 @@ msgid "couldn't reach {host}: {reason}"
 msgstr "לא ניתן היה להגיע אל {host}: {reason}"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "credentials, keychain, login, log in, stay signed in"
+msgstr "פרטי התחברות, צרור מפתחות, keychain, התחברות, כניסה, להישאר מחובר"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "d, dd: day · ddd, dddd: the day's name · M, MM: month · MMM, MMMM: the month's name · yy, yyyy: year · h, hh: hour (1–12) · H, HH: hour (0–23) · mm: minutes · tt: AM or PM"
 msgstr "d, dd: יום · ddd, dddd: שם היום · M, MM: חודש · MMM, MMMM: שם החודש · yy, yyyy: שנה · h, hh: שעה (1–12) · H, HH: שעה (0–23) · mm: דקות · tt: לפנה״צ או אחה״צ"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "dark mode, night mode, light, color"
+msgstr "מצב כהה, מצב לילה, dark mode, בהיר, צבע"
 
 #. name
 #: crates/model/src/calendar.rs
 #, fuzzy
 msgid "day"
 msgstr "יום"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "delay, wait, unread, seconds"
+msgstr "השהיה, המתנה, לא נקרא, שניות"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30373,6 +30745,36 @@ msgstr[1] "למחוק את התיקייה {folder} ואת {n} ההודעות ש�
 #, fuzzy
 msgid "deleted"
 msgstr "נמחק"
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "desktop alert, notification, popup, toast, banner, appointment, task"
+msgstr "התראת שולחן עבודה, התראה, הודעה קופצת, חלון קופץ, באנר, פעילות, פגישה, משימה"
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "desktop alert, notification, popup, toast, banner, sound"
+msgstr "התראת שולחן עבודה, התראה, הודעה קופצת, חלון קופץ, באנר, צליל"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "dictionary, proofing"
+msgstr "מילון, הגהה, שפה"
+
+#. interface
+#: crates/ui-egui/src/options/security.rs
+#, fuzzy
+msgid "digital signatures and encryption, S/MIME, PGP, OpenPGP, GnuPG, sign, encrypt, decrypt, smartcard, import"
+msgstr "חתימות דיגיטליות והצפנה, S/MIME, PGP, OpenPGP, GnuPG, חתימה, הצפנה, פענוח, כרטיס חכם, ייבוא"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "digits, spell check"
+msgstr "ספרות, מספרים, בדיקת איות"
 
 #. interface
 #: crates/ui-egui/src/compose_window.rs
@@ -30422,11 +30824,23 @@ msgstr "יש להזין את הכתובת של ספק הזהויות (המנפי
 msgid "everybody at @{domain}"
 msgstr "כולם ב־@{domain}"
 
+#. interface
+#: crates/ui-egui/src/organisation.rs
+#, fuzzy
+msgid "example.org"
+msgstr "example.org"
+
 #. what a command says
 #: crates/model/src/rich/body.rs
 #, fuzzy
 msgid "expected and replacement must be on one line"
 msgstr "הטקסט המצופה וההחלפה חייבים להיות בשורה אחת"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "favourites, Microsoft, folders"
+msgstr "מועדפים, Microsoft, תיקיות"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30457,6 +30871,12 @@ msgstr "יש לאתר את כתובות הכניסה של ספק הזהויות 
 #, fuzzy
 msgid "first"
 msgstr "הראשון"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "first day of the week"
+msgstr "היום הראשון בשבוע, תחילת השבוע"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30611,6 +31031,18 @@ msgid "from {words}"
 msgstr "מאת {words}"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "gesture, trackpad, touchpad, wheel"
+msgstr "מחווה, משטח מגע, trackpad, touchpad, גלגלת"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "grid, slots, minutes, zoom"
+msgstr "רשת, משבצות, דקות, זום"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "has an attachment"
@@ -30657,6 +31089,24 @@ msgstr "iCloud דורש סיסמה ייעודית ליישום, ולא את הס
 #, fuzzy
 msgid "icloud.com, me.com and mac.com"
 msgstr "icloud.com, me.com ו־mac.com"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "images, photos, thumbnails, attached"
+msgstr "תמונות, צילומים, תמונות ממוזערות, מצורף"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "images, remote, tracking, privacy"
+msgstr "תמונות, מרוחק, מעקב, פרטיות"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "images, remote, tracking, privacy, external content"
+msgstr "תמונות, מרוחק, מעקב, פרטיות, תוכן חיצוני"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30711,6 +31161,18 @@ msgstr "בעוד {time}"
 #, fuzzy
 msgid "incomplete"
 msgstr "לא שלם"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "internal, external, colleagues, warning"
+msgstr "פנימי, חיצוני, עמיתים, קולגות, אזהרה"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "invitation, accept, decline"
+msgstr "הזמנה, זימון, אישור, דחייה"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -31067,6 +31529,12 @@ msgid "link a GNOME account through Import accounts from GNOME"
 msgstr "קישור חשבון GNOME דרך ייבוא חשבונות מ-GNOME"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "links, web addresses, privacy, utm, fbclid, gclid, clean"
+msgstr "קישורים, כתובות אינטרנט, פרטיות, ניקוי, utm, fbclid, gclid"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "low"
@@ -31131,6 +31599,12 @@ msgstr "יותר מ־{max} תיקיות"
 #, fuzzy
 msgid "more than {n} files were shared at once"
 msgstr "שותפו יותר מ-{n} קבצים בבת אחת"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "motion, movement, effects"
+msgstr "תנועה, אנימציה, אפקטים"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -31235,6 +31709,18 @@ msgstr "לעולם לא"
 #, fuzzy
 msgid "new"
 msgstr "חדש"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "next message, archive, selection"
+msgstr "ההודעה הבאה, העברה לארכיון, בחירה"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "night mode, gray, color"
+msgstr "מצב לילה, אפור, צבע"
 
 #. what a command says
 #: crates/engine/src/cmd/imap_fetch.rs
@@ -31729,6 +32215,18 @@ msgid "of every"
 msgstr "בכל"
 
 #. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "office, day, start, end"
+msgstr "משרד, יום, התחלה, סיום"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "offline, limit, keep, IMAP"
+msgstr "לא מקוון, הגבלה, שמירה, IMAP"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "on"
@@ -31898,6 +32396,12 @@ msgstr "אישי"
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "תמונות מהרשת אינן מורדות: יש לשמור את התמונה ולהוסיף אותה מהקובץ"
 
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "pop out, compose, new messages, replies, forwards"
+msgstr "חלון נפרד, כתיבה, הודעות חדשות, תשובות, העברות"
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
 #, fuzzy
@@ -31923,10 +32427,28 @@ msgid "print at most {n} tasks at a time"
 msgstr "אפשר להדפיס עד {n} משימות בכל פעם"
 
 #. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "privacy, lock screen, shared screen, notification"
+msgstr "פרטיות, מסך נעילה, מסך משותף, שיתוף מסך, התראה"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "private"
 msgstr "פרטי"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "quote, quoted text"
+msgstr "ציטוט, טקסט מצוטט"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "quote, replies, forwards, inline"
+msgstr "ציטוט, תשובות, העברות, בגוף ההודעה"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -32191,6 +32713,12 @@ msgstr "נדרשת כניסה"
 msgid "size is {min} KB to {max} KB"
 msgstr "הגודל הוא מ־{min} KB עד {max} KB"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "snippet, density, first lines, message list"
+msgstr "תקציר, צפיפות, שורות ראשונות, רשימת הודעות"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
 #, fuzzy
@@ -32208,6 +32736,18 @@ msgstr "someone@example.org או @example.org"
 #, fuzzy
 msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
 msgstr "ייתכן שמשהו ש-MailCraft שמר שם עדיין נמצא שם: יש לפתוח אותו אם הוא נעול, לחפש רשומות בשם MailCraft ולמחוק אותן, אך השאירו את אלה שבשמם “mailbox-key”, אלא אם הרשימה הזאת אומרת שלא היה אפשר להסיר אותם: ייתכן שתיבת דואר עדיין זקוקה להם"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "spell check, spellcheck, proofing, mistakes"
+msgstr "בדיקת איות, בודק איות, הגהה, שגיאות, טעויות"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "startup, launch, open"
+msgstr "אתחול, הפעלה, פתיחה"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -34504,6 +35044,18 @@ msgstr[0] "פעם"
 msgstr[1] "פעמים"
 
 #. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "time format, am, pm"
+msgstr "תבנית שעה, 12 שעות, 24 שעות, am, pm"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "time, year, format, received"
+msgstr "שעה, שנה, תבנית, התקבל"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "to {n} person"
@@ -34559,17 +35111,53 @@ msgstr "יותר מדי קבצים בעלי אותו שם"
 msgid "too many flags for one command"
 msgstr "יותר מדי דגלים עבור פקודה אחת"
 
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "translation, interface language"
+msgstr "תרגום, שפת הממשק"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "travel, automatic"
+msgstr "נסיעה, טיול, אוטומטי"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "travel, label, UTC"
+msgstr "נסיעה, תווית, UTC"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "travel, two time zones"
+msgstr "נסיעה, שני אזורי זמן"
+
 #. what a command says
 #: crates/engine/src/cmd/junk.rs
 #, fuzzy
 msgid "type an address, such as someone@example.org, or a domain, such as @example.org"
 msgstr "יש להקליד כתובת, כגון someone@example.org, או דומיין, כגון @example.org"
 
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "undo send, delay, outbox, recall"
+msgstr "ביטול שליחה, השהיה, דואר יוצא, החזרת הודעה"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs
 #, fuzzy
 msgid "unexpected server response: {reason}"
 msgstr "תגובת שרת בלתי צפויה: {reason}"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "unread, opened"
+msgstr "לא נקרא, נפתח"
 
 #. what a command says
 #: crates/model/src/oauth.rs
@@ -34655,6 +35243,18 @@ msgstr "ששולחת את הדואר שלו: יש לשלוח הודעה זו מ�
 #, fuzzy
 msgid "while something is searched for, every group shows whole"
 msgstr "בזמן חיפוש כל קבוצה מוצגת במלואה"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "white page, night mode, compose"
+msgstr "דף לבן, מצב לילה, כתיבה"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "white page, night mode, reading"
+msgstr "דף לבן, מצב לילה, קריאה"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -34826,6 +35426,12 @@ msgstr "המפתח שלך עדיין בחיפוש: יש ללחוץ שוב על �
 #, fuzzy
 msgid "your server"
 msgstr "שרת החשבון"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "zoom, scale, font size, bigger text, percent"
+msgstr "זום, קנה מידה, גודל גופן, טקסט גדול יותר, אחוזים"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -36634,7 +37240,7 @@ msgid "{n} messages are being written already, the most there can be at once; se
 msgstr "כבר נכתבות {n} הודעות, המספר המרבי בו־זמנית; יש לשלוח, לשמור או לסגור אחת תחילה"
 
 #. date and time, interface
-#: crates/i18n/src/date.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/reminders.rs
+#: crates/i18n/src/date.rs crates/ui-egui/src/options/calendar.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "{n} minute"
 msgid_plural "{n} minutes"
@@ -36960,7 +37566,7 @@ msgid "{n} s"
 msgstr "{n} שנ׳"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "{n} second"
 msgid_plural "{n} seconds"
@@ -37104,7 +37710,7 @@ msgstr[0] "{n} שבוע לפני"
 msgstr[1] "{n} שבועות לפני"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "{n} word"
 msgid_plural "{n} words"
@@ -37418,7 +38024,7 @@ msgid "ΔLines"
 msgstr "Δשורות"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "“{letters}” isn't one of the letters below. Put other text in quotes."
 msgstr "„{letters}” אינו אחת מהאותיות שלמטה. שימו טקסט אחר במירכאות."
@@ -37592,6 +38198,18 @@ msgstr "−שורות"
 #~ msgstr "שינויים באנשי קשר בשרת אנשי קשר אינם נשלחים בגרסה זו"
 
 #, fuzzy
+#~ msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
+#~ msgstr "כשהאפשרות כבויה, תמונות חדשות לעולם אינן נכתבות לדיסק. אלה שכבר נשמרו נשארות עד לניקוין."
+
+#, fuzzy
+#~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
+#~ msgstr "מוסר ל־Gravatar גיבוב (hash) של כתובת השולח, ול־favicon.im ול־Google את הדומיין שלו. לעולם לא בדואר זבל."
+
+#, fuzzy
+#~ msgid "Domain, such as example.org"
+#~ msgstr "שם תחום, למשל example.org"
+
+#, fuzzy
 #~ msgid "+ action"
 #~ msgstr "+ פעולה"
 
@@ -37630,6 +38248,170 @@ msgstr "−שורות"
 #, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "השרת אינו מאפשר להזיז את הכלל שלצדו"
+
+#, fuzzy
+#~ msgid "A picture you asked for is kept for a month, so that reading the message again doesn't ask its sender's server again. Nothing kept is ever run, and it is checked like a new download before it is shown."
+#~ msgstr "תמונה שהורדתה אושרה נשמרת למשך חודש, כדי שקריאה חוזרת של ההודעה לא תפנה שוב לשרת השולח. דבר מהשמור אינו מורץ לעולם, והתמונה נבדקת כהורדה חדשה לפני הצגתה."
+
+#, fuzzy
+#~ msgid "Accent colour as hex"
+#~ msgstr "צבע הדגשה כערך הקסדצימלי"
+
+#, fuzzy
+#~ msgid "After Send, a message waits in the Outbox for this long and shows Undo. Off sends it with the next Send/Receive."
+#~ msgstr "לאחר לחיצה על שליחה, הודעה ממתינה בתיבת הדואר היוצא למשך זמן זה ומציגה אפשרות לביטול. כשהאפשרות כבויה, ההודעה נשלחת בשליחה/קבלה הבאה."
+
+#, fuzzy
+#~ msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
+#~ msgstr "לאחר אישור, אישור בסימן שאלה או דחייה של בקשה לפגישה בדואר, או הסרה של פגישה מבוטלת מלוח השנה, ההודעה עוברת אל 'פריטים שנמחקו'. כשהאפשרות כבויה, היא נשארת במקומה ומציגה את התשובה שנמסרה."
+
+#, fuzzy
+#~ msgid "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
+#~ msgstr "ההתראות מציינות רק שהגיע דואר או שהגיע מועדה של תזכורת. מתאים למסך משותף, או להתראות שמוצגות כשהמחשב נעול."
+
+#, fuzzy
+#~ msgid "Capitalizes after you finish typing a word. Undo restores what you typed."
+#~ msgstr "משנה לאות רישית לאחר סיום הקלדת המילה. ביטול הפעולה משחזר את מה שהוקלד."
+
+#, fuzzy
+#~ msgid "Digital signatures are checked with these. They are collected from Digitally signed mail you receive, or imported here."
+#~ msgstr "חתימות דיגיטליות נבדקות באמצעותם. הם נאספים מדואר חתום דיגיטלית שמתקבל, או מיובאים לכאן."
+
+#, fuzzy
+#~ msgid "Edit the original message in replies and forwards as part of my text"
+#~ msgstr "ערוך את ההודעה המקורית בתשובות ובהעברות כחלק מהטקסט שלי"
+
+#, fuzzy
+#~ msgid "Everything the interface does is a command: {commands} of them, covering {percent}% of the feature catalog. The command line, the control channel and the MCP server run the same commands."
+#~ msgstr "כל פעולה שהממשק מבצע היא פקודה: {commands} פקודות, המכסות {percent}% מקטלוג היכולות. שורת הפקודה, ערוץ הבקרה ושרת ה־MCP מריצים את אותן הפקודות."
+
+#, fuzzy
+#~ msgid "For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."
+#~ msgstr "עבור חשבונות IMAP. חשבונות Microsoft ושרת Exchange שומרים דואר לפי ההגדרה ״דואר לשמירה במצב לא מקוון״ תחת קובץ › מידע."
+
+#, fuzzy
+#~ msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
+#~ msgstr "עבור חשבון שנכנס באמצעות Microsoft: התיקיות שמוגדרות תחת מועדפים ב־Outlook, באותו סדר. הן נקראות מהשרת ולעולם אינן משתנות שם. בלי אפשרות זו, יוצגו המועדפים שסומנו ב־MailCraft."
+
+#, fuzzy
+#~ msgid "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
+#~ msgstr "השארת MailCraft פועל עבור דואר ותזכורות גם בעת סגירת החלון. יש ללחוץ על הסמל שלו ליד השעון כדי להציג אותו שוב, או לבחור ״יציאה״ מתפריט הסמל. אם אין מגש מערכת זמין, סגירת החלון תביא ליציאה מ־MailCraft."
+
+#, fuzzy
+#~ msgid "Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time MailCraft starts."
+#~ msgstr "נשמר במאגר פרטי ההתחברות של המערכת, ולעולם לא בתיבת הדואר או בהגדרותיה. בלעדיו תידרש כניסה מחדש בכל פעם ש־MailCraft מופעל."
+
+#, fuzzy
+#~ msgid "Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks."
+#~ msgstr "דואר, או המודול שהיה פתוח כש-MailCraft נסגר: דואר, לוח שנה, אנשי קשר או משימות."
+
+#, fuzzy
+#~ msgid "Mark a message as read when it is opened in the reading pane"
+#~ msgstr "סימון הודעה כנקראה בעת פתיחתה בחלונית הקריאה"
+
+#, fuzzy
+#~ msgid "Messages are shown without running anything in them, and the pictures a message keeps on the web are downloaded only when you ask. Passwords are kept in memory only while the app is open."
+#~ msgstr "הודעות מוצגות מבלי להריץ שום קוד שבהן, ותמונות שהודעה מקשרת אליהן מהרשת מורדות רק כשאתה מבקש. סיסמאות נשמרות בזיכרון רק בזמן שהיישום פתוח."
+
+#, fuzzy
+#~ msgid "Messages keep the colours their senders chose, on a white page, while the rest of the window stays dark."
+#~ msgstr "הודעות שומרות על הצבעים שבחרו שולחיהן, על דף לבן, בעוד ששאר החלון נשאר כהה."
+
+#, fuzzy
+#~ msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
+#~ msgstr "ב־Wayland, יש להפעיל מחדש את MailCraft לאחר הפעלת אפשרות זו. נדרשים שרת X11/XWayland זמין ומגש מערכת."
+
+#, fuzzy
+#~ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
+#~ msgstr "רק כאשר MailCraft אינו החלון הפעיל בחזית, ורק עבור תיבות הדואר הנכנס של החשבונות המקומיים."
+
+#, fuzzy
+#~ msgid "Otherwise they are shown by their names. In Junk E-mail they are always shown by their names."
+#~ msgstr "אחרת הם יוצגו בשמם. בדואר זבל הם יוצגים תמיד בשמם."
+
+#, fuzzy
+#~ msgid "Otherwise they start in the reading pane, where Pop Out moves them into a window of their own."
+#~ msgstr "אחרת הן נפתחות תחילה בחלונית הקריאה, ושם \"פתיחה בחלון נפרד\" תעביר אותן לחלון משלהן."
+
+#, fuzzy
+#~ msgid "Pictures in mail from an address in your contacts are downloaded without asking: that address exactly, only when your mail server confirms the message came from that address's domain (it can't confirm the address itself), and never in Junk E-mail. Each such sender's server learns that you opened the message, when, and from which internet address. A contact an agent made or gave an address to doesn't count until you edit it."
+#~ msgstr "תמונות בדואר מכתובת שבאנשי הקשר מורדות בלי לשאול: בדיוק אותה כתובת, רק כששרת הדואר מאשר שההודעה הגיעה מהדומיין של הכתובת (את הכתובת עצמה הוא אינו יכול לאשר), ולעולם לא בדואר זבל. השרת של כל שולח כזה יודע שההודעה נפתחה, מתי ומאיזו כתובת אינטרנט. איש קשר שסוכן יצר או נתן לו כתובת אינו נחשב עד לעריכתו."
+
+#, fuzzy
+#~ msgid "Stronger text and edges, in the light or the dark theme."
+#~ msgstr "טקסט וקווים ברורים יותר, בערכת הנושא הבהירה או הכהה."
+
+#, fuzzy
+#~ msgid "Swipe horizontally over a message to run its chosen action. On Windows, a horizontal mouse wheel can also trigger it."
+#~ msgstr "החלק אופקית על גבי הודעה כדי להפעיל את הפעולה שנבחרה. ב־Windows, גם גלגלת עכבר אופקית יכולה להפעיל פעולה זו."
+
+#, fuzzy
+#~ msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
+#~ msgstr "גוני האפור של ערכת הנושא הכהה: ניטרלי או בגוון כחלחל. ערכת הנושא הבהירה נשארת כפי שהיא."
+
+#, fuzzy
+#~ msgid "The local program receives the selected attachment and runs with your permissions."
+#~ msgstr "התוכנה המקומית מקבלת את הקובץ המצורף שנבחר ופועלת עם ההרשאות הקיימות."
+
+#, fuzzy
+#~ msgid "The message above after Up, below after Down; below after a click"
+#~ msgstr "ההודעה שמעל אחרי חץ למעלה, שמתחת אחרי חץ למטה; שמתחת אחרי לחיצה"
+
+#, fuzzy
+#~ msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+#~ msgstr "ההודעה שאתם כותבים, החתימה שלה וההודעה המקורית מתחת לתשובה מוצגות על דף לבן, בעוד ששאר החלון נשאר כהה. מה שנשלח אינו משתנה."
+
+#, fuzzy
+#~ msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+#~ msgstr "מספר ההודעות שלא נקראו בתיבות הדואר הנכנס של החשבונות שלך, על הסמל של MailCraft ב-Dock. תיבות דואר משותפות, דואר במחשב זה, דואר זבל ותיקיות אחרות אינם נספרים. גם הגדרות ההתראות של macOS עבור MailCraft עשויות להסתיר אותו."
+
+#, fuzzy
+#~ msgid "Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back."
+#~ msgstr "הקלדת * או - ורווח בתחילת שורה מתחילה רשימת תבליטים, ו־1. או 1) מתחילות רשימה ממוספרת. ״ביטול פעולה״ מחזיר את מה שהוקלד."
+
+#, fuzzy
+#~ msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
+#~ msgstr "״שימוש בהגדרת המערכת״ פועל לפי ״אפקטי הנפשה״ בהגדרות של Windows. במקום שבו MailCraft עדיין אינו יכול לקרוא את הגדרת המערכת, ההנפשות פועלות עד לבחירה ב״לעולם לא להפעיל״."
+
+#, fuzzy
+#~ msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
+#~ msgstr "כשהאפשרות כבויה, שום דבר מתמונות מהאינטרנט לא נכתב לדיסק של מחשב זה. הן מוחזקות בזיכרון בלבד כל עוד MailCraft פועל, ומוסרות כשהחלון מוסתר או בעת ניקוי תמונות. לאחר מכן תמונה מורדת שוב בעת הצורך, ולכן השרת שלה עשוי לראות יותר פתיחות. תמונות שכבר נשמרו נשארות עד לניקוין."
+
+#, fuzzy
+#~ msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
+#~ msgstr "בלי אפשרות זו, לוח השנה משתמש בשעות העבודה של תיבת הדואר ב־Microsoft 365, ברגע ש־MailCraft מורשה לקרוא אותן. עד אז נעשה שימוש בשעות שלמעלה."
+
+#, fuzzy
+#~ msgid "Digital signatures and encryption"
+#~ msgstr "חתימות דיגיטליות והצפנה"
+
+#, fuzzy
+#~ msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
+#~ msgstr "כבוי: תמונות נשמרות בזיכרון בלבד ויורדות שוב כשצריך אותן בפעם הבאה, ולכן השרת שלהן עשוי לראות יותר פתיחות."
+
+#, fuzzy
+#~ msgid "Open new messages, replies and forwards in a new window"
+#~ msgstr "פתיחת הודעות חדשות, תשובות והעברות בחלון חדש"
+
+#, fuzzy
+#~ msgid "Pictures in mail"
+#~ msgstr "תמונות בדואר"
+
+#, fuzzy
+#~ msgid "Preview lines in the message list"
+#~ msgstr "שורות תצוגה מקדימה ברשימת ההודעות"
+
+#, fuzzy
+#~ msgid "Show a desktop alert for reminders"
+#~ msgstr "הצגת התראת שולחן עבודה עבור תזכורות"
+
+#, fuzzy
+#~ msgid "Show in the time bar"
+#~ msgstr "הצגה בסרגל הזמן"
+
+#, fuzzy
+#~ msgid "Write messages on a light background in the dark theme"
+#~ msgstr "כתיבת הודעות על רקע בהיר בערכת הנושא הכהה"
 
 #, fuzzy
 #~ msgid "Marked as read"
@@ -37674,7 +38456,6 @@ msgstr "−שורות"
 #~ msgid "{name} stays at the top of its account's folders"
 #~ msgstr "{name} נשארת בראש תיקיות החשבון שלה"
 
-#, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
 #~ msgstr "כאן נשמרה תיבת דואר מוצפנת, והתוכן המוצפן שלה עדיין לצידה. אבל הקובץ שלה איננו, או שבמקומו נמצא קובץ אחר שאינו מוצפן. ייתכן שכונן ענן עדיין לא הביא אותו לכאן, או שמישהו החליף אותו."
 

@@ -82,7 +82,7 @@ fn settle(ctx: &egui::Context, app: &mut MailApp) {
     }
 }
 
-/// A New Email in a window of its own, as File › Options › Mail › Open new messages in a new
+/// A New Email in a window of its own, as File › Options › Writing › Open new messages in a new
 /// window opens one, shown: its message's id.
 fn new_window(ctx: &egui::Context, app: &mut MailApp) -> u64 {
     app.ui.replies_in_window = true;

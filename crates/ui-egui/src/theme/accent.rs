@@ -191,6 +191,12 @@ pub fn black_or_white_on(bg: Color32) -> Color32 {
     if (l + 0.05) / 0.05 >= 1.05 / (l + 0.05) { Color32::BLACK } else { Color32::WHITE }
 }
 
+/// The hue `turn` of the way round the colour wheel (0 to 1): the ring around the swatch of the
+/// owner's own accent, which stands for every colour there is.
+pub(crate) fn wheel(turn: f32) -> Color32 {
+    egui::ecolor::Hsva::new(turn.rem_euclid(1.0), 0.72, 0.88, 1.0).into()
+}
+
 fn to_lin(c: Color32) -> [f32; 3] {
     [channel_lin(c.r()), channel_lin(c.g()), channel_lin(c.b())]
 }

@@ -450,7 +450,13 @@ msgid "12 months"
 msgstr "12 kuukautta"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "12-hour"
+msgstr "12 tuntia"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "12-hour (3:05 PM)"
 msgstr "12 tunnin kello (3.05 ip.)"
@@ -510,7 +516,13 @@ msgid "2. When they have approved MailCraft, come back here and sign in again."
 msgstr "2. Kun järjestelmänvalvoja on hyväksynyt MailCraftin, palaa tänne ja kirjaudu uudelleen sisään."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "24-hour"
+msgstr "24 tuntia"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "24-hour (15:05)"
 msgstr "24 tunnin kello (15.05)"
@@ -732,6 +744,12 @@ msgstr "Kollegan kalenteri hänen osoitteensa perusteella, työ- tai koulutilill
 #, fuzzy
 msgid "A condition, or the exceptions of one kind together, can look for at most 20 words or addresses."
 msgstr "Ehto tai saman tyypin poikkeukset yhdessä voivat etsiä enintään 20 sanaa tai osoitetta."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "A contact an agent made or gave an address to doesn't count until you edit it."
+msgstr "Agentin luomaa yhteystietoa tai sen lisäämää osoitetta ei lasketa, ennen kuin muokkaat yhteystietoa."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -1009,17 +1027,17 @@ msgstr "Osa tästä avaimesta on RSA-avainta (ehkä salauksen aliavain), jota Ma
 msgid "A picture couldn't be downloaded."
 msgstr "Kuvaa ei voitu ladata."
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/reading/remote.rs
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A picture on the web tells its sender that you opened the message, and when."
+msgstr "Verkossa oleva kuva kertoo lähettäjälle, että avasit viestin, ja milloin."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "A picture on the web tells its sender that you opened the message, and when. Left off, pictures are downloaded only for the messages, senders and domains you say."
 msgstr "Verkossa oleva kuva kertoo lähettäjälle, että avasit viestin ja milloin. Kun tämä on pois päältä, kuvat ladataan vain määrittämillesi viesteille, lähettäjille ja toimialueille."
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "A picture you asked for is kept for a month, so that reading the message again doesn't ask its sender's server again. Nothing kept is ever run, and it is checked like a new download before it is shown."
-msgstr "Pyytämäsi kuva säilytetään kuukauden, jotta viestin lukeminen uudelleen ei kysy sitä uudelleen lähettäjän palvelimelta. Mitään säilytettyä ei koskaan suoriteta, ja se tarkistetaan kuin uusi lataus ennen näyttämistä."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/ui-egui/src/account_setup.rs
@@ -1034,7 +1052,13 @@ msgid "A preview may omit some content from the original file."
 msgstr "Esikatselusta saattaa puuttua osa alkuperäisen tiedoston sisällöstä."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A program on this computer opens the file, with your permissions"
+msgstr "Tämän tietokoneen ohjelma avaa tiedoston sinun käyttöoikeuksillasi"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "A quote is opened and not closed."
 msgstr "Lainausmerkki on avattu mutta ei suljettu."
@@ -1196,10 +1220,22 @@ msgid "A time zone of its own"
 msgstr "Oma aikavyöhyke"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "Seurantalinkki, joka kulkee lähettäjän oman tai tietoturvapalvelun palvelimen kautta, kertoo silti napsautuksestasi."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
 msgstr "Verkko-osoite, sähköpostiosoite, puhelinnumero (tel:) tai muu osoite, kuten ms-settings:network-vpn. Jos mitään ei ole valittu, osoite lisätään sellaisenaan."
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "A white page, with the colours the sender chose"
+msgstr "Valkoinen sivu lähettäjän valitsemin värein"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -1253,6 +1289,12 @@ msgstr "Tietoja MailCraftista"
 msgid "About {size} of mail older than {window} will be removed from this computer. It stays on the server."
 msgstr "Noin {size} yli {window} vanhaa postia poistetaan tältä tietokoneelta. Se säilyy palvelimella."
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Above after Up, below after Down or a click"
+msgstr "Yläpuolella Ylös-näppäimen jälkeen, alapuolella Alas-näppäimen tai napsautuksen jälkeen"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -1260,7 +1302,7 @@ msgid "Above the status bar"
 msgstr "Tilarivin yläpuolella"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Accent"
 msgstr "Korostus"
@@ -1270,12 +1312,6 @@ msgstr "Korostus"
 #, fuzzy
 msgid "Accent Colour"
 msgstr "Korostusväri"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Accent colour as hex"
-msgstr "Korostusväri heksadesimaalina"
 
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -1383,6 +1419,12 @@ msgstr "Tilin allekirjoitus"
 msgid "Accounts"
 msgstr "Tilit"
 
+#. interface, name
+#: crates/ui-egui/src/options.rs
+#, fuzzy
+msgid "Accounts and sync"
+msgstr "Tilit ja synkronointi"
+
 #. interface, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -1402,7 +1444,7 @@ msgid "Actual Size"
 msgstr "Todellinen koko"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/organisation.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
 msgid "Add"
 msgstr "Lisää"
@@ -1828,31 +1870,19 @@ msgid "After 5 seconds"
 msgstr "5 sekunnin kuluttua"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "After Send, a message waits in the Outbox for this long and shows Undo. Off sends it with the next Send/Receive."
-msgstr "Lähettämisen jälkeen viesti odottaa Lähtevät-kansiossa näin kauan ja näyttää Kumoa-painikkeen. Pois päältä lähettää sen seuraavassa lähetyksessä ja vastaanotossa."
-
-#. interface
 #: crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "After a time from now"
 msgstr "Tietyn ajan kuluttua"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "After moving or deleting"
 msgstr "Siirtämisen tai poistamisen jälkeen"
 
 #. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
-msgstr "Kun hyväksyt, hyväksyt alustavasti tai hylkäät kokouspyynnön postissa tai poistat perutun kokouksen kalenteristasi, viesti siirtyy Poistetut-kansioon. Kun tämä on pois päältä, se jää paikalleen ja kertoo, mitä vastasit."
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "After {n} second"
 msgid_plural "After {n} seconds"
@@ -1872,10 +1902,10 @@ msgid "Agree to the addresses outside your identity provider's domain, or enter 
 msgstr "Hyväksy identiteetintarjoajasi toimialueen ulkopuoliset osoitteet tai anna muita"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/options/notifications.rs
 #, fuzzy
-msgid "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
-msgstr "Ilmoitukset kertovat vain, että postia on saapunut tai muistutus erääntyy. Jaetulle näytölle tai ilmoituksille, jotka näkyvät tietokoneen ollessa lukittuna."
+msgid "Alerts say only that mail arrived or a reminder is due"
+msgstr "Ilmoitukset kertovat vain, että postia saapui tai muistutus on ajankohtainen"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -1896,7 +1926,7 @@ msgid "Align Text"
 msgstr "Tasaa teksti"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt crates/engine/src/session.rs crates/model/src/offline.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/keep_offline.rs crates/ui-egui/src/printing.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt crates/engine/src/session.rs crates/model/src/offline.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/keep_offline.rs crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "All"
 msgstr "Kaikki"
@@ -2396,7 +2426,7 @@ msgid "Android closed MailCraft while Microsoft's page was open, so that sign-in
 msgstr "Android sulki MailCraftin, kun Microsoftin sivu oli auki, joten kirjautumista ei voitu viedä loppuun. Mitään ei lisätty."
 
 #. command label, interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Animations"
 msgstr "Animaatiot"
@@ -2515,8 +2545,8 @@ msgstr "Mikä tahansa IMAP-palvelun tarjoaja. Kirjaudut salasanalla tai sovellus
 msgid "Anything still waiting to go to the server goes first: mail in the Outbox, and flags and moves made while you were offline. If MailCraft can't reach the server, the switch waits until it can."
 msgstr "Kaikki palvelimelle odottava lähtee ensin: Lähtevät-kansion posti sekä offline-tilassa tehdyt merkinnät ja siirrot. Jos MailCraft ei tavoita palvelinta, vaihto odottaa, kunnes se onnistuu."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "Appearance"
 msgstr "Ulkoasu"
@@ -2526,6 +2556,12 @@ msgstr "Ulkoasu"
 #, fuzzy
 msgid "Application (client) ID"
 msgstr "Sovelluksen (asiakkaan) tunnus"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "Application IDs"
+msgstr "Sovellustunnukset"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/ribbon.rs
@@ -2725,6 +2761,12 @@ msgstr "Tapaamisen toistuvuus"
 msgid "Appointment Window"
 msgstr "Tapaamisikkuna"
 
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Appointments and meetings"
+msgstr "Tapaamiset ja kokoukset"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/share.rs
 #, fuzzy
@@ -2824,6 +2866,12 @@ msgstr "Välilehtinä Saapuneet-kansion yläpuolella"
 #, fuzzy
 msgid "As recipients see it"
 msgstr "Kuten vastaanottajat näkevät sen"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "As you type"
+msgstr "Kirjoitettaessa"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -3054,13 +3102,13 @@ msgid "At most {n} requests by mail go at once."
 msgstr "Postitse lähtee kerralla enintään {n} pyyntöä."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "At once"
 msgstr "Heti"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/options/calendar.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "At start time"
 msgstr "Alkamisaikana"
@@ -3155,8 +3203,14 @@ msgstr "Liitteen asetukset"
 msgid "Attachment options for {name}"
 msgstr "Liitteen {name} asetukset"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Attachment preview warnings"
+msgstr "Liitteiden esikatselun varoitukset"
+
 #. android, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/mail.rs crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/mail.rs crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Attachments"
 msgstr "Liitteet"
@@ -3216,7 +3270,7 @@ msgid "AutoArchive"
 msgstr "Automaattinen arkistointi"
 
 #. interface
-#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/options/general.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Automatic"
 msgstr "Automaattinen"
@@ -3228,13 +3282,13 @@ msgid "Automatic (OAUTHBEARER, else XOAUTH2)"
 msgstr "Automaattinen (OAUTHBEARER, muuten XOAUTH2)"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Automatic (as short as possible)"
 msgstr "Automaattinen (mahdollisimman lyhyt)"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "Automatic (the language's)"
 msgstr "Automaattinen (kielen mukainen)"
@@ -3258,7 +3312,7 @@ msgid "Automatic Replies for {address}"
 msgstr "Osoitteen {address} automaattiset vastaukset"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Automatic bulleted and numbered lists"
 msgstr "Automaattiset luettelomerkit ja numeroidut luettelot"
@@ -3402,7 +3456,7 @@ msgid "Available formats:"
 msgstr "Käytettävissä olevat muodot:"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Back"
 msgstr "Takaisin"
@@ -3522,7 +3576,7 @@ msgid "Blocked Senders"
 msgstr "Estetyt lähettäjät"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Blue"
 msgstr "Sininen"
@@ -3690,7 +3744,7 @@ msgid "By mail"
 msgstr "Postitse"
 
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/options.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Calendar"
 msgstr "Kalenteri"
@@ -4006,16 +4060,10 @@ msgid "Cancelled"
 msgstr "Peruttu"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Capitalize the first word of sentences"
 msgstr "Kirjoita virkkeiden ensimmäinen sana isolla alkukirjaimella"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Capitalizes after you finish typing a word. Undo restores what you typed."
-msgstr "Muuttaa alkukirjaimen isoksi, kun olet kirjoittanut sanan loppuun. Kumoa palauttaa kirjoittamasi."
 
 #. interface, name
 #: crates/engine/src/session.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
@@ -4184,6 +4232,12 @@ msgstr "Keskitä"
 #, fuzzy
 msgid "Certificates"
 msgstr "Varmenteet"
+
+#. interface
+#: crates/ui-egui/src/options/security.rs
+#, fuzzy
+msgid "Certificates and keys"
+msgstr "Varmenteet ja avaimet"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
@@ -4494,7 +4548,7 @@ msgid "Check for new versions"
 msgstr "Tarkista uudet versiot"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Check spelling as you type"
 msgstr "Tarkista oikeinkirjoitus kirjoitettaessa"
@@ -4722,7 +4776,7 @@ msgid "Clean Up"
 msgstr "Siivoa"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/reading/remote.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/options.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "Clear"
 msgstr "Tyhjennä"
@@ -4842,7 +4896,7 @@ msgid "Clipboard"
 msgstr "Leikepöytä"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "Clock"
 msgstr "Kello"
@@ -4914,7 +4968,7 @@ msgid "Close this shared mailbox and remove the mail kept for it here. Nothing o
 msgstr "Sulje tämä jaettu postilaatikko ja poista sille täällä säilytetty sähköposti. Palvelimella mikään ei muutu."
 
 #. command label, interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "Close to system tray"
 msgstr "Sulje ilmoitusalueelle"
@@ -4978,6 +5032,12 @@ msgstr "Pienennä valintanauha"
 #, fuzzy
 msgid "Colour"
 msgstr "Väri"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Colours"
+msgstr "Värit"
 
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
@@ -5729,6 +5789,12 @@ msgstr "Katso tästä toimialueesta tuleva posti organisaatiosi sisäiseksi"
 msgid "Country"
 msgstr "Maa"
 
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "Counts your own Inboxes. macOS's notification settings can hide it too."
+msgstr "Laskee omat Saapuneet-kansiosi. Myös macOS:n ilmoitusasetukset voivat piilottaa sen."
+
 #. name
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -5784,7 +5850,7 @@ msgid "Current View"
 msgstr "Nykyinen näkymä"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Custom"
 msgstr "Mukautettu"
@@ -5796,13 +5862,19 @@ msgid "Custom Dictionary…"
 msgstr "Mukautettu sanasto…"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/accent_picker.rs crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Custom color"
 msgstr "Mukautettu väri"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Custom color as hex"
+msgstr "Mukautettu väri heksakoodina"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Custom dictionary"
 msgstr "Mukautettu sanasto"
@@ -5868,7 +5940,7 @@ msgid "Dark page in the dark theme"
 msgstr "Tumma sivu tummassa teemassa"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Dark theme"
 msgstr "Tumma teema"
@@ -5926,7 +5998,7 @@ msgid "Date and Time"
 msgstr "Päivämäärä ja aika"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Date format"
 msgstr "Päivämäärän muoto"
@@ -5938,7 +6010,7 @@ msgid "Date received"
 msgstr "Vastaanottopäivä"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Dates in the message list"
 msgstr "Viestiluettelon päivämäärät"
@@ -6052,7 +6124,7 @@ msgid "Default account"
 msgstr "Oletustili"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "Oikeinkirjoituksen oletuskieli"
@@ -6286,7 +6358,7 @@ msgid "Desktop Alerts"
 msgstr "Työpöytäilmoitukset"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/notifications.rs
 #, fuzzy
 msgid "Desktop alerts"
 msgstr "Työpöytäilmoitukset"
@@ -6362,18 +6434,6 @@ msgstr "Digitaaliset allekirjoitukset…"
 #, fuzzy
 msgid "Digital signature can't be checked"
 msgstr "Digitaalista allekirjoitusta ei voi tarkistaa"
-
-#. interface
-#: crates/ui-egui/src/security.rs
-#, fuzzy
-msgid "Digital signatures and encryption"
-msgstr "Digitaaliset allekirjoitukset ja salaus"
-
-#. interface
-#: crates/ui-egui/src/security.rs
-#, fuzzy
-msgid "Digital signatures are checked with these. They are collected from Digitally signed mail you receive, or imported here."
-msgstr "Digitaaliset allekirjoitukset tarkistetaan näillä. Ne kerätään vastaanottamistasi digitaalisesti allekirjoitetuista viesteistä tai tuodaan tässä."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -6531,6 +6591,12 @@ msgstr "Älä toimita ennen tiettyä päivämäärää ja aikaa"
 msgid "Do not deliver before:"
 msgstr "Älä toimita ennen:"
 
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "Dock"
+msgstr "Dock"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -6538,10 +6604,10 @@ msgid "Doesn't repeat"
 msgstr "Ei toistu"
 
 #. interface
-#: crates/ui-egui/src/organisation.rs
+#: crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
-msgid "Domain, such as example.org"
-msgstr "Toimialue, esimerkiksi example.org"
+msgid "Domains of your organisation"
+msgstr "Organisaatiosi verkkotunnukset"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -6766,13 +6832,13 @@ msgid "Download pictures in every message without asking, except in Junk E-mail.
 msgstr "Lataa kuvat kaikkiin viesteihin kysymättä, paitsi Roskaposti-kansiossa. Ohjelma kysyy ensin; Tiedosto › Asetukset poistaa sen taas käytöstä."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/reading/remote.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Download pictures in mail automatically"
 msgstr "Lataa viestien kuvat automaattisesti"
 
 #. interface
-#: crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Download pictures in mail from people in my contacts"
 msgstr "Lataa kuvat yhteystiedoissani olevien henkilöiden viesteissä"
@@ -6814,7 +6880,7 @@ msgid "Downloaded automatically"
 msgstr "Ladattu automaattisesti"
 
 #. interface
-#: crates/ui-egui/src/data_removal.rs
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Downloaded pictures"
 msgstr "Ladatut kuvat"
@@ -7142,10 +7208,10 @@ msgid "Edit task"
 msgstr "Muokkaa tehtävää"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
-msgid "Edit the original message in replies and forwards as part of my text"
-msgstr "Muokkaa alkuperäistä viestiä vastauksissa ja välityksissä osana omaa tekstiäni"
+msgid "Edit the original as part of my text"
+msgstr "Muokkaa alkuperäistä osana omaa tekstiäni"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/ribbon.rs
@@ -7308,7 +7374,7 @@ msgid "Encryption"
 msgstr "Salaus"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "End"
 msgstr "Loppu"
@@ -7424,7 +7490,7 @@ msgid "Every message with this signature gets heavier by as much."
 msgstr "Jokainen viesti, jossa on tämä allekirjoitus, kasvaa saman verran."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Every minute"
 msgstr "Joka minuutti"
@@ -7484,7 +7550,7 @@ msgstr[0] "{n} minuutin välein"
 msgstr[1] "{n} minuutin välein"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Every {n} minutes"
 msgstr "{n} minuutin välein"
@@ -7570,8 +7636,8 @@ msgstr "Kaikki tähän puhelimeen tallennettu poistettiin."
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Everything the interface does is a command: {commands} of them, covering {percent}% of the feature catalog. The command line, the control channel and the MCP server run the same commands."
-msgstr "Kaikki, mitä käyttöliittymä tekee, on komento: niitä on {commands}, ja ne kattavat {percent} % ominaisuusluettelosta. Komentorivi, ohjauskanava ja MCP-palvelin suorittavat samoja komentoja."
+msgid "Everything the interface does is a command: {commands} of them, for {done} of the {all} Outlook features on our list. The command line, the control channel and the MCP server run the same commands."
+msgstr "Kaikki, mitä käyttöliittymä tekee, on komentoja: niitä on {commands}, ja ne kattavat {done} luettelomme {all} Outlook-ominaisuudesta. Komentorivi, ohjauskanava ja MCP-palvelin suorittavat samoja komentoja."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -7792,7 +7858,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Näistä yhteystiedoista on jäljellä alle kaksi, joten yhdistettävää ei ole."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "Tiedosto"
@@ -7932,6 +7998,12 @@ msgstr "Etsi aika"
 #, fuzzy
 msgid "Find a font"
 msgstr "Etsi fontti"
+
+#. interface
+#: crates/ui-egui/src/options.rs
+#, fuzzy
+msgid "Find a setting"
+msgstr "Etsi asetus"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -8164,6 +8236,12 @@ msgid "Folder name"
 msgstr "Kansion nimi"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Folder pane"
+msgstr "Kansioruutu"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Folder {folder} ({n} of {of})"
@@ -8214,6 +8292,12 @@ msgid "Follow system"
 msgstr "Järjestelmän mukaan"
 
 #. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Follow this computer's time zone"
+msgstr "Noudata tämän tietokoneen aikavyöhykettä"
+
+#. interface
 #: crates/ui-egui/src/alerts.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "Follow up"
@@ -8250,12 +8334,6 @@ msgid "Font Size"
 msgstr "Fonttikoko"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."
-msgstr "IMAP-tileille. Microsoft- ja Exchange-palvelintilit säilyttävät postia asetuksen Offline-tilassa säilytettävä posti mukaan kohdassa Tiedosto › Tiedot."
-
-#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "For a mail server your organisation runs itself. MailCraft looks for the server from your address, or you can type its address in Server settings. Nothing is sent until you press Connect."
@@ -8274,10 +8352,10 @@ msgid "For a server that wants a user name and password of its own, such as anot
 msgstr "Palvelimelle, joka vaatii oman käyttäjänimensä ja salasanansa, kuten toisen palveluntarjoajan välityspalvelin."
 
 #. interface
-#: crates/ui-egui/src/favorites_sync.rs
+#: crates/ui-egui/src/options/security.rs
 #, fuzzy
-msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
-msgstr "Tilille, joka kirjautuu Microsoftilla: kansiot, jotka pidät Outlookissa Suosikeissa, samassa järjestyksessä. Ne luetaan palvelimelta, eikä niitä koskaan muuteta siellä. Ilman tätä näytetään MailCraftissa merkitsemäsi suosikit."
+msgid "For checking Digital signatures. Collected from signed mail, or imported."
+msgstr "Digitaalisten allekirjoitusten tarkistamiseen. Kerätty allekirjoitetuista viesteistä tai tuotu."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -8310,10 +8388,22 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "Toistaiseksi automaattisia vastauksiasi ei muuteta: {error}"
 
 #. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "For reminders"
+msgstr "Muistutuksille"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
 msgstr "Tämän tilin postin ajoille luettelossa ja lukuruudussa. Ilman sitä käytetään kohdan Tiedosto › Asetukset arvoa."
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "For your own Inboxes, while another window is in front"
+msgstr "Omille Saapuneet-kansioillesi, kun toinen ikkuna on etualalla"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -8624,7 +8714,7 @@ msgid "GNOME sign-in is unavailable."
 msgstr "GNOME-kirjautuminen ei ole käytettävissä."
 
 #. interface, name, ribbon location
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "General"
 msgstr "Yleiset"
@@ -8870,7 +8960,7 @@ msgid "Go back to version {version}"
 msgstr "Palaa versioon {version}"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Go on the way I was going"
 msgstr "Jatka niin kuin olin jatkamassa"
@@ -8894,13 +8984,13 @@ msgid "Go to the folder"
 msgstr "Siirry kansioon"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Go to the message above"
 msgstr "Siirry edelliseen viestiin"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Go to the message below"
 msgstr "Siirry seuraavaan viestiin"
@@ -8941,6 +9031,12 @@ msgstr "Google"
 msgid "Google (built in)"
 msgstr "Google (sisäänrakennettu)"
 
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "Google Desktop"
+msgstr "Google Desktop"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -8948,7 +9044,7 @@ msgid "Google Desktop Application ID"
 msgstr "Googlen työpöytäsovelluksen tunnus"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Google Desktop application ID"
 msgstr "Googlen työpöytäsovelluksen tunnus"
@@ -9056,7 +9152,7 @@ msgid "Grab bag"
 msgstr "Sekalaista"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Graphite"
 msgstr "Grafiitti"
@@ -9278,7 +9374,7 @@ msgid "Hide details"
 msgstr "Piilota tiedot"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/options/notifications.rs
 #, fuzzy
 msgid "Hide names and subjects in desktop alerts and window titles"
 msgstr "Piilota nimet ja aiheet työpöytäilmoituksista ja ikkunoiden otsikoista"
@@ -9344,7 +9440,7 @@ msgid "High Importance"
 msgstr "Tärkeä"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "High contrast"
 msgstr "Suuri kontrasti"
@@ -9456,6 +9552,12 @@ msgid "How would you like to add it?"
 msgstr "Miten haluat lisätä sen?"
 
 #. interface
+#: crates/ui-egui/src/options/accent_picker.rs
+#, fuzzy
+msgid "Hue"
+msgstr "Sävy"
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "I Have the Copy: Open It"
@@ -9496,6 +9598,12 @@ msgstr "Olen järjestelmänvalvoja: hyväksy se organisaatiolleni"
 #, fuzzy
 msgid "IMAP Fetch Request"
 msgstr "IMAP-hakupyyntö"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "IMAP accounts only. Others use Mail to keep offline, in File › Info."
+msgstr "Vain IMAP-tilit. Muut käyttävät asetusta Offline-tilassa säilytettävä posti kohdassa Tiedosto › Tiedot."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -9660,13 +9768,13 @@ msgid "Ignore Once"
 msgstr "Ohita kerran"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Ignore words in UPPERCASE"
 msgstr "Ohita ISOILLA KIRJAIMILLA kirjoitetut sanat"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Ignore words that contain numbers"
 msgstr "Ohita numeroita sisältävät sanat"
@@ -9908,6 +10016,18 @@ msgid "Importing… {messages} of {total}"
 msgstr "Tuodaan… {messages}/{total}"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Import…"
+msgstr "Tuo…"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "In Junk E-mail they are always shown by name"
+msgstr "Roskapostissa ne näytetään aina nimellä"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "In Junk E-mail, preview an attachment from its menu."
@@ -9950,6 +10070,12 @@ msgid "In one click"
 msgstr "Yhdellä napsautuksella"
 
 #. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "In replies and forwards"
+msgstr "Vastauksissa ja edelleenlähetyksissä"
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "In the Authorization header (client_secret_basic)"
@@ -9966,6 +10092,12 @@ msgstr "Lähtevät-kansiossa: matkalla"
 #, fuzzy
 msgid "In the Outbox: it waits for its time"
 msgstr "Lähtevät-kansiossa: odottaa lähetysaikaa"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "In the desktop program only"
+msgstr "Vain työpöytäohjelmassa"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -10034,7 +10166,7 @@ msgid "Include diagnostics"
 msgstr "Liitä diagnostiikkatiedot"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Include the original message when replying"
 msgstr "Sisällytä alkuperäinen viesti vastattaessa"
@@ -10129,6 +10261,12 @@ msgstr "Asenna päivitykset automaattisesti"
 msgid "Install updates automatically"
 msgstr "Asenna päivitykset automaattisesti"
 
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Instead of those in your Microsoft 365 mailbox"
+msgstr "Microsoft 365 -postilaatikkosi luokkien sijaan"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -10148,13 +10286,13 @@ msgid "Interface Theme"
 msgstr "Käyttöliittymän teema"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Interface size"
 msgstr "Käyttöliittymän koko"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Interface theme"
 msgstr "Käyttöliittymän teema"
@@ -10740,12 +10878,6 @@ msgid "Keep Mail Within This Device's Limits"
 msgstr "Pidä sähköposti laitteen rajoissa"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
-msgstr "Pidä MailCraft käynnissä sähköpostia ja muistutuksia varten, kun suljet sen ikkunan. Saat sen näkyviin napsauttamalla sen kuvaketta kellon vieressä, tai valitse kuvakkeen valikosta Lopeta. Jos ilmaisinaluetta ei ole käytettävissä, sulkeminen lopettaa MailCraftin."
-
-#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Keep Read-Only"
@@ -10800,7 +10932,7 @@ msgid "Keep data"
 msgstr "Säilytä tiedot"
 
 #. interface
-#: crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Keep downloaded pictures on this computer"
 msgstr "Säilytä ladatut kuvat tällä tietokoneella"
@@ -10925,6 +11057,12 @@ msgstr "Pidetään ajan tasalla"
 msgid "Kept Public key"
 msgstr "Julkinen avain säilytetty"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Kept for a month, so that the sender's server isn't asked again"
+msgstr "Säilytetään kuukauden, jotta lähettäjän palvelimelta ei kysytä uudelleen"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -10932,10 +11070,10 @@ msgid "Kept in"
 msgstr "Säilytyspaikka"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
-msgid "Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time MailCraft starts."
-msgstr "Säilytetään järjestelmän tunnistetietosäilössä, ei koskaan postilaatikossa tai sen asetuksissa. Ilman sitä kirjaudut sisään uudelleen aina, kun MailCraft käynnistyy."
+msgid "Kept in the system's credential store, never in the mailbox or its settings"
+msgstr "Säilytetään järjestelmän tunnistetietosäilössä, ei koskaan postilaatikossa tai sen asetuksissa"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -11010,16 +11148,22 @@ msgid "Keychain"
 msgstr "Avainnippu"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Label"
 msgstr "Nimike"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/options/general.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Language"
 msgstr "Kieli"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "Language and time"
+msgstr "Kieli ja aika"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -11490,7 +11634,7 @@ msgid "Looks like a brand."
 msgstr "Näyttää tuotenimeltä."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "Looks like: {example}"
 msgstr "Näyttää tältä: {example}"
@@ -11544,7 +11688,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Tehty toisessa ohjelmassa tai verkossa, sisältää osia, joita MailCraft ei voi näyttää"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "Sähköposti"
@@ -11554,6 +11698,12 @@ msgstr "Sähköposti"
 #, fuzzy
 msgid "Mail Kept on This Device"
 msgstr "Laitteella säilytettävä sähköposti"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "Mail and reminders keep coming after you close the window. To quit, use the icon's menu."
+msgstr "Postia ja muistutuksia tulee edelleen, kun olet sulkenut ikkunan. Lopeta ohjelma kuvakkeen valikosta."
 
 #. interface
 #: crates/ui-egui/src/close_to_tray.rs
@@ -11602,6 +11752,12 @@ msgstr "Sähköpostikansio: tilin {folder}"
 #, fuzzy
 msgid "Mail from another mailbox can't go into an Outbox: the next Send/Receive would send it"
 msgstr "Toisen postilaatikon sähköpostia ei voi siirtää Lähtevät-kansioon: seuraava lähetys ja vastaanotto lähettäisi sen"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "Mail from these domains is not marked External"
+msgstr "Näiden verkkotunnusten viestejä ei merkitä ulkoisiksi"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -11748,10 +11904,10 @@ msgid "Mail, calendar, people and tasks, written from scratch in Rust. It runs n
 msgstr "Sähköposti, kalenteri, yhteystiedot ja tehtävät, kirjoitettu alusta asti Rustilla. Toimii natiivisti macOS:ssä, Windowsissa, Linuxissa ja BSD:ssä sekä selaimessa."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
-msgid "Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks."
-msgstr "Sähköposti tai moduuli, joka oli auki, kun MailCraft suljettiin: Sähköposti, Kalenteri, Yhteystiedot tai Tehtävät."
+msgid "Mail, or what was open when MailCraft was closed"
+msgstr "Posti tai se, mikä oli auki, kun MailCraft suljettiin"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -12369,12 +12525,6 @@ msgstr "Merkitse avain vahvistetuksi"
 msgid "Mark Shown Message Read"
 msgstr "Merkitse näytetty viesti luetuksi"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Mark a message as read when it is opened in the reading pane"
-msgstr "Merkitse viesti luetuksi, kun se avataan lukuruudussa"
-
 #. command label, interface
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs
 #, fuzzy
@@ -12393,6 +12543,12 @@ msgstr "Merkitse lukemattomaksi"
 msgid "Mark as read"
 msgstr "Merkitse luetuksi"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Mark as read in the reading pane"
+msgstr "Merkitse luetuksi lukuruudussa"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt crates/ui-egui/src/mail_view.rs
 #, fuzzy
@@ -12406,7 +12562,7 @@ msgid "Mark as verified"
 msgstr "Merkitse vahvistetuksi"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Mark it as read"
 msgstr "Merkitse se luetuksi"
@@ -12523,6 +12679,12 @@ msgstr "Viestin tiedot"
 msgid "Message Preview"
 msgstr "Viestin esikatselu"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Message list"
+msgstr "Viestiluettelo"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 #, fuzzy
@@ -12562,8 +12724,8 @@ msgstr "Kansiossa jo olevat viestit jätetään pois."
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Messages are shown without running anything in them, and the pictures a message keeps on the web are downloaded only when you ask. Passwords are kept in memory only while the app is open."
-msgstr "Viestit näytetään suorittamatta mitään niiden sisältä, ja viestin verkossa olevat kuvat ladataan vain pyynnöstä. Salasanat pidetään muistissa vain sovelluksen ollessa auki."
+msgid "Messages are shown without running anything in them, and the pictures a message keeps on the web are downloaded only when you ask. Passwords are kept in memory, or in the system's credential store if you choose to remember them."
+msgstr "Viestit näytetään suorittamatta mitään niiden sisältöä, ja viestin verkossa olevat kuvat ladataan vain, kun pyydät. Salasanat säilytetään muistissa tai, jos haluat ne muistettavan, järjestelmän tunnistetietosäilössä."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -12576,6 +12738,12 @@ msgstr "kansiosta ”{name}” poistetut viestit ovat yhä kansiossa ”{trash}�
 #, fuzzy
 msgid "Messages from Sender"
 msgstr "Lähettäjän viestit"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Messages in the dark theme"
+msgstr "Viestit tummassa teemassa"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -12594,12 +12762,6 @@ msgstr "Kansion viestit palvelimen laskemana viimeisimmässä lähetyksessä ja 
 #, fuzzy
 msgid "Messages in the folder itself"
 msgstr "Itse kansion viestit"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Messages keep the colours their senders chose, on a white page, while the rest of the window stays dark."
-msgstr "Viestit säilyttävät lähettäjien valitsemat värit valkoisella sivulla, ja muu ikkuna pysyy tummana."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -12620,7 +12782,7 @@ msgid "Messages on a Light Background"
 msgstr "Viestit vaalealla taustalla"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Messages to download per folder"
 msgstr "Ladattavat viestit kansiota kohden"
@@ -12631,8 +12793,8 @@ msgstr "Ladattavat viestit kansiota kohden"
 msgid "Messages waiting to be sent"
 msgstr "Lähetystä odottavat viestit"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Microsoft"
 msgstr "Microsoft"
@@ -12655,6 +12817,12 @@ msgstr "Microsoft 365 -sähköposti lisätään Microsoft-tilinä: kirjaudut sis
 msgid "Microsoft 365 or Outlook.com (built in)"
 msgstr "Microsoft 365 tai Outlook.com (sisäänrakennettu)"
 
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Microsoft 365, mailbox, office"
+msgstr "Microsoft 365, postilaatikko, office"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -12674,7 +12842,7 @@ msgid "Microsoft answered: {words}"
 msgstr "Microsoft vastasi: {words}"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Microsoft application ID"
 msgstr "Microsoftin sovellustunnus"
@@ -13500,7 +13668,7 @@ msgid "Navy"
 msgstr "Laivastonsininen"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Needed for Outlook.com and Microsoft 365 accounts"
 msgstr "Tarvitaan Outlook.com- ja Microsoft 365 -tileille"
@@ -13540,6 +13708,12 @@ msgstr "Älä koskaan estä lähettäjää"
 #, fuzzy
 msgid "Never Block Sender's Domain"
 msgstr "Älä koskaan estä lähettäjän verkkotunnusta"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Never changed on the server. Turned off, the ones you mark in MailCraft are shown."
+msgstr "Ei koskaan muuteta palvelimella. Kun tämä on pois käytöstä, näytetään MailCraftissa merkitsemäsi."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -13776,6 +13950,12 @@ msgstr "Uusi viesti"
 #, fuzzy
 msgid "New messages"
 msgstr "Uudet viestit"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "New messages and replies"
+msgstr "Uudet viestit ja vastaukset"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt
@@ -14346,6 +14526,12 @@ msgid "No server answered at the usual places for this address. Check the networ
 msgstr "Mikään palvelin ei vastannut tämän osoitteen tavallisista paikoista. Tarkista verkkoyhteys tai kirjoita palvelimen osoite Palvelimen asetuksiin."
 
 #. interface
+#: crates/ui-egui/src/options.rs
+#, fuzzy
+msgid "No settings found"
+msgstr "Asetuksia ei löytynyt"
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "No sign-in with Microsoft is under way"
@@ -14496,7 +14682,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Ei yhtään tai useampi kuin yksi yhteystietosi vastaa: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/options/calendar.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "Ei mitään"
@@ -15065,8 +15251,8 @@ msgstr "Mitään ei lähetetty: tämän välilehden postilaatikkoa ei ole tallen
 msgid "Notification buttons"
 msgstr "Ilmoitusten painikkeet"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface, name, ribbon location
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/lib.rs crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "Notifications"
 msgstr "Ilmoitukset"
@@ -15150,16 +15336,10 @@ msgid "Of these, the following keep their messages' text and attachments in the 
 msgstr "Näistä seuraavat säilyttävät viestiensä tekstin ja liitteet postilaatikon omassa kansiossa: yksin muualle siirrettyinä ne menettävät ne. Säilyttääksesi ne ehjinä kopioi ensin koko kansio, jossa postilaatikko on, toiseen paikkaan:"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/options/writing.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Off"
 msgstr "Pois"
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
-msgstr "Pois: kuvat pidetään vain muistissa ja ladataan uudelleen, kun niitä seuraavan kerran tarvitaan, joten niiden palvelin voi nähdä enemmän avauskertoja."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
@@ -15198,10 +15378,16 @@ msgid "On"
 msgstr "Päällä"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
-msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
-msgstr "Käynnistä MailCraft Waylandissa uudelleen, kun olet ottanut tämän asetuksen käyttöön. Tarvitaan käytettävissä oleva X11/XWayland-palvelin ja ilmaisinalue."
+msgid "On Wayland, this needs XWayland, a system tray and a restart of MailCraft."
+msgstr "Waylandissa tämä vaatii XWaylandin, ilmoitusalueen ja MailCraftin uudelleenkäynnistyksen."
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "On Windows, a horizontal mouse wheel does it too"
+msgstr "Windowsissa myös hiiren vaakasuuntainen rulla tekee tämän"
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -15340,6 +15526,12 @@ msgstr "Kun se on täynnä, palvelin ei ota vastaan uutta postia. Poista posti, 
 #, fuzzy
 msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
 msgstr "Kun palvelin on hyväksynyt sen, MailCraft tallentaa sen järjestelmäsi tunnistetietosäilöön sen mukaan, mitä Tiedosto › Asetukset sallii."
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Once you answer one, or remove a cancelled meeting, its message goes to Deleted Items"
+msgstr "Kun vastaat kutsuun tai poistat perutun kokouksen, sen viesti siirtyy Poistetut-kansioon"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_answers.rs
@@ -15578,16 +15770,10 @@ msgid "Only used to fill in Microsoft's page for you."
 msgstr "Käytetään vain Microsoftin sivun täyttämiseen puolestasi."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Only when I ask"
 msgstr "Vain kun pyydän"
-
-#. interface
-#: crates/ui-egui/src/alerts.rs
-#, fuzzy
-msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
-msgstr "Vain silloin, kun MailCraft ei ole etualalla, ja vain omien tiliesi Saapuneet-kansioille."
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -15822,10 +16008,10 @@ msgid "Open in a Window of Its Own"
 msgstr "Avaa omassa ikkunassaan"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
-msgid "Open new messages, replies and forwards in a new window"
-msgstr "Avaa uudet viestit, vastaukset ja välitykset uudessa ikkunassa"
+msgid "Open in a new window"
+msgstr "Avaa uudessa ikkunassa"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -16002,6 +16188,12 @@ msgid "Opening Mail Attachment"
 msgstr "Sähköpostin liitteen avaaminen"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Opening a message"
+msgstr "Viestin avaaminen"
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Opening this message…"
@@ -16175,18 +16367,6 @@ msgstr "Muiden kalentereita voi avata Microsoftin työ- tai koulutilillä"
 msgid "Otherwise a notification shows the sender and the subject, never the message text or its pictures. What shows on the lock screen follows the phone's own privacy setting."
 msgstr "Muuten ilmoitus näyttää lähettäjän ja aiheen, ei koskaan viestin tekstiä tai sen kuvia. Lukitusnäytöllä näkyvä määräytyy puhelimen oman tietosuoja-asetuksen mukaan."
 
-#. interface
-#: crates/ui-egui/src/reading/attachment_pictures.rs
-#, fuzzy
-msgid "Otherwise they are shown by their names. In Junk E-mail they are always shown by their names."
-msgstr "Muuten ne näytetään niiden nimillä. Roskapostissa ne näytetään aina niiden nimillä."
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Otherwise they start in the reading pane, where Pop Out moves them into a window of their own."
-msgstr "Muuten ne avautuvat lukuruutuun, josta Irrota siirtää ne omaan ikkunaansa."
-
 #. name
 #: crates/model/src/calendar.rs
 #, fuzzy
@@ -16300,6 +16480,12 @@ msgstr "Myöhässä: määräaika oli {when}"
 #, fuzzy
 msgid "Overlay"
 msgstr "Päällekkäin"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "PDF, images, open, viewer"
+msgstr "PDF, kuvat, avaa, katseluohjelma"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/password.rs
@@ -16613,8 +16799,8 @@ msgstr "Kuva tekstin vieressä"
 msgid "Picture size"
 msgstr "Kuvan koko"
 
-#. android, command label, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/picture.rs crates/ui-egui/src/ribbon.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/picture.rs crates/ui-egui/src/options/reading.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Pictures"
 msgstr "Kuvat"
@@ -16636,18 +16822,6 @@ msgstr "Kuvia ei liitetä pelkkänä tekstinä lähetettäviin viesteihin. Vaihd
 #, fuzzy
 msgid "Pictures from the web weren't printed."
 msgstr "Verkossa olevia kuvia ei tulostettu."
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Pictures in mail"
-msgstr "Kuvat sähköpostissa"
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "Pictures in mail from an address in your contacts are downloaded without asking: that address exactly, only when your mail server confirms the message came from that address's domain (it can't confirm the address itself), and never in Junk E-mail. Each such sender's server learns that you opened the message, when, and from which internet address. A contact an agent made or gave an address to doesn't count until you edit it."
-msgstr "Kuvat ladataan kysymättä sähköposteissa, jotka tulevat yhteystiedoissasi olevasta osoitteesta: täsmälleen siitä osoitteesta, vain kun sähköpostipalvelimesi vahvistaa viestin tulleen osoitteen toimialueelta (se ei voi vahvistaa itse osoitetta), eikä koskaan Roskapostissa. Jokaisen tällaisen lähettäjän palvelin saa tietää, että avasit viestin, milloin ja mistä internetosoitteesta. Agentin luomaa tai osoitteella täydentämää yhteystietoa ei lasketa ennen kuin muokkaat sitä."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/ui-egui/src/reading/remote.rs
@@ -16836,6 +17010,12 @@ msgid "Preview File"
 msgstr "Esikatsele tiedostoa"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Preview attachments"
+msgstr "Esikatsele liitteitä"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Preview attachments with local PdfCraft"
@@ -16860,10 +17040,10 @@ msgid "Preview files only when you trust the sender."
 msgstr "Esikatsele tiedostoja vain, jos luotat lähettäjään."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
-msgid "Preview lines in the message list"
-msgstr "Esikatselurivit viestiluettelossa"
+msgid "Preview lines"
+msgstr "Esikatselurivit"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -17078,13 +17258,19 @@ msgid "Public folder"
 msgstr "Julkinen kansio"
 
 #. interface
+#: crates/ui-egui/src/options/security.rs
+#, fuzzy
+msgid "Public keys"
+msgstr "Julkiset avaimet"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Public keys kept ({n}):"
 msgstr "Tallennetut julkiset avaimet ({n}):"
 
 #. interface
-#: crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/options/security.rs
 #, fuzzy
 msgid "Public keys of other people"
 msgstr "Muiden henkilöiden julkiset avaimet"
@@ -17233,8 +17419,8 @@ msgstr "Lue suosikit Outlookista uudelleen nyt"
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let MailCraft read other people's calendars."
 msgstr "Luetaan käyttäjän {owner} kirjautumisella niin kauan kuin säilytät sen: henkilön on täytynyt jakaa kalenterinsa kanssasi. Se säilytetään vain tällä tietokoneella: se ei näy Outlookissa eikä muilla laitteillasi. Microsoft pyytää sinua kerran sallimaan MailCraftin lukea muiden kalentereita."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "Reading"
 msgstr "Luetaan"
@@ -17512,7 +17698,7 @@ msgid "Remember Passwords and Sign-Ins"
 msgstr "Muista salasanat ja kirjautumiset"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Remember passwords and sign-ins on this computer"
 msgstr "Muista salasanat ja kirjautumiset tällä tietokoneella"
@@ -17548,7 +17734,7 @@ msgid "Reminder"
 msgstr "Muistutus"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Reminder for new appointments"
 msgstr "Muistutus uusille tapaamisille"
@@ -17576,7 +17762,7 @@ msgid "Reminders Window"
 msgstr "Muistutusikkuna"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Remove"
 msgstr "Poista"
@@ -17716,7 +17902,7 @@ msgid "Remove Shared Mailbox"
 msgstr "Poista jaettu postilaatikko"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Remove Sign-ins"
 msgstr "Poista kirjautumiset"
@@ -17882,7 +18068,7 @@ msgid "Remove this exception"
 msgstr "Poista tämä poikkeus"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Remove tracking codes from links I open or copy"
 msgstr "Poista seurantakoodit linkeistä, jotka avaan tai kopioin"
@@ -18576,6 +18762,12 @@ msgid "S/MIME certificate"
 msgstr "S/MIME-varmenne"
 
 #. interface
+#: crates/ui-egui/src/options/security.rs
+#, fuzzy
+msgid "S/MIME, PGP, OpenPGP, signature, verify, fingerprint, import"
+msgstr "S/MIME, PGP, OpenPGP, allekirjoitus, tarkista, sormenjälki, tuo"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "SHA-256 fingerprint"
@@ -19184,13 +19376,19 @@ msgid "Searching…"
 msgstr "Haetaan…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Second time zone"
 msgstr "Toinen aikavyöhyke"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Second time zone in the time bar"
+msgstr "Toinen aikavyöhyke aikapalkissa"
+
+#. interface, name, ribbon location
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "Security"
 msgstr "Suojaus"
@@ -19476,7 +19674,13 @@ msgid "Send all of it"
 msgstr "Lähetä kaikki"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "Send and receive"
+msgstr "Lähetä ja vastaanota"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Send and receive automatically"
 msgstr "Lähetä ja vastaanota automaattisesti"
@@ -19799,6 +20003,12 @@ msgstr "Lähettäjät"
 msgid "Senders in {folder}"
 msgstr "Lähettäjät kansiossa {folder}"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Senders remembered for their pictures"
+msgstr "Lähettäjät, joiden kuvat muistetaan"
+
 #. name
 #: crates/model/src/sync/progress.rs
 #, fuzzy
@@ -20101,6 +20311,12 @@ msgstr "Useita osoitteita: erota ne puolipisteellä (;). Mikä tahansa niistä r
 msgid "Several texts: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "Useita tekstejä: erota ne puolipisteellä (;). Mikä tahansa niistä riittää."
 
+#. interface
+#: crates/ui-egui/src/options/accent_picker.rs
+#, fuzzy
+msgid "Shade"
+msgstr "Tummuus"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -20370,13 +20586,7 @@ msgid "Show a desktop alert"
 msgstr "Näytä työpöytäilmoitus"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
-#, fuzzy
-msgid "Show a desktop alert for reminders"
-msgstr "Näytä työpöytäilmoitus muistutuksista"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Show a desktop alert when new mail arrives"
 msgstr "Näytä työpöytäilmoitus, kun uutta postia saapuu"
@@ -20439,20 +20649,20 @@ msgstr "Näytä kalenterissa"
 msgid "Show in Groups"
 msgstr "Näytä ryhmissä"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Show in the time bar"
-msgstr "Näytä aikapalkissa"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
 msgid "Show less"
 msgstr "Näytä vähemmän"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Show messages on a light background"
+msgstr "Näytä viestit vaalealla taustalla"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "Näytä viestit vaalealla taustalla tummassa teemassa"
@@ -20488,13 +20698,13 @@ msgid "Show password"
 msgstr "Näytä salasana"
 
 #. interface
-#: crates/ui-egui/src/reading/attachment_pictures.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Show picture attachments as pictures"
 msgstr "Näytä kuvaliitteet kuvina"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Show sender images from Gravatar, favicon.im and Google"
 msgstr "Näytä lähettäjien kuvat palveluista Gravatar, favicon.im ja Google"
@@ -20512,7 +20722,7 @@ msgid "Show the Copy under Shared Calendars"
 msgstr "Näytä kopio Jaettujen kalenterien alla"
 
 #. interface
-#: crates/ui-egui/src/favorites_sync.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Show the Favorites from Outlook in the folder pane"
 msgstr "Näytä Outlookin suosikit kansioruudussa"
@@ -20548,7 +20758,7 @@ msgid "Show the picture at its own size"
 msgstr "Näytä kuva sen omassa koossa"
 
 #. command label, interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/options/notifications.rs
 #, fuzzy
 msgid "Show the unread count on the Dock icon"
 msgstr "Näytä lukemattomien määrä Dockin kuvakkeessa"
@@ -20584,7 +20794,7 @@ msgid "Show usernames, display names or real names"
 msgstr "Näytä käyttäjänimet, näyttönimet tai oikeat nimet"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "Näytä viikkonumerot kuukausinäkymässä ja päivämääränavigaattorissa"
@@ -20976,6 +21186,12 @@ msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {acco
 msgstr "Kirjautuminen onnistui, mutta Microsoft ei vieläkään anna MailCraftin lukea tilin {account} postia. Yritä Lähetä/vastaanota myöhemmin uudelleen."
 
 #. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "Signing in"
+msgstr "Kirjautuminen"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signing in brought nothing back"
@@ -21094,6 +21310,12 @@ msgstr "Yksi rivi"
 #, fuzzy
 msgid "Size"
 msgstr "Koko"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Size and movement"
+msgstr "Koko ja liike"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -21368,7 +21590,7 @@ msgid "Spam level (SCL)"
 msgstr "Roskapostitaso (SCL)"
 
 #. interface, ribbon
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Spelling"
 msgstr "Oikeinkirjoitus"
@@ -21392,7 +21614,7 @@ msgid "Spelling is off for this message"
 msgstr "Oikeinkirjoituksen tarkistus on pois päältä tässä viestissä"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Spelling is unavailable on this platform"
 msgstr "Oikeinkirjoituksen tarkistus ei ole käytettävissä tällä alustalla"
@@ -21416,7 +21638,7 @@ msgid "Stand this calendar beside the others"
 msgstr "Aseta tämä kalenteri muiden rinnalle"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/options/calendar.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Start"
 msgstr "Alku"
@@ -21462,6 +21684,12 @@ msgstr "Aloita alusta"
 #, fuzzy
 msgid "Start time:"
 msgstr "Alkamisaika:"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "Starting and closing"
+msgstr "Käynnistys ja sulkeminen"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -21542,7 +21770,7 @@ msgid "Stop Encrypting This Mailbox…"
 msgstr "Lopeta tämän postilaatikon salaus…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Stop Tracking"
 msgstr "Lopeta seuranta"
@@ -21662,10 +21890,10 @@ msgid "Street"
 msgstr "Katuosoite"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
-msgid "Stronger text and edges, in the light or the dark theme."
-msgstr "Voimakkaampi teksti ja reunat vaaleassa tai tummassa teemassa."
+msgid "Stronger text and edges"
+msgstr "Voimakkaampi teksti ja reunat"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -21793,20 +22021,14 @@ msgstr "Pyyhkäisytoiminto"
 msgid "Swipe actions"
 msgstr "Pyyhkäisytoiminnot"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Swipe horizontally over a message to run its chosen action. On Windows, a horizontal mouse wheel can also trigger it."
-msgstr "Suorita viestille valittu toiminto pyyhkäisemällä sen yli vaakasuunnassa. Windowsissa toiminnon voi käynnistää myös hiiren vaakarullalla."
-
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Swipe to the left"
 msgstr "Pyyhkäisy vasemmalle"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Swipe to the right"
 msgstr "Pyyhkäisy oikealle"
@@ -21961,8 +22183,8 @@ msgstr "Poista peruttu kokous kalenteristasi. Kenellekään ei kirjoiteta."
 msgid "Take this key off the card"
 msgstr "Poista tämä avain kortilta"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
 msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
 msgstr "Poistaa linkistä tunnetut koodit, kuten utm_source, fbclid ja gclid. Lähettäjän oman palvelimen tai tietoturvapalvelun kautta kulkeva seurantalinkki kertoo niille napsautuksestasi silti."
@@ -22052,7 +22274,7 @@ msgid "Tasks: waiting for your permission"
 msgstr "Tehtävät: odotetaan lupaasi"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Teal"
 msgstr "Sinivihreä"
@@ -22080,6 +22302,12 @@ msgstr "Teams-kokous"
 #, fuzzy
 msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
 msgstr "Kerro MailCraftin tekijöille, mikä meni vikaan, GitHubissa tai sähköpostilla. Tarkistat raportin ja lähetät sen itse."
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Tells them that you opened the message, and when. Only if your server confirms their domain, never in Junk E-mail."
+msgstr "Kertoo heille, että avasit viestin, ja milloin. Vain jos palvelimesi vahvistaa heidän verkkotunnuksensa, ei koskaan Roskapostissa."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -23430,19 +23658,19 @@ msgid "The folder these copies of the mailbox were in was moved or replaced whil
 msgstr "Kansio, jossa nämä postilaatikon kopiot olivat, siirrettiin tai korvattiin, kun niitä poistettiin. Niistä jäljellä oleva voi sisältää salaamatonta postia. Etsi ne sieltä, missä kansio on nyt, ja poista ne sieltä, ei sen tilalle tulleesta kansiosta:"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "The format can't have control or direction characters."
 msgstr "Muodossa ei voi olla ohjaus- tai suuntamerkkejä."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "The format is longer than {n} characters."
 msgstr "Muoto on pidempi kuin {n} merkkiä."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "The format needs the day (d) and the month (M)."
 msgstr "Muodossa on oltava päivä (d) ja kuukausi (M)."
@@ -23460,10 +23688,10 @@ msgid "The full report is in:"
 msgstr "Koko raportti on täällä:"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
-msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
-msgstr "Harmaasävyt, joilla tumma teema piirretään: neutraali tai sinertävä. Vaalea teema pysyy ennallaan."
+msgid "The greys of the dark theme"
+msgstr "Tumman teeman harmaasävyt"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23614,12 +23842,6 @@ msgstr "Postituslistan palvelin hyväksyi pyynnön. Siltä tulevan postin loppum
 #, fuzzy
 msgid "The lists not yet asked aren't asked; the one being asked still is."
 msgstr "Vielä kysymättömiä listoja ei kysytä; parhaillaan kysyttävä kysytään loppuun."
-
-#. interface
-#: crates/ui-egui/src/attachment_preview.rs
-#, fuzzy
-msgid "The local program receives the selected attachment and runs with your permissions."
-msgstr "Paikallinen ohjelma saa valitun liitteen ja toimii sinun käyttöoikeuksillasi."
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -23807,12 +24029,6 @@ msgstr "Yhdistetyssä yhteystiedossa olisi enemmän varmenteita ja avaimia kuin 
 msgid "The merged contact's {field} would be too large ({now}, at most {max}), so the contacts aren't merged. Choose one contact's {field} for it, or shorten them first."
 msgstr "Yhdistetyn yhteystiedon kenttä {field} olisi liian suuri ({now}, enintään {max}), joten yhteystietoja ei yhdistetä. Valitse kenttään {field} yhden yhteystiedon arvo tai lyhennä niitä ensin."
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The message above after Up, below after Down; below after a click"
-msgstr "Viesti ylempänä Ylös-näppäimen jälkeen, alempana Alas-näppäimen jälkeen; alempana napsautuksen jälkeen"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
@@ -23940,12 +24156,6 @@ msgid "The message you were writing was saved to Drafts; what was shared is in a
 msgstr "Kirjoittamasi viesti tallennettiin Luonnoksiin; jaettu sisältö on uudessa viestissä"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
-msgstr "Kirjoittamasi viesti, sen allekirjoitus ja vastauksen alla oleva alkuperäinen viesti näytetään valkoisella sivulla, ja muu ikkuna pysyy tummana. Lähetettävä viesti ei muutu."
-
-#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -24024,12 +24234,6 @@ msgid "The notes are too long to edit here."
 msgstr "Muistiinpanot ovat liian pitkät muokattaviksi tässä."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
-msgstr "Omien tiliesi Saapuneet-kansioiden lukemattomien viestien määrä MailCraftin kuvakkeessa Dockissa. Jaettuja postilaatikoita, tämän tietokoneen sähköpostia, roskapostia ja muita kansioita ei lasketa. Myös macOS:n MailCraft-ilmoitusasetuksilla sen voi piilottaa."
-
-#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "The one in File › Options"
@@ -24042,7 +24246,7 @@ msgid "The one registered for MailCraft"
 msgstr "MailCraftille rekisteröity"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "The one this build came with"
 msgstr "Tämän version mukana tullut"
@@ -25574,6 +25778,12 @@ msgid "They don't fit the mailbox file there is now, or didn't once, and may hol
 msgstr "Ne eivät sovi nykyiseen postilaatikkotiedostoon tai eivät joskus sopineet, ja niissä voi olla jonkin postin ainoa kopio, joten ne voi vain siirtää syrjään."
 
 #. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "They may still be in the system's credential store, in entries named MailCraft"
+msgstr "Ne voivat yhä olla järjestelmän tunnistetietosäilössä MailCraft-nimisissä kohdissa"
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "They share {what}."
@@ -25976,7 +26186,7 @@ msgid "This computer's time"
 msgstr "Tämän tietokoneen aika"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "This computer's, wherever it goes"
 msgstr "Tämän tietokoneen aika, missä se ikinä onkin"
@@ -26942,13 +27152,19 @@ msgid "Time Zones"
 msgstr "Aikavyöhykkeet"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Time scale"
 msgstr "Aika-asteikko"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "Time to undo, in the Outbox. Off sends with the next Send/Receive."
+msgstr "Aika kumoamiseen Lähtevät-kansiossa. Pois käytöstä: lähetetään seuraavalla Lähetä/vastaanota-kerralla."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "Aikavyöhyke"
@@ -26960,7 +27176,7 @@ msgid "Time zone:"
 msgstr "Aikavyöhyke:"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Time zones"
 msgstr "Aikavyöhykkeet"
@@ -27326,6 +27542,18 @@ msgid "Turned off by your organisation"
 msgstr "Organisaatiosi on poistanut käytöstä"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Turned off, new ones are never written to disk, so servers may see more openings. Those kept stay until cleared."
+msgstr "Kun tämä on pois käytöstä, uusia ei koskaan kirjoiteta levylle, joten palvelimet voivat nähdä useampia avauksia. Säilytetyt jäävät, kunnes ne tyhjennetään."
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "Turned off, they start in the reading pane"
+msgstr "Kun tämä on pois käytöstä, ne aloitetaan lukuruudussa"
+
+#. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Turns {age} on {date}"
@@ -27362,7 +27590,13 @@ msgid "Type"
 msgstr "Tyyppi"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "Type * or - for bullets, 1. or 1) for numbers, then a space"
+msgstr "Kirjoita luettelomerkkejä varten * tai -, numerointia varten 1. tai 1), ja sitten välilyönti"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "Type a format."
 msgstr "Kirjoita muoto."
@@ -27440,12 +27674,6 @@ msgid "Type your whole e-mail address."
 msgstr "Kirjoita koko sähköpostiosoitteesi."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back."
-msgstr "Kun kirjoitat rivin alkuun * tai - ja välilyönnin, alkaa luettelomerkitty luettelo; 1. tai 1) aloittaa numeroidun. Kumoa palauttaa kirjoittamasi."
-
-#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Under a folder on this computer:"
@@ -27474,6 +27702,12 @@ msgstr "Kumoa lähetys"
 #, fuzzy
 msgid "Undo Typing"
 msgstr "Kumoa kirjoitus"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "Undo restores what you typed"
+msgstr "Kumoa palauttaa sen, mitä kirjoitit"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -27820,7 +28054,7 @@ msgid "Use my own identity provider"
 msgstr "Käytä omaa identiteetintarjoajaani"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Use my own working hours"
 msgstr "Käytä omia työaikojani"
@@ -27830,12 +28064,6 @@ msgstr "Käytä omia työaikojani"
 #, fuzzy
 msgid "Use system setting"
 msgstr "Käytä järjestelmän asetusta"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
-msgstr "Käytä järjestelmän asetusta -valinta noudattaa Windowsin asetusten animaatiotehosteita. Jos MailCraft ei vielä pysty lukemaan järjestelmän asetusta, animaatiot toistetaan, kunnes valitset Älä toista koskaan."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -27982,7 +28210,7 @@ msgid "View Source"
 msgstr "Näytä lähdekoodi"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Violet"
 msgstr "Violetti"
@@ -27994,7 +28222,7 @@ msgid "Wait Before Sending"
 msgstr "Odota ennen lähettämistä"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Wait before sending"
 msgstr "Odota ennen lähettämistä"
@@ -28030,7 +28258,7 @@ msgid "Waiting Since Before the Update"
 msgstr "Odottanut ennen päivitystä"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Waiting for MailCraft's Google registration"
 msgstr "Odotetaan MailCraftin Google-rekisteröintiä"
@@ -28114,7 +28342,13 @@ msgid "Week Numbers"
 msgstr "Viikkonumerot"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Week and hours"
+msgstr "Viikko ja kellonajat"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Week starts on"
 msgstr "Viikon ensimmäinen päivä"
@@ -28172,6 +28406,12 @@ msgstr "Mitä tähän selaimeen on nyt tallennettu sellaisenaan"
 #, fuzzy
 msgid "What is on the system's clipboard isn't this appointment"
 msgstr "Järjestelmän leikepöydän sisältö ei ole tämä tapaaminen"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "What is sent doesn't change"
+msgstr "Lähetettävä ei muutu"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -28370,10 +28610,16 @@ msgid "When MailCraft last closed, your mailbox couldn't be saved in its place. 
 msgstr "Kun MailCraft viimeksi suljettiin, postilaatikkoasi ei voitu tallentaa paikalleen. Se talletettiin tiedostoon {file}."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "When MailCraft starts, show"
 msgstr "Kun MailCraft käynnistyy, näytä"
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "When new mail arrives"
+msgstr "Kun uutta postia saapuu"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt
@@ -28436,6 +28682,12 @@ msgid "Where the card says the key is: MailCraft doesn't fetch it."
 msgstr "Kortin ilmoittama avaimen sijainti: MailCraft ei nouda sitä."
 
 #. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Where the system's setting can't be read, animations play"
+msgstr "Jos järjestelmän asetusta ei voida lukea, animaatiot näytetään"
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "Where they differ, the kept contact has:"
@@ -28478,13 +28730,13 @@ msgid "Who signed this message, and the certificate"
 msgstr "Viestin allekirjoittaja ja varmenne"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Whole date ({example})"
 msgstr "Koko päivämäärä ({example})"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "Koko päivämäärä ja kellonaika ({example})"
@@ -28526,12 +28778,6 @@ msgid "With the note: {note}"
 msgstr "Huomautus mukana: {note}"
 
 #. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
-msgstr "Kun tämä on pois käytöstä, verkosta ladatuista kuvista ei kirjoiteta mitään tämän tietokoneen levylle. Ne pidetään muistissa vain MailCraftin ollessa käynnissä, ja ne hylätään, kun ikkuna piilotetaan tai tyhjennät kuvat. Kuva ladataan silloin uudelleen, kun sitä seuraavan kerran tarvitaan, joten sen palvelin voi nähdä useampia avauksia. Jo tallennetut kuvat säilyvät, kunnes tyhjennät ne."
-
-#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Without a tick, these can only be read here. Meetings with other people can be answered here, but not changed yet: change them in your provider's own calendar."
@@ -28542,12 +28788,6 @@ msgstr "Ilman valintaa näitä voi täällä vain lukea. Kokouksiin muiden kanss
 #, fuzzy
 msgid "Without it MailCraft starts with an empty mailbox that is kept nowhere, and leaves the encrypted one as it is."
 msgstr "Ilman sitä MailCraft käynnistyy tyhjällä postilaatikolla, jota ei säilytetä missään, ja jättää salatun ennalleen."
-
-#. interface
-#: crates/ui-egui/src/calendar_view.rs
-#, fuzzy
-msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
-msgstr "Ilman tätä kalenteri käyttää Microsoft 365 -postilaatikkosi työaikoja, kun MailCraft saa lukea ne. Siihen asti käytetään yllä olevia."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -28576,7 +28816,7 @@ msgid "Words, from:, to:, category:, on:…"
 msgstr "Sanoja, from:, to:, category:, on:…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Words, separated by commas or spaces"
 msgstr "Sanat pilkuilla tai välilyönneillä erotettuina"
@@ -28650,7 +28890,7 @@ msgid "Working Offline"
 msgstr "Offline-tilassa"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Working hours"
 msgstr "Työajat"
@@ -28680,10 +28920,10 @@ msgid "Write a Note with the Response…"
 msgstr "Kirjoita vastaukseen huomautus…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
-msgid "Write messages on a light background in the dark theme"
-msgstr "Kirjoita viestit vaalealle taustalle tummassa teemassa"
+msgid "Write messages on a light background"
+msgstr "Kirjoita viestit vaalealla taustalla"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -28732,6 +28972,12 @@ msgstr "Kirjoita viestisi"
 #, fuzzy
 msgid "Write your signature"
 msgstr "Kirjoita allekirjoituksesi"
+
+#. interface, name
+#: crates/ui-egui/src/options.rs
+#, fuzzy
+msgid "Writing"
+msgstr "Kirjoittaminen"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -29010,7 +29256,7 @@ msgid "Your calendar: {day}"
 msgstr "Kalenterisi: {day}"
 
 #. interface
-#: crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/options/security.rs
 #, fuzzy
 msgid "Your certificates and keys"
 msgstr "Varmenteesi ja avaimesi"
@@ -29184,7 +29430,7 @@ msgid "Your name"
 msgstr "Nimesi"
 
 #. interface
-#: crates/ui-egui/src/organisation.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Your organisation"
 msgstr "Organisaatiosi"
@@ -29941,6 +30187,12 @@ msgstr "toistuva tehtävä tarvitsee eräpäivän"
 msgid "access was refused on the sign-in page"
 msgstr "pääsy evättiin kirjautumissivulla"
 
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "accessibility, bold, readable"
+msgstr "helppokäyttöisyys, lihavointi, luettava"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
@@ -29964,6 +30216,24 @@ msgstr "lisää ensin tili (Tiedosto › Lisää tili)"
 #, fuzzy
 msgid "add at least one recipient"
 msgstr "lisää vähintään yksi vastaanottaja"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "add word, remove word, personal dictionary, spell check"
+msgstr "lisää sana, poista sana, oma sanasto, oikoluku"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "alert, alarm, snooze, default"
+msgstr "ilmoitus, hälytys, torkku, oletus"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "always download pictures from, domains, images, trusted, exceptions"
+msgstr "lataa aina kuvat lähettäjältä, verkkotunnukset, kuvat, luotettu, poikkeukset"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -30124,10 +30394,28 @@ msgid "another title"
 msgstr "toinen otsikko"
 
 #. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "application ID, OAuth, Gmail, client ID"
+msgstr "sovellustunnus, OAuth, Gmail, asiakastunnus"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "application ID, OAuth, Office 365, Outlook, client ID"
+msgstr "sovellustunnus, OAuth, Office 365, Outlook, asiakastunnus"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "arrived {date}"
 msgstr "saapunut {date}"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "ask again, don't ask, restore"
+msgstr "kysy uudelleen, älä kysy, palauta"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -30142,6 +30430,36 @@ msgid "attachment {index} isn't an attached message"
 msgstr "liite {index} ei ole viesti"
 
 #. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "autocorrect, autoformat, capital letters, upper case"
+msgstr "automaattinen korjaus, automaattinen muotoilu, isot alkukirjaimet, isot kirjaimet"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "autoformat, bullets, numbering"
+msgstr "automaattinen muotoilu, luettelomerkit, numerointi"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "avatar, photo, icon, logo, privacy"
+msgstr "avatar, valokuva, kuvake, logo, yksityisyys"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "background, keep running, quit, exit, minimise, minimize, notification area"
+msgstr "tausta, pidä käynnissä, lopeta, poistu, pienennä, ilmoitusalue"
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "badge, number, app icon"
+msgstr "merkki, numero, sovelluskuvake"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgctxt "between e-mail addresses"
@@ -30154,11 +30472,29 @@ msgstr "{others}, {last}"
 msgid "body contains {words}"
 msgstr "leipäteksti sisältää sanat {words}"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "cache, disk, images, privacy, offline"
+msgstr "välimuisti, levy, kuvat, yksityisyys, offline"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "cache, disk, size, clear, delete, images"
+msgstr "välimuisti, levy, koko, tyhjennä, poista, kuvat"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "calendar"
 msgstr "kalenteri"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "calendar week"
+msgstr "kalenteriviikko"
 
 #. interface
 #: crates/ui-egui/src/import_tree.rs
@@ -30191,6 +30527,12 @@ msgid "cancelled"
 msgstr "peruutettu"
 
 #. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "capitals, spell check"
+msgstr "isot kirjaimet, oikoluku"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "categorize it as {category}"
@@ -30219,6 +30561,12 @@ msgstr "postilaatikkotiedoston mukana tulleet muutokset odottavat yhä sinua: l�
 #, fuzzy
 msgid "changes to contacts are not sent to this account's server: File › Info › Calendars and Contacts turns that on"
 msgstr "yhteystietojen muutoksia ei lähetetä tämän tilin palvelimelle: Tiedosto › Tiedot › Kalenterit ja yhteystiedot ottaa sen käyttöön"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "check mail, refresh, interval, minutes, how often"
+msgstr "tarkista posti, päivitä, väli, minuutit, kuinka usein"
 
 #. what a command says
 #: crates/engine/src/cmd/send_later.rs
@@ -30273,6 +30621,12 @@ msgstr "sulje ensin jokin keskustelu: jokaisessa 1 000 avoimessa on valittuna vi
 #, fuzzy
 msgid "collected from mail"
 msgstr "kerätty postista"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "color, blue, teal, violet, graphite, custom, hex"
+msgstr "väri, sininen, sinivihreä, violetti, grafiitti, mukautettu, heksa"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30341,16 +30695,34 @@ msgid "couldn't reach {host}: {reason}"
 msgstr "palvelimeen {host} ei saatu yhteyttä: {reason}"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "credentials, keychain, login, log in, stay signed in"
+msgstr "tunnistetiedot, avainnippu, kirjautuminen, kirjaudu, pysy kirjautuneena"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "d, dd: day · ddd, dddd: the day's name · M, MM: month · MMM, MMMM: the month's name · yy, yyyy: year · h, hh: hour (1–12) · H, HH: hour (0–23) · mm: minutes · tt: AM or PM"
 msgstr "d, dd: päivä · ddd, dddd: päivän nimi · M, MM: kuukausi · MMM, MMMM: kuukauden nimi · yy, yyyy: vuosi · h, hh: tunti (1–12) · H, HH: tunti (0–23) · mm: minuutit · tt: ap. tai ip."
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "dark mode, night mode, light, color"
+msgstr "tumma tila, yötila, vaalea, väri"
 
 #. name
 #: crates/model/src/calendar.rs
 #, fuzzy
 msgid "day"
 msgstr "päivä"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "delay, wait, unread, seconds"
+msgstr "viive, odota, lukematon, sekunnit"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30371,6 +30743,36 @@ msgstr[1] "poista kansio {folder} ja siinä olevat {n} viestiä ja pyydä palaut
 #, fuzzy
 msgid "deleted"
 msgstr "poistettu"
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "desktop alert, notification, popup, toast, banner, appointment, task"
+msgstr "työpöytäilmoitus, ilmoitus, ponnahdusikkuna, tapaaminen, tehtävä"
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "desktop alert, notification, popup, toast, banner, sound"
+msgstr "työpöytäilmoitus, ilmoitus, ponnahdusikkuna, ääni"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "dictionary, proofing"
+msgstr "sanakirja, oikoluku"
+
+#. interface
+#: crates/ui-egui/src/options/security.rs
+#, fuzzy
+msgid "digital signatures and encryption, S/MIME, PGP, OpenPGP, GnuPG, sign, encrypt, decrypt, smartcard, import"
+msgstr "digitaaliset allekirjoitukset ja salaus, S/MIME, PGP, OpenPGP, GnuPG, allekirjoita, salaa, pura salaus, älykortti, tuo"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "digits, spell check"
+msgstr "numerot, oikoluku"
 
 #. interface
 #: crates/ui-egui/src/compose_window.rs
@@ -30420,11 +30822,23 @@ msgstr "anna identiteetintarjoajasi osoite (issuer)"
 msgid "everybody at @{domain}"
 msgstr "kaikki osoitteessa @{domain}"
 
+#. interface
+#: crates/ui-egui/src/organisation.rs
+#, fuzzy
+msgid "example.org"
+msgstr "example.org"
+
 #. what a command says
 #: crates/model/src/rich/body.rs
 #, fuzzy
 msgid "expected and replacement must be on one line"
 msgstr "odotetun ja korvaavan tekstin on oltava yhdellä rivillä"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "favourites, Microsoft, folders"
+msgstr "suosikit, Microsoft, kansiot"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30455,6 +30869,12 @@ msgstr "etsi identiteetintarjoajasi kirjautumisosoitteet (Etsi) tai anna ne"
 #, fuzzy
 msgid "first"
 msgstr "ensimmäinen"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "first day of the week"
+msgstr "viikon ensimmäinen päivä"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30609,6 +31029,18 @@ msgid "from {words}"
 msgstr "lähettäjä {words}"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "gesture, trackpad, touchpad, wheel"
+msgstr "ele, ohjauslevy, kosketuslevy, rulla"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "grid, slots, minutes, zoom"
+msgstr "ruudukko, aikavälit, minuutit, zoomaus"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "has an attachment"
@@ -30655,6 +31087,24 @@ msgstr "iCloud vaatii sovelluskohtaisen salasanan, ei Apple-tilisi salasanaa."
 #, fuzzy
 msgid "icloud.com, me.com and mac.com"
 msgstr "icloud.com, me.com ja mac.com"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "images, photos, thumbnails, attached"
+msgstr "kuvat, valokuvat, pikkukuvat, liitteet"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "images, remote, tracking, privacy"
+msgstr "kuvat, etäsisältö, seuranta, yksityisyys"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "images, remote, tracking, privacy, external content"
+msgstr "kuvat, etäsisältö, seuranta, yksityisyys, ulkoinen sisältö"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30709,6 +31159,18 @@ msgstr "{time} kuluttua"
 #, fuzzy
 msgid "incomplete"
 msgstr "keskeneräinen"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "internal, external, colleagues, warning"
+msgstr "sisäinen, ulkoinen, kollegat, varoitus"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "invitation, accept, decline"
+msgstr "kutsu, hyväksy, hylkää"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -31065,6 +31527,12 @@ msgid "link a GNOME account through Import accounts from GNOME"
 msgstr "linkitä GNOME-tili toiminnolla Tuo tilit GNOMEsta"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "links, web addresses, privacy, utm, fbclid, gclid, clean"
+msgstr "linkit, verkko-osoitteet, yksityisyys, utm, fbclid, gclid, siivoa"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "low"
@@ -31129,6 +31597,12 @@ msgstr "yli {max} kansiota"
 #, fuzzy
 msgid "more than {n} files were shared at once"
 msgstr "kerralla jaettiin yli {n} tiedostoa"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "motion, movement, effects"
+msgstr "liike, liikkuminen, tehosteet"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -31233,6 +31707,18 @@ msgstr "ei koskaan"
 #, fuzzy
 msgid "new"
 msgstr "uusi"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "next message, archive, selection"
+msgstr "seuraava viesti, arkistoi, valinta"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "night mode, gray, color"
+msgstr "yötila, harmaa, väri"
 
 #. what a command says
 #: crates/engine/src/cmd/imap_fetch.rs
@@ -31727,6 +32213,18 @@ msgid "of every"
 msgstr "joka"
 
 #. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "office, day, start, end"
+msgstr "toimisto, päivä, alku, loppu"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "offline, limit, keep, IMAP"
+msgstr "offline, raja, säilytä, IMAP"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "on"
@@ -31896,6 +32394,12 @@ msgstr "henkilökohtainen"
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "verkosta ei ladata kuvia: tallenna kuva ja lisää se tiedostosta"
 
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "pop out, compose, new messages, replies, forwards"
+msgstr "erillinen ikkuna, kirjoita, uudet viestit, vastaukset, edelleenlähetykset"
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
 #, fuzzy
@@ -31921,10 +32425,28 @@ msgid "print at most {n} tasks at a time"
 msgstr "tulosta enintään {n} tehtävää kerrallaan"
 
 #. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "privacy, lock screen, shared screen, notification"
+msgstr "yksityisyys, lukitusnäyttö, jaettu näyttö, ilmoitus"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "private"
 msgstr "yksityinen"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "quote, quoted text"
+msgstr "lainaus, lainattu teksti"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "quote, replies, forwards, inline"
+msgstr "lainaus, vastaukset, edelleenlähetykset, tekstin sisällä"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -32189,6 +32711,12 @@ msgstr "kirjautuminen tarvitaan"
 msgid "size is {min} KB to {max} KB"
 msgstr "koko on {min}–{max} kt"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "snippet, density, first lines, message list"
+msgstr "katkelma, tiheys, ensimmäiset rivit, viestiluettelo"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
 #, fuzzy
@@ -32206,6 +32734,18 @@ msgstr "joku@example.org tai @example.org"
 #, fuzzy
 msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
 msgstr "jotain, minkä MailCraft tallensi sinne, voi yhä olla siellä: avaa lukitus, jos se on lukittu, etsi MailCraft-nimiset merkinnät ja poista ne, mutta säilytä ne, joiden nimessä on ”mailbox-key”, ellei tässä luettelossa sanota, ettei niitä voitu poistaa: postilaatikko voi yhä tarvita niitä"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "spell check, spellcheck, proofing, mistakes"
+msgstr "oikoluku, oikeinkirjoitus, kielentarkistus, virheet"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "startup, launch, open"
+msgstr "käynnistys, käynnistä, avaa"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -34502,6 +35042,18 @@ msgstr[0] "kerta"
 msgstr[1] "kertaa"
 
 #. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "time format, am, pm"
+msgstr "ajan muoto, ap, ip"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "time, year, format, received"
+msgstr "aika, vuosi, muoto, vastaanotettu"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "to {n} person"
@@ -34557,17 +35109,53 @@ msgstr "liian monta samannimistä tiedostoa"
 msgid "too many flags for one command"
 msgstr "liian monta merkintää yhdelle komennolle"
 
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "translation, interface language"
+msgstr "käännös, käyttöliittymän kieli"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "travel, automatic"
+msgstr "matkustus, automaattinen"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "travel, label, UTC"
+msgstr "matkustus, otsikko, UTC"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "travel, two time zones"
+msgstr "matkustus, kaksi aikavyöhykettä"
+
 #. what a command says
 #: crates/engine/src/cmd/junk.rs
 #, fuzzy
 msgid "type an address, such as someone@example.org, or a domain, such as @example.org"
 msgstr "kirjoita osoite, esimerkiksi someone@example.org, tai toimialue, esimerkiksi @example.org"
 
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "undo send, delay, outbox, recall"
+msgstr "kumoa lähetys, viive, lähtevät, palauta"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs
 #, fuzzy
 msgid "unexpected server response: {reason}"
 msgstr "odottamaton palvelimen vastaus: {reason}"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "unread, opened"
+msgstr "lukematon, avattu"
 
 #. what a command says
 #: crates/model/src/oauth.rs
@@ -34653,6 +35241,18 @@ msgstr "joka lähettää sen sähköpostin: lähetä tämä viesti toiselta tili
 #, fuzzy
 msgid "while something is searched for, every group shows whole"
 msgstr "kun jotain haetaan, jokainen ryhmä näytetään kokonaan"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "white page, night mode, compose"
+msgstr "valkoinen sivu, yötila, kirjoita"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "white page, night mode, reading"
+msgstr "valkoinen sivu, yötila, lukeminen"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -34824,6 +35424,12 @@ msgstr "omaa avaintasi haetaan vielä: paina hetken kuluttua uudelleen Lähetä"
 #, fuzzy
 msgid "your server"
 msgstr "palvelimesi"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "zoom, scale, font size, bigger text, percent"
+msgstr "zoomaus, skaalaus, fonttikoko, suurempi teksti, prosentti"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -36632,7 +37238,7 @@ msgid "{n} messages are being written already, the most there can be at once; se
 msgstr "{n} viestiä on jo kirjoitettavana, mikä on yhtäaikainen enimmäismäärä; lähetä, tallenna tai sulje ensin yksi"
 
 #. date and time, interface
-#: crates/i18n/src/date.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/reminders.rs
+#: crates/i18n/src/date.rs crates/ui-egui/src/options/calendar.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "{n} minute"
 msgid_plural "{n} minutes"
@@ -36958,7 +37564,7 @@ msgid "{n} s"
 msgstr "{n} s"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "{n} second"
 msgid_plural "{n} seconds"
@@ -37102,7 +37708,7 @@ msgstr[0] "{n} viikkoa ennen"
 msgstr[1] "{n} viikkoa ennen"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "{n} word"
 msgid_plural "{n} words"
@@ -37416,7 +38022,7 @@ msgid "ΔLines"
 msgstr "ΔRivit"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "“{letters}” isn't one of the letters below. Put other text in quotes."
 msgstr "”{letters}” ei ole mikään alla olevista kirjaimista. Kirjoita muu teksti lainausmerkkeihin."
@@ -37558,4 +38164,172 @@ msgstr "−Rivit"
 #, fuzzy
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."
 #~ msgstr "Ilman valintamerkkiä näitä voi täällä vain lukea. Kokouksia, joissa on muita ihmisiä, ei voi vielä muuttaa MailCraftissa: muuta ne palveluntarjoajasi omassa kalenterissa."
+
+#, fuzzy
+#~ msgid "A picture you asked for is kept for a month, so that reading the message again doesn't ask its sender's server again. Nothing kept is ever run, and it is checked like a new download before it is shown."
+#~ msgstr "Pyytämäsi kuva säilytetään kuukauden, jotta viestin lukeminen uudelleen ei kysy sitä uudelleen lähettäjän palvelimelta. Mitään säilytettyä ei koskaan suoriteta, ja se tarkistetaan kuin uusi lataus ennen näyttämistä."
+
+#, fuzzy
+#~ msgid "Accent colour as hex"
+#~ msgstr "Korostusväri heksadesimaalina"
+
+#, fuzzy
+#~ msgid "After Send, a message waits in the Outbox for this long and shows Undo. Off sends it with the next Send/Receive."
+#~ msgstr "Lähettämisen jälkeen viesti odottaa Lähtevät-kansiossa näin kauan ja näyttää Kumoa-painikkeen. Pois päältä lähettää sen seuraavassa lähetyksessä ja vastaanotossa."
+
+#, fuzzy
+#~ msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
+#~ msgstr "Kun hyväksyt, hyväksyt alustavasti tai hylkäät kokouspyynnön postissa tai poistat perutun kokouksen kalenteristasi, viesti siirtyy Poistetut-kansioon. Kun tämä on pois päältä, se jää paikalleen ja kertoo, mitä vastasit."
+
+#, fuzzy
+#~ msgid "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
+#~ msgstr "Ilmoitukset kertovat vain, että postia on saapunut tai muistutus erääntyy. Jaetulle näytölle tai ilmoituksille, jotka näkyvät tietokoneen ollessa lukittuna."
+
+#, fuzzy
+#~ msgid "Capitalizes after you finish typing a word. Undo restores what you typed."
+#~ msgstr "Muuttaa alkukirjaimen isoksi, kun olet kirjoittanut sanan loppuun. Kumoa palauttaa kirjoittamasi."
+
+#, fuzzy
+#~ msgid "Digital signatures and encryption"
+#~ msgstr "Digitaaliset allekirjoitukset ja salaus"
+
+#, fuzzy
+#~ msgid "Digital signatures are checked with these. They are collected from Digitally signed mail you receive, or imported here."
+#~ msgstr "Digitaaliset allekirjoitukset tarkistetaan näillä. Ne kerätään vastaanottamistasi digitaalisesti allekirjoitetuista viesteistä tai tuodaan tässä."
+
+#, fuzzy
+#~ msgid "Domain, such as example.org"
+#~ msgstr "Toimialue, esimerkiksi example.org"
+
+#, fuzzy
+#~ msgid "Edit the original message in replies and forwards as part of my text"
+#~ msgstr "Muokkaa alkuperäistä viestiä vastauksissa ja välityksissä osana omaa tekstiäni"
+
+#, fuzzy
+#~ msgid "Everything the interface does is a command: {commands} of them, covering {percent}% of the feature catalog. The command line, the control channel and the MCP server run the same commands."
+#~ msgstr "Kaikki, mitä käyttöliittymä tekee, on komento: niitä on {commands}, ja ne kattavat {percent} % ominaisuusluettelosta. Komentorivi, ohjauskanava ja MCP-palvelin suorittavat samoja komentoja."
+
+#, fuzzy
+#~ msgid "For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."
+#~ msgstr "IMAP-tileille. Microsoft- ja Exchange-palvelintilit säilyttävät postia asetuksen Offline-tilassa säilytettävä posti mukaan kohdassa Tiedosto › Tiedot."
+
+#, fuzzy
+#~ msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
+#~ msgstr "Tilille, joka kirjautuu Microsoftilla: kansiot, jotka pidät Outlookissa Suosikeissa, samassa järjestyksessä. Ne luetaan palvelimelta, eikä niitä koskaan muuteta siellä. Ilman tätä näytetään MailCraftissa merkitsemäsi suosikit."
+
+#, fuzzy
+#~ msgid "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
+#~ msgstr "Pidä MailCraft käynnissä sähköpostia ja muistutuksia varten, kun suljet sen ikkunan. Saat sen näkyviin napsauttamalla sen kuvaketta kellon vieressä, tai valitse kuvakkeen valikosta Lopeta. Jos ilmaisinaluetta ei ole käytettävissä, sulkeminen lopettaa MailCraftin."
+
+#, fuzzy
+#~ msgid "Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time MailCraft starts."
+#~ msgstr "Säilytetään järjestelmän tunnistetietosäilössä, ei koskaan postilaatikossa tai sen asetuksissa. Ilman sitä kirjaudut sisään uudelleen aina, kun MailCraft käynnistyy."
+
+#, fuzzy
+#~ msgid "Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks."
+#~ msgstr "Sähköposti tai moduuli, joka oli auki, kun MailCraft suljettiin: Sähköposti, Kalenteri, Yhteystiedot tai Tehtävät."
+
+#, fuzzy
+#~ msgid "Mark a message as read when it is opened in the reading pane"
+#~ msgstr "Merkitse viesti luetuksi, kun se avataan lukuruudussa"
+
+#, fuzzy
+#~ msgid "Messages are shown without running anything in them, and the pictures a message keeps on the web are downloaded only when you ask. Passwords are kept in memory only while the app is open."
+#~ msgstr "Viestit näytetään suorittamatta mitään niiden sisältä, ja viestin verkossa olevat kuvat ladataan vain pyynnöstä. Salasanat pidetään muistissa vain sovelluksen ollessa auki."
+
+#, fuzzy
+#~ msgid "Messages keep the colours their senders chose, on a white page, while the rest of the window stays dark."
+#~ msgstr "Viestit säilyttävät lähettäjien valitsemat värit valkoisella sivulla, ja muu ikkuna pysyy tummana."
+
+#, fuzzy
+#~ msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
+#~ msgstr "Pois: kuvat pidetään vain muistissa ja ladataan uudelleen, kun niitä seuraavan kerran tarvitaan, joten niiden palvelin voi nähdä enemmän avauskertoja."
+
+#, fuzzy
+#~ msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
+#~ msgstr "Käynnistä MailCraft Waylandissa uudelleen, kun olet ottanut tämän asetuksen käyttöön. Tarvitaan käytettävissä oleva X11/XWayland-palvelin ja ilmaisinalue."
+
+#, fuzzy
+#~ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
+#~ msgstr "Vain silloin, kun MailCraft ei ole etualalla, ja vain omien tiliesi Saapuneet-kansioille."
+
+#, fuzzy
+#~ msgid "Open new messages, replies and forwards in a new window"
+#~ msgstr "Avaa uudet viestit, vastaukset ja välitykset uudessa ikkunassa"
+
+#, fuzzy
+#~ msgid "Otherwise they are shown by their names. In Junk E-mail they are always shown by their names."
+#~ msgstr "Muuten ne näytetään niiden nimillä. Roskapostissa ne näytetään aina niiden nimillä."
+
+#, fuzzy
+#~ msgid "Otherwise they start in the reading pane, where Pop Out moves them into a window of their own."
+#~ msgstr "Muuten ne avautuvat lukuruutuun, josta Irrota siirtää ne omaan ikkunaansa."
+
+#, fuzzy
+#~ msgid "Pictures in mail"
+#~ msgstr "Kuvat sähköpostissa"
+
+#, fuzzy
+#~ msgid "Pictures in mail from an address in your contacts are downloaded without asking: that address exactly, only when your mail server confirms the message came from that address's domain (it can't confirm the address itself), and never in Junk E-mail. Each such sender's server learns that you opened the message, when, and from which internet address. A contact an agent made or gave an address to doesn't count until you edit it."
+#~ msgstr "Kuvat ladataan kysymättä sähköposteissa, jotka tulevat yhteystiedoissasi olevasta osoitteesta: täsmälleen siitä osoitteesta, vain kun sähköpostipalvelimesi vahvistaa viestin tulleen osoitteen toimialueelta (se ei voi vahvistaa itse osoitetta), eikä koskaan Roskapostissa. Jokaisen tällaisen lähettäjän palvelin saa tietää, että avasit viestin, milloin ja mistä internetosoitteesta. Agentin luomaa tai osoitteella täydentämää yhteystietoa ei lasketa ennen kuin muokkaat sitä."
+
+#, fuzzy
+#~ msgid "Preview lines in the message list"
+#~ msgstr "Esikatselurivit viestiluettelossa"
+
+#, fuzzy
+#~ msgid "Show a desktop alert for reminders"
+#~ msgstr "Näytä työpöytäilmoitus muistutuksista"
+
+#, fuzzy
+#~ msgid "Show in the time bar"
+#~ msgstr "Näytä aikapalkissa"
+
+#, fuzzy
+#~ msgid "Stronger text and edges, in the light or the dark theme."
+#~ msgstr "Voimakkaampi teksti ja reunat vaaleassa tai tummassa teemassa."
+
+#, fuzzy
+#~ msgid "Swipe horizontally over a message to run its chosen action. On Windows, a horizontal mouse wheel can also trigger it."
+#~ msgstr "Suorita viestille valittu toiminto pyyhkäisemällä sen yli vaakasuunnassa. Windowsissa toiminnon voi käynnistää myös hiiren vaakarullalla."
+
+#, fuzzy
+#~ msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
+#~ msgstr "Harmaasävyt, joilla tumma teema piirretään: neutraali tai sinertävä. Vaalea teema pysyy ennallaan."
+
+#, fuzzy
+#~ msgid "The local program receives the selected attachment and runs with your permissions."
+#~ msgstr "Paikallinen ohjelma saa valitun liitteen ja toimii sinun käyttöoikeuksillasi."
+
+#, fuzzy
+#~ msgid "The message above after Up, below after Down; below after a click"
+#~ msgstr "Viesti ylempänä Ylös-näppäimen jälkeen, alempana Alas-näppäimen jälkeen; alempana napsautuksen jälkeen"
+
+#, fuzzy
+#~ msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+#~ msgstr "Kirjoittamasi viesti, sen allekirjoitus ja vastauksen alla oleva alkuperäinen viesti näytetään valkoisella sivulla, ja muu ikkuna pysyy tummana. Lähetettävä viesti ei muutu."
+
+#, fuzzy
+#~ msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+#~ msgstr "Omien tiliesi Saapuneet-kansioiden lukemattomien viestien määrä MailCraftin kuvakkeessa Dockissa. Jaettuja postilaatikoita, tämän tietokoneen sähköpostia, roskapostia ja muita kansioita ei lasketa. Myös macOS:n MailCraft-ilmoitusasetuksilla sen voi piilottaa."
+
+#, fuzzy
+#~ msgid "Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back."
+#~ msgstr "Kun kirjoitat rivin alkuun * tai - ja välilyönnin, alkaa luettelomerkitty luettelo; 1. tai 1) aloittaa numeroidun. Kumoa palauttaa kirjoittamasi."
+
+#, fuzzy
+#~ msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
+#~ msgstr "Käytä järjestelmän asetusta -valinta noudattaa Windowsin asetusten animaatiotehosteita. Jos MailCraft ei vielä pysty lukemaan järjestelmän asetusta, animaatiot toistetaan, kunnes valitset Älä toista koskaan."
+
+#, fuzzy
+#~ msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
+#~ msgstr "Kun tämä on pois käytöstä, verkosta ladatuista kuvista ei kirjoiteta mitään tämän tietokoneen levylle. Ne pidetään muistissa vain MailCraftin ollessa käynnissä, ja ne hylätään, kun ikkuna piilotetaan tai tyhjennät kuvat. Kuva ladataan silloin uudelleen, kun sitä seuraavan kerran tarvitaan, joten sen palvelin voi nähdä useampia avauksia. Jo tallennetut kuvat säilyvät, kunnes tyhjennät ne."
+
+#, fuzzy
+#~ msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
+#~ msgstr "Ilman tätä kalenteri käyttää Microsoft 365 -postilaatikkosi työaikoja, kun MailCraft saa lukea ne. Siihen asti käytetään yllä olevia."
+
+#, fuzzy
+#~ msgid "Write messages on a light background in the dark theme"
+#~ msgstr "Kirjoita viestit vaalealle taustalle tummassa teemassa"
 

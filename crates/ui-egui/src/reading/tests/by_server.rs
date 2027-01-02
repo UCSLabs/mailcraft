@@ -506,13 +506,14 @@ fn options_says_which_pictures_this_build_can_show() {
         if !by_server {
             app.services.jmap_pictures = None;
         }
-        app.execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+        app.execute("ui.backstage", json!({"value": true, "page": "options", "section": "reading"})).unwrap();
         harness.run_steps(6);
         for line in [
             "This build shows pictures only in an account whose server downloads them: in others they stay placeholders.",
             "This build can't download pictures: they stay placeholders.",
         ] {
-            assert_eq!(says(&harness, line), says_so == Some(line), "{direct} {by_server}: {line}");
+            let said = harness.query_all_by_value(line).next().is_some();
+            assert_eq!(said, says_so == Some(line), "{direct} {by_server}: {line}");
         }
     }
 }

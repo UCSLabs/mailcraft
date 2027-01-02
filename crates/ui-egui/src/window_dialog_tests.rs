@@ -231,6 +231,42 @@ fn file_in_the_main_window_leaves_the_keys_of_the_others() {
     assert!(!app.ui.backstage, "Mail came up behind File");
 }
 
+/// People's own window searches its own list, and Search commands there is its own too.
+#[test]
+fn a_search_in_another_window_leaves_file_open() {
+    let (ctx, mut app, window, queue) = in_its_own_window("people");
+    app.ui.backstage = true;
+    let click = |app: &mut MailApp, control: &str| {
+        let at = app.hit.rect_in(window, control, 0).unwrap_or_else(|| panic!("no {control} there")).center();
+        let button =
+            |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        queue.borrow_mut().extend([vec![egui::Event::PointerMoved(at)], vec![button(true)], vec![button(false)]]);
+        for _ in 0..4 {
+            frame(&ctx, app);
+        }
+    };
+    click(&mut app, "searchBox");
+    queue.borrow_mut().push(vec![egui::Event::Text("ada".into())]);
+    for _ in 0..2 {
+        frame(&ctx, &mut app);
+    }
+    let search = |app: &MailApp| match &app.windows.open[0].what {
+        super::What::Module(shown) => shown.view.people_search.clone(),
+        _ => panic!("another window"),
+    };
+    assert_eq!(search(&app), "ada");
+    assert!(app.ui.backstage, "typing in the search of People's window closed File");
+    queue.borrow_mut().push(escape());
+    for _ in 0..2 {
+        frame(&ctx, &mut app);
+    }
+    assert_eq!(search(&app), "");
+    assert!(app.ui.backstage, "Escape in the search of People's window closed File");
+    click(&mut app, "ribbonSearch");
+    assert_eq!(app.dialog.as_ref().map(crate::dialogs::Dialog::name), Some("commands"));
+    assert!(app.ui.backstage, "Search commands of People's window closed File");
+}
+
 #[test]
 fn a_calendars_own_window_asks_and_goes_there_by_itself() {
     let (ctx, mut app, window, queue) = in_its_own_window("calendar");

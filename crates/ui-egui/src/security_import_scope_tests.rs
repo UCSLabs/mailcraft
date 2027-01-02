@@ -81,7 +81,7 @@ fn security_page(file: &[u8]) -> Harness<'static, MailApp> {
             |ui, app: &mut MailApp| {
                 app.hit.clear();
                 let t = Tokens::get(ui.ctx());
-                security::options(app, ui, &t);
+                security::public_keys_list(app, ui, &t);
             },
             app,
         );

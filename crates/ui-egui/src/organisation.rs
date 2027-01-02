@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! File > Options > Mail > Your organisation: the domains that count as the owner's organisation
+//! File > Options > Accounts and sync > Your organisation: the domains that count as the owner's organisation
 //! for the External tag and the send warnings (`mailcraft_model::organisation`).
 //!
 //! Those of the owner's own addresses (each account's, an IMAP account's aliases,
@@ -17,7 +17,7 @@ use mailcraft_model::sender_warnings::sender_domain;
 use mailcraft_model::{AccountKind, Id};
 use serde_json::{Value, json};
 
-use crate::theme::{Tokens, regular, semibold};
+use crate::theme::{Tokens, regular};
 use crate::{MailApp, icons};
 
 /// The Exchange server accounts whose server can be asked what else their mailbox takes mail at.
@@ -97,10 +97,24 @@ fn chip(ui: &mut Ui, t: &Tokens, text: &str, tip: &str, removable: bool, remove_
     removed
 }
 
-/// The row in File > Options > Mail.
-pub(crate) fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    ui.add_space(6.0);
-    ui.label(egui::RichText::new(tl!("Your organisation")).font(semibold(12.5)).color(t.text));
+/// Read from server, beside the heading: for an Exchange server account only.
+pub(crate) fn read_from_server(app: &mut MailApp, ui: &mut Ui, _row: &crate::options::Row<'_>) {
+    if exchange_accounts(app).is_empty() {
+        return;
+    }
+    if app.downloading_address_list() {
+        ui.add(egui::Spinner::new().size(14.0)).on_hover_text(tl!("Reading from the server"));
+    } else if ui
+        .button(tl!("Read from server"))
+        .on_hover_text(tl!("Ask your Exchange server again which addresses your mailbox takes mail at"))
+        .clicked()
+    {
+        let _ = app.run("ui.readOrganisation", json!({}));
+    }
+}
+
+/// The domains, and the field that adds one.
+pub(crate) fn domains_list(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let (from_addresses, added) = domains(app);
     let mut remove: Option<String> = None;
     ui.horizontal_wrapped(|ui| {
@@ -123,7 +137,8 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let draft_id = ui.scope_id().with("organisation_domain_draft");
     let mut draft = ui.ctx().data(|data| data.get_temp::<String>(draft_id)).unwrap_or_default();
     crate::rtl::line(ui, |ui| {
-        let edit = ui.add(egui::TextEdit::singleline(&mut draft).hint_text(tl!("Domain, such as example.org")).desired_width(240.0));
+        let edit = ui.add(egui::TextEdit::singleline(&mut draft).hint_text(tl!("example.org")).desired_width(240.0));
+        ui.ctx().accesskit_node_builder(edit.id, |node| node.set_label(tl!("Domains of your organisation")));
         let enter = edit.lost_focus() && crate::keys::enter(ui.ctx(), ui.layer_id());
         let add = ui
             .add_enabled(!draft.trim().is_empty(), egui::Button::new(tl!("Add")))
@@ -135,18 +150,6 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             // was typed stays to be put right.
             if app.run("mail.setOrganisationDomains", json!({"domains": list})).is_ok() {
                 draft.clear();
-            }
-        }
-        let exchange = exchange_accounts(app);
-        if !exchange.is_empty() {
-            if app.downloading_address_list() {
-                ui.add(egui::Spinner::new().size(14.0)).on_hover_text(tl!("Reading from the server"));
-            } else if ui
-                .button(tl!("Read from server"))
-                .on_hover_text(tl!("Ask your Exchange server again which addresses your mailbox takes mail at"))
-                .clicked()
-            {
-                let _ = app.run("ui.readOrganisation", json!({}));
             }
         }
     });

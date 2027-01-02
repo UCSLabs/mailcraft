@@ -445,7 +445,13 @@ msgid "12 months"
 msgstr "12 个月"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "12-hour"
+msgstr "12 小时制"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "12-hour (3:05 PM)"
 msgstr "12 小时制 (3:05 PM)"
@@ -505,7 +511,13 @@ msgid "2. When they have approved MailCraft, come back here and sign in again."
 msgstr "2. 管理员批准 MailCraft 后，请回到这里重新登录。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "24-hour"
+msgstr "24 小时制"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "24-hour (15:05)"
 msgstr "24 小时制 (15:05)"
@@ -726,6 +738,12 @@ msgstr "使用工作或学校账户，通过同事的地址打开其日历。仅
 #, fuzzy
 msgid "A condition, or the exceptions of one kind together, can look for at most 20 words or addresses."
 msgstr "一个条件（或同类的所有例外合计）最多可查找 20 个词或地址。"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "A contact an agent made or gave an address to doesn't count until you edit it."
+msgstr "由代理创建或添加了地址的联系人，需要您编辑之后才适用此规则。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -1003,17 +1021,17 @@ msgstr "此密钥的一部分是 RSA（可能是加密子密钥），MailCraft �
 msgid "A picture couldn't be downloaded."
 msgstr "图片无法下载。"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/reading/remote.rs
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A picture on the web tells its sender that you opened the message, and when."
+msgstr "网络图片会告知发件人您打开了邮件以及打开时间。"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "A picture on the web tells its sender that you opened the message, and when. Left off, pictures are downloaded only for the messages, senders and domains you say."
 msgstr "网络图片会告知发件人您打开了邮件以及打开时间。关闭此选项后，仅下载您指定的邮件、发件人和域的图片。"
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "A picture you asked for is kept for a month, so that reading the message again doesn't ask its sender's server again. Nothing kept is ever run, and it is checked like a new download before it is shown."
-msgstr "您请求的图片会保留一个月，以便再次阅读邮件时不必再次请求发件人的服务器。保存的内容不会被执行，并且在显示前会按新下载的内容进行检查。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/ui-egui/src/account_setup.rs
@@ -1028,7 +1046,13 @@ msgid "A preview may omit some content from the original file."
 msgstr "预览可能无法显示原始文件中的全部内容。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A program on this computer opens the file, with your permissions"
+msgstr "此计算机上的程序会以您的权限打开文件"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "A quote is opened and not closed."
 msgstr "引号未闭合。"
@@ -1190,10 +1214,22 @@ msgid "A time zone of its own"
 msgstr "使用单独的时区"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
+msgstr "经由发件人或安全服务自己服务器的跟踪链接仍会把您的点击告知对方。"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
 msgstr "网址、电子邮件地址、电话号码（tel:）或其他地址，如 ms-settings:network-vpn。未选中文本时，直接插入该地址。"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "A white page, with the colours the sender chose"
+msgstr "白色页面，使用发件人选择的颜色"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -1247,6 +1283,12 @@ msgstr "关于 MailCraft"
 msgid "About {size} of mail older than {window} will be removed from this computer. It stays on the server."
 msgstr "早于 {window} 的邮件中约有 {size} 将从此计算机中删除；它们仍保留在服务器上。"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Above after Up, below after Down or a click"
+msgstr "按向上键后转到上一封，按向下键或单击后转到下一封"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -1254,7 +1296,7 @@ msgid "Above the status bar"
 msgstr "状态栏上方"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Accent"
 msgstr "强调色"
@@ -1264,12 +1306,6 @@ msgstr "强调色"
 #, fuzzy
 msgid "Accent Colour"
 msgstr "强调色"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Accent colour as hex"
-msgstr "强调色（十六进制）"
 
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -1377,6 +1413,12 @@ msgstr "账户签名"
 msgid "Accounts"
 msgstr "账户"
 
+#. interface, name
+#: crates/ui-egui/src/options.rs
+#, fuzzy
+msgid "Accounts and sync"
+msgstr "账户和同步"
+
 #. interface, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -1396,7 +1438,7 @@ msgid "Actual Size"
 msgstr "实际尺寸"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/organisation.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
 msgid "Add"
 msgstr "添加"
@@ -1820,31 +1862,19 @@ msgid "After 5 seconds"
 msgstr "5 秒后"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "After Send, a message waits in the Outbox for this long and shows Undo. Off sends it with the next Send/Receive."
-msgstr "点击发送后，邮件会在发件箱中等待这么久并显示撤销。关闭则随下一次发送/接收发出。"
-
-#. interface
 #: crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "After a time from now"
 msgstr "从现在起一段时间后"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "After moving or deleting"
 msgstr "移动或删除后"
 
 #. interface
-#: crates/ui-egui/src/reading/invitation.rs
-#, fuzzy
-msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
-msgstr "在邮件中接受、暂定接受或拒绝会议请求，或从日历中移除已取消的会议后，邮件将移至“已删除邮件”。关闭此选项后，邮件会留在原处并显示您的答复。"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "After {n} second"
 msgid_plural "After {n} seconds"
@@ -1863,10 +1893,10 @@ msgid "Agree to the addresses outside your identity provider's domain, or enter 
 msgstr "同意身份提供程序域之外的地址，或输入其他地址"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/options/notifications.rs
 #, fuzzy
-msgid "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
-msgstr "通知只说明有邮件到达或提醒已到时间。适用于共享屏幕，或在计算机锁定时仍显示通知的情况。"
+msgid "Alerts say only that mail arrived or a reminder is due"
+msgstr "通知只说明有邮件到达或提醒已到时间"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -1887,7 +1917,7 @@ msgid "Align Text"
 msgstr "对齐文本"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt crates/engine/src/session.rs crates/model/src/offline.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/keep_offline.rs crates/ui-egui/src/printing.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt crates/engine/src/session.rs crates/model/src/offline.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/keep_offline.rs crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "All"
 msgstr "全部"
@@ -2385,7 +2415,7 @@ msgid "Android closed MailCraft while Microsoft's page was open, so that sign-in
 msgstr "Microsoft 页面打开期间 Android 关闭了 MailCraft，因此无法完成登录。未添加任何账户。"
 
 #. command label, interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Animations"
 msgstr "动画"
@@ -2504,8 +2534,8 @@ msgstr "任何提供 IMAP 的服务商。使用密码登录，如果服务商要
 msgid "Anything still waiting to go to the server goes first: mail in the Outbox, and flags and moves made while you were offline. If MailCraft can't reach the server, the switch waits until it can."
 msgstr "等待发送到服务器的内容将先被处理：发件箱中的邮件，以及您离线时的标记和移动。如果 MailCraft 无法连接服务器，切换将等待连接恢复。"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "Appearance"
 msgstr "外观"
@@ -2515,6 +2545,12 @@ msgstr "外观"
 #, fuzzy
 msgid "Application (client) ID"
 msgstr "应用程序（客户端）ID"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "Application IDs"
+msgstr "应用程序 ID"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/ribbon.rs
@@ -2714,6 +2750,12 @@ msgstr "约会重复设置"
 msgid "Appointment Window"
 msgstr "约会窗口"
 
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Appointments and meetings"
+msgstr "约会和会议"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/share.rs
 #, fuzzy
@@ -2813,6 +2855,12 @@ msgstr "作为收件箱上方的选项卡"
 #, fuzzy
 msgid "As recipients see it"
 msgstr "正如收件人所见"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "As you type"
+msgstr "键入时"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -3043,13 +3091,13 @@ msgid "At most {n} requests by mail go at once."
 msgstr "一次最多发送 {n} 个邮件请求。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "At once"
 msgstr "立即"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/options/calendar.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "At start time"
 msgstr "开始时"
@@ -3143,8 +3191,14 @@ msgstr "附件选项"
 msgid "Attachment options for {name}"
 msgstr "{name} 的附件选项"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Attachment preview warnings"
+msgstr "附件预览警告"
+
 #. android, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/mail.rs crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/engine/src/cmd/mail.rs crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Attachments"
 msgstr "附件"
@@ -3204,7 +3258,7 @@ msgid "AutoArchive"
 msgstr "自动归档"
 
 #. interface
-#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/options/general.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Automatic"
 msgstr "自动"
@@ -3216,13 +3270,13 @@ msgid "Automatic (OAUTHBEARER, else XOAUTH2)"
 msgstr "自动（OAUTHBEARER，否则 XOAUTH2）"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Automatic (as short as possible)"
 msgstr "自动（尽可能短）"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "Automatic (the language's)"
 msgstr "自动（按语言）"
@@ -3246,7 +3300,7 @@ msgid "Automatic Replies for {address}"
 msgstr "{address} 的自动回复"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Automatic bulleted and numbered lists"
 msgstr "自动项目符号和编号列表"
@@ -3390,7 +3444,7 @@ msgid "Available formats:"
 msgstr "可用格式："
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Back"
 msgstr "返回"
@@ -3510,7 +3564,7 @@ msgid "Blocked Senders"
 msgstr "已阻止的发件人"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Blue"
 msgstr "蓝色"
@@ -3678,7 +3732,7 @@ msgid "By mail"
 msgstr "通过邮件"
 
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/options.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Calendar"
 msgstr "日历"
@@ -3994,16 +4048,10 @@ msgid "Cancelled"
 msgstr "已取消"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Capitalize the first word of sentences"
 msgstr "句首单词自动大写"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Capitalizes after you finish typing a word. Undo restores what you typed."
-msgstr "输入完单词后会自动添加大写字母。撤销可恢复原来的输入。"
 
 #. interface, name
 #: crates/engine/src/session.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
@@ -4172,6 +4220,12 @@ msgstr "居中"
 #, fuzzy
 msgid "Certificates"
 msgstr "证书"
+
+#. interface
+#: crates/ui-egui/src/options/security.rs
+#, fuzzy
+msgid "Certificates and keys"
+msgstr "证书和密钥"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
@@ -4482,7 +4536,7 @@ msgid "Check for new versions"
 msgstr "检查新版本"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Check spelling as you type"
 msgstr "键入时检查拼写"
@@ -4710,7 +4764,7 @@ msgid "Clean Up"
 msgstr "清理"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/reading/remote.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/options.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "Clear"
 msgstr "清除"
@@ -4830,7 +4884,7 @@ msgid "Clipboard"
 msgstr "剪贴板"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "Clock"
 msgstr "时钟"
@@ -4902,7 +4956,7 @@ msgid "Close this shared mailbox and remove the mail kept for it here. Nothing o
 msgstr "关闭此共享邮箱并删除此处保留的邮件。服务器上没有任何变化。"
 
 #. command label, interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "Close to system tray"
 msgstr "关闭到系统托盘"
@@ -4965,6 +5019,12 @@ msgstr "折叠功能区"
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Colour"
+msgstr "颜色"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Colours"
 msgstr "颜色"
 
 #. command label, interface
@@ -5717,6 +5777,12 @@ msgstr "将来自此域的邮件视为组织内部邮件"
 msgid "Country"
 msgstr "国家"
 
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "Counts your own Inboxes. macOS's notification settings can hide it too."
+msgstr "只计算您自己的收件箱。macOS 的通知设置也可能将其隐藏。"
+
 #. name
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -5772,7 +5838,7 @@ msgid "Current View"
 msgstr "当前视图"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Custom"
 msgstr "自定义"
@@ -5784,13 +5850,19 @@ msgid "Custom Dictionary…"
 msgstr "自定义词典…"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/accent_picker.rs crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Custom color"
 msgstr "自定义颜色"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Custom color as hex"
+msgstr "自定义颜色（十六进制）"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Custom dictionary"
 msgstr "自定义词典"
@@ -5856,7 +5928,7 @@ msgid "Dark page in the dark theme"
 msgstr "深色主题下使用深色页面"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Dark theme"
 msgstr "深色主题"
@@ -5914,7 +5986,7 @@ msgid "Date and Time"
 msgstr "日期和时间"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Date format"
 msgstr "日期格式"
@@ -5926,7 +5998,7 @@ msgid "Date received"
 msgstr "收到日期"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Dates in the message list"
 msgstr "邮件列表中的日期"
@@ -6040,7 +6112,7 @@ msgid "Default account"
 msgstr "默认帐户"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "默认拼写检查语言"
@@ -6274,7 +6346,7 @@ msgid "Desktop Alerts"
 msgstr "桌面通知"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/notifications.rs
 #, fuzzy
 msgid "Desktop alerts"
 msgstr "桌面通知"
@@ -6350,18 +6422,6 @@ msgstr "数字签名…"
 #, fuzzy
 msgid "Digital signature can't be checked"
 msgstr "无法验证数字签名"
-
-#. interface
-#: crates/ui-egui/src/security.rs
-#, fuzzy
-msgid "Digital signatures and encryption"
-msgstr "数字签名和加密"
-
-#. interface
-#: crates/ui-egui/src/security.rs
-#, fuzzy
-msgid "Digital signatures are checked with these. They are collected from Digitally signed mail you receive, or imported here."
-msgstr "使用这些证书检查数字签名。它们从您收到的数字签名邮件中收集，或在此处导入。"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -6519,6 +6579,12 @@ msgstr "在指定日期和时间之前不要递送"
 msgid "Do not deliver before:"
 msgstr "不要在此之前递送："
 
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "Dock"
+msgstr "Dock"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -6526,10 +6592,10 @@ msgid "Doesn't repeat"
 msgstr "不重复"
 
 #. interface
-#: crates/ui-egui/src/organisation.rs
+#: crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/organisation.rs
 #, fuzzy
-msgid "Domain, such as example.org"
-msgstr "域名，例如 example.org"
+msgid "Domains of your organisation"
+msgstr "您组织的域名"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -6754,13 +6820,13 @@ msgid "Download pictures in every message without asking, except in Junk E-mail.
 msgstr "无需逐封询问即可下载邮件中的图片，垃圾邮件除外。开启此功能前会先征求您的同意；可在“文件 › 选项”中关闭。"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/reading/remote.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Download pictures in mail automatically"
 msgstr "自动下载邮件中的图片"
 
 #. interface
-#: crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Download pictures in mail from people in my contacts"
 msgstr "下载来自我的联系人的邮件中的图片"
@@ -6802,7 +6868,7 @@ msgid "Downloaded automatically"
 msgstr "自动下载"
 
 #. interface
-#: crates/ui-egui/src/data_removal.rs
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Downloaded pictures"
 msgstr "已下载的图片"
@@ -7129,10 +7195,10 @@ msgid "Edit task"
 msgstr "编辑任务"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
-msgid "Edit the original message in replies and forwards as part of my text"
-msgstr "在回复和转发中将原始邮件作为我的正文的一部分编辑"
+msgid "Edit the original as part of my text"
+msgstr "将原始邮件作为我的正文的一部分编辑"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/ribbon.rs
@@ -7294,7 +7360,7 @@ msgid "Encryption"
 msgstr "加密"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "End"
 msgstr "结束"
@@ -7409,7 +7475,7 @@ msgid "Every message with this signature gets heavier by as much."
 msgstr "使用此签名的每封邮件都会增加相同的大小。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Every minute"
 msgstr "每分钟"
@@ -7466,7 +7532,7 @@ msgid_plural "Every {n} minutes"
 msgstr[0] "每 {n} 分钟"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Every {n} minutes"
 msgstr "每 {n} 分钟"
@@ -7549,8 +7615,8 @@ msgstr "此手机上保存的所有内容都已移除。"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Everything the interface does is a command: {commands} of them, covering {percent}% of the feature catalog. The command line, the control channel and the MCP server run the same commands."
-msgstr "界面中的每项操作都是一条命令：共 {commands} 条，覆盖功能目录的 {percent}%。命令行、控制通道和 MCP 服务器使用相同的命令。"
+msgid "Everything the interface does is a command: {commands} of them, for {done} of the {all} Outlook features on our list. The command line, the control channel and the MCP server run the same commands."
+msgstr "界面中的每项操作都是一条命令：共 {commands} 条，实现了我们清单上 {all} 项 Outlook 功能中的 {done} 项。命令行、控制通道和 MCP 服务器使用相同的命令。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -7771,7 +7837,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "这些联系人中剩余的不足两人，无需合并。"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "文件"
@@ -7911,6 +7977,12 @@ msgstr "查找时间"
 #, fuzzy
 msgid "Find a font"
 msgstr "Find a font"
+
+#. interface
+#: crates/ui-egui/src/options.rs
+#, fuzzy
+msgid "Find a setting"
+msgstr "查找设置"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -8143,6 +8215,12 @@ msgid "Folder name"
 msgstr "文件夹名称"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Folder pane"
+msgstr "文件夹窗格"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Folder {folder} ({n} of {of})"
@@ -8193,6 +8271,12 @@ msgid "Follow system"
 msgstr "跟随系统"
 
 #. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Follow this computer's time zone"
+msgstr "跟随此计算机的时区"
+
+#. interface
 #: crates/ui-egui/src/alerts.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "Follow up"
@@ -8229,12 +8313,6 @@ msgid "Font Size"
 msgstr "字体大小"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."
-msgstr "适用于 IMAP 账户。Microsoft 和 Exchange 服务器账户通过“文件 › 信息”中的“要脱机保留的邮件”设置保留邮件。"
-
-#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "For a mail server your organisation runs itself. MailCraft looks for the server from your address, or you can type its address in Server settings. Nothing is sent until you press Connect."
@@ -8253,10 +8331,10 @@ msgid "For a server that wants a user name and password of its own, such as anot
 msgstr "适用于需要单独用户名和密码的服务器，例如其他提供商的中继。"
 
 #. interface
-#: crates/ui-egui/src/favorites_sync.rs
+#: crates/ui-egui/src/options/security.rs
 #, fuzzy
-msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
-msgstr "对于使用 Microsoft 登录的账户：按 Outlook 中的顺序显示“收藏夹”下的文件夹。它们从服务器读取，不会更改服务器上的内容。未开启时，显示在 MailCraft 中标记的收藏夹。"
+msgid "For checking Digital signatures. Collected from signed mail, or imported."
+msgstr "用于检查数字签名。从已签名的邮件中收集，或通过导入添加。"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -8289,10 +8367,22 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "目前不会更改自动回复：{error}"
 
 #. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "For reminders"
+msgstr "提醒到期时"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
 msgstr "用于此账户邮件在列表和阅读窗格中显示的时间。未设置时，沿用“文件 › 选项”中的时区。"
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "For your own Inboxes, while another window is in front"
+msgstr "适用于您自己的收件箱，且仅在其他窗口位于前台时通知"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -8601,7 +8691,7 @@ msgid "GNOME sign-in is unavailable."
 msgstr "GNOME 登录不可用。"
 
 #. interface, name, ribbon location
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "General"
 msgstr "常规"
@@ -8845,7 +8935,7 @@ msgid "Go back to version {version}"
 msgstr "返回版本 {version}"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Go on the way I was going"
 msgstr "沿同一方向继续"
@@ -8869,13 +8959,13 @@ msgid "Go to the folder"
 msgstr "转到文件夹"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Go to the message above"
 msgstr "转到上方的邮件"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Go to the message below"
 msgstr "转到下方的邮件"
@@ -8916,6 +9006,12 @@ msgstr "Google"
 msgid "Google (built in)"
 msgstr "Google（内置）"
 
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "Google Desktop"
+msgstr "Google Desktop"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -8923,7 +9019,7 @@ msgid "Google Desktop Application ID"
 msgstr "Google 桌面应用程序 ID"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Google Desktop application ID"
 msgstr "Google 桌面应用程序 ID"
@@ -9031,7 +9127,7 @@ msgid "Grab bag"
 msgstr "名称云"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Graphite"
 msgstr "石墨"
@@ -9253,7 +9349,7 @@ msgid "Hide details"
 msgstr "隐藏详细信息"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/options/notifications.rs
 #, fuzzy
 msgid "Hide names and subjects in desktop alerts and window titles"
 msgstr "在桌面通知和窗口标题中隐藏姓名和主题"
@@ -9319,7 +9415,7 @@ msgid "High Importance"
 msgstr "高重要性"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "High contrast"
 msgstr "高对比度"
@@ -9431,6 +9527,12 @@ msgid "How would you like to add it?"
 msgstr "您想如何添加它？"
 
 #. interface
+#: crates/ui-egui/src/options/accent_picker.rs
+#, fuzzy
+msgid "Hue"
+msgstr "色相"
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "I Have the Copy: Open It"
@@ -9471,6 +9573,12 @@ msgstr "我是管理员：为我的组织批准"
 #, fuzzy
 msgid "IMAP Fetch Request"
 msgstr "IMAP 获取请求"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "IMAP accounts only. Others use Mail to keep offline, in File › Info."
+msgstr "仅适用于 IMAP 账户。其他账户使用“文件 › 信息”中的“要保留以供离线使用的邮件”。"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -9634,13 +9742,13 @@ msgid "Ignore Once"
 msgstr "忽略一次"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Ignore words in UPPERCASE"
 msgstr "忽略全大写的单词"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Ignore words that contain numbers"
 msgstr "忽略包含数字的单词"
@@ -9881,6 +9989,18 @@ msgid "Importing… {messages} of {total}"
 msgstr "正在导入… {messages}/{total}"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Import…"
+msgstr "导入…"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "In Junk E-mail they are always shown by name"
+msgstr "在垃圾邮件中始终按名称显示"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "In Junk E-mail, preview an attachment from its menu."
@@ -9923,6 +10043,12 @@ msgid "In one click"
 msgstr "一键退订"
 
 #. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "In replies and forwards"
+msgstr "适用于回复和转发"
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "In the Authorization header (client_secret_basic)"
@@ -9939,6 +10065,12 @@ msgstr "在发件箱中：正在发送"
 #, fuzzy
 msgid "In the Outbox: it waits for its time"
 msgstr "在发件箱中：等待其时间"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "In the desktop program only"
+msgstr "仅限桌面程序"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -10007,7 +10139,7 @@ msgid "Include diagnostics"
 msgstr "包含诊断信息"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Include the original message when replying"
 msgstr "回复时包含原始邮件"
@@ -10102,6 +10234,12 @@ msgstr "自动安装更新"
 msgid "Install updates automatically"
 msgstr "自动安装更新"
 
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Instead of those in your Microsoft 365 mailbox"
+msgstr "代替 Microsoft 365 邮箱中设置的工作时间"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -10121,13 +10259,13 @@ msgid "Interface Theme"
 msgstr "界面主题"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Interface size"
 msgstr "界面大小"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
 msgid "Interface theme"
 msgstr "界面主题"
@@ -10711,12 +10849,6 @@ msgid "Keep Mail Within This Device's Limits"
 msgstr "将邮件保持在此设备的限额内"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
-msgstr "关闭窗口后，MailCraft 会继续运行以收取邮件和提醒。点击时钟旁边的图标可再次显示，或从图标菜单中选择“退出”。如果没有系统托盘，关闭窗口将退出 MailCraft。"
-
-#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Keep Read-Only"
@@ -10771,7 +10903,7 @@ msgid "Keep data"
 msgstr "保留数据"
 
 #. interface
-#: crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Keep downloaded pictures on this computer"
 msgstr "在此计算机上保留已下载的图片"
@@ -10896,6 +11028,12 @@ msgstr "保持同步"
 msgid "Kept Public key"
 msgstr "已保存的公钥"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Kept for a month, so that the sender's server isn't asked again"
+msgstr "保留一个月，以免再次请求发件人的服务器"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -10903,10 +11041,10 @@ msgid "Kept in"
 msgstr "保存在"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
-msgid "Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time MailCraft starts."
-msgstr "保存在系统凭据存储中，绝不会保存在邮箱或其设置中。没有它时，每次启动 MailCraft 都需要重新登录。"
+msgid "Kept in the system's credential store, never in the mailbox or its settings"
+msgstr "保存在系统凭据存储中，绝不会保存在邮箱或其设置中"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -10981,16 +11119,22 @@ msgid "Keychain"
 msgstr "钥匙串"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Label"
 msgstr "标签"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/options/general.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Language"
 msgstr "语言"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "Language and time"
+msgstr "语言和时间"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -11461,7 +11605,7 @@ msgid "Looks like a brand."
 msgstr "看起来像某个品牌。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "Looks like: {example}"
 msgstr "显示效果：{example}"
@@ -11515,7 +11659,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "在其他程序或网页中创建，其中部分内容 MailCraft 无法显示"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/start_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "邮件"
@@ -11525,6 +11669,12 @@ msgstr "邮件"
 #, fuzzy
 msgid "Mail Kept on This Device"
 msgstr "保留在此设备上的邮件"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "Mail and reminders keep coming after you close the window. To quit, use the icon's menu."
+msgstr "关闭窗口后，仍会继续收到邮件和提醒。要退出，请使用图标的菜单。"
 
 #. interface
 #: crates/ui-egui/src/close_to_tray.rs
@@ -11573,6 +11723,12 @@ msgstr "邮件文件夹：账户的 {folder}"
 #, fuzzy
 msgid "Mail from another mailbox can't go into an Outbox: the next Send/Receive would send it"
 msgstr "不能将其他邮箱的邮件放入发件箱：下次发送/接收时会将其发送"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "Mail from these domains is not marked External"
+msgstr "来自这些域名的邮件不会标记为“外部”"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -11719,10 +11875,10 @@ msgid "Mail, calendar, people and tasks, written from scratch in Rust. It runs n
 msgstr "邮件、日历、联系人和任务程序，完全使用 Rust 编写。它可在 macOS、Windows、Linux 和 BSD 上原生运行，也可在浏览器中运行。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
-msgid "Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks."
-msgstr "邮件，或 MailCraft 关闭时打开的模块：邮件、日历、联系人 或 任务。"
+msgid "Mail, or what was open when MailCraft was closed"
+msgstr "邮件，或 MailCraft 关闭时打开的内容"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -12339,12 +12495,6 @@ msgstr "标记密钥已验证"
 msgid "Mark Shown Message Read"
 msgstr "将显示的邮件标为已读"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Mark a message as read when it is opened in the reading pane"
-msgstr "在阅读窗格中打开邮件时将其标记为已读"
-
 #. command label, interface
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs
 #, fuzzy
@@ -12363,6 +12513,12 @@ msgstr "标记为未读"
 msgid "Mark as read"
 msgstr "标记为已读"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Mark as read in the reading pane"
+msgstr "在阅读窗格中标记为已读"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt crates/ui-egui/src/mail_view.rs
 #, fuzzy
@@ -12376,7 +12532,7 @@ msgid "Mark as verified"
 msgstr "标记为已验证"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Mark it as read"
 msgstr "标为已读"
@@ -12492,6 +12648,12 @@ msgstr "邮件详细信息"
 msgid "Message Preview"
 msgstr "邮件预览"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Message list"
+msgstr "邮件列表"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 #, fuzzy
@@ -12531,8 +12693,8 @@ msgstr "该文件夹中已有的邮件不会导入。"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Messages are shown without running anything in them, and the pictures a message keeps on the web are downloaded only when you ask. Passwords are kept in memory only while the app is open."
-msgstr "显示邮件时不会运行其中的内容；邮件中的网络图片只在您要求时下载。应用打开期间，密码仅保存在内存中。"
+msgid "Messages are shown without running anything in them, and the pictures a message keeps on the web are downloaded only when you ask. Passwords are kept in memory, or in the system's credential store if you choose to remember them."
+msgstr "显示邮件时不会运行其中的内容；邮件中的网络图片只在您要求时下载。密码保存在内存中；如果您选择记住密码，则保存在系统凭据存储中。"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -12545,6 +12707,12 @@ msgstr "从“{name}”中删除的邮件仍在“{trash}”中"
 #, fuzzy
 msgid "Messages from Sender"
 msgstr "来自此发件人的邮件"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Messages in the dark theme"
+msgstr "深色主题中的邮件"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -12563,12 +12731,6 @@ msgstr "服务器在上次完整读取该文件夹的发送/接收过程中统�
 #, fuzzy
 msgid "Messages in the folder itself"
 msgstr "仅此文件夹中的邮件"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Messages keep the colours their senders chose, on a white page, while the rest of the window stays dark."
-msgstr "邮件以发件人选择的颜色显示在白色页面上，窗口其他部分仍为深色。"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -12589,7 +12751,7 @@ msgid "Messages on a Light Background"
 msgstr "邮件使用浅色背景"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Messages to download per folder"
 msgstr "每个文件夹要下载的邮件数"
@@ -12600,8 +12762,8 @@ msgstr "每个文件夹要下载的邮件数"
 msgid "Messages waiting to be sent"
 msgstr "等待发送的邮件"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. interface, name
+#: crates/model/src/mailbox.rs crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Microsoft"
 msgstr "Microsoft"
@@ -12624,6 +12786,12 @@ msgstr "Microsoft 365 邮箱会作为 Microsoft 账户添加：您在浏览器�
 msgid "Microsoft 365 or Outlook.com (built in)"
 msgstr "Microsoft 365 或 Outlook.com（内置）"
 
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Microsoft 365, mailbox, office"
+msgstr "Microsoft 365，邮箱，办公室，上班"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -12643,7 +12811,7 @@ msgid "Microsoft answered: {words}"
 msgstr "Microsoft 返回：{words}"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Microsoft application ID"
 msgstr "Microsoft 应用程序 ID"
@@ -13468,7 +13636,7 @@ msgid "Navy"
 msgstr "藏青色"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Needed for Outlook.com and Microsoft 365 accounts"
 msgstr "Outlook.com 和 Microsoft 365 账户需要"
@@ -13508,6 +13676,12 @@ msgstr "永不阻止发件人"
 #, fuzzy
 msgid "Never Block Sender's Domain"
 msgstr "永不阻止发件人域"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Never changed on the server. Turned off, the ones you mark in MailCraft are shown."
+msgstr "不会更改服务器上的内容。关闭后，显示在 MailCraft 中标记的收藏夹。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -13744,6 +13918,12 @@ msgstr "新邮件"
 #, fuzzy
 msgid "New messages"
 msgstr "新邮件"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "New messages and replies"
+msgstr "新邮件和回复"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt
@@ -14312,6 +14492,12 @@ msgid "No server answered at the usual places for this address. Check the networ
 msgstr "在此地址通常使用的位置没有服务器响应。请检查网络连接，或在“服务器设置”中输入服务器地址。"
 
 #. interface
+#: crates/ui-egui/src/options.rs
+#, fuzzy
+msgid "No settings found"
+msgstr "未找到设置"
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "No sign-in with Microsoft is under way"
@@ -14462,7 +14648,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "没有匹配的联系人，或者有多个联系人匹配：{names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/options/calendar.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "无"
@@ -15031,8 +15217,8 @@ msgstr "未发送任何内容：此标签页的邮箱未保存在此浏览器中
 msgid "Notification buttons"
 msgstr "通知按钮"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface, name, ribbon location
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/lib.rs crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "Notifications"
 msgstr "通知"
@@ -15116,16 +15302,10 @@ msgid "Of these, the following keep their messages' text and attachments in the 
 msgstr "其中，以下文件的邮件正文和附件保存在邮箱自己的文件夹中：单独移走会丢失这些内容。如需完整保留，请先将邮箱所在的整个文件夹复制到别处："
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/options/writing.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Off"
 msgstr "关"
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
-msgstr "关闭：图片只保存在内存中，下次需要时重新下载，因此其服务器可能看到更多次打开。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Freshness.kt
@@ -15164,10 +15344,16 @@ msgid "On"
 msgstr "开"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
-msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
-msgstr "在 Wayland 上，启用此选项后请重启 MailCraft。需要可用的 X11/XWayland 服务器和系统托盘。"
+msgid "On Wayland, this needs XWayland, a system tray and a restart of MailCraft."
+msgstr "在 Wayland 上，此功能需要 XWayland 和系统托盘，并需重启 MailCraft。"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "On Windows, a horizontal mouse wheel does it too"
+msgstr "在 Windows 上，水平鼠标滚轮也可触发"
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -15306,6 +15492,12 @@ msgstr "邮箱满后，服务器将不再接收新邮件。请删除不再需要
 #, fuzzy
 msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
 msgstr "服务器接受后，MailCraft 会按“文件 › 选项”的设置，将其保存在系统的凭据存储中。"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Once you answer one, or remove a cancelled meeting, its message goes to Deleted Items"
+msgstr "答复会议请求或移除已取消的会议后，其邮件将移至“已删除邮件”"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_answers.rs
@@ -15543,16 +15735,10 @@ msgid "Only used to fill in Microsoft's page for you."
 msgstr "仅用于为您填写 Microsoft 页面。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Only when I ask"
 msgstr "仅在我要求时"
-
-#. interface
-#: crates/ui-egui/src/alerts.rs
-#, fuzzy
-msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
-msgstr "仅在 MailCraft 不是前台窗口时通知，且只适用于您自己账户的收件箱。"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -15787,10 +15973,10 @@ msgid "Open in a Window of Its Own"
 msgstr "在单独的窗口中打开"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
-msgid "Open new messages, replies and forwards in a new window"
-msgstr "在新窗口中打开新邮件、回复和转发"
+msgid "Open in a new window"
+msgstr "在新窗口中打开"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -15967,6 +16153,12 @@ msgid "Opening Mail Attachment"
 msgstr "正在打开邮件附件"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Opening a message"
+msgstr "打开邮件"
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Opening this message…"
@@ -16140,18 +16332,6 @@ msgstr "可以在 Microsoft 工作或学校账户下打开其他人的日历"
 msgid "Otherwise a notification shows the sender and the subject, never the message text or its pictures. What shows on the lock screen follows the phone's own privacy setting."
 msgstr "否则，通知会显示发件人和主题，但绝不显示邮件正文或图片。锁屏上显示的内容遵循手机自身的隐私设置。"
 
-#. interface
-#: crates/ui-egui/src/reading/attachment_pictures.rs
-#, fuzzy
-msgid "Otherwise they are shown by their names. In Junk E-mail they are always shown by their names."
-msgstr "否则将按名称显示。在垃圾邮件中始终按名称显示。"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Otherwise they start in the reading pane, where Pop Out moves them into a window of their own."
-msgstr "否则将在阅读窗格中打开，可使用“弹出”将其移到单独窗口。"
-
 #. name
 #: crates/model/src/calendar.rs
 #, fuzzy
@@ -16265,6 +16445,12 @@ msgstr "已逾期：截止时间为 {when}"
 #, fuzzy
 msgid "Overlay"
 msgstr "叠加"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "PDF, images, open, viewer"
+msgstr "PDF，图片，图像，打开，查看器"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/password.rs
@@ -16578,8 +16764,8 @@ msgstr "图片在文字旁"
 msgid "Picture size"
 msgstr "图片大小"
 
-#. android, command label, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/picture.rs crates/ui-egui/src/ribbon.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/picture.rs crates/ui-egui/src/options/reading.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Pictures"
 msgstr "图片"
@@ -16601,18 +16787,6 @@ msgstr "纯文本邮件不包含图片。切换到 HTML 即可包含图片。"
 #, fuzzy
 msgid "Pictures from the web weren't printed."
 msgstr "未打印来自网络的图片。"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Pictures in mail"
-msgstr "邮件中的图片"
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "Pictures in mail from an address in your contacts are downloaded without asking: that address exactly, only when your mail server confirms the message came from that address's domain (it can't confirm the address itself), and never in Junk E-mail. Each such sender's server learns that you opened the message, when, and from which internet address. A contact an agent made or gave an address to doesn't count until you edit it."
-msgstr "只有在发件地址与联系人中保存的地址完全一致，且您的邮件服务器确认邮件来自该地址的域时，邮件中的图片才会直接下载。服务器无法确认地址本身。垃圾邮件始终不适用此规则。每位发件人的服务器都会得知您打开了邮件、打开时间以及所用的网络地址。由代理创建或添加了地址的联系人，需要您编辑之后才适用此规则。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/ui-egui/src/reading/remote.rs
@@ -16801,6 +16975,12 @@ msgid "Preview File"
 msgstr "预览文件"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Preview attachments"
+msgstr "预览附件"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Preview attachments with local PdfCraft"
@@ -16825,10 +17005,10 @@ msgid "Preview files only when you trust the sender."
 msgstr "仅预览来自可信发件人的文件。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
-msgid "Preview lines in the message list"
-msgstr "邮件列表中的预览行数"
+msgid "Preview lines"
+msgstr "预览行数"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -17042,13 +17222,19 @@ msgid "Public folder"
 msgstr "公用文件夹"
 
 #. interface
+#: crates/ui-egui/src/options/security.rs
+#, fuzzy
+msgid "Public keys"
+msgstr "公钥"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Public keys kept ({n}):"
 msgstr "已保存的公钥（{n}）："
 
 #. interface
-#: crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/options/security.rs
 #, fuzzy
 msgid "Public keys of other people"
 msgstr "其他人的公钥"
@@ -17197,8 +17383,8 @@ msgstr "立即从 Outlook 重新读取收藏夹"
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let MailCraft read other people's calendars."
 msgstr "使用 {owner} 的登录信息读取，直到您移除该日历：对方须先与您共享日历。此日历仅保存在本机，不会出现在 Outlook 或其他设备上。Microsoft 会询问您是否允许 MailCraft 读取他人的日历。"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "Reading"
 msgstr "阅读"
@@ -17476,7 +17662,7 @@ msgid "Remember Passwords and Sign-Ins"
 msgstr "记住密码和登录信息"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Remember passwords and sign-ins on this computer"
 msgstr "记住此计算机上的密码和登录信息"
@@ -17512,7 +17698,7 @@ msgid "Reminder"
 msgstr "提醒"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Reminder for new appointments"
 msgstr "新约会提醒"
@@ -17540,7 +17726,7 @@ msgid "Reminders Window"
 msgstr "提醒窗口"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Remove"
 msgstr "移除"
@@ -17680,7 +17866,7 @@ msgid "Remove Shared Mailbox"
 msgstr "移除共享邮箱"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Remove Sign-ins"
 msgstr "移除登录信息"
@@ -17846,7 +18032,7 @@ msgid "Remove this exception"
 msgstr "移除此例外"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Remove tracking codes from links I open or copy"
 msgstr "从我打开或复制的链接中移除跟踪代码"
@@ -18540,6 +18726,12 @@ msgid "S/MIME certificate"
 msgstr "S/MIME 证书"
 
 #. interface
+#: crates/ui-egui/src/options/security.rs
+#, fuzzy
+msgid "S/MIME, PGP, OpenPGP, signature, verify, fingerprint, import"
+msgstr "S/MIME，PGP，OpenPGP，签名，验证，指纹，导入"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "SHA-256 fingerprint"
@@ -19145,13 +19337,19 @@ msgid "Searching…"
 msgstr "正在搜索…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Second time zone"
 msgstr "第二时区"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Second time zone in the time bar"
+msgstr "在时间栏中显示第二时区"
+
+#. interface, name, ribbon location
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/options.rs
 #, fuzzy
 msgid "Security"
 msgstr "安全性"
@@ -19437,7 +19635,13 @@ msgid "Send all of it"
 msgstr "全部发送"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "Send and receive"
+msgstr "发送和接收"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Send and receive automatically"
 msgstr "自动发送和接收"
@@ -19759,6 +19963,12 @@ msgstr "发件人"
 msgid "Senders in {folder}"
 msgstr "{folder} 中的发件人"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Senders remembered for their pictures"
+msgstr "已记住可下载其图片的发件人"
+
 #. name
 #: crates/model/src/sync/progress.rs
 #, fuzzy
@@ -20060,6 +20270,12 @@ msgstr "多个地址：请用分号（;）分隔。符合其中任意一个即�
 msgid "Several texts: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "多个文本：请用分号（;）分隔。符合其中任意一个即可。"
 
+#. interface
+#: crates/ui-egui/src/options/accent_picker.rs
+#, fuzzy
+msgid "Shade"
+msgstr "深浅"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -20327,13 +20543,7 @@ msgid "Show a desktop alert"
 msgstr "显示桌面通知"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
-#, fuzzy
-msgid "Show a desktop alert for reminders"
-msgstr "提醒到期时显示桌面通知"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Show a desktop alert when new mail arrives"
 msgstr "新邮件到达时显示桌面通知"
@@ -20396,20 +20606,20 @@ msgstr "在日历中显示"
 msgid "Show in Groups"
 msgstr "分组显示"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Show in the time bar"
-msgstr "在时间栏中显示"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
 msgid "Show less"
 msgstr "显示更少"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Show messages on a light background"
+msgstr "以浅色背景显示邮件"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "深色主题下以浅色背景显示邮件"
@@ -20445,13 +20655,13 @@ msgid "Show password"
 msgstr "显示密码"
 
 #. interface
-#: crates/ui-egui/src/reading/attachment_pictures.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Show picture attachments as pictures"
 msgstr "将图片附件显示为图片"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Show sender images from Gravatar, favicon.im and Google"
 msgstr "显示来自 Gravatar、favicon.im 和 Google 的发件人图像"
@@ -20469,7 +20679,7 @@ msgid "Show the Copy under Shared Calendars"
 msgstr "在共享日历下显示副本"
 
 #. interface
-#: crates/ui-egui/src/favorites_sync.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Show the Favorites from Outlook in the folder pane"
 msgstr "在文件夹窗格中显示 Outlook 中的收藏夹"
@@ -20505,7 +20715,7 @@ msgid "Show the picture at its own size"
 msgstr "以图片自身大小显示"
 
 #. command label, interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/options/notifications.rs
 #, fuzzy
 msgid "Show the unread count on the Dock icon"
 msgstr "在 Dock 图标上显示未读邮件数"
@@ -20541,7 +20751,7 @@ msgid "Show usernames, display names or real names"
 msgstr "显示用户名、显示名称或真实姓名"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "在月视图和日期导航器中显示周数"
@@ -20933,6 +21143,12 @@ msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {acco
 msgstr "已登录，但 Microsoft 仍不允许 MailCraft 读取 {account} 的邮件。请稍后重试“发送/接收”。"
 
 #. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "Signing in"
+msgstr "登录"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signing in brought nothing back"
@@ -21051,6 +21267,12 @@ msgstr "单行"
 #, fuzzy
 msgid "Size"
 msgstr "大小"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Size and movement"
+msgstr "大小和动态效果"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -21324,7 +21546,7 @@ msgid "Spam level (SCL)"
 msgstr "垃圾邮件级别 (SCL)"
 
 #. interface, ribbon
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Spelling"
 msgstr "拼写"
@@ -21348,7 +21570,7 @@ msgid "Spelling is off for this message"
 msgstr "此邮件的拼写检查已关闭"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/spelling.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Spelling is unavailable on this platform"
 msgstr "此平台不支持拼写检查"
@@ -21372,7 +21594,7 @@ msgid "Stand this calendar beside the others"
 msgstr "将此日历与其他日历并排显示"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/options/calendar.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Start"
 msgstr "开始"
@@ -21418,6 +21640,12 @@ msgstr "重新开始"
 #, fuzzy
 msgid "Start time:"
 msgstr "开始时间："
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "Starting and closing"
+msgstr "启动和关闭"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -21498,7 +21726,7 @@ msgid "Stop Encrypting This Mailbox…"
 msgstr "停止加密此邮箱…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/options/accounts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Stop Tracking"
 msgstr "停止跟踪"
@@ -21618,10 +21846,10 @@ msgid "Street"
 msgstr "街道"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
-msgid "Stronger text and edges, in the light or the dark theme."
-msgstr "在浅色或深色主题中，文本和边缘更清晰。"
+msgid "Stronger text and edges"
+msgstr "文本和边缘更清晰"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -21749,20 +21977,14 @@ msgstr "滑动操作"
 msgid "Swipe actions"
 msgstr "滑动操作"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Swipe horizontally over a message to run its chosen action. On Windows, a horizontal mouse wheel can also trigger it."
-msgstr "在邮件上水平滑动即可执行所选操作。在 Windows 上，水平鼠标滚轮也可触发。"
-
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Swipe to the left"
 msgstr "向左滑动"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Swipe to the right"
 msgstr "向右滑动"
@@ -21917,8 +22139,8 @@ msgstr "从您的日历移除已取消的会议，不会向任何人发送消息
 msgid "Take this key off the card"
 msgstr "从卡中移除此密钥"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
 msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. A tracking link that goes through the sender's own server, or a security service's, still tells them of your click."
 msgstr "从链接中去掉 utm_source、fbclid、gclid 等已知代码。经由发件人或安全服务自己服务器的跟踪链接仍会把您的点击告知对方。"
@@ -22008,7 +22230,7 @@ msgid "Tasks: waiting for your permission"
 msgstr "任务：等待您的许可"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Teal"
 msgstr "青色"
@@ -22036,6 +22258,12 @@ msgstr "Teams 会议"
 #, fuzzy
 msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself."
 msgstr "通过 GitHub 或电子邮件向 MailCraft 开发者反馈问题。由您检查并亲自发送报告。"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Tells them that you opened the message, and when. Only if your server confirms their domain, never in Junk E-mail."
+msgstr "会告知他们您打开了邮件以及打开时间。仅在您的服务器确认其域时下载，垃圾邮件始终除外。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -23381,19 +23609,19 @@ msgid "The folder these copies of the mailbox were in was moved or replaced whil
 msgstr "在删除邮箱的这些副本时，它们所在的文件夹被移动或替换了。剩余的部分可能包含未加密的邮件。请在该文件夹现在所在的位置查找并删除它们，而不是在取代它的文件夹中："
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "The format can't have control or direction characters."
 msgstr "格式不能包含控制字符或文字方向字符。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "The format is longer than {n} characters."
 msgstr "格式超过 {n} 个字符。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "The format needs the day (d) and the month (M)."
 msgstr "格式需要包含日 (d) 和月 (M)。"
@@ -23411,10 +23639,10 @@ msgid "The full report is in:"
 msgstr "完整报告位于："
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
-msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
-msgstr "深色主题所用的灰色：中性灰或偏蓝灰。浅色主题保持不变。"
+msgid "The greys of the dark theme"
+msgstr "深色主题所用的灰色"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23565,12 +23793,6 @@ msgstr "列表的服务器已接受该请求。其邮件可能需要几天才会
 #, fuzzy
 msgid "The lists not yet asked aren't asked; the one being asked still is."
 msgstr "尚未请求的列表不再请求；正在请求的那个仍会完成。"
-
-#. interface
-#: crates/ui-egui/src/attachment_preview.rs
-#, fuzzy
-msgid "The local program receives the selected attachment and runs with your permissions."
-msgstr "本地程序会接收所选附件，并以你的权限运行。"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -23758,12 +23980,6 @@ msgstr "合并后联系人的证书和密钥数量将超过上限（最多 {max}
 msgid "The merged contact's {field} would be too large ({now}, at most {max}), so the contacts aren't merged. Choose one contact's {field} for it, or shorten them first."
 msgstr "合并后联系人的 {field} 将超出大小上限（当前 {now}，上限 {max}），因此未合并联系人。请为其选择某个联系人的 {field}，或先缩短内容。"
 
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The message above after Up, below after Down; below after a click"
-msgstr "按向上键后转到上一封，按向下键后转到下一封；单击后转到下一封"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
@@ -23891,12 +24107,6 @@ msgid "The message you were writing was saved to Drafts; what was shared is in a
 msgstr "您正在撰写的邮件已保存到“草稿”；共享的内容在一封新邮件中"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
-msgstr "你正在撰写的邮件、其签名以及回复下方的原始邮件会显示在白色页面上，而窗口的其余部分保持深色。发送的内容不会改变。"
-
-#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -23975,12 +24185,6 @@ msgid "The notes are too long to edit here."
 msgstr "备注太长，无法在此编辑。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
-msgstr "您自己账户的收件箱中的未读邮件数，显示在 Dock 中的 MailCraft 图标上。共享邮箱、此电脑上的邮件、垃圾邮件和其他文件夹不计在内。macOS 中 MailCraft 的通知设置也可能将其隐藏。"
-
-#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "The one in File › Options"
@@ -23993,7 +24197,7 @@ msgid "The one registered for MailCraft"
 msgstr "为 MailCraft 注册的 ID"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "The one this build came with"
 msgstr "此版本附带的设置"
@@ -25515,6 +25719,12 @@ msgid "They don't fit the mailbox file there is now, or didn't once, and may hol
 msgstr "它们与当前的邮箱文件不匹配，或曾经不匹配，可能包含某些邮件的唯一副本，因此只能移到一旁。"
 
 #. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "They may still be in the system's credential store, in entries named MailCraft"
+msgstr "它们可能仍在系统凭据存储中，位于名为 MailCraft 的条目内"
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "They share {what}."
@@ -25917,7 +26127,7 @@ msgid "This computer's time"
 msgstr "这台电脑的时间"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "This computer's, wherever it goes"
 msgstr "使用这台计算机的设置，无论身处何处"
@@ -26872,13 +27082,19 @@ msgid "Time Zones"
 msgstr "时区"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Time scale"
 msgstr "时间刻度"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "Time to undo, in the Outbox. Off sends with the next Send/Receive."
+msgstr "邮件在发件箱中等待、可撤销的时间。关闭则随下一次发送/接收发出。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "时区"
@@ -26890,7 +27106,7 @@ msgid "Time zone:"
 msgstr "时区："
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Time zones"
 msgstr "时区"
@@ -27256,6 +27472,18 @@ msgid "Turned off by your organisation"
 msgstr "已被您的组织关闭"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "Turned off, new ones are never written to disk, so servers may see more openings. Those kept stay until cleared."
+msgstr "关闭后，新图片不会写入磁盘，因此服务器可能看到更多次打开。已保存的图片会保留，直到您清除它们。"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "Turned off, they start in the reading pane"
+msgstr "关闭后，将在阅读窗格中打开"
+
+#. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Turns {age} on {date}"
@@ -27292,7 +27520,13 @@ msgid "Type"
 msgstr "类型"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "Type * or - for bullets, 1. or 1) for numbers, then a space"
+msgstr "输入 * 或 - 开始项目符号列表，输入 1. 或 1) 开始编号列表，然后加一个空格"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "Type a format."
 msgstr "请输入格式。"
@@ -27370,12 +27604,6 @@ msgid "Type your whole e-mail address."
 msgstr "请输入完整的电子邮件地址。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back."
-msgstr "在行首输入 * 或 - 并加一个空格可开始项目符号列表；输入 1. 或 1) 并加空格可开始编号列表。撤销可恢复原先输入的内容。"
-
-#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Under a folder on this computer:"
@@ -27404,6 +27632,12 @@ msgstr "撤销发送"
 #, fuzzy
 msgid "Undo Typing"
 msgstr "撤销输入"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "Undo restores what you typed"
+msgstr "撤销可恢复原来的输入"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -27745,7 +27979,7 @@ msgid "Use my own identity provider"
 msgstr "使用我自己的身份提供程序"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Use my own working hours"
 msgstr "使用我自己的工作时间"
@@ -27755,12 +27989,6 @@ msgstr "使用我自己的工作时间"
 #, fuzzy
 msgid "Use system setting"
 msgstr "使用系统设置"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
-msgstr "“使用系统设置”遵循 Windows 设置中的“动画效果”。如果 MailCraft 暂时无法读取系统设置，动画会照常播放，直到您选择“从不播放”。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -27907,7 +28135,7 @@ msgid "View Source"
 msgstr "查看源代码"
 
 #. interface, name
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
+#: crates/ui-egui/src/options/appearance.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
 msgid "Violet"
 msgstr "紫罗兰色"
@@ -27919,7 +28147,7 @@ msgid "Wait Before Sending"
 msgstr "发送前等待"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Wait before sending"
 msgstr "发送前等待"
@@ -27955,7 +28183,7 @@ msgid "Waiting Since Before the Update"
 msgstr "自更新之前起等待"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Waiting for MailCraft's Google registration"
 msgstr "等待 MailCraft 的 Google 注册"
@@ -28039,7 +28267,13 @@ msgid "Week Numbers"
 msgstr "周次"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "Week and hours"
+msgstr "周和时间"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Week starts on"
 msgstr "一周的第一天"
@@ -28097,6 +28331,12 @@ msgstr "此浏览器中当前保存的内容，原样"
 #, fuzzy
 msgid "What is on the system's clipboard isn't this appointment"
 msgstr "系统剪贴板上的内容不是此约会"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "What is sent doesn't change"
+msgstr "发送的内容不会改变"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -28295,10 +28535,16 @@ msgid "When MailCraft last closed, your mailbox couldn't be saved in its place. 
 msgstr "上次关闭 MailCraft 时，无法将您的邮箱保存到原位置。它已保存为 {file}。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/general.rs
 #, fuzzy
 msgid "When MailCraft starts, show"
 msgstr "MailCraft 启动时显示"
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "When new mail arrives"
+msgstr "新邮件到达时"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt
@@ -28361,6 +28607,12 @@ msgid "Where the card says the key is: MailCraft doesn't fetch it."
 msgstr "密钥的位置由名片给出；MailCraft 不会获取该密钥。"
 
 #. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "Where the system's setting can't be read, animations play"
+msgstr "无法读取系统设置时，动画会照常播放"
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "Where they differ, the kept contact has:"
@@ -28403,13 +28655,13 @@ msgid "Who signed this message, and the certificate"
 msgstr "邮件的签名者及其证书"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Whole date ({example})"
 msgstr "完整日期（{example}）"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/reading.rs
 #, fuzzy
 msgid "Whole date and time ({example})"
 msgstr "完整日期和时间（{example}）"
@@ -28451,12 +28703,6 @@ msgid "With the note: {note}"
 msgstr "附注：{note}"
 
 #. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
-msgstr "关闭后，来自网络的图片不会写入此电脑的磁盘。它们只在 MailCraft 运行期间保存在内存中，窗口隐藏或清除图片时丢弃。之后图片在下次需要时重新下载，因此其服务器可能看到更多次打开。已保存的图片会保留，直到您清除它们。"
-
-#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Without a tick, these can only be read here. Meetings with other people can be answered here, but not changed yet: change them in your provider's own calendar."
@@ -28467,12 +28713,6 @@ msgstr "不勾选时，这里只能读取它们。与他人的会议可以在这
 #, fuzzy
 msgid "Without it MailCraft starts with an empty mailbox that is kept nowhere, and leaves the encrypted one as it is."
 msgstr "如果没有密钥，MailCraft 将以一个不会保存到任何地方的空邮箱启动，并让已加密的邮箱保持原样。"
-
-#. interface
-#: crates/ui-egui/src/calendar_view.rs
-#, fuzzy
-msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
-msgstr "未启用此选项时，一旦 MailCraft 获准读取，日历便会使用 Microsoft 365 邮箱中设置的工作时间。在此之前，将使用上方的时间。"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -28503,7 +28743,7 @@ msgid "Words, from:, to:, category:, on:…"
 msgstr "关键词、from:、to:、category:、on:…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "Words, separated by commas or spaces"
 msgstr "词，以逗号或空格分隔"
@@ -28577,7 +28817,7 @@ msgid "Working Offline"
 msgstr "离线工作"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/calendar.rs
 #, fuzzy
 msgid "Working hours"
 msgstr "工作时间"
@@ -28607,10 +28847,10 @@ msgid "Write a Note with the Response…"
 msgstr "随回复写一条备注…"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/appearance.rs
 #, fuzzy
-msgid "Write messages on a light background in the dark theme"
-msgstr "在深色主题中于浅色背景上撰写邮件"
+msgid "Write messages on a light background"
+msgstr "在浅色背景上撰写邮件"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -28659,6 +28899,12 @@ msgstr "输入您的邮件"
 #, fuzzy
 msgid "Write your signature"
 msgstr "输入您的签名"
+
+#. interface, name
+#: crates/ui-egui/src/options.rs
+#, fuzzy
+msgid "Writing"
+msgstr "撰写"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -28937,7 +29183,7 @@ msgid "Your calendar: {day}"
 msgstr "您的日历：{day}"
 
 #. interface
-#: crates/ui-egui/src/security.rs
+#: crates/ui-egui/src/options/security.rs
 #, fuzzy
 msgid "Your certificates and keys"
 msgstr "您的证书和密钥"
@@ -29111,7 +29357,7 @@ msgid "Your name"
 msgstr "您的姓名"
 
 #. interface
-#: crates/ui-egui/src/organisation.rs
+#: crates/ui-egui/src/options/accounts.rs
 #, fuzzy
 msgid "Your organisation"
 msgstr "您的组织"
@@ -29867,6 +30113,12 @@ msgstr "重复的任务必须有截止日期"
 msgid "access was refused on the sign-in page"
 msgstr "登录页面上拒绝了访问"
 
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "accessibility, bold, readable"
+msgstr "辅助功能，无障碍，粗体，加粗，易读，清晰"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
@@ -29890,6 +30142,24 @@ msgstr "请先添加账户（文件 › 添加账户）"
 #, fuzzy
 msgid "add at least one recipient"
 msgstr "请至少添加一位收件人"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "add word, remove word, personal dictionary, spell check"
+msgstr "添加单词，删除单词，个人词典，用户词典，拼写检查"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "alert, alarm, snooze, default"
+msgstr "通知，提醒，闹钟，稍后提醒，默认"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "always download pictures from, domains, images, trusted, exceptions"
+msgstr "始终下载图片，域名，图片，图像，信任，例外"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -30046,10 +30316,28 @@ msgid "another title"
 msgstr "其他标题"
 
 #. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "application ID, OAuth, Gmail, client ID"
+msgstr "应用程序 ID，应用 ID，OAuth，Gmail，客户端 ID，client ID"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "application ID, OAuth, Office 365, Outlook, client ID"
+msgstr "应用程序 ID，应用 ID，OAuth，Office 365，Outlook，客户端 ID，client ID"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "arrived {date}"
 msgstr "{date} 到达"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "ask again, don't ask, restore"
+msgstr "再次询问，不再询问，不再提示，恢复，重置"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -30064,6 +30352,36 @@ msgid "attachment {index} isn't an attached message"
 msgstr "附件 {index} 不是附加的邮件"
 
 #. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "autocorrect, autoformat, capital letters, upper case"
+msgstr "自动更正，自动套用格式，大写字母，首字母大写"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "autoformat, bullets, numbering"
+msgstr "自动套用格式，项目符号，编号，列表"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "avatar, photo, icon, logo, privacy"
+msgstr "头像，照片，图标，徽标，隐私"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "background, keep running, quit, exit, minimise, minimize, notification area"
+msgstr "后台，保持运行，常驻，退出，最小化，通知区域，托盘"
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "badge, number, app icon"
+msgstr "角标，徽章，数字，数量，应用图标"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgctxt "between e-mail addresses"
@@ -30076,11 +30394,29 @@ msgstr "{others}、{last}"
 msgid "body contains {words}"
 msgstr "正文包含 {words}"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "cache, disk, images, privacy, offline"
+msgstr "缓存，磁盘，硬盘，图片，图像，隐私，离线，脱机"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "cache, disk, size, clear, delete, images"
+msgstr "缓存，磁盘，硬盘，大小，清除，清理，删除，图片"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "calendar"
 msgstr "日历"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "calendar week"
+msgstr "日历周，周数，第几周"
 
 #. interface
 #: crates/ui-egui/src/import_tree.rs
@@ -30113,6 +30449,12 @@ msgid "cancelled"
 msgstr "已取消"
 
 #. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "capitals, spell check"
+msgstr "大写，拼写检查"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "categorize it as {category}"
@@ -30141,6 +30483,12 @@ msgstr "随邮箱文件而来的更改仍在等您处理：请先发送或放弃
 #, fuzzy
 msgid "changes to contacts are not sent to this account's server: File › Info › Calendars and Contacts turns that on"
 msgstr "联系人的更改不会发送到此帐户的服务器：文件 › 信息 › 日历和联系人可开启发送"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "check mail, refresh, interval, minutes, how often"
+msgstr "检查邮件，收信，刷新，间隔，分钟，频率，多久一次"
 
 #. what a command says
 #: crates/engine/src/cmd/send_later.rs
@@ -30195,6 +30543,12 @@ msgstr "请先关闭一个会话：已打开的 1,000 个会话都选中了邮�
 #, fuzzy
 msgid "collected from mail"
 msgstr "从邮件收集"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "color, blue, teal, violet, graphite, custom, hex"
+msgstr "颜色，蓝色，青色，蓝绿色，紫色，石墨，自定义，hex，十六进制"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30263,16 +30617,34 @@ msgid "couldn't reach {host}: {reason}"
 msgstr "无法连接到 {host}：{reason}"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "credentials, keychain, login, log in, stay signed in"
+msgstr "凭据，钥匙串，登录，登陆，保持登录，自动登录"
+
+#. interface
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "d, dd: day · ddd, dddd: the day's name · M, MM: month · MMM, MMMM: the month's name · yy, yyyy: year · h, hh: hour (1–12) · H, HH: hour (0–23) · mm: minutes · tt: AM or PM"
 msgstr "d, dd: 日 · ddd, dddd: 星期名称 · M, MM: 月 · MMM, MMMM: 月份名称 · yy, yyyy: 年 · h, hh: 时 (1–12) · H, HH: 时 (0–23) · mm: 分钟 · tt: 上午或下午"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "dark mode, night mode, light, color"
+msgstr "深色模式，暗色，夜间模式，浅色，颜色"
 
 #. name
 #: crates/model/src/calendar.rs
 #, fuzzy
 msgid "day"
 msgstr "日"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "delay, wait, unread, seconds"
+msgstr "延迟，等待，未读，秒"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30292,6 +30664,36 @@ msgstr[0] "删除文件夹 {folder} 及其中的 {n} 封邮件，并请求 Excha
 #, fuzzy
 msgid "deleted"
 msgstr "已删除"
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "desktop alert, notification, popup, toast, banner, appointment, task"
+msgstr "桌面通知，通知，弹窗，弹出，横幅，约会，任务，待办"
+
+#. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "desktop alert, notification, popup, toast, banner, sound"
+msgstr "桌面通知，通知，弹窗，弹出，横幅，声音，提示音"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "dictionary, proofing"
+msgstr "词典，字典，校对"
+
+#. interface
+#: crates/ui-egui/src/options/security.rs
+#, fuzzy
+msgid "digital signatures and encryption, S/MIME, PGP, OpenPGP, GnuPG, sign, encrypt, decrypt, smartcard, import"
+msgstr "数字签名和加密，S/MIME，PGP，OpenPGP，GnuPG，签名，加密，解密，智能卡，导入"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "digits, spell check"
+msgstr "数字，拼写检查"
 
 #. interface
 #: crates/ui-egui/src/compose_window.rs
@@ -30341,11 +30743,23 @@ msgstr "请输入你的身份提供程序的地址（其颁发者）"
 msgid "everybody at @{domain}"
 msgstr "@{domain} 的所有人"
 
+#. interface
+#: crates/ui-egui/src/organisation.rs
+#, fuzzy
+msgid "example.org"
+msgstr "example.org"
+
 #. what a command says
 #: crates/model/src/rich/body.rs
 #, fuzzy
 msgid "expected and replacement must be on one line"
 msgstr "要查找的文本和替换文本都必须各占一行"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "favourites, Microsoft, folders"
+msgstr "收藏夹，收藏，Microsoft，文件夹"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30376,6 +30790,12 @@ msgstr "查找身份提供程序的登录地址（发现），或手动输入"
 #, fuzzy
 msgid "first"
 msgstr "第一个"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "first day of the week"
+msgstr "一周的第一天，每周起始日"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30530,6 +30950,18 @@ msgid "from {words}"
 msgstr "来自 {words}"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "gesture, trackpad, touchpad, wheel"
+msgstr "手势，触控板，触摸板，滚轮"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "grid, slots, minutes, zoom"
+msgstr "网格，时间段，分钟，缩放"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "has an attachment"
@@ -30576,6 +31008,24 @@ msgstr "iCloud 需要 App 专用密码，而不是您的 Apple 账户密码。"
 #, fuzzy
 msgid "icloud.com, me.com and mac.com"
 msgstr "icloud.com、me.com 和 mac.com"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "images, photos, thumbnails, attached"
+msgstr "图片，图像，照片，缩略图，附件"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "images, remote, tracking, privacy"
+msgstr "图片，图像，远程，跟踪，追踪，隐私"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "images, remote, tracking, privacy, external content"
+msgstr "图片，图像，远程，跟踪，追踪，隐私，外部内容"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30630,6 +31080,18 @@ msgstr "{time} 后"
 #, fuzzy
 msgid "incomplete"
 msgstr "未完成"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "internal, external, colleagues, warning"
+msgstr "内部，外部，同事，警告"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "invitation, accept, decline"
+msgstr "邀请，接受，拒绝"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -30986,6 +31448,12 @@ msgid "link a GNOME account through Import accounts from GNOME"
 msgstr "通过从 GNOME 导入帐户链接 GNOME 帐户"
 
 #. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "links, web addresses, privacy, utm, fbclid, gclid, clean"
+msgstr "链接, 网址, 隐私, 清理, utm, fbclid, gclid"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "low"
@@ -31050,6 +31518,12 @@ msgstr "超过 {max} 个文件夹"
 #, fuzzy
 msgid "more than {n} files were shared at once"
 msgstr "一次共享了超过 {n} 个文件"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "motion, movement, effects"
+msgstr "动态，动作，移动，效果，特效"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -31153,6 +31627,18 @@ msgstr "从不"
 #, fuzzy
 msgid "new"
 msgstr "新建"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "next message, archive, selection"
+msgstr "下一封邮件，存档，归档，选择"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "night mode, gray, color"
+msgstr "夜间模式，灰色，颜色"
 
 #. what a command says
 #: crates/engine/src/cmd/imap_fetch.rs
@@ -31647,6 +32133,18 @@ msgid "of every"
 msgstr "每一个的"
 
 #. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "office, day, start, end"
+msgstr "办公室，上班，下班，工作日，开始，结束"
+
+#. interface
+#: crates/ui-egui/src/options/accounts.rs
+#, fuzzy
+msgid "offline, limit, keep, IMAP"
+msgstr "离线，脱机，限制，保留，IMAP"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "on"
@@ -31815,6 +32313,12 @@ msgstr "个人"
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "无法下载网络图片：请先保存图片，再从文件添加"
 
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "pop out, compose, new messages, replies, forwards"
+msgstr "弹出，单独窗口，撰写，写信，新邮件，回复，转发"
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
 #, fuzzy
@@ -31840,10 +32344,28 @@ msgid "print at most {n} tasks at a time"
 msgstr "一次最多打印 {n} 个任务"
 
 #. interface
+#: crates/ui-egui/src/options/notifications.rs
+#, fuzzy
+msgid "privacy, lock screen, shared screen, notification"
+msgstr "隐私，锁屏，锁定屏幕，共享屏幕，通知"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "private"
 msgstr "私密"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "quote, quoted text"
+msgstr "引用，引用的文本，引文"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "quote, replies, forwards, inline"
+msgstr "引用，回复，转发，内嵌"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -32108,6 +32630,12 @@ msgstr "需要登录"
 msgid "size is {min} KB to {max} KB"
 msgstr "大小在 {min} KB 到 {max} KB 之间"
 
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "snippet, density, first lines, message list"
+msgstr "摘要，密度，前几行，邮件列表"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
 #, fuzzy
@@ -32125,6 +32653,18 @@ msgstr "someone@example.org 或 @example.org"
 #, fuzzy
 msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
 msgstr "MailCraft 保存在那里的某些内容可能仍然存在：如果它已锁定，请先解锁，查找名为 MailCraft 的条目并将其删除，但请保留名称中含有“mailbox-key”的条目，除非此列表说明它们无法删除：邮箱可能仍需要它们"
+
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "spell check, spellcheck, proofing, mistakes"
+msgstr "拼写检查，校对，错别字，错误"
+
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "startup, launch, open"
+msgstr "启动，开机，打开"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -34420,6 +34960,18 @@ msgid_plural "times"
 msgstr[0] "次"
 
 #. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "time format, am, pm"
+msgstr "时间格式，上午，下午，am，pm"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "time, year, format, received"
+msgstr "时间，年份，格式，接收时间"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "to {n} person"
@@ -34474,17 +35026,53 @@ msgstr "同一名称的文件过多"
 msgid "too many flags for one command"
 msgstr "单条命令中的标志过多"
 
+#. interface
+#: crates/ui-egui/src/options/general.rs
+#, fuzzy
+msgid "translation, interface language"
+msgstr "翻译，界面语言"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "travel, automatic"
+msgstr "旅行，出差，自动"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "travel, label, UTC"
+msgstr "旅行，出差，标签，UTC"
+
+#. interface
+#: crates/ui-egui/src/options/calendar.rs
+#, fuzzy
+msgid "travel, two time zones"
+msgstr "旅行，出差，两个时区，双时区"
+
 #. what a command says
 #: crates/engine/src/cmd/junk.rs
 #, fuzzy
 msgid "type an address, such as someone@example.org, or a domain, such as @example.org"
 msgstr "输入地址，例如 someone@example.org；或输入域，例如 @example.org"
 
+#. interface
+#: crates/ui-egui/src/options/writing.rs
+#, fuzzy
+msgid "undo send, delay, outbox, recall"
+msgstr "撤销发送，撤回，延迟，发件箱，召回"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs
 #, fuzzy
 msgid "unexpected server response: {reason}"
 msgstr "意外的服务器响应：{reason}"
+
+#. interface
+#: crates/ui-egui/src/options/reading.rs
+#, fuzzy
+msgid "unread, opened"
+msgstr "未读，已读，已打开"
 
 #. what a command says
 #: crates/model/src/oauth.rs
@@ -34570,6 +35158,18 @@ msgstr "邮件由该版本发送：请使用另一个账户发送此邮件，或
 #, fuzzy
 msgid "while something is searched for, every group shows whole"
 msgstr "搜索时，每个组都完整显示"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "white page, night mode, compose"
+msgstr "白色页面，夜间模式，撰写"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "white page, night mode, reading"
+msgstr "白色页面，夜间模式，阅读"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -34741,6 +35341,12 @@ msgstr "仍在查找你自己的密钥：请稍后再按“发送”"
 #, fuzzy
 msgid "your server"
 msgstr "您的服务器"
+
+#. interface
+#: crates/ui-egui/src/options/appearance.rs
+#, fuzzy
+msgid "zoom, scale, font size, bigger text, percent"
+msgstr "缩放，比例，字号，字体大小，放大文字，百分比"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -36435,7 +37041,7 @@ msgid "{n} messages are being written already, the most there can be at once; se
 msgstr "已有 {n} 封邮件正在撰写，达到同时撰写的上限；请先发送、保存或关闭其中一封"
 
 #. date and time, interface
-#: crates/i18n/src/date.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/reminders.rs
+#: crates/i18n/src/date.rs crates/ui-egui/src/options/calendar.rs crates/ui-egui/src/options/writing.rs crates/ui-egui/src/reminders.rs
 #, fuzzy
 msgid "{n} minute"
 msgid_plural "{n} minutes"
@@ -36724,7 +37330,7 @@ msgid "{n} s"
 msgstr "{n} 秒"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "{n} second"
 msgid_plural "{n} seconds"
@@ -36850,7 +37456,7 @@ msgid_plural "{n} weeks before"
 msgstr[0] "提前 {n} 周"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/writing.rs
 #, fuzzy
 msgid "{n} word"
 msgid_plural "{n} words"
@@ -37160,7 +37766,7 @@ msgid "ΔLines"
 msgstr "Δ行"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/options/date_format.rs
 #, fuzzy
 msgid "“{letters}” isn't one of the letters below. Put other text in quotes."
 msgstr "“{letters}”不是下列字母之一。其他文字请放在引号内。"
@@ -37330,6 +37936,18 @@ msgstr "−行"
 #~ msgstr "此版本不发送对联系人服务器上联系人的更改"
 
 #, fuzzy
+#~ msgid "Turned off, new ones are never written to disk. Those already kept stay until you clear them."
+#~ msgstr "关闭后，新图片不会写入磁盘。已保存的图片会保留，直到您清除它们。"
+
+#, fuzzy
+#~ msgid "Tells Gravatar a hash of the sender's address, and favicon.im and Google their domain. Never for Junk E-mail."
+#~ msgstr "向 Gravatar 提供发件人地址的哈希值，向 favicon.im 和 Google 提供其域名。垃圾邮件始终除外。"
+
+#, fuzzy
+#~ msgid "Domain, such as example.org"
+#~ msgstr "域名，例如 example.org"
+
+#, fuzzy
 #~ msgid "+ action"
 #~ msgstr "+ 操作"
 
@@ -37368,6 +37986,170 @@ msgstr "−行"
 #, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "服务器不允许移动它旁边的规则"
+
+#, fuzzy
+#~ msgid "A picture you asked for is kept for a month, so that reading the message again doesn't ask its sender's server again. Nothing kept is ever run, and it is checked like a new download before it is shown."
+#~ msgstr "您请求的图片会保留一个月，以便再次阅读邮件时不必再次请求发件人的服务器。保存的内容不会被执行，并且在显示前会按新下载的内容进行检查。"
+
+#, fuzzy
+#~ msgid "Accent colour as hex"
+#~ msgstr "强调色（十六进制）"
+
+#, fuzzy
+#~ msgid "After Send, a message waits in the Outbox for this long and shows Undo. Off sends it with the next Send/Receive."
+#~ msgstr "点击发送后，邮件会在发件箱中等待这么久并显示撤销。关闭则随下一次发送/接收发出。"
+
+#, fuzzy
+#~ msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
+#~ msgstr "在邮件中接受、暂定接受或拒绝会议请求，或从日历中移除已取消的会议后，邮件将移至“已删除邮件”。关闭此选项后，邮件会留在原处并显示您的答复。"
+
+#, fuzzy
+#~ msgid "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
+#~ msgstr "通知只说明有邮件到达或提醒已到时间。适用于共享屏幕，或在计算机锁定时仍显示通知的情况。"
+
+#, fuzzy
+#~ msgid "Capitalizes after you finish typing a word. Undo restores what you typed."
+#~ msgstr "输入完单词后会自动添加大写字母。撤销可恢复原来的输入。"
+
+#, fuzzy
+#~ msgid "Digital signatures are checked with these. They are collected from Digitally signed mail you receive, or imported here."
+#~ msgstr "使用这些证书检查数字签名。它们从您收到的数字签名邮件中收集，或在此处导入。"
+
+#, fuzzy
+#~ msgid "Edit the original message in replies and forwards as part of my text"
+#~ msgstr "在回复和转发中将原始邮件作为我的正文的一部分编辑"
+
+#, fuzzy
+#~ msgid "Everything the interface does is a command: {commands} of them, covering {percent}% of the feature catalog. The command line, the control channel and the MCP server run the same commands."
+#~ msgstr "界面中的每项操作都是一条命令：共 {commands} 条，覆盖功能目录的 {percent}%。命令行、控制通道和 MCP 服务器使用相同的命令。"
+
+#, fuzzy
+#~ msgid "For IMAP accounts. Microsoft and Exchange server accounts keep mail by Mail to keep offline, in File › Info."
+#~ msgstr "适用于 IMAP 账户。Microsoft 和 Exchange 服务器账户通过“文件 › 信息”中的“要脱机保留的邮件”设置保留邮件。"
+
+#, fuzzy
+#~ msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
+#~ msgstr "对于使用 Microsoft 登录的账户：按 Outlook 中的顺序显示“收藏夹”下的文件夹。它们从服务器读取，不会更改服务器上的内容。未开启时，显示在 MailCraft 中标记的收藏夹。"
+
+#, fuzzy
+#~ msgid "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
+#~ msgstr "关闭窗口后，MailCraft 会继续运行以收取邮件和提醒。点击时钟旁边的图标可再次显示，或从图标菜单中选择“退出”。如果没有系统托盘，关闭窗口将退出 MailCraft。"
+
+#, fuzzy
+#~ msgid "Kept in the system's credential store, never in the mailbox or its settings. Without it you sign in again each time MailCraft starts."
+#~ msgstr "保存在系统凭据存储中，绝不会保存在邮箱或其设置中。没有它时，每次启动 MailCraft 都需要重新登录。"
+
+#, fuzzy
+#~ msgid "Mail, or the module that was open when MailCraft was closed: Mail, Calendar, People or Tasks."
+#~ msgstr "邮件，或 MailCraft 关闭时打开的模块：邮件、日历、联系人 或 任务。"
+
+#, fuzzy
+#~ msgid "Mark a message as read when it is opened in the reading pane"
+#~ msgstr "在阅读窗格中打开邮件时将其标记为已读"
+
+#, fuzzy
+#~ msgid "Messages are shown without running anything in them, and the pictures a message keeps on the web are downloaded only when you ask. Passwords are kept in memory only while the app is open."
+#~ msgstr "显示邮件时不会运行其中的内容；邮件中的网络图片只在您要求时下载。应用打开期间，密码仅保存在内存中。"
+
+#, fuzzy
+#~ msgid "Messages keep the colours their senders chose, on a white page, while the rest of the window stays dark."
+#~ msgstr "邮件以发件人选择的颜色显示在白色页面上，窗口其他部分仍为深色。"
+
+#, fuzzy
+#~ msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
+#~ msgstr "在 Wayland 上，启用此选项后请重启 MailCraft。需要可用的 X11/XWayland 服务器和系统托盘。"
+
+#, fuzzy
+#~ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
+#~ msgstr "仅在 MailCraft 不是前台窗口时通知，且只适用于您自己账户的收件箱。"
+
+#, fuzzy
+#~ msgid "Otherwise they are shown by their names. In Junk E-mail they are always shown by their names."
+#~ msgstr "否则将按名称显示。在垃圾邮件中始终按名称显示。"
+
+#, fuzzy
+#~ msgid "Otherwise they start in the reading pane, where Pop Out moves them into a window of their own."
+#~ msgstr "否则将在阅读窗格中打开，可使用“弹出”将其移到单独窗口。"
+
+#, fuzzy
+#~ msgid "Pictures in mail from an address in your contacts are downloaded without asking: that address exactly, only when your mail server confirms the message came from that address's domain (it can't confirm the address itself), and never in Junk E-mail. Each such sender's server learns that you opened the message, when, and from which internet address. A contact an agent made or gave an address to doesn't count until you edit it."
+#~ msgstr "只有在发件地址与联系人中保存的地址完全一致，且您的邮件服务器确认邮件来自该地址的域时，邮件中的图片才会直接下载。服务器无法确认地址本身。垃圾邮件始终不适用此规则。每位发件人的服务器都会得知您打开了邮件、打开时间以及所用的网络地址。由代理创建或添加了地址的联系人，需要您编辑之后才适用此规则。"
+
+#, fuzzy
+#~ msgid "Stronger text and edges, in the light or the dark theme."
+#~ msgstr "在浅色或深色主题中，文本和边缘更清晰。"
+
+#, fuzzy
+#~ msgid "Swipe horizontally over a message to run its chosen action. On Windows, a horizontal mouse wheel can also trigger it."
+#~ msgstr "在邮件上水平滑动即可执行所选操作。在 Windows 上，水平鼠标滚轮也可触发。"
+
+#, fuzzy
+#~ msgid "The greys the dark theme is drawn in: neutral, or tinted blue. The light theme stays as it is."
+#~ msgstr "深色主题所用的灰色：中性灰或偏蓝灰。浅色主题保持不变。"
+
+#, fuzzy
+#~ msgid "The local program receives the selected attachment and runs with your permissions."
+#~ msgstr "本地程序会接收所选附件，并以你的权限运行。"
+
+#, fuzzy
+#~ msgid "The message above after Up, below after Down; below after a click"
+#~ msgstr "按向上键后转到上一封，按向下键后转到下一封；单击后转到下一封"
+
+#, fuzzy
+#~ msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+#~ msgstr "你正在撰写的邮件、其签名以及回复下方的原始邮件会显示在白色页面上，而窗口的其余部分保持深色。发送的内容不会改变。"
+
+#, fuzzy
+#~ msgid "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+#~ msgstr "您自己账户的收件箱中的未读邮件数，显示在 Dock 中的 MailCraft 图标上。共享邮箱、此电脑上的邮件、垃圾邮件和其他文件夹不计在内。macOS 中 MailCraft 的通知设置也可能将其隐藏。"
+
+#, fuzzy
+#~ msgid "Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back."
+#~ msgstr "在行首输入 * 或 - 并加一个空格可开始项目符号列表；输入 1. 或 1) 并加空格可开始编号列表。撤销可恢复原先输入的内容。"
+
+#, fuzzy
+#~ msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
+#~ msgstr "“使用系统设置”遵循 Windows 设置中的“动画效果”。如果 MailCraft 暂时无法读取系统设置，动画会照常播放，直到您选择“从不播放”。"
+
+#, fuzzy
+#~ msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
+#~ msgstr "关闭后，来自网络的图片不会写入此电脑的磁盘。它们只在 MailCraft 运行期间保存在内存中，窗口隐藏或清除图片时丢弃。之后图片在下次需要时重新下载，因此其服务器可能看到更多次打开。已保存的图片会保留，直到您清除它们。"
+
+#, fuzzy
+#~ msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
+#~ msgstr "未启用此选项时，一旦 MailCraft 获准读取，日历便会使用 Microsoft 365 邮箱中设置的工作时间。在此之前，将使用上方的时间。"
+
+#, fuzzy
+#~ msgid "Digital signatures and encryption"
+#~ msgstr "数字签名和加密"
+
+#, fuzzy
+#~ msgid "Off: pictures are kept in memory only, and downloaded again when next needed, so their server may see more openings."
+#~ msgstr "关闭：图片只保存在内存中，下次需要时重新下载，因此其服务器可能看到更多次打开。"
+
+#, fuzzy
+#~ msgid "Open new messages, replies and forwards in a new window"
+#~ msgstr "在新窗口中打开新邮件、回复和转发"
+
+#, fuzzy
+#~ msgid "Pictures in mail"
+#~ msgstr "邮件中的图片"
+
+#, fuzzy
+#~ msgid "Preview lines in the message list"
+#~ msgstr "邮件列表中的预览行数"
+
+#, fuzzy
+#~ msgid "Show a desktop alert for reminders"
+#~ msgstr "提醒到期时显示桌面通知"
+
+#, fuzzy
+#~ msgid "Show in the time bar"
+#~ msgstr "在时间栏中显示"
+
+#, fuzzy
+#~ msgid "Write messages on a light background in the dark theme"
+#~ msgstr "在深色主题中于浅色背景上撰写邮件"
 
 #, fuzzy
 #~ msgid "Marked as read"
@@ -37412,7 +38194,6 @@ msgstr "−行"
 #~ msgid "{name} stays at the top of its account's folders"
 #~ msgstr "{name} 保持在账户文件夹的顶部"
 
-#, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
 #~ msgstr "这里曾保存一个加密邮箱，其加密内容仍在旁边。但它的文件不见了，或者原位置上是另一个未加密的文件。可能是云盘尚未将其同步到此处，也可能是有人替换了它。"
 
