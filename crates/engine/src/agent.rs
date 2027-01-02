@@ -3255,7 +3255,9 @@ fn pastes_onto_server(s: &Session, items: &[crate::SelectedEvent], params: &Valu
 /// its own: a calendar a server keeps, for another account than the event's (an event of this
 /// computer's is account 0's). The one rule of Paste, Copy Event and Edit Event.
 fn onto_another_server_calendar(s: &Session, event: &mailcraft_model::Event, destination: Id) -> bool {
-    let Some(calendar) = s.mailbox.calendar(destination) else { return false };
+    // (By the event's own account's row where it has one: another account's public mirror may
+    // stand under the same number.)
+    let Some(calendar) = crate::cmd::remote::row_of(&s.mailbox, destination, event.origin.account) else { return false };
     calendar.origin.account != event.origin.account && crate::cmd::calendar::served(s, destination)
 }
 

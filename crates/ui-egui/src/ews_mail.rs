@@ -661,7 +661,8 @@ impl MailApp {
                             mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token);
                         }
                         self.sync_run = None;
-                        self.session.driver.round.queue.push_front((account, quiet));
+                        // (One turn for the account: a List pressed meanwhile may have queued it.)
+                        self.session.driver.round.put_back(account, quiet);
                         self.put_run_marks_back(account);
                     }
                     if current && refused && self.runs_sign_in(self.ews_credential_account(account)) {
@@ -674,21 +675,6 @@ impl MailApp {
                         {
                             self.ews_refused.insert_browse(holder, token);
                         }
-                    }
-                    // (Called off to be started again, as at a run's end and for a run beside the first:
-                    // the account goes back first in line, and the browse the run carried, or a piece
-                    // of it settled, is asked once more. Not after a refusal, which asks the owner first.)
-                    if current
-                        && !refused
-                        && let Some((whose, _, true, quiet)) = self.sync_run
-                    {
-                        self.sync_run = None;
-                        let settled = self.ews_browse_settled.take().filter(|(of, _, _)| *of == account).map(|(_, token, _)| token);
-                        if let Some(token) = browse.or(settled) {
-                            mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token);
-                        }
-                        self.session.driver.round.queue.push_front((whose, quiet));
-                        self.put_run_marks_back(whose);
                     }
                     self.sync_sign_in_over();
                     if current {

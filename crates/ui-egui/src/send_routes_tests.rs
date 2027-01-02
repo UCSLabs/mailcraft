@@ -109,4 +109,5 @@ const KNOWN: &[(&str, usize)] = &[
     ("lib.rs", 3),
     ("pick_item.rs", 1),
     ("reminders.rs", 1),
+    ("public_folders.rs", 1),
 ];

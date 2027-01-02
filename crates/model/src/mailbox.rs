@@ -8510,8 +8510,10 @@ impl Mailbox {
             // (The guard decides which events may settle onto one of the shared rows, nothing
             // more: two mirrors of one account are not told apart, yet each closes with its
             // pick, and the recovery above must not wait on that (#1270 review round 22).)
-            let told_apart =
-                accounts.len() == cals.len() && owners.get(&number).is_none_or(|accs| accs.iter().all(|a| *a == 0 || accounts.contains(a)));
+            // (One that names a number no account has is nobody's resident either: it stays under
+            // the number, or got a calendar above.)
+            let told_apart = accounts.len() == cals.len()
+                && owners.get(&number).is_none_or(|accs| accs.iter().all(|a| *a == 0 || accounts.contains(a) || !alive.contains(a)));
             if !told_apart {
                 continue;
             }
