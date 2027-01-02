@@ -11,9 +11,12 @@ import java.time.ZoneId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -78,8 +81,11 @@ private class FakeBackend : CalendarBackend {
         return outcome
     }
 
-    override suspend fun importIcs(name: String, bytes: ByteArray): Outcome {
-        commands.add("import" to "$name:${bytes.size}")
+    override suspend fun lookAtIcs(name: String, bytes: ByteArray): IcsLook =
+        if (bytes.isEmpty()) IcsLook.Refused("Not a calendar") else IcsLook.Holds(name, bytes.size, 1)
+
+    override suspend fun importIcs(bytes: ByteArray): Outcome {
+        commands.add("import" to "${bytes.size}")
         return outcome
     }
 }
@@ -318,14 +324,53 @@ class CalendarControllerTest {
     }
 
     @Test
-    fun aCalendarFileIsImportedAndSaid() {
+    fun aCalendarFileFromAnotherAppIsBroughtInOnlyAfterAYes() = runBlocking {
         val c = controller()
         backend.outcome = Outcome.Done("1 event added to the calendar.")
-        c.importIcs("invite.ics", ByteArray(12))
-        assertEquals("import" to "invite.ics:12", backend.commands.single())
+        c.askImport("invite.ics", ByteArray(12))
+        assertEquals(IcsLook.Holds("invite.ics", 12, 1), (c.state.value.ask as Ask.Import).holds)
+        assertTrue("nothing is brought in by asking", backend.commands.isEmpty())
+        c.cancelAsk()
+        assertNull(c.state.value.ask)
+        assertTrue("nor by a no", backend.commands.isEmpty())
+        c.askImport("invite.ics", ByteArray(12))
+        c.answerAsk(send = null)
+        assertEquals("import" to "12", backend.commands.single())
         assertEquals("1 event added to the calendar.", c.state.value.notice)
         c.dismissNotice()
         assertNull(c.state.value.notice)
+        // What can't be read is said, and nothing is asked.
+        c.askImport("invite.ics", ByteArray(0))
+        assertEquals("Not a calendar", c.state.value.notice)
+        assertNull(c.state.value.ask)
+    }
+
+    @Test
+    fun aFileWaitsForAnotherQuestionAndIsAnsweredForOnlyByTheOwner() {
+        val c = controller()
+        val asking = CoroutineScope(Dispatchers.Unconfined)
+        var answered = 0
+        c.delete(detail(), null)
+        val file = ByteArray(1)
+        asking.launch { c.askImport("first.ics", file) { answered += 1 } }
+        assertTrue("it never takes the place of a question that is up", c.state.value.ask is Ask.Delete)
+        c.cancelAsk()
+        val up = c.state.value.ask as Ask.Import
+        assertEquals("first.ics", up.holds.name)
+        // The window is made again and hands over what was not answered for yet.
+        asking.launch { c.askImport("first.ics", file) { answered += 1 } }
+        assertSame(up, c.state.value.ask)
+        assertEquals("kept until the owner answers", 0, answered)
+        c.answerAsk(send = null)
+        assertNull("asked once", c.state.value.ask)
+        assertEquals(listOf("import" to "1"), backend.commands)
+        assertEquals(1, answered)
+        // A no, and a file with nothing to ask about, are answers too.
+        asking.launch { c.askImport("second.ics", ByteArray(2)) { answered += 1 } }
+        c.cancelAsk()
+        asking.launch { c.askImport("none.ics", ByteArray(0)) { answered += 1 } }
+        assertEquals(3, answered)
+        assertEquals(1, backend.commands.size)
     }
 
     @Test

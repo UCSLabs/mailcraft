@@ -344,6 +344,8 @@ struct SealedKeys {
     file: Option<std::path::PathBuf>,
     current: Option<String>,
     earlier: Vec<String>,
+    /// The mailbox couldn't be looked at: its name led to another place, or its folder wasn't there.
+    away: bool,
 }
 
 fn sealed_keys(mailbox: Option<&std::path::Path>) -> SealedKeys {
@@ -351,9 +353,11 @@ fn sealed_keys(mailbox: Option<&std::path::Path>) -> SealedKeys {
     {
         let entry = mailcraft_host::mailbox_keys::entry;
         let Some(mailbox) = mailbox else { return SealedKeys::default() };
+        let away = mailcraft_engine::store::out_of_sight(mailbox);
         SealedKeys {
+            away: away.is_some(),
             file: Some(mailcraft_engine::store::convert::file_of(mailbox)),
-            current: mailcraft_engine::store::sealed_id(mailbox).ok().flatten().map(|id| entry(&id)),
+            current: away.unwrap_or_else(|| mailcraft_engine::store::sealed_id(mailbox).ok().flatten()).map(|id| entry(&id)),
             earlier: mailcraft_engine::store::convert::earlier_ids(mailbox).iter().map(entry).collect(),
         }
     }
@@ -375,17 +379,18 @@ pub(crate) struct MailboxKeys {
 /// The keys of an encrypted mailbox go with it, and only with it: one that was left (the owner keeps
 /// it elsewhere, only the link to it went, or it couldn't be removed) couldn't be opened without. So
 /// do they all stay while encrypted copies of the mailbox are still there, and the earlier ones while
-/// a mailbox that stays has encrypted content beside it.
+/// a mailbox that stays has encrypted content beside it. All of them stay, too, when the mailbox was `away`:
+/// it is somewhere, whatever is gone.
 fn sort_sealed_keys(mailbox: Option<&std::path::Path>, keys: SealedKeys) -> MailboxKeys {
     let Some(mailbox) = mailbox else { return MailboxKeys::default() };
-    let SealedKeys { file, current, mut earlier } = keys;
+    let SealedKeys { file, current, mut earlier, away } = keys;
     let places = [Some(mailbox), file.as_deref()];
-    let gone = places.iter().flatten().all(|place| matches!(place.try_exists(), Ok(false)));
+    let gone = !away && places.iter().flatten().all(|place| matches!(place.try_exists(), Ok(false)));
     #[cfg(not(target_arch = "wasm32"))]
     let needed = {
         use mailcraft_engine::store::convert::{sealed_copy_remains, sealed_remains};
         // (Content alone, with the file that names it gone, is of no use to anybody.)
-        places.iter().flatten().any(|place| if gone { sealed_copy_remains(place) } else { sealed_remains(place) })
+        away || places.iter().flatten().any(|place| if gone { sealed_copy_remains(place) } else { sealed_remains(place) })
     };
     #[cfg(target_arch = "wasm32")]
     let needed = false;
@@ -594,15 +599,9 @@ impl MailApp {
                 ),
             ));
         }
-        self.passwords.clear();
-        self.outgoing_passwords.clear();
-        self.older_passwords.clear();
         self.fetching.with.clear();
         self.fetching.agents.iter_mut().for_each(crate::graph_fetch::agents::AgentRead::forget_secret);
-        self.dav_passwords.clear();
-        self.subscribed.forget_addresses();
-        self.tokens.clear();
-        self.graph_tokens.clear();
+        self.forget_kept_of_mailbox();
         if stayed {
             report.failed.push((
                 tl!("The system's credential store").to_string(),
@@ -771,6 +770,19 @@ impl MailApp {
         Ok(json!({"opened": which}))
     }
 
+    /// What the owner is asked before the data goes ([`question`]).
+    pub(crate) fn data_removal_question(&self) -> Option<Question> {
+        let host = self.services.data_wipe.as_ref()?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let unsaved = {
+            let own = self.services.data_folder.as_ref().map(|own| mailcraft_engine::store::convert::unsaved_mailboxes(&own.path));
+            own.unwrap_or_default().into_iter().rev().collect::<Vec<_>>()
+        };
+        #[cfg(target_arch = "wasm32")]
+        let unsaved = Vec::new();
+        Some(question(host.in_browser(), &unsaved))
+    }
+
     /// Once the data is gone and nothing is left to read, MailCraft goes.
     pub(crate) fn data_removal_tick(&mut self) {
         if self.data_removed && self.dialog.is_none() && self.data_removal.is_none() {
@@ -801,8 +813,12 @@ fn lines(report: &WipeReport, in_browser: bool) -> Vec<String> {
     lines
 }
 
-/// What the owner is asked before the data goes.
-pub(crate) fn question(in_browser: bool) -> Question {
+/// The most mailboxes [`question`] names.
+const NAMED: usize = 10;
+
+/// What the owner is asked before the data goes. `unsaved`: the mailboxes in MailCraft's own folder that couldn't be
+/// saved in their place ([`crate::kept_unsaved`]), the last kept first.
+pub(crate) fn question(in_browser: bool, unsaved: &[std::path::PathBuf]) -> Question {
     if in_browser {
         return Question::new(
             tl!("Remove MailCraft's Data"),
@@ -818,10 +834,19 @@ pub(crate) fn question(in_browser: bool) -> Question {
         )
         .permanent();
     }
+    let unsaved = if unsaved.is_empty() {
+        String::new()
+    } else {
+        let files = unsaved.iter().take(NAMED).map(|file| file.display().to_string()).chain((unsaved.len() > NAMED).then(|| "…".to_string()));
+        let said = tl!(
+            "Mailboxes that couldn't be saved in their place are in MailCraft's folder too, and may hold your newest mail. They go as well. To keep one, move its file and the folders named after it somewhere else first:"
+        );
+        format!("{said}\n{}\n\n", files.collect::<Vec<_>>().join("\n"))
+    };
     Question::new(
         tl!("Remove MailCraft's Data"),
         format!(
-            "{}\n\n{}\n\n{}",
+            "{}\n\n{unsaved}{}\n\n{}",
             tl!(
                 "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
             ),

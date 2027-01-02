@@ -56,6 +56,8 @@ fn answer(w: &Window, account: Id) -> (Option<bool>, Option<bool>) {
 }
 
 fn click(w: &mut Window, label: &str) {
+    // (Time to read the question, which came up by itself.)
+    w.run_steps(45);
     w.get_by_label(label).click();
     w.run_steps(5);
 }

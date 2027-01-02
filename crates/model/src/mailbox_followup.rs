@@ -356,6 +356,10 @@ impl Mailbox {
             if f.raised.is_some() || f.at > now || self.unsent(m) {
                 continue;
             }
+            // (One that flags mail and came with a mailbox file waits for the owner, [`crate::FromFile::mail`].)
+            if f.if_no_reply && self.from_file.mail {
+                continue;
+            }
             if f.if_no_reply {
                 asking.push((id, f.after_id));
             }
