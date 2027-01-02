@@ -316,6 +316,7 @@ impl MailApp {
             ews_unreadable,
             ews_signed_in,
             ews_certificate,
+            ews_older_offered,
             ews_carried,
             dav_passwords,
             client_secrets,
@@ -609,6 +610,7 @@ impl MailApp {
         ews_unreadable.retain(|id, _| !gone(id, Forgotten));
         ews_signed_in.retain(|id, _| !gone(id, Forgotten));
         ews_certificate.retain(|id, _| !gone(id, Forgotten));
+        ews_older_offered.retain(|id| !gone(id, Forgotten));
         ews_carried.retain(|id, _| !gone(id, Forgotten));
         shared_page_given.retain(|id| !gone(id, Forgotten));
         archive_reads.retain(|id, _| !gone(id, Forgotten));

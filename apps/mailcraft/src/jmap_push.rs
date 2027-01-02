@@ -111,6 +111,7 @@ impl Desktop {
                 max_response: 0,
                 // No certificate the owner trusts beyond the system's: a JMAP account has none.
                 trusted: "",
+                older_encryption: mailcraft_net::https::OlderEncryption::Never,
             },
             Duration::from_secs(u64::from(within)),
             &stop,
@@ -179,6 +180,7 @@ impl Session {
             max_response: 0,
             // No certificate the owner trusts beyond the system's: a JMAP account has none.
             trusted: "",
+            older_encryption: mailcraft_net::https::OlderEncryption::Never,
         };
         let over = || Instant::now() >= self.until;
         let ended = |error| {

@@ -102,6 +102,20 @@ fn what_the_next_sign_in_was_to_ask_for_goes_with_the_mailbox() {
     assert!(!a.favorites_next && !a.sync_next && !a.mail_only_next && a.shared_next.is_none() && a.setup_sign_in.is_none());
 }
 
+/// #2934 review: that a server offers only older encryption was found of one mailbox's account: an
+/// account of the next mailbox with the same number isn't invited to use it.
+#[test]
+fn older_encryption_found_for_one_mailboxs_account_is_not_offered_to_another_mailboxs() {
+    let (mut a, owner, _) = with_shared();
+    a.ews_older_offered.insert(owner);
+    a.drop_secrets_if_replaced();
+    assert!(a.ews_older_offered.contains(&owner), "the same mailbox");
+    let other = twin(&a);
+    a.session.replace_mailbox(other, None);
+    a.drop_secrets_if_replaced();
+    assert!(a.session.mailbox.account(owner).is_some() && a.ews_older_offered.is_empty());
+}
+
 /// That removed mail is still in the file was said of the last mailbox's: of this one's it is said anew.
 #[test]
 fn what_was_said_of_one_mailboxs_file_is_said_again_of_the_next_ones() {

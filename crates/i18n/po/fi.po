@@ -1366,6 +1366,12 @@ msgid "Account Settings"
 msgstr "Tilin asetukset"
 
 #. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Account Settings…"
+msgstr "Tilin asetukset…"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Account name"
@@ -2090,6 +2096,12 @@ msgstr "Salli muiden kalentereiden lukeminen"
 #, fuzzy
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "Salli lähettäminen jaetuista postilaatikoista"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Allow older encryption"
+msgstr "Salli vanhempi salaus"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -4350,6 +4362,12 @@ msgstr "Yhteystietojen muutokset lähetetään palvelimelle. Kalentereita voi t�
 #, fuzzy
 msgid "Changes to the calendar \"{name}\" aren't sent to its server, so it can only be read: File › Info › Calendars and Contacts turns sending on for this account."
 msgstr "Kalenterin \"{name}\" muutoksia ei lähetetä sen palvelimelle, joten sitä voi vain lukea: Tiedosto › Tiedot › Kalenterit ja yhteystiedot ottaa lähettämisen käyttöön tälle tilille."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Changes when you choose Save."
+msgstr "Muuttuu, kun valitset Tallenna."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs
@@ -7302,7 +7320,7 @@ msgid "Encrypting the mailbox…"
 msgstr "Salataan postilaatikkoa…"
 
 #. command label, interface
-#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/mailbox_encryption.rs
+#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Encryption"
 msgstr "Salaus"
@@ -15425,6 +15443,12 @@ msgstr "Vahvista vain, jos tunnet nämä palvelimet."
 msgid "Only for the rows on screen. With Data Saver on, only pictures already kept on this phone are shown."
 msgstr "Vain näytöllä oleville riveille. Kun Datan säästö on päällä, näytetään vain tähän puhelimeen jo tallennetut kuvat."
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Only for this account: its mail and sign-in are encrypted either way, and the server's certificate is always checked."
+msgstr "Vain tälle tilille: sen posti ja kirjautuminen salataan joka tapauksessa, ja palvelimen varmenne tarkistetaan aina."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -15916,6 +15940,12 @@ msgstr "Avaa sivu"
 #, fuzzy
 msgid "Open the page again"
 msgstr "Avaa sivu uudelleen"
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Open this account's settings, where older encryption is allowed or stopped for it alone."
+msgstr "Avaa tämän tilin asetukset, joissa vanhempi salaus sallitaan tai lopetetaan vain sille."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -21602,6 +21632,12 @@ msgid "Stop trusting this certificate for this account. If the server shows it a
 msgstr "Lopeta tämän varmenteen luottaminen tälle tilille. Jos palvelin näyttää sen uudelleen eikä tämä tietokone luota siihen, sinulta kysytään."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Stop using older encryption"
+msgstr "Lopeta vanhemman salauksen käyttö"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Stop using these servers"
@@ -24488,6 +24524,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "Palvelin vastasi, mutta ei niin kuin Exchange-palvelin vastaa. Tarkista sen osoite palvelinasetuksista."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "The server at {host} seems to offer only older encryption. MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr "Palvelin {host} näyttää tarjoavan vain vanhempaa salausta. MailCraft ei käytä sitä ilman suostumustasi: se on heikompi kuin nykyisten palvelinten tarjoama."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
@@ -24666,6 +24708,12 @@ msgid "The server of {account} tells the {n} person invited, so that they know i
 msgid_plural "The server of {account} tells the {n} people invited, so that they know it is cancelled."
 msgstr[0] "Tilin {account} palvelin ilmoittaa {n} kutsutulle, että tapahtuma on peruttu."
 msgstr[1] "Tilin {account} palvelin ilmoittaa {n} kutsutulle, että tapahtuma on peruttu."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "The server offers only older encryption, which this account doesn't use."
+msgstr "Palvelin tarjoaa vain vanhempaa salausta, jota tämä tili ei käytä."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25621,6 +25669,12 @@ msgstr "Tämä tili ei kirjaudu palveluntarjoajansa sivulla."
 msgid "This account doesn't sign in with Microsoft"
 msgstr "Tämä tili ei kirjaudu Microsoftilla"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "This account doesn't use older encryption. If its server offers nothing newer, MailCraft can't connect to it."
+msgstr "Tämä tili ei käytä vanhempaa salausta. Jos sen palvelin ei tarjoa mitään uudempaa, MailCraft ei voi yhdistää siihen."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -25692,6 +25746,12 @@ msgstr "Tämä tili ei saa käyttää tehtäviään Microsoft Graphin kautta"
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "Tämä tili saa vain lukea jaetun postilaatikon kalenteria \"{name}\": postilaatikon omistaja ei ole antanut sille muokkausoikeuksia (tai niitä ei ole vielä luettu)."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
+msgstr "Tämä tili saa käyttää vanhempaa salausta, koska sen palvelin ei tarjonnut mitään uudempaa. Se on heikompi kuin nykyisten palvelinten tarjoama."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -27819,6 +27879,18 @@ msgstr "Käytä omaa identiteetintarjoajaani"
 msgid "Use my own working hours"
 msgstr "Käytä omia työaikojani"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Use older encryption for this account"
+msgstr "Käytä vanhempaa salausta tälle tilille"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Use older encryption for this server?"
+msgstr "Käytetäänkö tälle palvelimelle vanhempaa salausta?"
+
 #. name
 #: crates/ui-egui/src/motion.rs crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -28806,6 +28878,12 @@ msgid "You came back from your identity provider's page without having signed in
 msgstr "Palasit identiteetintarjoajasi sivulta kirjautumatta: vastasit siellä kieltävästi tai sivu palautti sinut."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "You can allow it in this account's settings."
+msgstr "Voit sallia sen tämän tilin asetuksissa."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "You closed the question for your PIN or passphrase."
@@ -29332,6 +29410,12 @@ msgstr "Oman avaimesi voit poistaa vain sinä itse, ikkunassa"
 #, fuzzy
 msgid "Your own name."
 msgstr "Oma nimesi."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. Agree only if your administrator can't turn the newer encryption on."
+msgstr "Kirjautumisesi ja postisi salataan edelleen, ja palvelimen varmenne tarkistetaan edelleen. Suostu vain, jos järjestelmänvalvojasi ei voi ottaa uudempaa salausta käyttöön."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -31023,7 +31107,7 @@ msgid "its forwarded mark"
 msgstr "välitysmerkintä"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "sen nimeä ei voi verrata varmenteeseen"
@@ -32676,7 +32760,7 @@ msgid "the command was refused"
 msgstr "komento hylättiin"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "yhteyttä ei voitu muodostaa"
@@ -33792,7 +33876,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "palvelin lähetti kerralla {n} tavua, enemmän kuin MailCraft hyväksyy"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "palvelimelta kesti liian kauan"
@@ -35180,6 +35264,12 @@ msgstr "Mozillan ISP-tietokanta ilmoittaa toimialueelle {domain} palvelimen {hos
 #, fuzzy
 msgid "{host} is what {domain} publishes for mail programs (its autoconfig document)."
 msgstr "{domain} julkaisee sähköpostiohjelmille palvelimen {host} (autoconfig-asiakirjassaan)."
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+#, fuzzy
+msgid "{host} offers only older encryption that MailCraft doesn't use unless you agree to it"
+msgstr "{host} tarjoaa vain vanhempaa salausta, jota MailCraft ei käytä ilman suostumustasi"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

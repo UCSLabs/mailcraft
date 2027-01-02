@@ -262,6 +262,7 @@ impl MailApp {
         }
         if self.unconfirmed {
             request.trusted.clear();
+            request.older_encryption = false;
         }
         // A read of its calendar alone may have been asked for before what this run sends (#2418).
         self.ews_calendar_stop_for(account);
@@ -352,6 +353,7 @@ impl MailApp {
         // A certificate a file trusts counts once the owner has confirmed the file (AU3-02).
         if self.unconfirmed {
             request.trusted.clear();
+            request.older_encryption = false;
         }
         if !self.hand_extra(account, request, secret, true, true, 0) {
             return false;

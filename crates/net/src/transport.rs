@@ -16,10 +16,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use mailcraft_model::{Security, Server};
+use rustls::client::danger::ServerCertVerifier;
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, StreamOwned};
 
 use crate::NetError;
+use crate::https::OlderEncryption;
 use crate::port_hint::Mismatch;
 use mailcraft_i18n::{Text, said};
 
@@ -96,6 +98,43 @@ impl Default for Patience {
 enum Io {
     Plain(TcpStream),
     Tls(Box<StreamOwned<ClientConnection, TcpStream>>),
+    /// Windows' own TLS (Schannel), for the server of an account whose owner agreed to its older
+    /// encryption ([`OlderEncryption::Agreed`]): it still speaks the AES suites that rustls
+    /// leaves out. The certificate gets the check rustls gives it ([`system_tls`]).
+    #[cfg(windows)]
+    System(Box<schannel::tls_stream::TlsStream<system_tls::Within>>),
+}
+
+impl Io {
+    /// The socket under the connection, whichever way it is encrypted.
+    fn tcp(&self) -> &TcpStream {
+        match self {
+            Io::Plain(tcp) => tcp,
+            Io::Tls(tls) => &tls.sock,
+            #[cfg(windows)]
+            Io::System(tls) => &tls.get_ref().tcp,
+        }
+    }
+}
+
+/// A caller's own TLS settings for one connection (`crate::https`): how the server's
+/// certificate is checked, and what this account's owner said about older encryption. They go
+/// with that connection alone.
+#[derive(Clone)]
+pub(crate) struct Tls {
+    config: Arc<ClientConfig>,
+    /// The check `config` makes of a certificate: the system's TLS is given the same one.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    verifier: Arc<dyn ServerCertVerifier>,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    older: OlderEncryption,
+}
+
+impl Tls {
+    /// `config`, whose check of a certificate is `verifier`, for an account whose owner said `older`.
+    pub(crate) fn new(config: Arc<ClientConfig>, verifier: Arc<dyn ServerCertVerifier>, older: OlderEncryption) -> Tls {
+        Tls { config, verifier, older }
+    }
 }
 
 /// A connection, encrypted or (to this machine, or before STARTTLS) not.
@@ -128,31 +167,21 @@ impl<'a> Stream<'a> {
     pub(crate) fn leave(&mut self) {
         self.cancel = None;
         self.patience = FAREWELL_TIMEOUT;
-        let tcp = match &self.io {
-            Io::Plain(tcp) => tcp,
-            Io::Tls(tls) => &tls.sock,
-        };
+        let tcp = self.io.tcp();
         let _ = tcp.set_read_timeout(Some(FAREWELL_TIMEOUT));
         let _ = tcp.set_write_timeout(Some(FAREWELL_TIMEOUT));
     }
 
     /// Close the connection now (both ways), so a server that counts sessions stops counting it.
     pub(crate) fn close(&mut self) {
-        let tcp = match &self.io {
-            Io::Plain(tcp) => tcp,
-            Io::Tls(tls) => &tls.sock,
-        };
-        let _ = tcp.shutdown(std::net::Shutdown::Both);
+        let _ = self.io.tcp().shutdown(std::net::Shutdown::Both);
     }
 
     /// Wait `io` at most for any one read or write from now on (never more than [`IO_TIMEOUT`],
     /// never for ever): for a connection kept open ([`crate::kept`]) and taken up again by a
     /// request with patience of its own.
     pub(crate) fn wait_for(&mut self, io: Duration) -> std::io::Result<()> {
-        let tcp = match &self.io {
-            Io::Plain(tcp) => tcp,
-            Io::Tls(tls) => &tls.sock,
-        };
+        let tcp = self.io.tcp();
         let io = Some(io.min(IO_TIMEOUT).max(Duration::from_millis(1)));
         tcp.set_read_timeout(io).and_then(|()| tcp.set_write_timeout(io))
     }
@@ -163,20 +192,14 @@ impl<'a> Stream<'a> {
     /// few minutes a command and its answer are.
     pub(crate) fn wait_for_news(&mut self, poll: Duration, patience: Duration) -> std::io::Result<()> {
         self.patience = patience;
-        let tcp = match &self.io {
-            Io::Plain(tcp) => tcp,
-            Io::Tls(tls) => &tls.sock,
-        };
+        let tcp = self.io.tcp();
         tcp.set_read_timeout(Some(poll.max(Duration::from_millis(1))))
     }
 
     /// The waits of an ordinary command and its answer again, after [`Stream::wait_for_news`].
     pub(crate) fn answer_normally(&mut self) -> std::io::Result<()> {
         self.patience = COMMAND_TIMEOUT;
-        let tcp = match &self.io {
-            Io::Plain(tcp) => tcp,
-            Io::Tls(tls) => &tls.sock,
-        };
+        let tcp = self.io.tcp();
         tcp.set_read_timeout(Some(IO_TIMEOUT))
     }
 
@@ -223,6 +246,22 @@ impl<'a> Stream<'a> {
                     Err(e) => return Err(e),
                 }
             },
+            // Windows' own TLS reads the socket itself, as many times as a record takes: it is let
+            // have one read at a time (each giving up at the socket's timeout), so that `go_on` is
+            // asked between them; what came of a record stays with it for the next.
+            #[cfg(windows)]
+            Io::System(tls) => loop {
+                if !go_on() {
+                    return Err(ErrorKind::TimedOut.into());
+                }
+                tls.get_mut().reads_left = Some(1);
+                let read = tls.read(buf);
+                tls.get_mut().reads_left = None;
+                match read {
+                    Err(e) if waited(&e) => {}
+                    other => return other,
+                }
+            },
         }
     }
 
@@ -235,10 +274,7 @@ impl<'a> Stream<'a> {
     /// [`Stream::read_heard`]: writes, and the time a command has, are as they were.
     /// ([`Stream::wait_for`] puts the reads back.)
     pub(crate) fn look_every(&mut self, poll: Duration) -> std::io::Result<()> {
-        let tcp = match &self.io {
-            Io::Plain(tcp) => tcp,
-            Io::Tls(tls) => &tls.sock,
-        };
+        let tcp = self.io.tcp();
         tcp.set_read_timeout(Some(poll.max(Duration::from_millis(1))))
     }
 
@@ -257,6 +293,8 @@ impl<'a> Stream<'a> {
         match &self.io {
             Io::Plain(_) => None,
             Io::Tls(tls) => tls.conn.peer_certificates()?.first().map(|c| c.as_ref().to_vec()),
+            #[cfg(windows)]
+            Io::System(tls) => tls.peer_certificate().ok().map(|c| c.to_der().to_vec()),
         }
     }
 
@@ -283,6 +321,8 @@ impl Read for Stream<'_> {
         let n = match &mut self.io {
             Io::Plain(tcp) => tcp.read(buf),
             Io::Tls(tls) => tls.read(buf).map_err(mid_connection),
+            #[cfg(windows)]
+            Io::System(tls) => tls.read(buf),
         }?;
         self.moved = self.moved.saturating_add(n as u64);
         Ok(n)
@@ -295,6 +335,8 @@ impl Write for Stream<'_> {
         let n = match &mut self.io {
             Io::Plain(tcp) => tcp.write(buf),
             Io::Tls(tls) => tls.write(buf).map_err(mid_connection),
+            #[cfg(windows)]
+            Io::System(tls) => tls.write(buf),
         }?;
         self.moved = self.moved.saturating_add(n as u64);
         Ok(n)
@@ -305,6 +347,8 @@ impl Write for Stream<'_> {
         match &mut self.io {
             Io::Plain(tcp) => tcp.flush(),
             Io::Tls(tls) => tls.flush(),
+            #[cfg(windows)]
+            Io::System(tls) => tls.flush(),
         }
     }
 }
@@ -358,12 +402,7 @@ pub(crate) fn open<'a>(server: &Server, service: Service, patience: &Patience) -
 }
 
 /// [`open`] with TLS settings of the caller's (`None`: the usual ones, `crate::tls`).
-pub(crate) fn open_with<'a>(
-    server: &Server,
-    service: Service,
-    patience: &Patience,
-    tls: Option<Arc<ClientConfig>>,
-) -> Result<(Stream<'a>, String), NetError> {
+pub(crate) fn open_with<'a>(server: &Server, service: Service, patience: &Patience, tls: Option<Tls>) -> Result<(Stream<'a>, String), NetError> {
     open_reaching(server, service, patience, tls, Reach::Any, None)
 }
 
@@ -372,7 +411,7 @@ pub(crate) fn open_reaching<'a>(
     server: &Server,
     service: Service,
     patience: &Patience,
-    tls: Option<Arc<ClientConfig>>,
+    tls: Option<Tls>,
     reach: Reach,
     abort: Option<&AtomicBool>,
 ) -> Result<(Stream<'a>, String), NetError> {
@@ -409,6 +448,8 @@ pub(crate) fn upgrade<'a>(stream: Stream<'a>, host: &str) -> Result<Stream<'a>, 
     let mut secured = match io {
         Io::Plain(tcp) => secure(tcp, host, None, HANDSHAKE_TIMEOUT, None)?,
         tls @ Io::Tls(_) => Stream::over(tls),
+        #[cfg(windows)]
+        tls @ Io::System(_) => Stream::over(tls),
     };
     (secured.cancel, secured.patience) = (cancel, patience);
     Ok(secured)
@@ -533,16 +574,13 @@ fn tls_config() -> Result<Arc<ClientConfig>, String> {
 }
 
 /// Shake hands over `tcp`, within `handshake`, and check the server's certificate against `host`.
+/// With settings of the caller's (`tls`), their check of the certificate, and the owner's answer
+/// about older encryption for this connection alone.
 ///
 /// With `abort`, the handshake is given up (an error) soon after it is set, and a wait that runs out
-/// is not the end of it: only `handshake` is.
-fn secure<'a>(
-    tcp: TcpStream,
-    host: &str,
-    tls: Option<Arc<ClientConfig>>,
-    handshake: Duration,
-    abort: Option<&AtomicBool>,
-) -> Result<Stream<'a>, NetError> {
+/// is not the end of it: only `handshake` is. (One the system's TLS makes ends by `handshake` alone;
+/// none is begun once `abort` is set.)
+fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration, abort: Option<&AtomicBool>) -> Result<Stream<'a>, NetError> {
     secure_expecting(tcp, host, tls, handshake, abort, None)
 }
 
@@ -550,44 +588,166 @@ fn secure<'a>(
 /// says is no TLS at all, or it says nothing, the error tells what to choose. Not when it did
 /// speak TLS (a certificate that isn't good, or a connection lost after its first answer).
 pub(crate) fn secure_expecting<'a>(
-    mut tcp: TcpStream,
+    tcp: TcpStream,
     host: &str,
-    tls: Option<Arc<ClientConfig>>,
+    tls: Option<Tls>,
     handshake: Duration,
     abort: Option<&AtomicBool>,
     mismatch: Option<Mismatch>,
 ) -> Result<Stream<'a>, NetError> {
     let failed = |reason: Text| NetError::Tls { host: host.to_string(), reason };
-    let no_tls = |reason: Text| match mismatch {
-        Some(mismatch) => failed(mismatch.after(reason)),
-        None => failed(reason),
+    // Why a handshake failed, and what to choose instead where the server spoke no TLS at all.
+    let why = |e: &std::io::Error, answered: bool| {
+        let reason = handshake_problem(e);
+        failed(match mismatch {
+            Some(mismatch) if speaks_no_tls(e) && !answered => mismatch.after(reason),
+            _ => reason,
+        })
     };
+    // Shake hands now, so that a bad certificate is reported as one, and within a time limit: no
+    // wait in it is longer than what is left of that, whichever TLS speaks. Afterwards the
+    // connection waits as it did before (never for ever, whatever it was handed over with).
+    let io = tcp.read_timeout().ok().flatten().unwrap_or(IO_TIMEOUT).min(IO_TIMEOUT);
+    let deadline = Instant::now() + handshake;
+    // An account whose owner agreed to its server's older encryption goes to the system's TLS, but
+    // not for good: a server that has learnt better since gets the usual way back (#2934 review).
+    #[cfg(windows)]
+    if let Some(agreed) = tls.as_ref().filter(|own| own.older == OlderEncryption::Agreed) {
+        let address = tcp.peer_addr().ok();
+        let Some(address) = address.filter(|address| REFUSED.usual_way_due(address, Instant::now())) else {
+            return system_tls::secure(tcp, host, agreed.verifier.clone(), deadline, io);
+        };
+        return match shake(tcp, host, agreed.config.clone(), deadline, io, abort, mismatch) {
+            Ok(stream) => Ok(stream),
+            Err(Stopped::Handshake(e, answered)) if older_encryption_failure(&e) && !aborted(abort) => {
+                REFUSED.note(address, Instant::now());
+                let again = system_tls::reconnect(&address, deadline).ok_or_else(|| why(&e, answered))?;
+                system_tls::secure(again, host, agreed.verifier.clone(), deadline, io)
+            }
+            Err(Stopped::Handshake(e, answered)) => Err(why(&e, answered)),
+            Err(Stopped::Failed(e)) => Err(e),
+        };
+    }
+    // (Asked only where the owner could be: anything else stays a TLS error, and is not tried again.)
+    #[cfg(windows)]
+    let could_ask = tls.as_ref().filter(|own| own.older == OlderEncryption::Ask).and_then(|own| Some((tcp.peer_addr().ok()?, own.verifier.clone())));
     let config = match tls {
-        Some(config) => config,
+        Some(own) => own.config,
         // (The system's own words, as it said them.)
         None => tls_config().map_err(|e| failed(e.into()))?,
     };
+    let (stopped, answered) = match shake(tcp, host, config.clone(), deadline, io, abort, mismatch) {
+        Ok(stream) => return Ok(stream),
+        Err(Stopped::Failed(e)) => return Err(e),
+        Err(Stopped::Handshake(e, answered)) => (e, answered),
+    };
+    // It may be a server that offers only older encryption, which the system's TLS can still speak:
+    // not used until the owner agrees (`NetError::OlderEncryption`), nor asked about for one closed
+    // connection (#2934 review). The usual way is tried once more, on a connection of its own; only
+    // a server that refuses that too, and then ends a handshake with the system's TLS, its certificate
+    // checked, in a suite rustls leaves out, offers nothing newer. All of it within what is left of the handshake's time.
+    #[cfg(windows)]
+    if let Some((address, verifier)) = could_ask.filter(|_| older_encryption_failure(&stopped) && !aborted(abort))
+        && let Some(again) = system_tls::reconnect(&address, deadline)
+    {
+        match shake(again, host, config, deadline, io, abort, mismatch) {
+            Ok(stream) => return Ok(stream),
+            Err(Stopped::Handshake(e, _)) if older_encryption_failure(&e) && !aborted(abort) => {
+                if system_tls::offers_only_older(&address, host, verifier, deadline, io) {
+                    return Err(NetError::OlderEncryption { host: host.to_string() });
+                }
+            }
+            Err(Stopped::Handshake(e, answered)) => return Err(why(&e, answered)),
+            Err(Stopped::Failed(e)) => return Err(e),
+        }
+    }
+    Err(why(&stopped, answered))
+}
+
+/// The servers that refused the usual way for an account that may use older encryption, and when:
+/// such an account tries the usual way first, and again once [`USUAL_WAY_AGAIN`] has passed. Only
+/// addresses, in memory; nothing here lets a connection use older encryption.
+#[cfg(any(windows, test))]
+struct Refused(std::sync::Mutex<Vec<(std::net::SocketAddr, Instant)>>);
+
+#[cfg(windows)]
+static REFUSED: Refused = Refused(std::sync::Mutex::new(Vec::new()));
+
+/// How long a server that refused the usual way isn't asked for it again.
+#[cfg(any(windows, test))]
+const USUAL_WAY_AGAIN: Duration = Duration::from_secs(60 * 60);
+
+/// Most servers remembered; the oldest goes first (and is only tried once more).
+#[cfg(any(windows, test))]
+const MAX_REFUSED: usize = 64;
+
+#[cfg(any(windows, test))]
+impl Refused {
+    fn usual_way_due(&self, address: &std::net::SocketAddr, now: Instant) -> bool {
+        let kept = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        !kept.iter().any(|(refused, at)| refused == address && now.saturating_duration_since(*at) < USUAL_WAY_AGAIN)
+    }
+
+    fn note(&self, address: std::net::SocketAddr, now: Instant) {
+        let mut kept = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        kept.retain(|(refused, _)| *refused != address);
+        if kept.len() >= MAX_REFUSED {
+            kept.remove(0);
+        }
+        kept.push((address, now));
+    }
+}
+
+/// For a test that wants the older way at once: the server at `address` has just refused the usual one.
+#[cfg(all(windows, test))]
+pub(crate) fn refused_the_usual_way(address: std::net::SocketAddr) {
+    REFUSED.note(address, Instant::now());
+}
+
+/// Whether nobody waits for the connection any more.
+fn aborted(abort: Option<&AtomicBool>) -> bool {
+    abort.is_some_and(|abort| abort.load(Ordering::Relaxed))
+}
+
+/// Why [`shake`] has no connection.
+enum Stopped {
+    /// The handshake itself failed, and whether the server had spoken TLS before ([`answered`]).
+    Handshake(std::io::Error, bool),
+    /// Anything else, as it is said.
+    Failed(NetError),
+}
+
+/// One rustls handshake over `tcp` with `config`, by `deadline`, no read or write waiting longer
+/// than `io`. Given up soon after `abort` is set. `mismatch`: as for [`secure_expecting`].
+fn shake<'a>(
+    mut tcp: TcpStream,
+    host: &str,
+    config: Arc<ClientConfig>,
+    deadline: Instant,
+    io: Duration,
+    abort: Option<&AtomicBool>,
+    mismatch: Option<Mismatch>,
+) -> Result<Stream<'a>, Stopped> {
+    let failed = |reason: Text| Stopped::Failed(NetError::Tls { host: host.to_string(), reason });
     let name = ServerName::try_from(host.to_string()).map_err(|_| failed(said!("its name isn't one a certificate can be checked against")))?;
     let mut connection = ClientConnection::new(config, name).map_err(|e| failed(e.to_string().into()))?;
-    // Shake hands now, so that a bad certificate is reported as one, and within a time limit: no
-    // wait in it is longer than what is left of that. Afterwards the connection waits as it did
-    // before (never for ever, whatever it was handed over with).
-    let io = tcp.read_timeout().ok().flatten().unwrap_or(IO_TIMEOUT).min(IO_TIMEOUT);
     let waits = |tcp: &TcpStream, wait: Duration| {
         let wait = Some(wait.max(Duration::from_millis(1)));
         tcp.set_read_timeout(wait).and_then(|()| tcp.set_write_timeout(wait)).map_err(|_| failed(said!("the connection couldn't be set up")))
     };
-    let deadline = Instant::now() + handshake;
     // (Its last words too: what is still to be sent when the handshake is over.)
     while connection.is_handshaking() || connection.wants_write() {
         let left = deadline.saturating_duration_since(Instant::now());
         // (Stopped, nobody waits for the reason any more.)
-        if abort.is_some_and(|abort| abort.load(Ordering::Relaxed)) {
+        if aborted(abort) {
             return Err(failed(said!("the server took too long")));
         }
         if left.is_zero() {
             let why = said!("the server took too long");
-            return Err(if answered(&connection) { failed(why) } else { no_tls(why) });
+            return Err(failed(match mismatch {
+                Some(mismatch) if !answered(&connection) => mismatch.after(why),
+                _ => why,
+            }));
         }
         // (Short waits when it can be stopped, so that the flag is looked at.)
         waits(&tcp, if abort.is_some() { io.min(left).min(ABORT_LOOK) } else { io.min(left) })?;
@@ -595,14 +755,49 @@ pub(crate) fn secure_expecting<'a>(
             // A signal came in between: once more, with the time that is left.
             Err(e) if e.kind() == ErrorKind::Interrupted => {}
             Err(e) if abort.is_some() && matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
-            step => step.map_err(|e| {
-                let why = handshake_problem(&e);
-                if speaks_no_tls(&e) && !answered(&connection) { no_tls(why) } else { failed(why) }
-            })?,
+            step => step.map_err(|e| Stopped::Handshake(e, answered(&connection)))?,
         }
     }
     waits(&tcp, io)?;
     Ok(Stream::over(Io::Tls(Box::new(StreamOwned::new(connection, tcp)))))
+}
+
+/// The cipher suite a server chose, from the first bytes it sent in a TLS 1.2 handshake: a
+/// handshake record (type 22) that begins with its ServerHello (type 2). `None` for anything else,
+/// an alert or a record cut short among them.
+#[cfg(any(windows, test))]
+fn suite_chosen(answer: &[u8]) -> Option<u16> {
+    // The record's type, version and length; the message's type, its length, the version and 32
+    // random octets; then the session id behind its own length, and the suite.
+    if answer.first() != Some(&22) || answer.get(5) != Some(&2) {
+        return None;
+    }
+    let session = usize::from(*answer.get(5 + 4 + 2 + 32)?);
+    let at = (5 + 4 + 2 + 32 + 1usize).checked_add(session)?;
+    Some(u16::from_be_bytes([*answer.get(at)?, *answer.get(at.checked_add(1)?)?]))
+}
+
+/// Whether rustls speaks the suite numbered `suite` in TLS 1.2: a server that chose it from all
+/// that the system offered is no server that offers only older encryption.
+#[cfg(any(windows, test))]
+fn spoken_by_rustls(suite: u16) -> bool {
+    rustls::crypto::ring::ALL_CIPHER_SUITES.iter().any(|known| u16::from(known.suite()) == suite)
+}
+
+/// Whether `suite`, numbered as TLS 1.2 does, encrypts with AES (CBC or GCM): the only ones an
+/// owner's yes is for (#2934 review). The rest that a system may still be set to, 3DES and RC4
+/// among them, is refused whatever the system allows.
+#[cfg(any(windows, test))]
+fn older_but_aes(suite: u16) -> bool {
+    matches!(
+        suite,
+        // RSA, DHE_RSA and ECDHE (ECDSA, RSA) with AES-CBC and SHA-1;
+        0x002f | 0x0035 | 0x0033 | 0x0039 | 0xc009 | 0xc00a | 0xc013 | 0xc014
+        // the same with SHA-256 or SHA-384;
+        | 0x003c | 0x003d | 0x0067 | 0x006b | 0xc023 | 0xc024 | 0xc027 | 0xc028
+        // and AES-GCM.
+        | 0x009c..=0x009f | 0xc02b | 0xc02c | 0xc02f | 0xc030
+    )
 }
 
 /// One write or one read of a handshake, so that the time left is looked at before each: a
@@ -620,6 +815,19 @@ fn handshake_step(connection: &mut ClientConnection, tcp: &mut TcpStream) -> std
         std::io::Error::new(ErrorKind::InvalidData, e)
     })
 }
+
+/// Whether a failed handshake looks like a server with no suite in common: its alert, no suite
+/// at all, or a server that simply closes the connection (older Windows servers do).
+#[cfg(windows)]
+fn older_encryption_failure(e: &std::io::Error) -> bool {
+    no_suite_in_common(e)
+        || refused_handshake(e)
+        || matches!(e.kind(), ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted)
+}
+
+#[cfg(windows)]
+#[path = "transport_system_tls.rs"]
+mod system_tls;
 
 /// An error from the middle of an encrypted connection, with a record that failed its check said
 /// in plain words; anything else as it was.
@@ -695,6 +903,10 @@ mod dial_tests;
 #[cfg(test)]
 #[path = "transport_handshake_tests.rs"]
 mod handshake_tests;
+
+#[cfg(test)]
+#[path = "transport_system_tls_tests.rs"]
+mod system_tls_tests;
 
 #[cfg(test)]
 mod tests {

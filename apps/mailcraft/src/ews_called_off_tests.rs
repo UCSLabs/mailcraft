@@ -144,7 +144,7 @@ fn holding(at: At) -> (Option<(At, Arc<Mutex<Receiver<()>>>)>, Sender<()>) {
 }
 
 fn transport() -> Transport {
-    Transport::new("").with_ntlm(Some(NtlmCredentials::new("EXAMPLE\\ada", "an invented word").unwrap()))
+    Transport::new("", false).with_ntlm(Some(NtlmCredentials::new("EXAMPLE\\ada", "an invented word").unwrap()))
 }
 
 /// A request to `url` whose answer carries a whole message of at most `limit` bytes, or (`None`)

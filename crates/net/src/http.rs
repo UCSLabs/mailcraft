@@ -382,7 +382,7 @@ pub(crate) fn request(url: &Url, request: &Request<'_>) -> Result<Reply, NetErro
 pub(crate) fn request_with(
     url: &Url,
     request: &Request<'_>,
-    tls: Option<std::sync::Arc<rustls::ClientConfig>>,
+    tls: Option<transport::Tls>,
     on_head: &mut dyn FnMut(u16, Option<Vec<u8>>),
 ) -> Result<Reply, NetError> {
     check_method(request.method)?;
@@ -396,7 +396,7 @@ pub(crate) fn request_with(
 pub(crate) fn request_heard(
     url: &Url,
     request: &Request<'_>,
-    tls: Option<std::sync::Arc<rustls::ClientConfig>>,
+    tls: Option<transport::Tls>,
     ready: &dyn Fn() -> bool,
     stop: &dyn Fn() -> bool,
     on_head: &mut dyn FnMut(u16, Option<Vec<u8>>),
@@ -426,11 +426,7 @@ pub(crate) fn connect(url: &Url, patience: Duration) -> Result<transport::Stream
 }
 
 /// [`connect`] with TLS settings of the caller's (`None`: the usual ones).
-pub(crate) fn connect_with(
-    url: &Url,
-    patience: Duration,
-    tls: Option<std::sync::Arc<rustls::ClientConfig>>,
-) -> Result<transport::Stream<'static>, NetError> {
+pub(crate) fn connect_with(url: &Url, patience: Duration, tls: Option<transport::Tls>) -> Result<transport::Stream<'static>, NetError> {
     let server = Server { host: url.host.clone(), port: url.port, security: if url.secure { Security::Tls } else { Security::None } };
     let (stream, _) =
         transport::open_with(&server, Service::Http, &transport::Patience { connect: patience, io: patience, ..Default::default() }, tls)?;
@@ -442,7 +438,7 @@ pub(crate) fn connect_with(
 pub(crate) fn connect_until(
     url: &Url,
     until: Instant,
-    tls: Option<std::sync::Arc<rustls::ClientConfig>>,
+    tls: Option<transport::Tls>,
     abort: &std::sync::atomic::AtomicBool,
 ) -> Result<transport::Stream<'static>, NetError> {
     let server = Server { host: url.host.clone(), port: url.port, security: if url.secure { Security::Tls } else { Security::None } };

@@ -15,7 +15,7 @@ use super::*;
 const SOON: Duration = Duration::from_secs(20);
 
 fn ask(url: &str) -> Request<'_> {
-    Request { method: "POST", url, fields: &[], body: b"", max_response: 1 << 20, trusted: "" }
+    Request { method: "POST", url, fields: &[], body: b"", max_response: 1 << 20, trusted: "", older_encryption: OlderEncryption::Never }
 }
 
 /// A server that answers its first request with half of the answer it promised, then sets the flag
@@ -79,7 +79,7 @@ fn a_refusal_half_come_is_given_up_on_when_told_to_stop() {
         let stop = || read.load(Ordering::Relaxed);
         let mut heard = Vec::new();
         let answer = if held {
-            let mut connection = Connection::open(&url, "").unwrap();
+            let mut connection = Connection::open(&url, "", OlderEncryption::Never).unwrap();
             connection.send_heard(&ask(&url), MOST_PATIENCE, &|| true, &stop, &mut |status| {
                 heard.push(status);
                 read.store(true, Ordering::Relaxed);
@@ -100,7 +100,7 @@ fn a_refusal_half_come_is_given_up_on_when_told_to_stop() {
 #[test]
 fn a_held_connection_stopped_in_an_answer_is_not_used_again() {
     let (url, sent, gone) = half_sent();
-    let mut connection = Connection::open(&url, "").unwrap();
+    let mut connection = Connection::open(&url, "", OlderEncryption::Never).unwrap();
     let error = connection.send_heard(&ask(&url), MOST_PATIENCE, &|| true, &|| sent.load(Ordering::Relaxed), &mut |_| {}).unwrap_err();
     assert!(is_stopped(&error), "{error}");
     assert!(!connection.is_open());
@@ -114,7 +114,7 @@ fn told_to_stop_before_it_begins_nothing_is_sent() {
     let server = FakeHttp::answering(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".to_vec());
     let url = server.url("/");
     assert!(is_stopped(&send_heard(&ask(&url), MOST_PATIENCE, &|| true, &|| true, &mut |_, _| {}).unwrap_err()));
-    let mut connection = Connection::open(&url, "").unwrap();
+    let mut connection = Connection::open(&url, "", OlderEncryption::Never).unwrap();
     assert!(is_stopped(&connection.send_heard(&ask(&url), MOST_PATIENCE, &|| true, &|| true, &mut |_| {}).unwrap_err()));
     assert!(!connection.is_open());
 }
@@ -132,7 +132,7 @@ fn an_answer_that_is_not_stopped_comes_whole_and_leaves_its_connection_open() {
             let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nabc").and_then(|()| stream.write_all(b"def"));
         }
     });
-    let mut connection = Connection::open(&url, "").unwrap();
+    let mut connection = Connection::open(&url, "", OlderEncryption::Never).unwrap();
     assert_eq!(connection.send_heard(&ask(&url), MOST_PATIENCE, &|| true, &|| false, &mut |_| {}).unwrap().body, b"abcdef");
     assert!(connection.is_open());
     assert_eq!(connection.send(&ask(&url)).unwrap().body, b"abcdef");

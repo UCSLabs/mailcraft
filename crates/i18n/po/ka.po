@@ -1363,6 +1363,12 @@ msgid "Account Settings"
 msgstr "ანგარიშის პარამეტრები"
 
 #. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Account Settings…"
+msgstr "ანგარიშის პარამეტრები…"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Account name"
@@ -2087,6 +2093,12 @@ msgstr "სხვა ადამიანების კალენდრე�
 #, fuzzy
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "საერთო საფოსტო ყუთებიდან გაგზავნის ნებართვა"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Allow older encryption"
+msgstr "ძველი დაშიფვრის დაშვება"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -4347,6 +4359,12 @@ msgstr "კონტაქტების ცვლილებები სე�
 #, fuzzy
 msgid "Changes to the calendar \"{name}\" aren't sent to its server, so it can only be read: File › Info › Calendars and Contacts turns sending on for this account."
 msgstr "კალენდრის \"{name}\" ცვლილებები მის სერვერზე არ იგზავნება, ამიტომ მხოლოდ წასაკითხია: ფაილი › ინფორმაცია › კალენდრები და კონტაქტები რთავს გაგზავნას ამ ანგარიშისთვის."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Changes when you choose Save."
+msgstr "შეიცვლება, როცა აირჩევთ „შენახვას“."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs
@@ -7299,7 +7317,7 @@ msgid "Encrypting the mailbox…"
 msgstr "საფოსტო ყუთი იშიფრება…"
 
 #. command label, interface
-#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/mailbox_encryption.rs
+#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Encryption"
 msgstr "დაშიფვრა"
@@ -15423,6 +15441,12 @@ msgstr "დაადასტურეთ მხოლოდ მაშინ, �
 msgid "Only for the rows on screen. With Data Saver on, only pictures already kept on this phone are shown."
 msgstr "მხოლოდ ეკრანზე ხილული სტრიქონებისთვის. როცა „მონაცემების დაზოგვა“ ჩართულია, ჩანს მხოლოდ ის სურათები, რომლებიც უკვე ინახება ამ ტელეფონზე."
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Only for this account: its mail and sign-in are encrypted either way, and the server's certificate is always checked."
+msgstr "მხოლოდ ამ ანგარიშისთვის: ფოსტა და შესვლა ყველა შემთხვევაში დაშიფრულია, ხოლო სერვერის სერტიფიკატი ყოველთვის მოწმდება."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -15914,6 +15938,12 @@ msgstr "გვერდის გახსნა"
 #, fuzzy
 msgid "Open the page again"
 msgstr "გვერდის ხელახლა გახსნა"
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Open this account's settings, where older encryption is allowed or stopped for it alone."
+msgstr "ხსნის ამ ანგარიშის პარამეტრებს, სადაც ძველი დაშიფვრა მხოლოდ მისთვის დაიშვება ან წყდება."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -21604,6 +21634,12 @@ msgid "Stop trusting this certificate for this account. If the server shows it a
 msgstr "ამ ანგარიშისთვის ამ სერტიფიკატის ნდობის შეწყვეტა. თუ სერვერი მას ისევ აჩვენებს და ეს კომპიუტერი არ ენდობა, გკითხავთ."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Stop using older encryption"
+msgstr "ძველი დაშიფვრის გამოყენების შეწყვეტა"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Stop using these servers"
@@ -24489,6 +24525,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "სერვერმა უპასუხა, მაგრამ არა ისე, როგორც Exchange სერვერი პასუხობს. შეამოწმეთ მისი მისამართი სერვერის პარამეტრებში."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "The server at {host} seems to offer only older encryption. MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr "სერვერი {host} როგორც ჩანს, მხოლოდ ძველ დაშიფვრას გვთავაზობს. MailCraft მას თქვენი თანხმობის გარეშე არ იყენებს: ის უფრო სუსტია, ვიდრე თანამედროვე სერვერების დაშიფვრა."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
@@ -24667,6 +24709,12 @@ msgid "The server of {account} tells the {n} person invited, so that they know i
 msgid_plural "The server of {account} tells the {n} people invited, so that they know it is cancelled."
 msgstr[0] "ანგარიშის {account} სერვერი მოწვეულ ადამიანებს ({n}) ატყობინებს, რომ შეხვედრა გაუქმდა."
 msgstr[1] "ანგარიშის {account} სერვერი მოწვეულ ადამიანებს ({n}) ატყობინებს, რომ შეხვედრა გაუქმდა."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "The server offers only older encryption, which this account doesn't use."
+msgstr "სერვერი მხოლოდ ძველ დაშიფვრას გვთავაზობს, რომელსაც ეს ანგარიში არ იყენებს."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25622,6 +25670,12 @@ msgstr "ეს ანგარიში თავისი პროვაიდ
 msgid "This account doesn't sign in with Microsoft"
 msgstr "ეს ანგარიში Microsoft-ით არ შედის"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "This account doesn't use older encryption. If its server offers nothing newer, MailCraft can't connect to it."
+msgstr "ეს ანგარიში ძველ დაშიფვრას არ იყენებს. თუ მისი სერვერი უფრო ახალს არაფერს გვთავაზობს, MailCraft მასთან დაკავშირებას ვერ შეძლებს."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -25693,6 +25747,12 @@ msgstr "ამ ანგარიშს თავისი To Do-ს დავ�
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "ამ ანგარიშს საერთო საფოსტო ყუთის კალენდრის „{name}“ მხოლოდ წაკითხვა შეუძლია: ყუთის მფლობელს მისთვის რედაქტირების უფლება არ მიუცია (ან ისინი ჯერ არ წაკითხულა)."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
+msgstr "ამ ანგარიშს შეუძლია ძველი დაშიფვრის გამოყენება, რადგან მისმა სერვერმა უფრო ახალი არაფერი შემოგვთავაზა. ის უფრო სუსტია, ვიდრე თანამედროვე სერვერების დაშიფვრა."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -27820,6 +27880,18 @@ msgstr "ჩემი საკუთარი იდენტობის პრ
 msgid "Use my own working hours"
 msgstr "ჩემი სამუშაო საათების გამოყენება"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Use older encryption for this account"
+msgstr "ძველი დაშიფვრის გამოყენება ამ ანგარიშისთვის"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Use older encryption for this server?"
+msgstr "გამოვიყენოთ ძველი დაშიფვრა ამ სერვერისთვის?"
+
 #. name
 #: crates/ui-egui/src/motion.rs crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -28809,6 +28881,12 @@ msgid "You came back from your identity provider's page without having signed in
 msgstr "იდენტობის პროვაიდერის გვერდიდან შესვლის გარეშე დაბრუნდით: იქ უარი თქვით, ან გვერდმა უკან დაგაბრუნათ."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "You can allow it in this account's settings."
+msgstr "მისი დაშვება შეგიძლიათ ამ ანგარიშის პარამეტრებში."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "You closed the question for your PIN or passphrase."
@@ -29334,6 +29412,12 @@ msgstr "თქვენს საკუთარ გასაღებს მხ
 #, fuzzy
 msgid "Your own name."
 msgstr "თქვენი სახელი."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. Agree only if your administrator can't turn the newer encryption on."
+msgstr "შესვლა და ფოსტა კვლავ დაშიფრულია და სერვერის სერტიფიკატი კვლავ მოწმდება. დათანხმდით მხოლოდ მაშინ, თუ თქვენს ადმინისტრატორს უფრო ახალი დაშიფვრის ჩართვა არ შეუძლია."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -31025,7 +31109,7 @@ msgid "its forwarded mark"
 msgstr "გადაგზავნის ნიშანი"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "მისი სახელი ისეთი არ არის, რომლითაც სერტიფიკატის შემოწმება შეიძლება"
@@ -32678,7 +32762,7 @@ msgid "the command was refused"
 msgstr "ბრძანება უარყოფილია"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "კავშირის დამყარება ვერ მოხერხდა"
@@ -33794,7 +33878,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "სერვერმა ერთ ნაწილად {n} ბაიტი გამოგზავნა, იმაზე მეტი, რასაც MailCraft იღებს"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "სერვერმა ზედმეტად დიდხანს დააყოვნა"
@@ -35182,6 +35266,12 @@ msgstr "Mozilla-ის ISP მონაცემთა ბაზაში დო
 #, fuzzy
 msgid "{host} is what {domain} publishes for mail programs (its autoconfig document)."
 msgstr "{host} არის ის, რასაც დომენი {domain} საფოსტო პროგრამებისთვის აქვეყნებს (მისი autoconfig დოკუმენტი)."
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+#, fuzzy
+msgid "{host} offers only older encryption that MailCraft doesn't use unless you agree to it"
+msgstr "{host} მხოლოდ ძველ დაშიფვრას გვთავაზობს, რომელსაც MailCraft თქვენი თანხმობის გარეშე არ იყენებს"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -37515,7 +37605,6 @@ msgstr "−Bin"
 msgid "−Lines"
 msgstr "−სტრ."
 
-#, fuzzy
 #~ msgid "{n} more question is waiting."
 #~ msgid_plural "{n} more questions are waiting."
 #~ msgstr[0] "კიდევ {n} შეკითხვა ელოდება."

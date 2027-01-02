@@ -104,7 +104,7 @@ fn a_calendar_read_that_cannot_begin_ends_with_a_line() {
 
 #[test]
 fn a_failed_exchange_is_told_by_its_kind_and_a_certificate_is_kept_apart() {
-    let transport = Transport::new(" ");
+    let transport = Transport::new(" ", false);
     assert_eq!(transport.problem(), None);
     assert_eq!(transport.judged(NetError::Connect { host: "mail.example.org".into(), reason: "refused".into() }), TransportError::Unreachable);
     assert_eq!(transport.judged(NetError::Config("x".into())), TransportError::Other);
@@ -118,7 +118,7 @@ fn a_failed_exchange_is_told_by_its_kind_and_a_certificate_is_kept_apart() {
 /// reach; any other garbled answer is still told no more than it was.
 #[test]
 fn an_answer_past_the_size_limit_is_told_apart_from_an_unreachable_server() {
-    let transport = Transport::new(" ");
+    let transport = Transport::new(" ", false);
     let said = |why: &str| NetError::Proto(mailcraft_proto::ProtoError::Protocol(why.into()));
     assert_eq!(transport.judged(said("the server's answer is longer than 64 KB")), TransportError::BodyTooLarge);
     assert_eq!(transport.judged(said("the server's answer is garbled")), TransportError::Other);
@@ -130,7 +130,7 @@ fn an_answer_past_the_size_limit_is_told_apart_from_an_unreachable_server() {
 fn an_answer_too_slow_is_told_apart_and_a_message_whole_has_longer() {
     let slow = || NetError::Proto(mailcraft_proto::ProtoError::Io("the server took too long to answer".into()));
     assert!(mailcraft_net::https::is_too_slow(&slow()));
-    let transport = Transport::new(" ");
+    let transport = Transport::new(" ", false);
     assert_eq!(transport.judged(slow()), TransportError::TimedOut);
     let request = HttpRequest::soap("https://mail.example.org/EWS/Exchange.asmx", &Secret::new("x"), String::new()).unwrap();
     // (One that is never sent twice may have been done all the same.)
@@ -143,7 +143,7 @@ fn an_answer_too_slow_is_told_apart_and_a_message_whole_has_longer() {
 
 #[test]
 fn the_count_of_requests_stops_at_the_most_it_holds() {
-    let transport = Transport::new(" ");
+    let transport = Transport::new(" ", false);
     transport.count_request();
     assert_eq!(transport.requests_asked(), 1);
     transport.asked.store(u32::MAX - 1, Ordering::Relaxed);
@@ -264,7 +264,7 @@ fn a_calendar_read_full_of_problems_stays_within_the_cap() {
 fn a_secure_connection_with_no_suite_in_common_is_told_in_the_transport_s_own_words() {
     const CBC: &str = "the server offers only older encryption (CBC suites) that MailCraft doesn't use; \
                        its administrator can turn on the AES-GCM suites";
-    let transport = Transport::new(" ");
+    let transport = Transport::new(" ", false);
     let failed = NetError::Tls { host: "mail.example.org".into(), reason: CBC.into() };
     assert_eq!(transport.judged(failed), TransportError::Tls);
     assert_eq!(transport.tls_problem().as_deref(), Some(CBC), "the reason is kept, not dropped");
@@ -283,6 +283,17 @@ fn a_secure_connection_with_no_suite_in_common_is_told_in_the_transport_s_own_wo
     let line = format!("Couldn't download the messages from the server: {NO_SECURE_LINE}");
     let fetched = settled_fetch(GraphFetchResult { errors: vec![line], ..Default::default() }, None, Some(CBC), None);
     assert_eq!(fetched.errors, vec![format!("Couldn't download the messages from the server: {CBC}")]);
+}
+
+/// #2934 review: a server that offers only older encryption, which the owner may still agree to, is
+/// told in those words too, and not as a secure connection that failed.
+#[test]
+fn older_encryption_not_agreed_to_is_told_in_its_own_words() {
+    let transport = Transport::new("", false);
+    assert_eq!(transport.judged(NetError::OlderEncryption { host: "mail.example.org".into() }), TransportError::Tls);
+    assert!(transport.older_encryption(), "the owner may be asked");
+    let piece = settled(EwsMailResult { whole: false, ..last() }, None, transport.tls_problem().as_deref(), None);
+    assert_eq!(piece.errors, ["mail.example.org offers only older encryption that MailCraft doesn't use unless you agree to it"]);
 }
 
 /// A request the run can do without (a signature, the look for an archive) may fail its handshake
