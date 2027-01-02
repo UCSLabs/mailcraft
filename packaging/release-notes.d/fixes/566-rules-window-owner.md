@@ -1,1 +1,0 @@
-- With a shared mailbox's folder in view, the Rules window opens on its owner's rules; it opened on the first account's ([#566](https://github.com/GITHUB_REPOSITORY/issues/566)).

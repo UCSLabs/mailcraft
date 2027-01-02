@@ -4371,3 +4371,40 @@ fn a_mailbox_known_before_autodiscover_got_busy_routes_its_later_folders_too() {
         |id: &str| sent.iter().find(|(_, body, ..)| body.contains("<m:FindItem") && body.contains(&format!("Id=\"{id}\""))).unwrap().3.clone();
     assert_eq!(["pf-a", "pf-b", "pf-c", "pf-d"].map(route), ["items@example.org", "", "items@example.org", ""]);
 }
+
+/// A replica mailbox's Autodiscover turns the sign-in down: the password isn't sent again for the
+/// mailboxes after it. The mailbox known before keeps its route, every picked calendar is read, and
+/// the account's sign-in stands (#3184 review).
+#[test]
+fn a_refused_autodiscover_is_not_asked_again_for_the_next_mailbox() {
+    let asked = std::sync::atomic::AtomicUsize::new(0);
+    let server = Instead {
+        inner: PublicServer { routing: true, ..PublicServer::new() },
+        instead: |body: &str| {
+            if body.contains("0x6698") {
+                // (The second folder and the fourth are in mailboxes of their own.)
+                let mut answer = routing_answer(body)?.split("<t:Value>MWVj").map(str::to_owned).collect::<Vec<_>>();
+                for (at, start) in [(2, "<t:Value>MmVj"), (4, "<t:Value>M2Vj")] {
+                    answer[at].insert_str(0, start);
+                }
+                for at in [1, 3] {
+                    answer[at].insert_str(0, "<t:Value>MWVj");
+                }
+                return Some(Ok(HttpResponse::new(200, answer.concat().into_bytes())));
+            }
+            (body.contains("<EMailAddress>") && !body.contains(REPLICA)).then(|| {
+                asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Ok(HttpResponse::new(401, Vec::new()))
+            })
+        },
+    };
+    let (result, waited) = holidays_run(&server, |request| {
+        request.public = ["pf-a", "pf-b", "pf-c", "pf-d"].map(|id| picked(id, id, PublicFolderKind::Calendar)).to_vec();
+    });
+    assert_eq!((waited, asked.load(std::sync::atomic::Ordering::SeqCst)), (vec![], 1));
+    assert!(!result.auth_refused, "{:?}", result.errors);
+    let sent = server.inner.sent.lock().unwrap();
+    let route =
+        |id: &str| sent.iter().find(|(_, body, ..)| body.contains("<m:FindItem") && body.contains(&format!("Id=\"{id}\""))).unwrap().3.clone();
+    assert_eq!(["pf-a", "pf-b", "pf-c", "pf-d"].map(route), ["items@example.org", "", "items@example.org", ""]);
+}

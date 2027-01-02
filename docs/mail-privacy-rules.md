@@ -1,6 +1,6 @@
 # Mail privacy and hostile-input rules (full detail)
 
-> **Last reviewed:** 2026-11-17 · **Last updated:** 2026-12-13 · **Change:** minor
+> **Last reviewed:** 2026-11-17 · **Last updated:** 2027-01-01 · **Change:** minor
 
 The detailed rules behind `AGENTS.md` › Mail is private and mail is hostile. Read this before touching HTML rendering, picture or sender-image fetching, sign-in/OAuth scopes, secrets, Favorites, provider lookup, Exchange/EWS setup, TLS or header writing.
 
@@ -36,13 +36,37 @@ The detailed rules behind `AGENTS.md` › Mail is private and mail is hostile. R
 
 | Date | Change | Summary |
 |---|---|---|
+| 2027-01-01 | patch | public hosts only also refuses an IPv6 address that carries a private IPv4 one under the network's own NAT64 prefix, and every IPv6 address when the network's prefixes can't be learnt |
+| 2027-01-01 | patch | What came with a mailbox file waits for the owner: whose word a file is goes by who wrote it last, which each save notes in the settings; an earlier save given back, or a copy, waits too, and so once does what waited before the update; its Outbox waits for Send Again, every change for the owner's own yes or no, its rules are off until turned on; what it claims of a server is taken back; an Outbox follows no folder of a server; `mailcraft-cli sync` refuses such a file without `--mine` |
+| 2027-01-01 | minor | What an encryption that can't tell a change opened to has no link that leads anywhere, as it fetches nothing |
+| 2026-12-29 | minor | The presentation whitelist adds `white-space` (#3119): `pre` and `pre-wrap` keep the text's white space and line breaks, `pre-line` its line breaks; no line is drawn wider than the pane |
+| 2026-12-29 | minor | #3492: the phone takes tracking codes off a message's links by the desktop's rules |
+| 2026-12-28 | minor | #209: what is written to a calendar or contacts server needs the owner's yes for that account, which an agent, an undo or a mailbox from a file can't give; what a server doesn't take is kept |
+| 2026-12-28 | minor | Answering a meeting on a calendar server: only on the owner's yes, only where the server tells the organizer itself, once, and never mailed as well (#209) |
+| 2026-12-28 | minor | #3516: an address that is the owner's by the calendar server's word alone leaves the owner out of a Reply All, and does nothing else |
+| 2026-12-28 | minor | #3492: tracking codes come off a link as it is opened or copied; where that is done and what is left alone |
+| 2026-12-28 | minor | #2325: when a refused Exchange server password is tried once more before it is forgotten, and why that locks nobody out |
+| 2026-12-27 | minor | `Group.ReadWrite.All` (writing to the calendars of the Microsoft 365 groups the owner opened and is a member of) and `User.Read` (checking that membership, `POST /me/checkMemberGroups`, before anything is sent) (#2353): a calendar job asks for a token with them by itself, in place of `Group.Read.All`'s, only when it has a group's calendar to list or a group's changes to send; never on a sign-in's page nor in the one question; in the administrator's approval with the rest; a change that can't be made yet waits on this computer, saying why |
+| 2026-12-27 | minor | #3373: a calendar or contacts server's Digest challenge is answered too, when it doesn't offer Basic, under the same rules |
+| 2026-12-27 | minor | #3355: an IMAP account's categories go to its server only after the owner's own yes |
+| 2026-12-27 | patch | #3231: Add Account sets a domain that names its IMAP server itself (SRV records of RFC 6186, or its own autoconfig document) up as IMAP, without asking whether it is an Exchange server; the page with those servers offers the Exchange server |
+| 2026-12-26 | patch | Encrypt or refuse: Android fetches two certificate authorities' signed revocation lists over plain `http` |
+| 2026-12-24 | patch | #3252: a server that writes its checks in several `Authentication-Results` headers under its one id, above its own hop, is read in all of them; a message some of whose header lines were left out as it was read is never vouched for |
+| 2026-12-24 | patch | #2856: `mailcraft-cli sync` sends a personal Microsoft account's mail over SMTP as the app does, with a token for `SMTP.Send` alone |
+| 2026-12-24 | minor | #2804: a mail password on the phone: where it goes and where it is kept; the look-up of a provider on the phone; which refusals forget a password and which ask for it, and the one saved state that says when a password may be shown again by itself, on the desktop too |
+| 2026-12-23 | minor | A read-receipt request is never answered: every `DeleteItem`, and every `UpdateItem` that sets the read mark, tells an Exchange server not to (`SuppressReadReceipts="true"`), decided in one place, `soap::envelope`; a server that can't be told is asked without it, and `PRIVACY.md` says so |
+| 2026-12-23 | patch | in the browser, a mailbox from a file kept in the browser's storage while it waits for Confirm servers is stored with a key that says so, and held back again at the next start of the page |
+| 2026-12-23 | minor | The whitelist reads superscript and subscript: `<sup>`, `<sub>` and `vertical-align` on text in a line, how far clamped |
+| 2026-12-23 | minor | #3074: an own identity provider never has an address Microsoft, Google, Yahoo or AOL is known to sign people in at |
 | 2026-12-23 | patch | What an interrupted change of encryption left goes only on the owner's say-so; `ui.encryptionLeftovers` is refused |
 | 2026-12-22 | minor | An encrypted mailbox leaves nothing in the clear beside it, and its key is the owner's alone |
 | 2026-12-22 | minor | B11: a picture's `http` address is asked for over `https` first, and over `http` only on the owner's yes; ending every Microsoft session |
 | 2026-12-22 | patch | Ending every Microsoft session takes an administrator's approval, which the approval link now asks for |
+| 2026-12-19 | patch | sender images don't count an address an agent gave a contact, or mail an agent put into Sent Items, as somebody the owner knows |
 | 2026-12-19 | patch | GHSA-pcvw-p8q8-7gc3: a Microsoft account is named in the credential store by its address alone only while it signs in with Microsoft; one a file gives an own provider's sign-in is bound to that provider's settings and never finds the owner's Microsoft sign-in, and only an IMAP account gives a refresh token back to an own provider; removing an account with an own provider, or one in a mailbox that isn't the owner's, leaves an entry under the old name for its address |
 | 2026-12-19 | patch | GHSA-m8gv-9w82-whgj: a background job still running when the owner changes how an account signs in keeps nothing it renewed for the old sign-in, and Undo or Redo of another client id or directory lets go of the sign-in held for the one it had |
 | 2026-12-19 | minor | #1313: only an alias is the owner's own; a send-as address is only offered in From |
+| 2026-12-15 | patch | an online archive is an Exchange server account's, reached at its owner's server, so Confirm servers leaves it out: an account of another kind that a file calls one is taken away as the file is read |
 | 2026-12-13 | minor | #1524: a message's pictures go through its account's server when that stores messages encrypted and offers to fetch them; they are downloaded directly only when its session says it doesn't |
 | 2026-12-12 | minor | #209 D9: contacts' changes go up to a contacts server behind `MAILCRAFT_DAV=1`: to the origins a read may go to, into the server's own card, never over a version that wasn't seen |
 | 2026-12-12 | minor | #209: reading calendars from a calendar server is on in the desktop app, as a preview (`MAILCRAFT_DAV=0` turns it off); nothing is asked of a server before the owner sets one up; sending changes has a switch of its own, off; an invitation is answered by mail, and a calendar's address there goes to no other server |

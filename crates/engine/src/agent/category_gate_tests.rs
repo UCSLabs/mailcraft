@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Category changes in the agent gate beside a public-folder mirror.
+//! The agent gate beside a public-folder mirror under another calendar's number.
 
 use mailcraft_model::{Calendar, Event, Id, Origin, PUBLIC_GROUP, PublicFolder, PublicFolderKind, Rights};
 use serde_json::json;
@@ -65,5 +65,46 @@ fn category_gate_uses_the_events_account_beside_another_accounts_public_mirror()
             assert!(!text.contains("other@example.org"), "{text}");
         }
         other => panic!("expected the category change to ask for the owner: {other:?}"),
+    }
+}
+
+/// A copy is a new appointment of no account's: it goes into the first calendar under the number,
+/// here another account's, whose server it would be sent to. The mirror of the appointment's own
+/// account under that number doesn't answer for it (#3184 review).
+#[test]
+fn a_copy_beside_the_events_own_mirror_asks_about_the_row_it_goes_into() {
+    let mut s = Session::empty();
+    let own = add_exchange(&mut s, "own@example.org");
+    let other = add_exchange(&mut s, "other@example.org");
+    let number = 50_000;
+    s.mailbox.account_mut(own).unwrap().opened_public.push(PublicFolder {
+        id: "pf-h".into(),
+        name: "Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    for (name, group, rights, account, id) in [("Theirs", "", Rights::Edit, other, "other-cal"), ("Mirror", PUBLIC_GROUP, Rights::Read, own, "pf-h")]
+    {
+        s.mailbox.calendars.push(Calendar {
+            id: number,
+            name: name.into(),
+            group: group.into(),
+            rights,
+            origin: Origin { account, id: id.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    let event = s
+        .mailbox
+        .add_event(Event {
+            calendar: number,
+            title: "Fair".into(),
+            origin: Origin { account: own, id: "own-event".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    let params = json!({"id": event, "start": "2026-08-03T09:00"});
+    match check(&s, "calendar.copy", &params, &[]) {
+        Verdict::Ask(Class::Send, text) => assert!(text.contains("calendar “Theirs”") && text.contains("other@example.org"), "{text}"),
+        other => panic!("expected the copy to ask for the owner: {other:?}"),
     }
 }

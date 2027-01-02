@@ -4700,6 +4700,54 @@ fn a_queued_edit_on_a_shared_number_survives_the_gone_sweep() {
         s.mailbox.event_changes.iter().any(|c| c.event == own && c.kind == EventChangeKind::Update),
         "the waiting edit stands while the mirror still claims the number"
     );
+    // Closing the folder takes the mirror: the edit couldn't go up from it, and the appointment
+    // stays on this computer (#3184 review).
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-h"})).unwrap();
+    let kept = s.mailbox.event(own).expect("the appointment with the unsent edit stays");
+    assert!(kept.calendar != 40 && kept.origin.is_local(), "{} {:?}", kept.calendar, kept.origin);
+    assert_eq!(kept.title, "Changed here");
+    assert!(s.mailbox.event_changes.iter().all(|c| c.event != own));
+}
+
+/// An appointment not sent yet, on an ordinary calendar that goes from the server while this
+/// account's public mirror stays under its number: it is kept on this computer, as the mirror
+/// takes nothing (#3184 review).
+#[test]
+fn an_unsent_appointment_leaves_a_number_only_a_mirror_keeps() {
+    use mailcraft_model::Event;
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-h".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    for (name, group, rights, remote) in [("Team", "Public Folders", Rights::Read, "pf-h"), ("Gone", "", Rights::Edit, "own-gone")] {
+        s.mailbox.calendars.push(Calendar {
+            id: 40,
+            name: name.into(),
+            group: group.into(),
+            rights,
+            origin: Origin { account, id: remote.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    let origin = Origin { account, ..Default::default() };
+    let new = s.mailbox.add_event(Event { calendar: 40, title: "Not sent".into(), origin, ..Default::default() }).unwrap();
+    s.mailbox.event_changes.push(EventChange { account, kind: EventChangeKind::Create, event: new, token: "t".into(), ..Default::default() });
+    crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() }],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let kept = s.mailbox.event(new).expect("the appointment stays");
+    assert!(kept.calendar != 40 && kept.origin.is_local(), "{} {:?}", kept.calendar, kept.origin);
+    assert!(s.mailbox.event_changes.iter().all(|c| c.event != new));
 }
 
 /// The undo trim and the eviction that makes room for a returning public calendar both stop at a

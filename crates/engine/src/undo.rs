@@ -895,7 +895,8 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
             holding.insert((account, origin));
             continue;
         }
-        out.event_changes.retain(|c| c.kind != mailcraft_model::remote::EventChangeKind::Create || !made_here.contains(&c.event));
+        use mailcraft_model::remote::EventChangeKind::{Create, Update};
+        out.event_changes.retain(|c| !matches!(c.kind, Create | Update) || !made_here.contains(&c.event));
         waiting.push(name);
         if !stranded.is_empty()
             && let Some(home) = crate::cmd::remote::own_home(&mut out)

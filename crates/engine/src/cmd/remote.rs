@@ -855,7 +855,8 @@ impl CalendarRows {
         }
         // An unnamed local event cannot name one of several local rows; the guards above have
         // already excluded the server-owned copies, and this computer's event stays eligible.
-        if event.origin.account == 0 && event.origin.id.is_empty() && event.origin.series.is_empty() {
+        // (Also one that names an account, where every row is the mailbox's own, #3184 review.)
+        if event.origin.id.is_empty() && event.origin.series.is_empty() && (event.origin.account == 0 || self.own == self.len) {
             return true;
         }
         self.own_accounts.get(&event.origin.account).copied() == Some(1)
@@ -5010,16 +5011,21 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         dropped = keep_unsent(mailbox, account, &movable);
         // (One made here that nothing waits to send is on no server either, so nothing would bring
         // it back (#3184 review).)
+        // (Nor does a public folder's mirror of this account that stays under the number take it: it
+        // is read only.)
+        let ordinary: HashSet<Id> = mailbox.calendars.iter().filter(|c| !super::public_folders::is_mirror_row(mailbox, c)).map(|c| c.id).collect();
         let made_here = |e: &Event| {
             (e.origin.account == account || e.origin.account == 0)
                 && e.origin.id.is_empty()
                 && e.origin.series.is_empty()
-                && movable.contains(&e.calendar)
+                && gone.contains(&e.calendar)
+                && !ordinary.contains(&e.calendar)
         };
-        let made: Vec<Id> = mailbox.events.values().filter(|e| made_here(e)).map(|e| e.id).collect();
-        for id in made {
-            keep_whatever_the_room(mailbox, id);
+        let made: HashSet<Id> = mailbox.events.values().filter(|e| made_here(e)).map(|e| e.id).collect();
+        for id in &made {
+            keep_whatever_the_room(mailbox, *id);
         }
+        mailbox.event_changes.retain(|change| change.kind != EventChangeKind::Create || !made.contains(&change.event));
         // (Events leave only where no surviving row still claims the number the removal took: a
         // sharer's events naming it may be its own, and an ambiguous owner is no licence to
         // delete (#1270 review).)
