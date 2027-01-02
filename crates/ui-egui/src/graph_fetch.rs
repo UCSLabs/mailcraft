@@ -262,6 +262,7 @@ impl MailApp {
         let first = plan.first;
         let note = self.session.fetch_waiting(plan);
         self.fetch_driven = self.driven;
+        self.fetch_agents = self.driven && self.agents_input;
         self.status(match note {
             FirstNote::ForwardCalledOff => {
                 tl!("The forward of several messages that was waiting was called off: another download took its place.")
@@ -276,9 +277,10 @@ impl MailApp {
     /// Run the command that waited, whose messages came: at once, or, while a form with changes
     /// that aren't saved is open, once it is closed ([`MailApp::run_held`]): what it asks (Unsaved
     /// Message, a confirmation) would take the form's place, and what was typed in it with it
-    /// (#513).
+    /// (#513). An agent's waits too while an agent may only read ([`crate::agent_gate::held`]).
     fn run_waited(&mut self, waiting: Waiting) {
-        if matches!(&self.dialog, Some(crate::dialogs::Dialog::Form(form)) if form.changed()) {
+        if matches!(&self.dialog, Some(crate::dialogs::Dialog::Form(form)) if form.changed()) || (self.fetch_agents && crate::agent_gate::held(self))
+        {
             self.session.fetch_hold(waiting);
             return;
         }

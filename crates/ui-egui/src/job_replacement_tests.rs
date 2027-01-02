@@ -587,7 +587,7 @@ fn send_row(protocol: Sends, lost: Lost) {
     // The mailbox is kept where the host keeps it: each state written is noted.
     let written: Arc<Mutex<Vec<Vec<u8>>>> = Default::default();
     let note = written.clone();
-    app.services.persist = Some(Box::new(move |bytes: &[u8]| {
+    app.services.persist = Some(Box::new(move |bytes: &[u8], _: bool| {
         note.lock().unwrap().push(bytes.to_vec());
         Ok(())
     }));
@@ -775,7 +775,7 @@ fn graph_sends_of_imap_and_shared_mailboxes_are_marked_and_held() {
         let (mut app, ids, hosts, _store) = window();
         let written: Arc<Mutex<Vec<Vec<u8>>>> = Default::default();
         let note = written.clone();
-        app.services.persist = Some(Box::new(move |bytes: &[u8]| {
+        app.services.persist = Some(Box::new(move |bytes: &[u8], _: bool| {
             note.lock().unwrap().push(bytes.to_vec());
             Ok(())
         }));
@@ -943,7 +943,7 @@ fn a_tab_that_keeps_nothing_in_the_browser_sends_nothing() {
     use crate::opening::StoredState;
     for (state, goes) in [(StoredState::Kept, true), (StoredState::Behind, false), (StoredState::Held, false)] {
         let (mut app, ids, hosts, _store) = window();
-        app.services.persist = Some(Box::new(|_: &[u8]| Ok(())));
+        app.services.persist = Some(Box::new(|_: &[u8], _: bool| Ok(())));
         app.services.stored_state = Some(Box::new(move || state));
         app.autosave = true;
         let message = queued(&mut app, ids.imap, "Signed contract");

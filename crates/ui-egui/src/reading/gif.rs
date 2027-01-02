@@ -157,7 +157,7 @@ impl Player {
 
 /// Decodes the GIF from its first frame to its last, each handed to `take` until that says no.
 /// Whether to go round again: not when nobody takes them, nor when fewer than two came.
-fn round(data: &[u8], [w, h]: [u32; 2], take: &mut dyn FnMut(Frame) -> bool) -> bool {
+pub(super) fn round(data: &[u8], [w, h]: [u32; 2], take: &mut dyn FnMut(Frame) -> bool) -> bool {
     use image::{AnimationDecoder as _, ImageDecoder as _};
     // A decoder is somebody else's code reading hostile bytes: should it panic, that is a damaged picture.
     let went = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -165,8 +165,9 @@ fn round(data: &[u8], [w, h]: [u32; 2], take: &mut dyn FnMut(Frame) -> bool) -> 
         let mut limits = image::Limits::default();
         limits.max_image_width = Some(MAX_PICTURE_SIDE);
         limits.max_image_height = Some(MAX_PICTURE_SIDE);
-        // (The canvas, a frame and what comes out of them.)
-        limits.max_alloc = Some(MAX_TEXTURE_PIXELS.saturating_mul(4 * 4));
+        // (The canvas, a frame and what comes out of them; a fifth is left for the frame's colour numbers,
+        // which the decoder doesn't count.)
+        limits.max_alloc = Some(MAX_TEXTURE_PIXELS.saturating_mul(4 * 4) / 5 * 4);
         if decoder.set_limits(limits).is_err() {
             return false;
         }

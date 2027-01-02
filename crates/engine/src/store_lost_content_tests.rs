@@ -900,7 +900,7 @@ fn what_is_written_again_goes_by_what_is_in_memory_now() {
     clear_cache();
     let mut now = opened_as(&path, Launch::default()).mailbox;
     // The text let go of, the attachment read; both saved as the file has them.
-    let lean = evictable(&path, text, now.message(text).unwrap()).unwrap();
+    let lean = evictable(&KeptNow::of(&path).unwrap(), text, now.message(text).unwrap()).unwrap();
     now.messages.insert(text, Arc::new(lean));
     let was = mb.message(file).unwrap().attachments[0].data.clone();
     let mut read = now.message(file).unwrap().clone();
@@ -1013,7 +1013,7 @@ fn a_part_whose_file_is_damaged_is_not_let_go_of() {
     bytes[0] ^= 1;
     fs::write(&damaged, &bytes).unwrap();
     assert!(Content.fetch_fresh(&path, &Ref::of(m.body.text.as_bytes()).to_model()).is_err());
-    assert!(evictable(&path, text, m).is_none_or(|lean| lean.body.text == m.body.text));
+    assert!(evictable(&KeptNow::of(&path).unwrap(), text, m).is_none_or(|lean| lean.body.text == m.body.text));
     // And it is written over at the next save, though nobody changed the message.
     save(&path, &now).unwrap();
     assert_eq!(fs::read(&damaged).unwrap(), m.body.text.as_bytes());
@@ -1090,7 +1090,9 @@ fn the_backup_before_a_switch_to_graph_holds_nothing_back() {
     let account = mb.accounts[0].id;
     let of_kind = |kind| mb.folder_of_kind(account, kind).unwrap();
     let (outbox, drafts) = (of_kind(mailcraft_model::FolderKind::Outbox), of_kind(mailcraft_model::FolderKind::Drafts));
-    mb.message_mut(file).unwrap().folder = outbox;
+    // (As Send leaves it: a new message, with no number of a server's.)
+    let m = mb.message_mut(file).unwrap();
+    (m.folder, m.uid, m.synced) = (outbox, 0, None);
     let m = mb.message_mut(text).unwrap();
     (m.folder, m.draft) = (drafts, true);
     m.server_draft = Some(mailcraft_model::sync::ServerDraft { marker: "mark".into(), pending: true, saves: 1, ..Default::default() });

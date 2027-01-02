@@ -320,6 +320,23 @@ fn a_click_brings_the_message_up_and_nothing_else_opens_anything() {
     assert_eq!(app.session.sel.focus(), Some(message));
 }
 
+/// An alert still on the desktop when another mailbox is opened names a message of the one before.
+#[test]
+fn a_click_on_an_alert_of_the_mailbox_before_opens_nothing_of_this_one() {
+    let (mut app, recorder, account, inbox) = window();
+    let ctx = egui::Context::default();
+    run(&mut app, &ctx, false, account, inbox, &[(2, "Rowan Pike", "Lunch?")]);
+    let alert = recorder.shown.lock().unwrap()[0].clone();
+    let Opens::Message { message, .. } = alert.opens else { panic!("{alert:?}") };
+    let same = app.session.mailbox.clone();
+    app.session.replace_mailbox(same, None);
+    app.drop_secrets_if_replaced();
+    recorder.clicks.lock().unwrap().push(click(alert.key));
+    frame(&mut app, &ctx, false);
+    assert!(app.session.mailbox.message(message).is_some(), "it has a message of that number");
+    assert_ne!(app.session.sel.focus(), Some(message));
+}
+
 fn click(key: u64) -> Click {
     Click { key, token: None }
 }

@@ -388,11 +388,29 @@ impl MailApp {
     }
 
     /// Tell the owner of the waiting changes that were given up without being sent: in the
-    /// status bar and in the Send/Receive problems report. (The engine wrote the log line.)
-    fn tell_dropped(&mut self, dropped: &[remote::Dropped]) {
-        for one in dropped.iter().filter(|one| !one.message.is_empty()).take(20) {
+    /// status bar and in the Send/Receive problems report; those not named are counted. (The engine
+    /// wrote the log line.)
+    pub(crate) fn tell_dropped(&mut self, dropped: &[remote::Dropped]) {
+        let (mut named, mut others) = (0, std::collections::BTreeMap::<mailcraft_model::Id, usize>::new());
+        // (One with nothing to tell lost the owner nothing: another change about the event goes.)
+        for one in dropped.iter().filter(|one| !one.message.is_empty()) {
+            if named == 20 {
+                *others.entry(one.account).or_default() += 1;
+                continue;
+            }
+            named += 1;
             self.status(one.message.clone());
             self.keep_sync_problems(one.account, std::slice::from_ref(&one.message));
+        }
+        for (account, n) in others {
+            let said = tln!(
+                n,
+                "{n} more waiting calendar change couldn't be sent any more, and was given up",
+                "{n} more waiting calendar changes couldn't be sent any more, and were given up"
+            )
+            .to_string();
+            self.status(said.clone());
+            self.keep_sync_problems(account, &[said]);
         }
     }
 
@@ -442,7 +460,7 @@ impl MailApp {
         if self.calendar.check_rx.is_some() {
             return Err(tl!("The calendar connection is being checked already.").to_string());
         }
-        let account = p.get("account").and_then(Value::as_u64).or_else(|| self.microsoft_accounts().first().copied());
+        let account = mailcraft_engine::p::u64(p, "account").or_else(|| self.microsoft_accounts().first().copied());
         let Some(owner) = account.and_then(|id| self.session.mailbox.account(id)).cloned() else {
             return Err(tl!("No account signs in with Microsoft").to_string());
         };

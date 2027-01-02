@@ -1,0 +1,1 @@
+- Importing an Outlook data file (.pst) counts an embedded object at the size of what the file really holds for it, not at the size the object says it has, so one item can't bring more than its 256 MB, attachments included; what is over is left out and named in the import's notes.

@@ -286,6 +286,51 @@ fn a_captured_window_shows_dots_for_the_key() {
     assert!(!kept.split('-').any(|group| drawn(&w).contains(group)));
 }
 
+#[test]
+fn a_screenshot_hides_the_group_typed_back() {
+    let (_t, _file, _keys, mut w) = window("typed-back-agent-shot");
+    up_to_the_last_step(&mut w);
+    let group = match &w.state().mailbox_encryption.step {
+        Some(Step::TypeBack { typed, .. }) => typed.to_string(),
+        _ => panic!("another page"),
+    };
+    assert!(drawn(&w).contains(&group), "the owner sees what they typed");
+    let (tx, rx) = std::sync::mpsc::channel();
+    w.state_mut().control_rx = Some(rx);
+    // An agent is given no picture of it at all; a script's has dots.
+    let (request, answer) = crate::ControlRequest::new("ui.screenshot", json!({}));
+    tx.send(request.from_agent(Vec::new())).unwrap();
+    w.step();
+    assert!(answer.try_recv().is_ok_and(|said| said["ok"] == false) && w.state().pending_shots.is_empty());
+    let (request, _answer) = crate::ControlRequest::new("ui.screenshot", json!({}));
+    tx.send(request).unwrap();
+    for frame in 0..8 {
+        w.step();
+        assert!(!w.state().pending_shots.is_empty(), "it waits for its picture");
+        assert!(!drawn(&w).contains(&group), "frame {frame}: the picture would show the typed group");
+    }
+    w.state_mut().pending_shots.clear();
+    w.state_mut().queued_shots.clear();
+    w.run_steps(2);
+    assert!(drawn(&w).contains(&group), "the owner sees it again afterward");
+}
+
+/// While the recovery key is typed, an agent takes neither the page nor the keyboard from it.
+#[test]
+fn an_agent_leaves_the_field_of_the_recovery_key_alone() {
+    let (_t, _file, _keys, mut w) = window("typed-back-agent-keys");
+    up_to_the_last_step(&mut w);
+    for (command, params) in [("ui.focusSearch", json!({})), ("ui.backstage", json!({"value": false})), ("file.new", json!({}))] {
+        let (request, _answer) = crate::ControlRequest::new(command, params);
+        let all = mailcraft_engine::agent::Class::ALL.to_vec();
+        match crate::control::handle(w.state_mut(), &egui::Context::default(), &request.from_agent(all)) {
+            crate::control::Outcome::Done(said) => assert!(said["ok"] == false && said["error"].as_str().unwrap().contains("is typing"), "{said}"),
+            _ => panic!("{command} is refused at once"),
+        }
+    }
+    assert!(w.state().mailbox_encryption.asks_for_a_secret());
+}
+
 fn encrypted(path: &Path) -> Zeroizing<String> {
     use store::seal::{MailboxId, MailboxKey};
     store::save(path, &mailbox("Another")).unwrap();
@@ -375,6 +420,7 @@ fn what_the_engine_and_the_host_say_is_what_is_translated() {
         mailbox_keys::NOT_KEPT,
         convert::AWAY,
         convert::COPY_AWAY,
+        convert::NOTE_AWAY,
         convert::ELSEWHERE,
         convert::REMAINS,
         convert::UNSHOWN,
@@ -383,6 +429,7 @@ fn what_the_engine_and_the_host_say_is_what_is_translated() {
         convert::PLAIN_HERE,
         convert::REPLACED,
         convert::UNNAMEABLE,
+        convert::MOVED,
     ]
     .map(str::to_string);
     assert_eq!(said.map(|s| s.to_string()), SAID_ELSEWHERE.map(str::to_string));
@@ -673,6 +720,24 @@ fn a_mailbox_replaced_meanwhile_is_not_said_to_be_encrypted() {
     match &w.state().mailbox_encryption.step {
         Some(Step::Said(lines)) => assert!(lines.len() == 1 && lines[0].contains("replaced by another one"), "{lines:?}"),
         _ => panic!("another page"),
+    }
+}
+
+/// Copies whose folder was exchanged are said with where they are now: the same names are in the folder that took its place.
+#[test]
+fn copies_whose_folder_was_moved_are_said_by_where_they_are() {
+    let (t, _file, _keys, mut w) = window("moved");
+    let now = t.0.join("links (old)").join("m (backup).mailcraft.blobs");
+    let done = Converted { moved: vec![now.clone()], ..Converted::default() };
+    super::converted(w.state_mut(), &done, true);
+    match &w.state().mailbox_encryption.step {
+        Some(Step::Said(lines)) => {
+            assert!(
+                lines.iter().any(|l| l.contains("not in the folder that took its place")) && lines.contains(&now.display().to_string()),
+                "{lines:?}"
+            );
+        }
+        _ => panic!("it isn't said"),
     }
 }
 

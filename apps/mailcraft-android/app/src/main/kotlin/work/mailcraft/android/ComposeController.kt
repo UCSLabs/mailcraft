@@ -128,6 +128,8 @@ internal data class ComposeUi(
     val done: ComposeDone? = null,
     /** The message could not be started; the owner's words. */
     val failed: String? = null,
+    /** Started by another app: when it may be sent or discarded. */
+    val guard: OutsideYes? = null,
 ) {
     val open: Boolean get() = view != null || failed != null
 }
@@ -182,9 +184,11 @@ internal class ComposeController(
      * Opens a message: nothing else is open here at once. [files] are attached once it is open (shared from
      * another app, already read under the caps), and [told] is what is said about what was refused.
      */
-    fun start(start: ComposeStart, files: List<SharedFile> = emptyList(), told: String? = null) {
+    /** [outside]: another app asked for it. (So does a link in a message: its sender wrote it.) */
+    fun start(start: ComposeStart, files: List<SharedFile> = emptyList(), told: String? = null, outside: Boolean = false) {
         if (started) return
         started = true
+        val guard = if (outside || (start as? ComposeStart.New)?.mailto != null) OutsideYes() else null
         scope.launch {
             when (val first = source.start(start)) {
                 is ComposeResult.Ok -> {
@@ -195,7 +199,7 @@ internal class ComposeController(
                     }
                     compose = first.view.compose
                     val accounts = source.accounts()
-                    state.value = shown(first.view, ComposeUi(accounts = accounts))
+                    state.value = shown(first.view, ComposeUi(accounts = accounts, guard = guard))
                     loadPictures(first.view)
                     run()
                     files.forEach { enqueue(Op.Attach(it.name, it.bytes)) }
@@ -232,6 +236,14 @@ internal class ComposeController(
         }
     }
 
+    /** The owner typed in the message. (A tap alone says nothing of who it was meant for.) */
+    private fun written() {
+        state.value.guard?.written()
+    }
+
+    /** A message another app started isn't sent or thrown away by a tap meant for what was on screen before it. */
+    private val held get() = state.value.guard?.takes == false
+
     private fun enqueue(op: Op) {
         if (state.value.view == null) return
         waiting.incrementAndGet()
@@ -244,10 +256,14 @@ internal class ComposeController(
         if (current.view == null) return
         val edit = diffEdit(current.body.text, value.text)
         state.update { it.copy(body = value, saved = if (edit != null) false else it.saved, edits = if (edit != null) it.edits + 1 else it.edits) }
-        if (edit != null) enqueue(Op.Edit(edit))
+        if (edit != null) {
+            written()
+            enqueue(Op.Edit(edit))
+        }
     }
 
     fun onSubject(text: String) {
+        written()
         state.update { it.copy(subject = text, edits = it.edits + 1, saved = false) }
         enqueue(Op.Subject(text))
     }
@@ -261,6 +277,7 @@ internal class ComposeController(
 
     /** What is typed on [line] changes; commas, semicolons and line ends make what came before a person. */
     fun typed(line: RecipientLine, text: String) {
+        written()
         val ends = firstSeparator(text)
         if (ends >= 0) {
             val before = text.substring(0, ends + 1)
@@ -354,7 +371,7 @@ internal class ComposeController(
     fun save() = enqueue(Op.Save)
 
     fun send() {
-        if (state.value.view == null || state.value.sending) return
+        if (state.value.view == null || state.value.sending || held) return
         if (state.value.people.values.all { it.isEmpty() } && state.value.typed.values.all { it.isBlank() }) {
             state.update { it.copy(notice = ComposeNotice.NoRecipient) }
             return
@@ -368,7 +385,9 @@ internal class ComposeController(
     /** Leaves the message: kept in Drafts when it has changes. */
     fun close() = leave(discard = false)
 
-    fun discard() = leave(discard = true)
+    fun discard() {
+        if (!held) leave(discard = true)
+    }
 
     /** With no message open (it could not be started) there is nothing to keep: the screen just goes. */
     private fun leave(discard: Boolean) {

@@ -56,7 +56,7 @@ pub(crate) const MAX_TYPED: usize = 200;
 /// What the engine and the host say here, in English, for `cargo xtask i18n` to find: they are
 /// shown through `tl!`.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) const SAID_ELSEWHERE: [&str; 15] = [
+pub(crate) const SAID_ELSEWHERE: [&str; 17] = [
     tl_later!("this mailbox is encrypted, and its key isn't available; enter its recovery key to open it"),
     tl_later!("that isn't the key of this mailbox (or the beginning of its file is damaged)"),
     tl_later!("that isn't a recovery key as MailCraft writes them: look for a mistyped letter or digit"),
@@ -69,6 +69,9 @@ pub(crate) const SAID_ELSEWHERE: [&str; 15] = [
     ),
     tl_later!(
         "a cloud drive put away a copy of the mailbox that MailCraft kept beside it; nothing was changed: have the drive download the files beside the mailbox, and try again"
+    ),
+    tl_later!(
+        "the file beside the mailbox that ends in .encryption can't be read; nothing was changed: make sure that you may read it, and try again"
     ),
     tl_later!("the mailbox is open in another MailCraft: close it there, and try again"),
     tl_later!(
@@ -91,6 +94,9 @@ pub(crate) const SAID_ELSEWHERE: [&str; 15] = [
     ),
     tl_later!(
         "the mailbox file's name has characters that aren't text, so it can't be encrypted; nothing was changed: rename the file and its folders, and try again"
+    ),
+    tl_later!(
+        "The folder these copies of the mailbox were in was moved or replaced while they were being removed. What is left of them may hold mail that isn't encrypted. Look for them where that folder is now, and remove them there, not in the folder that took its place:"
     ),
 ];
 
@@ -190,6 +196,33 @@ impl State {
     /// window takes nothing else, and stays open.
     pub(crate) fn converting(&self) -> bool {
         matches!(self.step, Some(Step::Converting { .. } | Step::Clearing))
+    }
+
+    /// Whether a page of it is up: each asks the owner something, or says what is going on.
+    pub(crate) fn open(&self) -> bool {
+        self.step.is_some()
+    }
+
+    /// Whether its page has a field for the recovery key, or a group of it.
+    pub(crate) fn asks_for_a_secret(&self) -> bool {
+        match &self.step {
+            Some(Step::TypeBack { .. } | Step::Unlock { .. }) => true,
+            None
+            | Some(
+                Step::Asking
+                | Step::TurnOn { .. }
+                | Step::Show(_)
+                | Step::TurnOff
+                | Step::Left { .. }
+                | Step::Looking
+                | Step::Clearing
+                | Step::Converting { .. }
+                | Step::Missing { .. }
+                | Step::ShowAgain(_)
+                | Step::PlainHere(_)
+                | Step::Said(_),
+            ) => false,
+        }
     }
 
     /// What `ui.inspect` says of it: the page, never what is on it.
@@ -438,8 +471,26 @@ fn converted(app: &mut MailApp, done: &Converted, on: bool) {
         );
         lines.extend(done.aside.iter().map(|p| name_of(p)));
     }
-    if done.left.is_empty() {
-        if done.missing == 0 && done.aside.is_empty() && !done.replaced {
+    if !done.moved.is_empty() {
+        lines.push(crate::mailbox_encryption::said(mailcraft_engine::store::convert::MOVED));
+        // (In full: another folder's files have the same names.)
+        lines.extend(done.moved.iter().map(|p| p.display().to_string()));
+    }
+    // (Copies made when it couldn't be saved in its place stay on purpose.)
+    let unsaved = |p: &std::path::PathBuf| {
+        let path = app.mailbox_encryption.of.as_ref().map(|(path, _)| path);
+        path.zip(p.parent()).is_some_and(|(path, dir)| mailcraft_engine::store::convert::unsaved_in(dir, path).contains(p))
+    };
+    let (unsaved, left): (Vec<_>, Vec<_>) = done.left.iter().cloned().partition(unsaved);
+    if !unsaved.is_empty() {
+        lines.push(
+            tl!("These files and folders beside it aren't encrypted, and may hold your mail. Remove them yourself once you don't need them:")
+                .to_string(),
+        );
+        lines.extend(unsaved.iter().map(|p| name_of(p)));
+    }
+    if left.is_empty() {
+        if done.missing == 0 && done.aside.is_empty() && done.moved.is_empty() && !done.replaced && unsaved.is_empty() {
             app.status(said);
             return;
         }
@@ -449,7 +500,7 @@ fn converted(app: &mut MailApp, done: &Converted, on: bool) {
         } else {
             tl!("These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. Remove them yourself once you don't need them:").to_string()
         });
-        lines.extend(done.left.iter().map(|p| name_of(p)));
+        lines.extend(left.iter().map(|p| name_of(p)));
     }
     app.mailbox_encryption.step = Some(Step::Said(lines));
 }
@@ -634,6 +685,14 @@ fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Wa
                     .color(t.red),
                 );
                 named(ui, copies);
+                if copies.iter().any(|copy| copy.extension().is_some_and(|end| end == "blobs" || end == "dav")) {
+                    ui.label(
+                        egui::RichText::new(tl!(
+                            "The text and attachments of a copy are in the folders named after it: move them together with its file."
+                        ))
+                        .color(t.red),
+                    );
+                }
             }
             if !leaning.is_empty() {
                 ui.label(
@@ -665,7 +724,8 @@ fn page(ui: &mut Ui, t: &Tokens, step: &mut Step, watch: crate::secret_field::Wa
             let field = ui
                 .horizontal(|ui| {
                     let label = ui.label(tl!("Group of the recovery key"));
-                    ui.add(TextEdit::singleline(typed).char_limit(16).desired_width(120.0).font(egui::TextStyle::Monospace)).labelled_by(label.id)
+                    ui.add(TextEdit::singleline(typed).password(watch.captured).char_limit(16).desired_width(120.0).font(egui::TextStyle::Monospace))
+                        .labelled_by(label.id)
                 })
                 .inner;
             if *wrong {
@@ -855,6 +915,12 @@ pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 aside: list("aside"),
                 until: None,
             };
+            // (And those kept in MailCraft's own folder.)
+            if let Some(own) = app.services.data_folder.as_ref().filter(|_| known.encrypted) {
+                let kept = mailcraft_engine::store::convert::unsaved_in(&own.path, &path).into_iter().map(|p| p.display().to_string());
+                let more: Vec<String> = kept.filter(|p| !known.in_the_clear.contains(p)).collect();
+                known.in_the_clear.extend(more);
+            }
             // (What the change left is said once, by itself.)
             known.in_the_clear.retain(|file| !known.left.contains(file));
             known.until = (!known.left.is_empty() || !known.in_the_clear.is_empty() || !known.aside.is_empty()).then(|| crate::now_ms() + 15_000.0);

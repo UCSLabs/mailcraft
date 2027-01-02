@@ -62,7 +62,7 @@ pub fn waiting(s: &Session, account: Id) -> usize {
     let mb = &s.mailbox;
     let now = s.now();
     let outbox =
-        mb.folder_of_kind(account, FolderKind::Outbox).map_or(0, |f| mb.messages_in(f).filter(|m| m.held.is_empty() && !m.waits_until(now)).count());
+        mb.folder_of_kind(account, FolderKind::Outbox).map_or(0, |f| mb.messages_in(f).filter(|m| mb.may_go(m) && !m.waits_until(now)).count());
     outbox.saturating_add(left_behind(s, account))
 }
 
@@ -89,6 +89,10 @@ fn graph_switch(s: &mut Session, v: &Value) -> CmdResult {
         Some(a) if a == "later" => (GraphSwitch::Later, false),
         _ => return Err(bad("`answer` is switch, switchWithout or later")),
     };
+    // (What waits would be left behind, or go up with the switch, and the owner hasn't seen it.)
+    if answer == GraphSwitch::Switching && s.mailbox.from_file.mail {
+        return Err(fail("changes that came with the mailbox file still wait for you: send or discard them first"));
+    }
     if s.mailbox.account(account).map(|a| a.graph_switch) != Some(answer) {
         s.mailbox.account_mut(account)?.graph_switch = answer;
         s.mailbox_changed();
@@ -124,8 +128,8 @@ pub fn left_behind(s: &Session, account: Id) -> usize {
     super::account::unpushed(s, account).saturating_add(super::account::originals_waiting(s, account))
 }
 
-/// Write the whole mailbox, as it is now, as one file beside the mailbox file, with today's date
-/// in its name; answers where. In the copy, `account` is as it was before its owner was asked:
+/// Write the whole mailbox, as it is now, beside the mailbox file, with today's date in its name;
+/// answers where. In the copy, `account` is as it was before its owner was asked:
 /// opened again, it is asked again rather than switched by itself. A mailbox that isn't kept in a
 /// file isn't switched: there would be nowhere to keep the copy.
 ///
@@ -154,7 +158,7 @@ fn back_up(_: &mut Session, _: Id) -> Result<String, CmdError> {
 pub fn prepare_backup(s: &Session, account: Id) -> Result<(std::path::PathBuf, Mailbox), CmdError> {
     let path = s.path.clone().ok_or_else(|| fail("save the mailbox to a file first: the switch keeps a copy of it beside that file"))?;
     // (Beside the file itself, not a link to it: where its encryption finds it.)
-    let path = crate::store::resolve(&path);
+    let path = crate::store::place_of(&path).map_err(|_| CmdError::Said(crate::io::elsewhere_text()))?;
     let target = backup_path(&path, &s.today().iso()).ok_or_else(|| fail("there is no free name for the copy of the mailbox beside it"))?;
     let mut copy = s.mailbox.clone();
     if let Ok(a) = copy.account_mut(account) {
@@ -254,10 +258,8 @@ pub fn backup_path(path: &std::path::Path, date: &str) -> Option<std::path::Path
     (1..=100)
         .map(|n| if n == 1 { format!("{stem} (backup {date}).{ext}") } else { format!("{stem} (backup {date}, {n}).{ext}") })
         .map(|name| dir.join(name))
-        .find(|p| {
-            // (Its content folder too: a copy that is one file must not be read with another's.)
-            !p.exists() && !crate::store::has_folder_beside(p)
-        })
+        // (Its content folder too: a copy that is one file must not be read with another's.)
+        .find(|p| crate::store::nothing_at(p))
 }
 
 /// The copies [`backup_path`] named beside the mailbox file at `path`; one a cloud drive put away, by

@@ -1,0 +1,1 @@
+| 2026-12-24 | patch | for agents, a question names the clock its times are by when it isn't this computer's own, and nothing runs when the calendar's zone or this computer's has changed by the owner's yes |

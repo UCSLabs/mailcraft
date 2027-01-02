@@ -225,7 +225,7 @@ fn the_reading_pane_counts_again_what_the_list_read_after_it() {
     assert_eq!((s.conversation(here).len(), s.rows()[0].size()), (121, 121));
 }
 
-/// What `mail.get` read of a long conversation the list counts too, once the pane shows it.
+/// What `mail.get` read of a long conversation the list counts too, before the pane shows it.
 #[test]
 fn the_list_counts_again_what_mail_get_read_after_it() {
     let (_tmp, mut s, here) = long_thread("self-sent-get-list", 220);
@@ -235,6 +235,7 @@ fn the_list_counts_again_what_mail_get_read_after_it() {
     for _ in 0..3 {
         s.run("mail.get", &json!({"id": here})).unwrap();
     }
+    assert_eq!(s.rows()[0].size(), 221);
     assert_eq!((s.conversation(here).len(), s.rows()[0].size()), (221, 221));
 }
 
