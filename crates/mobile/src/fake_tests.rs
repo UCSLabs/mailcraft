@@ -48,6 +48,10 @@ pub(crate) struct FakeSecrets {
     pub(crate) fail_index: std::sync::atomic::AtomicUsize,
     /// Deleting removes nothing (the store refuses, and says nothing).
     pub(crate) stuck: std::sync::atomic::AtomicBool,
+    /// How many more sign-ins the store takes before it refuses; without one, any number.
+    pub(crate) writes_left: Mutex<Option<usize>>,
+    /// Run at each removal of an entry.
+    pub(crate) on_delete: Mutex<Option<Box<dyn Fn() + Send>>>,
     /// Reading a sign-in (not the index of names) fails.
     pub(crate) unreadable: std::sync::atomic::AtomicBool,
     /// Reading, or writing, the entry that keeps a notice still to give fails.
@@ -70,6 +74,14 @@ impl SecretStore for FakeSecrets {
         if self.refuse.load(Ordering::Relaxed) {
             return Err(HostError::Failed);
         }
+        if !key.starts_with("mailcraft:")
+            && let Some(left) = self.writes_left.lock().unwrap().as_mut()
+        {
+            if *left == 0 {
+                return Err(HostError::Failed);
+            }
+            *left -= 1;
+        }
         if key.contains("notice") && self.notice_unwritable.load(Ordering::Relaxed) {
             return Err(HostError::Unsupported);
         }
@@ -87,6 +99,9 @@ impl SecretStore for FakeSecrets {
     }
 
     fn delete(&self, key: String) -> Result<(), HostError> {
+        if let Some(run) = self.on_delete.lock().unwrap().as_ref() {
+            run();
+        }
         if self.stuck.load(Ordering::Relaxed) {
             return Err(HostError::Unsupported);
         }

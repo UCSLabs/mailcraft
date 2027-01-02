@@ -1332,7 +1332,10 @@ impl SendReceive {
             log::warn!("couldn't keep a sign-in in the operating system's credential store: too many entries are waiting to be reported");
             return false;
         }
-        if store.set(&key, secret).is_err() {
+        // (What is there already, as a sign-in the binding kept first is, isn't written again: a write that
+        // failed would take away one that is good.)
+        let there = matches!(store.read(&key), Ok(Some(now)) if now == secret);
+        if !there && store.set(&key, secret).is_err() {
             // A store error can echo its input; never put it in diagnostics. A partial write must
             // not leave a credential that appears successfully saved.
             log::warn!("couldn't keep a sign-in in the operating system's credential store");

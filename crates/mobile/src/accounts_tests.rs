@@ -1113,3 +1113,13 @@ pub(crate) fn called_off_while_waiting<T: Send>(rig: &Rig, server: &TokenServer,
         outcome
     })
 }
+
+/// The store takes one write and no more: what it took is still there when the sign-in is said to be in.
+#[test]
+fn a_store_that_takes_one_write_alone_keeps_the_sign_in_of_an_added_account() {
+    let server = good_server();
+    let rig = Rig::new(&server);
+    *rig.phone.secrets.writes_left.lock().unwrap() = Some(1);
+    signed_in(&rig);
+    assert_eq!(rig.secret("refresh:ada@lumen.example|graph").as_deref(), Some("refresh-token-1"));
+}
