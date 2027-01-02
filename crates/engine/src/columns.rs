@@ -233,7 +233,9 @@ pub fn sorts_with_files(m: &mailcraft_model::Message) -> bool {
     server_answer(m).unwrap_or_else(|| {
         (m.unfetched && m.attachments_on_server)
             || m.attachments.iter().any(|a| {
-                !crate::session::is_calendar_part(a) && !(a.inline && !a.content_id.is_empty() && mailcraft_model::shown::declares_picture(a))
+                !crate::session::is_calendar_part(a)
+                    && !mailcraft_model::shown::is_opened_stream(a)
+                    && !(a.inline && !a.content_id.is_empty() && mailcraft_model::shown::declares_picture(a))
             })
     })
 }

@@ -200,7 +200,7 @@ impl RuleParts {
                 // A picture the body shows is no attachment, and is one by its bytes: read unless
                 // another file is listed whatever they are ([`Message::listed_attachments`]).
                 Condition::HasAttachment => {
-                    parts.pictures |= m.attachments.iter().all(|a| a.inline && parts.shows(a));
+                    parts.pictures |= m.attachments.iter().all(|a| crate::shown::is_opened_stream(a) || (a.inline && parts.shows(a)));
                 }
                 Condition::FromContains(_)
                 | Condition::ToContains(_)

@@ -35,6 +35,12 @@ struct Piece {
     cut: bool,
 }
 
+impl Piece {
+    fn is_blank(&self) -> bool {
+        self.html.is_none() && self.text.as_deref().is_none_or(|t| t.trim().is_empty())
+    }
+}
+
 /// The place of a text part among the files: how many of them stand before it, and how many text
 /// parts.
 type Place = (usize, usize);
@@ -85,6 +91,16 @@ impl Pieces {
     /// Whether the multipart being read has a text part already.
     pub fn has_text_here(&self) -> bool {
         self.list.len() > self.start
+    }
+
+    /// Whether any text part so far says something.
+    pub fn has_text(&self) -> bool {
+        self.list.iter().any(|p| !p.is_blank())
+    }
+
+    /// What the plain text parts say after the first `skip` that say something.
+    pub fn plain_after(&self, skip: usize) -> String {
+        self.list.iter().filter(|p| !p.is_blank()).skip(skip).filter_map(|p| p.text.as_deref()).fold(String::new(), append)
     }
 
     /// The pieces the multipart being read has so far, taken out: one version of a
@@ -207,11 +223,10 @@ impl Pieces {
         let mut pieces = std::mem::take(&mut self.list);
         // (What the versions used up must not make parts that the body shows look lost.)
         self.searched = 0;
-        let blank = |p: &Piece| p.html.is_none() && p.text.as_deref().is_none_or(|t| t.trim().is_empty());
-        if pieces.iter().all(blank) {
+        if pieces.iter().all(Piece::is_blank) {
             pieces.truncate(1);
         } else {
-            pieces.retain(|p| !blank(p));
+            pieces.retain(|p| !p.is_blank());
         }
         if pieces.len() < 2 {
             let Some(piece) = pieces.pop() else { return (None, None) };

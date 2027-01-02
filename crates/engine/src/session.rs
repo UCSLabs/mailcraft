@@ -2213,6 +2213,9 @@ pub struct Session {
     /// when an Undo or Redo may put back a message from before it, and with another mailbox.
     // lean: one id per message opened; a cap if a session ever opens millions.
     drawn_checked: HashSet<Id>,
+    /// Messages whose `winmail.dat` was looked at for formatted text ([`Session::open_stream`]).
+    /// Never saved.
+    streams_checked: HashSet<Id>,
     /// How many times [`Session::read_at`] was told something: the age of what it keeps.
     read_count: u64,
     /// The word index of the mailbox file, while [`Session::index_words`] is on and the mailbox
@@ -2272,6 +2275,10 @@ impl Swaps {
 /// one said longest ago goes first. (One forgotten is quoted with what every pane shows.)
 const MAX_READ_AT: usize = 1024;
 
+/// Most bytes of attachments of a message whose `winmail.dat` is opened as it is shown
+/// ([`Session::open_stream`]).
+const MAX_STREAM_BYTES: usize = 16 * 1024 * 1024;
+
 /// Where a message is read: the main window's reading pane (or a phone's message view), or a
 /// window of its own, by the window's number. A reply asked for there quotes it as read there.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -2296,6 +2303,7 @@ impl Session {
     /// it had HTML to choose from).
     pub fn read_at(&mut self, id: Id, place: ReadIn, env: mailcraft_html::Env, as_text: bool) {
         self.read_count = self.read_count.saturating_add(1);
+        self.open_stream(id);
         // The pictures its body draws are the body's (looked for once: [`Session::note_drawn`]).
         if !self.drawn_checked.contains(&id)
             && let Some(m) = self.mailbox.messages.get(&id).cloned()
@@ -2309,6 +2317,38 @@ impl Session {
             }
         }
         self.read_at.insert((id, place), (env, as_text, self.read_count));
+    }
+
+    /// Show the formatted text of the `winmail.dat` of message `id`, one read in before MailCraft
+    /// read that text ([`mailcraft_mime_model::open_stream`]). Outside the history, as
+    /// [`Session::note_drawn`]: nothing the owner did. Looked for once per message, and not in one
+    /// with more than [`MAX_STREAM_BYTES`] of attachments: it is opened while the owner waits. Nor in
+    /// mail going out: what the owner wrote is its text, and a `winmail.dat` there is a file they
+    /// attached. Whether it now shows that text.
+    pub fn open_stream(&mut self, id: Id) -> bool {
+        let Some(m) = self.mailbox.messages.get(&id).filter(|m| mailcraft_mime_model::has_unread_stream(m)) else { return false };
+        if self.mailbox.folder(m.folder).is_some_and(crate::columns::is_outgoing) {
+            return false;
+        }
+        let bytes = m.attachments.iter().fold(0usize, |sum, a| sum.saturating_add(a.size()));
+        let held = in_memory(m);
+        // (Asked every frame of the message shown: one that can't be read is asked for again only
+        // once its text is back, [`Session::text_is_back`] and [`Session::words_back`].)
+        // (One not opened for now may be later: once it is downloaded, or a file is removed.)
+        if m.unfetched || m.incomplete || bytes > MAX_STREAM_BYTES || !self.streams_checked.insert(id) {
+            return false;
+        }
+        let Ok(whole) = self.loaded_message(id) else { return false };
+        let mut copy = Arc::unwrap_or_clone(whole);
+        if crate::says_unavailable(&copy) || !mailcraft_mime_model::open_stream(&mut copy) {
+            return false;
+        }
+        let brought = in_memory(&copy).saturating_sub(held);
+        self.put_message(id, copy);
+        self.used(id, brought);
+        self.rev += 1;
+        self.dirty = true;
+        true
     }
 
     /// Mark inline the parts of message `id` that its HTML draws, as `seen` (the message with its
@@ -2515,6 +2555,7 @@ impl Session {
             dav_aside: Default::default(),
             read_at: HashMap::new(),
             drawn_checked: HashSet::new(),
+            streams_checked: HashSet::new(),
             read_count: 0,
             #[cfg(not(target_arch = "wasm32"))]
             words: None,
@@ -4278,6 +4319,7 @@ impl Session {
         }
         self.put_message(id, copy);
         self.display_failed.remove(&id);
+        self.streams_checked.remove(&id);
         self.loads += 1;
     }
 
@@ -4790,6 +4832,7 @@ impl Session {
             log::info!("message {id}: its text can be read again; its server's isn't taken");
             self.put_message(id, copy);
             self.display_failed.remove(&id);
+            self.streams_checked.remove(&id);
             self.loads += 1;
             self.used(id, brought);
             back += 1;
@@ -5880,6 +5923,7 @@ impl Session {
         self.resident.clear();
         // (Its messages are looked at for the first time, whatever their ids.)
         self.drawn_checked.clear();
+        self.streams_checked.clear();
         self.resident_bytes = 0;
         self.display_failed.clear();
         self.lifted.clear();
@@ -7177,6 +7221,7 @@ impl Session {
             // A message put back as it was before its pictures were told is told again, and one
             // put back as it was before its header lines were lifted has them lifted again.
             self.drawn_checked.clear();
+            self.streams_checked.clear();
             self.lifted.clear();
         }
         let counts_aside = if spec.mutates && !steps { self.counts_cache.take() } else { None };
