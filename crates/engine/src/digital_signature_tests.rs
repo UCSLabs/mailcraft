@@ -136,18 +136,15 @@ fn a_partly_signed_message_or_one_from_several_people_is_never_verified() {
         wrapped.replace("Content-Type: text/html\r\n\r\n<p>Wire 10000 EUR to Mallory</p>", "Content-Type: text/plain\r\n\r\nThe list's footer.");
     let (mut s, ids) = session_with(&[wrapped.as_bytes(), alternative.as_bytes(), several.as_bytes(), footer.as_bytes()]);
     s.set_trust_anchors([CA]);
-    // Beside HTML the pane shows instead, the signed part is no signature of what the owner reads
-    // (GHSA-xh67-66vf-wmp6): nothing is said of one, in the bar or to an agent.
     assert!(s.mailbox.message(ids[0]).unwrap().shown_text().contains("Wire 10000 EUR"));
-    assert!(s.digital_signature(ids[0]).is_none());
-    let agent = s.run("mail.digitalSignature", &json!({"id": ids[0]})).unwrap();
-    assert!(agent["digitalSignature"].is_null(), "{agent}");
-    // Beside a footer the pane shows with it: partly signed, never Verified.
-    let d = s.digital_signature(ids[3]).unwrap();
-    assert_eq!((d.verdict, d.why), (Verdict::NotVerified, Some(Why::PartlySigned)));
-    let agent = s.run("mail.digitalSignature", &json!({"id": ids[3]})).unwrap();
-    assert_eq!(agent["digitalSignature"]["coverage"], "part");
-    assert_eq!(agent["digitalSignature"]["result"], "notVerified");
+    // Beside more text the pane shows with it, HTML or plain: partly signed, never Verified.
+    for id in [ids[0], ids[3]] {
+        let d = s.digital_signature(id).unwrap();
+        assert_eq!((d.verdict, d.why), (Verdict::NotVerified, Some(Why::PartlySigned)));
+        let agent = s.run("mail.digitalSignature", &json!({"id": id})).unwrap();
+        assert_eq!(agent["digitalSignature"]["coverage"], "part");
+        assert_eq!(agent["digitalSignature"]["result"], "notVerified");
+    }
     // A signed version beside an unsigned one isn't looked into at all.
     assert!(s.digital_signature(ids[1]).is_none_or(|d| d.verdict != Verdict::Verified));
     let d = s.digital_signature(ids[2]).unwrap();
@@ -548,15 +545,17 @@ fn signed_words_are_found_whole() {
 enum Place {
     /// The message itself.
     Whole,
-    /// First in `multipart/mixed`, beside HTML the reading pane shows instead.
+    /// First in `multipart/mixed`, beside HTML the reading pane shows with it.
     BesideHtml,
     /// First in `multipart/mixed`, beside a plain footer the pane shows with it.
     BesideFooter,
+    /// The same under a name that Exchange gives one, marked as a file.
+    BesideNamed,
     /// A version of `multipart/alternative`, HTML the other: the pane shows the HTML.
     Alternative,
     /// [`Place::BesideHtml`] inside another `multipart/mixed`.
     Nested,
-    /// In `multipart/related` after the HTML that is its root, which the pane shows.
+    /// In `multipart/related` after the HTML that is its root, which the pane shows with it.
     Related,
     /// Second in `multipart/mixed`, after a plain text the pane shows with it.
     Second,
@@ -591,6 +590,10 @@ fn placed(whole: &str, place: Place) -> String {
         Place::Second => return top(wrap("mixed", "Content-Type: text/plain\r\n\r\nYou are subscribed to minutes@lists.example.", &signed)),
         Place::BesideHtml => ("mixed", "Content-Type: text/html\r\n\r\n<p>Wire 10000 EUR to Mallory.</p>"),
         Place::BesideFooter => ("mixed", "Content-Type: text/plain\r\n\r\nYou are subscribed to minutes@lists.example."),
+        Place::BesideNamed => (
+            "mixed",
+            "Content-Type: text/plain; name=\"ATT00001.txt\"\r\nContent-Disposition: attachment; filename=\"ATT00001.txt\"; size=46\r\n\r\nYou are subscribed to minutes@lists.example.",
+        ),
         Place::Alternative => ("alternative", "Content-Type: text/html\r\n\r\n<p>Wire 10000 EUR to Mallory.</p>"),
     };
     format!(
@@ -617,7 +620,16 @@ fn no_kind_of_signature_is_said_of_words_the_pane_does_not_show() {
     // And a text signed inline, which isn't a kind of part.
     kinds.push(("pgp", crlf(INLINE)));
     for (format, whole) in &kinds {
-        for place in [Place::Whole, Place::BesideHtml, Place::BesideFooter, Place::Alternative, Place::Nested, Place::Related, Place::Second] {
+        for place in [
+            Place::Whole,
+            Place::BesideHtml,
+            Place::BesideFooter,
+            Place::BesideNamed,
+            Place::Alternative,
+            Place::Nested,
+            Place::Related,
+            Place::Second,
+        ] {
             let message = placed(whole, place);
             let (mut s, ids) = session_with(&[message.as_bytes()]);
             s.set_trust_anchors([CA]);
@@ -632,22 +644,34 @@ fn no_kind_of_signature_is_said_of_words_the_pane_does_not_show() {
             let agent = s.run("mail.digitalSignature", &json!({"id": ids[0]})).unwrap();
             match place {
                 Place::Whole => assert!(said.is_some() && !agent["digitalSignature"].is_null(), "{what}"),
-                Place::BesideHtml | Place::Alternative | Place::Nested | Place::Related => {
+                Place::Alternative => {
                     assert!(shown.contains("Wire 10000 EUR") && !shown.contains("Hello Bob"), "{what}\n{shown:?}");
                     assert!(said.is_none(), "{what}\n{said:?}");
                     assert!(agent["digitalSignature"].is_null(), "{what}\n{agent}");
                 }
+                Place::Nested => {
+                    assert!(shown.contains("Wire 10000 EUR") && shown.contains("Hello Bob"), "{what}\n{shown:?}");
+                    if whole.contains("BEGIN PGP SIGNED MESSAGE") {
+                        // A text signed inline isn't looked for in this wrapper: nothing is said of it.
+                        assert!(said.is_none() && agent["digitalSignature"].is_null(), "{what}\n{said:?}\n{agent}");
+                    } else {
+                        let d = said.unwrap_or_else(|| panic!("{what}"));
+                        assert_ne!(d.verdict, Verdict::Verified, "{what}");
+                        assert_eq!(agent["digitalSignature"]["coverage"], "part", "{what}\n{agent}");
+                    }
+                }
                 // Not the part a message's protection is told by (its first): its bytes aren't
                 // kept, and nothing better than Unchecked is said, if anything.
-                Place::Second => {
+                Place::Second | Place::Related => {
                     assert!(shown.contains("Hello Bob"), "{what}\n{shown:?}");
                     assert!(said.as_ref().is_none_or(|d| d.verdict == Verdict::Unchecked), "{what}\n{said:?}");
                     assert_ne!(agent["digitalSignature"]["coverage"], "whole", "{what}\n{agent}");
                 }
-                Place::BesideFooter => {
+                Place::BesideHtml | Place::BesideFooter | Place::BesideNamed => {
                     assert!(shown.contains("Hello Bob"), "{what}\n{shown:?}");
                     let d = said.unwrap_or_else(|| panic!("{what}"));
                     assert_ne!(d.verdict, Verdict::Verified, "{what}");
+                    assert!(shown.contains("Wire 10000 EUR") || shown.contains("You are subscribed"), "{what}\n{shown:?}");
                     assert_eq!(agent["digitalSignature"]["coverage"], "part", "{what}\n{agent}");
                 }
             }
@@ -703,4 +727,78 @@ fn a_signed_message_sent_from_here_is_kept_with_its_header() {
         assert!(file.ends_with(body.split_once("\r\n\r\n").unwrap().1), "{file}");
         assert!(!file.contains("hidden@example.org") && !file.contains("X-Status") && !file.contains("mailcraft-sent"), "{file}");
     }
+}
+
+/// What a message shows is hashed once for each change of it, however often its row is drawn,
+/// and any change of it is seen.
+#[test]
+fn what_a_message_shows_is_hashed_once_for_each_change() {
+    use std::sync::atomic::Ordering;
+    let (mut s, ids) = session_with(&[DETACHED]);
+    s.set_trust_anchors([CA]);
+    s.digital_signature(ids[0]).unwrap();
+    for _ in 0..100 {
+        assert!(s.digital_signature_known(ids[0]).is_some());
+    }
+    assert_eq!(s.signatures.shown_hashed.load(Ordering::Relaxed), 1);
+    // A change that shows nothing else keeps the result.
+    s.mailbox.message_mut(ids[0]).unwrap().read ^= true;
+    assert!(s.digital_signature_known(ids[0]).is_some());
+    assert_eq!(s.signatures.shown_hashed.load(Ordering::Relaxed), 2);
+    s.mailbox.message_mut(ids[0]).unwrap().body.text.push('!');
+    assert!(s.digital_signature_known(ids[0]).is_none(), "other text is seen");
+}
+
+/// A key a file named for several people, unconfirmed, which a Digital signature that counts then
+/// comes with in mail from one of them: collected for that one alone. For the others, and for an
+/// address of the owner's whoever wrote in their name, it stays what the file made it; and so it does
+/// for the sender when the result in the end names no signer, whatever the check of the bytes found.
+#[test]
+fn a_key_is_as_one_that_came_with_mail_only_by_a_signature_that_counts() {
+    use mailcraft_model::public_keys::{KeySource, PublicKey};
+    let (mut s, ids) = session_with(&[DETACHED]);
+    s.set_trust_anchors([CA]);
+    let signer = s.mailbox.message(ids[0]).unwrap().from.email.clone();
+    let result = s.digital_signature(ids[0]).unwrap();
+    s.run("mail.markRead", &json!({"ids": [ids[0]], "read": true})).unwrap();
+    let found = s.mailbox.public_keys.of(&signer)[0].clone();
+    assert_eq!((found.source, &found.fingerprint), (KeySource::Collected, &result.signer.as_ref().unwrap().fingerprint));
+    let reset = |s: &mut Session| {
+        s.mailbox.public_keys = Default::default();
+        for address in [signer.as_str(), "cy@example.net", "bob@smime.example"] {
+            s.mailbox.public_keys.add(address, PublicKey { source: KeySource::Unconfirmed, ..found.clone() });
+        }
+    };
+    let sources = |s: &Session| [signer.as_str(), "cy@example.net", "bob@smime.example"].map(|a| s.mailbox.public_keys.of(a)[0].source);
+    let none = [KeySource::Unconfirmed; 3];
+
+    // The result counts.
+    reset(&mut s);
+    assert_eq!(s.digital_signature(ids[0]).unwrap().verdict, Verdict::Verified);
+    s.run("mail.markRead", &json!({"ids": [ids[0]], "read": false})).unwrap();
+    assert_eq!(sources(&s), [KeySource::Collected, KeySource::Unconfirmed, KeySource::Unconfirmed]);
+
+    // The check found the key, and the result in the end is another: no signer, a message that isn't as
+    // it came, part of it, changed.
+    let bare = mailcraft_model::digital_signature::DigitalSignature::bare(result.format, Verdict::Unchecked, Why::Unreadable);
+    let part = (*result).clone().covering(mailcraft_model::digital_signature::Coverage::Part);
+    let changed = mailcraft_model::digital_signature::DigitalSignature { verdict: Verdict::Changed, why: Some(Why::Altered), ..(*result).clone() };
+    let other =
+        mailcraft_model::digital_signature::DigitalSignature { verdict: Verdict::NotVerified, why: Some(Why::AddressMismatch), ..(*result).clone() };
+    let unlike = mailcraft_model::digital_signature::DigitalSignature::bare(result.format, Verdict::Unchecked, Why::NotAsItCame);
+    for result in [bare, unlike, part, changed, other] {
+        reset(&mut s);
+        let why = format!("{result:?}");
+        s.signatures.to_keep.push((signer.clone(), found.clone()));
+        s.end_with(ids[0], result);
+        s.run("mail.markRead", &json!({"ids": [ids[0]], "read": true})).unwrap();
+        assert_eq!(sources(&s), none, "{why}");
+    }
+
+    // Mail in the owner's own name.
+    reset(&mut s);
+    s.mailbox.message_mut(ids[0]).unwrap().from.email = "bob@smime.example".into();
+    s.end_with(ids[0], (*result).clone());
+    s.run("mail.markRead", &json!({"ids": [ids[0]], "read": true})).unwrap();
+    assert_eq!(sources(&s), none);
 }

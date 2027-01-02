@@ -139,7 +139,8 @@ impl Lang {
     /// the end, after z). A letter written in more ways than one has them all, its own first
     /// (Romanian ş is an ș). Any other letter with an accent goes with the plain one, as in search.
     /// From Unicode's CLDR (`common/collation`), less the letters written as two (Czech ch, Hungarian
-    /// sz) and Finnish ü, which it has with y.
+    /// sz) and Finnish ü, which it has with y. German has none: its standard order there has ä, ö
+    /// and ü with a, o and u (only its phone books' has them as ae, oe and ue).
     pub fn own_letters(self) -> &'static [(&'static str, char)] {
         match self {
             Lang::Spanish => &[("ñ", 'n')],

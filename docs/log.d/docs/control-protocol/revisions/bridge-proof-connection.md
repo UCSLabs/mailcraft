@@ -1,0 +1,1 @@
+| 2026-12-19 | minor | the `auth.challenge` proof covers a direction label and both ends of the connection (`mailcraft-control-v2 app-to-bridge`), so a program that passes the challenge on to the app is sent no key; the earlier proof is neither made nor taken, so the bridge and the app must be of the same release |

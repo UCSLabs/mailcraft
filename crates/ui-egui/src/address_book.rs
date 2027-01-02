@@ -177,6 +177,11 @@ impl Drop for Pending {
 }
 
 impl AddressBook {
+    /// The account whose address list it shows.
+    pub(crate) fn account(&self) -> Id {
+        self.account
+    }
+
     fn new(account: Id, opening: u64) -> Self {
         Self {
             account,
@@ -446,7 +451,7 @@ impl MailApp {
         let held = self.address_lists.iter().find(|h| h.account == account).and_then(|h| h.list.as_ref());
         let (have, own_not_held) = (held.map(|list| list.sequence), held.is_some_and(|list| list.own_addresses.is_none()));
         let started = ews_address_list_request(&self.session, account)
-            .map(|request| EwsResolveRequest { address_list_held: have, own_not_held, ..request })
+            .map(|request| EwsResolveRequest { address_list_held: have, own_not_held, quiet, ..request })
             .map_err(|e| tl!(&e.to_string()).to_string())
             .map_err(|error| (error, None))
             .and_then(|r| self.start_job(r, ""))

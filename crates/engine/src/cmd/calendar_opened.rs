@@ -154,7 +154,7 @@ fn address(v: &Value) -> Result<String, CmdError> {
 }
 
 /// The account a command means: the one it names, else the first that a calendar can be opened under.
-fn account_of(s: &Session, v: &Value) -> Result<Id, CmdError> {
+pub(crate) fn account_of(s: &Session, v: &Value) -> Result<Id, CmdError> {
     match p::id(v, "account") {
         Some(id) => {
             let account = s.mailbox.account(id).ok_or_else(|| failed!("no account with id {id}", id))?;

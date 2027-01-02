@@ -85,6 +85,13 @@ fn a_name_with_an_accent_is_with_its_letter() {
     }
 }
 
+/// So it is where Unicode has the letter with the accent before the plain one, as in Greek.
+#[test]
+fn the_plain_one_of_two_greek_names_comes_first() {
+    let (s, _) = session(&[("Άννα", "", ""), ("Αννα", "", ""), ("Βίκυ", "", "")]);
+    assert_eq!(names(&s), ["Αννα", "Άννα", "Βίκυ"]);
+}
+
 /// A letter the window's language has in its alphabet keeps its place there.
 #[test]
 fn a_letter_of_the_languages_own_has_its_own_place() {

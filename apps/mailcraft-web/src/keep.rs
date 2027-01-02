@@ -18,13 +18,22 @@
 //!   when what is stored really changed ([`Keeper::heard`]); and what is stored is compared with
 //!   what this page last saw there before each write. A tab that is behind writes nothing, then
 //!   or later, until the owner reloads the page or chooses to replace it.
-//! - **I3** A mailbox stored by an older version opens and saves as it always did (nothing new is
-//!   stored beside it); a look around (`?sample`, `?empty`) never writes; a storage that refuses a
-//!   write (full) is said as before, leaves everything as it was, and the next save tries again.
+//! - **I3** A mailbox stored by an older version opens and saves as it always did (nothing is
+//!   stored beside it, but for I6); a look around (`?sample`, `?empty`) never writes; a storage that
+//!   refuses a write (full) is said as before, leaves the stored mailbox as it was (what I6 keeps
+//!   beside it can only have turned to holding it back), and the next save tries again.
 //! - **I4** Nothing here panics.
 //! - **I5** Once the owner removed MailCraft's data ([`wipe`]), nothing of it is left in the storage
 //!   and this page writes none again, neither the mailbox nor the settings; nor does another tab that
 //!   was open ([`Keeper::heard`], [`settings_gone`]).
+//! - **I6** A mailbox the window holds back until the owner confirms its servers (one opened from
+//!   a file) is never trusted because it was stored here. While one is stored, [`UNCONFIRMED_KEY`]
+//!   is there beside it, and a start of the page that finds it, or can't tell, holds the window
+//!   back again ([`Opened::Mailbox`]). It is put there before such a mailbox is written, and taken
+//!   away only after one that isn't held back was. It says nothing of which text it was put there
+//!   for: whatever stops between two writes (a full storage, a page that ends, another tab), what
+//!   is stored is held back; at worst the owner's own mailbox is, until this window saves it or,
+//!   after a new start, its servers are confirmed.
 //!
 //! The mailbox is one key, written in one go, so a page that opens while another saves reads the
 //! old text or the new one, whole.
@@ -38,6 +47,10 @@ pub const MAILBOX_KEY: &str = "mailcraft.mailbox.v1";
 pub const UI_KEY: &str = "mailcraft.ui.v1";
 /// What every key of MailCraft's begins with, those of older versions too.
 const OURS: &str = "mailcraft.";
+
+/// There, whatever it holds, while the stored mailbox is held back until its servers are
+/// confirmed (I6).
+pub const UNCONFIRMED_KEY: &str = "mailcraft.mailbox.v1.unconfirmed";
 
 /// The browser's storage, as the keeper uses it. An error is what to tell the owner.
 pub trait Store {
@@ -57,17 +70,23 @@ pub struct Wiped {
 }
 
 /// Remove every key of MailCraft's (I5), and look again that each is gone. The keeper writes nothing
-/// from here on, whatever comes of it; keys of other programs on the same address are left.
+/// from here on, whatever comes of it; keys of other programs on the same address are left. What
+/// holds the mailbox back goes after it, and stays while it does (I6).
 pub fn wipe(keeper: &mut Keeper, store: &impl Store) -> Wiped {
     keeper.mode = Mode::Removed;
     let mut wiped = Wiped::default();
     let ours = |keys: Vec<String>| keys.into_iter().filter(|key| key.starts_with(OURS)).collect::<Vec<_>>();
-    let keys = match store.keys() {
+    let mut keys = match store.keys() {
         Ok(keys) => ours(keys),
         // (What is there isn't known: the ones this version writes, at least.)
-        Err(_) => vec![MAILBOX_KEY.to_string(), UI_KEY.to_string()],
+        Err(_) => vec![MAILBOX_KEY.to_string(), UI_KEY.to_string(), UNCONFIRMED_KEY.to_string()],
     };
+    keys.sort_by_key(|key| key == UNCONFIRMED_KEY);
     for key in keys {
+        if key == UNCONFIRMED_KEY && store.get(MAILBOX_KEY) != Ok(None) {
+            wiped.failed.push((key, "it stays while the mailbox does".to_string()));
+            continue;
+        }
         match store.remove(&key).and_then(|()| store.get(&key)) {
             Ok(None) => wiped.removed += 1,
             Ok(Some(_)) => wiped.failed.push((key, "it is still there".to_string())),
@@ -179,11 +198,22 @@ pub fn fingerprint(text: &str) -> u64 {
     hasher.finish()
 }
 
+/// Whether what is stored is held back until its servers are confirmed (I6): so too when that
+/// can't be read.
+fn held_back(store: &impl Store) -> bool {
+    store.get(UNCONFIRMED_KEY) != Ok(None)
+}
+
+fn hold_back(store: &impl Store) -> Result<(), String> {
+    store.set(UNCONFIRMED_KEY, "1")
+}
+
 /// What the page found kept in the browser.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Opened<M> {
-    /// A mailbox: saves go there from now on.
-    Mailbox(M),
+    /// A mailbox: saves go there from now on. `held_back`: it was stored while the window held it
+    /// back until its servers were confirmed, so this window holds it back too (I6).
+    Mailbox { mailbox: M, held_back: bool },
     /// Nothing stored: the first save goes there.
     Nothing,
     /// Left as it is (I1): why, and whether its text was seen (`false`: the storage itself
@@ -194,12 +224,14 @@ pub enum Opened<M> {
 /// Read what is stored, and take it as a mailbox with `read` (I1): the keeper, and what was
 /// found. Every start of the page goes through here.
 pub fn open_stored<M>(store: &impl Store, read: impl FnOnce(&str) -> Result<M, String>) -> (Keeper, Opened<M>) {
+    // (Looked at before the text and after it: another tab may store one or the other between.)
+    let before = held_back(store);
     let (mut keeper, stored) = Keeper::open(store, false);
     let opened = match stored {
         Ok(Some(text)) => match read(&text) {
             Ok(mailbox) => {
                 keeper.readable();
-                Opened::Mailbox(mailbox)
+                Opened::Mailbox { mailbox, held_back: before || held_back(store) }
             }
             Err(why) => {
                 keeper.unreadable();
@@ -332,7 +364,8 @@ impl Keeper {
         }
     }
 
-    /// Write `text` when this page may (I1–I3).
+    /// Write `text` when this page may (I1–I3); `unconfirmed`: the window holds it back until its
+    /// servers are confirmed (I6).
     // lean: the compare and the write are one synchronous turn of this page, and one tab keeps
     // the mailbox (Web Locks); but another page can write between them: a tab still running an
     // older version of MailCraft (it takes no lock and compares nothing), or, in a browser without
@@ -340,7 +373,7 @@ impl Keeper {
     // that window can't be closed from here; the other write is found at this page's next save
     // or from the storage event, and from then on this page writes nothing. Reading the stored
     // text back costs as much as writing it, once a save, at most every few seconds.
-    pub fn save(&mut self, store: &impl Store, text: &str) -> Result<(), Unkept> {
+    pub fn save_as(&mut self, store: &impl Store, text: &str, unconfirmed: bool) -> Result<(), Unkept> {
         let seen = match &self.mode {
             Mode::LookAround | Mode::Removed => return Err(Unkept::LookAround),
             Mode::Read(_) | Mode::Held(_) => return Err(Unkept::Held),
@@ -361,15 +394,41 @@ impl Keeper {
             self.mode = Mode::Behind;
             return Err(Unkept::Behind);
         }
+        self.write(store, text, unconfirmed)
+    }
+
+    /// `text` stored, and [`UNCONFIRMED_KEY`] with it as I6 says. Every write of the mailbox is
+    /// this one.
+    // lean: where two tabs can write at once (no Web Locks, as above), each looks again after its
+    // own last write, and puts the key back when the other's came between: the tab whose look is
+    // last sees both. Only a page that ends between its removal and its look, in that same
+    // instant, is left out; localStorage has nothing to close that with.
+    fn write(&mut self, store: &impl Store, text: &str, unconfirmed: bool) -> Result<(), Unkept> {
+        if unconfirmed {
+            hold_back(store).map_err(Unkept::Failed)?;
+        }
         store.set(MAILBOX_KEY, text).map_err(Unkept::Failed)?;
-        self.mode = Mode::Kept(Some(fingerprint(text)));
+        let ours = Some(fingerprint(text));
+        self.mode = Mode::Kept(ours);
+        if unconfirmed {
+            if store.get(UNCONFIRMED_KEY) == Ok(None) {
+                hold_back(store).map_err(Unkept::Failed)?;
+            }
+        } else if held_back(store) && stored_now(store) == Ok(ours) {
+            // (One the storage won't let go of holds this mailbox back at the next start.)
+            let _ = store.remove(UNCONFIRMED_KEY);
+            if stored_now(store) != Ok(ours) {
+                let _ = hold_back(store);
+            }
+        }
         Ok(())
     }
 
     /// The owner's choice to write `text` over what is stored, while the page is held or behind
     /// and no other tab keeps the mailbox; `expected`: the fingerprint of what the owner was
     /// shown there and downloaded, or `None` for nothing stored. It is always compared (I1).
-    pub fn replace(&mut self, store: &impl Store, text: &str, expected: Option<u64>) -> Result<(), Unkept> {
+    /// `unconfirmed` as for [`Keeper::save_as`].
+    pub fn replace_as(&mut self, store: &impl Store, text: &str, expected: Option<u64>, unconfirmed: bool) -> Result<(), Unkept> {
         match self.mode {
             Mode::LookAround | Mode::Removed => return Err(Unkept::LookAround),
             Mode::Held(None) => return Err(Unkept::Unreadable),
@@ -389,8 +448,6 @@ impl Keeper {
         if now != expected {
             return Err(Unkept::Changed);
         }
-        store.set(MAILBOX_KEY, text).map_err(Unkept::Failed)?;
-        self.mode = Mode::Kept(Some(fingerprint(text)));
-        Ok(())
+        self.write(store, text, unconfirmed)
     }
 }

@@ -12,6 +12,11 @@
 //!
 //! A search word matches the start of a word ([`starts_in`]): `meet` finds `Meeting`. Several
 //! search words must be found one after another (a phrase).
+//!
+//! The People list puts names in order by the same letters ([`name_order`]) and lists each under
+//! its first ([`first_letter`]), with what a word of search ([`fold`]) leaves out: spaces and
+//! punctuation, all of a long name, and the letters the window's language has of its own, each at
+//! its place in the alphabet (`Lang::own_letters`, #3702).
 
 use std::ops::Range;
 

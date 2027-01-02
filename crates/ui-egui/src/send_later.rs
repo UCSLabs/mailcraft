@@ -15,9 +15,10 @@ use std::sync::Arc;
 use egui::Ui;
 use mailcraft_model::{Id, Message};
 use mailcraft_time::DateTime;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::MailApp;
+use crate::agent_gate::{Item, Press, send_pressed};
 use crate::forms::kit;
 use crate::theme::Tokens;
 
@@ -41,6 +42,8 @@ pub enum Outcome {
 /// The dialog's state: the date and the time as typed.
 pub struct Ask {
     mode: Mode,
+    /// The message being written that it was opened for.
+    compose: Option<Id>,
     date: String,
     time: String,
     error: String,
@@ -70,6 +73,7 @@ impl Ask {
         let wall = s.wall_at(at);
         Some(Ask {
             mode,
+            compose: s.compose_id(),
             date: wall.date.iso(),
             time: kit::clock_text(u32::from(wall.hour) * 60 + u32::from(wall.minute), s.prefs.twelve_hour),
             error: String::new(),
@@ -134,6 +138,9 @@ impl Ask {
         // Delay Delivery can be taken off again.
         if self.mode == Mode::Delay && app.session.compose.as_ref().is_some_and(|c| c.send_at.is_some()) && ui.link(tl!("Remove the delay")).clicked()
         {
+            if self.another(app) {
+                return Outcome::Open;
+            }
             return match app.execute("compose.delay", json!({"at": null})) {
                 Ok(_) => Outcome::Close,
                 Err(e) => {
@@ -143,23 +150,58 @@ impl Ask {
             };
         }
         let ok_label = if self.mode == Mode::Send { tl!("Send") } else { tl!("OK") };
-        let (ok, cancel) = crate::dialogs::buttons(ui, ok_label, true);
+        let (ok, cancel) = crate::dialogs::ok_cancel(ui, ok_label, true);
         if cancel {
             return Outcome::Close;
         }
-        if ok || pass.submit { self.go(app) } else { Outcome::Open }
+        // (Delay Delivery sends nothing.)
+        let item = match self.mode {
+            Mode::Delay => None,
+            Mode::Send => self.compose.map(Item::Compose),
+            Mode::Change(id) => Some(Item::Message(id)),
+        };
+        let mut press = item.map_or(if ok.clicked() { Press::Sends } else { Press::No }, |item| send_pressed(app, "later", item, &ok));
+        if pass.submit && press == Press::No && !ok.clicked() {
+            press = Press::Asks;
+        }
+        if press == Press::No { Outcome::Open } else { self.go(app, press) }
+    }
+
+    /// What it runs.
+    pub(crate) fn runs(&self) -> Vec<(&'static str, Value)> {
+        vec![match self.mode {
+            Mode::Delay => ("compose.delay", json!({})),
+            Mode::Send => ("compose.sendLater", json!({})),
+            Mode::Change(id) => ("mail.setSendTime", json!({"id": id})),
+        }]
+    }
+
+    /// Whether another message is being written in front than the one the dialog was opened for, which the
+    /// commands would then take: said in the dialog, and nothing is run.
+    fn another(&mut self, app: &MailApp) -> bool {
+        let another = !matches!(self.mode, Mode::Change(_)) && app.session.compose_id() != self.compose;
+        if another {
+            self.error = tl!("Nothing was done: what you were asked about has changed since. Ask again.").to_string();
+        }
+        another
     }
 
     /// OK: run the command for the time typed. A refusal is said in the dialog, which stays.
-    fn go(&mut self, app: &mut MailApp) -> Outcome {
+    pub(crate) fn go(&mut self, app: &mut MailApp, press: Press) -> Outcome {
+        if self.another(app) {
+            return Outcome::Open;
+        }
         let Some(at) = self.at(app) else {
             self.error = tl!("Enter a date and a time.").to_string();
             return Outcome::Open;
         };
         let ran = match self.mode {
             Mode::Delay => app.execute("compose.delay", json!({"at": at})),
+            // (By a key, `MailApp::run` asks when an agent had a hand in it.)
+            Mode::Send if press == Press::Sends => crate::agent_gate::send(app, press, "compose.sendLater", json!({"at": at})),
             Mode::Send => app.run("compose.sendLater", json!({"at": at})),
-            Mode::Change(id) => app.execute("mail.setSendTime", json!({"id": id, "at": at})),
+            Mode::Change(id) if press == Press::Sends => crate::agent_gate::send(app, press, "mail.setSendTime", json!({"id": id, "at": at})),
+            Mode::Change(id) => app.run("mail.setSendTime", json!({"id": id, "at": at})),
         };
         match ran {
             Ok(_) => Outcome::Close,
