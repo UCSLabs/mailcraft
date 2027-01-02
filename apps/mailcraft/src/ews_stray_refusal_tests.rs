@@ -480,15 +480,29 @@ fn three_accounts_with_one_sign_in_share_the_one_more_try() {
         for account in 1..=3 {
             assert!(whole_run(&server, account).errors.is_empty());
         }
+        let known = crate::ews_known_sign_in::of_this_run();
+        let asked = known.asking(&server.url, Secret::basic(USER, PASSWORD).unwrap().expose());
+        let before = known.now();
         server.misbehaves.lock().unwrap().changed = true;
-        let together = Barrier::new(3);
-        // Each goes on, round after round, until the owner is asked for the password.
+        let (together, until) = (Barrier::new(3), Instant::now() + Duration::from_secs(60));
+        // Each goes on, round after round, until the owner is asked for the password: in the first
+        // round that begins once it was turned down, at the latest. (A round beside another's try
+        // sends nothing and is over at once, so how many of them there are says nothing.)
         std::thread::scope(|threads| {
             for account in 1..=3 {
-                let (server, together) = (&server, &together);
+                let (server, together, known, asked) = (&server, &together, &known, &asked);
                 threads.spawn(move || {
                     together.wait();
-                    assert!((0..200).any(|_| whole_run(server, account).auth_refused));
+                    loop {
+                        let turned_down = known.turned_down_since(asked, before);
+                        let went = whole_run(server, account);
+                        if went.auth_refused {
+                            break;
+                        }
+                        assert!(!turned_down, "account {account} isn't told: {:?}", went.errors);
+                        assert!(Instant::now() < until, "the one more try doesn't end: {:?}", went.errors);
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
                 });
             }
         });

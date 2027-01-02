@@ -540,12 +540,13 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     if !landed.is_empty() {
         let pictures = Pictures::of(ctx);
         let mut pictures = pictures.lock().unwrap_or_else(|e| e.into_inner());
+        let mut rounds = pictures.rounds_left(frame);
         for (message, url, answer, keep) in landed {
             state.spend(message, 0, answer.as_ref().map_or(0, Vec::len));
             // Whatever came is a stranger's bytes: a picture within the limits, or nothing.
             let outcome = match answer {
                 Ok(bytes) if bytes.len() > MAX_BYTES => Err(Arc::from(tl!("it is too large to show"))),
-                Ok(bytes) if images::seems_a_picture(&bytes) => Ok(bytes),
+                Ok(bytes) if images::seems_a_picture(&bytes, &mut rounds) => Ok(bytes),
                 Ok(bytes) => Err(Arc::from(images::not_a_picture(&bytes))),
                 Err(why) => Err(why),
             };
@@ -992,7 +993,7 @@ fn remembered(app: &mut MailApp, ui: &mut Ui, senders: Vec<String>, domains: Vec
 fn subject(app: &MailApp, p: &Value) -> Result<Arc<Message>, String> {
     let id = match p.get("message") {
         None | Some(Value::Null) => app.session.reading().ok_or_else(|| tl!("Select a message first").to_string())?,
-        Some(id) => id.as_u64().ok_or_else(|| "`message` is a message's id".to_string())?,
+        Some(id) => mailcraft_engine::p::whole(id).ok_or_else(|| "`message` is a message's id".to_string())?,
     };
     app.session.mailbox.messages.get(&id).cloned().ok_or_else(|| format!("no message with id {id}"))
 }

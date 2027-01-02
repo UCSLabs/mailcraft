@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use crate::keep::*;
+
+/// Something another tab does to what is stored.
+type Step = Box<dyn Fn(&mut HashMap<String, String>)>;
 
 /// The browser's storage for one origin, shared by every tab; `full` refuses that many writes.
 #[derive(Default)]
@@ -12,23 +15,78 @@ struct Fake {
     items: RefCell<HashMap<String, String>>,
     full: Cell<usize>,
     writes: Cell<usize>,
+    /// The most text the storage holds, keys and values together, as a browser's quota is.
+    quota: Cell<Option<usize>>,
+    /// The page ends after this many more changes: none after them is made.
+    ends_after: Cell<Option<usize>>,
+    /// How often this tab has looked or written, and what another does right after which of those.
+    turns: Cell<usize>,
+    between: RefCell<VecDeque<(usize, Step)>>,
+}
+
+impl Fake {
+    /// Whether the next change is made at all.
+    fn runs(&self) -> bool {
+        match self.ends_after.get() {
+            Some(0) => false,
+            left => {
+                self.ends_after.set(left.map(|n| n - 1));
+                true
+            }
+        }
+    }
+    /// After each look and write: what another tab does then.
+    fn others(&self) {
+        self.turns.set(self.turns.get() + 1);
+        while self.between.borrow().front().is_some_and(|(after, _)| *after <= self.turns.get()) {
+            let step = self.between.borrow_mut().pop_front();
+            if let Some((_, step)) = step {
+                step(&mut self.items.borrow_mut());
+            }
+        }
+    }
+    fn size(&self) -> usize {
+        self.items.borrow().iter().map(|(k, v)| k.len() + v.len()).sum()
+    }
+}
+
+/// A mailbox that isn't held back, saved or put in place of the stored one.
+impl Keeper {
+    fn save(&mut self, store: &impl Store, text: &str) -> Result<(), Unkept> {
+        self.save_as(store, text, false)
+    }
+    fn replace(&mut self, store: &impl Store, text: &str, expected: Option<u64>) -> Result<(), Unkept> {
+        self.replace_as(store, text, expected, false)
+    }
 }
 
 impl Store for Fake {
     fn get(&self, key: &str) -> Result<Option<String>, String> {
-        Ok(self.items.borrow().get(key).cloned())
+        let found = self.items.borrow().get(key).cloned();
+        self.others();
+        Ok(found)
     }
     fn set(&self, key: &str, value: &str) -> Result<(), String> {
         if self.full.get() > 0 {
             self.full.set(self.full.get() - 1);
             return Err("full".into());
         }
-        self.writes.set(self.writes.get() + 1);
-        self.items.borrow_mut().insert(key.into(), value.into());
+        let others: usize = self.items.borrow().iter().filter(|(k, _)| *k != key).map(|(k, v)| k.len() + v.len()).sum();
+        if self.quota.get().is_some_and(|quota| others + key.len() + value.len() > quota) {
+            return Err("full".into());
+        }
+        if self.runs() {
+            self.writes.set(self.writes.get() + 1);
+            self.items.borrow_mut().insert(key.into(), value.into());
+        }
+        self.others();
         Ok(())
     }
     fn remove(&self, key: &str) -> Result<(), String> {
-        self.items.borrow_mut().remove(key);
+        if self.runs() {
+            self.items.borrow_mut().remove(key);
+        }
+        self.others();
         Ok(())
     }
     fn keys(&self) -> Result<Vec<String>, String> {
@@ -374,7 +432,7 @@ fn every_start_takes_what_is_stored_as_a_mailbox_or_holds_it() {
     assert_eq!(corrupt.mailbox().as_deref(), Some("{broken"));
     let good = Fake::with("mailbox");
     let (mut tab, opened) = open_stored(&good, read);
-    assert_eq!(opened, Opened::Mailbox(7));
+    assert_eq!(opened, Opened::Mailbox { mailbox: 7, held_back: false });
     tab.save(&good, "saved").unwrap();
     let empty = Fake::default();
     let (mut tab, opened) = open_stored(&empty, read);
@@ -528,7 +586,7 @@ fn removing_the_data_leaves_nothing_and_nothing_comes_back() {
 fn a_removal_the_browser_refuses_names_what_is_left() {
     let mut tab = Keeper::held();
     let wiped = super::keep::wipe(&mut tab, &Locked);
-    assert_eq!((wiped.removed, wiped.failed.len()), (0, 2));
+    assert_eq!((wiped.removed, wiped.failed.len()), (0, 3));
     assert_eq!(tab.save(&Locked, "x"), Err(Unkept::LookAround), "and still nothing is written");
 }
 
@@ -538,4 +596,312 @@ fn another_tab_stops_keeping_settings_when_they_are_removed() {
     assert!(settings_gone(Some(UI_KEY), None) && settings_gone(None, None));
     assert!(!settings_gone(Some(UI_KEY), Some("{}")), "changed there, not removed");
     assert!(!settings_gone(Some(MAILBOX_KEY), None) && !settings_gone(Some("other-program"), None));
+}
+
+// I6: a mailbox the window holds back until its servers are confirmed is never trusted because it
+// was stored here.
+
+/// What a start of the page finds: the stored text, and whether it is held back.
+fn start(store: &impl Store) -> (Option<String>, bool) {
+    match open_stored(store, |text| Ok(text.to_string())).1 {
+        Opened::Mailbox { mailbox, held_back } => (Some(mailbox), held_back),
+        Opened::Nothing => (None, false),
+        Opened::Held { why, .. } => panic!("{why}"),
+    }
+}
+
+#[test]
+fn a_mailbox_stored_while_unconfirmed_is_held_back_at_the_next_start() {
+    // Nothing stored yet (a first visit): autosave stores the file's mailbox.
+    let store = Fake::default();
+    let mut tab = opened(&store);
+    tab.save_as(&store, "the file's mailbox", true).unwrap();
+    assert_eq!(start(&store), (Some("the file's mailbox".into()), true));
+    // So is each later save while it waits.
+    tab.save_as(&store, "the file's mailbox, changed", true).unwrap();
+    assert_eq!(start(&store), (Some("the file's mailbox, changed".into()), true));
+    // The owner kept a mailbox of their own, and replaced it with the file's.
+    let store = Fake::with("own");
+    let (mut tab, _) = Keeper::open(&store, false);
+    tab.unreadable();
+    tab.replace_as(&store, "the file's mailbox", Some(fingerprint("own")), true).unwrap();
+    assert_eq!(start(&store), (Some("the file's mailbox".into()), true));
+}
+
+#[test]
+fn a_confirmed_mailbox_is_trusted_at_the_next_start() {
+    let store = Fake::default();
+    let mut tab = opened(&store);
+    tab.save_as(&store, "the file's mailbox", true).unwrap();
+    // Confirm Servers saves it again, no longer held back.
+    tab.save_as(&store, "the file's mailbox", false).unwrap();
+    assert_eq!(start(&store), (Some("the file's mailbox".into()), false));
+    assert!(store.items.borrow().get(UNCONFIRMED_KEY).is_none());
+    // So does a mailbox of the owner's that replaces it (File › New).
+    let mut tab = opened(&store);
+    tab.save_as(&store, "waits", true).unwrap();
+    tab.save(&store, "new and empty").unwrap();
+    assert_eq!(start(&store), (Some("new and empty".into()), false));
+    // And the owner's Replace the Stored Mailbox with one that isn't held back.
+    let (mut tab, _) = Keeper::open(&store, false);
+    tab.unreadable();
+    tab.replace_as(&store, "waits", Some(fingerprint("new and empty")), true).unwrap();
+    assert_eq!(start(&store), (Some("waits".into()), true));
+    let (mut tab, _) = Keeper::open(&store, false);
+    tab.unreadable();
+    tab.replace(&store, "own again", Some(fingerprint("waits"))).unwrap();
+    assert_eq!(start(&store), (Some("own again".into()), false));
+}
+
+#[test]
+fn a_mailbox_stored_with_nothing_beside_it_opens_as_it_always_did() {
+    // (Stored by an older version, or by this one while nothing was held back.)
+    let store = Fake::with("own");
+    assert_eq!(start(&store), (Some("own".into()), false));
+    let mut tab = opened(&store);
+    tab.save(&store, "own, changed").unwrap();
+    assert_eq!(start(&store), (Some("own, changed".into()), false));
+    assert_eq!(store.items.borrow().len(), 1, "nothing is stored beside it");
+}
+
+/// The file's author sizes it just under the browser's quota, so that the file is stored and the
+/// next save of it, a little longer, is refused. What is stored is still the file.
+#[test]
+fn a_held_back_mailbox_whose_next_save_is_refused_is_still_held_back() {
+    let store = Fake::default();
+    let mut tab = opened(&store);
+    let file = "f".repeat(60);
+    tab.save_as(&store, &file, true).unwrap();
+    store.quota.set(Some(store.size()));
+    for longer in [format!("{file}, read"), format!("{file}, read again")] {
+        assert!(matches!(tab.save_as(&store, &longer, true), Err(Unkept::Failed(_))));
+        assert_eq!(start(&store), (Some(file.clone()), true));
+    }
+    // Confirmed, with a save that is refused as well: what is stored still waits.
+    assert!(matches!(tab.save(&store, &format!("{file}, confirmed")), Err(Unkept::Failed(_))));
+    assert_eq!(start(&store), (Some(file), true));
+    // And once there is room, it doesn't.
+    store.quota.set(None);
+    tab.save(&store, "confirmed").unwrap();
+    assert_eq!(start(&store), (Some("confirmed".into()), false));
+}
+
+/// The owner's own mailbox, and a file's: what every text of one starts with.
+const OWN: &str = "own";
+const FILE: &str = "the file's";
+
+/// Every way a tab writes a mailbox: over the owner's or a file's, one that waits or doesn't, as a
+/// save or as the owner's replace.
+fn every_write() -> Vec<(&'static str, bool, bool, bool)> {
+    let mut all = Vec::new();
+    for (stored, stored_waits) in [(OWN, false), (FILE, true)] {
+        for waits in [false, true] {
+            for replace in [false, true] {
+                all.push((stored, stored_waits, waits, replace));
+            }
+        }
+    }
+    all
+}
+
+/// A tab that may save to `store`, or only replace what it holds.
+fn ready(store: &Fake, replace: bool) -> Keeper {
+    let (mut tab, _) = Keeper::open(store, false);
+    if replace {
+        tab.unreadable()
+    } else {
+        tab.readable()
+    }
+    tab
+}
+
+/// One of them made in `store`, which holds `stored` as it was left.
+fn write_from(tab: &mut Keeper, store: &Fake, stored: &str, text: &str, waits: bool, replace: bool) -> Result<(), Unkept> {
+    if replace { tab.replace_as(store, text, Some(fingerprint(stored)), waits) } else { tab.save_as(store, text, waits) }
+}
+
+fn write(store: &Fake, stored: &str, text: &str, waits: bool, replace: bool) -> Result<(), Unkept> {
+    write_from(&mut ready(store, replace), store, stored, text, waits, replace)
+}
+
+fn holding(stored: &str, waits: bool) -> Fake {
+    let store = Fake::with(stored);
+    if waits {
+        store.set(UNCONFIRMED_KEY, "1").unwrap();
+    }
+    store
+}
+
+/// Whatever is refused and wherever the page ends, a text that waits is never found trusted.
+#[test]
+fn a_write_cut_short_anywhere_never_leaves_a_waiting_mailbox_trusted() {
+    for (stored, stored_waits, waits, replace) in every_write() {
+        let new = if waits { "the file's, changed" } else { "own, changed" };
+        let safe = |store: &Fake, how: &str| {
+            let (text, held) = start(store);
+            let text = text.unwrap();
+            assert!(held || !text.starts_with(FILE), "{how}: {stored} -> {new} (replace: {replace}): {text} is trusted");
+        };
+        // The page ends after each change, before the next.
+        for changes in 0..4 {
+            let store = holding(stored, stored_waits);
+            store.ends_after.set(Some(changes));
+            let _ = write(&store, stored, new, waits, replace);
+            safe(&store, "ends");
+        }
+        // The storage refuses each write in turn, or has room for so much and no more.
+        for refused in 1..4 {
+            let store = holding(stored, stored_waits);
+            store.full.set(refused);
+            let _ = write(&store, stored, new, waits, replace);
+            safe(&store, "refuses");
+        }
+        for room in 0..80 {
+            let store = holding(stored, stored_waits);
+            store.quota.set(Some(store.size() + room));
+            let _ = write(&store, stored, new, waits, replace);
+            safe(&store, "full");
+        }
+    }
+}
+
+/// Without the browser's locks two tabs may write in the same instant, each having compared
+/// before the other wrote: however the looks and writes of one fall between the other's, a file's
+/// mailbox is not left trusted.
+#[test]
+fn two_tabs_writing_at_once_never_leave_a_waiting_mailbox_trusted() {
+    const THEIRS: &str = "the file's, from the other tab";
+    const OWN_THERE: &str = "own, from the other tab";
+    let put = |items: &mut HashMap<String, String>, key: &str, value: &str| drop(items.insert(key.into(), value.into()));
+    let mut tried = 0;
+    // What `Keeper::write` does there, a look or a write at a time.
+    let steps = |waits: bool| -> Vec<Step> {
+        if waits {
+            return vec![
+                Box::new(move |items| put(items, UNCONFIRMED_KEY, "1")),
+                Box::new(move |items| put(items, MAILBOX_KEY, THEIRS)),
+                Box::new(move |items| {
+                    items.entry(UNCONFIRMED_KEY.into()).or_insert("1".into());
+                }),
+            ];
+        }
+        let lets_go = std::rc::Rc::new(Cell::new(false));
+        let (looked, removes, again) = (lets_go.clone(), lets_go.clone(), lets_go);
+        vec![
+            Box::new(move |items| put(items, MAILBOX_KEY, OWN_THERE)),
+            Box::new(move |items| looked.set(items.contains_key(UNCONFIRMED_KEY) && items[MAILBOX_KEY] == OWN_THERE)),
+            Box::new(move |items| {
+                if removes.get() {
+                    items.remove(UNCONFIRMED_KEY);
+                }
+            }),
+            Box::new(move |items| {
+                if again.get() && items[MAILBOX_KEY] != OWN_THERE {
+                    put(items, UNCONFIRMED_KEY, "1");
+                }
+            }),
+        ]
+    };
+    for (stored, stored_waits, waits, replace) in every_write() {
+        let new = if waits { "the file's, changed" } else { "own, changed" };
+        for other_waits in [false, true] {
+            // Every way to place its steps, in their order, among this tab's.
+            let count = steps(other_waits).len();
+            for code in 0..9_usize.pow(count as u32) {
+                let after: Vec<usize> = (0..count).map(|n| 1 + code / 9_usize.pow(n as u32) % 9).collect();
+                if !after.is_sorted() {
+                    continue;
+                }
+                tried += 1;
+                let store = holding(stored, stored_waits);
+                let mut tab = ready(&store, replace);
+                store.turns.set(0);
+                *store.between.borrow_mut() = after.iter().copied().zip(steps(other_waits)).collect();
+                // (Turn 1 is this tab's compare.)
+                let _ = write_from(&mut tab, &store, stored, new, waits, replace);
+                store.turns.set(100);
+                store.others();
+                let (text, held) = start(&store);
+                let text = text.unwrap();
+                assert!(held || !text.starts_with(FILE), "{stored} -> {new} (replace: {replace}), the other after {after:?}: {text} is trusted");
+            }
+        }
+    }
+    assert!(tried > 1000, "{tried}");
+}
+
+#[test]
+fn a_mailbox_that_couldnt_be_stored_leaves_the_owners_held_back_at_worst() {
+    // The storage takes the key and not the mailbox: the owner's own is held back until it is
+    // saved, or its servers are confirmed.
+    let store = Fake::with("own");
+    let mut tab = opened(&store);
+    store.quota.set(Some(store.size() + UNCONFIRMED_KEY.len() + 1));
+    assert!(matches!(tab.save_as(&store, "the file's mailbox", true), Err(Unkept::Failed(_))));
+    assert_eq!(start(&store), (Some("own".into()), true));
+    tab.save(&store, "own").unwrap();
+    assert_eq!(start(&store), (Some("own".into()), false));
+    // One that takes neither leaves all as it was.
+    store.full.set(1);
+    assert!(matches!(tab.save_as(&store, "the file's mailbox", true), Err(Unkept::Failed(_))));
+    assert_eq!(start(&store), (Some("own".into()), false));
+    // A tab that may not write changes nothing beside it either.
+    let mut behind = opened(&store);
+    store.put("another tab's");
+    assert_eq!(behind.save_as(&store, "the file's mailbox", true), Err(Unkept::Behind));
+    assert!(store.items.borrow().get(UNCONFIRMED_KEY).is_none());
+}
+
+#[test]
+fn a_hold_that_cant_be_read_holds_the_mailbox_back() {
+    struct NoAnswer<'a>(&'a Fake);
+    impl Store for NoAnswer<'_> {
+        fn get(&self, key: &str) -> Result<Option<String>, String> {
+            if key == UNCONFIRMED_KEY { Err("denied".into()) } else { self.0.get(key) }
+        }
+        fn set(&self, key: &str, value: &str) -> Result<(), String> {
+            self.0.set(key, value)
+        }
+        fn remove(&self, key: &str) -> Result<(), String> {
+            self.0.remove(key)
+        }
+        fn keys(&self) -> Result<Vec<String>, String> {
+            self.0.keys()
+        }
+    }
+    let fake = Fake::with("stored");
+    assert_eq!(start(&NoAnswer(&fake)), (Some("stored".into()), true));
+}
+
+/// Remove MailCraft's data: what holds the mailbox back goes after it, and stays when it does.
+#[test]
+fn a_removal_never_leaves_a_waiting_mailbox_trusted() {
+    let store = holding(FILE, true);
+    assert_eq!(wipe(&mut Keeper::held(), &store), Wiped { removed: 2, failed: Vec::new() });
+    assert!(store.items.borrow().is_empty());
+    for changes in 0..2 {
+        let store = holding(FILE, true);
+        store.ends_after.set(Some(changes));
+        let _ = wipe(&mut Keeper::held(), &store);
+        assert!(store.mailbox().is_none() || start(&store).1, "ended after {changes}");
+    }
+    struct KeepsMail<'a>(&'a Fake);
+    impl Store for KeepsMail<'_> {
+        fn get(&self, key: &str) -> Result<Option<String>, String> {
+            self.0.get(key)
+        }
+        fn set(&self, key: &str, value: &str) -> Result<(), String> {
+            self.0.set(key, value)
+        }
+        fn remove(&self, key: &str) -> Result<(), String> {
+            if key == MAILBOX_KEY { Err("denied".into()) } else { self.0.remove(key) }
+        }
+        fn keys(&self) -> Result<Vec<String>, String> {
+            self.0.keys()
+        }
+    }
+    let store = holding(FILE, true);
+    let wiped = wipe(&mut Keeper::held(), &KeepsMail(&store));
+    assert_eq!((wiped.removed, wiped.failed.len()), (0, 2));
+    assert_eq!(start(&store), (Some(FILE.into()), true));
 }

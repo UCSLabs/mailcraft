@@ -46,9 +46,11 @@ const ALSO_READ_BY: &[(&str, &str)] = &[("crates/smime/testdata/", "mailcraft-mi
 /// complete.
 pub const TREE_WIDE: &[(&str, &str)] = &[
     ("crates/engine/tests/files_mark.rs", "binary_id(mailcraft-engine::files_mark)"),
+    ("crates/engine/tests/deleting_sites.rs", "binary_id(mailcraft-engine::deleting_sites)"),
     ("crates/model/src/headers_tests.rs", "(package(mailcraft-model) & test(/every_name_the_program_reads_stays_on_the_message$/))"),
     ("crates/engine/src/cmd/senders_tests.rs", "(package(mailcraft-engine) & test(/a_new_reader_of_sender_addresses_is_looked_at$/))"),
     ("crates/net/src/older_kinds_tests.rs", "(package(mailcraft-net) & test(/older_kinds_tests::/))"),
+    ("crates/ews/src/read_receipt_tests.rs", "(package(mailcraft-ews) & test(/every_builder_of_a_delete_or_an_update_goes_through_the_one_rule$/))"),
     (
         "apps/mailcraft-cli/tests/graph_changes.rs",
         "(binary_id(mailcraft-cli::graph_changes) & test(/graphs_delete_past_the_retention_period_is_nowhere_in_the_code$/))",

@@ -404,3 +404,42 @@ proptest::proptest! {
         }
     }
 }
+
+/// A report names the id a message was sent with, also when the server filed its copy under one of
+/// its own (#2864).
+#[test]
+fn a_report_about_a_message_filed_under_another_id_counts() {
+    let mut s = session();
+    let id = sent(&mut s, "filed@lumen.example", &[REX], now() - 4 * HOUR);
+    put(&mut s, FolderKind::Inbox, report("one@lumen.example", &failed(REX, "5.1.1"), now() - 3 * HOUR));
+    assert!(offered(&s, REX));
+    s.mailbox.message_mut(id).unwrap().sent_id = "one@lumen.example".into();
+    s.mailbox_changed();
+    assert!(!offered(&s, REX));
+}
+
+/// One report names the id it was sent with, another the server's: both are of that message.
+#[test]
+fn reports_by_either_id_of_a_message_count() {
+    let mut s = session();
+    let id = sent(&mut s, "filed@lumen.example", &[REX, "rey@example.org"], now() - 4 * HOUR);
+    s.mailbox.message_mut(id).unwrap().sent_id = "one@lumen.example".into();
+    put(&mut s, FolderKind::Inbox, report("one@lumen.example", &failed(REX, "5.1.1"), now() - 3 * HOUR));
+    put(&mut s, FolderKind::Inbox, report("filed@lumen.example", &failed("rey@example.org", "5.1.1"), now() - 2 * HOUR));
+    let last = |s: &Session, name: &str| super::compose::suggest(s, name, 20).last().map(|x| x.email.clone());
+    assert_eq!((last(&s, "rex").as_deref(), last(&s, "rey").as_deref()), (Some(REX), Some("rey@example.org")));
+}
+
+/// Two reports of one message, by either id: one that is out of time doesn't make it a message that
+/// arrived.
+#[test]
+fn a_report_out_of_time_by_the_other_id_does_not_undo_one_that_counts() {
+    let mut s = session();
+    let id = sent(&mut s, "filed@lumen.example", &[REX], now() - 4 * HOUR);
+    s.mailbox.message_mut(id).unwrap().sent_id = "one@lumen.example".into();
+    // (By clocks that differ, before it was sent.)
+    put(&mut s, FolderKind::Inbox, report("filed@lumen.example", &failed(REX, "5.1.1"), now() - 5 * HOUR));
+    assert!(!offered(&s, REX));
+    put(&mut s, FolderKind::Inbox, report("one@lumen.example", &failed(REX, "5.1.1"), now() - 4 * HOUR - 8 * 24 * HOUR));
+    assert!(!offered(&s, REX));
+}

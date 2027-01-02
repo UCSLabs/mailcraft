@@ -924,7 +924,17 @@ impl Run<'_> {
         let listed = Collections::from_listing(ms);
         whole &= !listed.capped && listed.skipped == 0;
         let found = if self.kind == Kind::AddressBook { &listed.address_books } else { &listed.calendars };
-        Ok(Listed { found: found.iter().map(found_of).collect(), whole, no_home: false })
+        // (Whose each is, when the server says who owns it and who signed in.)
+        let theirs = |e: &Entry| match (&e.owner, &e.principal, self.sites.get(site)) {
+            (Some(owner), Some(me), Some(held)) => Some(!held.origin.is_same(owner, me)),
+            _ => None,
+        };
+        let found = found.iter().map(|e| {
+            let mut found = found_of(e);
+            found.calendar.theirs = theirs(e);
+            found
+        });
+        Ok(Listed { found: found.collect(), whole, no_home: false })
     }
 
     // ---- one collection -------------------------------------------------------------------
@@ -1508,6 +1518,7 @@ fn found_of(entry: &Entry) -> Found {
             color: entry.color.map(|[r, g, b]| Rgb(r, g, b)),
             // (A server that says nothing of the owner's rights is taken as read-only.)
             read_only: entry.read_only.unwrap_or(true),
+            theirs: None,
             components: if entry.is_addressbook { versions_of(&entry.address_data) } else { entry.components.clone().unwrap_or_default() },
             schedules: None,
         },

@@ -241,6 +241,8 @@ fn a_script_through_the_window_is_refused_unless_it_says_send_anyway() {
 
 /// `method` sent as an agent allowed `allow`; the answer, if there is one yet.
 fn ask(a: &mut MailApp, params: Value, allow: Vec<Class>) -> (Option<Value>, std::sync::mpsc::Receiver<Value>) {
+    // (That a no isn't asked about again at once: `agent_held_tests.rs`.)
+    a.said_no.clear();
     let (req, rx) = ControlRequest::new("engine.execute", json!({"command": "compose.send", "params": params}));
     let req = req.from_agent(allow);
     let out = crate::control::handle(a, &egui::Context::default(), &req);

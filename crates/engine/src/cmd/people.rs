@@ -377,6 +377,35 @@ fn apply(c: &mut Contact, v: &Value) -> Result<(), CmdError> {
     Ok(())
 }
 
+/// The contact `people.new` makes of these params and the account whose server keeps it, for the
+/// agent gate ([`crate::agent::kept`]); `None` for one on this computer, or one it refuses.
+pub(crate) fn made(s: &Session, v: &Value) -> Option<(Contact, Id)> {
+    let mut c = Contact::default();
+    apply(&mut c, v).ok()?;
+    if c.name().is_empty() {
+        return None;
+    }
+    let account = |folder: Id| contacts_remote::home(&s.mailbox, folder).filter(|f| f.writable).map(|f| f.account);
+    let account = match v.get("folder").filter(|f| !f.is_null()) {
+        Some(_) => account(p::u64(v, "folder")?)?,
+        None => match contacts_remote::default_contact_folder(s) {
+            Ok(folder) => account(folder)?,
+            // (Its main folder, which the command makes.)
+            Err(account) => account,
+        },
+    };
+    Some((c, account))
+}
+
+/// The contact `people.edit` changes, as it is and as these params leave it, for the agent gate;
+/// `None` when the command refuses them.
+pub(crate) fn edited(s: &Session, v: &Value) -> Option<(Contact, Contact)> {
+    let was = s.mailbox.contact(own_target(s, v).ok()?)?.clone();
+    let mut c = was.clone();
+    apply(&mut c, v).ok()?;
+    (!c.name().is_empty()).then_some((was, c))
+}
+
 fn new(s: &mut Session, v: &Value) -> CmdResult {
     let mut c = Contact::default();
     apply(&mut c, v)?;
@@ -419,8 +448,12 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     }
     // The owner's edit confirms a contact an agent made or gave an address (#891); an agent's
     // edit doesn't, and leaves it as it was.
-    c.by_agent = s.agent.is_some() && c.by_agent;
-    *s.mailbox.contact_mut(id)? = c;
+    if s.agent.is_none() {
+        c.confirm();
+    }
+    let now = s.mailbox.contact_mut(id)?;
+    mailcraft_model::contact_sync::count_edits(now, &mut c);
+    *now = c;
     contacts_remote::note_contact(&mut s.mailbox, id, server)?;
     Ok(json!({"id": id}))
 }
@@ -683,5 +716,7 @@ fn forward(s: &mut Session, v: &Value) -> CmdResult {
         "compose.attach",
         &json!({"name": card_name(&c), "data": super::base64_encode(card.as_bytes()), "mime": "text/vcard", "compose": compose}),
     )?;
+    let from = s.mailbox.contact_folder(c.folder).map_or(0, |f| f.account);
+    s.note_carried(&compose, [from]);
     Ok(json!({"composing": true, "contact": id, "compose": compose}))
 }
