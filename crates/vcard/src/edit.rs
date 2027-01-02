@@ -19,7 +19,7 @@ use mailcraft_model::{Contact, Labeled, PostalAddress};
 
 use crate::card::{ServerCard, read_card};
 use crate::lines::{ContentLine, Lines, fold};
-use crate::read::{birthday, decoded};
+use crate::read::{MAX_ITEMS, birthday, decoded, email_preference, email_value};
 use crate::text::{component, escape, multi, single, split, unescape};
 use crate::write::{labeled, one_card, phone_type, place_type};
 
@@ -185,10 +185,21 @@ pub fn edit_card(raw: &str, to: &Contact, fields: &BTreeSet<ContactField>) -> Re
     if has(ContactField::Categories) {
         doc.categories(&before.categories, &want.categories)?;
     }
-    let out = doc.write(raw.contains("\r\n"));
+    let mut out = doc.write(raw.contains("\r\n"));
     // Read back: what was to change did, and nothing else did.
-    let after = person(&out)?;
+    let mut written = Doc::read(&out)?;
+    let mut after = person(&out)?;
     let expected = ContactField::merged(&want, &before, &fields);
+    if has(ContactField::Emails) && tidy(&after).emails.first() != expected.emails.first() && !expected.emails.is_empty() {
+        // A retained PREF can put a later row first. Give the requested first row the
+        // highest rank and remove that rank from other addresses.
+        if let Some(first) = expected.emails.first() {
+            written.prefer_first_email(first);
+        }
+        out = written.write(true);
+        Doc::read(&out)?;
+        after = person(&out)?;
+    }
     let same = ContactField::changed(&expected, &tidy(&after)).is_empty()
         && (&after.uid, &after.keys, after.favorite) == (&from.uid, &from.keys, from.favorite);
     if same && out.len() <= MAX_CARD { Ok(out) } else { Err(CannotEdit) }
@@ -485,6 +496,43 @@ impl Head {
         self.params.retain(|p| !Head::key(p).is_some_and(|key| names.contains(&key.as_str())));
     }
 
+    /// Remove the older preferred-email type, keeping every other type on the line.
+    fn drop_preferred_type(&mut self) {
+        self.params = std::mem::take(&mut self.params)
+            .into_iter()
+            .filter_map(|param| {
+                if param.trim().eq_ignore_ascii_case("PREF") {
+                    return None;
+                }
+                if Head::key(&param).as_deref() != Some("TYPE") {
+                    return Some(param);
+                }
+                let value = param.split_once('=').map(|(_, value)| value).unwrap_or_default();
+                let types: Vec<&str> = value.split(',').map(|kind| kind.trim().trim_matches('"').trim()).filter(|kind| !kind.is_empty()).collect();
+                let kept: Vec<&str> = types.iter().copied().filter(|kind| !kind.eq_ignore_ascii_case("PREF")).collect();
+                if kept.len() == types.len() {
+                    Some(param)
+                } else if kept.is_empty() {
+                    None
+                } else {
+                    Some(format!("TYPE={}", kept.join(",")))
+                }
+            })
+            .collect();
+    }
+
+    /// Remove a rank-1 preference from another email, leaving its other ranks alone.
+    fn drop_first_preference_rank(&mut self) {
+        self.params.retain(|param| {
+            Head::key(param).as_deref() != Some("PREF")
+                || param.split_once('=').and_then(|(_, value)| {
+                    let value = value.trim();
+                    let value = value.strip_prefix('"').and_then(|inside| inside.strip_suffix('"')).unwrap_or(value);
+                    value.parse::<u8>().ok()
+                }) != Some(1)
+        });
+    }
+
     /// Take out the types that say a label of `property`.
     fn drop_label_types(&mut self, property: &str) {
         let params = std::mem::take(&mut self.params);
@@ -533,11 +581,15 @@ struct Doc {
 
 impl Doc {
     fn read(raw: &str) -> Result<Doc, CannotEdit> {
+        Self::read_limited(raw, MAX_LINES)
+    }
+
+    fn read_limited(raw: &str, max_lines: usize) -> Result<Doc, CannotEdit> {
         let text = raw.strip_prefix('\u{feff}').unwrap_or(raw);
         let mut lines = Lines::new(text);
         let (mut rows, mut at) = (Vec::new(), 0usize);
         while let Some(logical) = lines.next_line(false) {
-            if rows.len() >= MAX_LINES {
+            if rows.len() >= max_lines {
                 return Err(CannotEdit);
             }
             let end = text.len().saturating_sub(lines.left());
@@ -719,33 +771,84 @@ impl Doc {
         self.rows.iter().enumerate().filter(|(_, r)| r.is(property)).filter_map(|(at, r)| Some((at, one(r)?))).collect()
     }
 
+    /// The email rows the card reader considers, before it drops invalid addresses from the
+    /// contact model. An invalid address still uses one of the reader's hundred places.
+    fn read_email_rows(&self) -> Vec<usize> {
+        self.rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.is("EMAIL") && row.line.as_ref().is_some_and(|line| !email_value(line).is_empty()))
+            .take(MAX_ITEMS)
+            .map(|(at, _)| at)
+            .collect()
+    }
+
     /// Whether another property than the one at `at` goes by its group's label too. (One unknown
     /// here may: `X-ABRELATEDNAMES` has one.)
     fn shared(&self, at: usize, group: &str) -> bool {
         self.rows.iter().enumerate().any(|(i, r)| i != at && !r.raw.is_empty() && r.group() == group && !OF_A_GROUP.contains(&r.text_name()))
     }
 
-    /// A list of the card: the first `shown` lines that give an entry are its entries here, the
-    /// rest of the property's lines stay as they are. Each entry wanted keeps the line it was read
-    /// from ([`matched`]), or gets one of its own. The others go, with their group's own labels.
+    /// A list of the card: the first `shown` entries as read are its entries here, and the rest
+    /// stay as they are. Each entry wanted keeps the line it was read from ([`matched`]), or gets
+    /// one of its own. The others go, with their group's own labels.
     fn list(&mut self, property: &str, shown: usize, want: Vec<Item>) {
         let mut slots = self.items(property);
-        slots.truncate(shown);
-        let from = matched(&slots.iter().map(|(_, item)| item).collect::<Vec<_>>(), &want);
+        let mut promoted = false;
+        let mut displayed = Vec::new();
+        if property == "EMAIL" {
+            let reader_rows = self.read_email_rows();
+            let reader_set: HashSet<usize> = reader_rows.iter().copied().collect();
+            slots.retain(|(at, _)| reader_set.contains(at));
+            // The reader chooses its lowest-ranked address before the contact model filters
+            // invalid addresses. Only a valid preferred row within that boundary can be shown.
+            let preferred_at = reader_rows
+                .iter()
+                .filter_map(|at| self.rows.get(*at)?.line.as_ref().and_then(email_preference).map(|rank| (*at, rank)))
+                .min_by_key(|&(_, rank)| rank)
+                .map(|(at, _)| at);
+            if let Some(index) = preferred_at.and_then(|at| slots.iter().position(|(row, _)| *row == at))
+                && shown > 0
+            {
+                // Match edits against the reader's displayed order, even when the preferred
+                // line is already inside the shown range. Keep each source row in it once.
+                displayed.extend(slots.iter().take(shown).cloned());
+                if index >= shown {
+                    displayed.pop();
+                    displayed.insert(0, slots[index].clone());
+                    promoted = true;
+                } else {
+                    let preferred = displayed.remove(index);
+                    displayed.insert(0, preferred);
+                    slots.truncate(shown);
+                }
+            }
+        }
+        if displayed.is_empty() {
+            slots.truncate(shown);
+            displayed = slots.clone();
+        }
+        let from = matched(&displayed.iter().map(|(_, item)| item).collect::<Vec<_>>(), &want);
         let used: HashSet<usize> = from.iter().flatten().copied().collect();
-        for (k, (at, _)) in slots.iter().enumerate() {
+        for (k, (at, _)) in displayed.iter().enumerate() {
             if !used.contains(&k) {
                 self.drop_labels(*at);
             }
         }
-        let lines: Vec<String> = want
+        let mut lines: Vec<String> = want
             .iter()
             .zip(&from)
-            .map(|(item, from)| match from.and_then(|k| slots.get(k)) {
+            .map(|(item, from)| match from.and_then(|k| displayed.get(k)) {
                 Some((at, old)) => self.changed(*at, property, old, item),
                 None => self.fresh(property, item),
             })
             .collect();
+        if promoted {
+            // These reader-visible rows were not displayed. Keep their original lines while
+            // moving the preferred line into the first slot for this edit.
+            let selected: HashSet<usize> = displayed.iter().map(|(at, _)| *at).collect();
+            lines.extend(slots.iter().filter(|(at, _)| !selected.contains(at)).filter_map(|(at, _)| self.rows.get(*at).map(|row| row.raw.clone())));
+        }
         let mut lines = lines.into_iter();
         for (at, _) in &slots {
             if let Some(row) = self.rows.get_mut(*at) {
@@ -756,6 +859,28 @@ impl Doc {
         match slots.last().and_then(|(at, _)| self.rows.get_mut(*at)) {
             Some(last) => last.after.push_str(&rest),
             None => self.add(&rest),
+        }
+    }
+
+    fn prefer_first_email(&mut self, wanted: &Labeled) {
+        let target = Item::Labeled(wanted.clone());
+        let reader_rows: HashSet<usize> = self.read_email_rows().into_iter().collect();
+        let first = self.items("EMAIL").into_iter().find(|(at, item)| reader_rows.contains(at) && item == &target).map(|(at, _)| at);
+        let Some(first) = first else { return };
+        for (at, row) in self.rows.iter_mut().enumerate().filter(|(at, _)| reader_rows.contains(at)) {
+            let mut head = row.head();
+            let before = head.params.clone();
+            if at == first {
+                head.drop(&["PREF"]);
+                head.drop_preferred_type();
+                head.params.push(if self.v4 { "PREF=1" } else { "TYPE=PREF" }.to_string());
+            } else {
+                head.drop_first_preference_rank();
+                head.drop_preferred_type();
+            }
+            if head.params != before {
+                row.raw = head.line(&head.value);
+            }
         }
     }
 

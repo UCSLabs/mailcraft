@@ -13,7 +13,7 @@ use crate::text::{base64_bytes, component, multi, quoted_printable, single, spli
 /// Most cards read from one text.
 pub(crate) const MAX_CARDS: usize = 100_000;
 /// Most e-mail addresses, phone numbers, postal addresses or web sites kept per card.
-const MAX_ITEMS: usize = 100;
+pub(crate) const MAX_ITEMS: usize = 100;
 const MAX_CATEGORIES: usize = 500;
 /// Most group labels (`item1.X-ABLabel`) kept per card.
 const MAX_LABELS: usize = 400;
@@ -48,8 +48,9 @@ impl Room {
 /// `FN` gives the display name; without one it stays empty and the model derives a name. A label
 /// comes from `TYPE` (`work`, `home`, `other`, and for phones `mobile`, `fax`, `pager`), or from the
 /// `X-ABLabel` of the property's group (`item1.X-ABLabel:Family`); it is empty when neither says
-/// anything. An S/MIME certificate or OpenPGP public key (`KEY`) is kept as bytes when its bytes
-/// have the shape of one, and the address of one as an address, never fetched; secret key
+/// anything. An email with a valid `PREF` rank or the older `TYPE=PREF` is returned first; the
+/// other emails remain in card order. An S/MIME certificate or OpenPGP public key (`KEY`) is kept
+/// as bytes when its bytes have the shape of one, and the address of one as an address, never fetched; secret key
 /// material is never kept (`crate::key`). A card with nothing but keys, or a picture, is skipped.
 /// A photo given inline is kept when its bytes are a PNG, JPEG or GIF within the cap
 /// (`crate::photo`); one given as an address is never fetched, and not kept. Logos, sounds and
@@ -135,8 +136,9 @@ struct Card {
     foreign: u32,
     contact: Contact,
     named: bool,
-    /// E-mail addresses, phones and postal addresses, each with the group it was written in.
-    emails: Vec<(String, Labeled)>,
+    /// E-mail addresses with their preference rank, and phones and postal addresses, each with
+    /// the group it was written in. An older `TYPE=PREF` has rank 1.
+    emails: Vec<(String, Labeled, Option<u8>)>,
     phones: Vec<(String, Labeled)>,
     addresses: Vec<(String, PostalAddress)>,
     /// `X-ABLabel` by group.
@@ -170,9 +172,11 @@ impl Card {
             }
             "TITLE" if contact.title.is_empty() => contact.title = one(line),
             "EMAIL" if self.emails.len() < MAX_ITEMS => {
-                let value = without_scheme(&one(line), "mailto:");
+                let value = email_value(line);
                 if !value.is_empty() {
-                    self.emails.push((line.group.clone(), Labeled::new(place_label(&line.types()), value)));
+                    let types = line.types();
+                    let preference = email_preference(line);
+                    self.emails.push((line.group.clone(), Labeled::new(place_label(&types), value), preference));
                 }
             }
             "TEL" if self.phones.len() < MAX_ITEMS => {
@@ -257,10 +261,16 @@ impl Card {
 
     /// The contact with the place it began at; `None` for a card with nothing in it.
     fn finish(self) -> Option<(usize, Contact)> {
-        let Card { order, mut contact, emails, phones, addresses, labels, .. } = self;
+        let Card { order, mut contact, mut emails, phones, addresses, labels, .. } = self;
         // A label given to a group says more than the property's type.
         let label = |group: &str, own: String| labels.get(group).filter(|_| !group.is_empty()).cloned().unwrap_or(own);
-        contact.emails = emails.into_iter().map(|(group, e)| Labeled { label: label(&group, e.label), value: e.value }).collect();
+        // The first address is the contact's primary one. Keep the rest in card order.
+        if let Some((index, _)) =
+            emails.iter().enumerate().filter_map(|(index, (_, _, rank))| rank.map(|rank| (index, rank))).min_by_key(|&(_, rank)| rank)
+        {
+            emails[..=index].rotate_right(1);
+        }
+        contact.emails = emails.into_iter().map(|(group, e, _)| Labeled { label: label(&group, e.label), value: e.value }).collect();
         contact.phones = phones.into_iter().map(|(group, p)| Labeled { label: label(&group, p.label), value: p.value }).collect();
         contact.addresses = addresses.into_iter().map(|(group, a)| PostalAddress { label: label(&group, a.label.clone()), ..a }).collect();
         // Keys or a picture alone make no contact: a card of nothing else is skipped as an empty
@@ -273,6 +283,14 @@ impl Card {
     }
 }
 
+/// The rank that puts this email first, in the same order the card reader uses.
+pub(crate) fn email_preference(line: &ContentLine) -> Option<u8> {
+    line.param("PREF")
+        .and_then(|value| value.parse::<u8>().ok())
+        .filter(|rank| (1..=100).contains(rank))
+        .or_else(|| line.types().iter().any(|kind| kind == "PREF").then_some(1))
+}
+
 /// The value with its `ENCODING` (quoted-printable or base64) and `CHARSET` undone; still escaped.
 pub(crate) fn decoded(line: &ContentLine) -> String {
     let bytes = match line.param("ENCODING").unwrap_or("").to_ascii_uppercase().as_str() {
@@ -281,6 +299,11 @@ pub(crate) fn decoded(line: &ContentLine) -> String {
         _ => return line.value.clone(),
     };
     mailcraft_charset::decode(&bytes, line.param("CHARSET").unwrap_or(""))
+}
+
+/// An email address as the reader keeps it, without a vCard 4.0 mailto scheme.
+pub(crate) fn email_value(line: &ContentLine) -> String {
+    without_scheme(&single(&unescape(&decoded(line))), "mailto:")
 }
 
 /// `tel:+1-555-0100` and `mailto:a@example.org` (vCard 4.0 URIs) without the scheme.
