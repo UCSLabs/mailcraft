@@ -113,6 +113,11 @@ fn one_line(text: &str, max: usize) -> String {
     flat.trim().to_string()
 }
 
+/// The title of an event as it is once it has come in ([`tidy`]).
+pub(crate) fn tidy_title(title: &str) -> String {
+    one_line(title, MAX_LINE)
+}
+
 /// A person named by a message: the name kept as names are (#454), and both cut to size.
 fn person(who: &Address) -> Address {
     let email: String = who.email.trim().chars().filter(|c| !c.is_control() && !c.is_whitespace()).take(320).collect();
@@ -178,7 +183,7 @@ fn tidy(mut event: Event, day: Option<String>, offset_at: &dyn Fn(Timestamp) -> 
     let uid = event.uid.trim();
     let fits = uid.len() <= 4 * MAX_UID && uid.chars().count() <= MAX_UID && !uid.chars().any(char::is_control);
     event.uid = if fits { uid.to_string() } else { String::new() };
-    event.title = one_line(&event.title, MAX_LINE);
+    event.title = tidy_title(&event.title);
     event.location = one_line(&event.location, MAX_LINE);
     event.description = event.description.chars().filter(|c| *c == '\n' || *c == '\t' || !c.is_control()).take(MAX_TEXT).collect();
     event.organizer = event.organizer.as_ref().map(person).filter(|who| !who.name.is_empty() || !who.email.is_empty());

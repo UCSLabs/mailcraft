@@ -8,6 +8,7 @@ use mailcraft_model::{AccountKind, FolderKind, Id, Mailbox};
 use serde_json::{Value, json};
 
 use crate::cmd::{bad, fail};
+use crate::import_again as again;
 use crate::{CmdError, Session};
 
 /// Largest file read whole (512 MB), and the largest message of an mbox file imported by its path,
@@ -566,46 +567,79 @@ pub struct CalendarCount {
 
 pub fn count_calendar(s: &Session, bytes: &[u8]) -> CalendarCount {
     let file = read_calendar(s, bytes);
-    let own = own_events(s);
     let offset_at = crate::cmd::remote::offset_of(s);
     let (events, tasks) = (file.events.len(), file.tasks.len());
-    let theirs = file.events.into_iter().filter_map(|e| replaces(s, &own, &crate::cmd::calendar::tidy_imported(e, &offset_at)));
-    CalendarCount { events, tasks, replaced: theirs.map(|(id, _)| id).collect::<std::collections::HashSet<_>>().len() }
+    let (mut own, mut here) = (own_events(s), again::Events::default());
+    let theirs = from_file(s, file.events, &mut own, &mut here, &offset_at);
+    let found = theirs.iter().filter_map(|(e, same)| replaces(s, &mut own, &mut here, e, *same, &offset_at));
+    CalendarCount { events, tasks, replaced: found.map(|(id, _)| id).collect::<std::collections::HashSet<_>>().len() }
 }
 
-/// The owner's own events by (UID, organizer): each one's id and calendar.
-type OwnEvents = std::collections::HashMap<(String, String), (Id, Id)>;
+/// The owner's own events by [`event_key`].
+type OwnEvents = std::collections::HashMap<(String, String, String), std::collections::VecDeque<Id>>;
 
-/// What an event is known by across calendars: its UID and its organizer, as `same_organizer` compares them.
-fn event_key(e: &mailcraft_model::Event) -> Option<(String, String)> {
+/// What an event is known by across calendars: its UID, its organizer, as `same_organizer` compares them,
+/// and its title where the UID is only a number.
+fn event_key(e: &mailcraft_model::Event) -> Option<(String, String, String)> {
     let organizer = e.organizer.as_ref().map_or("", |who| who.email.trim()).to_ascii_lowercase();
-    (!e.uid.is_empty()).then(|| (e.uid.clone(), organizer))
+    (!e.uid.is_empty()).then(|| (e.uid.clone(), organizer, again::numbered_title(e)))
 }
 
 /// The local events of calendars that aren't subscribed to, which an import may replace.
 fn own_events(s: &Session) -> OwnEvents {
     let mut own = OwnEvents::new();
     for x in s.mailbox.events.values() {
-        // (Not a copy of a calendar on the web: the next refresh would take the import away.)
         if let Some(key) = event_key(x)
-            && x.origin.is_local()
-            && s.mailbox.calendar(x.calendar).is_none_or(|c| !c.is_subscribed())
+            && again::replaceable(&s.mailbox, x)
         {
-            own.entry(key).or_insert((x.id, x.calendar));
+            own.entry(key).or_default().push_back(x.id);
         }
     }
     own
 }
 
-/// The event of `own` that `e`, out of a file, takes the place of, and its calendar: the same
-/// event again (same UID, same organizer).
+/// The events of a file, cut to size as an invitation's are, each with the one here that it is unchanged.
+/// (Each one whose UID is only a number is one of the file's at most, and first of all the one that the
+/// file has as it is here. One with another UID may be in the file twice, as it was and as it was changed
+/// since: the last is how it is.)
+fn from_file(
+    s: &Session,
+    events: Vec<mailcraft_model::Event>,
+    own: &mut OwnEvents,
+    here: &mut again::Events,
+    offset_at: &dyn Fn(i64) -> i32,
+) -> Vec<(mailcraft_model::Event, Option<Id>)> {
+    let cut = events.into_iter().map(|e| crate::cmd::calendar::tidy_imported(e, offset_at));
+    cut.map(|e| {
+        let same = here.unchanged(s, &e, event_key(&e).and_then(|key| own.get_mut(&key)), offset_at);
+        (e, same)
+    })
+    .collect()
+}
+
+/// The event here that `e`, out of a file, takes the place of, and its calendar: the same event again
+/// (same UID, same organizer), or `same`, as [`from_file`] found it.
 /// A file can carry any UID: one that names another organizer, or none, is a
 /// different meeting and is added beside it. One that a server keeps is not the
 /// owner's to replace (the next download would bring it back as well) either.
 /// (Two that name nobody are the owner's own appointment, exported and imported again.)
-fn replaces(s: &Session, own: &OwnEvents, e: &mailcraft_model::Event) -> Option<(Id, Id)> {
-    let found = own.get(&event_key(e)?).copied()?;
-    s.mailbox.event(found.0).is_some_and(|have| crate::cmd::calendar::same_organizer(have, e)).then_some(found)
+fn replaces(
+    s: &Session,
+    own: &mut OwnEvents,
+    here: &mut again::Events,
+    e: &mailcraft_model::Event,
+    same: Option<Id>,
+    offset_at: &dyn Fn(i64) -> i32,
+) -> Option<(Id, Id)> {
+    let found = same.or_else(|| {
+        let named = event_key(e).and_then(|key| own.get_mut(&key));
+        if again::numbered(e) {
+            return here.changed(s, e, named, offset_at);
+        }
+        let first = named?.front().copied();
+        first.filter(|id| s.mailbox.event(*id).is_some_and(|have| crate::cmd::calendar::same_organizer(have, e)))
+    })?;
+    s.mailbox.event(found).map(|have| (have.id, have.calendar))
 }
 
 /// The kind of account the folder an import was meant for belongs to, as the log names it (#1401).
@@ -713,58 +747,53 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
             let notes = file.notes;
             let mut short = crate::cmd::repeats::Short::default();
             file.events.iter().for_each(|event| short.add(event));
-            let (mut events, mut tasks, mut updated) = (Vec::new(), Vec::new(), 0);
-            let mut own_uids = own_events(s);
+            let (mut events, mut updated) = (Vec::new(), 0);
+            let (mut own, mut here) = (own_events(s), again::Events::default());
             let offset_at = crate::cmd::remote::offset_of(s);
-            for e in file.events {
-                // What a file says is cut to size as an invitation's is.
-                let mut e = crate::cmd::calendar::tidy_imported(e, &offset_at);
+            for (mut e, same) in from_file(s, file.events, &mut own, &mut here, &offset_at) {
                 // The same event again replaces the one already here.
-                let key = event_key(&e);
-                let existing = replaces(s, &own_uids, &e);
+                let existing = replaces(s, &mut own, &mut here, &e, same, &offset_at);
                 // What a file brings is the owner's, on this computer, until the owner moves it
                 // (#1050): never into a calendar that an account's server keeps, where it would
                 // look sent and never be, and where nothing would offer to send it.
                 match existing {
                     Some((id, calendar)) => {
-                        e.id = id;
-                        // (A changed day saved as an event of its own no longer says what instant its series
-                        // has it at: the one here does.)
-                        e.origin.original = e.origin.original.or(s.mailbox.event(id).and_then(|have| have.origin.original));
-                        e.calendar = if crate::cmd::calendar::served(s, calendar) { crate::cmd::calendar::own_calendar_or_new(s)? } else { calendar };
-                        if let Some(k) = key
-                            && e.calendar != calendar
-                        {
-                            own_uids.insert(k, (id, e.calendar));
+                        if let Some(have) = s.mailbox.event(id) {
+                            e = again::replaced(s, have, e, &offset_at);
                         }
+                        e.calendar = if crate::cmd::calendar::served(s, calendar) { crate::cmd::calendar::own_calendar_or_new(s)? } else { calendar };
                         *s.mailbox.event_mut(id)? = e;
                         updated += 1;
                         events.push(id);
                     }
                     None => {
                         e.calendar = crate::cmd::calendar::own_calendar_or_new(s)?;
-                        let (calendar, id) = (e.calendar, s.mailbox.add_event(e)?);
-                        if let Some(k) = key {
-                            own_uids.entry(k).or_insert((id, calendar));
+                        let key = event_key(&e).filter(|_| !again::numbered(&e));
+                        let id = s.mailbox.add_event(e)?;
+                        here.take(id);
+                        if let Some(key) = key {
+                            own.entry(key).or_default().push_back(id);
                         }
                         events.push(id);
                     }
                 }
             }
-            for mut t in file.tasks {
-                t.id = 0;
-                tasks.push(s.mailbox.add_task(t));
-            }
+            // To-dos the same way: one that is here already is replaced.
+            let (tasks, updated_tasks) = again::Tasks::of(&s.mailbox).put(s, file.tasks, &offset_at);
             if let Some(first) = events.first().and_then(|id| s.mailbox.event(*id)) {
                 s.sel.event_day = Some(first.start.date);
                 s.view.date = first.start.date;
                 s.sel.event = Some(first.id);
             }
-            log::info!("import: ics, {} events ({updated} replacing one already here), {} tasks, into this computer", events.len(), tasks.len());
+            log::info!(
+                "import: ics, {} events ({updated} replacing one already here), {} tasks ({updated_tasks} the same), into this computer",
+                events.len(),
+                tasks.len()
+            );
             // (`notes`: what was unclear about a time zone in the file, for the owner to read;
             // `messages`: which of its events aren't on all their days.)
             Ok(
-                json!({"format": "ics", "events": events.len(), "tasks": tasks.len(), "updated": updated, "method": file.method, "notes": notes, "messages": short.lines()}),
+                json!({"format": "ics", "events": events.len(), "tasks": tasks.len(), "updated": updated, "updatedTasks": updated_tasks, "method": file.method, "notes": notes, "messages": short.lines()}),
             )
         }
         Format::Vcf => {
