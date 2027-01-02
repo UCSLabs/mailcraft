@@ -4,32 +4,52 @@
 //! account, beside the contacts, chosen where People chooses whose contacts it shows
 //! (`people.addressBook`).
 //!
-//! **The whole list.** When it is first shown in a run, the account's Offline Address Book is
-//! downloaded from its own server by the host ([`crate::Services::ews_resolve`] with
-//! `address_list`, the account's sign-in and certificate) and held in memory while the program
-//! runs ([`HeldList`]), never written anywhere; it is downloaded again when it is shown a day
-//! later. Everybody in it is listed, by name, and what is typed in People's search box narrows the
-//! list on this computer, without asking the server anything.
+//! **The whole list.** When the window starts (#3181), or when it is first shown before that has
+//! come, the account's Offline Address Book is downloaded from its own server by the host
+//! ([`crate::Services::ews_resolve`] with `address_list`, the account's sign-in and certificate)
+//! and held in memory while the program runs ([`HeldList`]), never written anywhere; the server is
+//! asked for a newer one every [`REFRESH_MS`]. By itself it is quiet ([`Pending::quiet`]): the
+//! account's first mail goes before it, nothing is asked of the owner, a failure is waited out for
+//! an hour, and a password turned down isn't tried again by itself. What the account's own entry
+//! says its mailbox takes mail at is its organisation's ([`mailcraft_model::organisation`]), read
+//! again when the owner asks (`ui.readOrganisation`). Everybody in it is listed, by name, and what
+//! is typed in People's search box narrows the list on this computer, without asking the server
+//! anything.
 //!
 //! **A search.** A server that publishes no address book (or one that can't be had) is searched
 //! instead, as before: what is typed is looked up after a short pause and from two characters on,
 //! at most 100 people for it. Only the text typed is sent.
 //!
-//! Who is listed or found is shown here and kept nowhere else: not in the mailbox, not in a file,
-//! not in a log; a contact is made of somebody only when the owner presses Add to Contacts.
+//! **Recipient suggestions** (#3181) go by a list that is held ([`Lists`]): who has left the
+//! organisation, and who is there though never written to. What is typed asks the server nothing.
+//! A mailbox can be hidden from the list, so before an address is left out for not being in it the
+//! server is asked whether anybody has it ([`MailApp::ask_who_exists`]): by itself once the list
+//! has come and as new ones turn up, each at most once a day; the address stays until the server
+//! has said that nobody has it, and so where it can't say. Suggest people from my organisation's
+//! address list, in File > Options > Mail, turns this off ([`MailApp::suggests_from_lists`]): nothing is
+//! downloaded or asked for it, and a list that is held for the Address Book or the organisation
+//! doesn't reach the suggestions.
+//!
+//! Who is listed or found is shown here and in those suggestions, and kept nowhere else: not in
+//! the mailbox, not in a file, not in a log; a contact is made of somebody only when the owner presses Add to Contacts.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use egui::{Align2, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_engine::Module;
-use mailcraft_engine::cmd::ews_mail::{ews_address_list_request, ews_resolve_request_for};
+use mailcraft_engine::cmd::colleagues::{Asked, Colleagues, Held};
+use mailcraft_engine::cmd::compose::missing_from;
+use mailcraft_engine::cmd::ews_mail::{ews_address_list_request, ews_exist_request, ews_resolve_request_for, has_address_list};
 use mailcraft_engine::cmd::people;
+use mailcraft_engine::sync_driver::fingerprint;
 use mailcraft_model::sync::{
-    DirectoryKind, DirectoryPerson, EwsAddressList, EwsResolveRequest, EwsResolveResult, MAX_RESOLVE_PEOPLE, MAX_RESOLVE_TEXT, one_line,
+    DirectoryKind, DirectoryPerson, EwsAddressList, EwsResolveRequest, EwsResolveResult, MAX_ASKED_EXISTING, MAX_RESOLVE_PEOPLE, MAX_RESOLVE_TEXT,
+    one_line,
 };
-use mailcraft_model::{AccountChoice, ContactKey, Id, KeyKind};
+use mailcraft_model::{AccountChoice, AccountKind, ContactKey, Id, KeyKind};
 use serde_json::json;
 
 use crate::check_names::EwsResolveJob;
@@ -41,11 +61,24 @@ use crate::{MailApp, icons, widgets};
 pub const MIN_CHARS: usize = 2;
 /// How long typing pauses before what is typed is looked up, in milliseconds.
 pub const PAUSE_MS: f64 = 400.0;
-/// How old a downloaded address list may get before it is downloaded again, in milliseconds.
+/// How often the server is asked whether it has a newer address list than the one held, which is
+/// then downloaded, in milliseconds: a day.
 pub const REFRESH_MS: f64 = 24.0 * 3600.0 * 1000.0;
-/// How long after a download that failed one is tried again, in milliseconds; after one the
-/// server's own answer stopped (none published, a file too large or unreadable), [`REFRESH_MS`].
+/// How long after a download the owner waited for failed one is tried again, in milliseconds; after
+/// one the server's own answer stopped (none published, a file too large or unreadable),
+/// [`REFRESH_MS`].
 pub const RETRY_MS: f64 = 60.0 * 1000.0;
+/// The same after one that went by itself ([`Pending::quiet`]), which nobody waits for: longer than
+/// any `Retry-After` that is taken (`mailcraft_ews::error::MAX_BACK_OFF_MS`).
+const QUIET_RETRY_MS: f64 = 3600.0 * 1000.0;
+/// How long after the server last said the list held is its a missing person still means that they
+/// have left, in milliseconds: two days, so that one refresh may be missed.
+pub const FRESH_MS: f64 = 2.0 * REFRESH_MS;
+/// How often the mail is looked over for addresses the list doesn't have and its server wasn't
+/// asked about today, in milliseconds; and how long after a question that failed one is asked again.
+pub const ASK_MS: f64 = 3600.0 * 1000.0;
+/// How soon the window looks again whether a list that came is laid out, in milliseconds.
+const LAID_OUT_MS: f64 = 100.0;
 const ROW_H: f32 = 52.0;
 const CARD_W: f32 = 720.0;
 
@@ -67,17 +100,117 @@ pub(crate) struct HeldList {
     pub(crate) organisation_error: Option<String>,
     /// What kept it from asking, said in `error`: once that has gone, it asks again at once.
     blocked: Option<Blocked>,
-    /// It failed for a reason the server's answer gives, which a minute doesn't change: it is
+    /// It failed for a reason the server's answer gives, which an hour doesn't change: it is
     /// tried again a day later.
     lasting: bool,
-    /// The last download went by itself ([`Pending::quiet`]) and its password was turned down: the
-    /// Address Book opened is the owner asking, so that it is tried once more at once.
-    turned_down_quietly: bool,
+    /// The last download went by itself ([`Pending::quiet`]) and failed, for no such reason or for its
+    /// password: by itself it is not tried again soon ([`QUIET_RETRY_MS`]), but the Address Book opened
+    /// is the owner asking, so that it is tried once more at once.
+    failed_quietly: bool,
+    /// It was asked for by itself for the suggestions alone, and neither the Address Book nor Read from
+    /// server has used it since: it is let go of once they don't go by it.
+    for_suggestions: bool,
+    /// The password a download by itself, or a question about who exists, was turned down with, told
+    /// apart from another without being kept: by itself nothing more is asked but with another one,
+    /// however long the window stays open, so that it never locks the account.
+    refused: Option<u64>,
     pending: Option<Pending>,
     /// When the list came, or the last download was tried.
     pub(crate) at_ms: f64,
     /// One more each time a list comes.
     version: u64,
+    /// The list as recipient suggestions ask it (#3181), once it is laid out.
+    pub(crate) named: Option<Arc<Colleagues>>,
+    /// The list that came last being laid out, away from the window: it may have 200,000 people.
+    laying: Option<Receiver<Colleagues>>,
+    /// When the server last said that the list held is its.
+    pub(crate) confirmed_ms: f64,
+    /// What it said of the addresses the list doesn't have.
+    existing: Existing,
+}
+
+/// What a list's server said of the addresses the list doesn't have, and the question under way.
+#[derive(Default)]
+struct Existing {
+    /// By address in lower case: whether it said that somebody has it, and when.
+    answers: HashMap<String, (bool, f64)>,
+    /// The question under way, and the addresses it is about.
+    pending: Option<(Pending, Vec<String>)>,
+    /// When the mail was last looked over for such addresses.
+    at_ms: Option<f64>,
+    /// The last question failed: a new list doesn't bring the next one forward.
+    failed: bool,
+    /// It can be asked, once the hour is over: the window is drawn again then.
+    waits: bool,
+    /// `answers` as recipient suggestions ask it, and one more each time they change.
+    said: Arc<Asked>,
+    version: u64,
+}
+
+impl Existing {
+    /// Lets go of what was said and of the question under way.
+    fn forget(&mut self) {
+        if self.pending.is_some() || self.at_ms.is_some() || !self.answers.is_empty() {
+            *self = Existing { version: self.version.wrapping_add(1), ..Default::default() };
+        }
+    }
+
+    /// The answer to a question that has ended; the password it was turned down with.
+    fn take(&mut self, now: f64) -> Option<u64> {
+        let (pending, about) = self.pending.as_ref()?;
+        let result = match pending.rx.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => EwsResolveResult { error: Some(String::new()), ..Default::default() },
+        };
+        self.failed = result.error.is_some();
+        let refused = result.auth_refused.then(|| fingerprint(&pending.used.1));
+        let (exist, nobodys): (HashSet<String>, HashSet<String>) = (result.exist.into_iter().collect(), result.nobodys.into_iter().collect());
+        for address in about {
+            // (After a failure only what it had said by then is an answer.)
+            if exist.contains(address) || nobodys.contains(address) || !self.failed {
+                self.answers.insert(address.clone(), (exist.contains(address), now));
+            }
+        }
+        self.pending = None;
+        self.hand_over();
+        refused
+    }
+
+    fn hand_over(&mut self) {
+        let exist = self.answers.iter().filter(|(_, (exists, _))| *exists).map(|(a, _)| a.clone()).collect();
+        self.said = Arc::new(Asked { exist, asked: self.answers.keys().cloned().collect() });
+        self.version = self.version.wrapping_add(1);
+    }
+}
+
+/// The address lists recipient suggestions may go by in this frame (#3181), where the recipient
+/// lines find them ([`lists`]). In the window's memory alone.
+#[derive(Clone, Default)]
+pub(crate) struct Lists {
+    pub(crate) held: Arc<Vec<Held>>,
+    /// Another number whenever they say something else.
+    pub(crate) stamp: u64,
+    /// This frame's input is the owner's, not the control channel's.
+    pub(crate) owner: bool,
+}
+
+/// What [`MailApp::poll_address_book`] put there for the recipient lines.
+pub(crate) fn lists(ctx: &egui::Context) -> Lists {
+    ctx.data(|d| d.get_temp(egui::Id::unique("address_lists"))).unwrap_or_default()
+}
+
+/// `list`, laid out on a thread of its own; here, where there are none.
+fn lay_out(list: &EwsAddressList) -> Option<Receiver<Colleagues>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (all, done) = (list.clone(), tx.clone());
+    let spawned = std::thread::Builder::new().name("address-list".into()).spawn(move || {
+        let _ = done.send(Colleagues::new(&all));
+    });
+    if spawned.is_err() {
+        let _ = tx.send(Colleagues::new(list));
+    }
+    Some(rx)
 }
 
 /// Read from server pressed for an account (`ui.readOrganisation`), for the server and sign-in it
@@ -116,6 +249,24 @@ impl HeldList {
         let Some(list) = &self.list else { return Vec::new() };
         let words: Vec<String> = typed.split_whitespace().map(str::to_lowercase).collect();
         list.people.iter().zip(&self.keys).filter(|(_, key)| words.iter().all(|w| key.contains(w.as_str()))).map(|(p, _)| p.clone()).collect()
+    }
+
+    /// The list as recipient suggestions ask it, once it is laid out. (While a newer one is laid
+    /// out, the one before it says who is there; who isn't, only the newer one can say.)
+    fn held(&self, now: f64) -> Option<Held> {
+        let fresh = self.laying.is_none() && now - self.confirmed_ms < FRESH_MS;
+        Some(Held { list: self.named.clone()?, fresh, asked: self.existing.said.clone() })
+    }
+
+    /// How long after [`HeldList::at_ms`] the server is asked again.
+    fn wait_ms(&self) -> f64 {
+        if self.lasting || (self.list.is_some() && self.error.is_none()) {
+            REFRESH_MS
+        } else if self.failed_quietly {
+            QUIET_RETRY_MS
+        } else {
+            RETRY_MS
+        }
     }
 }
 
@@ -163,10 +314,10 @@ struct Pending {
     /// It carries the owner's ask to read the list again (`ui.readOrganisation`): let go of before
     /// it has come (Work Offline), the ask is kept, to go again.
     asked: bool,
-    /// Nobody asked for it: a download of the whole list by itself, for the organisation alone
-    /// (neither the owner's ask nor the Address Book on screen). The server turning its password
-    /// down forgets nothing and asks for no sign-in: the account's mail, which signs in with the
-    /// same password at the same server, says whether it is wrong.
+    /// Nobody asked for it: a download of the whole list by itself, for the recipient suggestions
+    /// and the organisation (neither the owner's ask nor the Address Book on screen). The server
+    /// turning its password down forgets nothing and asks for no sign-in: the account's mail,
+    /// which signs in with the same password at the same server, says whether it is wrong.
     quiet: bool,
 }
 
@@ -213,6 +364,15 @@ impl AddressBook {
         (self.query, self.people, self.more, self.error, self.selected, self.pending) = (String::new(), Vec::new(), false, None, None, None);
         self.blocked = None;
     }
+}
+
+/// Which of the `missing` addresses are asked about now: those said nothing of today, at most
+/// [`MAX_ASKED_EXISTING`]. The rest go with the next question, so those never answered come first.
+fn to_ask(missing: &[String], answers: &HashMap<String, (bool, f64)>, now: f64) -> Vec<String> {
+    let mut ask: Vec<String> = missing.iter().filter(|a| answers.get(*a).is_none_or(|(_, at)| now - at >= REFRESH_MS)).cloned().collect();
+    ask.sort_by_key(|a| answers.contains_key(a));
+    ask.truncate(MAX_ASKED_EXISTING);
+    ask
 }
 
 /// The text the search box holds, as it would be looked up, when the owner typed it for the list
@@ -263,9 +423,53 @@ impl MailApp {
         self.address_lists.iter().find(|h| h.account == account && h.opening == opening).and_then(|h| h.list.as_ref())
     }
 
+    /// The address lists recipient suggestions go by, as the last frame of `ctx` handed them over.
+    pub fn recipient_lists(&self, ctx: &egui::Context) -> Arc<Vec<Held>> {
+        lists(ctx).held
+    }
+
     /// Whether the whole address list of an account is being downloaded.
     pub fn downloading_address_list(&self) -> bool {
         self.address_lists.iter().any(|h| h.pending.is_some())
+    }
+
+    /// Whether recipient suggestions go by the lists (File > Options > Mail, #3181).
+    fn suggests_from_lists(&self) -> bool {
+        self.session.prefs.suggest_from_address_list
+    }
+
+    /// The accounts whose list is downloaded by itself (#3181), each with its password at hand:
+    /// the Exchange server accounts, but no online archive or shared mailbox, whose list is their
+    /// owner's. None while the suggestions don't go by it or the mailbox's servers wait to be
+    /// confirmed, where nothing starts by itself, or before the account's own mail has signed in.
+    fn wanted_by_itself(&self, now: f64) -> Vec<Id> {
+        if !self.suggests_from_lists()
+            || self.unconfirmed
+            || self.data_removed
+            || !self.session.driver.auto_sync()
+            || self.services.ews_resolve.is_none()
+        {
+            return Vec::new();
+        }
+        let mailbox = &self.session.mailbox;
+        let rows = mailbox.account_rows();
+        let own = rows.iter().filter(|a| a.kind == AccountKind::Exchange && !a.is_archive() && !a.is_shared()).map(|a| a.id);
+        own.filter(|a| has_address_list(mailbox, *a) && self.can_sync_quietly(*a) && !self.mail_signs_in_first(*a, now)).collect()
+    }
+
+    /// Whether `account` hasn't signed in for its mail in this run, and is about to: the list
+    /// waits for that, so that it never holds the first Send/Receive up, nor sends a password
+    /// that turns out to be wrong a second time. (It doesn't wait for all of the mail to come.)
+    fn mail_signs_in_first(&self, account: Id, now: f64) -> bool {
+        if self.services.ews.is_none() || self.ews_signed_in.contains_key(&account) {
+            return false;
+        }
+        let round = &self.session.driver.round;
+        round.round_due(self.session.driver.auto_sync(), f64::from(self.session.prefs.sync_minutes), now)
+            || round.is_queued(account)
+            || round.inbox_queue.iter().any(|(a, _)| *a == account)
+            || self.sync_run.is_some_and(|(whose, ..)| whose == account)
+            || self.ews_extra_for(account)
     }
 
     /// Read from server pressed for `account`, for its server and sign-in as they are now.
@@ -277,18 +481,21 @@ impl MailApp {
 
     /// The Exchange server accounts whose list is downloaded though the Address Book isn't showing
     /// it, for their organisation ([`mailcraft_model::organisation`]): each whose server hasn't yet
-    /// said what else its mailbox takes mail at (once, by itself), and each the owner asked to read
-    /// again (`ui.readOrganisation`); with whether the owner asked.
-    fn wanted_for_organisation(&self) -> Vec<(Id, bool)> {
+    /// said what else its mailbox takes mail at (once, by itself, when its mail has signed in and
+    /// the mailbox's servers are confirmed), and each the owner asked to read again
+    /// (`ui.readOrganisation`); with whether the owner asked.
+    fn wanted_for_organisation(&self, now: f64) -> Vec<(Id, bool)> {
         let mailbox = &self.session.mailbox;
+        let by_itself = !self.unconfirmed && !self.data_removed;
         mailbox
             .account_rows()
             .iter()
-            .filter(|a| a.kind == mailcraft_model::AccountKind::Exchange && !a.is_shared())
-            .filter(|a| mailcraft_engine::cmd::ews_mail::has_address_list(mailbox, a.id))
+            .filter(|a| a.kind == AccountKind::Exchange && !a.is_shared())
+            .filter(|a| has_address_list(mailbox, a.id))
             .filter_map(|a| {
                 let asked = self.organisation_asked.iter().any(|q| q.account == a.id);
-                (asked || a.server_addresses.is_none()).then_some((a.id, asked))
+                let unsaid = by_itself && a.server_addresses.is_none() && !self.mail_signs_in_first(a.id, now);
+                (asked || unsaid).then_some((a.id, asked))
             })
             .collect()
     }
@@ -310,19 +517,19 @@ impl MailApp {
     }
 
     /// Downloads that have ended are taken in, those of another mailbox let go of; and the list of
-    /// `account`, when it is shown, is downloaded when there is none, it is a day old, or the last
-    /// try failed a while ago, and Work Offline is off. So is that of each account
-    /// [`MailApp::wanted_for_organisation`], and at once for one the owner asked to read again.
+    /// `shown`, the account the Address Book shows, and of each account downloaded by itself
+    /// ([`MailApp::wanted_by_itself`], [`MailApp::wanted_for_organisation`]) is asked for when it is
+    /// due, while Work Offline is off; at once for one the owner asked to read again.
     fn poll_address_lists(&mut self, shown: Option<Id>) {
         let opening = self.session.openings();
         let now = crate::now_ms();
         // A removed account's list goes with it, and so does one whose server or sign-in changed;
         // a download of it is let go of, and what the Address Book shows of it too.
+        let suggests = self.suggests_from_lists();
         let session = &self.session;
         let mut gone = Vec::new();
         self.address_lists.retain(|h| {
-            let keep =
-                h.opening == opening && session.mailbox.accounts.iter().any(|a| a.id == h.account) && server_of(session, h.account) == h.server;
+            let keep = h.opening == opening && session.mailbox.account_row(h.account).is_some() && server_of(session, h.account) == h.server;
             if !keep {
                 gone.push(h.account);
             }
@@ -331,6 +538,11 @@ impl MailApp {
         if self.address_book.as_ref().is_some_and(|book| gone.contains(&book.account)) {
             self.address_book = None;
         }
+        // Turned off for the suggestions, a list held or on its way for them alone goes at once.
+        for held in self.address_lists.iter_mut().filter(|h| shown == Some(h.account)) {
+            held.for_suggestions = false;
+        }
+        self.address_lists.retain(|h| suggests || !h.for_suggestions);
         // (A read asked for an account that has gone since, or that has become another mailbox, is
         // nobody's.)
         let mailbox = &self.session.mailbox;
@@ -346,19 +558,21 @@ impl MailApp {
                     EwsResolveResult { error: Some(tl!("Downloading the address book stopped unexpectedly").to_string()), ..Default::default() }
                 }
             };
-            let quiet = held.pending.as_ref().is_some_and(|p| p.quiet);
-            if result.auth_refused
-                && !quiet
-                && let Some(pending) = held.pending.take()
-            {
+            let quiet = pending.quiet;
+            if result.auth_refused && quiet {
+                held.refused = Some(fingerprint(&pending.used.1));
+            } else if result.auth_refused {
                 refused.push((held.account, pending.used.clone()));
+            } else if result.address_list.is_some() || result.address_list_unchanged {
+                held.refused = None;
             }
             held.pending = None;
             held.at_ms = now;
-            // (One by itself turned down is not tried again a minute later with the same password,
-            // but a day later, or when the owner asks or opens the Address Book.)
-            held.turned_down_quietly = quiet && result.auth_refused;
-            held.lasting = result.address_list_lasting || held.turned_down_quietly;
+            // (One by itself turned down is not tried again by itself with the same password: when the
+            // owner asks or opens the Address Book, or once another is typed.)
+            held.lasting = result.address_list_lasting || (quiet && result.auth_refused);
+            let came = result.address_list.is_some() || (result.address_list_unchanged && held.list.is_some());
+            held.failed_quietly = quiet && !came && !result.address_list_lasting;
             let mut said = result.own_addresses.take();
             let mut looked_up = result.own_looked_up;
             // The generation held, published still: its entry of the account's own says what it
@@ -382,6 +596,7 @@ impl MailApp {
             if result.address_list_unchanged && held.list.is_some() {
                 // The server's is the one held: it stays, and is asked about again a day later.
                 held.error = None;
+                held.confirmed_ms = now;
                 continue;
             }
             match result.address_list {
@@ -389,9 +604,15 @@ impl MailApp {
                     list.people =
                         std::mem::take(&mut list.people).into_iter().filter_map(|p| Arc::unwrap_or_clone(p).checked().map(Arc::new)).collect();
                     held.keys = list.people.iter().map(|p| HeldList::key(p)).collect();
+                    held.laying = lay_out(&list);
+                    held.confirmed_ms = now;
                     held.list = Some(list);
                     held.error = None;
                     held.version = held.version.wrapping_add(1);
+                    // (After a failure the server is let be for its hour, whatever list comes.)
+                    if !held.existing.failed {
+                        held.existing.at_ms = None;
+                    }
                 }
                 None => held.error = Some(result.error.unwrap_or_else(|| tl!("The server sent no address book").to_string())),
             }
@@ -406,10 +627,15 @@ impl MailApp {
             return;
         }
         let mut wanted: Vec<(Id, bool)> = shown.map(|account| (account, false)).into_iter().collect();
-        for (account, asked) in self.wanted_for_organisation() {
+        for (account, asked) in self.wanted_for_organisation(now) {
             match wanted.iter_mut().find(|(a, _)| *a == account) {
                 Some(entry) => entry.1 |= asked,
                 None => wanted.push((account, asked)),
+            }
+        }
+        for account in self.wanted_by_itself(now) {
+            if !wanted.iter().any(|(a, _)| *a == account) {
+                wanted.push((account, false));
             }
         }
         for (account, asked) in wanted {
@@ -422,7 +648,7 @@ impl MailApp {
     /// try failed a while ago; or at once when the owner `asked` and none is on its way. The
     /// owner's ask waits while one is on its way, which may have set out before it: it is asked
     /// for again once that has come. `quiet`: nobody asked for it (`Pending::quiet`). The Address
-    /// Book on screen is the owner asking too, once, after one by itself was turned down.
+    /// Book on screen is the owner asking too, once, after one by itself failed.
     fn ask_whole_list(&mut self, account: Id, asked: bool, quiet: bool, now: f64, opening: u64) {
         // While the mailbox's servers wait to be confirmed nothing reaches them: the owner's ask
         // is kept until they are, and goes then.
@@ -430,6 +656,8 @@ impl MailApp {
         let due = match self.address_lists.iter().find(|h| h.account == account) {
             None => true,
             Some(h) if h.pending.is_some() => false,
+            // Never again by itself with the password it was turned down with; with another, now.
+            Some(h) if quiet && h.refused.is_some() => self.ews_secret(account).is_some_and(|secret| h.refused != Some(fingerprint(&secret))),
             // (The owner's ask waits for a password too: it goes once one is at hand.)
             Some(h) if h.blocked == Some(Blocked::Password) && self.ews_secret(account).is_none() => false,
             Some(_) if asked => true,
@@ -437,10 +665,8 @@ impl MailApp {
                 Some(Blocked::Offline) => true,
                 _ => self.ews_secret(account).is_some(),
             },
-            Some(h) if h.turned_down_quietly && !quiet => true,
-            Some(h) if h.list.is_some() && h.error.is_none() => now - h.at_ms >= REFRESH_MS,
-            Some(h) if h.lasting => now - h.at_ms >= REFRESH_MS,
-            Some(h) => now - h.at_ms >= RETRY_MS,
+            Some(h) if h.failed_quietly && !quiet => true,
+            Some(h) => now - h.at_ms >= h.wait_ms(),
         };
         if !due {
             return;
@@ -465,6 +691,9 @@ impl MailApp {
             self.organisation_asked.retain(|a| a.account != account);
         }
         if !self.address_lists.iter().any(|h| h.account == account) {
+            // (One that also says what a new account's mailbox takes mail at is read whatever the
+            // suggestions go by.)
+            let for_suggestions = self.session.mailbox.account(account).is_some_and(|a| a.server_addresses.is_some());
             let server = server_of(&self.session, account);
             self.address_lists.push(HeldList {
                 account,
@@ -476,20 +705,30 @@ impl MailApp {
                 organisation_error: None,
                 blocked: None,
                 lasting: false,
-                turned_down_quietly: false,
+                failed_quietly: false,
+                for_suggestions,
+                refused: None,
                 pending: None,
                 at_ms: now,
                 version: 0,
+                named: None,
+                laying: None,
+                confirmed_ms: now,
+                existing: Existing::default(),
             });
         }
         let Some(held) = self.address_lists.iter_mut().find(|h| h.account == account) else { return };
         held.at_ms = now;
         held.blocked = None;
         // (Used up by this try: the Address Book staying on screen doesn't repeat it.)
-        held.turned_down_quietly = false;
+        held.failed_quietly = quiet && matches!(started, Err((_, None)));
+        held.for_suggestions &= quiet;
+        if quiet {
+            held.refused = None;
+        }
         match started {
             Ok(pending) => held.pending = Some(pending),
-            // What goes by itself (no password yet) is not a failure to wait a minute out: once
+            // What goes by itself (no password yet) is not a failure to wait out: once
             // it has gone, the list is asked for at once.
             Err((error, blocked)) => {
                 held.organisation_error = Some(error.clone());
@@ -505,6 +744,9 @@ impl MailApp {
     pub(crate) fn address_lists_went_offline(&mut self) {
         let mut asked = Vec::new();
         for held in &mut self.address_lists {
+            if held.existing.pending.take().is_some() {
+                held.existing.at_ms = None;
+            }
             if let Some(pending) = held.pending.take() {
                 held.error = Some(crate::send_receive::said());
                 held.blocked = Some(Blocked::Offline);
@@ -520,12 +762,102 @@ impl MailApp {
         }
     }
 
-    /// Each frame: the whole list is downloaded and narrowed by what the search box holds; or,
-    /// where there is none, what the search box holds is looked up once typing has paused, and an
-    /// answer that has come is taken in. Away from it, it is let go of.
+    /// The window left open with nothing going on is drawn again when a list is next due, and soon
+    /// while one that came is being laid out.
+    fn wake_for_lists(&self, ctx: &egui::Context) {
+        let now = crate::now_ms();
+        let lists = self.address_lists.iter().filter(|h| h.pending.is_none()).map(|h| h.at_ms + h.wait_ms());
+        let asks = self.address_lists.iter().filter(|h| h.existing.waits).filter_map(|h| h.existing.at_ms).map(|at| at + ASK_MS);
+        let laying = self.address_lists.iter().filter(|h| h.laying.is_some()).map(|_| LAID_OUT_MS);
+        let left = lists.chain(asks).map(|at| at - now).filter(|left| *left > 0.0).chain(laying);
+        if let Some(left) = left.min_by(f64::total_cmp) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(left.min(REFRESH_MS) as u64 + 1));
+        }
+    }
+
+    /// Each frame: the answers of the lists' servers about addresses their lists don't have are
+    /// taken in, and where it is due the server is asked about those of the mail and the contacts it
+    /// said nothing of today ([`missing_from`]): by itself alone, on the conditions the list is
+    /// downloaded by itself ([`MailApp::wanted_by_itself`]), at most [`MAX_ASKED_EXISTING`] at a time.
+    fn ask_who_exists(&mut self) {
+        let now = crate::now_ms();
+        if !self.suggests_from_lists() {
+            self.address_lists.iter_mut().for_each(|h| h.existing.forget());
+            return;
+        }
+        if self.address_lists.is_empty() {
+            return;
+        }
+        let may = if self.offline() { Vec::new() } else { self.wanted_by_itself(now) };
+        for at in 0..self.address_lists.len() {
+            let Some(h) = self.address_lists.get_mut(at) else { return };
+            h.refused = h.existing.take(now).or(h.refused);
+            let (account, refused) = (h.account, h.refused);
+            // (The list's download and this sign in alike: what either was turned down with, neither
+            // sends again by itself.)
+            let waits = may.contains(&account)
+                && refused.is_none_or(|refused| self.ews_secret(account).is_some_and(|secret| refused != fingerprint(&secret)));
+            let Some(h) = self.address_lists.get_mut(at) else { return };
+            h.existing.waits = waits;
+            let due = h.existing.at_ms.is_none_or(|asked| now - asked >= ASK_MS);
+            if !waits || !due || h.existing.pending.is_some() || h.pending.is_some() {
+                continue;
+            }
+            let lists: Vec<(Id, Held)> = self.address_lists.iter().filter_map(|h| Some((h.account, h.held(now)?))).collect();
+            let Some((_, of)) = lists.iter().find(|(a, held)| *a == account && held.fresh) else { continue };
+            let all: Vec<Held> = lists.iter().map(|(_, held)| held.clone()).collect();
+            let missing = missing_from(&self.session, of, &all);
+            let Some(h) = self.address_lists.get_mut(at) else { return };
+            let there: HashSet<&String> = missing.iter().collect();
+            // (One that isn't missing now may be again in the next list: what was said today stays.)
+            h.existing.answers.retain(|address, (_, at)| there.contains(address) || now - *at < REFRESH_MS);
+            let ask = to_ask(&missing, &h.existing.answers, now);
+            h.existing.at_ms = Some(now);
+            h.existing.hand_over();
+            if ask.is_empty() {
+                h.existing.failed = false;
+                continue;
+            }
+            let started = ews_exist_request(&self.session, account, ask.clone()).ok().and_then(|request| self.start_job(request, "").ok());
+            let Some(h) = self.address_lists.get_mut(at) else { return };
+            h.existing.failed = started.is_none();
+            h.existing.pending = started.map(|pending| (pending, ask));
+        }
+    }
+
+    /// Each frame: the lists held go where the recipient lines find them ([`lists`]).
+    fn hand_over_lists(&mut self, ctx: &egui::Context) {
+        use std::hash::{Hash as _, Hasher as _};
+        let now = crate::now_ms();
+        let owner = !self.driven && !self.control_recent();
+        let suggests = self.suggests_from_lists();
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let mut all = Vec::new();
+        for h in &mut self.address_lists {
+            match h.laying.as_ref().map(Receiver::try_recv) {
+                Some(Ok(named)) => (h.named, h.laying) = (Some(Arc::new(named)), None),
+                Some(Err(TryRecvError::Disconnected)) => h.laying = None,
+                Some(Err(TryRecvError::Empty)) | None => {}
+            }
+            if let Some(held) = h.held(now).filter(|_| suggests) {
+                (h.account, h.opening, h.version, h.laying.is_some(), held.fresh, h.existing.version).hash(&mut hasher);
+                all.push(held);
+            }
+        }
+        let lists = Lists { held: Arc::new(all), stamp: hasher.finish(), owner };
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique("address_lists"), lists));
+    }
+
+    /// Each frame: the whole lists are downloaded when they are due, and the one shown is narrowed
+    /// by what the search box holds; or, where there is none, what the search box holds is looked up
+    /// once typing has paused, and an answer that has come is taken in. Away from it, it is let go
+    /// of.
     pub fn poll_address_book(&mut self, ctx: &egui::Context) {
         let shown = self.address_book_shown();
         self.poll_address_lists(shown);
+        self.ask_who_exists();
+        self.wake_for_lists(ctx);
+        self.hand_over_lists(ctx);
         let Some(account) = shown else {
             self.address_book = None;
             return;
@@ -1105,3 +1437,11 @@ fn card(app: &mut MailApp, ui: &mut Ui) {
 #[cfg(test)]
 #[path = "address_book_tests.rs"]
 mod address_book_tests;
+
+#[cfg(test)]
+#[path = "address_exists_tests.rs"]
+mod address_exists_tests;
+
+#[cfg(test)]
+#[path = "address_list_quiet_tests.rs"]
+mod address_list_quiet_tests;

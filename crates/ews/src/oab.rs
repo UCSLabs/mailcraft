@@ -12,11 +12,13 @@
 //!    itself when the answer names no address of its own ([`oab_url_here`]).
 //! 2. `oab.xml` there, the table of contents ([MS-OXWOAB] 2.2.4.1): for the first address list,
 //!    the name of its full file of version 4 (`Full`, `ver="32"`), its sequence number and size.
-//! 3. That file, at most [`MAX_FILE`] bytes, unpacked and read by `mailcraft_oab` within its caps.
+//! 3. That file, at most [`MAX_FILE`] bytes, unpacked and read by `mailcraft_oab` within its caps. It
+//!    has as long to come as a message whole, which the other two haven't.
 //!
 //! Of each entry only what a person is reached by and told apart by is kept, as for a look-up
 //! ([`crate::resolve`]): the name, the SMTP address, the kind of recipient, company, department,
-//! job title, the business and mobile numbers and the office, and their own S/MIME certificates
+//! job title, the business and mobile numbers and the office, the other addresses it receives mail
+//! at (`PidTagAddressBookProxyAddresses`), and their own S/MIME certificates
 //! (`PidTagAddressBookX509Certificate`, and those inside `PidTagUserX509Certificate`'s CMS
 //! SignedData; Exchange's older form of its own is not read). Postal addresses, home numbers, notes and the rest are read (and
 //! checked) but not kept. Nothing of it is logged.
@@ -205,6 +207,7 @@ pub fn person(record: &Record) -> Option<DirectoryPerson> {
         mobile: text(tag::MOBILE_PHONE),
         office: text(tag::OFFICE_LOCATION),
         certificates: certificates(record),
+        other_addresses: smtp_proxies(record).map(str::to_owned).collect(),
     }
     .checked()
 }
@@ -394,7 +397,8 @@ pub async fn fetch<E: HttpExchange>(
         return Err(OabError::TooLarge);
     }
     go_on()?;
-    let file = exchange.exchange(&get(&format!("{url}{}", full.name), authorization, MAX_FILE)?).await.map_err(Error::from).map_err(file_failure)?;
+    let ask = get(&format!("{url}{}", full.name), authorization, MAX_FILE)?.with_larger_response_limit(MAX_FILE);
+    let file = exchange.exchange(&ask).await.map_err(Error::from).map_err(file_failure)?;
     go_on()?;
     let list = address_list(judged(&file, MAX_FILE).map_err(file_failure)?, email).map_err(OabError::File)?;
     Ok(Some(list))

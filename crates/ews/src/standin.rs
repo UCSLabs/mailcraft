@@ -290,6 +290,12 @@ pub struct State {
     /// The organisation's address list, for `ResolveNames` (#1262) and its Offline Address Book
     /// (#1393).
     pub directory: Vec<crate::standin_directory::Person>,
+    /// The domains the server takes all mail of: `GetMailTips` says anybody there exists.
+    pub takes_all: Vec<String>,
+    /// The addresses `GetMailTips` doesn't get to in time (`PendingMailTips`).
+    pub tips_pending: Vec<String>,
+    /// Those it refuses to say anything of.
+    pub tips_silent: Vec<String>,
     /// How the Offline Address Book is published ([`crate::standin_oab`]).
     pub oab: crate::standin_oab::Publishing,
     /// The mailbox's automatic replies (#2110), for `GetUserOofSettings` and `SetUserOofSettings`
@@ -394,6 +400,9 @@ impl Default for State {
             zimbra_ids: false,
             versions: Vec::new(),
             directory: Vec::new(),
+            takes_all: Vec::new(),
+            tips_pending: Vec::new(),
+            tips_silent: Vec::new(),
             oab: crate::standin_oab::Publishing::default(),
             oof: crate::standin_oof::Oof::default(),
         }
@@ -623,6 +632,7 @@ impl State {
             "GetItem" => self.get_item(operation),
             "GetUserConfiguration" => self.get_user_configuration(operation),
             "ResolveNames" => self.resolve_names(operation),
+            "GetMailTips" => self.get_mail_tips(operation),
             "GetUserOofSettingsRequest" => self.oof("GetUserOofSettingsRequest", operation),
             "SetUserOofSettingsRequest" => {
                 self.writes.push("SetUserOofSettings".to_owned());

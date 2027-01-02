@@ -547,17 +547,23 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
   person matches it, and asks the owner to choose among several. A server can offer a wrong
   person for a name; the owner sees the address before the message goes.
 - **An Offline Address Book is a server's file, read as hostile** (#1393). People's Address Book
-  downloads an Exchange server account's whole address list when it is first shown in a run (and
-  a day later, when its table of contents names another generation than the one held), once by
-  itself for an account whose server hasn't said yet what else its mailbox takes mail at (its
-  organisation, above), and when the owner presses Read from server in File > Options > Mail (while a
-  download is under way, once it has come; Work Offline lets a download under way go, and it is
-  asked for again once back online; when the generation held has no entry of the account's own,
-  its own address is looked up again; a download by itself whose password the server turns down
-  forgets no password and asks for no sign-in, since the account's mail, signing in the same way,
-  says whether it is wrong, and is tried again a day later, or once at once when the owner opens
-  the Address Book, which counts as asking: turned down then, the password is forgotten and a
-  sign-in asked for, as for Read from server): Autodiscover at the host of the account's own Exchange Web Services address
+  and the recipient suggestions (below) go by an Exchange server account's whole address list,
+  downloaded by itself when the window starts, or when it is first shown before that has come (and
+  a day later, when its table of contents names another generation than the one held), also for
+  what else the account's mailbox takes mail at (its organisation, above); and again when the owner
+  presses Read from server in File > Options > Mail (while a download is under way, once it has
+  come; Work Offline lets a download under way go, and it is asked for again once back online; when
+  the generation held has no entry of the account's own, its own address is looked up again). By
+  itself it waits for the account's mail to sign in first, for a password, for Work Offline to be
+  off and for a mailbox's servers to be confirmed, and never opens a dialog; a password turned down
+  then is kept and no sign-in is asked for, since the account's mail, signing in the same way, says
+  whether it is wrong, and it is never sent again for the list by itself, so that it can't lock the
+  account (only a hash of it is held, to tell another one from it). The owner opening the Address
+  Book counts as asking: it is tried once more at once, and turned down then, the password is
+  forgotten and a sign-in asked for, as for Read from server. A download by itself that failed
+  otherwise is tried again an hour later, or at once when the owner opens the Address Book; the
+  file alone has five minutes to come, every other answer 30 seconds. A shared mailbox or an online archive
+  asks for none of its own. The download: Autodiscover at the host of the account's own Exchange Web Services address
   for `OABUrl`, taken when it names that same host, else for its path alone, asked for on that same
   host (#3216; either way the sign-in goes nowhere else, and a 401 after Autodiscover took it is
   about the address book: the password is kept), `oab.xml` there (at most 2 MB, read by the hostile XML reader, a file name of letters,
@@ -583,7 +589,38 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
   certificate reader can't read are left out, at most eight of at most 16 KB each, each once,
   64 MB for the whole list, never in what an agent is given and never trusted for being there. The card reads them with the same certificate reader as a contact's card; Add to
   Contacts puts on the contact's card only those `keys.import` would take (for mail, not an
-  authority's).
+  authority's). The other SMTP addresses an entry receives mail at are kept as well (each checked
+  as the main one is, at most 1,000 an entry), neither shown nor given to an agent.
+- **What a held address list does to the recipient suggestions** (#3181; `cmd/colleagues.rs`,
+  `cmd/compose.rs`). The window hands the list over with each question; the session never holds
+  it, and nothing that is typed is asked of a server. Its people are offered after everybody the owner
+  wrote to. An address is left out as somebody who has left only when the organisation is the owner's
+  (`sender_warnings::Facts::is_inside`), the list is whole, not empty and confirmed by the server
+  within two days, it covers the address's domain, and no entry has the address as its main or
+  another one. An address the list has while it is that fresh is not put last for a delivery
+  report's word (#3178): the server's own is worth more. A mailbox may be hidden from the list, so mail from the address in the last 90
+  days keeps it offered, when the account's server vouches for the sender
+  (`auth_results::vouched`) or the owner's own Exchange server stamped it as sent inside
+  (`auth_results::sent_inside`, which unlocks nothing else); never mail in Junk E-mail. Before any
+  other is left out, the list's own server is asked whether anybody has it (`GetMailTips`, the tip
+  `InvalidRecipient`; `ews::mailtips`): by itself, each address once a day, at most 500 a time, and
+  not again for an hour after a failure. It is left out only once the server has said that nobody
+  has it: it stays until the answer has come, and where none can be had (a busy server, or one with
+  MailTips turned off). An address made up at the same domain is asked about beside it: where that
+  one exists too the server can't tell, as in a domain shared with another mail system, and every
+  address of the domain stays, also of those who have left. An answer is taken only of an address
+  that was asked about. It isn't asked with `RCPT TO`, which servers count against the network address it
+  comes from. So a sender can have a made-up address of the organisation's asked about, by naming
+  it in a message, and nothing more. A server
+  that lies in its list, or a sender who gets such a stamp, can so change who is offered, and
+  nothing else: what is typed is never changed, and contacts and the search don't go by it.
+  `compose.suggest` doesn't either, and what the control channel types in the window is offered
+  nobody of the list, so an agent isn't shown who is in the organisation. File > Options > Mail
+  turns it off (`suggestFromAddressList` of `file.options`, on by default, asked about when an agent
+  changes it as every option is): the list isn't downloaded for the suggestions, one held for them
+  alone is let go of at once, no address is asked about, and one held because the owner opened the
+  Address Book or pressed Read from server, or read once for a new account, adds nobody and leaves
+  nobody out.
 - A compromised server can still read and change the mail it holds. That is the server's job, not
   something a client can prevent; end-to-end encryption would be (see Known limits).
 
