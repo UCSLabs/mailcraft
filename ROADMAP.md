@@ -12,6 +12,8 @@ rough edges is [`docs/gaps.md`](docs/gaps.md). The parity checklists stay beside
 [`docs/ui-parity.md`](docs/ui-parity.md), [`docs/file-format-parity.md`](docs/file-format-parity.md)
 and [`docs/calendar-parity.md`](docs/calendar-parity.md).
 
+What each feature is, with an id: [`docs/ROADMAP.md`](docs/ROADMAP.md). How far each one is: [`docs/roadmap-state.json`](docs/roadmap-state.json).
+
 ## Headline numbers (2026-11-16)
 
 | Number | Value | Kind |
