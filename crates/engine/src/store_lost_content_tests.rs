@@ -9,6 +9,7 @@ use mailcraft_model::AccountKind;
 use mailcraft_model::sync::ServerMessage;
 
 use super::*;
+use crate::test_support::with_small_copies;
 
 /// Whether message `id` of `mb` waits to be fetched whole again from its server.
 fn asked(mb: &Mailbox, id: Id) -> bool {
@@ -885,7 +886,7 @@ fn a_switch_to_graph_changes_nothing_when_its_backup_would_miss_something() {
     }
 }
 
-/// (One file holds 16 MB under test: `MAX_MAILBOX_JSON`.)
+/// (One file holds 16 MB here: `with_small_copies`.)
 #[test]
 fn a_mailbox_too_large_for_the_backup_does_not_switch_to_graph_and_says_so() {
     let mut mb = on_microsoft_imap(8);
@@ -899,7 +900,7 @@ fn a_mailbox_too_large_for_the_backup_does_not_switch_to_graph_and_says_so() {
     clear_cache();
     let mut s = session_at(&path);
     let before = s.mailbox.clone();
-    let e = s.run("account.graphSwitch", &json!({"answer": "switchWithout"})).unwrap_err().to_string();
+    let e = with_small_copies(|| s.run("account.graphSwitch", &json!({"answer": "switchWithout"}))).unwrap_err().to_string();
     assert_eq!(e, "your mailbox is too large for the copy that is saved first, so nothing was changed");
     assert!(s.mailbox == before);
     assert_eq!(backups(&tmp.0), Vec::<PathBuf>::new());
@@ -937,7 +938,7 @@ fn a_message_that_stops_the_switch_does_not_once_it_is_deleted_permanently() {
     }
 }
 
-/// (One message holds 4 MB under test: `stream::MAX_ITEM`.)
+/// (One message holds 4 MB here: `with_small_copies`.)
 #[test]
 fn a_message_too_large_for_the_backup_is_named_with_what_to_do() {
     let mut mb = on_microsoft_imap(8);
@@ -950,7 +951,7 @@ fn a_message_too_large_for_the_backup_is_named_with_what_to_do() {
     save(&path, &mb).unwrap();
     clear_cache();
     let mut s = session_at(&path);
-    let e = s.run("account.graphSwitch", &json!({"answer": "switchWithout"})).unwrap_err().to_string();
+    let e = with_small_copies(|| s.run("account.graphSwitch", &json!({"answer": "switchWithout"}))).unwrap_err().to_string();
     assert!(e.starts_with("the message \"Site plans\" is too large for the copy"), "{e}");
     assert!(e.contains("remove them from the message, or delete the message permanently"), "{e}");
     assert!(!e.contains("another folder"), "advice for another command: {e}");
@@ -959,7 +960,8 @@ fn a_message_too_large_for_the_backup_is_named_with_what_to_do() {
     // And what it says to do helps.
     let plan = s.mailbox.message(id).unwrap().attachments.iter().position(|a| a.name == "plan.bin").unwrap();
     s.run("mail.removeAttachment", &json!({"id": id, "index": plan})).unwrap();
-    assert_eq!(s.run("account.graphSwitch", &json!({"answer": "switchWithout"})).unwrap()["switched"].as_bool(), Some(true));
+    let r = with_small_copies(|| s.run("account.graphSwitch", &json!({"answer": "switchWithout"}))).unwrap();
+    assert_eq!(r["switched"].as_bool(), Some(true));
 }
 
 /// A copy MailCraft was closed in the middle of is as large as the mailbox, and in the clear: a later

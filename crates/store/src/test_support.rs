@@ -17,6 +17,7 @@ pub struct Limits {
 }
 
 thread_local! {
+    static SMALL_COPIES: Cell<bool> = const { Cell::new(false) };
     static LIMITS: Cell<Option<Limits>> = const { Cell::new(None) };
 }
 
@@ -30,6 +31,24 @@ pub fn with_limits<T>(limits: Limits, f: impl FnOnce() -> T) -> T {
     }
     let _restore = Restore(LIMITS.with(|l| l.replace(Some(limits))));
     f()
+}
+
+/// Write mailboxes as one file on this thread with the small limits this crate's own tests have (16 MB
+/// for the file, 4 MB for a message) while `f` runs.
+pub fn with_small_copies<T>(f: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            SMALL_COPIES.with(|s| s.set(self.0));
+        }
+    }
+    let _restore = Restore(SMALL_COPIES.with(|s| s.replace(true)));
+    f()
+}
+
+/// Whether [`with_small_copies`] is on for this thread.
+pub(crate) fn small_copies() -> bool {
+    SMALL_COPIES.with(Cell::get)
 }
 
 /// The limits a test set on this thread.

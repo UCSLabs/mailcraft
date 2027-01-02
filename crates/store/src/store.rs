@@ -383,7 +383,7 @@ pub fn save_copy_with<E>(from: &Path, to: &Path, mailbox: &Mailbox, load: impl F
                 String::new()
             })
         };
-        let over = format!("{}: {}", to.display(), export::over(MAX_MAILBOX_JSON));
+        let over = format!("{}: {}", to.display(), export::over(export::most()));
         let message_over = format!("{}: {}", to.display(), export::message_over());
         return save_single_with(to, mailbox, loaded, |_| Ok(())).map_err(|e| match refused.take() {
             Some(why) => NotCopied::Message(why),
@@ -3993,7 +3993,7 @@ pub fn save_single_with(
             _ => Ok(m),
         }
     };
-    let bytes = export::write(&mut file, &on_disk, placed, MAX_MAILBOX_JSON).map_err(|e| format!("{}: {e}", path.display()))?;
+    let bytes = export::write(&mut file, &on_disk, placed, export::most()).map_err(|e| format!("{}: {e}", path.display()))?;
     replaces(&target).map_err(|e| format!("{}: {e}", path.display()))?;
     file.commit().map_err(|e| format!("{}: {e}", path.display()))?;
     // The file is another one now: nothing known about the old one holds, and a state of it
