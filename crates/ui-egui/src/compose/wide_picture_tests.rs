@@ -50,6 +50,7 @@ fn laid_counted(ctx: &egui::Context, paragraph: &Paragraph, pictures: &[Picture]
             paragraph,
             0,
             LayoutKey::at(false, false),
+            false,
             pictures,
             &Tokens::light(),
             width,

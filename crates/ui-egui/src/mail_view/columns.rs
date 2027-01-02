@@ -321,16 +321,17 @@ pub(super) fn paint(
             (Some(found), Some(part)) => found.in_part(&text, part),
             _ => Vec::new(),
         };
-        crate::theme::paint_clipped_marked(
+        // (The ink kept readable on the tint.)
+        crate::widgets::paint_found_clipped(
             &p,
             pos2(left, cell.center().y),
             (cell.max.x - left - 7.0).max(0.0),
             &text,
+            marks,
             font.clone(),
             ink,
-            false,
-            &marks,
-            t.find_highlight,
+            background,
+            &t,
         );
         if column == Column::Returns && ui.painter().layout_no_wrap(text.clone(), font.clone(), ink).size().x > cell.max.x - left - 7.0 {
             crate::snooze::whole(ui, cell, (m.id, copy, "returns"), &text);

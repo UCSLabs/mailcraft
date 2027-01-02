@@ -1204,6 +1204,43 @@ fn a_signature_from_a_linked_file_has_no_edit_as_text_link() {
     assert!(h.state().hit.rect("composeSignatureAsText", 0).is_none());
 }
 
+/// The card look's bar over a message being written, as the design has it: Send and Discard at
+/// its left; what it is, Pop Out and `…` (Send Later, Attach, Save draft, Close) at its right,
+/// none of them over another at any width; and From, always.
+#[test]
+fn the_card_looks_bar_is_the_designs() {
+    use egui_kittest::kittest::Queryable as _;
+
+    let mut app = app();
+    app.execute("mail.new", json!({})).unwrap();
+    let mut h = window(app);
+    h.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+    h.run_steps(4);
+    h.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    for width in [850.0, 1280.0] {
+        h.set_size(egui::vec2(width, 760.0));
+        h.run_steps(5);
+        let send = h.query_all_by_label("Send").map(|n| n.rect()).max_by(|a, b| a.min.y.total_cmp(&b.min.y)).unwrap();
+        let discard = h.query_all_by_label("Discard").map(|n| n.rect()).max_by(|a, b| a.min.y.total_cmp(&b.min.y)).unwrap();
+        let (pop, more) = (h.state().hit.rect("composePopOut", 0).unwrap(), h.state().hit.rect("composeMore", 0).unwrap());
+        assert!(
+            send.max.x <= discard.min.x && discard.max.x < pop.min.x && pop.max.x <= more.min.x,
+            "{width}: {send:?} {discard:?} {pop:?} {more:?}"
+        );
+        assert!(more.max.x <= width);
+    }
+    assert!(
+        h.query_by_label_contains("From").is_some()
+            || h.output().shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == "From"))
+    );
+    let more = h.state().hit.rect("composeMore", 0).unwrap().center();
+    crate::people_view::testing::click(&mut h, more, egui::PointerButton::Primary, 1);
+    h.run_steps(3);
+    for item in ["Send Later…", "Attach", "Save draft", "Close"] {
+        assert!(h.query_all_by_label_contains(item).count() >= 1, "{item} under …");
+    }
+}
+
 /// Edit original, above the original of a reply in HTML, makes it part of the text, where the
 /// keyboard reaches it; Remove original leaves it out; undo puts it back (#1006).
 #[test]
@@ -1631,4 +1668,39 @@ fn edit_original_leaves_a_forward_whose_web_picture_would_be_lost() {
     let sent = h.state_mut().execute("compose.send", json!({})).unwrap()["id"].as_u64().unwrap();
     let html = h.state().session.mailbox.message(sent).unwrap().body.html.clone().unwrap_or_default();
     assert!(html.contains("https://pics.example/chart.png"), "{html}");
+}
+
+/// In a narrow pane the card look's bar keeps Send and `…`: Discard is its icon alone first, then
+/// under `…` with Pop Out. Save draft is off there while the draft is saved.
+#[test]
+fn the_card_looks_bar_gives_way_in_a_narrow_pane() {
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+
+    let mut app = app();
+    app.execute("mail.new", json!({"to": "ada@example.org"})).unwrap();
+    app.execute("compose.saveDraft", json!({})).unwrap();
+    let mut h = window(app);
+    h.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+    h.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    let mut under_more = false;
+    for width in (760u16..=1000).rev().step_by(20) {
+        h.set_size(egui::vec2(f32::from(width), 760.0));
+        h.run_steps(5);
+        let lowest = |h: &Window, name: &str| h.query_all_by_label(name).map(|n| n.rect()).max_by(|a, b| a.min.y.total_cmp(&b.min.y));
+        let (send, more) = (lowest(&h, "Send").unwrap(), h.state().hit.rect("composeMore", 0).unwrap());
+        assert!(send.max.x < more.min.x && more.max.x <= f32::from(width), "{width}: {send:?} {more:?}");
+        if let Some(pop) = h.state().hit.rect("composePopOut", 0) {
+            let discard = lowest(&h, "Discard").unwrap();
+            assert!(send.max.x <= discard.min.x && discard.max.x <= pop.min.x && pop.max.x <= more.min.x, "{width}: {discard:?} {pop:?}");
+        } else {
+            under_more = true;
+        }
+    }
+    assert!(under_more, "the narrowest has no room for them");
+    let more = h.state().hit.rect("composeMore", 0).unwrap().center();
+    crate::people_view::testing::click(&mut h, more, egui::PointerButton::Primary, 1);
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("Pop Out").is_some());
+    let save = h.query_all_by_label_contains("Save draft").max_by(|a, b| a.rect().min.y.total_cmp(&b.rect().min.y)).unwrap();
+    assert!(save.accesskit_node().is_disabled(), "saved already");
 }

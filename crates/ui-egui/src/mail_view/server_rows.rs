@@ -80,7 +80,7 @@ pub(super) fn height(app: &MailApp, local: &HashSet<Id>, row_h: f32) -> f32 {
 }
 
 /// Draw what is below the local results from `top` down, in the list's columns (`width` wide
-/// from `left`), the part in `viewport` only.
+/// from `left`), the part in `viewport` only; what `found` finds is marked as in the rows above.
 pub(super) fn show(
     app: &mut MailApp,
     ui: &mut Ui,
@@ -91,6 +91,7 @@ pub(super) fn show(
     row_h: f32,
     viewport: Rect,
     in_columns: bool,
+    found: &crate::widgets::SearchFound,
 ) {
     let t = Tokens::get(ui.ctx());
     let mut y = top;
@@ -129,7 +130,7 @@ pub(super) fn show(
                 }
                 app.hit.add("serverProblem", 0, rect);
             }
-            Line::Result(i) => result_row(app, ui, i, rect, shade, in_columns),
+            Line::Result(i) => result_row(app, ui, i, rect, shade, in_columns, found),
         }
     }
 }
@@ -169,7 +170,7 @@ fn link_line(app: &mut MailApp, ui: &mut Ui, rect: Rect, link: Link) {
 }
 
 /// One server result, as a row of the list; `shade`: whether it wears the shaded band.
-fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: bool, in_columns: bool) {
+fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: bool, in_columns: bool, found: &crate::widgets::SearchFound) {
     let t = Tokens::get(ui.ctx());
     let Some(r) = app.session.server_search.results.get(index).cloned() else { return };
     let m = mailcraft_engine::cmd::search_server::as_message(r.account, r.folder, &r.found);
@@ -202,7 +203,7 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
         // the two lists' times line up.
         let (time_end, text_end) = (super::time_end(app, rect), super::text_end(app, rect));
         // The time on the sender's line, as in the list's rows (View › Compact Rows, #2313).
-        let compact = app.session.prefs.compact_rows;
+        let compact = super::compact(app);
         let (line1, line2) = (rect.min.y + SENDER_Y, rect.min.y + SUBJECT_Y);
         // The marks at the right of the sender's line: the flag in its column, the rest before it.
         let mut x = time_end;
@@ -277,11 +278,28 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
         // (Never past the time's end, where a message row's Delete comes up.)
         let subject_end = (if lines > 0 { text_end } else { tail_end }).min(time_end - subject_room);
         let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
-        paint_clipped(p, pos2(left, line2), (subject_end - left).max(0.0), subject, font, color);
+        // In the card look what the search found is marked, as in the rows above ("(no subject)" is
+        // never found).
+        let unmarked = crate::widgets::SearchFound::default();
+        let found = if t.cards { found } else { &unmarked };
+        let subject_found = if m.subject.trim().is_empty() { Vec::new() } else { found.found_spans(subject, mailcraft_model::words::SUBJECT) };
+        crate::widgets::paint_found_clipped(p, pos2(left, line2), (subject_end - left).max(0.0), subject, subject_found, font, color, under, &t);
         if lines > 0 {
             // What the reading pane would show of it (`Message::shown_text`), never a text part beside HTML.
             let preview: String = m.shown_text().split_whitespace().collect::<Vec<_>>().join(" ");
-            paint_clipped(p, pos2(left, preview_y), (tail_end - left).max(0.0), &preview, regular(LIST_TEXT), t.text_dim);
+            let preview_found = found.found_spans(&preview, mailcraft_model::words::BODY);
+            let at = pos2(left, preview_y);
+            crate::widgets::paint_found_clipped(
+                p,
+                at,
+                (tail_end - left).max(0.0),
+                &preview,
+                preview_found,
+                regular(LIST_TEXT),
+                t.text_dim,
+                under,
+                &t,
+            );
         }
     }
     // Read out as the row shows it, in columns or not: "(no subject)" for a message without one.
