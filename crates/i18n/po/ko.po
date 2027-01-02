@@ -1456,6 +1456,12 @@ msgstr "보낸 사람 추가"
 msgid "Add Sender to Contacts"
 msgstr "보낸 사람을 연락처에 추가"
 
+#. command label
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "Add Sender's Address to Contact"
+msgstr "보낸 사람의 주소를 연락처에 추가"
+
 #. command label, interface
 #: crates/engine/src/cmd/shared.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -1699,6 +1705,12 @@ msgstr "작업에 추가"
 #, fuzzy
 msgid "Add to calendar"
 msgstr "캘린더에 추가"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Add {address} to {name}'s contact, so that mail from it isn't warned of. Only if you know the address is theirs."
+msgstr "{address}에서 온 메일에 경고하지 않도록 {name}의 연락처에 추가합니다. 그 사람의 주소임을 아는 경우에만 하세요."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -10474,6 +10486,12 @@ msgstr "MailCraft가 이 사서함을 열었을 때 대기 중이었으므로 �
 msgid "It was waiting in this mailbox when MailCraft opened it."
 msgstr "MailCraft가 이 사서함을 열었을 때 대기 중이던 메시지입니다."
 
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "It's them"
+msgstr "본인이 맞습니다"
+
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15603,6 +15621,12 @@ msgstr "로그인 관리 중단은 창에서 직접 해야만 합니다"
 msgid "Only you choose how this account signs, in the window"
 msgstr "이 계정의 서명 방식은 창에서 직접 선택해야만 합니다"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Only you say whose an address is, yourself, in the window"
+msgstr "주소가 누구의 것인지는 사용자가 창에서 직접 정합니다"
+
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/kept_unsaved.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
@@ -16478,7 +16502,7 @@ msgid "Pending development"
 msgstr "개발 대기 중"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "사람"
@@ -17221,7 +17245,7 @@ msgstr ""
 "창"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Reading Pane"
 msgstr "읽기 창"
@@ -17568,6 +17592,12 @@ msgstr ""
 msgid "Remove Account"
 msgstr "계정 삭제"
 
+#. command label
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "Remove Address Kept Beside Contact"
+msgstr "연락처와 함께 보관된 주소 제거"
+
 #. command label, interface
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs
 #, fuzzy
@@ -17835,7 +17865,7 @@ msgid "Remove this action"
 msgstr "이 작업 삭제"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove this address"
 msgstr "이 주소 삭제"
@@ -24363,6 +24393,12 @@ msgstr "선택한 메시지를 인쇄되는 모양 그대로 .pdf로"
 #, fuzzy
 msgid "The selected messages, on a printer"
 msgstr "선택한 메시지를 프린터로"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "The sender couldn't be checked."
+msgstr "보낸 사람을 확인할 수 없습니다."
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -31383,7 +31419,7 @@ msgid "no message is being written"
 msgstr "메시지가 작성되지 않습니다"
 
 #. what a command says
-#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/attached.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/print.rs crates/engine/src/session.rs
+#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/attached.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/print.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "no message with id {id}"
 msgstr "ID가 {id}인 메시지가 없습니다."
@@ -31731,6 +31767,12 @@ msgid "only the headers of “{subject}” are here, so it can't be saved as a m
 msgstr "여기에는 '{subject}' 헤더만 있으므로 메시지로 저장할 수 없습니다."
 
 #. what a command says
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "only the owner says that an address is someone's, in the window"
+msgstr "주소가 누구의 것인지는 소유자만 창에서 정할 수 있습니다"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/share.rs
 #, fuzzy
 msgid "only your own calendars can be put in a message"
@@ -31967,7 +32009,7 @@ msgid "select a conversation in conversation view first"
 msgstr "먼저 대화 보기에서 대화를 선택하세요"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
 #, fuzzy
 msgid "select a message first"
 msgstr "먼저 메시지를 선택하세요"
@@ -32173,6 +32215,18 @@ msgstr "켜짐"
 #, fuzzy
 msgid "that account isn't an online archive"
 msgstr "그 계정은 온라인 보관함이 아닙니다"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "that address isn't kept beside the contact"
+msgstr "그 주소는 연락처와 함께 보관되어 있지 않습니다"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "that contact doesn't go by the sender's name"
+msgstr "그 연락처는 보낸 사람의 이름을 쓰지 않습니다"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -32619,7 +32673,7 @@ msgid "the connection couldn't be set up"
 msgstr "연결을 설정할 수 없습니다"
 
 #. what a command says
-#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
+#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/sender_address.rs
 #, fuzzy
 msgid "the contact is gone"
 msgstr "연락처가 사라졌습니다"
@@ -33177,6 +33231,12 @@ msgid "the message isn't Encrypted"
 msgstr "메시지가 암호화되어 있지 않습니다"
 
 #. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "the message isn't in your mailbox: move it to a folder first"
+msgstr "메시지가 사서함에 없습니다. 먼저 폴더로 이동하세요"
+
+#. what a command says
 #: crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
@@ -33369,16 +33429,28 @@ msgid "the sender has no address to put on the list"
 msgstr "보낸 사람은 목록에 올릴 주소가 없습니다"
 
 #. what a command says
-#: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/people.rs
+#: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/sender_address.rs
 #, fuzzy
 msgid "the sender has no usable e-mail address"
 msgstr "보낸 사람이 사용할 수 있는 이메일 주소가 없습니다"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "the sender of this message couldn't be checked"
+msgstr "이 메시지의 보낸 사람을 확인할 수 없습니다"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "the sender's address is longer than a rule looks for ({n} characters)"
 msgstr "보낸 사람의 주소가 규칙에서 찾는 것보다 깁니다({n} 문자)."
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "the sender's name is nobody's in your contacts"
+msgstr "연락처에 보낸 사람의 이름을 가진 사람이 없습니다"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
@@ -34359,6 +34431,12 @@ msgid "this message has no subject to look for"
 msgstr "이 메시지에는 찾을 제목이 없습니다"
 
 #. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "this message is in Junk E-mail: move it out of there first"
+msgstr "이 메시지는 정크 메일에 있습니다. 먼저 다른 곳으로 이동하세요"
+
+#. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
 msgid "this message is in the Snoozed folder already"
@@ -34381,6 +34459,12 @@ msgstr "이 메시지는 아직 다운로드되지 않았습니다. 온라인일
 #, fuzzy
 msgid "this message isn't downloaded: open it once you're online, then send it again"
 msgstr "이 메시지는 다운로드되지 않았습니다. 온라인 상태가 되면 메시지를 연 다음 다시 보내세요."
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "this message isn't warned of only for carrying the name of someone you know on another address"
+msgstr "아는 사람의 이름이 다른 주소에 쓰였다는 이유만으로 이 메시지에 경고가 표시된 것이 아닙니다"
 
 #. what a command says
 #: crates/engine/src/cmd/send_later.rs
@@ -34461,6 +34545,12 @@ msgstr "토큰"
 #, fuzzy
 msgid "too large for a mailbox that isn't in a file yet: save the mailbox to a file first"
 msgstr "아직 파일에 없는 사서함에는 너무 큽니다. 먼저 사서함을 파일에 저장하세요"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "too many addresses are kept for your contacts on this computer"
+msgstr "이 컴퓨터에 연락처용으로 보관된 주소가 너무 많습니다"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use super::super::{Account, FolderKind, Mailbox, Queued};
 use super::{MAX_ID, ROOM};
 use crate::remote::{EventChange, EventChangeKind};
-use crate::{CameFrom, Contact, Event, Id, Message, Task};
+use crate::{CameFrom, Contact, Event, Id, KnownAlias, Message, Task};
 
 fn mailbox() -> (Mailbox, Id) {
     let mb = Mailbox::with_local_account("Ada", "ada@example.org");
@@ -41,6 +41,20 @@ fn an_item_is_added_under_a_number_given_here_or_a_new_one() {
     mb.next_id = next + 1;
     mb.messages.remove(&first);
     assert_eq!(mb.add_message(mail("back", first, inbox)).unwrap(), first);
+}
+
+/// An address known as a contact's that is here no more doesn't become that of the next contact added.
+#[test]
+fn a_known_address_of_a_contact_that_went_isnt_given_to_another() {
+    let (mut mb, _) = mailbox();
+    let gone = mb.next_id + 5;
+    mb.known_aliases.push(KnownAlias { contact: gone, address: "ada@example.net".into(), sent: false });
+    let mut back: Mailbox = serde_json::from_str(&serde_json::to_string(&mb).unwrap()).unwrap();
+    back.repair();
+    for _ in 0..8 {
+        let new = back.add_contact(Contact::default());
+        assert!(new > gone && back.kept_aliases(new).next().is_none());
+    }
 }
 
 /// At the end of the numbers what can be refused is, and leaves the mailbox as it was; nothing else takes
@@ -268,7 +282,7 @@ const OWN: &str = "Account.id Calendar.id Contact.id ContactFolder.id Event.id F
 const TOLD: &str = "Account.archive_of Account.shared_of Account.snoozed_folder Action.CopyTo Action.MoveTo Answers.message
     Contact.folder Contact.moved_from ContactChange.account ContactChange.contact ContactChange.folder DavSaid.account Event.calendar
     EventChange.account EventChange.copy_account EventChange.event EventCheck.account EventCheck.copy_account EventCheck.event
-    FollowUp.after_id FromFile.contacts FromFile.events FromFile.rules FromFile.tasks LocalTasks.SendTo MovingOut.account Mailbox.contact_place
+    FollowUp.after_id FromFile.contacts FromFile.events FromFile.rules FromFile.tasks KnownAlias.contact LocalTasks.SendTo MovingOut.account Mailbox.contact_place
     Mailbox.refused_copies Mailbox.sent_copies_unwanted Mailbox.sent_drafts_left Mailbox.task_place Message.original_placed
     Message.sent_kept_by Message.sent_moved_from Origin.account Pending.account Pending.message Pending.to PendingFollowUp.account
     Queued.CopyMessage Queued.account Queued.from Queued.message ReminderAction.account Rule.account RuleGone.account RuleWaiting.rule

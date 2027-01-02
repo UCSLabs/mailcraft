@@ -1022,6 +1022,8 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
     }
     note_waiting(mailbox);
     merged.checked |= mailbox.contact_changes != queue;
+    // (An address of "It's them", #2959, that the server turned out to have already waits no more.)
+    merged.checked |= mailbox.settle_known_aliases();
     Ok(merged)
 }
 
@@ -1372,6 +1374,9 @@ pub fn apply_contact_outcomes(s: &mut Session, uploaded: &ContactsUploaded) -> R
     if !uploaded.outcomes.is_empty() {
         note_waiting(mailbox);
     }
+    // An address of "It's them" (#2959) on its way to a contact's server whose contact has nothing
+    // waiting now is through, or the contact is on this computer alone: no longer marked.
+    mailbox.settle_known_aliases();
     if applied.unsaid > 0 {
         let more = mailcraft_i18n::Lang::English.tn(applied.unsaid, "And {n} more change was put back.", "And {n} more changes were put back.");
         applied.messages.push(more.replace("{n}", &applied.unsaid.to_string()));
@@ -1497,9 +1502,7 @@ pub(super) fn give_up(
             let mut named = None;
             // Only what was sent and refused goes back, and only where the owner hasn't changed
             // it again since; anything else changed here still waits to go up.
-            if let Some(now) = mailbox.contact(change.contact).cloned()
-                && let Ok(c) = mailbox.contact_mut(change.contact)
-            {
+            if let Some(now) = mailbox.contact(change.contact).cloned() {
                 let mut back = now.clone();
                 let read = outcome.op.as_read_since(&sent, &now);
                 for field in &outcome.op.fields {
@@ -1508,7 +1511,24 @@ pub(super) fn give_up(
                     }
                 }
                 named = not_kept(&now, &back, &outcome.op);
-                *c = back;
+                // An address the owner said is the contact's ("It's them", #2959) that this takes
+                // off it again is kept beside it instead: the answer stands.
+                let lost = |a: &mailcraft_model::KnownAlias| now.has_email(&a.address) && !back.has_email(&a.address);
+                let stands: Vec<usize> = mailbox
+                    .known_aliases
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, a)| a.sent && a.contact == change.contact && lost(a))
+                    .map(|(at, _)| at)
+                    .collect();
+                if let Ok(c) = mailbox.contact_mut(change.contact) {
+                    *c = back;
+                }
+                for at in stands {
+                    if let Some(a) = mailbox.known_aliases.get_mut(at) {
+                        a.sent = false;
+                    }
+                }
                 // (The refused note makes room for this one. What the owner changed since waits on in
                 // a folder that may only be read by now, as any change that had a note does.)
                 let (account, contact, folder, remote) = (change.account, change.contact, change.folder, change.remote);
@@ -1614,6 +1634,7 @@ pub(crate) fn drop_gone_folders(mailbox: &mut Mailbox, account: Id, listed: &[Jm
             );
         }
     }
+    mailbox.settle_known_aliases();
     (true, lines)
 }
 

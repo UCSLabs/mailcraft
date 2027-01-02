@@ -6613,6 +6613,13 @@ impl Session {
             || step.touched.changed_keys()
     }
 
+    /// Whether undoing (`redo`: redoing) says again that an address is somebody's: it brings back
+    /// one kept beside a contact ("It's them", #2959), which only the owner says.
+    pub fn undo_keeps_address(&self, redo: bool) -> bool {
+        let step = if redo { self.redo.last() } else { self.history.last() };
+        step.is_some_and(|step| crate::undo::vouches_again(&step.touched, &self.mailbox))
+    }
+
     /// The changes to events that write to people and that undoing (`redo`: redoing) brings back:
     /// those of the step that the mailbox hasn't got.
     fn undo_sent_changes(&self, redo: bool) -> impl Iterator<Item = &mailcraft_model::remote::EventChange> {

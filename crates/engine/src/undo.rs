@@ -112,6 +112,11 @@ pub(crate) struct Touched {
     changed_events: BTreeSet<Id>,
     /// The calendars it made, took away, or gave to or took from a server (#209).
     changed_calendars: BTreeSet<Id>,
+    /// The addresses kept beside contacts (#2959) it added and took away, by contact and address
+    /// in lower case: an undo takes away and puts back only those, so one a server's refusal kept
+    /// since stays ([`aliases_in_step`]).
+    aliases_added: BTreeSet<(Id, String)>,
+    aliases_removed: BTreeSet<(Id, String)>,
 }
 
 impl Touched {
@@ -370,6 +375,11 @@ pub(crate) fn touched(before: &Mailbox, after: &Mailbox) -> Touched {
             }
         }
     }
+    if before.known_aliases != after.known_aliases {
+        let (was, is) = (alias_keys(&before.known_aliases), alias_keys(&after.known_aliases));
+        t.aliases_added = is.difference(&was).cloned().collect();
+        t.aliases_removed = was.difference(&is).cloned().collect();
+    }
     // And those whose waiting changes it added, changed or took away (a change noted again for
     // an event as it is, say).
     if before.event_changes != after.event_changes {
@@ -625,6 +635,40 @@ fn servers_word_stays(out: &mut Mailbox, now: &Mailbox) {
     }
 }
 
+/// The addresses kept beside contacts, by contact and address in lower case.
+fn alias_keys(list: &[mailcraft_model::KnownAlias]) -> BTreeSet<(Id, String)> {
+    list.iter().map(alias_key).collect()
+}
+
+fn alias_key(a: &mailcraft_model::KnownAlias) -> (Id, String) {
+    (a.contact, a.address.trim().to_lowercase())
+}
+
+/// Whether undoing a step that did `touched` brings back an address kept beside a contact (#2959)
+/// that `now` doesn't keep beside it: not one the step gave from that contact to another (a move, a
+/// merge), which only goes back. The same address beside a third contact says nothing of this one.
+pub(crate) fn vouches_again(touched: &Touched, now: &Mailbox) -> bool {
+    let kept = alias_keys(&now.known_aliases);
+    let given = |address: &str| touched.aliases_added.iter().any(|to| to.1 == address && kept.contains(to));
+    touched.aliases_removed.iter().any(|from| !kept.contains(from) && !given(&from.1))
+}
+
+/// The addresses kept beside contacts (#2959) as `now` has them, but for those the step added,
+/// taken away, and those it took away, put back as `out` has them: one a server's refusal moved
+/// there since, outside any step, stays.
+fn aliases_in_step(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
+    let mut list = now.known_aliases.clone();
+    list.retain(|a| !touched.aliases_added.contains(&alias_key(a)));
+    let mut have = alias_keys(&list);
+    for a in &out.known_aliases {
+        let key = alias_key(a);
+        if touched.aliases_removed.contains(&key) && have.insert(key) {
+            list.push(a.clone());
+        }
+    }
+    out.known_aliases = list;
+}
+
 /// What an account's server last said its mailbox takes mail at ([`Account::server_addresses`]) is
 /// learnt, not done by the owner: an undo (or redo) to `accounts` keeps it as `now` has it, for
 /// an account that is the same mailbox ([`Account::same_mailbox`]: under another address, server
@@ -743,6 +787,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     let mut left = now.sent_drafts_left.clone();
     left.retain(|(account, ..)| out.account(*account).is_some());
     out.sent_drafts_left = left;
+    aliases_in_step(&mut out, touched, now);
     // (Whether an account has to be signed in again, #1556, is its server's word too: the steps
     // are told it as it comes, [`crate::Session::sign_in_word_in_steps`].)
     returned(&mut out, now);

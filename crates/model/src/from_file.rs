@@ -1054,6 +1054,7 @@ impl Mailbox {
             unhollowed: _,
             imap_windowed: _,
             public_keys: _,
+            known_aliases: _,
             device_limits: _,
             next_id: _,
             organisation_domains: _,

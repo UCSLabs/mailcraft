@@ -5,7 +5,8 @@
 //! they were measured against changes ([`Session::sender_warnings`]). The rules themselves are
 //! `mailcraft_model::sender_warnings`; nothing here is stored in the mailbox file.
 //!
-//! The known correspondents are the contacts' addresses and whoever mail in Sent Items or the
+//! The known correspondents are the contacts' addresses (those kept beside a contact as its own
+//! too, #2959) and whoever mail in Sent Items or the
 //! Outbox went to. The same set says whose pictures sender images may ask for
 //! ([`Session::knows`]). What an agent put there doesn't count: an address an agent gave a
 //! contact ([`Contact::owner_addresses`]), and mail an agent's command put into Sent Items or the
@@ -40,6 +41,9 @@ struct Known {
     /// The contacts read, and their addresses with their names. Holding them makes any change to
     /// one a new one (`Arc::make_mut`), so comparing them with the mailbox's finds what changed.
     contacts: BTreeMap<Id, Arc<Contact>>,
+    /// The addresses kept beside contacts as theirs (#2959, [`mailcraft_model::KnownAlias`]) when
+    /// they were read: each counts as an address on its contact does.
+    aliases: Vec<mailcraft_model::KnownAlias>,
     of_contacts: HashSet<String>,
     contact_names: Vec<(String, String)>,
     /// What may be the owner's of a contact an agent touched ([`Contact::doubted_addresses`]).
@@ -61,6 +65,12 @@ struct Known {
     /// its aliases under the owner's name on it (not its send-as addresses, #1313), then what its
     /// server says its mailbox takes mail at ([`FactsBuilder::accounts`]).
     accounts: Vec<(String, String, bool)>,
+    /// The accounts with an incoming mail server, whose verdicts are looked for, and that server's
+    /// host, when the chunks were read; and those of them one of whose messages has, or had since
+    /// the mailbox was opened, a verdict of the server's own (#2959, [`auth_results::judged`]):
+    /// their server gives them.
+    servers: Vec<(Id, String)>,
+    judging: HashSet<Id>,
     /// The domains the owner added to their organisation, as they were last read.
     organisation_domains: Vec<String>,
 }
@@ -78,6 +88,7 @@ impl Known {
         }
         // Another mailbox, or another version of it, which may hold others below `next`.
         let fresh = self.at.is_none_or(|(openings, restored, _)| (openings, restored) != (at.0, at.1));
+        let other = self.at.is_none_or(|(openings, ..)| openings != at.0);
         self.at = Some(at);
         let mailbox = &session.mailbox;
         let accounts: Vec<(String, String, bool)> = mailbox
@@ -99,20 +110,34 @@ impl Known {
         }
         let same = self.contacts.len() == mailbox.contacts.len()
             && self.contacts.iter().zip(&mailbox.contacts).all(|((was, kept), (id, now))| was == id && Arc::ptr_eq(kept, now));
-        if fresh || !same {
+        if fresh || !same || self.aliases != mailbox.known_aliases {
             self.contacts = mailbox.contacts.clone();
-            // Of a contact an agent made or gave an address, only what the owner had given it.
-            self.contact_names = self.contacts.values().flat_map(|c| c.known_addresses()).collect();
+            self.aliases.clone_from(&mailbox.known_aliases);
+            let contacts = &self.contacts;
+            // Of a contact an agent made or gave an address, only what the owner had given it; and what
+            // is kept beside one is the owner's word. (Of a contact that is here, and not one still on
+            // its way to its server.)
+            let kept = self.aliases.iter().filter(|a| !a.sent);
+            let beside = kept.filter_map(|a| contacts.get(&a.contact).map(|c| (a.address.trim().to_lowercase(), c.name())));
+            self.contact_names = contacts.values().flat_map(|c| c.known_addresses()).chain(beside).collect();
             self.doubted = self.contacts.values().flat_map(|c| c.doubted_addresses()).collect();
             self.of_contacts = self.contact_names.iter().map(|(address, _)| address.clone()).collect();
             self.changed();
         }
         let outgoing: HashSet<Id> =
             mailbox.folders.iter().filter(|f| matches!(f.kind, FolderKind::Sent | FolderKind::Outbox)).map(|f| f.id).collect();
-        // Other folders the mail went out from: every chunk read again.
-        if outgoing != self.outgoing {
+        let servers: Vec<(Id, String)> =
+            mailbox.account_rows().iter().filter_map(|a| a.incoming.as_ref().map(|server| (a.id, server.host.clone()))).collect();
+        // Other folders the mail went out from, other servers it came from, or another mailbox:
+        // every chunk read again.
+        if outgoing != self.outgoing || servers != self.servers || other {
             self.outgoing = outgoing;
+            self.servers = servers;
             self.chunks.clear();
+            if !self.judging.is_empty() {
+                self.judging.clear();
+                self.changed();
+            }
             if !self.written_to.is_empty() {
                 self.written_to.clear();
                 self.changed();
@@ -128,6 +153,16 @@ impl Known {
             // now went to the same people, and isn't read again.
             let mut was: HashMap<Id, Sent> = was.into_iter().flatten().map(|s| (s.id, s)).collect();
             let mut sent: Vec<Sent> = Vec::new();
+            for (id, _) in &self.servers {
+                // (No more is read of an account once one verdict of its server's was found.)
+                if !self.judging.contains(id) {
+                    let account = mailbox.account(*id);
+                    if chunk.values().any(|m| m.account == *id && auth_results::judged(account, m)) {
+                        self.judging.insert(*id);
+                        moved = true;
+                    }
+                }
+            }
             // A draft moved into the Outbox has gone to nobody: its recipients aren't known
             // for it, or Send would let a lookalike in it go unasked (#1747). Nor are those of
             // mail an agent put there: the owner didn't write to them.
@@ -292,6 +327,8 @@ fn fingerprint(m: &Message, account: Option<&Account>, vouched: Option<bool>, re
         v.as_bytes().get(..MAX_RESULTS_HASHED).unwrap_or(v.as_bytes()).hash(&mut hasher);
     }
     (vouched, if vouched == Some(false) { rev } else { 0 }).hash(&mut hasher);
+    // (What makes such a header the server's own word: a message split anew may have it now.)
+    (m.headers.len(), m.hops_kept, m.fresh_stamps).hash(&mut hasher);
     (m.body.html.as_ref().map(String::len), m.body_is_kept()).hash(&mut hasher);
     hasher.finish()
 }
@@ -344,7 +381,8 @@ impl SenderChecks {
         let known = &self.known;
         let mut b = FactsBuilder::default()
             .accounts_by(known.accounts.iter().map(|(address, name, shared)| (address.as_str(), name.as_str(), *shared)))
-            .organisation_domains(known.organisation_domains.iter().map(String::as_str));
+            .organisation_domains(known.organisation_domains.iter().map(String::as_str))
+            .judging(known.judging.iter().copied());
         for (address, name) in &known.contact_names {
             b.known(address, name);
         }
