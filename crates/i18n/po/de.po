@@ -2302,6 +2302,14 @@ msgid_plural "And {n} more links like it."
 msgstr[0] "Und {n} weiterer Link dieser Art."
 msgstr[1] "Und {n} weitere Links dieser Art."
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "And {n} more rule."
+msgid_plural "And {n} more rules."
+msgstr[0] "Und {n} weitere Regel."
+msgstr[1] "Und {n} weitere Regeln."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 msgid "Android closed MailCraft while Microsoft's page was open, so that sign-in could not be finished. Nothing was added."
@@ -5315,10 +5323,22 @@ msgid "Couldn't find out whether a new version is out: {why}."
 msgstr "Es konnte nicht festgestellt werden, ob eine neue Version verfügbar ist: {why}."
 
 #. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
+msgstr "Eine Kopie von „{subject}“ konnte nicht in „{folder}“ behalten werden, daher kommt sie in Ihre eigenen „Gesendeten Elemente“: {error}"
+
+#. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr "Eine Kopie von „{subject}“ konnte nicht auf dem Server behalten werden: {error}"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
+msgstr "Eine Kopie von „{subject}“ konnte nicht in „Gesendete Elemente“ von {address} behalten werden, daher kommt sie in Ihre eigenen „Gesendeten Elemente“."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11266,6 +11286,12 @@ msgstr "MailCraft kann keine Regel mit Teilen ausführen, die es nicht anzeigen 
 msgid "MailCraft can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
 msgstr "MailCraft kann sich derzeit auf diesem Weg noch nicht bei diesem Server anmelden (er verlangt Kerberos). Fragen Sie Ihren Administrator, ob eine Anmeldung mit Benutzername und Passwort über eine verschlüsselte Verbindung möglich ist."
 
+#. what a command says
+#: crates/model/src/shared_folders.rs
+#, fuzzy
+msgid "MailCraft can't tell whose shared mailbox this mail is in, so it stays where it is"
+msgstr "MailCraft kann nicht feststellen, in wessen freigegebenem Postfach sich diese E-Mail befindet, daher bleibt sie, wo sie ist"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -12490,7 +12516,7 @@ msgid "Move All…"
 msgstr "Alle verschieben…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "Nach unten"
@@ -12550,7 +12576,7 @@ msgid "Move These Appointments?"
 msgstr "Diese Termine verschieben?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "Nach oben"
@@ -16209,7 +16235,7 @@ msgid "Properties"
 msgstr "Eigenschaften"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 msgid "Properties…"
 msgstr "Eigenschaften…"
 
@@ -17661,7 +17687,7 @@ msgstr ""
 "ausführen"
 
 #. command label, interface
-#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Run Rules Now"
 msgstr "Regeln jetzt ausführen"
@@ -23196,7 +23222,7 @@ msgid "The rule \"{name}\" will be deleted."
 msgstr "Die Regel „{name}“ wird gelöscht."
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "The rule \"{rule}\" couldn't move {n} message: {why}"
 msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}"
@@ -33030,6 +33056,12 @@ msgid "this series has too many changed days"
 msgstr "diese Serie hat zu viele geänderte Tage"
 
 #. what a command says
+#: crates/model/src/shared_folders.rs
+#, fuzzy
+msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
+msgstr "dieses freigegebene Postfach hat keinen Ordner „Gelöschte Elemente“, den Sie öffnen können, daher bleiben seine E-Mails, wo sie sind"
+
+#. what a command says
 #: crates/model/src/signature.rs
 #, fuzzy
 msgid "this signature can't take another picture: make it again to add one"
@@ -35487,7 +35519,7 @@ msgstr[0] "{n} geteiltes Element kann nicht angefügt werden"
 msgstr[1] "{n} geteilte Elemente können nicht angefügt werden"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "{n} unread"
 msgid_plural "{n} unread"

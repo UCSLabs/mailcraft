@@ -307,6 +307,19 @@ pub(crate) fn custom_ink(color: Color32, base: &Tokens) -> AccentInk {
     AccentInk { accent, text, on_accent, soft, soft_text, selection, today }
 }
 
+/// The ink of a mailbox's colour: a custom accent's, with washes on a light window that keep more
+/// of the hue. Mixed in linear light they come out nearly grey, and here the hue is what tells one
+/// mailbox from the other.
+fn account_ink(color: Color32, base: &Tokens) -> AccentInk {
+    let mut ink = custom_ink(color, base);
+    if !base.dark {
+        let req = if base.high_contrast { 7.0 } else { 4.5 };
+        let wash = |k: f32, on: Color32| bg_for(base.surface.lerp_to_gamma(ink.accent, k), &[on, base.text, base.text_dim], req, base.surface);
+        (ink.soft, ink.selection) = (wash(0.15, ink.soft_text), wash(0.09, ink.text));
+    }
+    ink
+}
+
 /// An unknown saved value reads as the default rather than discarding the whole `ui.json`.
 impl From<String> for Accent {
     fn from(s: String) -> Self {
@@ -388,6 +401,20 @@ impl Tokens {
         self.band_chosen = ink.accent.linear_multiply(band_a);
         self.band_meeting = ink.accent.linear_multiply(band_b);
         self
+    }
+
+    /// This palette in `color`, a mailbox's own, for what is drawn of its mail and its folders, so
+    /// that whose a folder or a message is can be seen at a glance (#1496). The colour is fitted to
+    /// the sheets as a custom accent is, and kept, since every row asks for it.
+    pub fn of_color(&self, ctx: &egui::Context, color: mailcraft_model::Rgb) -> Tokens {
+        let color = super::c32(color);
+        let slot = egui::Id::unique(("account_ink", color, self.surface, self.panel, self.canvas, self.flagged_row, self.high_contrast));
+        let ink = ctx.data(|d| d.get_temp::<AccentInk>(slot)).unwrap_or_else(|| {
+            let ink = account_ink(color, self);
+            ctx.data_mut(|d| d.insert_temp(slot, ink));
+            ink
+        });
+        self.with_accent(ink)
     }
 
     /// This palette made stronger: text and outlines at 7:1 or more on their sheets, firmer

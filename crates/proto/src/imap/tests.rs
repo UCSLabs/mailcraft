@@ -1438,6 +1438,7 @@ fn namespaces_reads_every_group() {
         ("* NAMESPACE ((\"\" \"/\")) NIL ((\"shared/\"))\r\nA0001 OK done\r\n", true),
         ("* NAMESPACE ((\"\" \"/\")) \"x\" NIL\r\nA0001 OK done\r\n", true),
         ("* NAMESPACE ((\"\" \"/\")) NIL\r\nA0001 OK done\r\n", true),
+        ("A0001 OK done\r\n", true),
     ] {
         let mut s = Script::new(answer);
         let mut imap = Imap::resume(&mut s);

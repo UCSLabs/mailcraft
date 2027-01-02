@@ -214,6 +214,8 @@ fn react(s: &mut Session, v: &Value) -> CmdResult {
     // The same reaction twice (a double click) is one mail: refused while the first is in this
     // computer's Outbox or Sent Items. The copy a server gives back to Sent Items has lost the
     // `reaction` mark, so it is known by what it is: an answer to this message whose text is the emoji.
+    // (Always sent from the account's own address, so never filed in a shared mailbox's Sent Items:
+    // one there is a colleague's, #1660.)
     let again = s.mailbox.messages.values().any(|m| {
         m.account == original.account
             && m.in_reply_to == original.message_id

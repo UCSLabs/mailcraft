@@ -40,7 +40,7 @@ pub use from_file::{
 pub use snooze::{KeptSnooze, MAX_SNOOZE_AHEAD, MAX_SNOOZE_REFUSALS, Settled, Snooze};
 
 /// Deepest a folder tree may nest (a hostile file could otherwise chain folders without end).
-const MAX_DEPTH: usize = 32;
+pub(crate) const MAX_DEPTH: usize = 32;
 /// [`MAX_DEPTH`], for an import that fits a deeper tree into it.
 pub const MAX_FOLDER_DEPTH: usize = MAX_DEPTH;
 /// Largest id a file may hold: 2^53, the largest integer every JSON reader keeps exactly.
@@ -212,6 +212,11 @@ pub struct Folder {
     /// when it goes, or holds the copy of a message of one that went.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub theirs: Option<bool>,
+    /// For one that is ([`Folder::theirs`]): whose mailbox it is in there, and what it is for in
+    /// it (#1660), as the last listing that named it said. `None` for the account's own, and
+    /// until a listing has said, as in a file from before.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub shared_place: Option<crate::SharedPlace>,
     /// Its place among the folders that share its parent, where the owner put it (#1514): kept
     /// on this computer alone, never sent to a server. `None` until the owner first moves it or
     /// one beside it, and in a file from before there was an order; such a folder goes among
@@ -1723,7 +1728,7 @@ pub enum Pending {
 /// coming back to its account: one that may be in Sent Items already, as when it left (its wait's
 /// `stored`, which isn't kept while it is away: taken as so, #2657 review).
 fn sent_copy_back_marker(marker: &str) -> bool {
-    marker.starts_with(crate::sync::SENT_COPY_MARKER)
+    crate::sync::is_sent_copy(marker)
 }
 
 /// Whether `m` is a message the server has, whose UID in its folder isn't known: a move or a
@@ -1825,6 +1830,23 @@ pub const PALETTE: [Rgb; 12] = [
     Rgb(0x6B, 0x7A, 0x1F),
     Rgb(0x4F, 0x6D, 0x8F),
     Rgb(0x7A, 0x7A, 0x7A),
+];
+
+/// The colours of [`PALETTE`] in the order shared mailboxes are given them (#1496): blue first, and
+/// red, which beside a mailbox's name reads as a fault, last.
+pub const ACCOUNT_COLORS: [Rgb; 12] = [
+    Rgb(0x2F, 0x6F, 0xD0),
+    Rgb(0x2E, 0x8B, 0x57),
+    Rgb(0x7E, 0x57, 0xC2),
+    Rgb(0xE0, 0x7B, 0x1F),
+    Rgb(0x1A, 0x9B, 0xA6),
+    Rgb(0xC2, 0x4E, 0x9A),
+    Rgb(0xD9, 0xA4, 0x0C),
+    Rgb(0x8A, 0x5A, 0x44),
+    Rgb(0x6B, 0x7A, 0x1F),
+    Rgb(0x4F, 0x6D, 0x8F),
+    Rgb(0x7A, 0x7A, 0x7A),
+    Rgb(0xD1, 0x3B, 0x3B),
 ];
 
 /// The colour of a category with none: one a list doesn't have, or one new to the list.
@@ -3585,7 +3607,7 @@ impl Mailbox {
     /// something waited for before the first of them was moved: moving one adds nothing for
     /// another, so a big move takes time in proportion to its size rather than to its square.
     pub fn move_messages(&mut self, ids: &[Id], folder: Id) -> Result<Vec<(Id, Id)>, ModelError> {
-        let moves: Vec<(Id, Id)> = ids.iter().map(|id| (*id, folder)).collect();
+        let moves = ids.iter().map(|id| Ok((*id, self.moved_into(*id, folder)?))).collect::<Result<Vec<(Id, Id)>, ModelError>>()?;
         self.move_each(&moves)
     }
 
@@ -4034,12 +4056,9 @@ impl Mailbox {
     /// this one goes up as that copy, found there first and followed wherever it lies; a signed
     /// one's only as the signed bytes it went as (#2657 review).
     fn sent_copy_marker(&mut self, id: Id, account: Id, marker: String) -> String {
-        if !self.sent_copy_back(id, account) {
-            return marker;
-        }
+        let Some(shared) = self.sent_copy_back(id, account) else { return marker };
         let signed = self.message(id).is_some_and(|m| m.sent_signed);
-        let start = if signed { crate::sync::SENT_SIGNED_COPY_MARKER } else { crate::sync::SENT_COPY_MARKER };
-        marker.replacen("mailcraft-place-", start, 1)
+        crate::sync::sent_copy_marker(shared, signed, marker.strip_prefix("mailcraft-place-").unwrap_or(&marker))
     }
 
     /// `id` leaves its account (deleted for good, moved out of it) while the copy of what was sent
@@ -4053,41 +4072,41 @@ impl Mailbox {
         let m = self.message(id).filter(|m| m.uid == 0 && !m.message_id.is_empty() && imap(m))?;
         let waits = |q: &Queued| {
             matches!(q, Queued::PlaceMessage { account, message, marker, .. }
-                if *account == m.account && *message == id && marker.starts_with(crate::sync::SENT_COPY_MARKER))
+                if *account == m.account && *message == id && crate::sync::is_sent_copy(marker))
         };
         if !self.queued.iter().any(waits) && !self.sent_copy_given_up(m) {
             return None;
         }
-        let from = self.folder_of_kind(m.account, FolderKind::Sent).and_then(|f| self.folder(f)).map(|f| f.remote.clone())?;
-        (!from.is_empty()).then(|| Pending::Delete {
-            account: m.account,
-            from,
-            uid: 0,
-            message_id: m.message_id.clone(),
-            seen: Some(MailIdentity::of(m)),
-            original: false,
-        })
+        let from = self.sent_copy_remote(m)?;
+        Some(Pending::Delete { account: m.account, from, uid: 0, message_id: m.message_id.clone(), seen: Some(MailIdentity::of(m)), original: false })
     }
 
     /// `id` comes back into the IMAP `account` while the deletion of the copy of what was sent
     /// from there waits ([`Mailbox::sent_copy_gone_after`]): the deletion is called off, for that
-    /// copy is the message's again. Returns whether one was (#2657 review).
-    fn sent_copy_back(&mut self, id: Id, account: Id) -> bool {
+    /// copy is the message's again. Returns whether one was (#2657 review), and the shared
+    /// mailbox's Sent Items it was in, if it was in one (#1660).
+    fn sent_copy_back(&mut self, id: Id, account: Id) -> Option<Option<Id>> {
         if !self.account(account).is_some_and(|a| a.kind == AccountKind::Imap) {
-            return false;
+            return None;
         }
-        let Some(m) = self.message(id).filter(|m| !m.message_id.is_empty()) else { return false };
-        let sent = self.folder_of_kind(account, FolderKind::Sent).and_then(|f| self.folder(f)).map(|f| f.remote.clone());
-        let Some(sent) = sent.filter(|r| !r.is_empty()) else { return false };
-        let ours = |p: &Pending| {
-            matches!(p, Pending::Delete { account: a, from, uid: 0, message_id, seen, .. }
-                if *a == account && *from == sent && *message_id == m.message_id && seen.as_ref().is_some_and(|s| s.fits(m)))
-        };
-        let before = self.pending.len();
-        let kept: Vec<Pending> = self.pending.iter().filter(|p| !ours(p)).cloned().collect();
-        let called_off = kept.len() != before;
+        let m = self.message(id).filter(|m| !m.message_id.is_empty())?;
+        let own = self.folder_of_kind(account, FolderKind::Sent);
+        let shared = self.shared_folder(account, &m.from.email, FolderKind::Sent);
+        let mut found = None;
+        for (folder, shared) in [(own, None), (shared, shared)] {
+            let Some(sent) = folder.and_then(|f| self.folder(f)).map(|f| f.remote.as_str()).filter(|r| !r.is_empty()) else { continue };
+            let ours = |p: &Pending| {
+                matches!(p, Pending::Delete { account: a, from, uid: 0, message_id, seen, .. }
+                    if *a == account && *from == sent && *message_id == m.message_id && seen.as_ref().is_some_and(|s| s.fits(m)))
+            };
+            if self.pending.iter().any(ours) {
+                found = Some((self.pending.iter().filter(|p| !ours(p)).cloned().collect::<Vec<Pending>>(), shared));
+                break;
+            }
+        }
+        let (kept, shared) = found?;
         self.pending = kept;
-        called_off
+        Some(shared)
     }
 
     /// Whether `m`'s copy of what was sent went up on its last try without the server saying where,
@@ -4097,7 +4116,7 @@ impl Mailbox {
         m.uid == 0
             && m.synced.is_some()
             && !m.message_id.is_empty()
-            && m.placed.starts_with(crate::sync::SENT_COPY_MARKER)
+            && crate::sync::is_sent_copy(&m.placed)
             && !self.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { message, .. } if *message == m.id))
     }
 
@@ -4125,7 +4144,7 @@ impl Mailbox {
         if waits.may() {
             let gone_after = self.sent_copy_gone_after(id);
             // (Whether that copy was to go up only as signed bytes, kept for its way back.)
-            let signed_marker = |marker: &str| marker.starts_with(crate::sync::SENT_SIGNED_COPY_MARKER);
+            let signed_marker = |marker: &str| crate::sync::is_signed_sent_copy(marker);
             let signed = gone_after.is_some()
                 && (self.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { message, marker, .. } if *message == id && signed_marker(marker)))
                     || self.message(id).is_some_and(|m| signed_marker(&m.placed)));
@@ -4621,13 +4640,13 @@ impl Mailbox {
         Ok(Arc::unwrap_or_clone(m))
     }
 
-    /// Delete a message: it moves to Deleted Items, or is removed for good when it already is
-    /// there (or the account has no such folder). Returns `true` when removed for good.
+    /// Delete a message: it moves to Deleted Items ([`Mailbox::bin_for`]), or is removed for good
+    /// when it already is there (or the account has no such folder). Returns `true` when removed
+    /// for good.
     pub fn delete_message(&mut self, id: Id) -> Result<bool, ModelError> {
         let m = self.message(id).ok_or(not_found("message", id))?;
-        let deleted = self.folder_of_kind(m.account, FolderKind::Deleted);
-        match deleted {
-            Some(d) if !self.subtree(d).contains(&m.folder) => {
+        match self.bin_for(m.account, m.folder)? {
+            Some(d) if !self.lies_in(m.folder, d) => {
                 self.move_message(id, d)?;
                 Ok(false)
             }
@@ -4673,12 +4692,15 @@ impl Mailbox {
 
     /// The folders of `account` a conversation read in `folder` leaves out: its Deleted Items and
     /// its Junk E-mail and the folders under them (a folder deleted is one), but for `folder`,
-    /// where it is read. The reading pane's conversation and the message list's (#503) take the
-    /// rest of the account's folders.
+    /// where it is read, and so the Deleted Items of the mailboxes shared with it (#1660). The
+    /// reading pane's conversation and the message list's (#503) take the rest of the account's
+    /// folders.
     pub fn conversation_skips(&self, account: Id, folder: Id) -> Vec<Id> {
+        let shared = self.folders.iter().filter(|f| f.account == account && f.kind == FolderKind::Custom && f.is_bin()).map(|f| f.id);
         [FolderKind::Deleted, FolderKind::Junk]
             .into_iter()
             .filter_map(|kind| self.folder_of_kind(account, kind))
+            .chain(shared)
             .flat_map(|f| self.subtree(f))
             .filter(|f| *f != folder)
             .collect()
@@ -4939,15 +4961,17 @@ impl Mailbox {
 
     /// Run Rules Now over message `id` with the rules `among` takes alone, in the order they run:
     /// the Rules window's All accounts runs those for every account, and leaves the account's own
-    /// out (#786).
-    pub fn run_rules_among(&mut self, id: Id, among: impl Fn(&Rule) -> bool, clock: &crate::RuleClock) -> Vec<String> {
-        self.rules_on_among(id, Ruling::Now, clock, &among).0
+    /// out (#786). Whether one acted, and those that couldn't move or delete it, each by its id
+    /// with its name and why (#1660).
+    pub fn run_rules_among(&mut self, id: Id, among: impl Fn(&Rule) -> bool, clock: &crate::RuleClock) -> (bool, Vec<(Id, String, String)>) {
+        let (ran, problems) = self.rules_on_among(id, Ruling::Now, clock, &among);
+        (!ran.is_empty(), problems)
     }
 
     /// File a message brought in by IMAP, returning the rules whose moves it couldn't make (#653).
     /// A first download, older mail, or a move from another device is already there; a mailbox
     /// numbered anew is treated as such. Only fresh mail runs as arriving, as in #566.
-    pub fn apply_imap_rules_told(&mut self, id: Id, fresh: bool, reset: bool, clock: &crate::RuleClock) -> Vec<(String, String)> {
+    pub fn apply_imap_rules_told(&mut self, id: Id, fresh: bool, reset: bool, clock: &crate::RuleClock) -> Vec<(Id, String, String)> {
         let ruling = if fresh {
             Ruling::Arriving
         } else if reset {
@@ -4958,7 +4982,7 @@ impl Mailbox {
         self.rules_on(id, ruling, clock).1
     }
 
-    fn rules_on(&mut self, id: Id, ruling: Ruling, clock: &crate::RuleClock) -> (Vec<String>, Vec<(String, String)>) {
+    fn rules_on(&mut self, id: Id, ruling: Ruling, clock: &crate::RuleClock) -> (Vec<String>, Vec<(Id, String, String)>) {
         self.rules_on_among(id, ruling, clock, &|_| true)
     }
 
@@ -4968,7 +4992,7 @@ impl Mailbox {
         ruling: Ruling,
         clock: &crate::RuleClock,
         among: &dyn Fn(&Rule) -> bool,
-    ) -> (Vec<String>, Vec<(String, String)>) {
+    ) -> (Vec<String>, Vec<(Id, String, String)>) {
         let now = ruling == Ruling::Now;
         let (mut ran, mut problems) = (Vec::new(), Vec::new());
         // (Rules that came with a mailbox file do nothing by themselves until the owner turns them on.)
@@ -5068,7 +5092,7 @@ impl Mailbox {
                         ran.push(rule.name.clone());
                     }
                     if let Some(why) = problem {
-                        problems.push((rule.name.clone(), why));
+                        problems.push((rule.id, rule.name.clone(), why));
                     }
                 }
             }
@@ -5316,46 +5340,39 @@ impl Mailbox {
     /// Run the one rule `rule` on a message now (a rule just made, run over the mail already in a
     /// folder, as Outlook offers): whether it acted. A rule for another account's mail doesn't.
     pub fn run_rule(&mut self, id: Id, rule: Id, clock: &crate::RuleClock) -> bool {
-        let Some(m) = self.message(id) else { return false };
+        self.run_rule_told(id, rule, clock).0
+    }
+
+    /// [`Mailbox::run_rule`], and why the rule, by its id and name, couldn't move or delete the message.
+    pub fn run_rule_told(&mut self, id: Id, rule: Id, clock: &crate::RuleClock) -> (bool, Vec<(Id, String, String)>) {
+        let nothing = (false, Vec::new());
+        let Some(m) = self.message(id) else { return nothing };
         let account = m.account;
         if !self.rules_reach(account) {
-            return false;
+            return nothing;
         }
         // (Over an online archive's mail, one of its owner's rules: #2276.)
         let ruled = self.rules_owner(account);
-        let Some(rule) = self.rules.iter().find(|r| r.id == rule && r.is_for(ruled)).cloned() else { return false };
+        let Some(rule) = self.rules.iter().find(|r| r.id == rule && r.is_for(ruled)).cloned() else { return nothing };
         if !rule.matches_in(m, &self.rule_matching(&rule, account, clock.zone)) {
-            return false;
+            return nothing;
         }
-        self.act(id, &rule.actions, &mut Vec::new(), clock).0
+        let (did, problem) = self.act(id, &rule.actions, &mut Vec::new(), clock);
+        (did, problem.map(|why| (rule.id, rule.name, why)).into_iter().collect())
     }
 
-    /// Whether message `id` lies in its account's Deleted Items, or a folder under it: looked for
-    /// up from its folder, as [`Mailbox::in_junk`] does, so that Run Rules Now over many messages
-    /// doesn't walk every folder under Deleted Items for each.
+    /// Whether message `id` lies in Deleted Items (its account's, or a shared mailbox's), or a
+    /// folder under it.
     fn in_deleted_items(&self, id: Id) -> bool {
-        let Some(m) = self.message(id) else { return false };
-        let Some(deleted) = self.folder_of_kind(m.account, FolderKind::Deleted) else { return false };
-        let mut cur = Some(m.folder);
-        let mut steps = 0;
-        while let Some(f) = cur.and_then(|c| self.folder(c)) {
-            if f.id == deleted {
-                return true;
-            }
-            cur = f.parent;
-            steps += 1;
-            if steps > MAX_DEPTH {
-                break;
-            }
-        }
-        false
+        self.message(id).is_some_and(|m| self.is_in_deleted(m.folder))
     }
 
     /// Do what a rule says to a message: change it first, then copy it, then move it
     /// ([`Action::stage`]). Whether the rule did anything: not when what it does was refused (a
     /// folder gone) or changes nothing (a mark the message has already, a move into the folder it
     /// is in, a delete of mail in Deleted Items), so that Run Rules Now doesn't count it.
-    /// Also returns why a move into a folder that exists failed, for the IMAP run to report.
+    /// Also returns why a move into a folder that exists failed, for the IMAP run and Run Rules Now
+    /// to report.
     ///
     /// A category it names goes on the list of the account the message ends up in, and of the one
     /// each copy is in ([`Mailbox::list_rule_categories`]). `categorized`: the names the rules that
@@ -5378,6 +5395,14 @@ impl Mailbox {
                 // A rule pointing at a folder that is gone does nothing, and none puts mail into a
                 // send queue (the next Send/Receive would send it).
                 Action::MoveTo(folder) => {
+                    let folder = match self.moved_into(id, *folder) {
+                        Ok(folder) => folder,
+                        Err(e) => {
+                            problem = Some(e.to_string());
+                            continue;
+                        }
+                    };
+                    let folder = &folder;
                     let moves = self.message(id).is_some_and(|m| m.folder != *folder);
                     if moves && !self.is_send_queue(*folder) {
                         match self.move_message(id, *folder) {
@@ -5403,11 +5428,12 @@ impl Mailbox {
                 // Deleted Items already (Run Rules Now over it), or in an account with none, stays
                 // where it is (#566).
                 Action::Delete => {
-                    let Some(account) = self.message(id).map(|m| m.account) else { break };
-                    did |= match self.folder_of_kind(account, FolderKind::Deleted) {
-                        Some(d) if !self.in_deleted_items(id) => self.move_message(id, d).is_ok(),
-                        _ => false,
-                    };
+                    let Some((account, folder)) = self.message(id).map(|m| (m.account, m.folder)) else { break };
+                    match self.bin_for(account, folder) {
+                        Ok(Some(d)) if !self.lies_in(folder, d) => did |= self.move_message(id, d).is_ok(),
+                        Ok(_) => {}
+                        Err(e) => problem = Some(e.to_string()),
+                    }
                 }
                 change => {
                     let Ok(m) = self.message_mut(id) else { break };

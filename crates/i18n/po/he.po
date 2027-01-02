@@ -2385,6 +2385,14 @@ msgid_plural "And {n} more links like it."
 msgstr[0] "ועוד {n} קישור מסוג זה."
 msgstr[1] "ועוד {n} קישורים מסוג זה."
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "And {n} more rule."
+msgid_plural "And {n} more rules."
+msgstr[0] "ועוד {n} כלל."
+msgstr[1] "ועוד {n} כללים."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -5522,10 +5530,22 @@ msgid "Couldn't find out whether a new version is out: {why}."
 msgstr "לא ניתן לבדוק אם זמינה גרסה חדשה: {why}."
 
 #. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
+msgstr "לא ניתן היה לשמור עותק של \"{subject}\" בתיקייה \"{folder}\", ולכן הוא יישמר ב'פריטים שנשלחו' שלך: {error}"
+
+#. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr "לא ניתן היה לשמור עותק של \"{subject}\" בשרת: {error}"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
+msgstr "לא ניתן היה לשמור עותק של '{subject}' ב'פריטים שנשלחו' של {address}, ולכן הוא יישמר ב'פריטים שנשלחו' שלך."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11804,6 +11824,12 @@ msgstr "MailCraft אינו יכול להפעיל כלל עם חלקים שהוא
 msgid "MailCraft can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
 msgstr "MailCraft עדיין אינו יכול להיכנס לשרת זה בשיטה זו (הוא דורש Kerberos). יש לבדוק מול מנהל המערכת אם השרת מקבל שם משתמש וסיסמה דרך חיבור מוצפן."
 
+#. what a command says
+#: crates/model/src/shared_folders.rs
+#, fuzzy
+msgid "MailCraft can't tell whose shared mailbox this mail is in, so it stays where it is"
+msgstr "MailCraft אינו יכול לקבוע למי שייכת תיבת הדואר המשותפת שבה נמצא דואר זה, ולכן הוא יישאר במקומו"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -13083,7 +13109,7 @@ msgid "Move All…"
 msgstr "העברת הכול…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "הזזה למטה"
@@ -13143,7 +13169,7 @@ msgid "Move These Appointments?"
 msgstr "להעביר את הפעילויות האלה?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "הזזה למעלה"
@@ -17005,7 +17031,7 @@ msgid "Properties"
 msgstr "מאפיינים"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "Properties…"
 msgstr "מאפיינים…"
@@ -18521,7 +18547,7 @@ msgstr ""
 "כעת"
 
 #. command label, interface
-#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Run Rules Now"
 msgstr "הפעלת כללים כעת"
@@ -24289,7 +24315,7 @@ msgid "The rule \"{name}\" will be deleted."
 msgstr "הכלל \"{name}\" יימחק."
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "The rule \"{rule}\" couldn't move {n} message: {why}"
 msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}"
@@ -34490,6 +34516,12 @@ msgid "this series has too many changed days"
 msgstr "לסדרה זו יש יותר מדי ימים שעברו שינוי"
 
 #. what a command says
+#: crates/model/src/shared_folders.rs
+#, fuzzy
+msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
+msgstr "לתיבת דואר משותפת זו אין תיקיית 'פריטים שנמחקו' שבאפשרותך לפתוח, ולכן הדואר שלה נשאר במקומו"
+
+#. what a command says
 #: crates/model/src/signature.rs
 #, fuzzy
 msgid "this signature can't take another picture: make it again to add one"
@@ -37048,7 +37080,7 @@ msgstr[0] "לא ניתן לצרף פריט {n} ששיתפת"
 msgstr[1] "לא ניתן לצרף {n} פריטים ששיתפת"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "{n} unread"
 msgid_plural "{n} unread"
@@ -37674,7 +37706,6 @@ msgstr "−שורות"
 #~ msgid "{name} stays at the top of its account's folders"
 #~ msgstr "{name} נשארת בראש תיקיות החשבון שלה"
 
-#, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
 #~ msgstr "כאן נשמרה תיבת דואר מוצפנת, והתוכן המוצפן שלה עדיין לצידה. אבל הקובץ שלה איננו, או שבמקומו נמצא קובץ אחר שאינו מוצפן. ייתכן שכונן ענן עדיין לא הביא אותו לכאן, או שמישהו החליף אותו."
 

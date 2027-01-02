@@ -104,6 +104,70 @@ pub const SENT_COPY_MARKER: &str = "mailcraft-sent-";
 /// afresh without its signature (#2657).
 pub const SENT_SIGNED_COPY_MARKER: &str = "mailcraft-sent-signed-";
 
+/// How the marker of the copy of a message sent as a shared mailbox's address begins, which goes
+/// into that mailbox's Sent Items (#1660, [`crate::Mailbox::shared_sent_items`]). It doesn't begin as
+/// [`SENT_COPY_MARKER`] does on purpose: a version from before it knows neither, and puts the
+/// message where it lies here, in that folder, as any message moved in (#451), looking there for
+/// a copy an earlier run left. Taken for a copy of the owner's own it would go into the owner's
+/// Sent Items, and be there twice.
+pub const SHARED_SENT_COPY_MARKER: &str = "mailcraft-shared-sent-";
+
+/// [`SHARED_SENT_COPY_MARKER`]'s for a Digitally signed message, as [`SENT_SIGNED_COPY_MARKER`] is.
+pub const SHARED_SENT_SIGNED_COPY_MARKER: &str = "mailcraft-shared-sent-signed-";
+
+/// Whether `marker` is that of the copy of a sent message, in whichever Sent Items it goes.
+pub fn is_sent_copy(marker: &str) -> bool {
+    marker.starts_with(SENT_COPY_MARKER) || is_shared_sent_copy(marker)
+}
+
+/// Whether `marker` is that of the copy of a message sent as a shared mailbox's address, which
+/// goes into that mailbox's Sent Items (#1660).
+pub fn is_shared_sent_copy(marker: &str) -> bool {
+    marker.starts_with(SHARED_SENT_COPY_MARKER)
+}
+
+/// Whether `marker` is that of the copy of a Digitally signed sent message.
+pub fn is_signed_sent_copy(marker: &str) -> bool {
+    marker.starts_with(SENT_SIGNED_COPY_MARKER) || marker.starts_with(SHARED_SENT_SIGNED_COPY_MARKER)
+}
+
+/// How the marker of the copy of a sent message begins.
+pub fn sent_copy_start(shared: bool, signed: bool) -> &'static str {
+    match (shared, signed) {
+        (false, false) => SENT_COPY_MARKER,
+        (false, true) => SENT_SIGNED_COPY_MARKER,
+        (true, false) => SHARED_SENT_COPY_MARKER,
+        (true, true) => SHARED_SENT_SIGNED_COPY_MARKER,
+    }
+}
+
+/// The marker of the copy of a sent message, which ends as `rest`. One that goes into a shared
+/// mailbox's Sent Items carries which folder here that is (`shared`): the copy waits for that one,
+/// and is looked for there, should the server call another the Sent Items meanwhile (#1660).
+pub fn sent_copy_marker(shared: Option<Id>, signed: bool, rest: &str) -> String {
+    let start = sent_copy_start(shared.is_some(), signed);
+    match shared {
+        Some(folder) => format!("{start}{folder:x}-{rest}"),
+        None => format!("{start}{rest}"),
+    }
+}
+
+/// The folder the marker of a shared mailbox's copy carries ([`sent_copy_marker`]).
+pub(crate) fn shared_copy_folder(marker: &str) -> Option<Id> {
+    let (folder, _) = marker.strip_prefix(sent_copy_start(true, is_signed_sent_copy(marker)))?.split_once('-')?;
+    Id::from_str_radix(folder, 16).ok()
+}
+
+/// The marker of the same copy once it is to go into the owner's own Sent Items instead of the
+/// shared mailbox's: as it is for one that goes there already.
+pub fn own_sent_copy(marker: &str) -> String {
+    let signed = is_signed_sent_copy(marker);
+    match marker.strip_prefix(sent_copy_start(true, signed)) {
+        Some(rest) => format!("{}{rest}", sent_copy_start(false, signed)),
+        None => marker.to_string(),
+    }
+}
+
 /// Most failing messages kept for one folder (#1581): a result can say anything.
 pub const MAX_FAILING: usize = 1000;
 
@@ -206,6 +270,14 @@ pub struct SyncRequest {
     /// account or from this computer (#451); after `ops`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub places: Vec<ImapPlace>,
+    /// Of `outbox`, the messages sent as the address of a mailbox shared with the account: the copy
+    /// of each goes into that mailbox's Sent Items instead of the account's own (#1660).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shared_sent: Vec<SharedSent>,
+    /// Which moves of `ops` are deletions in a mailbox shared with the account, as far as is known
+    /// here (#1660): one isn't made when the run's list says otherwise.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shared_deletions: Vec<SharedDeletion>,
     /// The account's mail to keep offline (#653): the earliest time a message arrived
     /// (`INTERNALDATE`) for it to come down whole. Of an older one only its header and the start
     /// of its text come, for a preview ([`Message::unfetched`]); it is fetched whole when it is
@@ -265,6 +337,27 @@ pub struct ImapPlace {
     /// messages: a second copy is better than a move that is never made. Past it, when even that
     /// search broke the connection, it goes there without being looked for.
     pub tries: u8,
+}
+
+/// Where the copy of a message sent as a shared mailbox's address goes ([`SyncRequest::shared_sent`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SharedSent {
+    pub message: Id,
+    /// The server's path of that mailbox's Sent Items, and the folder here that follows it.
+    pub to: String,
+    pub to_folder: Id,
+}
+
+/// The moves from one folder of a shared mailbox into its Deleted Items ([`SyncRequest::shared_deletions`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SharedDeletion {
+    /// The server's path of the folder the mail was in, and the folder here that is the Deleted Items.
+    pub from: String,
+    pub to_folder: Id,
+    /// Whose mailbox both are in.
+    pub owner: String,
 }
 
 /// The signed bytes a sent message went as ([`SyncResult::signed_filing`], #2657).
@@ -928,6 +1021,10 @@ pub struct ListedFolder {
     /// other users' or shared namespaces), or a level that only holds other folders (#2208).
     #[serde(skip_serializing_if = "is_false")]
     pub theirs: bool,
+    /// For one that is `theirs`: whose mailbox it is in, and what it is for in it (#1660). `None`
+    /// when it isn't, and when the server's namespaces were read in part and don't say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<crate::SharedPlace>,
 }
 
 /// A flag change the server took on ([`RemoteOp::Flags`]): the flags that were set or cleared.
@@ -1063,6 +1160,10 @@ pub struct SyncResult {
     /// them all in plain ASCII (#2208): whose a folder the listing leaves out is.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient")]
     pub namespaces: Option<ServerNamespaces>,
+    /// The server named its namespaces and the whole answer was read, whether or not `namespaces`
+    /// can hold it (#1660): a listed folder of no owner has none. Otherwise that isn't known.
+    #[serde(skip_serializing_if = "is_false")]
+    pub owners_said: bool,
     /// How full the mailbox is on its server (#2089). The piece with the listing carries the
     /// figure the run began with, so that taking it in doesn't drop it; the new one comes once the
     /// folders are read, or once what was deleted is gone in a run that only tells the server. A
@@ -1319,6 +1420,7 @@ impl SyncResult {
             listed: _,
             listed_all: _,
             namespaces: _,
+            owners_said: _,
             quota: _,
             read_through: _,
             sent: _,
@@ -1383,7 +1485,8 @@ impl SyncResult {
             self.quota = later.quota;
         }
         if !later.listed.is_empty() {
-            (self.listed, self.listed_all, self.namespaces) = (later.listed, later.listed_all, later.namespaces);
+            (self.listed, self.listed_all) = (later.listed, later.listed_all);
+            (self.namespaces, self.owners_said) = (later.namespaces, later.owners_said);
         }
         self.read_through |= later.read_through;
         self.sent.extend(later.sent);

@@ -2389,6 +2389,14 @@ msgid_plural "And {n} more links like it."
 msgstr[0] "Ja {n} muu samanlainen linkki."
 msgstr[1] "Ja {n} muuta samanlaista linkkiä."
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "And {n} more rule."
+msgid_plural "And {n} more rules."
+msgstr[0] "Ja {n} muu sääntö."
+msgstr[1] "Ja {n} muuta sääntöä."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -5526,10 +5534,22 @@ msgid "Couldn't find out whether a new version is out: {why}."
 msgstr "Uuden version saatavuutta ei voitu tarkistaa: {why}."
 
 #. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
+msgstr "Viestin \"{subject}\" kopiota ei voitu säilyttää kansiossa \"{folder}\", joten se menee omiin Lähetetyt-viesteihisi: {error}"
+
+#. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr "kopiota viestistä \"{subject}\" ei voitu tallentaa palvelimelle: {error}"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
+msgstr "Viestin '{subject}' kopiota ei voitu säilyttää osoitteen {address} Lähetetyt-kansiossa, joten se menee omiin Lähetetyt-viesteihisi."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
@@ -11807,6 +11827,12 @@ msgstr "MailCraft ei voi suorittaa sääntöä, jossa on osia, joita se ei voi n
 msgid "MailCraft can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
 msgstr "MailCraft ei vielä osaa kirjautua tälle palvelimelle tällä tavalla (se vaatii Kerberosta). Kysy järjestelmänvalvojalta, voiko se ottaa vastaan käyttäjätunnuksen ja salasanan salatun yhteyden kautta."
 
+#. what a command says
+#: crates/model/src/shared_folders.rs
+#, fuzzy
+msgid "MailCraft can't tell whose shared mailbox this mail is in, so it stays where it is"
+msgstr "MailCraft ei pysty selvittämään, kenen jaetussa postilaatikossa tämä viesti on, joten se jää paikalleen"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -13086,7 +13112,7 @@ msgid "Move All…"
 msgstr "Siirrä kaikki…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "Siirrä alas"
@@ -13146,7 +13172,7 @@ msgid "Move These Appointments?"
 msgstr "Siirretäänkö nämä tapaamiset?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "Siirrä ylös"
@@ -17006,7 +17032,7 @@ msgid "Properties"
 msgstr "Ominaisuudet"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "Properties…"
 msgstr "Ominaisuudet…"
@@ -18522,7 +18548,7 @@ msgstr ""
 "nyt"
 
 #. command label, interface
-#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Run Rules Now"
 msgstr "Suorita säännöt nyt"
@@ -24288,7 +24314,7 @@ msgid "The rule \"{name}\" will be deleted."
 msgstr "Sääntö \"{name}\" poistetaan."
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "The rule \"{rule}\" couldn't move {n} message: {why}"
 msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}"
@@ -34488,6 +34514,12 @@ msgid "this series has too many changed days"
 msgstr "tässä sarjassa on liian monta muutettua päivää"
 
 #. what a command says
+#: crates/model/src/shared_folders.rs
+#, fuzzy
+msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
+msgstr "tässä jaetussa postilaatikossa ei ole Poistetut-kansiota, jonka voit avata, joten sen viestit jäävät paikoilleen"
+
+#. what a command says
 #: crates/model/src/signature.rs
 #, fuzzy
 msgid "this signature can't take another picture: make it again to add one"
@@ -37046,7 +37078,7 @@ msgstr[0] "{n} jakamaasi kohdetta ei voi liittää"
 msgstr[1] "{n} jakamaasi kohdetta ei voi liittää"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "{n} unread"
 msgid_plural "{n} unread"

@@ -473,6 +473,7 @@ mod shared_mailboxes;
 mod shared_permission;
 #[cfg(test)]
 mod shared_permission_tests;
+mod shared_trees;
 mod sign_in_needed;
 #[cfg(test)]
 mod sign_in_needed_tests;
@@ -1563,6 +1564,12 @@ pub struct UiState {
     pub rules_height: f32,
     /// Folders shown collapsed in the folder pane.
     pub collapsed_folders: Vec<Id>,
+    /// The mailboxes shared with an IMAP account, and the folders in them, that the owner opened in
+    /// the folder pane: they are shut until then (#1496).
+    pub open_folders: Vec<Id>,
+    /// The colour each of those mailboxes was given.
+    #[serde(deserialize_with = "shared_trees::read_colors")]
+    pub shared_colors: Vec<shared_trees::SharedColor>,
     /// The pin on the Favorites heading: on, All Accounts and the Favorites stay in view at the top
     /// of the folder pane while the folders under them scroll; off, all scroll together. Kept as
     /// `pinFavorites`.
@@ -1737,6 +1744,8 @@ impl Default for UiState {
             rules_width: 0.0,
             rules_height: 0.0,
             collapsed_folders: Vec::new(),
+            open_folders: Vec::new(),
+            shared_colors: Vec::new(),
             pin_favorites: false,
             show_all_accounts: true,
             recent: Vec::new(),
@@ -2781,6 +2790,8 @@ pub struct MailApp {
     /// mailbox…): shown as No access, and not read again by a Send/Receive that started by
     /// itself, only by one the owner asks for (#70).
     shared_refused: std::collections::HashMap<Id, mailcraft_model::sync::SharedRefusal>,
+    /// The mailboxes shared with an IMAP account, as the folder pane shows them (#1496).
+    shared: shared_trees::Kept,
     /// The online archives read this session, each with the folder of its that was on screen at
     /// the last read (0: none): an archive is read when it is first opened, and again each time
     /// one of its folders comes on screen (#1818).
@@ -3324,6 +3335,7 @@ impl MailApp {
             dav: Default::default(),
             shared_calendar_tokens: Default::default(),
             shared_refused: Default::default(),
+            shared: Default::default(),
             archive_reads: Default::default(),
             archive_failed: Default::default(),
             shared_checking: Default::default(),
@@ -3558,6 +3570,9 @@ impl MailApp {
         spelling::sanitize_saved(&mut self.ui);
         spelling::bump(self);
         self.ui.collapsed_folders.truncate(10_000);
+        shared_trees::sanitize(&mut self.ui);
+        // (The colours of the shared mailboxes are these settings' from here on.)
+        self.shared = Default::default();
         self.bound_kept_lists();
         updates::sanitize(&mut self.ui);
         self.ui.options.columns.sanitize();
@@ -4040,6 +4055,9 @@ impl MailApp {
         match &r {
             Err(e) => self.say_refused(id, e),
             Ok(v) => {
+                if id == "rules.run" {
+                    self.keep_refused_rules(v);
+                }
                 if let Some(msg) = feedback(id, v).or_else(|| self.stays_here_note(id, v)) {
                     self.status(msg);
                 }
@@ -4245,6 +4263,7 @@ impl MailApp {
                 // opened again keeps what was said, which nothing else will say again.
                 if id == "file.new" || self.session.mailbox_place() != was_open {
                     self.forget_refused_documents();
+                    self.sync_problems.retain(|(a, ..)| *a != REFUSED_RULES);
                 }
                 // Draft ids belong to the mailbox they were saved in. Two mailboxes with no
                 // path both have none, so this cannot wait on the path (#1584).
@@ -4961,13 +4980,7 @@ impl MailApp {
             }
             "ui.toggleFolder" => {
                 let Some(id) = mailcraft_engine::p::u64(p, "id") else { return Some(Err("missing `id`".into())) };
-                match self.ui.collapsed_folders.iter().position(|x| *x == id) {
-                    Some(i) => {
-                        self.ui.collapsed_folders.remove(i);
-                    }
-                    None => self.ui.collapsed_folders.push(id),
-                }
-                Ok(json!({"collapsed": self.ui.collapsed_folders.contains(&id)}))
+                Ok(json!({"collapsed": self.toggle_folder(id)}))
             }
             _ => {
                 return windows::ui_command(self, id, p)
@@ -7300,14 +7313,16 @@ impl MailApp {
         let name = self.session.mailbox.account(account).map(crate::nav::account_title).unwrap_or_default();
         let at = crate::dates::clock(self.session.local_now(), self.session.prefs.twelve_hour);
         let problems: Vec<mailcraft_i18n::Text> = problems.into_iter().map(bounded_problem).collect();
+        // (One line for each rule there can be: none of them is said anywhere else, #1660.)
+        let most = if account == REFUSED_RULES { mailcraft_model::MAX_RULES } else { MAX_PROBLEMS_KEPT };
         match self.sync_problems.iter_mut().find(|(a, ..)| *a == account) {
             Some((_, _, when, lines)) => {
                 *when = at;
                 lines.extend(problems);
-                let extra = lines.len().saturating_sub(60);
+                let extra = lines.len().saturating_sub(most);
                 lines.drain(..extra);
             }
-            None => self.sync_problems.push((account, name, at, problems.into_iter().take(60).collect())),
+            None => self.sync_problems.push((account, name, at, problems.into_iter().take(most).collect())),
         }
     }
 
@@ -7795,6 +7810,21 @@ impl MailApp {
         Noted { busy, added }
     }
 
+    /// The rules the last Run Rules Now (`v`, its answer) couldn't run for some message, each with
+    /// why: all of them, in Send/Receive Progress, when they are more than the status bar says
+    /// (#1660). They stay until the next run.
+    fn keep_refused_rules(&mut self, v: &Value) {
+        self.sync_problems.retain(|(a, ..)| *a != REFUSED_RULES);
+        let refused: Vec<String> = refused_rules(v).into_iter().map(str::to_string).collect();
+        if refused.len() <= REFUSED_RULES_SAID {
+            return;
+        }
+        self.keep_sync_problems(REFUSED_RULES, &refused);
+        if let Some((_, name, ..)) = self.sync_problems.iter_mut().find(|(a, ..)| *a == REFUSED_RULES) {
+            *name = tl!("Run Rules Now").to_string();
+        }
+    }
+
     /// A mailbox opened afresh starts with none of the last one's refusals.
     fn forget_refused_documents(&mut self) {
         self.refused_docs = RefusedReport::default();
@@ -7819,9 +7849,11 @@ impl MailApp {
             .session
             .mailbox
             .folder(self.session.view.folder)
-            .and_then(|f| self.session.mailbox.account(f.account))
-            .filter(|_| !self.ui.private_titles)
-            .map(crate::nav::account_title);
+            .and_then(|f| {
+                // A shared mailbox's folder is that mailbox's, not the account's it is opened through.
+                self.session.mailbox.shared_mailbox_label(f).or_else(|| self.session.mailbox.account(f.account).map(crate::nav::account_title))
+            })
+            .filter(|_| !self.ui.private_titles);
         match self.session.view.module {
             // (A folder of the owner's own has a name of the owner's own.)
             Module::Mail if self.ui.private_titles => tl!("Mail").to_string(),
@@ -7830,7 +7862,7 @@ impl MailApp {
                 if let Some(kind) = mailcraft_engine::unified::of(&self.session) {
                     return crate::nav::unified_name(kind).to_string();
                 }
-                let folder = self.session.mailbox.folder(self.session.view.folder).map_or(tl!("Mail"), crate::nav::folder_name);
+                let folder = self.session.mailbox.folder(self.session.view.folder).map_or(tl!("Mail"), crate::nav::row_name);
                 match account.filter(|a| !a.is_empty()) {
                     Some(a) => i18n::fmt(tl!("{folder} - {mailbox}"), &[("folder", folder), ("mailbox", &a)]),
                     None => folder.to_string(),
@@ -9104,9 +9136,35 @@ fn bounded_problem(said: mailcraft_i18n::Text) -> mailcraft_i18n::Text {
     said.map_plain(&|value: String| if value.chars().count() > MAX_PROBLEM { value.chars().take(MAX_PROBLEM).collect() } else { value })
 }
 
+/// The most lines kept of an account's Send/Receive problems.
+const MAX_PROBLEMS_KEPT: usize = 60;
+
 /// The "account" of the Send/Receive problems that are not an account's: documents kept beside
 /// the mailbox that the computer refused to remove (#2816). No account has the id 0.
 const REFUSED_DOCUMENTS: Id = 0;
+
+/// The same for the rules Run Rules Now couldn't run (#1660). No account has this id either.
+const REFUSED_RULES: Id = Id::MAX;
+
+/// How many of those rules the status bar says.
+const REFUSED_RULES_SAID: usize = 3;
+
+/// The rules the answer `v` of `rules.run` says couldn't move or delete mail, a line for each.
+fn refused_rules(v: &Value) -> Vec<&str> {
+    v.get("refused").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect()
+}
+
+/// The first few of them as one text, with how many more there are; `None` when there are none.
+fn refused_rules_said(v: &Value) -> Option<String> {
+    let refused = refused_rules(v);
+    let shown = refused.iter().take(REFUSED_RULES_SAID).copied().collect::<Vec<_>>().join(" ");
+    let more = u64::try_from(refused.len().saturating_sub(REFUSED_RULES_SAID)).unwrap_or(u64::MAX);
+    match (refused.is_empty(), more) {
+        (true, _) => None,
+        (_, 0) => Some(shown),
+        (_, more) => Some(format!("{shown} {}", tln!(more, "And {n} more rule.", "And {n} more rules."))),
+    }
+}
 
 /// The most folders of refused documents the window names; the rest are counted.
 const MAX_REFUSED_SHOWN: usize = 32;
@@ -9243,7 +9301,15 @@ fn feedback(id: &str, v: &Value) -> Option<String> {
         // A clear copy of the draft left on its server is what there is to say.
         "compose.saveDraft" if v.get("clearCopyLeft").and_then(Value::as_bool) == Some(true) => Some(encryption::copy_left_note().to_string()),
         "compose.saveDraft" => Some(tl!("Draft saved").to_string()),
-        "mail.markAllRead" | "rules.run" => n("changed").or(n("matched")).map(|c| tln!(c, "{n} message changed", "{n} messages changed")),
+        "mail.markAllRead" => n("changed").map(|c| tln!(c, "{n} message changed", "{n} messages changed")),
+        // And why a rule couldn't move or delete mail, as the engine says it: the first few rules.
+        "rules.run" => n("matched").map(|c| {
+            let changed = tln!(c, "{n} message changed", "{n} messages changed");
+            match refused_rules_said(v) {
+                None => changed,
+                Some(refused) => format!("{changed}. {refused}"),
+            }
+        }),
         // (A batch handed over by the import's window, `staged`, says nothing: the window does.)
         "file.importPst" if v.get("staged").is_none() => {
             let what = tln!(n("added")?, "{n} message", "{n} messages");

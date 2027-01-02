@@ -1762,6 +1762,7 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
                 (f.whole, f.server, f.awaiting_listing, f.unlisted, f.unlisted_runs) =
                     (c.whole, c.server.clone(), c.awaiting_listing, c.unlisted, c.unlisted_runs);
                 (f.imap_status, f.gmail_sorted_at, f.theirs, f.categories_stay) = (c.imap_status, c.gmail_sorted_at, c.theirs, c.categories_stay);
+                f.shared_place = c.shared_place.clone();
                 (f.not_here, f.older_there, f.not_opened) = (c.not_here, c.older_there, c.not_opened);
                 kept.push(f);
             }

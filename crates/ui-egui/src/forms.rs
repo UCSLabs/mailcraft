@@ -5950,17 +5950,23 @@ pub(crate) mod rules {
     }
 
     /// An account's folders as a rule can move mail to them: id and path, in the folder pane's
-    /// order.
+    /// order: its own, then those of each mailbox shared with it (#1496).
     pub fn folder_choices(mb: &Mailbox, account: Id) -> Vec<(Id, String)> {
+        let trees = mb.shared_trees();
         let mut out: Vec<(Id, String)> = Vec::new();
-        let mut waiting: Vec<Id> = mb.children(account, None).iter().rev().map(|f| f.id).collect();
+        let mut waiting: Vec<Id> = trees.with(account).flat_map(|(_, m)| m.first.iter().copied()).collect();
+        waiting.reverse();
+        waiting.extend(mb.children(account, None).iter().rev().map(|f| f.id).filter(|f| !trees.is_apart(*f)));
         while let Some(id) = waiting.pop() {
             // Every folder once, however the tree is tangled.
             if out.len() >= mb.folders.len() {
                 break;
             }
             out.push((id, crate::nav::folder_path(mb, id)));
-            waiting.extend(mb.children(account, Some(id)).iter().rev().map(|f| f.id));
+            // (What is right in a shared mailbox is listed already.)
+            if !trees.is_top(id) {
+                waiting.extend(mb.children(account, Some(id)).iter().rev().map(|f| f.id).filter(|f| trees.same_mailbox(id, *f)));
+            }
         }
         out
     }
@@ -7023,14 +7029,17 @@ pub(crate) mod rules {
                     Ok(v) => {
                         self.error.clear();
                         // The count is of the last run; it goes when the rules change.
-                        self.ran = v.get("matched").and_then(Value::as_u64).filter(|_| command == "rules.run");
+                        self.ran = None;
+                        if command == "rules.run" {
+                            self.ran_now(app, &v);
+                        }
                         if add {
                             // Then the new rule alone over the mail already in the folder, as the
                             // menu that opened it says and Outlook offers.
                             let made = v.get("id").and_then(Value::as_u64);
                             if let Some(((folder, _), rule)) = self.run_in.take().filter(|_| self.then_run).zip(made) {
                                 match app.execute("rules.run", json!({"folder": folder, "id": rule})) {
-                                    Ok(v) => self.ran = v.get("matched").and_then(Value::as_u64),
+                                    Ok(v) => self.ran_now(app, &v),
                                     Err(e) => self.error = app.refusal_said(&e),
                                 }
                             }
@@ -7049,6 +7058,21 @@ pub(crate) mod rules {
             }
             error(ui, &self.error);
             close_button(ui)
+        }
+
+        /// Rules ran over a folder and answered `v`: how many messages they changed is said beside
+        /// the button, and the rules that couldn't move or delete mail, with why, over Close; and
+        /// both in the status bar and Send/Receive Progress, as Run Rules Now of the ribbon has
+        /// it (#1660), in place of what they said of the run before.
+        fn ran_now(&mut self, app: &mut MailApp, v: &Value) {
+            self.ran = v.get("matched").and_then(Value::as_u64);
+            app.keep_refused_rules(v);
+            if let Some(refused) = crate::refused_rules_said(v) {
+                self.error = refused;
+            }
+            if let Some(said) = crate::feedback("rules.run", v) {
+                app.status(said);
+            }
         }
 
         /// The lists of rules, as Outlook's list of rules has them: what rules are, whose rules

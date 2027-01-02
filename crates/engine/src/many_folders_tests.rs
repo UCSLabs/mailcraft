@@ -16,7 +16,15 @@ fn now() -> i64 {
 }
 
 fn listed(remote: &str, parent: &str, name: &str) -> ListedFolder {
-    ListedFolder { remote: remote.into(), kind: FolderKind::Custom, parent: parent.into(), name: name.into(), holds_only: false, theirs: false }
+    ListedFolder {
+        remote: remote.into(),
+        kind: FolderKind::Custom,
+        parent: parent.into(),
+        name: name.into(),
+        holds_only: false,
+        theirs: false,
+        place: None,
+    }
 }
 
 #[test]
