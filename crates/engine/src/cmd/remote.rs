@@ -115,7 +115,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"result": EventsUploaded} — what a host heard from the server: {"account": number, "email"?: string, "outcomes": [{"op": EventOp, "result": "done"|"gone"|"refused"|"denied"|"failed", "remote"?: string, "changeKey"?: string, "modified"?: seconds, "error"?: string, "retryAfter"?: seconds}]} — answers {"done", "refused", "failed", "denied", "waiting", "unverified" (changes the server said it took that no download has shown yet), "messages": [string], "dropped": {"count", "reasons": [string], "messages": [string]}}"#),
         CommandSpec::new("sync.applyEvents", "Apply Downloaded Calendar", "Send / Receive", apply_events_command)
             .pure()
-            .params(r#"{"download": EventsDownload} — what a host brought from the account's server: {"account": number, "email"?: string, "calendar"?: string, "from": seconds, "to": seconds, "complete": bool, "events": [RemoteEvent]} — answers {"added", "updated", "removed", "unchanged", "skipped", "complete", "calendar", "verified" (changes that were sent and are now seen there), "putBack" (changes the server said it took and doesn't show: the events are as the server has them again), "unverified", "messages": [string], "dropped": {"count", "reasons": [string], "messages": [string]}}"#),
+            .params(r#"{"download": EventsDownload} — what a host brought from the account's server: {"account": number, "email"?: string, "calendar"?: string, "from": seconds, "to": seconds, "complete": bool, "events": [RemoteEvent], "readAt"?: seconds (when the host started reading it; without it, it can't say that a meeting isn't there)} — answers {"added", "updated", "removed", "unchanged", "skipped", "complete", "calendar", "verified" (changes that were sent and are now seen there), "putBack" (changes the server said it took and doesn't show: the events are as the server has them again), "unverified", "messages": [string], "dropped": {"count", "reasons": [string], "messages": [string]}}"#),
         CommandSpec::new("sync.applyContacts", "Apply Downloaded Contacts", "Send / Receive", apply_contacts_command)
             .pure()
             .params(r#"{"download": ContactsDownload} — what a host brought of one contacts folder from the account's server: {"account": number, "email"?: string, "complete": bool, "contacts": [RemoteContact], "folder"?: {"id": string (none: the main one), "name", "parent"?: string, "owner"?: {"mailbox": address} | {"person": address}, "writable": bool} (none: the account's own main folder), "gone"?: [string] (contacts the server deleted), "delta"?: string (where its list of changes is read up to)} — a contact changed here keeps the fields the owner changed (field by field), and one deleted there that was changed here is made again"#),
@@ -130,7 +130,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"download": FavoritesDownload} — the account's Favorites as a host read them from its server (the folders Outlook shows under Favorites): {"account": number, "email"?: string, "outcome": "read"|"missing"|"notPermitted"|"failed", "folders": [{"path": [string] (names from the top of the mailbox down to the folder), "kind": "inbox"|"drafts"|"sent"|"deleted"|"junk"|"archive"|"outbox"|"custom", "root"?: the same (which special folder the first name of the path is)}], "skipped": number, "unresolved": number} — "read": the folders of that account that match (by kind first, then by path, whatever the case) are its Favorites from now on, in that order, and `folder.favorite` is refused for it; "missing" or "notPermitted": the server has no list to show, and the Favorites marked here are what there is; "failed": nothing changes. The marks made here are never touched. Answers {"outcome", "from": "server"|"mailbox", "favorites": [number], "absent": number (listed by the server, not a folder here), "changed": bool}"#),
         CommandSpec::new("sync.forgetRemote", "Forget Downloaded Calendar and Contacts", "Send / Receive", forget_command)
             .pure()
-            .params(r#"{"account": number} — removes the events, contacts and calendars that came from that account's server"#),
+            .params(r#"{"account": number} — removes the events, contacts and calendars that came from that account's server. Answers {"events": n, "contacts": n, "calendars": n, "messages"?: [string] (what the owner is to be told: an appointment kept on this computer)}"#),
     ]
 }
 
@@ -748,7 +748,7 @@ pub fn contact_from_remote(remote: &RemoteContact) -> Contact {
 
 /// When an event of the mailbox starts, as the server counts it: the instant of its wall-clock
 /// time here, or for a whole-day event the midnight (UTC) of its first day.
-fn server_start(event: &Event, offset_at: &dyn Fn(Timestamp) -> i32) -> Timestamp {
+pub(crate) fn server_start(event: &Event, offset_at: &dyn Fn(Timestamp) -> i32) -> Timestamp {
     if event.all_day { event.start.to_timestamp(0) } else { event.instants(offset_at).0 }
 }
 
@@ -1335,6 +1335,8 @@ fn unfit(mailbox: &Mailbox, change: &EventChange, here: &HashSet<(Id, &str)>) ->
             // that was deleted is; any other is here.
             match (change.response, here.contains(&(change.account, change.remote.as_str()))) {
                 (Response::None, _) => Some(NO_NAME),
+                // (A calendar server keeps a declined meeting, and so does the calendar here, #209.)
+                (Response::Declined, true) if mailbox.event(change.event).is_some_and(|e| super::dav_answers::on_calendar_server(mailbox, e)) => None,
                 (Response::Declined, true) => Some(STILL_HERE),
                 (Response::Declined, false) => None,
                 (_, true) => None,
@@ -3877,6 +3879,8 @@ pub fn take_in_events(s: &mut Session, download: &EventsDownload) -> Result<Merg
     }
     // Nothing in it changed since it was last read whole: nothing here changes either (#2594).
     if download.unchanged {
+        owner(&s.mailbox, download.account, &download.email)?;
+        super::calendar::passed_on::taken_in(s, download);
         return Ok(Merged::default());
     }
     let (offset_at, now) = (offset_of(s), s.now());
@@ -3895,6 +3899,7 @@ pub fn take_in_events(s: &mut Session, download: &EventsDownload) -> Result<Merg
         // Not through `run` when the host calls this, so say it here: what is shown is out of date.
         s.mailbox_changed();
     }
+    super::calendar::passed_on::taken_in(s, download);
     Ok(merged)
 }
 
@@ -3922,13 +3927,17 @@ pub fn forget(s: &mut Session, account: Id) -> CmdResult {
     }
     let mailbox = &mut s.mailbox;
     // An event made here that the server has no id for yet ([`note_created`]) is the owner's,
-    // not the server's: it stays, as the mailbox's own.
+    // not the server's: it stays, as the mailbox's own. So does one whose deletion was asked of its
+    // calendar server and undone here ([`EventChange::asked`]): the server may have it no longer.
+    let undone = |change: &&EventChange| change.account == account && change.kind == EventChangeKind::Update && change.asked;
+    let kept: Vec<Id> = mailbox.event_changes.iter().filter(undone).map(|change| change.event).collect();
+    let undone: HashSet<&str> = mailbox.event_changes.iter().filter(undone).map(|change| super::dav_sync::resource_of(&change.remote)).collect();
     let (made_here, events): (Vec<&Event>, Vec<&Event>) = mailbox
         .events
         .values()
         .map(|event| event.as_ref())
         .filter(|event| event.origin.account == account)
-        .partition(|event| event.origin.id.is_empty());
+        .partition(|event| event.origin.id.is_empty() || undone.contains(super::dav_sync::resource_of(&event.origin.id)));
     let (made_here, events): (Vec<Id>, Vec<Id>) = (made_here.iter().map(|event| event.id).collect(), events.iter().map(|event| event.id).collect());
     // A contact made here that the server has no id for yet stays too, on this computer.
     let (contacts_made_here, contacts): (Vec<&Contact>, Vec<&Contact>) = mailbox
@@ -3953,6 +3962,10 @@ pub fn forget(s: &mut Session, account: Id) -> CmdResult {
     }
     for id in &made_here {
         if let Ok(event) = mailbox.event_mut(*id) {
+            // (Another event than the server's, should that still have it: [`keep_copy`].)
+            if !event.origin.id.is_empty() {
+                (event.uid, event.categories_cut) = (String::new(), false);
+            }
             event.origin = Origin::default();
         }
     }
@@ -4012,6 +4025,11 @@ pub fn forget(s: &mut Session, account: Id) -> CmdResult {
         }
     }
     mailbox.calendars.retain(|calendar| !followed(calendar));
+    let messages: Vec<String> = kept
+        .iter()
+        .filter_map(|id| mailbox.event(*id))
+        .map(|e| super::dav_sync::kept_undone(&e.title, mailbox.calendar(e.calendar).map_or("", |c| c.name.as_str())))
+        .collect();
     if !events.is_empty()
         || !made_here.is_empty()
         || !contacts.is_empty()
@@ -4024,7 +4042,11 @@ pub fn forget(s: &mut Session, account: Id) -> CmdResult {
     {
         s.mailbox_changed();
     }
-    Ok(json!({"events": events.len(), "contacts": contacts.len(), "calendars": gone.len()}))
+    let mut answer = json!({"events": events.len(), "contacts": contacts.len(), "calendars": gone.len()});
+    if !messages.is_empty() {
+        answer["messages"] = json!(messages);
+    }
+    Ok(answer)
 }
 
 /// Take in the list of an account's calendars ([`CalendarsDownload`]): each is a calendar here,
@@ -4374,6 +4396,7 @@ fn forget_command(s: &mut Session, v: &Value) -> CmdResult {
     // Nor are an Exchange server's calendars read from where they were read up to: a server that
     // says nothing changed would bring none of them back (#3027 review).
     s.ews_calendar_states.remove(&account);
+    s.calendar_days_read.remove(&account);
     // Its calendar server's calendars went too (#209): they are read from the start again, not from
     // where the last read stopped, which would bring only what changed since.
     if let Some(server) = s.mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut()) {

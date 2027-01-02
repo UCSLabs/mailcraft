@@ -39,6 +39,8 @@ mod clipboard_mime;
 #[cfg(test)]
 mod control_challenge_flow;
 mod control_server;
+#[cfg(test)]
+mod control_unanswered_tests;
 mod dav_find;
 #[cfg(test)]
 mod dav_find_flow;
@@ -61,6 +63,7 @@ mod drag_out;
 mod ews_archive_exists_tests;
 #[cfg(test)]
 mod ews_archive_flow;
+mod ews_known_sign_in;
 #[cfg(test)]
 mod ews_mail_flow;
 #[cfg(test)]
@@ -124,6 +127,8 @@ mod quit_macos;
 mod rules_job_tests;
 mod secrets;
 mod self_update;
+#[cfg(test)]
+mod send_unanswered_flow;
 mod sender_images;
 #[cfg(test)]
 mod settings_unread_tests;
@@ -323,11 +328,11 @@ impl eframe::App for App {
         if !self.0.is_opening() {
             self.0.keep_date_format();
             save_prefs(&self.0);
-            // The last changes, if the timer hadn't got to them yet, and whatever the background
-            // saver is still writing.
-            if let Err(e) = self.0.save_on_exit() {
-                log::error!("saving the mailbox on exit failed: {e}");
-            }
+        }
+        // The last changes, if the timer hadn't got to them yet, and whatever the background saver is
+        // still writing. (While it was opening, only what the control channel asked is answered.)
+        if let Err(e) = self.0.save_on_exit() {
+            log::error!("saving the mailbox on exit failed: {e}");
         }
         // The attachments opened in this run (#126).
         if let Some(opened) = OPENED.get() {
@@ -1607,7 +1612,7 @@ fn services(
         // The copy of the mailbox kept before an account switches to Microsoft Graph: a large
         // mailbox takes a while to write, and the window shows a spinner meanwhile (#118).
         write_copy: Some(Box::new(move |from, to, mailbox| {
-            background(&copy_ctx, "mailbox copy", move || mailcraft_engine::store::save_copy(&from, &to, &mailbox).map(|_| ()))
+            background(&copy_ctx, "mailbox copy", move || mailcraft_engine::store::save_copy_said(&from, &to, &mailbox).map(|_| ()))
         })),
         // A folder of mbox files, walked, read and parsed off the window's thread (#420); the
         // window shows its progress and cancels it.

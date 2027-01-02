@@ -89,7 +89,7 @@ impl MailApp {
 
     /// Look whether the calendar is due, and start a job when it is. Called every frame.
     pub(crate) fn calendar_tick(&mut self, ctx: &egui::Context) {
-        let focused = ctx.input(|i| i.focused);
+        let focused = crate::out_of_sight::window_in_front(ctx);
         self.calendar_tick_at(focused, now_ms());
         if self.services.graph.is_none() || !self.session.driver.auto_sync() {
             return;
@@ -693,6 +693,8 @@ pub(crate) mod testing {
         /// series that were changed on their own.
         pub events: Vec<RemoteEvent>,
         pub jobs: Vec<Job>,
+        /// When it says its calendars were read (0: it doesn't say).
+        pub read_at: i64,
         /// It can't be reached.
         pub down: bool,
         /// The owner hasn't agreed to what is asked.
@@ -1016,6 +1018,7 @@ pub(crate) mod testing {
                     complete: true,
                     events: self.stretch(from, to),
                     gone,
+                    read_at: self.read_at,
                     has_categories: true,
                     has_options: true,
                     ..Default::default()
