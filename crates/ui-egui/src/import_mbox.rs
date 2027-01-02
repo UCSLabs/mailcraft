@@ -8,7 +8,7 @@
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-use egui::{RichText, Ui, vec2};
+use egui::{RichText, Ui};
 use mailcraft_engine::import_mbox::{Progress, Read};
 use mailcraft_model::Id;
 use serde_json::{Value, json};
@@ -147,7 +147,7 @@ impl ImportMbox {
         let mut close = enter && !reading;
         ui.add_space(4.0);
         let label = if reading { tl!("Cancel") } else { tl!("Close") };
-        button_row(ui, |ui| close |= ui.add(egui::Button::new(label).min_size(vec2(72.0, 26.0))).clicked());
+        button_row(ui, |ui| close |= crate::widgets::dialog_button(ui, label, true).clicked());
         close
     }
 }

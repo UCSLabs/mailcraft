@@ -300,10 +300,10 @@ impl ProposeTime {
         let about = Item::Event(self.event.unwrap_or(0));
         let (mut close, mut picked) = (false, None);
         crate::dialogs::button_row(ui, |ui| {
-            let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
+            let cancel = crate::widgets::dialog_button(ui, tl!("Cancel"), true);
             app.hit.add("dialogCancel", 0, cancel.rect);
             close = cancel.clicked();
-            let decline = ui.add_enabled(ready, egui::Button::new(tl!("Decline and Propose")).min_size(vec2(72.0, 26.0)));
+            let decline = crate::widgets::dialog_button(ui, tl!("Decline and Propose"), ready);
             app.hit.add("proposeDecline", 0, decline.rect);
             let press = send_pressed(app, "decline", about, &decline);
             if press != Press::No {
@@ -526,7 +526,7 @@ impl ForwardMeeting {
         let ready = !good.is_empty() && bad.is_empty();
         let (mut close, mut send) = (false, Press::No);
         crate::dialogs::button_row(ui, |ui| {
-            let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
+            let cancel = crate::widgets::dialog_button(ui, tl!("Cancel"), true);
             app.hit.add("dialogCancel", 0, cancel.rect);
             close = cancel.clicked();
             let button = primary_button(ui, tl!("Send"), ready);
@@ -642,7 +642,7 @@ impl Proposals {
         }
         let mut close = false;
         crate::dialogs::button_row(ui, |ui| {
-            let button = ui.add(egui::Button::new(tl!("Close")).min_size(vec2(72.0, 26.0)));
+            let button = crate::widgets::dialog_button(ui, tl!("Close"), true);
             app.hit.add("dialogCancel", 0, button.rect);
             close = button.clicked();
         });

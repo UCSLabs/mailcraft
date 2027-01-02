@@ -412,18 +412,14 @@ impl Tokens {
             self.panel = panel;
             self.lane = panel;
             self.surface = surface;
-            self.input = surface;
             self.ribbon = ribbon;
-            self.menu = ribbon;
             self.text = text;
             self.text_dim = hex(0xE6E6EA);
-            self.group_label = hex(0xE6E6EA);
             self.text_disabled = hex(0xA0A0A8);
             self.icon = Color32::WHITE;
             self.border = hex(0xA8A8B0);
             self.border_strong = hex(0xCFCFD6);
             self.input_border = hex(0xC6C6CE);
-            self.field_edge = self.input_border;
             self.rule = hex(0x6E6E76);
             self.border_faint = hex(0x6E6E76);
             self.ribbon_edge = Stroke::new(1.0, self.border);
@@ -446,15 +442,11 @@ impl Tokens {
             self.icon_green = hex(0x7FE0A8);
             self.icon_purple = hex(0xCDB8FF);
             self.scrim = Color32::from_black_alpha(150);
-            self.backstage_column = panel;
             self.backstage_ink = text;
             self.ink_on_dark = text;
             self.ink_on_light = surface;
             self.notice_wash_alpha = 70;
             self.notice_edge_alpha = 200;
-            self.hover_subtle = hover.linear_multiply(0.6);
-            self.hover_nav = panel.lerp_to_gamma(hover, 0.7);
-            self.surface_sunken = surface.linear_multiply(0.55);
         } else {
             let window = hex(0xF2F4F7);
             let panel = hex(0xF8F9FB);
@@ -469,18 +461,14 @@ impl Tokens {
             self.lane = window;
             self.panel = panel;
             self.surface = surface;
-            self.input = surface;
             self.ribbon = surface;
-            self.menu = surface;
             self.text = text;
             self.text_dim = hex(0x2B3342);
-            self.group_label = hex(0x2B3342);
             self.text_disabled = hex(0x5C6678);
             self.icon = hex(0x141A26);
             self.border = hex(0x434F61);
             self.border_strong = hex(0x2E3645);
             self.input_border = hex(0x3F4A5C);
-            self.field_edge = self.input_border;
             self.rule = hex(0x8A94A6);
             self.border_faint = hex(0x8A94A6);
             self.ribbon_edge = Stroke::new(1.0, self.border);
@@ -503,17 +491,13 @@ impl Tokens {
             self.icon_green = hex(0x14603A);
             self.icon_purple = hex(0x5A3694);
             self.scrim = Color32::from_black_alpha(90);
-            self.backstage_column = panel;
             self.backstage_ink = text;
             self.ink_on_dark = surface;
             self.ink_on_light = text;
             self.notice_wash_alpha = 50;
             self.notice_edge_alpha = 200;
-            self.hover_subtle = hover.linear_multiply(0.6);
-            self.hover_nav = panel.lerp_to_gamma(hover, 0.7);
-            self.surface_sunken = surface.linear_multiply(0.55);
         }
-        self
+        self.derived()
     }
 
     /// The tokens for a window that is `dark`, in `accent`, with high contrast on or off.

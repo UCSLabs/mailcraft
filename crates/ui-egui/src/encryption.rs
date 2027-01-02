@@ -331,11 +331,11 @@ impl Stop {
         let (mut done, mut unencrypted, mut remove) = (false, false, false);
         // Cancel is the one Enter and Escape reach: sending in the clear takes a deliberate click.
         button_row(ui, |ui| {
-            if ui.add(egui::Button::new(tl!("Cancel")).min_size(egui::vec2(72.0, 26.0))).clicked() {
+            if crate::widgets::dialog_button(ui, tl!("Cancel"), true).clicked() {
                 done = true;
             }
-            let takes = ui.add_enabled(ready, egui::Button::new(tl!("Remove")).min_size(egui::vec2(72.0, 26.0)));
-            let sends = ui.add_enabled(ready, egui::Button::new(tl!("Send unencrypted")).min_size(egui::vec2(72.0, 26.0)));
+            let takes = crate::widgets::dialog_button(ui, tl!("Remove"), ready);
+            let sends = crate::widgets::dialog_button(ui, tl!("Send unencrypted"), ready);
             places = vec![takes.rect, sends.rect];
             (remove, unencrypted) = (takes.clicked(), sends.clicked());
         });

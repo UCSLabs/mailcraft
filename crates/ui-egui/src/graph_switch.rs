@@ -26,7 +26,6 @@
 //!   Switch without Them and the command itself are refused. And no Send/Receive starts while the
 //!   copy is written, which it would put out of date.
 
-use egui::vec2;
 use mailcraft_i18n::Text;
 use mailcraft_model::{GraphSwitch, Id};
 use serde_json::{Value, json};
@@ -165,7 +164,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool 
             if switch.clicked() {
                 answer = Some("switch");
             }
-            if ui.add(egui::Button::new(tl!("Later")).min_size(vec2(72.0, 26.0))).clicked() {
+            if crate::widgets::dialog_button(ui, tl!("Later"), true).clicked() {
                 answer = Some("later");
             }
         });
@@ -230,7 +229,7 @@ fn show_waiting(app: &mut MailApp, ctx: &egui::Context, account: Id) -> bool {
             if wait.clicked() {
                 answer = Some("wait");
             }
-            let without = for_the_server.then(|| ui.add_enabled(ready, egui::Button::new(tl!("Switch without Them")).min_size(vec2(72.0, 26.0))));
+            let without = for_the_server.then(|| crate::widgets::dialog_button(ui, tl!("Switch without Them"), ready));
             places = std::iter::once(wait.rect).chain(without.iter().map(|b| b.rect)).collect();
             if without.is_some_and(|b| b.clicked()) {
                 answer = Some("switchWithout");

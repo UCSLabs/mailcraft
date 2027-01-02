@@ -399,3 +399,58 @@ fn an_owners_own_send_asks_past_a_kept_no_but_not_past_this_runs_not_now() {
     assert!(!app.ask_sync_for_action(owner));
     assert!(app.dialog.is_none());
 }
+
+/// Each of the four keeps its own place by the one rule: asked, unanswered, left waiting and turned
+/// down. (From every state it may stand at: the engine's `permission_tests`.)
+#[test]
+fn the_four_move_alike() {
+    use Permission::{Asking, Declined, Needed, Refused};
+    let no = || Refused("new".to_string());
+    // Where it stands, then after: asked, not now, waits again, turned down. (No two are alike from
+    // `Asking`, and being asked shows from `Needed`.)
+    let table = [
+        (Some(Needed), [Some(Asking), Some(Declined), Some(Needed), Some(no())]),
+        (Some(Asking), [Some(Asking), Some(Declined), Some(Needed), Some(no())]),
+    ];
+    let (mut app, owner, _, _) = window();
+    for (before, after) in &table {
+        for (step, after) in after.iter().enumerate() {
+            let driver = &mut app.session.driver;
+            for perm in [&mut driver.tasks.perm, &mut driver.rules.perm, &mut driver.auto_replies.perm, &mut app.category_sync.perm] {
+                perm.clear();
+                perm.extend(before.clone().map(|p| (owner, p)));
+            }
+            match step {
+                0 => {
+                    app.tasks_sync_asking(owner);
+                    app.rules_sync_asking(owner);
+                    app.auto_replies_sync_asking(owner);
+                    app.categories_sync_asking(owner);
+                }
+                1 => {
+                    app.tasks_sync_not_now(owner);
+                    app.rules_sync_not_now(owner);
+                    app.auto_replies_sync_not_now(owner);
+                    app.categories_sync_not_now(owner);
+                }
+                2 => {
+                    app.tasks_sync_waits(owner);
+                    app.rules_sync_waits(owner);
+                    app.auto_replies_sync_waits(owner);
+                    app.categories_sync_waits(owner);
+                }
+                _ => {
+                    app.tasks_sync_refused(owner, "new");
+                    app.rules_sync_refused(owner, "new");
+                    app.auto_replies_sync_refused(owner, "new");
+                    app.categories_sync_refused(owner, "new");
+                }
+            }
+            let driver = &app.session.driver;
+            let four = [&driver.tasks.perm, &driver.rules.perm, &driver.auto_replies.perm, &app.category_sync.perm];
+            for (which, perm) in four.into_iter().enumerate() {
+                assert_eq!(perm.get(&owner), after.as_ref(), "job {which}, step {step} from {before:?}");
+            }
+        }
+    }
+}

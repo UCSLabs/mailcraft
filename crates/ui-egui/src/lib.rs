@@ -1835,7 +1835,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ),
     ("ui.tab", "Show Ribbon Tab", "Ribbon", r#"{"tab": "Home"|"Send / Receive"|"Folder"|"View"|"Help"}"#),
     ("ui.backstage", "File", "Ribbon", r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"about"}"#),
-    ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
+    (
+        "ui.collapseRibbon",
+        "Collapse the Ribbon",
+        "Ribbon",
+        r#"{"value"?: bool (default: toggle; null, or anything else but true or false, is refused)}"#,
+    ),
     ("ui.ribbonMode", "Ribbon Layout", "View › Layout", r#"{"value": "simplified"|"classic"}"#),
     (
         "ui.showFormattingMarks",
@@ -1900,7 +1905,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.lightMessages",
         "Messages on a Light Background",
         "File › Options",
-        r#"{"value"?: bool (default: toggle)} — a message's body on a light page as its sender made it, also in the dark theme"#,
+        r#"{"value"?: bool (default: toggle; null, or anything else but true or false, is refused)} — a message's body on a light page as its sender made it, also in the dark theme"#,
     ),
     (
         "ui.lightCompose",
@@ -2197,7 +2202,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.rememberSignIn",
         "Remember Passwords and Sign-Ins",
         "File › Options",
-        r#"{"value"?: bool (default: toggle), "forgetNames"?: bool (by the owner alone, while it is off: no longer keep track of the entries that couldn't be removed)}"#,
+        r#"{"value"?: bool (default: toggle; null, or anything else but true or false, is refused), "forgetNames"?: bool (by the owner alone, while it is off: no longer keep track of the entries that couldn't be removed)}"#,
     ),
     ("ui.closeToTray", "Close to system tray", "File › Options › General", r#"{"value"?: bool (default: toggle)}"#),
     (
@@ -4461,37 +4466,12 @@ impl MailApp {
                 }
                 Ok(json!({"action": action.code()}))
             }
-            "ui.repliesInWindow" => {
-                let value = match switched(p, self.ui.replies_in_window) {
-                    Ok(value) => value,
-                    Err(e) => return Some(Err(e)),
-                };
-                self.ui.replies_in_window = value;
-                Ok(json!({"value": value}))
-            }
-            "ui.showBcc" | "ui.showCc" => {
-                let field = if id == "ui.showBcc" { &mut self.ui.show_bcc } else { &mut self.ui.show_cc };
-                match switched(p, *field) {
-                    Ok(value) => {
-                        *field = value;
-                        Ok(json!({"value": value}))
-                    }
-                    Err(e) => return Some(Err(e)),
-                }
-            }
+            "ui.repliesInWindow" => flip(&mut self.ui.replies_in_window, p),
+            "ui.showBcc" => flip(&mut self.ui.show_bcc, p),
+            "ui.showCc" => flip(&mut self.ui.show_cc, p),
             "ui.removeTrackingCodes" => flip(&mut self.ui.remove_tracking_codes, p),
-            "ui.attachmentPictures" => {
-                let value = match switched(p, self.ui.attachment_pictures) {
-                    Ok(value) => value,
-                    Err(e) => return Some(Err(e)),
-                };
-                self.ui.attachment_pictures = value;
-                Ok(json!({"value": value}))
-            }
-            "ui.lightMessages" => {
-                self.ui.light_messages = b("value").unwrap_or(!self.ui.light_messages);
-                Ok(json!({"value": self.ui.light_messages}))
-            }
+            "ui.attachmentPictures" => flip(&mut self.ui.attachment_pictures, p),
+            "ui.lightMessages" => flip(&mut self.ui.light_messages, p),
             // Hidden in the pane, All Accounts isn't put in view from elsewhere either (command
             // search, the CLI, an agent), but for a row of it that is a favourite: the refusal says
             // why. (A `kind` that is none is refused by the command itself.)
@@ -4505,10 +4485,7 @@ impl MailApp {
                 )
                 .to_string())
             }
-            "ui.pinFavorites" => match flip(&mut self.ui.pin_favorites, p) {
-                Ok(value) => Ok(value),
-                Err(e) => return Some(Err(e)),
-            },
+            "ui.pinFavorites" => flip(&mut self.ui.pin_favorites, p),
             "ui.showAllAccounts" => {
                 let value = match switched(p, self.ui.show_all_accounts) {
                     Ok(value) => value,
@@ -4534,18 +4511,8 @@ impl MailApp {
                 Ok(value) => Ok(value),
                 Err(e) => return Some(Err(e)),
             },
-            "ui.collapseRibbon" => {
-                self.ui.ribbon_collapsed = b("value").unwrap_or(!self.ui.ribbon_collapsed);
-                Ok(json!({"value": self.ui.ribbon_collapsed}))
-            }
-            "ui.showFormattingMarks" => {
-                let value = match switched(p, self.ui.show_formatting_marks) {
-                    Ok(value) => value,
-                    Err(e) => return Some(Err(e)),
-                };
-                self.ui.show_formatting_marks = value;
-                Ok(json!({"value": value}))
-            }
+            "ui.collapseRibbon" => flip(&mut self.ui.ribbon_collapsed, p),
+            "ui.showFormattingMarks" => flip(&mut self.ui.show_formatting_marks, p),
             "ui.ribbonMode" => match s("value").and_then(ribbon::Mode::from_code) {
                 Some(mode) => {
                     self.ui.ribbon_mode = mode;
@@ -4770,7 +4737,10 @@ impl MailApp {
                 Err(tl!("Only you can stop tracking sign-ins, in the window").to_string())
             }
             "ui.rememberSignIn" => {
-                let on = p.get("value").and_then(Value::as_bool).unwrap_or(!self.ui.remember_sign_in);
+                let on = match switched(p, self.ui.remember_sign_in) {
+                    Ok(on) => on,
+                    Err(e) => return Some(Err(e)),
+                };
                 self.ui.remember_sign_in = on;
                 if !on {
                     // Switched off: what was kept goes too.
@@ -6149,28 +6119,11 @@ impl MailApp {
                 && self.services.graph.is_some()
                 && !request.outbox.is_empty()
             {
-                let access = self.graph_access_for(account, false);
+                // (A renewed sign-in that isn't the account's own stops the run before the Outbox goes.)
                 let ask = GraphRequest {
-                    account: request.account.clone(),
-                    oauth: self.effective_oauth(oauth),
-                    refresh: refresh.to_string(),
-                    access,
+                    access: self.graph_access_for(account, false),
                     outbox: request.outbox.clone(),
-                    directory: false,
-                    calendar: None,
-                    changes: None,
-                    asks: Vec::new(),
-                    // (The calendar's own job asks for these: [`calendar_sync`].)
-                    settings: false,
-                    favorites: false,
-                    favorites_scopes: false,
-                    mail: None,
-                    mail_pieces: None,
-                    cancel: Default::default(),
-                    // A renewed sign-in that isn't the account's own stops the run before the
-                    // Outbox goes.
-                    signer: Some(request.account.clone()),
-                    contacts: None,
+                    ..GraphRequest::for_mail(request.account.clone(), self.effective_oauth(oauth), refresh.to_string(), request.account.clone())
                 };
                 self.session.sync_status = tl!("Sending…").to_string();
                 self.session.sync_progress.phase(account, SyncPhase::Sending);
@@ -6293,43 +6246,42 @@ impl MailApp {
         };
         let (owner, oauth, refresh, mail) = (plan.owner, plan.oauth, plan.refresh, plan.mail);
         let signer = owner.clone();
-        // The Outbox goes with the mail run itself (R3.4.2): sent as drafts or with `sendMail`,
-        // and a message held there is not sent again by itself.
-        let outbox: Vec<mailcraft_model::Message> = Vec::new();
         // The mail comes a piece at a time; a busy window holds the run back rather than letting
         // pieces pile up.
         let (pieces, taken) = std::sync::mpsc::sync_channel(8);
+        // The Outbox goes with the mail run itself (R3.4.2): sent as drafts or with `sendMail`,
+        // and a message held there is not sent again by itself. The calendar and the contacts are
+        // a job of their own after the round, so that they never hold up the next mailbox's mail
+        // ([`calendar_sync`], #276).
+        // (Without a token, so that one is renewed for the job: one kept from another job may not
+        // cover the mail. A renewed sign-in that isn't the account's own stops the run before the
+        // Outbox or anything of the mail goes.)
         let mut ask = GraphRequest {
-            account: owner,
-            oauth: self.effective_oauth(oauth),
-            refresh,
-            // (Renewed for the job: a token kept from another job may not cover the mail.)
-            access: String::new(),
-            outbox,
-            // The calendar and the contacts are a job of their own after the round, so that they
-            // never hold up the next mailbox's mail ([`calendar_sync`], #276).
-            directory: false,
-            calendar: None,
-            changes: None,
-            asks: Vec::new(),
-            settings: false,
-            // (The calendar's own job reads them, with a token that covers them.)
-            favorites: false,
-            favorites_scopes: false,
             mail: Some(mail),
             mail_pieces: Some(pieces),
-            cancel: Default::default(),
-            // A renewed sign-in that isn't the account's own stops the run before the Outbox or
-            // anything of the mail goes.
-            signer: Some(signer),
-            contacts: None,
+            ..GraphRequest::for_mail(owner, self.effective_oauth(oauth), refresh, signer)
         };
         self.resume_fetch();
         ask.cancel = self.services.sync_cancel.begin();
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let opening = self.session.openings();
         let rx = self.hand_graph(account, ask)?;
-        self.graph_pieces = Some(taken);
+        self.graph_run_started(account, quiet, opening, taken, rx);
+        Ok(json!({"started": true, "account": account, "graph": true}))
+    }
+
+    /// `account`'s mail run through Microsoft Graph is under way, started under the mailbox opening
+    /// `opening`: its answer comes to `rx` and the pieces before it to `pieces`, and nothing is left
+    /// of the run before it. (The quick check of the Inbox notes its own: `start_inbox_pass`.)
+    pub(crate) fn graph_run_started(
+        &mut self,
+        account: Id,
+        quiet: bool,
+        opening: u64,
+        pieces: Receiver<mailcraft_model::sync::GraphMailResult>,
+        rx: Receiver<GraphResult>,
+    ) {
+        self.graph_pieces = Some(pieces);
         self.graph_problems.clear();
         (self.graph_pieces_taken, self.graph_answered) = (0, false);
         self.sync_run = Some((account, None, false, quiet));
@@ -6337,7 +6289,6 @@ impl MailApp {
         self.graph_signer = self.signer(account);
         self.note_job_sign_in(crate::jobs::JobKind::Graph, account);
         self.session.sync_status = tl!("Sending and receiving…").to_string();
-        Ok(json!({"started": true, "account": account, "graph": true}))
     }
 
     /// Nobody has set this mailbox up: it holds only the placeholder account and no mail.

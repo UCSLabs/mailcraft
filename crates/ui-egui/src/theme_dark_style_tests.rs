@@ -98,3 +98,22 @@ fn the_blue_style_is_the_palette_from_before() {
     // Neutral is what `Tokens::build` gives, as before.
     assert_eq!(Tokens::build_dark(DarkStyle::Neutral, Accent::Violet, true).canvas, Tokens::build(true, Accent::Violet, true).canvas);
 }
+
+/// The colours made out of others are made in the same way in every table, the two that write them
+/// out included.
+#[test]
+fn the_colours_that_follow_from_others_do_in_every_palette() {
+    let tables = [
+        Tokens::light(),
+        Tokens::dark(),
+        Tokens::classic_light(),
+        Tokens::dark_blue(),
+        Tokens::light().high_contrast(),
+        Tokens::dark().high_contrast(),
+        Tokens::classic_light().high_contrast(),
+        Tokens::dark_blue().high_contrast().high_contrast_blue(),
+    ];
+    for t in tables {
+        assert_eq!(format!("{:?}", t.derived()), format!("{t:?}"));
+    }
+}

@@ -219,27 +219,14 @@ impl MailApp {
             String::new().into()
         };
         let (pieces, taken) = std::sync::mpsc::sync_channel(8);
+        // (A renewed sign-in that isn't the account's own, or a shared mailbox's owner's, stops the
+        // run before anything is read.)
         let mut ask = GraphRequest {
-            account: mailbox,
-            oauth: self.effective_oauth(oauth),
-            refresh: refresh.to_string(),
             // (A round's is renewed for the job, as the run's own is.)
             access: access.to_string(),
-            outbox: Vec::new(),
-            directory: false,
-            calendar: None,
-            changes: None,
-            asks: Vec::new(),
-            settings: false,
-            favorites: false,
-            favorites_scopes: false,
             mail: Some(mail),
             mail_pieces: Some(pieces),
-            cancel: Default::default(),
-            // A renewed sign-in that isn't the account's own (a shared mailbox's: its owner's)
-            // stops the run before anything is read.
-            signer: Some(owner.clone()),
-            contacts: None,
+            ..GraphRequest::for_mail(mailbox, self.effective_oauth(oauth), refresh.to_string(), owner.clone())
         };
         let graph = self.services.graph.as_ref()?;
         let cancel = if check { Arc::new(AtomicBool::new(false)) } else { self.services.sync_cancel.begin() };

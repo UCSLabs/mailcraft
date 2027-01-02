@@ -3145,8 +3145,8 @@ pub(crate) fn sized_window(
 /// A row of buttons along the right edge, one button high and no more. (A right-to-left layout
 /// that centres its buttons otherwise takes all the height that is left, which leaves a gap
 /// above and below them in a dialog that has room to spare.)
-pub(crate) fn button_row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
-    ui.allocate_ui_with_layout(vec2(ui.available_width(), 26.0), crate::rtl::trailing_layout(egui::Align::Center), add);
+pub(crate) fn button_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 26.0), crate::rtl::trailing_layout(egui::Align::Center), add).inner
 }
 
 /// The name line New Folder, Rename Folder and Save as a favorite share: the field, a refusal
@@ -3174,12 +3174,10 @@ pub(crate) fn buttons(ui: &mut Ui, ok_label: &str, ok_enabled: bool) -> (bool, b
 /// The same, with the whole of what OK says (for one that sends).
 pub(crate) fn ok_cancel(ui: &mut Ui, ok_label: &str, ok_enabled: bool) -> (egui::Response, bool) {
     ui.add_space(4.0);
-    let layout = crate::rtl::trailing_layout(egui::Align::Center);
-    let row = ui.allocate_ui_with_layout(vec2(ui.available_width(), 26.0), layout, |ui| {
-        let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0))).clicked();
+    button_row(ui, |ui| {
+        let cancel = crate::widgets::dialog_button(ui, tl!("Cancel"), true).clicked();
         (primary_button(ui, ok_label, ok_enabled), cancel)
-    });
-    row.inner
+    })
 }
 
 /// How wide an answer's button is drawn: its caption laid out as the button lays it out, the
@@ -3794,10 +3792,10 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 // One button high: a right-to-left layout of its own would take all the height
                 // that is left and leave a gap above the buttons.
                 button_row(ui, |ui| {
-                    if ui.add(egui::Button::new(tl!("Close")).min_size(vec2(72.0, 26.0))).clicked() {
+                    if crate::widgets::dialog_button(ui, tl!("Close"), true).clicked() {
                         close = true;
                     }
-                    if ui.add(egui::Button::new(tl!("Copy")).min_size(vec2(72.0, 26.0))).on_hover_text(tl!("Copy all of it")).clicked() {
+                    if crate::widgets::dialog_button(ui, tl!("Copy"), true).on_hover_text(tl!("Copy all of it")).clicked() {
                         ui.ctx().copy_text(lines.join("\n"));
                     }
                 });
@@ -3915,7 +3913,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                             close = true;
                         }
                         for (label, with) in ask.more.iter().rev() {
-                            let answer = ui.add_enabled(ready, egui::Button::new(label.as_str()).min_size(vec2(72.0, 26.0)));
+                            let answer = crate::widgets::dialog_button(ui, label.as_str(), ready);
                             places.push(answer.rect);
                             if answer.clicked() {
                                 picked = Some(with.clone());
@@ -3927,7 +3925,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                         let action = if ask.permanent {
                             ui.add_enabled_ui(ready, |ui| crate::widgets::danger_button(ui, ask.action.as_str(), vec2(72.0, 26.0))).inner
                         } else {
-                            ui.add_enabled(ready, egui::Button::new(ask.action.as_str()).min_size(vec2(72.0, 26.0)))
+                            crate::widgets::dialog_button(ui, ask.action.as_str(), ready)
                         };
                         places.push(action.rect);
                         app.hit.add("questionAction", 0, action.rect);
@@ -4020,8 +4018,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 }
                 ui.add_space(4.0);
                 button_row(ui, |ui| {
-                    let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
-                    let discard = ui.add_enabled(ready, egui::Button::new(tl!("Discard")).min_size(vec2(72.0, 26.0)));
+                    let cancel = crate::widgets::dialog_button(ui, tl!("Cancel"), true);
+                    let discard = crate::widgets::dialog_button(ui, tl!("Discard"), ready);
                     let save = primary_button(ui, tl!("Save Draft"), true);
                     for (said, button) in [("cancel", &cancel), ("discard", &discard), ("save", &save)] {
                         places.push(button.rect);

@@ -20,6 +20,7 @@ use mailcraft_model::Id;
 use serde_json::{Value, json};
 
 use crate::dialogs::{Dialog, Question};
+use crate::task_sync::Permission;
 use crate::{MailApp, Tokens};
 
 /// Where an account's permission stands, for one of the four.
@@ -31,6 +32,17 @@ pub(crate) enum Perm {
     Waits,
     /// The owner is being asked.
     Asking,
+}
+
+impl Perm {
+    /// What `perm` comes to, for a kind of job that is fine until a job finds otherwise.
+    pub(crate) fn of(perm: Option<&Permission>) -> Perm {
+        match perm {
+            Some(Permission::Asking) => Perm::Asking,
+            Some(Permission::Given) | None => Perm::Fine,
+            Some(_) => Perm::Waits,
+        }
+    }
 }
 
 /// How much of a refusal's reason File › Info and the Categories window show: the reasons the one

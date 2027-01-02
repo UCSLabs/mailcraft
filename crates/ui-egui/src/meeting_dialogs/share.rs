@@ -210,7 +210,7 @@ impl Tracking {
         );
         let mut close = false;
         crate::dialogs::button_row(ui, |ui| {
-            let button = ui.add(egui::Button::new(tl!("Close")).min_size(vec2(72.0, 26.0)));
+            let button = crate::widgets::dialog_button(ui, tl!("Close"), true);
             app.hit.add("dialogCancel", 0, button.rect);
             close = button.clicked();
         });
@@ -317,7 +317,7 @@ impl SearchCalendar {
         }
         let mut close = false;
         crate::dialogs::button_row(ui, |ui| {
-            let button = ui.add(egui::Button::new(tl!("Close")).min_size(vec2(72.0, 26.0)));
+            let button = crate::widgets::dialog_button(ui, tl!("Close"), true);
             app.hit.add("dialogCancel", 0, button.rect);
             close = button.clicked();
         });

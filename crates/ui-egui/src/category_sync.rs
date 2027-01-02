@@ -406,31 +406,23 @@ impl MailApp {
 
     /// The one question is put ([`crate::server_sync`]).
     pub(crate) fn categories_sync_asking(&mut self, account: Id) {
-        if matches!(self.category_sync.perm.get(&account), Some(Permission::Needed | Permission::Declined | Permission::Refused(_))) {
-            self.category_sync.perm.insert(account, Permission::Asking);
-        }
+        Permission::asked(&mut self.category_sync.perm, account);
     }
 
     /// The one question went away unanswered: the list stays read-only, and nobody is asked again
     /// by itself (the Categories window has Allow, File › Info Ask again).
     pub(crate) fn categories_sync_not_now(&mut self, account: Id) {
-        if matches!(self.category_sync.perm.get(&account), Some(Permission::Needed | Permission::Asking)) {
-            self.category_sync.perm.insert(account, Permission::Declined);
-        }
+        Permission::not_now(&mut self.category_sync.perm, account);
     }
 
     /// The page signed in somebody else: the list waits as it did.
     pub(crate) fn categories_sync_waits(&mut self, account: Id) {
-        if self.category_sync.perm.get(&account) == Some(&Permission::Asking) {
-            self.category_sync.perm.insert(account, Permission::Needed);
-        }
+        Permission::waits_again(&mut self.category_sync.perm, account);
     }
 
     /// Asked, and no: why, in a few words.
     pub(crate) fn categories_sync_refused(&mut self, account: Id, why: &str) {
-        if matches!(self.category_sync.perm.get(&account), Some(Permission::Needed | Permission::Asking | Permission::Declined)) {
-            self.category_sync.perm.insert(account, Permission::Refused(why.to_string()));
-        }
+        Permission::said_no(&mut self.category_sync.perm, account, why);
     }
 
     /// The owner allowed it on Microsoft's page: the next look finds out at once.

@@ -253,43 +253,29 @@ impl MailApp {
     /// The one question is put ([`crate::server_sync`]): the rules that wait for it are being
     /// asked about.
     pub(crate) fn rules_sync_asking(&mut self, account: Id) {
-        if matches!(self.session.driver.rules.perm.get(&account), Some(Permission::Needed | Permission::Declined | Permission::Refused(_))) {
-            self.session.driver.rules.perm.insert(account, Permission::Asking);
-        }
+        Permission::asked(&mut self.session.driver.rules.perm, account);
     }
 
     /// The one question went away unanswered: the rules stay here, and nobody is asked again by
     /// itself (File › Info has Ask again).
     pub(crate) fn rules_sync_not_now(&mut self, account: Id) {
-        if matches!(self.session.driver.rules.perm.get(&account), Some(Permission::Needed | Permission::Asking)) {
-            self.session.driver.rules.perm.insert(account, Permission::Declined);
-        }
+        Permission::not_now(&mut self.session.driver.rules.perm, account);
     }
 
     /// The page signed in somebody else: the rules wait as they did.
     pub(crate) fn rules_sync_waits(&mut self, account: Id) {
-        if self.session.driver.rules.perm.get(&account) == Some(&Permission::Asking) {
-            self.session.driver.rules.perm.insert(account, Permission::Needed);
-        }
+        Permission::waits_again(&mut self.session.driver.rules.perm, account);
     }
 
     /// Asked, and no: why, in a few words.
     pub(crate) fn rules_sync_refused(&mut self, account: Id, why: &str) {
-        if matches!(self.session.driver.rules.perm.get(&account), Some(Permission::Needed | Permission::Asking | Permission::Declined)) {
-            self.session.driver.rules.perm.insert(account, Permission::Refused(why.to_string()));
-        }
+        Permission::said_no(&mut self.session.driver.rules.perm, account, why);
     }
 
     /// The rules' part of File › Info's line about keeping in step with Outlook.
     pub(crate) fn rules_sync_part(&self, account: Id) -> Option<(String, bool, crate::server_sync::Perm)> {
-        use crate::server_sync::Perm;
         let (line, again) = self.rules_line(account)?;
-        let perm = match self.session.driver.rules.perm.get(&account) {
-            Some(Permission::Asking) => Perm::Asking,
-            Some(Permission::Given) | None => Perm::Fine,
-            Some(_) => Perm::Waits,
-        };
-        Some((line, again, perm))
+        Some((line, again, crate::server_sync::Perm::of(self.session.driver.rules.perm.get(&account))))
     }
 
     /// The owner allowed changing the mailbox's settings on Microsoft's page, for the rules or for
