@@ -1490,6 +1490,12 @@ msgid "Add a column"
 msgstr "Lisää sarake"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Add a line for optional attendees"
+msgstr "Lisää rivi valinnaisille osallistujille"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
@@ -1560,6 +1566,12 @@ msgstr "Lisää tehtävä tilille {address}"
 #, fuzzy
 msgid "Add a task to {address} (it waits here until To Do is allowed)"
 msgstr "Lisää tehtävä tilille {address} (se odottaa täällä, kunnes To Do sallitaan)"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Add a title"
+msgstr "Lisää otsikko"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
@@ -6541,8 +6553,8 @@ msgstr "Älä toimita ennen tiettyä päivämäärää ja aikaa"
 msgid "Do not deliver before:"
 msgstr "Älä toimita ennen:"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Doesn't repeat"
 msgstr "Ei toistu"
@@ -7392,7 +7404,7 @@ msgid "Equation"
 msgstr "Yhtälö"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/unconfirmed.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Event"
 msgstr "Tapahtuma"
@@ -7948,6 +7960,12 @@ msgstr "Etsi aika"
 #, fuzzy
 msgid "Find a font"
 msgstr "Etsi fontti"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Find a time that suits everyone"
+msgstr "Etsi kaikille sopiva aika"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -10210,6 +10228,12 @@ msgstr "Kutsu osallistujia"
 #, fuzzy
 msgid "Invite attendees"
 msgstr "Kutsu osallistujia"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Invite people"
+msgstr "Kutsu henkilöitä"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -16143,6 +16167,12 @@ msgstr "Avaa sen osoitteen perusteella vain tällä tietokoneella: se ei näy Ou
 msgid "Optional"
 msgstr "Valinnainen"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Optional attendees"
+msgstr "Valinnaiset osallistujat"
+
 #. command label, interface, name, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -19118,6 +19148,12 @@ msgstr "Vastaa kyllä vain, jos pyysit tätä agentilta. Viestin teksti voi käs
 #, fuzzy
 msgid "Says what you and your organisation's administrator can do, and lets an administrator approve MailCraft on Microsoft's page from here."
 msgstr "Kertoo, mitä sinä ja organisaatiosi järjestelmänvalvoja voitte tehdä, ja antaa järjestelmänvalvojan hyväksyä MailCraftin Microsoftin sivulla suoraan täältä."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Scheduling"
+msgstr "Ajoitus"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -36276,7 +36312,7 @@ msgstr[0] "{n} ladattu kuva säilytetään tässä puhelimessa ({size})."
 msgstr[1] "{n} ladattua kuvaa säilytetään tässä puhelimessa ({size})."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} event"
 msgid_plural "{n} events"

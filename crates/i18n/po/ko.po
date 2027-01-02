@@ -1487,6 +1487,12 @@ msgid "Add a column"
 msgstr "열 추가"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Add a line for optional attendees"
+msgstr "선택적 참석자 줄 추가"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
@@ -1557,6 +1563,12 @@ msgstr "{address}에 작업 추가"
 #, fuzzy
 msgid "Add a task to {address} (it waits here until To Do is allowed)"
 msgstr "{address}에 작업 추가(To Do가 허용될 때까지 여기서 대기)"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Add a title"
+msgstr "제목 추가"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
@@ -6531,8 +6543,8 @@ msgstr "특정 날짜 및 시간 이전에는 배송하지 마세요."
 msgid "Do not deliver before:"
 msgstr "다음 날짜 이전에는 배송하지 마세요."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Doesn't repeat"
 msgstr "반복하지 않음"
@@ -7379,7 +7391,7 @@ msgid "Equation"
 msgstr "방정식"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/unconfirmed.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Event"
 msgstr "일정 항목"
@@ -7929,6 +7941,12 @@ msgstr "시간 찾기"
 #, fuzzy
 msgid "Find a font"
 msgstr "글꼴 찾기"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Find a time that suits everyone"
+msgstr "모두에게 맞는 시간 찾기"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -10188,6 +10206,12 @@ msgstr "참석자 초대"
 #, fuzzy
 msgid "Invite attendees"
 msgstr "참석자 초대"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Invite people"
+msgstr "사람 초대"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -16115,6 +16139,12 @@ msgstr "이 컴퓨터에서만 주소로 파일을 엽니다. Outlook 또는 다
 msgid "Optional"
 msgstr "선택"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Optional attendees"
+msgstr "선택적 참석자"
+
 #. command label, interface, name, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -19086,6 +19116,12 @@ msgstr "상담원에게 요청한 경우에만 '예'라고 대답하세요. 메�
 #, fuzzy
 msgid "Says what you and your organisation's administrator can do, and lets an administrator approve MailCraft on Microsoft's page from here."
 msgstr "귀하와 귀하 조직의 관리자가 수행할 수 있는 작업을 설명하고 관리자가 여기에서 Microsoft 페이지의 MailCraft을 승인할 수 있도록 합니다."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Scheduling"
+msgstr "일정 예약"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -36154,7 +36190,7 @@ msgid_plural "{n} downloaded pictures are kept on this phone ({size})."
 msgstr[0] "{n} 다운로드한 사진은 이 휴대폰({size})에 보관됩니다."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} event"
 msgid_plural "{n} events"

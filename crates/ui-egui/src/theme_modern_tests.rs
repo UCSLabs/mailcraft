@@ -157,3 +157,19 @@ fn a_menus_chosen_row_has_the_chosen_folders_colours() {
         assert_eq!(inks, [t.accent_soft_text; 2], "{code}");
     }
 }
+
+/// A switch shows that the pointer is on it, whether it is on or off.
+#[test]
+fn a_switch_under_the_pointer_is_filled_otherwise() {
+    for code in ["modernLight", "modernDark"] {
+        for on in [false, true] {
+            let at = std::cell::Cell::new(egui::Pos2::ZERO);
+            let add = |ui: &mut egui::Ui| at.set(crate::widgets::switch(ui, on, "All day").rect.center());
+            let (t, away) = painted(code, None, add);
+            let (_, under) = painted(code, Some(at.get()), add);
+            let want = if on { (t.accent, t.accent_text) } else { (t.pill_quiet, t.pressed) };
+            assert!(fills(&away).contains(&want.0) && !fills(&away).contains(&want.1), "{code}, on {on}: {:?}", fills(&away));
+            assert!(fills(&under).contains(&want.1), "{code}, on {on}: {:?}", fills(&under));
+        }
+    }
+}

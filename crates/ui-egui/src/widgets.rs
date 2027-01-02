@@ -584,6 +584,60 @@ pub(crate) fn overlay_scroll_style(ui: &mut Ui, t: &Tokens) {
     (widgets.active.bg_fill, widgets.active.corner_radius) = (ink.lerp_to_gamma(t.text, 0.6), round);
 }
 
+/// A segmented control of the card look: `options` side by side on a quiet pill `h` high, the one
+/// at `chosen` raised on the card's own colour in the heavier weight; their text `size` points.
+/// The pill's rect and each option's response, in order.
+pub(crate) fn segmented(ui: &mut Ui, id: egui::Id, options: &[&str], chosen: usize, h: f32, size: f32) -> (Rect, Vec<Response>) {
+    let t = Tokens::get(ui.ctx());
+    let pad = 2.0;
+    let widths: Vec<f32> = options.iter().map(|o| text_w_font(ui, o, &semibold(size)) + 16.0).collect();
+    let (outer, _) = ui.allocate_exact_size(vec2(widths.iter().sum::<f32>() + 2.0 * pad, h), Sense::hover());
+    let radius = f32::from(t.control_radius);
+    ui.painter().rect_filled(outer, radius, t.pill_quiet);
+    let mut x = outer.min.x + pad;
+    let mut out = Vec::with_capacity(options.len());
+    for (i, (label, w)) in options.iter().zip(&widths).enumerate() {
+        let r = Rect::from_min_size(pos2(x, outer.min.y + pad), vec2(*w, h - 2.0 * pad));
+        let resp = ui.interact(r, id.with(i), Sense::click());
+        let on = i == chosen;
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, *label));
+        if on {
+            // Raised: the card's colour with a hairline round it.
+            ui.painter().rect(r, (radius - 2.0).max(0.0), t.surface, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+        } else if resp.hovered() {
+            // (`hover` hardly shows on the pill.)
+            ui.painter().rect_filled(r, (radius - 2.0).max(0.0), t.pressed);
+        }
+        let font = if on { semibold(size) } else { regular(size) };
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, *label, font, if on || resp.hovered() { t.text } else { t.text_dim });
+        out.push(resp);
+        x += w;
+    }
+    (outer, out)
+}
+
+/// An on/off switch of the card look, 36 by 20: a knob on the right on the accent when `on`, on the
+/// left on a quiet track when not. `label` names it for a screen reader. The caller runs the
+/// command on a click.
+pub(crate) fn switch(ui: &mut Ui, on: bool, label: &str) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let (r, resp) = ui.allocate_exact_size(vec2(36.0, 20.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, label));
+    let (fill, edge) = match (on, resp.hovered()) {
+        (true, false) => (t.accent, t.accent),
+        (true, true) => (t.accent_text, t.accent_text),
+        (false, false) => (t.pill_quiet, t.input_border),
+        (false, true) => (t.pressed, t.input_border),
+    };
+    ui.painter().rect(r, 10.0, fill, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+    let knob = if on { pos2(r.max.x - 10.0, r.center().y) } else { pos2(r.min.x + 10.0, r.center().y) };
+    ui.painter().circle_filled(knob, 7.0, if on { t.on_accent } else { t.text_dim });
+    if resp.has_focus() {
+        ui.painter().rect_stroke(r.expand(2.0), 12.0, Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Outside);
+    }
+    resp
+}
+
 /// How wide `text` is in `font`.
 fn text_w_font(ui: &Ui, text: &str, font: &egui::FontId) -> f32 {
     ui.ctx().fonts_mut(|f| f.layout_no_wrap(text.to_string(), font.clone(), Color32::WHITE).size().x)
