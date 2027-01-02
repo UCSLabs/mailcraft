@@ -380,7 +380,7 @@ fn a_read_under_way_does_not_bring_the_older_secret_back() {
     a.remember("refresh", microsoft, "renewed");
     settle(&mut a);
     let answers = vec![(refresh, Some("before".to_string()))];
-    tx.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None }).unwrap();
+    tx.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), left: Vec::new(), migrated: false, trouble: None }).unwrap();
     a.poll_secret_read();
     assert_eq!(a.remembered("refresh", microsoft).as_deref(), Some("renewed"));
 }
@@ -435,7 +435,7 @@ fn a_refused_password_is_not_read_back_while_the_store_is_asked_to_forget_it() {
         a.forget_kept_secret(password.clone(), "refused");
         if before {
             let answers = vec![(password.clone(), Some("refused".to_string()))];
-            tx.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), migrated: false, trouble: None }).unwrap();
+            tx.send(crate::secret_read::SecretRead { answers, moved: Vec::new(), left: Vec::new(), migrated: false, trouble: None }).unwrap();
             a.poll_secret_read();
         } else {
             a.start_secret_read(false);

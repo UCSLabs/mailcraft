@@ -1197,8 +1197,6 @@ pub(crate) enum Overtaken {
     Stayed,
     /// Gone, or given up by the owner: it stays so, whatever a later removal can't do.
     Gone,
-    /// Another secret was given for it since.
-    Written,
 }
 
 /// Deleting entries from the credential store, whose state is asked once for all of them (#3186).

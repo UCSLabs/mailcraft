@@ -829,7 +829,7 @@ fn what_another_window_tells_of_itself_stays() {
         } else {
             let other = dir.join("other.mailcraft");
             assert!(guard.claimer().claim(&other));
-            guard.follow(Some(&other), None);
+            guard.follow(Some(&other), None, false);
             assert!(beside(&other, "instance").is_file());
             guard.close();
             assert!(!beside(&other, "instance").exists(), "its own goes");
