@@ -207,7 +207,7 @@ pub(crate) fn intercept(app: &mut MailApp, id: &str, params: &Value) -> Option<R
         let params = crate::windows::bind_file(app, params)?;
         return Some(ask(app, FileDialogRequest::Folder, AfterPick::Export { command: id.to_string(), params }));
     }
-    if params.get("path").is_some() || !app.enabled(id) {
+    if params.get("path").is_some() || !(app.enabled(id) || app.asks_of_named(id, params)) {
         return None;
     }
     let name = export_name(app, id, params)?;

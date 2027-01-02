@@ -29986,6 +29986,12 @@ msgstr "o semnătură este deschisă: dimensionați-i imaginile cu signature.pic
 msgid "a signature's pictures are PNG, JPEG or GIF (many mail programs can't show other kinds)"
 msgstr "imaginile unei semnături sunt PNG, JPEG sau GIF (multe programe de e-mail nu pot afișa alte tipuri)"
 
+#. why a command can't run
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "a standard folder can't be renamed, moved or deleted"
+msgstr "un dosar standard nu poate fi redenumit, mutat sau șters"
+
 #. what a command says
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy

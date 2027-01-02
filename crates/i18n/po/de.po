@@ -28608,6 +28608,12 @@ msgstr "Eine Signatur ist geöffnet: Legen Sie die Größe ihrer Bilder mit sign
 msgid "a signature's pictures are PNG, JPEG or GIF (many mail programs can't show other kinds)"
 msgstr "Bilder einer Signatur sind PNG, JPEG oder GIF (viele E-Mail-Programme können andere Formate nicht anzeigen)"
 
+#. why a command can't run
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "a standard folder can't be renamed, moved or deleted"
+msgstr "ein Standardordner kann nicht umbenannt, verschoben oder gelöscht werden"
+
 #. what a command says
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy

@@ -29990,6 +29990,12 @@ msgstr "je otevřený podpis: velikost jeho obrázků nastavte pomocí signature
 msgid "a signature's pictures are PNG, JPEG or GIF (many mail programs can't show other kinds)"
 msgstr "obrázky podpisu jsou PNG, JPEG nebo GIF (mnoho poštovních programů jiné druhy nezobrazí)"
 
+#. why a command can't run
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "a standard folder can't be renamed, moved or deleted"
+msgstr "standardní složku nelze přejmenovat, přesunout ani odstranit"
+
 #. what a command says
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy

@@ -29922,6 +29922,12 @@ msgstr "uma assinatura está aberta: dimensione imagens com signature.picture.se
 msgid "a signature's pictures are PNG, JPEG or GIF (many mail programs can't show other kinds)"
 msgstr "as imagens da assinatura são PNG, JPEG ou GIF (muitos programas de e-mail não mostram outros tipos)"
 
+#. why a command can't run
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "a standard folder can't be renamed, moved or deleted"
+msgstr "uma pasta padrão não pode ser renomeada, movida ou eliminada"
+
 #. what a command says
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy

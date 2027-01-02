@@ -33,10 +33,10 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.exportMessage", "Save Message As", "File › Save As", export_message).pure().params(r#"{"id"?: number, "path"?: string} — one message as .eml"#),
         CommandSpec::new("file.print", "Print", "File › Print", print).pure().key("Mod+P").params(
             r#"{"what"?: "messages" | "calendar" | "contacts" | "tasks" (default the module in view; with `id` or `ids` and no `what`, messages whatever is in view), "ids"?: [number] (messages, default the selected, at most 100; contacts or tasks, default what the list shows), "from"?, "to"?: "YYYY-MM-DD" (calendar, default the days in view), "style"?: "month" | "agenda" (calendar), "path"?: string, "paper"?: "a4" | "letter" (default the region's), "labels"?: {"from"?, "page"? (with {n} and {m}), …: the words of the print}} — laid out for printing, as a PDF written to `path` (without one, answered as base64 `data`), with {"pages", "messages"} (and `"truncated": true`, `"maxPages"` when the print stopped at the most pages with the rest left out). The window shows the Print dialog and prints on the printer the owner picks"#,
-        ),
+        ).when(can_print),
         CommandSpec::new("file.saveAsPdf", "Save as PDF", "File › Save As", save_as_pdf).pure().params(
             r#"{"what"?, "ids"?, "from"?, "to"?, "style"?, "path"?, "paper"?, "labels"? as file.print} — what the module in view prints, as .pdf"#,
-        ),
+        ).when(can_print),
         CommandSpec::new("file.exportFolder", "Export Folder", "File › Open & Export", export_folder).pure().params(r#"{"id"?: number, "path"?: string} — a folder's messages as .mbox"#),
         CommandSpec::new("file.exportCalendar", "Save Calendar", "File › Save Calendar", export_calendar).pure().params(r#"{"calendar"?: number, "id"?: number (one event), "path"?: string} — .ics"#),
         CommandSpec::new("file.exportContacts", "Export Contacts", "File › Open & Export", export_contacts).pure().params(r#"{"ids"?: [number], "path"?: string} — .vcf. An agent's has no pictures of the contacts"#),
@@ -616,6 +616,16 @@ fn saved_as_received(v: &Value, name: &str, bytes: Vec<u8>, from: &str) -> CmdRe
     let r = deliver(v, name, bytes)?;
     log::info!("export: eml, 1 message, as received ({from})");
     Ok(with(with(r, "asReceived", json!(true)), "from", json!(from)))
+}
+
+/// Print and Save as PDF have something to print when nothing is named: a message selected in
+/// Mail; the other modules print the days in view or what their list holds (#3774). (A call that
+/// names what to print runs whatever is selected: [`Session::names_target`].)
+fn can_print(s: &Session) -> Option<&'static str> {
+    match crate::print::What::of_view(s) {
+        crate::print::What::Messages => super::needs_message(s),
+        crate::print::What::Calendar { .. } | crate::print::What::Contacts | crate::print::What::Tasks => None,
+    }
 }
 
 /// What `file.print` and `file.saveAsPdf` are asked to print; the window's Print dialog reads its

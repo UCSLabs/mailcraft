@@ -29923,6 +29923,12 @@ msgstr "allekirjoitus on auki: muuta sen kuvien kokoa komennolla signature.pictu
 msgid "a signature's pictures are PNG, JPEG or GIF (many mail programs can't show other kinds)"
 msgstr "allekirjoituksen kuvat ovat PNG-, JPEG- tai GIF-muotoisia (monet postiohjelmat eivät näytä muita)"
 
+#. why a command can't run
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "a standard folder can't be renamed, moved or deleted"
+msgstr "vakiokansiota ei voi nimetä uudelleen, siirtää eikä poistaa"
+
 #. what a command says
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy

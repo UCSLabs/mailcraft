@@ -29854,6 +29854,12 @@ msgstr "署名が開いています。画像のサイズは signature.picture.se
 msgid "a signature's pictures are PNG, JPEG or GIF (many mail programs can't show other kinds)"
 msgstr "署名に使用できる画像は PNG、JPEG、GIF です (他の形式は表示できないメール プログラムが多くあります)"
 
+#. why a command can't run
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "a standard folder can't be renamed, moved or deleted"
+msgstr "標準フォルダーの名前の変更、移動、削除はできません"
+
 #. what a command says
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy

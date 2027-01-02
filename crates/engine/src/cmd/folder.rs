@@ -205,28 +205,40 @@ fn server_owned(s: &Session) -> Option<&'static str> {
     None
 }
 
-/// Not one of a JMAP account's server's mailboxes (M6): its server wouldn't hear of the new name.
-/// Nor one of the server's own folders (#756).
-fn can_rename(s: &Session) -> Option<&'static str> {
+/// Why the folder in view keeps its name and its place ([`mailcraft_model::Folder::fixed`]): it is
+/// one of its server's own, or a standard folder (#3774).
+fn fixed(s: &Session) -> Option<&'static str> {
     if let r @ Some(_) = server_owned(s) {
+        return r;
+    }
+    if s.mailbox.folder(s.view.folder).is_some_and(|f| f.fixed()) {
+        return Some("a standard folder can't be renamed, moved or deleted");
+    }
+    None
+}
+
+/// Not one of a JMAP account's server's mailboxes (M6): its server wouldn't hear of the new name.
+/// Nor a standard folder (#3774) or one of the server's own (#756).
+fn can_rename(s: &Session) -> Option<&'static str> {
+    if let r @ Some(_) = fixed(s) {
         return r;
     }
     s.mailbox.renaming_stays_on_server(s.view.folder).then_some(mailcraft_model::FOLDERS_STAY_YET)
 }
 
 /// Not a folder holding what a JMAP account's server has (M6): its server wouldn't hear of the move.
-/// Nor one of the server's own folders (#756).
+/// Nor a standard folder (#3774) or one of the server's own (#756).
 fn can_move(s: &Session) -> Option<&'static str> {
-    if let r @ Some(_) = server_owned(s) {
+    if let r @ Some(_) = fixed(s) {
         return r;
     }
     s.mailbox.folder_stays_on_server(s.view.folder).then_some(mailcraft_model::FOLDERS_STAY_YET)
 }
 
 /// Not a folder holding what a JMAP account's server has (M6): the next run would bring it back.
-/// Nor one of the server's own folders (#756).
+/// Nor a standard folder (#3774) or one of the server's own (#756).
 fn can_delete(s: &Session) -> Option<&'static str> {
-    if let r @ Some(_) = server_owned(s) {
+    if let r @ Some(_) = fixed(s) {
         return r;
     }
     s.mailbox.folder_stays_on_server(s.view.folder).then_some(mailcraft_model::FOLDERS_NOT_DELETED_YET)

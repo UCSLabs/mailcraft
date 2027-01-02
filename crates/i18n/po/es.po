@@ -29891,6 +29891,12 @@ msgstr "hay una firma abierta: cambie el tamaño de sus imágenes con signature.
 msgid "a signature's pictures are PNG, JPEG or GIF (many mail programs can't show other kinds)"
 msgstr "las imágenes de una firma son PNG, JPEG o GIF (muchos programas de correo no pueden mostrar otros tipos)"
 
+#. why a command can't run
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "a standard folder can't be renamed, moved or deleted"
+msgstr "una carpeta estándar no se puede cambiar de nombre, mover ni eliminar"
+
 #. what a command says
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy

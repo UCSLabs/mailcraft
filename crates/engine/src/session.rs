@@ -6954,6 +6954,21 @@ impl Session {
         self.registry.get(id).is_some_and(|s| (s.enabled)(self).is_none())
     }
 
+    /// Whether `params` name what command `id` acts on, so that it runs though it is greyed for
+    /// want of a selection; also when they name it wrongly, which the command refuses for what it
+    /// is (#553).
+    pub fn names_target(&self, id: &str, params: &Value) -> bool {
+        let has = |key: &str| params.get(key).is_some();
+        // A print takes messages, contacts or tasks by their ids, or the module to print (#3774).
+        if crate::print::prints(id) {
+            return has("id") || has("ids") || params.get("what").is_some_and(|what| !what.is_null());
+        }
+        // (`group`: a group of the message list named by its heading, for the commands that take
+        // one, #929.)
+        let group = matches!(id, "view.collapseGroup" | "view.expandGroup") && has("group");
+        self.registry.get(id).is_some_and(|spec| spec.selection) && (group || ["id", "ids", "items", "message"].into_iter().any(has))
+    }
+
     /// Run a command by id. A command that fails, or panics, leaves the mailbox as it was.
     ///
     /// A command that leaves a message being written with changes that aren't saved
@@ -7125,13 +7140,8 @@ impl Session {
             return Err(CmdError::Disabled(crate::cmd::send_receive::OFFLINE.to_string()));
         }
         if let Some(reason) = (spec.enabled)(self) {
-            // A command that only lacks a selection still runs on what the caller names, and on
-            // what it names wrongly, which the command refuses for what it is (#553).
-            // (`group`: a group of the message list named by its heading, for the commands that
-            // take one, #929.)
-            let group = matches!(id, "view.collapseGroup" | "view.expandGroup") && params.get("group").is_some();
-            let named = spec.selection && (group || ["id", "ids", "items", "message"].iter().any(|k| params.get(*k).is_some()));
-            if !named {
+            // A command that only lacks a selection still runs on what the caller names.
+            if !self.names_target(id, params) {
                 return Err(CmdError::Disabled(reason.to_string()));
             }
         }

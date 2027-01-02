@@ -561,6 +561,14 @@ impl Folder {
         self.server.as_ref().is_some_and(|s| s.well_known)
     }
 
+    /// Whether it keeps its name and its place, and can't be deleted: a standard folder (Inbox,
+    /// Sent Items and the like), or one of its server's own ([`Folder::server_owned`]). What
+    /// [`Mailbox::rename_folder`], [`Mailbox::move_folder`] and [`Mailbox::delete_folder`] refuse
+    /// by, and what greys their buttons (#3774).
+    pub fn fixed(&self) -> bool {
+        self.kind != FolderKind::Custom || self.server_owned()
+    }
+
     /// Whether the folder has been read whole once ([`Folder::whole`]); for a folder of a file
     /// from before that was kept, whether it was read up to some UID.
     pub fn read_whole(&self) -> bool {
@@ -3191,7 +3199,7 @@ impl Mailbox {
         if name.contains('/') && !self.names_may_hold_slashes(f.account) {
             return Err(invalid("a folder name can't contain /"));
         }
-        if f.kind != FolderKind::Custom || f.server_owned() {
+        if f.fixed() {
             return Err(invalid(format!("{} can't be renamed", f.name)));
         }
         // Nor one of a JMAP account's server's mailboxes: its server wouldn't hear of the new name.
@@ -3238,7 +3246,7 @@ impl Mailbox {
     /// Every check of [`Self::move_folder_as`], and the name the folder has once moved.
     fn name_moved_to(&self, id: Id, parent: Option<Id>, name: Option<&str>) -> Result<String, ModelError> {
         let f = self.folder(id).ok_or(not_found("folder", id))?;
-        if f.kind != FolderKind::Custom || f.server_owned() {
+        if f.fixed() {
             return Err(invalid(format!("{} can't be moved", f.name)));
         }
         // Nor one holding what a JMAP account's server has: its server wouldn't hear of the move.
@@ -3317,7 +3325,7 @@ impl Mailbox {
     /// ([`Queued::DeleteFolder`]), as Outlook does (ADR 0003).
     pub fn delete_folder(&mut self, id: Id) -> Result<bool, ModelError> {
         let f = self.folder(id).ok_or(not_found("folder", id))?.clone();
-        if f.kind != FolderKind::Custom || f.server_owned() {
+        if f.fixed() {
             return Err(invalid(format!("{} can't be deleted", f.name)));
         }
         // Nor one holding what a JMAP account's server has: the next run would bring it back.

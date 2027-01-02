@@ -31,7 +31,7 @@ fn each_font_menu_stands_for_the_command_its_entries_run() {
     assert_eq!(Menu::FontColor.command(), Some("format.color"));
     assert_eq!(Menu::Highlight.command(), Some("format.highlight"));
     // A menu of choices of its own is always there.
-    assert_eq!(Menu::MoveMessages.command(), None);
+    assert_eq!(Menu::Rules.command(), None);
 }
 
 #[test]

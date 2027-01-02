@@ -198,8 +198,10 @@ pub(crate) enum Menu {
 }
 
 impl Menu {
-    /// The command a menu stands for, when all it does is run it with a choice (the font menus):
-    /// it is greyed when that command can't run, as a button would be.
+    /// The command a menu stands for, when all it does is run it with a choice (the font menus) or
+    /// what it holds acts on the same thing (Move, Categorize, Follow Up: #3774): it is greyed when
+    /// that command can't run, as a button would be. A menu that is of use with nothing selected
+    /// (Rules, the filters, sorting, the views) stands for none.
     pub(crate) fn command(self) -> Option<&'static str> {
         match self {
             Menu::Font => Some("format.font"),
@@ -208,13 +210,23 @@ impl Menu {
             Menu::Highlight => Some("format.highlight"),
             Menu::RecentAttachments => Some("ui.attach"),
             Menu::Snooze => Some("mail.snooze"),
+            Menu::MoveMessages => Some("mail.move"),
+            Menu::CategorizeMail => Some("mail.categorize"),
+            Menu::FollowUp => Some("mail.flag"),
+            Menu::CategorizeContact => Some("people.categorize"),
+            Menu::CategorizeTask => Some("tasks.categorize"),
+            Menu::MoveFolder => Some("folder.move"),
+            Menu::ShowAs => Some("calendar.showAs"),
+            Menu::Reminder => Some("calendar.reminder"),
+            Menu::CategorizeEvent => Some("calendar.categorize"),
             _ => None,
         }
     }
 }
 
 /// Whether a control can be used now: its command can run, or the command its menu stands for
-/// ([`Menu::command`]); a menu that stands for none always can. Every layout draws by it.
+/// ([`Menu::command`]), or the one that the controls gathered under it run ([`Item::gather`]); a
+/// menu that stands for none always can. Every layout draws by it.
 pub(crate) fn usable(app: &MailApp, ctx: &egui::Context, item: &Item) -> bool {
     match (&item.command, item.menu) {
         (Some((command, params)), _) => {
@@ -226,14 +238,19 @@ pub(crate) fn usable(app: &MailApp, ctx: &egui::Context, item: &Item) -> bool {
             explicit_attachment || crate::text_menu::compose_clipboard_enabled(app, ctx, command).unwrap_or_else(|| app.enabled(command))
         }
         (None, Some(menu)) => menu_usable(app, menu),
-        (None, None) => true,
+        (None, None) => item.gathers.is_none_or(|command| app.enabled(command)),
     }
 }
 
 /// Whether a menu can be opened now: the command it stands for can run, or it stands for none.
 fn menu_usable(app: &MailApp, menu: Menu) -> bool {
-    // (Return Now is in Snooze's, also where nothing selected can be snoozed again.)
-    let other = menu == Menu::Snooze && crate::snooze::selected_waits(app);
+    let other = match menu {
+        // (Return Now is in Snooze's, also where nothing selected can be snoozed again.)
+        Menu::Snooze => crate::snooze::selected_waits(app),
+        // (Copy to Folder is in Move's, also where what is selected can only be copied.)
+        Menu::MoveMessages => app.enabled("mail.copy"),
+        _ => false,
+    };
     (menu != Menu::RecentAttachments || crate::recent_attachments::available(app))
         && (other || menu.command().is_none_or(|command| app.enabled(command)))
 }
@@ -327,17 +344,30 @@ pub(crate) fn submenu(ui: &mut Ui, app: &mut MailApp, name: String, menu: Menu) 
         }
         return;
     }
-    let reason = menu.command().and_then(|c| app.session.registry.get(c)).and_then(|spec| (spec.enabled)(&app.session));
+    greyed_entry(ui, app, name, menu.command());
+}
+
+/// An entry of a menu whose own menu can't be opened now: greyed, saying when hovered why
+/// `command`, the one it stands for, can't run.
+fn greyed_entry(ui: &mut Ui, app: &MailApp, name: String, command: Option<&str>) {
     let entry = ui.add_enabled(false, egui::Button::new(name).min_size(vec2(190.0, 0.0)));
-    if let Some(reason) = reason {
-        entry.on_disabled_hover_text(crate::i18n::fmt(tl!("Not available: {reason}"), &[("reason", tl!(reason))]));
+    if let Some(command) = command {
+        why_greyed(app, entry, command);
     }
 }
 
-/// A menu button's tooltip: its name, and when its menu stands for a command that can't run now
-/// ([`usable`]), why, as a greyed button's says.
+/// An entry of a menu, saying when it is greyed and hovered why `command` can't run.
+fn why_greyed(app: &MailApp, entry: egui::Response, command: &str) -> egui::Response {
+    match app.session.registry.get(command).and_then(|spec| (spec.enabled)(&app.session)) {
+        Some(reason) => entry.on_disabled_hover_text(crate::i18n::fmt(tl!("Not available: {reason}"), &[("reason", tl!(reason))])),
+        None => entry,
+    }
+}
+
+/// A menu button's tooltip: its name, and when its menu (or what it gathers) stands for a command
+/// that can't run now ([`usable`]), why, as a greyed button's says.
 fn menu_tooltip(app: &MailApp, resp: egui::Response, item: &Item, on: bool) -> egui::Response {
-    match item.menu.and_then(Menu::command) {
+    match item.menu.and_then(Menu::command).or(item.gathers) {
         Some(command) if !on => command_tooltip(app, resp, &item.tip_text(), item.key, command),
         _ => crate::widgets::tip(resp, item.tip_text()),
     }
@@ -370,6 +400,9 @@ pub(crate) struct Item {
     pub command: Option<(&'static str, Value)>,
     /// The menu it opens.
     pub menu: Option<Menu>,
+    /// The command that the controls gathered under it run ([`Item::gather`]): it is greyed when
+    /// that one can't run.
+    gathers: Option<&'static str>,
     pub size: Size,
     /// It is something that stays on, and it is on.
     pub checked: bool,
@@ -402,6 +435,7 @@ impl Item {
             tip: "",
             command: None,
             menu: None,
+            gathers: None,
             size,
             checked: false,
             toggle: false,
@@ -440,9 +474,10 @@ impl Item {
         Item { menu: Some(menu), tip, ..Item::new(key, icon, label, Size::Small) }
     }
 
-    /// A button of the simplified row alone, whose `▾` lists the controls that are `under` it.
-    fn gather(key: &'static str, icon: &'static str, label: &'static str) -> Item {
-        Item { tip: label, ..Item::new(key, icon, label, Size::Hidden) }
+    /// A button of the simplified row alone, whose `▾` lists the controls that are `under` it, which
+    /// all run `command`.
+    fn gather(key: &'static str, icon: &'static str, label: &'static str, command: &'static str) -> Item {
+        Item { tip: label, gathers: Some(command), ..Item::new(key, icon, label, Size::Hidden) }
     }
 
     fn key(self, key: &'static str) -> Item {
@@ -888,7 +923,7 @@ fn home_tasks(app: &MailApp) -> Tab {
         g(
             "Follow Up",
             vec![
-                Item::gather("followUp", "flag", "Follow Up").at(3, 3).plain(),
+                Item::gather("followUp", "flag", "Follow Up", "tasks.edit").at(3, 3).plain(),
                 due("flag", "Today", "Due today", "tasks.due.today", json!(today.iso())),
                 due("flag", "Tomorrow", "Due tomorrow", "tasks.due.tomorrow", json!(today.add_days(1).iso())),
                 due("flag", "This Week", "Due this week", "tasks.due.thisWeek", json!(today.add_days(to_friday).iso())),
@@ -2450,7 +2485,8 @@ fn entry(ui: &mut Ui, app: &mut MailApp, item: &Item) {
     if !key.is_empty() {
         button = button.shortcut_text(key);
     }
-    if ui.add_enabled(enabled, button).clicked() {
+    let entry = ui.add_enabled(enabled, button);
+    if why_greyed(app, entry, id).clicked() {
         run_ribbon_command(app, ui, id, params);
         ui.close();
     }
@@ -2626,6 +2662,7 @@ fn more_entries(ui: &mut Ui, app: &mut MailApp, b: &Button<'_>) {
     if b.item.command.is_none() {
         match b.item.menu {
             Some(menu) if b.drops.is_empty() => submenu(ui, app, b.item.name(), menu),
+            None if !usable(app, ui.ctx(), b.item) => greyed_entry(ui, app, b.item.name(), b.item.gathers),
             _ => {
                 ui.menu_button(b.item.name(), |ui| {
                     drop_menu(ui, app, b);
@@ -3278,6 +3315,9 @@ mod dense_tests;
 
 #[cfg(test)]
 mod fit_tests;
+
+#[cfg(test)]
+mod greyed_tests;
 
 #[cfg(test)]
 mod move_menu_tests;

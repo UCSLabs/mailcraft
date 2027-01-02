@@ -29927,6 +29927,12 @@ msgstr "bir imza açık: resimlerini signature.picture.set ile boyutlandırın"
 msgid "a signature's pictures are PNG, JPEG or GIF (many mail programs can't show other kinds)"
 msgstr "bir imzanın resimleri PNG, JPEG veya GIF olmalıdır (birçok posta programı diğer türleri gösteremez)"
 
+#. why a command can't run
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "a standard folder can't be renamed, moved or deleted"
+msgstr "standart bir klasör yeniden adlandırılamaz, taşınamaz veya silinemez"
+
 #. what a command says
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy

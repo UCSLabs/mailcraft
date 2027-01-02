@@ -982,7 +982,7 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
     }
     // (One of the server's own, Conversation History say, is left as it is, and takes no new
     // folder either: #756.)
-    let (id, custom, favorite, kind) = (f.id, f.kind == FolderKind::Custom && !f.server_owned(), f.favorite, f.kind);
+    let (id, custom, favorite, kind) = (f.id, !f.fixed(), f.favorite, f.kind);
     let takes_folders = !(f.kind == FolderKind::Custom && f.server_owned());
     resp.context_menu(|ui| {
         ui.set_min_width(190.0);
