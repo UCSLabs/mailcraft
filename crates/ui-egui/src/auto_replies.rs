@@ -360,7 +360,7 @@ impl MailApp {
         self.auto_replies_forget_if_replaced();
         let Some((account, change, given, rx)) = &self.auto_replies.rx else { return };
         let (account, given) = (*account, *given);
-        let mut result = match rx.try_recv() {
+        let result = match rx.try_recv() {
             Ok(result) => result,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -379,10 +379,13 @@ impl MailApp {
         if change.is_some() {
             self.session.sync_status.clear();
         }
-        // Only for the sign-in the job was started with (GHSA-m8gv-9w82-whgj): else the tokens go
-        // before anything looks at them, so that no renewal is counted that wasn't kept.
+        // Only for the sign-in the job was started with: else the answer is
+        // let go of whole. Its replies and its refusals are another mailbox's than the account's now.
         if !self.job_sign_in_held(crate::jobs::JobKind::AutoReplies, account) {
-            result.tokens = None;
+            if change.is_some() {
+                self.status(Unchanged::Unknown.said());
+            }
+            return;
         }
         if let Some(tokens) = &result.tokens
             && !tokens.refresh.is_empty()

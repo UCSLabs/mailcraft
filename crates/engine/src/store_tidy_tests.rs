@@ -388,9 +388,10 @@ fn what_a_tidying_after_a_crash_could_not_remove_is_told() {
     assert!(convert::in_the_clear(&path).is_empty() && !convert::unfinished(&path));
 }
 
-/// An encrypted mailbox with a body gone still gets the copy made before a switch to Graph.
+/// An encrypted mailbox with a body gone gets no copy before a switch to Graph (#3336
+/// review), nor anything left of one.
 #[test]
-fn a_missing_body_is_no_reason_to_have_no_copy() {
+fn a_missing_body_is_a_reason_to_have_no_copy() {
     let t = Temp::new("tidy-backup");
     let path = t.file();
     let mb = secret_mailbox(4);
@@ -402,11 +403,9 @@ fn a_missing_body_is_no_reason_to_have_no_copy() {
     clear_cache();
     let opened = open_for_window(&path, &OpenProgress::default()).unwrap();
     let copy = t.0.join("mailbox (backup 2026-10-16).mailcraft");
-    save_copy(&path, &copy, &opened.mailbox).unwrap();
-    assert!(sealed_id(&copy).unwrap().is_some());
-    clear_cache();
-    let copied = open(&copy).unwrap();
-    assert_eq!((copied.unavailable, copied.mailbox.messages.len()), (1, 4));
+    assert_eq!(opened.unavailable, 1);
+    assert!(save_copy(&path, &copy, &opened.mailbox).unwrap_err().contains("can't be read"));
+    assert!(!copy.exists() && !has_folder_beside(&copy));
 }
 
 /// Turned off with something that couldn't be removed; the encrypted file comes back, gets new mail,

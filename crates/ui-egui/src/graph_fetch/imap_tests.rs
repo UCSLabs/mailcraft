@@ -301,6 +301,26 @@ fn a_reply_the_control_channel_s_input_asked_for_opens_as_its_own_once_the_messa
     assert!(!app.driven, "and the window is no longer driven afterwards");
 }
 
+/// A reply an agent's key asked for, whose message comes while the owner types a password, waits until the
+/// owner is done.
+#[test]
+fn an_agents_reply_whose_message_comes_during_a_password_waits_until_it_is_typed() {
+    let (mut app, waiting, jobs) = window(true);
+    (app.driven, app.agents_input) = (true, true);
+    assert_eq!(app.run("mail.reply", json!({"id": waiting})).unwrap()["pending"], "download");
+    (app.driven, app.agents_input) = (false, false);
+    app.execute("ui.dialog", json!({"name": "subscribe"})).unwrap();
+    answer(&jobs);
+    for _ in 0..3 {
+        app.drive_fetch();
+        assert!(app.session.compose.is_none() && app.dialog.is_some());
+    }
+    app.set_dialog(None);
+    app.secret_at = f64::NEG_INFINITY;
+    app.drive_fetch();
+    assert!(app.session.compose.is_some(), "it goes on afterwards");
+}
+
 // ---- fourth review ----
 
 fn r4_no() -> mailcraft_model::sync::SignInNo {
