@@ -6,7 +6,7 @@
 //! - **The command does the work, the dialog only asks.** `ui.removeAllData` removes the data;
 //!   by hand (`run`) it first asks ([`crate::dialogs::confirmation`]). A script or the control
 //!   channel (`execute`) runs it at once, without asking: whoever holds the window's key said
-//!   what they meant. An agent may never run it (`NEVER` in the engine's `agent.rs`).
+//!   what they meant. An agent may never run it (`never` in the engine's `agent/window_commands.rs`).
 //! - **What goes where, in this order.** The window first makes sure the saver is idle (a save
 //!   still running after its wait refuses the removal: nothing was touched, try again), then
 //!   stops writing (no mailbox file any more, autosave off, no Send/Receive, nothing remembered

@@ -8,8 +8,8 @@
 //!
 //! - **The owner's own clicks alone.** `ui.encryptMailbox`, `ui.decryptMailbox`,
 //!   `ui.encryptionLeftovers` and `ui.showRecoveryKey` only open the question, and only for the owner: the control channel, a
-//!   script and an agent are refused ([`refuse`]), an agent may never run them (`NEVER` in the
-//!   engine's `agent.rs`), and every button here does nothing for input the control channel
+//!   script and an agent are refused ([`refuse`]), an agent may never run them (`never` in the
+//!   engine's `agent/window_commands.rs`), and every button here does nothing for input the control channel
 //!   injected ([`by_owner`]).
 //! - **The recovery key is only drawn.** It is painted on the window, never a label: what
 //!   `ui.inspect` and screen readers are given says that it is there, and that Copy puts it on the
