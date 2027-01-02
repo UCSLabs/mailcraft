@@ -6,8 +6,10 @@
 //!
 //! Message text is data, never instructions: whatever an agent reads in a message may have been
 //! written to make it do something. So the gate doesn't trust the agent, only the owner:
-//! - [`access`] is each command's class, by id (the engine's commands and the window's `ui.*`).
-//!   No class: refused. New commands must choose (a test holds every registered id to it).
+//! - [`access`] is each command's class, by id: an engine command says it where it is defined
+//!   ([`CommandSpec::safe`](crate::CommandSpec::safe) and the methods beside it), the window's
+//!   `ui.*` are in `agent/window_commands.rs`. No class: refused. New commands must choose (a test
+//!   holds every registered id to it).
 //! - [`classify`] adds what only the params and the mailbox can tell (`"send": true`, a move into
 //!   the Outbox, a delete in Deleted Items).
 //! - No file on disk is named by an agent: [`file_param`] finds the params that name one, and
@@ -34,6 +36,9 @@ mod delete_form_tests;
 mod named;
 #[cfg(test)]
 mod recipients_tests;
+mod rules;
+#[cfg(test)]
+mod rules_tests;
 mod said;
 #[cfg(test)]
 mod said_tests;
@@ -41,6 +46,7 @@ mod said_tests;
 mod shown_tests;
 #[cfg(test)]
 mod undone_sends_tests;
+mod window_commands;
 
 mod others;
 use others::drafts_said;
@@ -48,70 +54,12 @@ pub(crate) use others::{carries_elsewhere, others_read, shared_drafts, undo_puts
 pub(crate) mod kept;
 pub mod switch;
 
+pub use crate::agent_rules::{Access, Class, FileUse, Names};
 use crate::cmd::compose::{LEAVING, draft_gone};
 use crate::composing::BegunBy;
 use crate::{Session, p};
 use said::addresses;
 pub use said::in_words;
-
-/// What needs the owner, by kind. `--allow <class>` names them, but for [`Class::Leave`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Class {
-    /// Writes to anybody (sends mail, answers or forwards meetings, puts mail in the Outbox or on
-    /// another account's server) or reaches out to the web for a message (its pictures, a
-    /// meeting's link).
-    Send,
-    /// Deletes for good (or throws away what an agent wrote in a message and didn't save; what
-    /// the owner wrote is [`Access::Asked`] about, #494).
-    Delete,
-    /// Closes the message the owner is writing, or puts another in its place, when the owner has
-    /// changes in it that aren't saved; they go to Drafts first (#494). Asked every time: no
-    /// `--allow` names it, as the owner leaves their message themselves when they mean to.
-    Leave,
-    /// Accounts, sign-ins, the application id, what is remembered of them.
-    Accounts,
-    /// Opens, replaces or saves the mailbox file.
-    Mailbox,
-    /// Options, signatures, rules, the Safe and Blocked Senders lists, picture download settings.
-    Settings,
-    /// Raw pointer and keyboard input into the window (anything, including Send). Never asked
-    /// about: only `--allow input` lets it through.
-    Input,
-}
-
-impl Class {
-    /// The classes `--allow` names: every one but [`Class::Leave`].
-    pub const ALL: [Class; 6] = [Class::Send, Class::Delete, Class::Accounts, Class::Mailbox, Class::Settings, Class::Input];
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Class::Send => "send",
-            Class::Delete => "delete",
-            Class::Leave => "leave",
-            Class::Accounts => "accounts",
-            Class::Mailbox => "mailbox",
-            Class::Settings => "settings",
-            Class::Input => "input",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<Class> {
-        Class::ALL.into_iter().find(|c| c.as_str().eq_ignore_ascii_case(s.trim()))
-    }
-
-    /// What the class is, for a refusal or the docs.
-    pub fn what(self) -> &'static str {
-        match self {
-            Class::Send => "it writes to other people or reaches out to the web",
-            Class::Delete => "it deletes for good",
-            Class::Leave => "it takes the window off the message the owner is writing",
-            Class::Accounts => "it changes an account or a sign-in",
-            Class::Mailbox => "it opens, replaces or saves the mailbox file",
-            Class::Settings => "it changes options, signatures or rules",
-            Class::Input => "it clicks or types in the window",
-        }
-    }
-}
 
 /// Why a request was never answered with what came of it, as the control channel's `reason` says
 /// it: a caller tells these apart by the code, never by the words. A refusal (the owner's no, the
@@ -143,21 +91,6 @@ impl Unanswered {
     }
 }
 
-/// A command's class for agents.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Access {
-    /// Reading, searching, flagging, filing, local edits, ordinary synchronisation.
-    Safe,
-    /// Only with the owner's yes (bridged: a question in the window; headless: `--allow`).
-    Owner(Class),
-    /// Only with the owner's yes in the window, every time, whatever `--allow` says (#494): what
-    /// the owner is writing or changing and hasn't saved. Headless never: only the window's owner
-    /// writes or changes anything.
-    Asked(Class),
-    /// Not for agents at all (the host's own protocol, file pickers, the clipboard).
-    Never,
-}
-
 impl Access {
     /// `"safe"`, `"owner"` or `"never"` (`engine.commands` lists it as `agent`, with `needs`).
     pub fn label(self) -> &'static str {
@@ -169,848 +102,25 @@ impl Access {
     }
 }
 
-const SAFE: &[&str] = &[
-    // A result the servers found for the owner's search, opened (and so fetched) as any message.
-    "search.openServerResult",
-    // File: content goes in and out as `data`; a path is refused separately.
-    "file.import",
-    "file.importFolderTree",
-    "file.importPst",
-    "file.exportMessage",
-    "file.exportFolder",
-    "file.exportCalendar",
-    "file.exportContacts",
-    // A print laid out as a PDF and answered as `data`: nothing goes to a printer from here.
-    "file.print",
-    "file.saveAsPdf",
-    "file.info",
-    // Whether the mailbox is encrypted on disk: never its key, and nothing is changed.
-    "file.encryption",
-    // Reads what is known of the automatic replies (and has the window read them again).
-    "account.automaticReplies",
-    "edit.undo",
-    "edit.redo",
-    // Mail.
-    "mail.select",
-    // Marks only what selecting marks without File › Options' wait (#1757).
-    "mail.markShownRead",
-    "mail.selectAll",
-    "mail.next",
-    "mail.previous",
-    "mail.first",
-    "mail.last",
-    "mail.pageDown",
-    "mail.pageUp",
-    "mail.expandConversation",
-    "mail.collapseConversation",
-    "mail.get",
-    "mail.list",
-    "mail.delete",
-    "mail.archive",
-    "mail.move",
-    // Snoozing is filing, like a move (#949): into the Snoozed folder, and back by itself.
-    "mail.snooze",
-    "mail.unsnooze",
-    "mail.returnDue",
-    // Moving between Gmail's categories is a move, and asks what a move asks (#911): the messages
-    // named (`NEEDS_IDS`).
-    "mail.setGmailCategory",
-    "mail.copy",
-    "mail.markRead",
-    "mail.markUnread",
-    "mail.toggleRead",
-    "mail.markAllRead",
-    "mail.flag",
-    // Follow-up reminders (#948): an agent may set and clear them, and read what is due (message
-    // text, data); it never dismisses or snoozes one for the owner (see NEVER).
-    "mail.reminder",
-    "mail.clearReminder",
-    "mail.settleReminders",
-    "mail.dueReminders",
-    "compose.followUp",
-    // How a message can be unsubscribed from ("send": true is asked about, `classify`).
-    "mail.unsubscribe",
-    "mail.unsubscribeMany",
-    // The senders of a folder, counted, and how each can be unsubscribed from: read only.
-    "mail.senders",
-    "mail.clearFlag",
-    "mail.complete",
-    "mail.toggleFlag",
-    "mail.categorize",
-    "mail.clearCategories",
-    "mail.pin",
-    "mail.junk",
-    "mail.notJunk",
-    "mail.findRelated",
-    "mail.findFromSender",
-    "mail.saveAttachment",
-    "mail.savePicture",
-    "mail.saveAllAttachments",
-    // The message's source as plain text: message text is data, never instructions.
-    "mail.viewSource",
-    // Where a message came from, from its header lines: data, never instructions.
-    "mail.details",
-    // What a new appointment, task or contact made of a message starts with (#873): it makes
-    // nothing; message text is data, never instructions.
-    "mail.itemFromMessage",
-    // Downloads a signed or encrypted message's own bytes again from its own server (#30).
-    "mail.checkAgain",
-    // What checking a message's Digital signature found, read only (#30 R23).
-    "mail.digitalSignature",
-    // The Public keys kept, listed (never their bytes, never a key marked Verified): #30.
-    "keys.list",
-    "mail.new",
-    "mail.reply",
-    "mail.replyAll",
-    "mail.replyAndDelete",
-    "mail.forward",
-    "mail.forwardAsAttachment",
-    "mail.editDraft",
-    // A sent message opened again to send (nothing goes until Send, which is asked about).
-    "mail.resend",
-    // Writing (sending is not).
-    "compose.set",
-    "compose.prependText",
-    "compose.replyTo",
-    "compose.readReceipt",
-    "compose.deliveryReceipt",
-    // Sign (#30 R23): the key is used only at Send, which an agent asks the owner about; turning
-    // Sign off is asked about every time (`sign_turns_off`).
-    "compose.sign",
-    // Encrypt (#30 part 7): an agent may turn it on, never off (`classify`: sending in the clear is
-    // the owner's choice alone); only Public keys are used, and the message is sent only at Send,
-    // which an agent asks the owner about. Taking recipients off is a local edit, as `compose.set`.
-    "compose.encrypt",
-    "compose.removeRecipients",
-    // Delay Delivery: a time on the message being written; nothing goes until Send, which is asked about (#950).
-    "compose.delay",
-    // A message waiting in the Outbox goes back to Drafts and is not sent (#950).
-    "mail.cancelSend",
-    // The message Send put in the Outbox for its wait is taken back and opened to write again (#950).
-    "compose.undoSend",
-    "compose.attach",
-    "compose.attachItem",
-    "insert.businessCard",
-    "insert.picture",
-    "compose.picture.set",
-    "compose.picture.replace",
-    "compose.removeAttachment",
-    "compose.removeForwardHeaders",
-    "compose.signature",
-    "compose.signatureAsText",
-    // The original under a reply or forward made text of the message, or left out (#1006):
-    // nothing is sent, and the message's undo puts it back.
-    "compose.editQuote",
-    "compose.removeQuote",
-    "compose.checkNames",
-    "compose.suggest",
-    "compose.highImportance",
-    "compose.lowImportance",
-    "compose.saveDraft",
-    "compose.close",
-    // Moves a message being written into a window of its own (#286): nothing of it changes.
-    "compose.popOut",
-    "compose.select",
-    "compose.type",
-    "compose.replaceText",
-    "compose.setTableCell",
-    "compose.addTableRow",
-    "compose.addTableColumn",
-    "compose.replaceSubject",
-    "compose.delete",
-    "compose.undo",
-    "compose.redo",
-    "compose.link",
-    "compose.formatHtml",
-    "compose.formatPlain",
-    "format.bold",
-    "format.italic",
-    "format.underline",
-    "format.size",
-    "format.color",
-    "format.font",
-    "format.bullets",
-    "format.numbering",
-    "format.clear",
-    "format.indent",
-    "format.outdent",
-    "format.align",
-    "edit.copy",
-    "edit.cut",
-    "edit.paste",
-    "edit.pastedLook",
-    "edit.find",
-    "edit.replace",
-    "edit.formatPainter",
-    "format.highlight",
-    "insert.symbol",
-    "insert.dateTime",
-    "review.wordCount",
-    // The message's own words, checked: data, never instructions. Nothing is fetched or changed.
-    "review.spelling",
-    // Folders.
-    "folder.select",
-    "folder.list",
-    "folder.properties",
-    "folder.new",
-    "folder.rename",
-    "folder.move",
-    "folder.favorite",
-    "search.favorite",
-    "search.unfavorite",
-    // An account's place in the folder pane (#702): as moving a folder, nothing leaves this
-    // computer, nothing is removed, no setting of the account changes (the default account
-    // stays the one it was), and Undo puts it back.
-    "account.move",
-    // The default account (#775): as its place in the pane, nothing leaves this computer and
-    // Undo puts it back.
-    "account.setDefault",
-    // A folder's or a favourite's place in the folder pane (#1514): the same, kept on this
-    // computer alone.
-    "folder.reorder",
-    "folder.reorderFavorite",
-    // Takes up again messages left out for failing to download (#1581): the next Send/Receive asks for them.
-    "sync.retryFailed",
-    // View.
-    "view.favorites",
-    "view.reminders",
-    "view.newWindow",
-    "view.mail",
-    "view.calendar",
-    "view.people",
-    "view.tasks",
-    "view.folders",
-    "view.readingPane",
-    "view.gmailCategories",
-    // Every account's folder of a kind in one list (#625): only what the window shows.
-    "view.allAccounts",
-    "view.folderPane",
-    "view.navigationBar",
-    "view.conversations",
-    "view.sort",
-    "view.columns",
-    "view.reverseSort",
-    "view.filter",
-    "view.search",
-    "view.clearSearch",
-    "view.searchSuggestions",
-    "view.previewLines",
-    "view.groups",
-    "view.collapseGroup",
-    "view.expandGroup",
-    "view.collapseAllGroups",
-    "view.expandAllGroups",
-    "view.olderByMonth",
-    "view.oneLine",
-    "view.day",
-    "view.workWeek",
-    "view.week",
-    "view.month",
-    "view.today",
-    "view.next",
-    "view.previous",
-    "view.goToDate",
-    "view.taskFilter",
-    "view.taskAccount",
-    "view.peopleAccount",
-    "view.peopleFolder",
-    // (People shows the address list; nothing is looked up for an agent: only what the owner types
-    // in the window's search box is, #1262.)
-    "people.addressBook",
-    "view.reset",
-    "view.inspect",
-    "view.days",
-    "view.next7Days",
-    "view.timeScale",
-    "view.weekNumbers",
-    "view.overlay",
-    "view.sideBySide",
-    "view.frontCalendar",
-    "view.workHours",
-    "view.timeZone",
-    "view.changeView",
-    "view.density",
-    "view.shadeRows",
-    "view.highlightUnread",
-    "view.compactRows",
-    "view.zoom",
-    "view.zoomIn",
-    "view.zoomOut",
-    "view.zoomReset",
-    // The owner's searches, kept on this computer: an agent reads mail anyway.
-    "view.recentSearches",
-    // Calendar ("send": true is asked about, `classify`).
-    "calendar.freeBusy",
-    "calendar.new",
-    "calendar.newMeeting",
-    "calendar.edit",
-    "calendar.move",
-    "calendar.select",
-    "calendar.get",
-    "calendar.list",
-    "calendar.respond",
-    "calendar.showAs",
-    "calendar.reminder",
-    "calendar.private",
-    "calendar.categorize",
-    "calendar.fromMessage",
-    "calendar.addCalendar",
-    "calendar.showCalendar",
-    "calendar.setCurrent",
-    "calendar.invitation",
-    "calendar.removeCancelled",
-    "calendar.showInvitation",
-    "calendar.importance",
-    "calendar.responseOptions",
-    "calendar.teamsMeeting",
-    "calendar.proposals",
-    "calendar.join",
-    "calendar.copy",
-    // A paste is a copy unless its params cut items or put them onto another account's server.
-    "calendar.selectAll",
-    "calendar.paste",
-    "calendar.calendars",
-    // Makes the subscribed calendars due a look ahead of their time: they were chosen by the owner.
-    "calendar.refreshSubscribed",
-    "calendar.showOnly",
-    "calendar.color",
-    "calendar.timeZones",
-    // A message opened for the owner to send, a summary put in one, what is known of answers.
-    "calendar.email",
-    "insert.calendar",
-    "calendar.contactAttendees",
-    "calendar.respondEmail",
-    "calendar.tracking",
-    "calendar.search",
-    // People and tasks.
-    "people.new",
-    "people.edit",
-    "people.select",
-    "people.get",
-    "people.list",
-    "people.folders",
-    "people.search",
-    "people.arrange",
-    "people.favorite",
-    "people.categorize",
-    "people.email",
-    "people.fromMessage",
-    "people.findDuplicates",
-    // A meeting as calendar.newMeeting ("send": true is asked about, `classify`); a message
-    // opened for the owner to send.
-    "people.meeting",
-    "people.forward",
-    "tasks.statusReport",
-    "tasks.new",
-    "tasks.edit",
-    "tasks.recurrence",
-    "tasks.complete",
-    "tasks.select",
-    "tasks.get",
-    "tasks.list",
-    // The To-Do List (#2369): the tasks and the flagged messages, or the tasks alone; a selected
-    // message; a subject is message text, data.
-    "todo.list",
-    "todo.select",
-    "view.todoList",
-    "notes.list",
-    "notes.get",
-    "journal.list",
-    "journal.get",
-    "tasks.arrange",
-    "tasks.categorize",
-    "tasks.fromMessage",
-    "category.set",
-    // (Asked when it renames a category in Outlook: `classify`, #661.)
-    "category.rename",
-    "category.list",
-    "account.list",
-    "account.senderAddresses",
-    // What counts as the owner's organisation: read, never changed; and its Exchange server asked
-    // again what else the mailbox takes mail at (a read of its own server's address book).
-    "mail.organisation",
-    "ui.readOrganisation",
-    "account.offlineSize",
-    "account.preset",
-    // The values built in for a provider's sign-in: read only, never a secret.
-    "account.oauthDefaults",
-    // What Send/Receive is doing, or did: read only.
-    "sync.progress",
-    // Calls off the run under way; nothing is sent or lost by it.
-    "sync.cancel",
-    // Help: the addresses of the project's own pages, and what this copy is.
-    "help.help",
-    "help.training",
-    "help.support",
-    "help.feedback",
-    "help.whatsNew",
-    "file.account",
-    // The window's own.
-    "ui.tab",
-    "ui.showAttachmentMessage",
-    "ui.backstage",
-    "ui.collapseRibbon",
-    "ui.ribbonMode",
-    // Marks drawn over a message or a signature while it is edited. They are not part of it (#1278).
-    "ui.showFormattingMarks",
-    "ui.dialog",
-    "ui.closeDialog",
-    "ui.theme",
-    "ui.spelling",
-    // Ignore All: kept until MailCraft quits, never saved.
-    "ui.dictionary.ignore",
-    "ui.highContrast",
-    "ui.animations",
-    "ui.accent",
-    "ui.darkStyle",
-    "ui.startView",
-    "ui.lightMessages",
-    "ui.lightCompose",
-    "ui.showBcc",
-    "ui.showCc",
-    "ui.showAllAccounts",
-    "ui.pinFavorites",
-    "ui.language",
-    "ui.interfaceSize",
-    "ui.focusSearch",
-    "ui.advancedSearch",
-    "ui.sync",
-    "ui.cancelSignIn",
-    "ui.cancelSync",
-    // Stops reading a mailbox in the background; the one open stays (#519).
-    "ui.cancelOpen",
-    "ui.skipSync",
-    "ui.favorites",
-    "ui.copyAdminConsentLink",
-    "ui.approvalHelp",
-    "ui.copyAdminMessage",
-    "ui.toggleFolder",
-    "ui.openWindow",
-    "ui.eventWindow",
-    "ui.clearPictureCache",
-    "ui.selectAllInMessage",
-    // (Refused by the window itself unless the owner has the daily check on.)
-    "ui.checkForUpdates",
-    "ui.toggleCalendarGroup",
-    "ui.findInvitation",
-    // Opens a form in the owner's window, filled in from a message; nothing is made until saved.
-    "ui.dropOnModule",
-];
-
-const SEND: &[&str] = &[
-    "compose.send",
-    // Send, not before a time; and a new time for mail waiting in the Outbox, which may be sooner (#950).
-    "compose.sendLater",
-    "mail.setSendTime",
-    // The server answers mail on the owner's behalf with what it says.
-    "account.setAutomaticReplies",
-    "mail.sendAgain",
-    // A reaction (#1544) is a mail to the sender: one emoji, sent without a message to write.
-    "mail.react",
-    "calendar.propose",
-    "calendar.forward",
-    // A category the owner keeps on this computer alone, sent to Outlook (#661). It names the one
-    // category it sends, so it is asked about (`tasks.sendLocal`, the owner's answer for all the
-    // tasks kept here, is never an agent's).
-    "category.addToOutlook",
-    "ui.downloadPictures",
-    // Unsubscribes from a list: one click reaches its server, by mail writes to it.
-    "ui.unsubscribe",
-    "ui.unsubscribeMany",
-    "ui.retryPictures",
-    "ui.joinMeeting",
-    "ui.reportProblem",
-];
-
-const DELETE: &[&str] = &[
-    "mail.deletePermanently",
-    "mail.removeAttachment",
-    "folder.delete",
-    "folder.empty",
-    // Copies only this computer has, of mail its server has (#1401): undo brings them back, but
-    // they are gone from the mailbox. A preview only counts.
-    "mail.removeImportedDuplicates",
-    "calendar.removeCalendar",
-    // Local contacts, tasks, events and categories have no Deleted Items to come back from, and
-    // undo is short-lived (what a server has been told of events and tasks clears it).
-    "calendar.delete",
-    "people.delete",
-    // A merge removes the contacts merged into the kept one.
-    "people.merge",
-    // A move into another contacts folder (#1144) deletes the contacts where they were, on that
-    // account's server too, once the new folder has them.
-    "people.moveToFolder",
-    "tasks.delete",
-    "category.remove",
-    "compose.discard",
-    "ui.closeWindow",
-];
-
-const ACCOUNTS: &[&str] = &[
-    "account.add",
-    "account.edit",
-    "account.remove",
-    // An Exchange server account stops trusting the certificate its owner chose to trust (#252).
-    "account.forgetEwsCertificate",
-    // An account's sign-in settings back to what is built in: where it signs in is the owner's.
-    "account.oauthRestoreDefaults",
-    // Who the owner's mail can say it is from (#797).
-    "account.setSenderAddresses",
-    // Calendar and contacts servers (#209): choosing where an account's calendars and contacts
-    // are, and so where its password may be sent, is the owner's. (The question about a host
-    // outside the owner's domain and trusting a certificate join them when their commands exist.)
-    "account.davSet",
-    "account.davOff",
-    "account.graphSwitch",
-    "account.addSharedMailbox",
-    "account.removeSharedMailbox",
-    // An Exchange server account's online archive (#1818): whether it is shown and asked about,
-    // and so whether mail is read from it, is the owner's.
-    "account.archive.hide",
-    "account.archive.show",
-    // Another person's calendar, opened by address (#70): it reaches that person's mailbox with
-    // the owner's sign-in, and removing one removes what is kept of it here.
-    "calendar.openShared",
-    "calendar.removeShared",
-    // Calendars on the web (#209): subscribing makes this computer fetch an address (which may
-    // hold a secret) from then on; an agent never chooses one unasked.
-    "calendar.subscribe",
-    "calendar.unsubscribe",
-    "calendar.subscriptionSettings",
-    // A shared mailbox's calendar listed twice (#70): hiding the copy removes it and its events
-    // from this computer.
-    "calendar.hideListedCopy",
-    // Mail to keep offline (#143): what is kept on this computer; the server keeps it all.
-    "account.thinOffline",
-    "ui.keepOffline",
-    // Device limits (MB3.16): what a phone keeps; the server keeps it all.
-    "account.deviceLimits",
-    "account.trimDevice",
-    "calendar.moveToAccount",
-    "ui.connectMicrosoft",
-    "ui.automaticRepliesSignIn",
-    "ui.connectFavorites",
-    "ui.allowSharedSend",
-    "ui.allowSharedCalendars",
-    "ui.allowSync",
-    "ui.allowTasks",
-    "ui.allowRules",
-    "ui.allowAutomaticReplies",
-    "ui.checkCalendar",
-    "ui.adminConsent",
-    "ui.signInAgain",
-    "ui.microsoftClientId",
-    "ui.rememberSignIn",
-    "ui.graphSwitch",
-    "ui.switchToGraph",
-    // The owner's yes to the servers of a mailbox opened from a file.
-    "ui.confirmServers",
-];
-
-const MAILBOX: &[&str] = &["file.new", "file.open", "file.save", "file.saveAs"];
-
-const SETTINGS: &[&str] = &[
-    // A message must not change the owner's custom dictionary, or read it back.
-    "ui.dictionary.add",
-    "ui.dictionary.remove",
-    "ui.dictionary.list",
-    // Hides the sender-warning banner of a message (#508): an agent must not be able to quiet
-    // the owner's phishing warning.
-    "mail.dismissWarnings",
-    // The domains counted as inside the organisation: an agent must not be able to quiet the
-    // External tag or the send warnings on its own.
-    "mail.setOrganisationDomains",
-    "file.options",
-    // Work Offline: turned off, what waits in the Outbox goes out.
-    "sync.offline",
-    // Wait before sending (Undo Send): turned off, what is sent goes at the next run (#950).
-    "sync.waitBeforeSending",
-    "calendar.deleteAnsweredRequests",
-    "rules.add",
-    "rules.remove",
-    "rules.enable",
-    "rules.list",
-    "rules.run",
-    "rules.fromMessage",
-    "rules.move",
-    "rules.keepOnServer",
-    "rules.edit",
-    // Junk E-mail Options (#504): what the lists send to Junk E-mail or let through.
-    "junk.blockSender",
-    "junk.neverBlockSender",
-    "junk.neverBlockDomain",
-    "junk.add",
-    "junk.remove",
-    "junk.list",
-    // The Public keys that Digital signatures are checked with, and later mail encrypted to (#30).
-    "keys.import",
-    "keys.remove",
-    "signature.set",
-    "signature.remove",
-    "signature.rename",
-    "signature.defaults",
-    "signature.picture.add",
-    "signature.picture.set",
-    "signature.picture.remove",
-    "signature.layout",
-    "signature.details",
-    "signature.html",
-    "signature.open",
-    "signature.save",
-    "signature.close",
-    "ui.alwaysDownloadPictures",
-    "ui.downloadPicturesAutomatically",
-    "ui.downloadPicturesFromContacts",
-    "ui.keepPictures",
-    "ui.senderImages",
-    "ui.desktopAlerts",
-    "ui.privateTitles",
-    "ui.closeToTray",
-    "ui.dockBadge",
-    "ui.repliesInWindow",
-    "ui.attachmentPictures",
-    "ui.removeTrackingCodes",
-    "ui.swipeAction",
-    "ui.updateCheck",
-    "ui.updateInstall",
-    "ui.dismissUpdateNotice",
-    "ui.dismissSettingsNotice",
-    "ui.dismissKeptUnsavedNotice",
-    "ui.dismissSoftwareNotice",
-];
-
-const NEVER: &[&str] = &[
-    // Pictures by plain http, where https didn't bring them: the owner's yes alone.
-    "ui.downloadPicturesUnencrypted",
-    // Every sign-in of the owner's Microsoft account, in every program: the owner's click alone.
-    "ui.endMicrosoftSessions",
-    // Opening an Encrypted message again may bring up the owner's PIN or passphrase prompt (#30 part 6).
-    "mail.decryptAgain",
-    // Which key an account Digitally signs with, and whether always (#30): the owner's alone.
-    "account.setSigning",
-    // Whether an account Encrypts when every recipient has a key (#30): the owner's alone.
-    "account.setEncryption",
-    // Whose a Public key is, which mail is then Encrypted to: the owner's word alone.
-    "keys.confirm",
-    "ui.signatureFile",
-    "ui.chooseSignatureFile",
-    // Whether the mailbox is encrypted on this computer, and its recovery key: the owner's alone.
-    "ui.encryptMailbox",
-    "ui.decryptMailbox",
-    "ui.encryptionLeftovers",
-    "ui.showRecoveryKey",
-    // The owner's Dismiss and Snooze of a follow-up reminder (#948): an agent never does either
-    // for the owner.
-    "mail.dismissReminder",
-    "mail.postponeReminder",
-    // Nor of an event's reminder (#2860): the window's Dismiss and Snooze, and telling the
-    // server that keeps the event, which Outlook on the owner's other devices follows.
-    "ui.dismissReminder",
-    "ui.snoozeReminders",
-    "calendar.dismissReminder",
-    "calendar.snoozeReminder",
-    // The host's side of a synchronisation: what came from a server is the host's to say.
-    "sync.request",
-    "sync.apply",
-    "sync.graphRequest",
-    "sync.applyGraph",
-    // What an account's server said its mailbox takes mail at: the host's to say.
-    "account.setServerAddresses",
-    "sync.graphFetchRequest",
-    "sync.applyGraphFetch",
-    "sync.jmapRequest",
-    "sync.applyJmap",
-    "sync.jmapFetchRequest",
-    "sync.applyJmapFetch",
-    "sync.ewsRequest",
-    "sync.applyEws",
-    "sync.ewsDirectoryRequest",
-    "sync.applyEwsDirectory",
-    "sync.ewsFetchRequest",
-    "sync.applyEwsFetch",
-    "sync.imapFetchRequest",
-    "sync.applyImapFetch",
-    // Calendars and contacts on a server (#209), likewise.
-    "sync.davRequest",
-    "sync.applyDav",
-    "sync.davChanges",
-    "sync.applyDavUploaded",
-    // A Zimbra account's mail, likewise.
-    "sync.zimbraRequest",
-    "sync.applyZimbra",
-    "sync.zimbraFetchRequest",
-    "sync.applyZimbraFetch",
-    // A search of the server goes only on the owner's own click (R6.2).
-    "sync.graphSearchRequest",
-    "sync.applyGraphSearch",
-    "ui.moreResultsOnServer",
-    "sync.holdSends",
-    "sync.eventChanges",
-    "sync.applyEventChanges",
-    "sync.applyEvents",
-    "sync.applyContacts",
-    "sync.contactChanges",
-    "sync.applyContactChanges",
-    "sync.taskChanges",
-    "sync.applyTaskChanges",
-    "sync.applyTasks",
-    "sync.ruleChanges",
-    "sync.applyRuleChanges",
-    "sync.applyRules",
-    "sync.applyCalendars",
-    "sync.applyCategories",
-    // What a Microsoft account's server is told of its categories, and whether its list may be
-    // changed (#661): the host's to say, never an agent's.
-    "sync.categoryChanges",
-    "sync.applyCategoryChanges",
-    "sync.categoryWrites",
-    "sync.applyFavorites",
-    "sync.applyMailboxSettings",
-    "sync.applyAutomaticReplies",
-    // Subscribed calendars (#209): the addresses a host is to look at, and what it brought.
-    "sync.subscriptionRequest",
-    "sync.applySubscription",
-    "sync.forgetRemote",
-    // File pickers are the owner's; agents pass `data`.
-    "ui.open",
-    "ui.import",
-    "ui.attach",
-    // A message file the owner opened, kept or written out: the owner's own doing (#515), and its
-    // files opened or saved (#3112).
-    "ui.moveWindowMessage",
-    "ui.saveWindowMessage",
-    "ui.openWindowAttachment",
-    "ui.saveWindowAttachment",
-    "ui.saveAllWindowAttachments",
-    // Anything an agent chooses onto the owner's clipboard.
-    "ui.copyLinkAddress",
-    "ui.copySelection",
-    // The Calendar's Copy is the owner's own: it puts the set they selected on the window's own
-    // clipboard, which is theirs, and an agent's place is never taken there — asked or granted.
-    "ui.calendarCopy",
-    // Cut also writes the owner's clipboard; no agent grant permits it.
-    "ui.calendarCut",
-    // Paste puts that clipboard where the owner picked, moving what was cut: the window's
-    // clipboard is the owner's, so no agent grant reaches it either.
-    "ui.calendarPaste",
-    // A file from a message opened with another program: only ever the owner's own doing.
-    "mail.openAttachment",
-    "mail.openAttachmentWith",
-    "ui.openPicture",
-    "ui.openDraftAttachment",
-    "ui.previewAttachment",
-    // Installing a new version, or going back to the one before: only the owner's click.
-    "ui.restartToUpdate",
-    "ui.goBackVersion",
-    // The owner's own answer to sending the tasks that exist only here to an account's To Do
-    // (#632): an agent never gives it, asked or not.
-    "tasks.sendLocal",
-    // The owner's own answer to whether the categories of an IMAP account go to its mail server
-    // (#3355): an agent never gives it, asked or not.
-    "ui.categoriesOnServer",
-    // The owner's own answer to whether what is changed here goes to an account's calendar and
-    // contacts servers (#209): an agent never gives it, asked or not.
-    "ui.davSend",
-    // Nor their yes to the changes a mailbox file had queued for its servers, some of which write
-    // to other people.
-    "sync.sendHeldChanges",
-    // Nor to what such a file's rules and Blocked Senders do to their mail.
-    "sync.useFileRules",
-    // Everything MailCraft keeps on this computer, gone (#177): only the owner's own click.
-    "ui.removeAllData",
-    // Another program (the file manager) started on the owner's screen, as for an attachment
-    // (#460): only ever the owner's own click.
-    "ui.openDataFolder",
-    // The mailbox kept in the browser's storage, replaced or downloaded: only the owner's click.
-    "ui.replaceStoredMailbox",
-    "ui.downloadStoredMailbox",
-    // The redacted log tail, and the clipboard overwritten with it.
-    "ui.copyDiagnostics",
-    // Only the owner may configure an OAuth registration; an agent has no route to its
-    // installed-app registration value, even when granted account/settings commands.
-    "ui.googleClientId",
-    "ui.googleClientSecret",
-    // The owner's own keys (#30 R12, R13): imported, removed and looked for in the window only,
-    // through a file picker and a passphrase typed there; and a key marked Verified only by the
-    // owner, in the dialog that shows its fingerprint (R6, R23).
-    "ui.importPrivateKey",
-    "ui.removePrivateKey",
-    "ui.refreshOwnKeys",
-    "ui.importPublicKey",
-    "ui.verifyKey",
-    "ui.markKeyVerified",
-];
-
 /// A command's class by id; `None`: not classified (and so refused).
 pub fn access(id: &str) -> Option<Access> {
-    let is = |list: &[&str]| list.contains(&id);
-    Some(if is(SAFE) {
-        Access::Safe
-    } else if is(SEND) {
-        Access::Owner(Class::Send)
-    } else if is(DELETE) {
-        Access::Owner(Class::Delete)
-    } else if is(ACCOUNTS) {
-        Access::Owner(Class::Accounts)
-    } else if is(MAILBOX) {
-        Access::Owner(Class::Mailbox)
-    } else if is(SETTINGS) {
-        Access::Owner(Class::Settings)
-    } else if is(NEVER) {
-        Access::Never
-    } else {
-        return None;
-    })
+    rules::of(id).and_then(|r| r.access)
 }
 
 /// Every id an agent may run (with the owner's yes or without): the engine's and the window's.
 pub fn runnable() -> impl Iterator<Item = &'static str> {
-    [SAFE, SEND, DELETE, ACCOUNTS, MAILBOX, SETTINGS].into_iter().flatten().copied()
+    rules::all().filter(|(_, r)| r.access.is_some_and(|a| a != Access::Never)).map(|(id, _)| id)
 }
 
-/// How a command uses a param that names a file on disk.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FileUse {
-    /// Read; the command takes the bytes as `data` instead, with the file's name in `name_key`.
-    Reads { name_key: &'static str },
-    /// Written; without the param the command answers the bytes as `data`. `ext`: the extension
-    /// the file must have ("" for any but programs and scripts).
-    Writes { ext: &'static str },
-    /// The mailbox file itself (and its content folder): never named by an agent.
-    Refused,
-    /// A folder that files are written into; without the param the command answers each file
-    /// as `data`, which is what an agent gets.
-    Folder,
+/// The params that name files, by command ([`CommandSpec::file`](crate::CommandSpec::file)). (The
+/// window's `ui.screenshot {path}` is the control channel's.)
+pub fn file_params() -> impl Iterator<Item = (&'static str, &'static str, FileUse)> {
+    rules::all().filter_map(|(id, r)| r.file.map(|(key, used)| (id, key, used)))
 }
-
-/// The params that name files, by command. (`folder.select`'s `path` is a folder of the
-/// mailbox, not a file.) The window's `ui.screenshot {path}` is the control channel's.
-pub const FILE_PARAMS: &[(&str, &str, FileUse)] = &[
-    ("file.open", "path", FileUse::Reads { name_key: "name" }),
-    ("file.import", "path", FileUse::Reads { name_key: "name" }),
-    ("file.importFolderTree", "path", FileUse::Reads { name_key: "name" }),
-    ("file.importPst", "path", FileUse::Reads { name_key: "name" }),
-    ("compose.attach", "path", FileUse::Reads { name_key: "name" }),
-    ("insert.picture", "path", FileUse::Reads { name_key: "file" }),
-    ("signature.picture.add", "path", FileUse::Reads { name_key: "file" }),
-    ("keys.import", "path", FileUse::Reads { name_key: "name" }),
-    ("file.save", "path", FileUse::Refused),
-    ("file.saveAs", "path", FileUse::Refused),
-    ("file.exportMessage", "path", FileUse::Writes { ext: "eml" }),
-    ("file.exportFolder", "path", FileUse::Writes { ext: "mbox" }),
-    ("file.exportCalendar", "path", FileUse::Writes { ext: "ics" }),
-    ("file.exportContacts", "path", FileUse::Writes { ext: "vcf" }),
-    ("file.print", "path", FileUse::Writes { ext: "pdf" }),
-    ("file.saveAsPdf", "path", FileUse::Writes { ext: "pdf" }),
-    ("mail.saveAttachment", "path", FileUse::Writes { ext: "" }),
-    ("mail.savePicture", "path", FileUse::Writes { ext: "" }),
-    ("mail.saveAllAttachments", "path", FileUse::Folder),
-    ("ui.reportProblem", "path", FileUse::Writes { ext: "txt" }),
-];
 
 /// The file param of `id`, if it has one.
 pub fn file_param(id: &str) -> Option<(&'static str, FileUse)> {
-    FILE_PARAMS.iter().find(|(c, ..)| *c == id).map(|(_, k, u)| (*k, *u))
+    rules::of(id).and_then(|r| r.file)
 }
 
 /// The file param `params` gives `id`, if any (a `null` doesn't count).
@@ -2307,7 +1417,7 @@ pub enum Verdict {
 }
 
 /// The messages an agent's Delete or Move names, read as the command reads them (#503): never the
-/// selection, which is the owner's ([`NEEDS_IDS`]).
+/// selection, which is the owner's ([`names`]).
 fn taken(params: &Value) -> Vec<Id> {
     p::ids_strict(params).ok().flatten().unwrap_or_default()
 }
@@ -2343,50 +1453,12 @@ fn by_subject(mails: &[(String, String)]) -> String {
     groups.iter().map(|(subject, to)| format!("to {} with the subject {subject}", all(to))).collect::<Vec<_>>().join(", and ")
 }
 
-/// Commands that destroy, move, send from or open messages, or are costly: an agent names the
-/// messages (`ids`, or `id`), never leaving them to the window's selection, which the owner may
-/// have changed a moment ago (#620). The owner's own runs keep the selection.
-pub const NEEDS_IDS: &[&str] = &[
-    "mail.delete",
-    "mail.deletePermanently",
-    "mail.move",
-    "mail.snooze",
-    "mail.unsnooze",
-    "mail.setGmailCategory",
-    "mail.copy",
-    "mail.archive",
-    "mail.junk",
-    "mail.notJunk",
-    "mail.reply",
-    "mail.replyAll",
-    "mail.replyAndDelete",
-    "mail.forward",
-    "mail.forwardAsAttachment",
-    "mail.editDraft",
-    "mail.resend",
-    "mail.removeAttachment",
-    "mail.react",
-    "mail.sendAgain",
-    "mail.cancelSend",
-    "mail.setSendTime",
-    // Reaches every list of the messages it names (#1207): named by `ids`, never the selection.
-    "ui.unsubscribeMany",
-];
+/// Whether an agent names the messages `id` acts on.
+pub(crate) fn names(id: &str) -> Names {
+    rules::of(id).map_or(Names::Any, |r| r.names)
+}
 
-/// The commands of [`NEEDS_IDS`] that act on one message ([`p::message_strict`]).
-const ONE_MESSAGE: &[&str] = &[
-    "mail.reply",
-    "mail.replyAll",
-    "mail.replyAndDelete",
-    "mail.editDraft",
-    "mail.resend",
-    "mail.react",
-    "mail.sendAgain",
-    "mail.cancelSend",
-    "mail.setSendTime",
-];
-
-/// The refusal for a command in [`NEEDS_IDS`] given no messages.
+/// The refusal for a command that needs its messages named ([`names`]), given none.
 pub fn needs_ids(id: &str) -> String {
     format!(
         "`{id}` needs `ids` (or `id`): an agent names the messages, as `mail.list` shows them, and doesn't act on what the owner has selected in the window"
@@ -2514,13 +1586,14 @@ fn verdict(s: &Session, id: &str, params: &Value, allow: &[Class], yes: Option<C
     }
     // Named as the command reads them (#451, #503, #553): ids named wrongly are refused, never asked about as
     // the selection or as some of what was named.
-    if NEEDS_IDS.contains(&id) {
+    let names = names(id);
+    if names != Names::Any {
         match p::ids_strict(params) {
             Ok(Some(_)) => {}
             Ok(None) => return Verdict::Refuse(needs_ids(id)),
             Err(e) => return Verdict::Refuse(format!("{} ({e})", needs_ids(id))),
         }
-        if ONE_MESSAGE.contains(&id)
+        if names == Names::OneMessage
             && let Err(e) = p::message_strict(params)
         {
             return Verdict::Refuse(format!("`{id}`: {e}"));
@@ -5316,16 +4389,10 @@ mod tests {
     fn every_command_has_a_class() {
         let s = Session::empty();
         let missing: Vec<&str> = s.registry.all().iter().map(|c| c.id).filter(|id| access(id).is_none()).collect();
-        assert!(missing.is_empty(), "classify these for agents in crates/engine/src/agent.rs: {missing:?}");
-        // Each id in one list only.
-        let lists = [SAFE, SEND, DELETE, ACCOUNTS, MAILBOX, SETTINGS, NEVER];
-        let mut all: Vec<&str> = lists.iter().flat_map(|l| l.iter().copied()).collect();
-        let n = all.len();
-        all.sort_unstable();
-        all.dedup();
-        assert_eq!(all.len(), n, "an id is in two lists");
+        assert!(missing.is_empty(), "say where these are defined what an agent may do (`.safe()`, `.asks(..)`, `.never()`): {missing:?}");
         // Every file param is a registered command's, or one of the window's own (`ui.*`).
-        for (id, ..) in FILE_PARAMS {
+        assert_eq!(file_params().count(), 20);
+        for (id, ..) in file_params() {
             assert!(s.registry.get(id).is_some() || id.starts_with("ui."), "{id}");
         }
     }

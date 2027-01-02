@@ -1934,7 +1934,7 @@ pub struct Session {
     pub(crate) jmap_calendars_read: std::collections::HashMap<Id, Timestamp>,
     /// Set while a command an agent asked for runs (with what the owner allowed it): what the
     /// command did is checked against that ([`crate::agent`]), and undone when it oversteps.
-    pub agent: Option<Vec<crate::agent::Class>>,
+    pub agent: Option<Vec<crate::agent_rules::Class>>,
     /// Whether what runs now is the owner's own doing, where the window knows it: their hand, and not
     /// input the control channel sent, or their yes to what an agent asked. `None`: it is, unless an
     /// agent runs it. What came with a mailbox file goes by this alone. Never saved.
@@ -6537,7 +6537,7 @@ impl Session {
     /// What undoing (`redo`: redoing) would put back besides mail and the like: the accounts, or
     /// the rules and signatures, as they were; or a draft, taken away or as it was before. For
     /// the agent gate, which asks the owner first.
-    pub fn undo_reverts(&self, redo: bool) -> Option<crate::agent::Class> {
+    pub fn undo_reverts(&self, redo: bool) -> Option<crate::agent_rules::Class> {
         self.undo_reverts_with(redo, || {
             !self.undo_places(redo).is_empty() || !self.undo_places_events(redo).is_empty() || !self.undo_rules_onto_server(redo).is_empty()
         })
@@ -6547,8 +6547,8 @@ impl Session {
     /// rule on its way onto another account's server ([`Session::undo_places`],
     /// [`Session::undo_places_events`], [`Session::undo_rules_onto_server`]),
     /// for a question that has worked those out already: each works the undo out on a copy.
-    pub(crate) fn undo_reverts_with(&self, redo: bool, onto: impl FnOnce() -> bool) -> Option<crate::agent::Class> {
-        use crate::agent::Class;
+    pub(crate) fn undo_reverts_with(&self, redo: bool, onto: impl FnOnce() -> bool) -> Option<crate::agent_rules::Class> {
+        use crate::agent_rules::Class;
         let step = if redo { self.redo.last() } else { self.history.last() }?;
         let (to, now) = (&step.mailbox, &self.mailbox);
         // (What an account's server said its mailbox takes mail at is no part of it: the undo
@@ -7334,7 +7334,7 @@ impl Session {
                 // Taking a server's copy of a draft away is `delete`: what an agent not allowed that
                 // changed is noted as it happens, and only Encrypt turned on by someone who may
                 // takes the note back.
-                let unallowed = self.agent.as_ref().is_some_and(|allow| !allow.contains(&crate::agent::Class::Delete));
+                let unallowed = self.agent.as_ref().is_some_and(|allow| !allow.contains(&crate::agent_rules::Class::Delete));
                 if let (Some(was), Some(c)) = (compose.as_ref(), self.compose.as_mut())
                     && was.id == c.id
                 {

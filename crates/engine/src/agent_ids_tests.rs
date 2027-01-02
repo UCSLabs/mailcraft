@@ -17,7 +17,9 @@ fn every_command_that_needs_ids_is_refused_without_them() {
     let mut s = sample();
     let id = s.mailbox.messages.values().find(|m| !m.draft).map(|m| m.id).unwrap();
     s.sel.messages = vec![id];
-    for command in NEEDS_IDS {
+    let commands: Vec<&str> = runnable().filter(|id| names(id) != Names::Any).collect();
+    assert_eq!(commands.len(), 23);
+    for command in commands {
         for params in [json!({}), json!({"ids": []}), json!({"ids": null, "id": null}), json!({"folder": 1})] {
             match check(&s, command, &params, &Class::ALL) {
                 Verdict::Refuse(why) => assert!(why.contains("`ids`"), "{command}: {why}"),

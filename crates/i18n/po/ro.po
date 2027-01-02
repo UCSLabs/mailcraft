@@ -30856,19 +30856,19 @@ msgid "it can't take it"
 msgstr "nu îl poate prelua"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "modifică un cont sau o conectare"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "modifică opțiuni, semnături sau reguli"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "dă clic sau scrie în fereastră"
@@ -30886,7 +30886,7 @@ msgid "it could not be removed"
 msgstr "nu a putut fi eliminat"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "șterge definitiv"
@@ -30976,7 +30976,7 @@ msgid "it moves mail to more than one folder"
 msgstr "mută e-mailurile în mai multe dosare"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "deschide, înlocuiește sau salvează fișierul cutiei poștale"
@@ -31006,7 +31006,7 @@ msgid "it stopped unexpectedly"
 msgstr "s-a oprit neașteptat"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "ia fereastra de pe mesajul pe care îl scrie proprietarul"
@@ -31042,7 +31042,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "trebuia să fie criptat și nu a fost, deci nu a fost trimis"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "scrie altor persoane sau accesează webul"

@@ -42,11 +42,15 @@ const MAX_CID_TOKENS: usize = 1 << 20;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // The original under a reply or forward made text of the message, or left out (#1006): nothing is sent,
+        // and the message's undo puts it back.
         CommandSpec::new("compose.editQuote", "Edit Original", "Message", edit_quote)
+            .safe()
             .pure()
             .params(r#"{"opening"?: bool} — the original a reply or forward in HTML carries below the text becomes text of the message, after it, to be edited, cut and deleted in part as any other; its pictures (cid:) become pictures of the text within the caps (at most 5 MB each, 20 MB and 30 together), and a forward's file it draws goes as that picture, no longer as a file. Pictures from the web and past the caps are left out of the text; on a forward, one the original draws that the text cannot take is put among the files, so it still goes. Fails, and changes nothing, when the original is too large to take in whole. One step of the message's undo (compose.undo), which puts the original back as it was and takes those added files off again. With `opening` true the original is folded in as part of opening an untouched message: no undo step, and the message is not marked changed; refused once the message has edits, when the message is plain text, and when a picture would be lost (from the web, or one a reply cannot keep). Answers {"picturesLeftOut": number}"#)
             .when_writing(needs_quote),
         CommandSpec::new("compose.removeQuote", "Remove Original", "Message", remove_quote)
+            .safe()
             .pure()
             .params(r#"{} — the original a reply or forward in HTML carries below the text is not sent, nor are the forward's files it draws in its text; one step of the message's undo (compose.undo), which puts it back"#)
             .when_writing(needs_quote),

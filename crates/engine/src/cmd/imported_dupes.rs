@@ -34,13 +34,21 @@ use mailcraft_model::{FolderKind, Id, MailIdentity, Mailbox, Message, Pending, Q
 use serde_json::{Value, json};
 
 use super::fail;
+use crate::agent_rules::Class;
 use crate::{CmdResult, CommandSpec, Session, p};
 
 /// Most messages one clean-up names in its answer; the rest are counted.
 pub const MAX_LISTED: usize = 500;
 
 pub fn specs() -> Vec<CommandSpec> {
-    vec![CommandSpec::new("mail.removeImportedDuplicates", "Remove Imported Duplicates", "Folder › Clean Up", remove).params(PARAMS)]
+    vec![
+        // Copies only this computer has, of mail its server has (#1401): undo brings them back, but they are
+        // gone from the mailbox. A preview only counts.
+        CommandSpec::new("mail.removeImportedDuplicates", "Remove Imported Duplicates", "Folder › Clean Up", remove)
+            .asks(Class::Delete)
+            .says(&["folder", "preview"])
+            .params(PARAMS),
+    ]
 }
 
 const PARAMS: &str = r#"{"folder"?: number (one folder; default every folder), "preview"?: bool (only count, change nothing)} — removes messages that only this computer has (imported from a file, nothing waiting to go to a server) when the same folder holds the same mail from its server (same Message-ID, date, sender, subject and To/Cc). A copy whose flag, follow-up date, categories, pin, snooze or read mark differ from the server's, or that a to-do was made from, is kept and counted (`kept`). The server's copy is never touched and the server is told nothing; undo puts them back until the next Send/Receive → {"removed": number, "ids": [number] (at most 500), "kept": number, "preview": bool}"#;

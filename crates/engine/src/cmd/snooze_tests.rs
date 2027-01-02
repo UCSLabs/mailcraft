@@ -255,7 +255,7 @@ fn an_agent_snoozes_like_it_moves_naming_the_messages_and_without_being_asked() 
     }
     // Never the window's selection, which the owner may have changed a moment ago.
     for id in ["mail.snooze", "mail.unsnooze"] {
-        assert!(crate::agent::NEEDS_IDS.contains(&id), "{id}");
+        assert_eq!(crate::agent::names(id), crate::agent::Names::Messages, "{id}");
     }
     assert_eq!(check(&w.s, "mail.move", &json!({"ids": [w.a], "folder": w.inbox}), &[]), check(&w.s, "mail.snooze", &named, &[]));
     let _ = Class::Send;

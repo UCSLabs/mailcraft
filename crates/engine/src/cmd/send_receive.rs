@@ -14,6 +14,7 @@ use mailcraft_model::{FolderKind, Id};
 use serde_json::{Value, json};
 
 use super::sync_progress::RunState;
+use crate::agent_rules::Class;
 use crate::{CmdResult, CommandSpec, Session, p};
 
 /// What a refusal says while Work Offline is on.
@@ -38,10 +39,12 @@ pub const ASKS_A_SERVER: &[&str] = &[
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("sync.cancel", "Cancel All", "Send / Receive › Download", cancel).pure().params(
+        // Calls off the run under way; nothing is sent or lost by it.
+        CommandSpec::new("sync.cancel", "Cancel All", "Send / Receive › Download", cancel).safe().pure().params(
             r#"{} — calls off the Send/Receive under way: the accounts waiting their turn are stopped and the one at work stops at its next safe place; what came in stays. Answers {"cancelling": bool (whether a run was under way), "stopped": [account ids]}"#,
         ),
-        CommandSpec::new("sync.offline", "Work Offline", "Send / Receive › Preferences", offline).pure().params(
+        // Work Offline: turned off, what waits in the Outbox goes out.
+        CommandSpec::new("sync.offline", "Work Offline", "Send / Receive › Preferences", offline).asks(Class::Settings).pure().params(
             r#"{"value"?: bool} (default: the other way) — while on, MailCraft asks no server for anything: no Send/Receive, no message fetched, no pictures, no sender images, no look-ups; mail that is sent waits in the Outbox, and goes with the first Send/Receive after it is turned off. Kept between runs; not an undo step. Answers {"offline": bool, "outbox": number (messages waiting in the Outboxes)}"#,
         ),
     ]

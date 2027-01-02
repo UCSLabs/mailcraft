@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use mailcraft_engine::Session;
-use mailcraft_engine::agent::{Class, FILE_PARAMS};
+use mailcraft_engine::agent::{Class, file_params};
 use mailcraft_engine::model::FolderKind;
 use serde_json::{Value, json};
 
@@ -115,14 +115,14 @@ fn every_file_param_is_refused_by_default() {
     let pol = Policy { files: None, allow: Class::ALL.to_vec() };
     let gone = std::env::temp_dir().join(format!("mailcraft-mcp-nothing-{}", std::process::id()));
     let gone_s = gone.to_string_lossy().to_string();
-    for (id, key, _) in FILE_PARAMS {
-        let p = json!({*key: gone_s, "name": "x", "index": 0});
+    for (id, key, _) in file_params() {
+        let p = json!({key: gone_s, "name": "x", "index": 0});
         let e = err(&mut h, &pol, "execute", json!({"command": id, "params": p.clone()}));
         assert!(e.as_deref().is_some_and(|e| e.contains("don't name files")), "{id}: {e:?}");
         let e = err(&mut h, &pol, "batch", json!({"commands": [{"command": id, "params": p}]}));
         assert!(e.is_some(), "{id} in a batch");
         // The backend refuses too, whatever reaches it.
-        assert!(h.call("engine.execute", json!({"command": id, "params": {*key: gone_s}})).is_err(), "{id}");
+        assert!(h.call("engine.execute", json!({"command": id, "params": {key: gone_s}})).is_err(), "{id}");
         assert!(!gone.exists(), "{id}");
     }
     // The dedicated tools as well.
@@ -466,8 +466,8 @@ fn no_path_ever_reaches_the_bridge() {
     let pol = Policy::default();
     let r = exploit(&mut b, &pol, &secret);
     assert!(r[1].is_some(), "the path is refused before the app");
-    for (id, key, _) in FILE_PARAMS {
-        assert!(err(&mut b, &pol, "execute", json!({"command": id, "params": {*key: secret}})).is_some());
+    for (id, key, _) in file_params() {
+        assert!(err(&mut b, &pol, "execute", json!({"command": id, "params": {key: secret}})).is_some());
     }
     assert!(err(&mut b, &pol, "execute", json!({"command": "sync.apply", "params": {}})).is_some());
     // The screenshot comes back inline: no path of anybody's choosing.

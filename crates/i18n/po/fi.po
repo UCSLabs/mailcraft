@@ -30789,19 +30789,19 @@ msgid "it can't take it"
 msgstr "se ei hyväksy sitä"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "se muuttaa tiliä tai kirjautumista"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "se muuttaa asetuksia, allekirjoituksia tai sääntöjä"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "se napsauttaa tai kirjoittaa ikkunassa"
@@ -30819,7 +30819,7 @@ msgid "it could not be removed"
 msgstr "sitä ei voitu poistaa"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "se poistaa pysyvästi"
@@ -30909,7 +30909,7 @@ msgid "it moves mail to more than one folder"
 msgstr "se siirtää postia useampaan kuin yhteen kansioon"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "se avaa, korvaa tai tallentaa postilaatikkotiedoston"
@@ -30939,7 +30939,7 @@ msgid "it stopped unexpectedly"
 msgstr "se pysähtyi odottamatta"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "se vie ikkunan pois viestistä, jota omistaja kirjoittaa"
@@ -30975,7 +30975,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "se piti salata, eikä sitä salattu, joten sitä ei lähetetty"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "se kirjoittaa muille ihmisille tai ottaa yhteyttä verkkoon"

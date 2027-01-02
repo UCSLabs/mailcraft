@@ -30861,19 +30861,19 @@ msgid "it can't take it"
 msgstr "nemůže to přijmout"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "mění účet nebo přihlášení"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "mění možnosti, podpisy nebo pravidla"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "kliká nebo píše v okně"
@@ -30891,7 +30891,7 @@ msgid "it could not be removed"
 msgstr "nešlo to odstranit"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "odstraňuje natrvalo"
@@ -30981,7 +30981,7 @@ msgid "it moves mail to more than one folder"
 msgstr "přesouvá poštu do více než jedné složky"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "otevírá, nahrazuje nebo ukládá soubor poštovní schránky"
@@ -31011,7 +31011,7 @@ msgid "it stopped unexpectedly"
 msgstr "nečekaně se to zastavilo"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "odvádí okno od zprávy, kterou vlastník píše"
@@ -31047,7 +31047,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "měla být zašifrována a nebyla, proto nebyla odeslána"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "píše jiným lidem nebo se obrací na web"

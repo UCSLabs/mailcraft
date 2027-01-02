@@ -14,25 +14,34 @@ use mailcraft_model::{Added, FolderKind, Id, JunkList, junk_entry, junk_key};
 use serde_json::{Value, json};
 
 use super::{bad, fail, needs_message, select_after_removal, targets};
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // Junk E-mail Options (#504): what the lists send to Junk E-mail or let through.
         CommandSpec::new("junk.blockSender", "Block Sender", "Home › Delete › Junk", block_sender)
+            .asks(Class::Settings)
             .params(r#"{"ids"?: [number]} (default: the selected messages; named wrongly, refused) — adds each one's sender to Blocked Senders and moves the messages to Junk E-mail"#)
             .selection(needs_message),
         CommandSpec::new("junk.neverBlockSender", "Never Block Sender", "Home › Delete › Junk", never_block_sender)
+            .asks(Class::Settings)
             .params(r#"{"ids"?: [number]} (default: the selected messages; named wrongly, refused) — adds each one's sender to Safe Senders"#)
             .selection(needs_message),
         CommandSpec::new("junk.neverBlockDomain", "Never Block Sender's Domain", "Home › Delete › Junk", never_block_domain)
+            .asks(Class::Settings)
             .params(r#"{"ids"?: [number]} (default: the selected messages; named wrongly, refused) — adds each one's sender's domain (`@example.org`) to Safe Senders"#)
             .selection(needs_message),
-        CommandSpec::new("junk.add", "Add to Safe or Blocked Senders", "Home › Delete › Junk", add).params(
-            r#"{"list": "safe"|"blocked", "entry": string, "account"?: number} — on that account's list (default: the selected message's account, else the first); an address (`ada@example.org`) or a domain (`@example.org`, which matches that domain only, not its subdomains); it leaves the other list"#,
-        ),
+        CommandSpec::new("junk.add", "Add to Safe or Blocked Senders", "Home › Delete › Junk", add)
+            .asks(Class::Settings)
+            .says(&["list", "entry", "account"])
+            .params(r#"{"list": "safe"|"blocked", "entry": string, "account"?: number} — on that account's list (default: the selected message's account, else the first); an address (`ada@example.org`) or a domain (`@example.org`, which matches that domain only, not its subdomains); it leaves the other list"#),
         CommandSpec::new("junk.remove", "Remove from Safe or Blocked Senders", "Home › Delete › Junk", remove)
+            .asks(Class::Settings)
+            .says(&["list", "entry", "account"])
             .params(r#"{"list": "safe"|"blocked", "entry": string, "account"?: number}"#),
         CommandSpec::new("junk.list", "Junk E-mail Options", "Home › Delete › Junk", list)
+            .asks(Class::Settings)
             .params(r#"{"account"?: number} — answers {"account", "safe": [string], "blocked": [string]}"#)
             .pure(),
     ]

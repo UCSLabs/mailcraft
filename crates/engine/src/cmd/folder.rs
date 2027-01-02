@@ -8,37 +8,49 @@ use mailcraft_model::{Folder, FolderKind, Id, Message};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("folder.select", "Go to Folder", "Folder", select)
+            .safe()
             .reads()
             .key("Mod+Y")
             .params(r#"{"folder": number | "sent" | "Inbox/Projects", "account"?: number} (an id; a standard folder's kind, inbox, drafts, sent, deleted, junk, archive or outbox, in any language of the mailbox, of `account` or else the account in view; otherwise a path, which is looked for in `account`, or without it in the account in view before any other, and digits that name no folder an id. A kind comes before a folder of that name, which is still reached by its id or by a path with its parent; `folder` comes before `id`, `kind` and `path`. `account` is an account that is there, and what it names must be that account's, in every form: a folder of another account's, by its id, its kind or its path, is refused rather than quietly given. A shared mailbox is an account of its own here, so its folders are its id's, not those of the account it is opened through) | {"id": number, "account"?: number} | {"kind": "inbox"|"drafts"|"sent"|"deleted"|"junk"|"archive"|"outbox", "account"?: number} | {"path": "Inbox/Projects", "account"?: number}, and "gmail"?: "primary"|"social"|"promotions"|"updates"|"forums" (the Inbox of a Gmail account whose categories are shown: its mail Gmail put in that category, #911)"#),
-        CommandSpec::new("folder.list", "List Folders", "Folder", list).reads().params(
+        CommandSpec::new("folder.list", "List Folders", "Folder", list).safe().reads().params(
             r#"{} — every account's folder tree with each folder's messages and unread, and for each account its own "unread" (a shared mailbox's are on its own entry, with "sharedOf": the account it is opened through, and never added to that account's), "favoritesFrom", and "favorites": what the pane lists under Favorites, in its order"#,
         ),
         CommandSpec::new("folder.new", "New Folder", "Folder › New", new)
+            .safe()
             .key("Mod+Shift+E")
             .params(r#"{"name": string, "parent"?: number | null (default: the folder in view, when it is `account`'s or no account is named; otherwise the account's top level. null: the account's top level), "account"?: number} — `account` says whose folder it is, and is an account that is there; a `parent` of another account's is refused rather than quietly given. Answers {"id", "account", "path"}"#),
-        CommandSpec::new("folder.rename", "Rename Folder", "Folder › Actions", rename).key("F2").params(r#"{"name": string, "id"?: number}"#).selection(can_rename),
-        CommandSpec::new("folder.move", "Move Folder", "Folder › Actions", move_folder).params(r#"{"parent": number | null, "id"?: number, "before"?: number | null} — `before`: one of the folders beside it there to go before, or null to go last (a drag's gap, #3173); without it, it goes where its name sorts"#).selection(can_move),
-        CommandSpec::new("folder.delete", "Delete Folder", "Folder › Actions", delete).params(FOLDER).selection(can_delete),
-        CommandSpec::new("folder.favorite", "Add to Favorites", "Folder › Favorites", favorite).params(
+        CommandSpec::new("folder.rename", "Rename Folder", "Folder › Actions", rename)
+            .safe()
+            .key("F2")
+            .params(r#"{"name": string, "id"?: number}"#)
+            .selection(can_rename),
+        CommandSpec::new("folder.move", "Move Folder", "Folder › Actions", move_folder)
+            .safe()
+            .params(r#"{"parent": number | null, "id"?: number, "before"?: number | null} — `before`: one of the folders beside it there to go before, or null to go last (a drag's gap, #3173); without it, it goes where its name sorts"#)
+            .selection(can_move),
+        CommandSpec::new("folder.delete", "Delete Folder", "Folder › Actions", delete).asks(Class::Delete).params(FOLDER).selection(can_delete),
+        CommandSpec::new("folder.favorite", "Add to Favorites", "Folder › Favorites", favorite).safe().params(
             r#"{"value"?: bool (default: toggle), "id"?: number} | {"value"?: bool (default: toggle), "allAccounts": "inbox"|"drafts"|"sent"|"deleted"|"archive"} — refused for a folder of an account whose Favorites come from its server (Outlook's list, which is changed in Outlook; `view.favorites` says which accounts those are). A shared mailbox's folders are favourites kept in MailCraft, whatever the account it is opened through has: nothing is written to any server for them. With `allAccounts`, that row of All Accounts (#625; All Inboxes for `inbox`) instead (#2904): listed under Favorites after the saved searches, it opens every account's folder of that kind as the row does (`view.allAccounts`). It is kept in the mailbox alone and never written to a server, whoever's Favorites come from Outlook; added only with two mailboxes at least, and hidden while there is one. Answers {"allAccounts", "favorite"}"#,
         ),
-        CommandSpec::new("folder.reorder", "Move Folder Up or Down", "Folder Pane", reorder).params(
+        // A folder's or a favourite's place in the folder pane (#1514): as an account's (`account.move`), kept
+        // on this computer alone.
+        CommandSpec::new("folder.reorder", "Move Folder Up or Down", "Folder Pane", reorder).safe().params(
             r#"{"id": number, "before"?: number | null} — puts the folder in another place among the folders that share its parent, as dragging it there in the folder pane does (#1514): right before the folder `before` names, which has the same parent, or last among them without one. Inbox, Drafts, Sent Items and Deleted Items lead an account's top level until they are moved, or a folder is put before one of them: they move, and are named as `before`, like any other. The order is kept in the mailbox, never sent to a server, and followed by the folder pane and folder.list; a folder put under another parent, or added since, goes among those placed by its name (#1960). Answers {"moved": bool, "order": [id] (the folders beside it, it among them, as the pane lists them)}"#,
         ),
-        CommandSpec::new("folder.reorderFavorite", "Move Favorite Up or Down", "Folder Pane", reorder_favorite).params(
+        CommandSpec::new("folder.reorderFavorite", "Move Favorite Up or Down", "Folder Pane", reorder_favorite).safe().params(
             r#"{"id": number, "before"?: number | null} — puts a favourite kept in MailCraft in another place under Favorites, as dragging it there does (#1514): right before the favourite `before` names, or last without one. Refused for the Favorites of an account whose Favorites come from its server (Outlook's list, in Outlook's order, changed in Outlook; `view.favorites` says which accounts those are), as `id` or as `before`. The order is kept in the mailbox, never sent to a server; a folder taken off Favorites and put back goes last. Answers {"moved": bool, "favorites": [id] (what the pane lists under Favorites, in its order)}"#,
         ),
-        CommandSpec::new("view.favorites", "Favorites from Outlook", "File › Options", favorites_command).pure().params(
+        CommandSpec::new("view.favorites", "Favorites from Outlook", "File › Options", favorites_command).safe().pure().params(
             r#"{"own"?: bool} — "own": true shows the Favorites that are marked here even for an account whose server has a list of its own, false the server's list where there is one (default: as it is). Answers what the folder pane lists under Favorites, in its order: {"own": bool, "favorites": [{"id", "name", "account", "path"}], "accounts": [{"account": number, "from": "server" | "mailbox", "listed": number}]}"#,
         ),
-        CommandSpec::new("folder.empty", "Empty Folder", "Folder › Clean Up", empty).params(FOLDER).selection(can_empty),
-        CommandSpec::new("folder.properties", "Folder Properties", "Folder › Properties", properties).pure().params(
+        CommandSpec::new("folder.empty", "Empty Folder", "Folder › Clean Up", empty).asks(Class::Delete).params(FOLDER).selection(can_empty),
+        CommandSpec::new("folder.properties", "Folder Properties", "Folder › Properties", properties).safe().pure().params(
             r#"{"id"?: number (a folder; default: the folder in view)} | {"account": number (all of the account's folders)} — how many messages a folder and each folder under it hold, how many unread, and how much space they take, from what is on this computer; nothing is asked of a server. For an IMAP account that is what was downloaded, which can be only the newest of each folder. Answers {"account", "folder": number | null (null: the account), "name", "rows": [{"id", "name", "path" (the names of the folders from the top, joined by "/"; a name may hold a "/" itself, so "parent" is what to rely on), "parent": number | null, "depth" (0: the folder named, or the account's top folders), "kind", "messages", "unread", "size" (bytes), "unknownSize" (messages whose size isn't known here: a Microsoft account's message of which only the headers are here and whose size its server didn't say, or one too large to download from an IMAP server), "total": {"messages", "unread", "size", "unknownSize"} (with the folders under it), "server"?: {"messages", "unread"} (what a Microsoft account's server counted in it at the last Send/Receive that read it to the end)}] in the folder pane's order, at most 10000 and as deep as the folder pane lists them (32 folders under the top), "total": {"messages", "unread", "size", "unknownSize"} (everything it is about), "more": number (folders left out past 10000)}"#,
         ),
     ]

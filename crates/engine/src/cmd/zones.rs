@@ -27,9 +27,12 @@ const MAX_LABEL: usize = 24;
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("calendar.timeZones", "Time Zones", "Appointment › Options", time_zones)
+            .safe()
             .pure()
             .params(r#"{"query"?: string, "limit"?: number, "id"?: number, "used"?: zone} — the time zones to choose from, the computer's own first, then the ones chosen lately, then west to east: {"zones": [{"id" (the name to give `startZone`, `endZone` and `view.timeZone`), "label", "place", "offset": "UTC-05:00" (now), "minutes", "windows"?: what Windows and Microsoft 365 call it}], "system", "shown" (the zone the calendar is shown in), "recent": [id]}; "query" narrows the list to the zones called like that (any zone of the IANA database can be found by name); with "id": that event's own zones too ({"event": {"startZone", "endZone", "ownTime"?: its times by its own clock}}); "used" notes a zone as chosen lately. An event's zones are set with `calendar.edit`"#),
         CommandSpec::new("view.timeZone", "Time Zone", "File › Options", time_zone)
+            .safe()
+            .says(&["zone", "second"])
             .pure()
             .params(r#"{"zone"?: zone | null (null: this computer's own, followed when it changes), "label"?: string, "second"?: zone | null (a second zone in the calendar's time bar; null: none), "secondLabel"?: string} — the time zone the calendar is shown in. Every timed event stays at its instant and is shown by the new clock; whole-day events stay on their days. Answers {"zone", "label", "follows": bool, "offset", "second": zone | null, "secondLabel", "system"}"#),
     ]

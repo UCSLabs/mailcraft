@@ -14,18 +14,33 @@ use mailcraft_model::{GREY_CATEGORY, Id, MAX_MADE_CATEGORIES, Mailbox, Rgb, cate
 use serde_json::{Value, json};
 
 use super::{bad, done};
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("category.set", "New Category", "Home › Tags", set)
+            .safe()
+            .says(&["name", "account"])
             .params(r##"{"name": string, "color": "#RRGGBB", "account"?: number} — on the list that account's items use (default: the list the accounts without their own share). A Microsoft account's list takes one of the colours `category.list` gives for it, and refuses any change while it is read-only"##),
-        CommandSpec::new("category.rename", "Rename Category", "Home › Tags", rename).params(r#"{"from": string, "to": string, "account"?: number}"#),
-        CommandSpec::new("category.remove", "Delete Category", "Home › Tags", remove).params(r#"{"name": string, "account"?: number}"#),
-        CommandSpec::new("category.addToOutlook", "Add to Outlook", "Home › Tags", add_to_outlook).params(
-            r#"{"name": string, "account": number} — a category of a Microsoft account's list that is kept on this computer only ("outlook": false in `category.list`) goes to its server with the next job, in the nearest of the server's colours"#,
-        ),
-        CommandSpec::new("category.list", "All Categories", "Home › Tags", list).pure().params(
+        // (Asked when it renames a category in Outlook: `agent::classify`, #661.)
+        CommandSpec::new("category.rename", "Rename Category", "Home › Tags", rename)
+            .safe()
+            .says(&["from", "to", "account"])
+            .params(r#"{"from": string, "to": string, "account"?: number}"#),
+        // No Deleted Items to come back from, as `calendar.delete`.
+        CommandSpec::new("category.remove", "Delete Category", "Home › Tags", remove)
+            .asks(Class::Delete)
+            .says(&["name", "account"])
+            .params(r#"{"name": string, "account"?: number}"#),
+        // A category the owner keeps on this computer alone, sent to Outlook (#661). It names the one category
+        // it sends, so it is asked about (`tasks.sendLocal`, the owner's answer for all the tasks kept here, is
+        // never an agent's).
+        CommandSpec::new("category.addToOutlook", "Add to Outlook", "Home › Tags", add_to_outlook)
+            .asks(Class::Send)
+            .says(&["name", "account"])
+            .params(r#"{"name": string, "account": number} — a category of a Microsoft account's list that is kept on this computer only ("outlook": false in `category.list`) goes to its server with the next job, in the nearest of the server's colours"#),
+        CommandSpec::new("category.list", "All Categories", "Home › Tags", list).safe().pure().params(
             r##"{"account"?: number} — answers {"categories": [{"name", "color", "outlook"}], "accounts": the accounts with a list of their own, down the folder pane; for a Microsoft account's list also "readOnly": bool (MailCraft may not change its server's list) and "colors": ["#RRGGBB"] (the colours it takes)}"##,
         ),
     ]

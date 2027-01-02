@@ -21,93 +21,116 @@ const RANGE: &str = r#"{"from"?: number, "to"?: number} (default: the selection)
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("compose.select", "Select Text", "Message", select).pure().params(r#"{"from": number, "to"?: number} (to: the caret, default from)"#).when_writing(needs_doc),
+        CommandSpec::new("compose.select", "Select Text", "Message", select)
+            .safe()
+            .pure()
+            .params(r#"{"from": number, "to"?: number} (to: the caret, default from)"#)
+            .when_writing(needs_doc),
         CommandSpec::new("compose.type", "Type", "Message", type_text)
+            .safe()
             .pure()
             .params(r#"{"text": string, "autoList"?: bool, "autoLink"?: bool, "autoCapitalize"?: bool, "capitalLanguage"?: string} — over the selection, in the formatting at the caret; a line break starts a paragraph (of the same kind; a line break alone in an empty list item ends the list there). "autoList" (the keyboard's, with a space): when the paragraph so far is `* `, `- `, `1. ` or `1) ` in an HTML message and File › Options has Automatic bulleted and numbered lists on, it becomes a list item without the marker, an undo step of its own. "autoLink" (the keyboard's, with a space or line break): a web address just before it (http://, https:// or www.) becomes a link to itself in an HTML message, an undo step of its own. "autoCapitalize" (the keyboard's, with a space or line break): capitalize the first word of a sentence when this option is on, as its own undo step. "capitalLanguage" is its language tag, or the interface's language when omitted"#)
             .when_writing(needs_doc),
         CommandSpec::new("compose.replaceText", "Replace Text at Position", "Message", replace_text)
+            .safe()
             .pure()
             .params(r#"{"from": number, "to": number, "expected": string, "text": string} — replace the expected text at [from, to) as one undo step, preserving the first character's style. Each string is on one line and at most 255 characters. The caret moves to the end of the replacement, and a stale range or different text leaves the body alone"#)
             .when_writing(needs_doc),
         CommandSpec::new("compose.setTableCell", "Edit Table Cell", "Message", set_table_cell)
+            .safe()
             .pure()
             .params(r#"{"at": number, "row": number, "cell": number, "text": string, "more"?: bool} — make the text of one cell of the table standing at position `at` be `text` (`\n` starts a new line). `row` and `cell` count from 0, `cell` over the cells that row has. What is unchanged keeps its look. With `more`, joins the undo step of the last change of that cell"#)
             .when_writing(needs_doc),
         CommandSpec::new("compose.addTableRow", "Add Table Row", "Message", add_table_row)
+            .safe()
             .pure()
             .params(r#"{"at": number} — put an empty row after the last one of the table standing at position `at`; one undo step"#)
             .when_writing(needs_doc),
         CommandSpec::new("compose.addTableColumn", "Add Table Column", "Message", add_table_column)
+            .safe()
             .pure()
             .params(r#"{"at": number} — put an empty column after the last one of the table standing at position `at`; one undo step"#)
             .when_writing(needs_doc),
         CommandSpec::new("compose.delete", "Delete Text", "Message", delete)
+            .safe()
             .pure()
             .params(r#"{"from"?: number, "to"?: number, "forward"?: bool} (default: the selection, else the character before the caret, or after it with forward)"#)
             .when_writing(needs_doc),
-        CommandSpec::new("compose.undo", "Undo Typing", "Message", undo).pure().when_writing(undo_enabled),
-        CommandSpec::new("compose.redo", "Redo Typing", "Message", redo).pure().when_writing(redo_enabled),
-        CommandSpec::new("format.bold", "Bold", "Message › Basic Text", bold).pure().params(RANGE).when_writing(needs_html),
-        CommandSpec::new("format.italic", "Italic", "Message › Basic Text", italic).pure().params(RANGE).when_writing(needs_html),
-        CommandSpec::new("format.underline", "Underline", "Message › Basic Text", underline).pure().params(RANGE).when_writing(needs_html),
+        CommandSpec::new("compose.undo", "Undo Typing", "Message", undo).safe().pure().when_writing(undo_enabled),
+        CommandSpec::new("compose.redo", "Redo Typing", "Message", redo).safe().pure().when_writing(redo_enabled),
+        CommandSpec::new("format.bold", "Bold", "Message › Basic Text", bold).safe().pure().params(RANGE).when_writing(needs_html),
+        CommandSpec::new("format.italic", "Italic", "Message › Basic Text", italic).safe().pure().params(RANGE).when_writing(needs_html),
+        CommandSpec::new("format.underline", "Underline", "Message › Basic Text", underline).safe().pure().params(RANGE).when_writing(needs_html),
         CommandSpec::new("format.size", "Font Size", "Message › Basic Text", size)
+            .safe()
             .pure()
             .params(r#"{"size": number (points, 8–36) | null (the message's own size), "from"?: number, "to"?: number}"#)
             .when_writing(needs_html),
         CommandSpec::new("format.color", "Font Color", "Message › Basic Text", color)
+            .safe()
             .pure()
             .params(r##"{"value": "#rrggbb" | null (the message's own colour), "from"?: number, "to"?: number}"##)
             .when_writing(needs_html),
         CommandSpec::new("format.highlight", "Text Highlight Color", "Message › Basic Text", highlight)
+            .safe()
             .pure()
             .params(r##"{"value": "#rrggbb" | null (no highlight), "from"?: number, "to"?: number}"##)
             .when_writing(needs_html),
         CommandSpec::new("insert.symbol", "Symbol", "Insert › Symbols", symbol)
+            .safe()
             .pure()
             .params(r#"{"char": string (one character)} | {"code": number | "U+20AC"} — put in at the caret, over the selection; a control or format character, a private-use or non-character code point, or white space other than the no-break space is refused"#)
             .when_writing(needs_doc),
         CommandSpec::new("format.font", "Font", "Message › Basic Text", font)
+            .safe()
             .pure()
             .params(r#"{"value": string (a font family, as it is named on this computer — the window offers what is installed; "ui.fonts" over the control port lists them; a family that isn't installed is drawn in the window's own font), or null (the message's own font), "from"?: number, "to"?: number}"#)
             .when_writing(needs_html),
-        CommandSpec::new("format.bullets", "Bullets", "Message › Basic Text", bullets).pure().params(RANGE).when_writing(needs_html),
-        CommandSpec::new("format.numbering", "Numbering", "Message › Basic Text", numbering).pure().params(RANGE).when_writing(needs_html),
+        CommandSpec::new("format.bullets", "Bullets", "Message › Basic Text", bullets).safe().pure().params(RANGE).when_writing(needs_html),
+        CommandSpec::new("format.numbering", "Numbering", "Message › Basic Text", numbering).safe().pure().params(RANGE).when_writing(needs_html),
         CommandSpec::new("format.align", "Align Text", "Message › Basic Text", align)
+            .safe()
             .pure()
             .params(r#"{"value": "left"|"center"|"right", "from"?: number, "to"?: number} — every ordinary paragraph the range (default: the selection) touches; a list item stays left. Kept when sent (text-align) and on a paste, but not for a blank line; a plain-text message has none. Answers {"value"}: the alignment where the range starts. The Commands list doesn't offer it, having no way to say which"#)
             .when_writing(needs_html),
-        CommandSpec::new("format.clear", "Clear All Formatting", "Message › Basic Text", clear).pure().params(RANGE).when_writing(needs_html),
+        CommandSpec::new("format.clear", "Clear All Formatting", "Message › Basic Text", clear).safe().pure().params(RANGE).when_writing(needs_html),
         CommandSpec::new("compose.link", "Link", "Message › Include", link)
+            .safe()
             .pure()
             .params(r#"{"url"?: string (any URI scheme but javascript, vbscript, data, file and cid, e.g. https, mailto, tel, ms-settings; none: remove the link), "from"?: number, "to"?: number}"#)
             .when_writing(needs_html),
         CommandSpec::new("format.indent", "Increase Indent", "Message › Basic Text", indent)
+            .safe()
             .pure()
             .params(r#"{"from"?: number, "to"?: number} — the list items there a level deeper (eight levels)"#)
             .when_writing(needs_html),
         CommandSpec::new("format.outdent", "Decrease Indent", "Message › Basic Text", outdent)
+            .safe()
             .pure()
             .params(r#"{"from"?: number, "to"?: number} — the list items there a level out; from the outermost level, out of the list"#)
             .when_writing(needs_html),
         CommandSpec::new("edit.copy", "Copy", "Message › Clipboard", copy)
+            .safe()
             .pure()
             .params(r#"{"from"?: number, "to"?: number} — answers the selection as {"html", "text"} for the clipboard (HTML only in an HTML message); changes nothing"#)
             .when_writing(needs_doc),
         CommandSpec::new("edit.cut", "Cut", "Message › Clipboard", cut)
+            .safe()
             .pure()
             .params(r#"{"from"?: number, "to"?: number} — answers the selection as edit.copy does, and takes it out of the text"#)
             .when_writing(needs_doc),
         CommandSpec::new("edit.paste", "Paste", "Message › Clipboard", paste)
+            .safe()
             .pure()
             .params(r#"{"html"?: string, "text"?: string} — over the selection; supported HTML formatting includes bold, italic, underline, font, size, colours, links, lists and a paragraph's indent and alignment. The HTML composer keeps bounded tables as selectable objects. One cell copied alone in a spreadsheet goes in as text. Tables flatten to text in plain-text messages and signatures. A plain-text message takes `text` when it comes to something, and the HTML's text otherwise. HTML that comes to no text gives way to `text`, and nothing to paste changes nothing. Web and email addresses in pasted text, or in unlinked pasted HTML, become links in HTML messages and signatures"#)
             .when_writing(needs_doc),
         CommandSpec::new("edit.pastedLook", "Pasted Look", "Message › Clipboard", pasted_look)
+            .safe()
             .pure()
             .params(r#"{"keep": bool} — what the last paste put in had a look of its own (bold, italic, underline, a colour, highlight, font or size, or a table cell's background), and nothing was edited since. `keep: false` takes that look off that text alone, as one undo step: it is written as the rest of the message is (bold, italic, underline, highlights and cell backgrounds go; colour, font and size are the message's own), and a link keeps its address, a list its bullets and a table its cells; `keep: true` leaves it and drops the offer. Answers the selection, as the edits do"#)
             .when_writing(has_pasted_look),
-        CommandSpec::new("compose.formatHtml", "HTML", "Format Text › Format", format_html).pure().when_writing(needs_compose),
-        CommandSpec::new("compose.formatPlain", "Plain Text", "Format Text › Format", format_plain).pure().when_writing(needs_compose),
+        CommandSpec::new("compose.formatHtml", "HTML", "Format Text › Format", format_html).safe().pure().when_writing(needs_compose),
+        CommandSpec::new("compose.formatPlain", "Plain Text", "Format Text › Format", format_plain).safe().pure().when_writing(needs_compose),
     ]
 }
 

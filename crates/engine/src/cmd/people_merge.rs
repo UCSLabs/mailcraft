@@ -37,6 +37,7 @@ use mailcraft_time::Date;
 use serde_json::{Value, json};
 
 use super::{bad, fail};
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Most contacts one merge takes, the kept one with them; a group of more lists this many.
@@ -67,8 +68,9 @@ const SHOWN_CHARS: usize = 2000;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("people.findDuplicates", "Find Duplicate Contacts", "People", find_duplicates).pure().params(FIND),
-        CommandSpec::new("people.merge", "Merge Contacts", "Home › Actions", merge).params(MERGE),
+        CommandSpec::new("people.findDuplicates", "Find Duplicate Contacts", "People", find_duplicates).safe().pure().params(FIND),
+        // A merge removes the contacts merged into the kept one.
+        CommandSpec::new("people.merge", "Merge Contacts", "Home › Actions", merge).asks(Class::Delete).says(&["keep", "others"]).params(MERGE),
     ]
 }
 

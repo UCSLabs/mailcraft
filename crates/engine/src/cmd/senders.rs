@@ -9,6 +9,7 @@ use mailcraft_model::{Account, AccountKind, MAX_SENDER_ADDRESSES, SenderAddress,
 use serde_json::{Value, json};
 
 use super::bad;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Longest a name or signature name in the params may be before it is cut.
@@ -17,11 +18,14 @@ const MAX_FIELD: usize = 1_000;
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("account.senderAddresses", "Sender Addresses", "File › Account Settings", list)
+            .safe()
             .pure()
             .params(r#"{"id": number} — the account's own address and its other sender addresses: {"email", "displayName", "addresses": [{"email", "displayName"?, "signature"?, "kind": "alias" | "sendAs"}], "takes": bool (whether it sends from them: an IMAP account; not a Microsoft, Exchange or JMAP account, nor a shared mailbox), "fromServer": bool (whether they are the identities its server lists, read on Send/Receive, each an alias: a JMAP account), "told": [string] (other addresses its calendar server says are the owner's: left out of a Reply All too, never sent from)}"#),
-        CommandSpec::new("account.setSenderAddresses", "Set Sender Addresses", "File › Account Settings", set).params(
-            r#"{"id": number, "addresses": [{"email": string, "displayName"?: string (default: the account's), "signature"?: string (a signature's name, for its new messages, replies and forwards; default: the account's), "kind"?: "alias" | "sendAs" (default: "alias")}]} — the other addresses an IMAP account sends from over the same sign-in, in place of those it had; at most 50, each an address once, never the account's own. An alias is another address of the owner's own mailbox and counts as the owner's own (left out of a Reply All, as the account's own address is); a send-as address belongs to others (a distribution list, a group, another person's mailbox) and is only offered in From. A new message is from the account's own address unless From says otherwise; a reply or forward is from the alias the original was sent to (its To, then Cc, then its X-Original-To and Delivered-To headers), and from the account's own address when it was sent to a send-as address. Answers as account.senderAddresses, without `told`"#,
-        ),
+        // Who the owner's mail can say it is from (#797).
+        CommandSpec::new("account.setSenderAddresses", "Set Sender Addresses", "File › Account Settings", set)
+            .asks(Class::Accounts)
+            .says(&["addresses"])
+            .params(r#"{"id": number, "addresses": [{"email": string, "displayName"?: string (default: the account's), "signature"?: string (a signature's name, for its new messages, replies and forwards; default: the account's), "kind"?: "alias" | "sendAs" (default: "alias")}]} — the other addresses an IMAP account sends from over the same sign-in, in place of those it had; at most 50, each an address once, never the account's own. An alias is another address of the owner's own mailbox and counts as the owner's own (left out of a Reply All, as the account's own address is); a send-as address belongs to others (a distribution list, a group, another person's mailbox) and is only offered in From. A new message is from the account's own address unless From says otherwise; a reply or forward is from the alias the original was sent to (its To, then Cc, then its X-Original-To and Delivered-To headers), and from the account's own address when it was sent to a send-as address. Answers as account.senderAddresses, without `told`"#),
     ]
 }
 

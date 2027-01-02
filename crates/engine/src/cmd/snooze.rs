@@ -91,15 +91,20 @@ pub const MOST_RETURNED_AT_ONCE: usize = 1_000;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // Snoozing is filing, like a move (#949): into the Snoozed folder, and back by itself.
         CommandSpec::new("mail.snooze", "Snooze", "Home › Tags", snooze)
+            .safe()
+            .names_messages()
             .params(
                 r#"{"until": number (seconds since 1970, UTC) | "YYYY-MM-DDTHH:MM" (this computer's time, or with an offset), "ids"?: [number]} (default: the selected messages; for a conversation's row selected (closed), the messages it shows). The messages move to the account's Snoozed folder (made when missing) and come back at `until`, unread, to the folder they came from. `until` must be in the future and is brought back to five years ahead. Refused for a message being written, one in an Outbox, and one a JMAP account's server has (it can't be moved yet)"#,
             )
             .selection(needs_snoozable),
         CommandSpec::new("mail.unsnooze", "Return Now", "Home › Tags", unsnooze)
+            .safe()
+            .names_messages()
             .params(r#"{"ids"?: [number]} (default: the selected messages) — snoozed messages come back now, as at their Return time. Refused when none is snoozed"#)
             .selection(needs_message),
-        CommandSpec::new("mail.returnDue", "Return Snoozed Mail", "Send / Receive", return_due).pure().params(
+        CommandSpec::new("mail.returnDue", "Return Snoozed Mail", "Send / Receive", return_due).safe().pure().params(
             r#"{} — brings back every snoozed message whose Return time has come (at most 1,000 at a time), also those that came due while MailCraft was closed, and calls off the snooze of mail moved out of the Snoozed folder. Answers `returned` (the messages, to alert about) and `calledOff`"#,
         ),
     ]

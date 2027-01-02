@@ -25,13 +25,18 @@ const MAX_SHOWN: usize = 200;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // What a Microsoft account's server is told of its categories, and whether its list may be changed
+        // (#661): the host's to say, never an agent's.
         CommandSpec::new("sync.categoryChanges", "Category Changes to Send", "Send / Receive", category_changes_command)
+            .never()
             .reads()
             .params(r##"{"account": number} — what that Microsoft account's server is to be told of its list of categories: {"account", "email", "changes": [{"kind": "create"|"color"|"delete", "name": string, "color": "#RRGGBB"}]}; none while the list is read-only here"##),
         CommandSpec::new("sync.applyCategoryChanges", "Apply Sent Category Changes", "Send / Receive", apply_category_changes_command)
+            .never()
             .pure()
             .params(r##"{"result": CategoriesUploaded} — what a host heard from the server: {"account": number, "email"?: string, "outcomes": [{"kind", "name", "color", "result": "done"|"denied"|"failed"|"refused", "error"?: string, "found"?: bool (a creation the server had that name for already: done, in the server's colour)}]} — answers {"done", "messages": [string] (what went wrong), "notices": [string] (news only: a name Outlook had already keeps Outlook's colour)}"##),
         CommandSpec::new("sync.categoryWrites", "Category Changes Allowed", "Send / Receive", category_writes_command)
+            .never()
             .pure()
             .params(r#"{"account": number, "allowed": bool} — whether the sign-in of that Microsoft account covers changing its server's list of categories, as the host found; without it the list is read-only here"#),
     ]

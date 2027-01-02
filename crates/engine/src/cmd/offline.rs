@@ -22,6 +22,7 @@ use mailcraft_model::{AccountKind, Id, KeepOffline, MAX_IMAP_MESSAGE, Message, O
 use serde_json::{Value, json};
 
 use super::{bad, fail, graph_down};
+use crate::agent_rules::Class;
 use crate::{CmdResult, CommandSpec, Session, p};
 
 /// Most messages one `account.thinOffline` takes back.
@@ -29,11 +30,14 @@ const MOST: usize = 100_000;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // Mail to keep offline (#143): what is kept on this computer; the server keeps it all.
         CommandSpec::new("account.thinOffline", "Remove Older Mail from This Computer", "File › Info", thin_offline)
+            .asks(Class::Accounts)
             .pure()
             .params(r#"{"account"?: number (and the shared mailboxes opened through it; default every account), "most"?: number (default and at most 100000)} — mail of a Microsoft, Exchange server or IMAP account older than its mail to keep offline goes back to its headers and preview here, and its content files leave the disk once the mailbox is saved; it stays on the server and is fetched again when it is opened. Never mail the server lacks (local folders, Drafts, the Outbox, held messages), the message shown, or one fetched this session by opening it (that goes back the next time the mailbox is opened). Not an undo step. The window runs it at start, once a day, and when its owner shortens the window. Answers {"thinned": number, "bytes": number, "left": number (still to go, past "most")}"#)
             .when(has_window_account),
         CommandSpec::new("account.offlineSize", "Space Older Mail Takes", "File › Info", offline_size)
+            .safe()
             .pure()
             .params(r#"{"account": number, "keepOffline": "3d"|"1w"|"2w"|"1m"|"3m"|"6m"|"12m"|"2y"|"5y"|"10y"|"all"} — how much of the account's mail kept in full here (with the shared mailboxes opened through it) would go back to its headers and preview with that window; changes nothing. Answers {"messages": number, "bytes": number, "size": string ("1.2 GB"), "window": string ("3 months")}"#),
     ]

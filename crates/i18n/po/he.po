@@ -30791,19 +30791,19 @@ msgid "it can't take it"
 msgstr "לא ניתן לקבל זאת"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "הפעולה משנה חשבון או פרטי התחברות"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "הפעולה משנה אפשרויות, חתימות או כללים"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "הפעולה לוחצת או מקלידה בחלון"
@@ -30821,7 +30821,7 @@ msgid "it could not be removed"
 msgstr "לא ניתן היה להסיר אותו"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "הפעולה מוחקת לצמיתות"
@@ -30911,7 +30911,7 @@ msgid "it moves mail to more than one folder"
 msgstr "הוא מעביר דואר ליותר מתיקייה אחת"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "הפעולה פותחת, מחליפה או שומרת את קובץ תיבת הדואר"
@@ -30941,7 +30941,7 @@ msgid "it stopped unexpectedly"
 msgstr "הפעולה הופסקה באופן בלתי צפוי"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "הפעולה מעבירה את החלון מההודעה שהבעלים כותב"
@@ -30977,7 +30977,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "היא הייתה אמורה להיות מוצפנת ולא הוצפנה, ולכן לא נשלחה"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "הפעולה כותבת לאנשים אחרים או פונה לאינטרנט"

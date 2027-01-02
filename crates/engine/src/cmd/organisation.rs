@@ -11,6 +11,7 @@ use mailcraft_model::organisation::{
 use serde_json::{Value, json};
 
 use super::bad;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Longest an entry of a list in the params may be before it is cut.
@@ -21,13 +22,17 @@ const MAX_GIVEN: usize = 4 * MAX_SERVER_ADDRESSES;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("mail.organisation", "Your Organisation", "File › Options", organisation).reads().params(
+        // What counts as the owner's organisation: read, never changed.
+        CommandSpec::new("mail.organisation", "Your Organisation", "File › Options", organisation).safe().reads().params(
             r#"{} -- what counts as the owner's organisation for the External tag and the send warnings: {"domains": [the domains the owner added], "accounts": [{"id", "email", "serverAddresses": [what the account's server says its mailbox takes mail at] | null (not read yet)}], "organisation": [every domain that counts, sorted]}"#,
         ),
-        CommandSpec::new("mail.setOrganisationDomains", "Set Organisation Domains", "File › Options", set_domains).params(
+        // The domains counted as inside the organisation: an agent must not be able to quiet the External tag
+        // or the send warnings on its own.
+        CommandSpec::new("mail.setOrganisationDomains", "Set Organisation Domains", "File › Options", set_domains).asks(Class::Settings).params(
             r#"{"domains": [string]} -- the domains the owner adds to their organisation, in place of those they had: mail from them (and from domains under them) is not tagged External, and people there are not outsiders to the send warnings. At most 100; each a domain of two labels or more, in any letter case, an @ before it allowed; never a public mail provider's or a suffix anybody may have a name under (co.uk). Answers as mail.organisation"#,
         ),
-        CommandSpec::new("account.setServerAddresses", "Addresses From the Server", "File › Options", set_server_addresses).pure().params(
+        // What an account's server said its mailbox takes mail at: the host's to say.
+        CommandSpec::new("account.setServerAddresses", "Addresses From the Server", "File › Options", set_server_addresses).never().pure().params(
             r#"{"id": number, "addresses": [string], "lookedUp"?: bool} -- the host's, and no step of Undo: what the account's server says its mailbox takes mail at besides its own address (an Exchange server's proxy addresses), in place of what it said before. `lookedUp`: they come from a look-up of the account's own address, not the address list's entry of it, and are kept only while the address list has said nothing. Each an address, kept in lower case once, never the account's own, at most 100. They count as the owner's own addresses, and their domains as the organisation's. Answers as mail.organisation"#,
         ),
     ]

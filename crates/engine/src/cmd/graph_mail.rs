@@ -35,18 +35,23 @@ use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // The host's side of a synchronisation, as `sync.request`.
         CommandSpec::new("sync.graphRequest", "Send/Receive with Microsoft Graph", "Send / Receive", request)
+            .never()
             .pure()
             .params(r#"{"account"?: number} — for an account kept in step through Microsoft Graph: answers what a host should change and read there"#)
             .when(has_graph_account),
         CommandSpec::new("sync.applyGraph", "Apply Send/Receive with Microsoft Graph", "Send / Receive", apply)
+            .never()
             .pure()
             .params(r#"{"result": GraphMailResult}"#),
         CommandSpec::new("sync.graphFetchRequest", "Download Messages in Full", "Send / Receive", fetch_request)
+            .never()
             .pure()
             .params(r#"{"account"?: number, "message"?: number (one message, at once), "most"?: number (default 10)} — answers which messages a host should fetch whole: the one asked for, or the next ones in the background (not fetched, within the account's Download messages in full, newest first)"#)
             .when(has_graph_account),
         CommandSpec::new("sync.applyGraphFetch", "Apply Downloaded Messages", "Send / Receive", apply_fetch)
+            .never()
             .pure()
             .params(r#"{"result": GraphFetchResult}"#),
     ]

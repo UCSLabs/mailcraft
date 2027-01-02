@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! What a question says of a call's params. A command with a sentence of its own says some of them
-//! in words: those listed here ([`WORDS`]). Every other one the call gives is added to the
+//! in words: those it lists ([`crate::CommandSpec::says`]). Every other one the call gives is added to the
 //! sentence as it came ([`rest`]), so that a param nobody thought of, or one added later, is in
 //! front of the owner rather than left out; and a command without a sentence shows its whole call.
 //! Nothing is cut on the way: what is too long to read is refused ([`super::MAX_QUESTION`]).
 
 use serde_json::Value;
 
-use super::{clock, escaped, named, plain, quoted};
+use super::{clock, escaped, named, plain, quoted, rules};
 use crate::{Session, p};
 
 /// Params said in words, or that say nothing of the call to the owner, whichever command has them:
@@ -16,93 +16,13 @@ use crate::{Session, p};
 /// named; the window adds `unsaved` (said after it) and the answers to its send warnings itself.
 pub(super) const ALWAYS: &[&str] = &["id", "ids", "items", "compose", "send", "unsaved", "confirmed", "moveToBcc"];
 
-/// By command, the params its own sentence says in words. (Tests hold each to it:
-/// `said_tests.rs`.)
-pub(super) const WORDS: &[(&str, &[&str])] = &[
-    ("keys.import", &["address", "data"]),
-    ("keys.remove", &["address", "fingerprint"]),
-    ("compose.sendLater", &["at"]),
-    ("compose.sign", &["value"]),
-    ("compose.close", &["discard"]),
-    ("mail.react", &["emoji"]),
-    ("mail.setSendTime", &["at"]),
-    ("mail.move", &["folder"]),
-    ("mail.copy", &["folder"]),
-    ("mail.unsubscribe", &[]),
-    ("mail.categorize", &["category"]),
-    ("mail.removeImportedDuplicates", &["folder", "preview"]),
-    ("ui.unsubscribe", &["message"]),
-    ("ui.unsubscribeMany", &["mail"]),
-    ("file.import", &["folder", "data"]),
-    ("file.new", &["discard"]),
-    ("file.open", &["name", "data", "discard"]),
-    ("account.setAutomaticReplies", &["account", "status", "start", "end", "internal", "external", "audience"]),
-    ("account.add", ACCOUNT),
-    ("account.edit", ACCOUNT_EDIT),
-    ("account.addSharedMailbox", &["address"]),
-    ("account.removeSharedMailbox", &["address"]),
-    ("account.archive.hide", &["account"]),
-    ("account.archive.show", &["account"]),
-    ("account.setSenderAddresses", &["addresses"]),
-    ("account.graphSwitch", &["account", "answer"]),
-    ("ui.switchToGraph", &["account", "answer"]),
-    ("ui.allowSync", &["account"]),
-    ("ui.allowTasks", &["account"]),
-    ("ui.allowRules", &["account"]),
-    ("ui.allowAutomaticReplies", &["account"]),
-    ("ui.allowSharedSend", &["account"]),
-    ("ui.allowSharedCalendars", &["account"]),
-    ("ui.eventWindow", &["do", "attendees"]),
-    ("ui.dialog", &["name"]),
-    ("calendar.new", MEETING),
-    ("calendar.newMeeting", MEETING),
-    ("people.meeting", MEETING),
-    ("calendar.edit", &["attendees", "optional"]),
-    ("calendar.forward", &["to"]),
-    ("calendar.respond", &["message", "response"]),
-    ("calendar.propose", &["message", "response"]),
-    ("calendar.delete", &["scope", "occurrence", "decline"]),
-    ("calendar.paste", &["start", "calendar", "cut"]),
-    ("calendar.openShared", &["address"]),
-    // (The host alone: the rest of an address may hold a secret.)
-    ("calendar.subscribe", &["address"]),
-    ("calendar.subscriptionSettings", &["address"]),
-    ("calendar.removeShared", &["address"]),
-    ("calendar.hideListedCopy", &["address", "hide"]),
-    ("people.merge", &["keep", "others"]),
-    ("people.moveToFolder", &["folder"]),
-    ("people.categorize", &["category"]),
-    ("tasks.new", &["account"]),
-    ("tasks.categorize", &["category"]),
-    ("category.set", &["name", "account"]),
-    ("category.remove", &["name", "account"]),
-    ("category.rename", &["from", "to", "account"]),
-    ("category.addToOutlook", &["name", "account"]),
-    ("view.timeZone", &["zone", "second"]),
-    ("rules.add", RULE),
-    ("rules.edit", RULE),
-    ("rules.fromMessage", &["folder", "server"]),
-    ("rules.run", &["folder", "everyAccount"]),
-    ("rules.move", &["direction"]),
-    ("rules.keepOnServer", &["account"]),
-    ("rules.enable", &["value"]),
-    ("junk.add", &["list", "entry", "account"]),
-    ("junk.remove", &["list", "entry", "account"]),
-];
-
-const MEETING: &[&str] = &["title", "start", "attendees", "optional"];
-const RULE: &[&str] = &["name", "conditions", "exceptions", "actions", "alert", "account", "server"];
-/// (An account's servers and how it signs in are shown as they came too, beside the sentence: a
-/// user name, a port or a path is said nowhere else.)
-const ACCOUNT: &[&str] = &["email", "alwaysCc"];
-const ACCOUNT_EDIT: &[&str] = &["alwaysCc"];
 /// An account's sign-in, which [`super::sign_in_said`] says only what changes of: left out when
 /// the sentence has the whole value ([`rest`]).
 const SIGN_IN: &[&str] = &["clientId", "issuer", "authorizeUrl", "tokenUrl", "revokeUrl", "scopes"];
 
 /// Whether the sentence of `id` says its param `key` in words.
 pub fn in_words(id: &str, key: &str) -> bool {
-    ALWAYS.contains(&key) || WORDS.iter().any(|(command, keys)| *command == id && keys.contains(&key))
+    ALWAYS.contains(&key) || rules::of(id).is_some_and(|r| r.says.contains(&key))
 }
 
 /// Whether `value` is a secret by what it is called: said to be there, never what it is.

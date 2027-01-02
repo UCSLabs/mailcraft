@@ -30136,19 +30136,19 @@ msgid "it can't take it"
 msgstr "het kan het niet aannemen"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "het wijzigt een account of een aanmelding"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "het wijzigt opties, handtekeningen of regels"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "het klikt of typt in het venster"
@@ -30166,7 +30166,7 @@ msgid "it could not be removed"
 msgstr "het kon niet worden verwijderd"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "het verwijdert definitief"
@@ -30255,7 +30255,7 @@ msgid "it moves mail to more than one folder"
 msgstr "hij verplaatst e-mail naar meer dan één map"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "het opent, vervangt of slaat het postvakbestand op"
@@ -30285,7 +30285,7 @@ msgid "it stopped unexpectedly"
 msgstr "het is onverwacht gestopt"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "het haalt het venster weg bij het bericht dat de eigenaar aan het schrijven is"
@@ -30321,7 +30321,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "het moest worden versleuteld en dat is niet gebeurd, dus het is niet verzonden"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "het schrijft naar andere mensen of benadert het web"

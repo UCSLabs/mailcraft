@@ -51,25 +51,34 @@ pub const CALENDAR_COLORS: [(&str, Rgb); 9] = [
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("calendar.calendars", "List Calendars", "Calendar", list)
+            .safe()
             .pure()
             .params(r##"{} — the calendars as the side pane lists them, and how those that are shown are arranged: {"groups": [{"title", "account": number | null, "calendars": [{"id", "name", "color": "#RRGGBB" (as shown), "ownColor": bool, "visible", "readOnly", "rights": "freeBusy"|"read"|"edit", "owner": {"address", "name"} | null, "current", "subscription": {"host", "intervalMinutes", "checked": seconds (0: never), "events", "capped": bool, "failure": string | null} | null (set for a calendar subscribed to on the web)}]}], "panes": [{"calendars": [number], "front": number}], "overlay": bool}"##),
         CommandSpec::new("calendar.showOnly", "Show Only This Calendar", "Home › Manage Calendars", show_only)
+            .safe()
             .params(r#"{"id": number} — that calendar is shown and every other one hidden"#),
         CommandSpec::new("calendar.color", "Calendar Colour", "Home › Manage Calendars", color)
+            .safe()
             .params(r##"{"id": number, "color": "#RRGGBB" | null} — the colour that calendar is shown in here, whatever its server says; null takes the choice back"##),
         CommandSpec::new("view.overlay", "Overlay", "View › Arrangement", overlay)
+            .safe()
             .reads()
             .params(r#"{"calendar"?: number, "value"?: bool} — with a calendar: lay it over the calendars that are overlaid already (over the first one shown when none is), or with "value": false put it back beside them (default: the other way than it is); without: every calendar that is shown lies over the others (default), or none does"#),
         CommandSpec::new("view.sideBySide", "Side-by-Side", "View › Arrangement", side_by_side)
+            .safe()
             .reads()
             .params("{} — every calendar that is shown stands beside the others, each in a block of its own"),
         CommandSpec::new("view.frontCalendar", "Bring Calendar to Front", "View › Arrangement", front)
+            .safe()
             .reads()
             .params(r#"{"calendar": number} — of the calendars that lie over one another, the one whose items are in front; it is also the one being worked in, when it can be changed"#),
         CommandSpec::new("view.workHours", "Working Hours", "File › Options", work_hours_command)
+            .safe()
             .pure()
             .params(r#"{"own"?: bool} — "own": true uses the working hours of the local options even when the account's mailbox has its own, false the mailbox's when it has (default: as it is). Answers the hours in effect: {"days": ["Mon", …], "start": "HH:MM", "end": "HH:MM", "from": "mailbox" | "options", "own": bool}"#),
+        // The host's side of a synchronisation, as `sync.request`.
         CommandSpec::new("sync.applyMailboxSettings", "Apply Downloaded Mailbox Settings", "Send / Receive", apply_settings_command)
+            .never()
             .pure()
             .params(r#"{"account": number, "email"?: string, "workingHours": {"days": ["monday", …], "start": "HH:MM", "end": "HH:MM", "zone"?: string (what the mailbox calls the time zone they are in), "offset"?: minutes east of UTC of that zone now (without it the times are taken as this computer's)} | null (none: the local options are used)} — the working hours an account's mailbox has, as a host brought them from its server (`mailcraft-net`'s `graph::mailbox_settings`)"#),
     ]

@@ -3,7 +3,7 @@
 //! A question leaves nothing of its call out, and cuts nothing of it. Every command an agent can
 //! be asked about is held to it, by the params its documentation names:
 //! - a param its sentence doesn't say in words is shown as it came ([`said::rest`]);
-//! - one it says in words ([`said::WORDS`]) has a row in [`ROWS`] that shows it does;
+//! - one it says in words ([`crate::CommandSpec::says`]) has a row in [`ROWS`] that shows it does;
 //! - a command that is asked about with no sentence of its own is in [`SHOWS_ITS_CALL`].
 //!
 //! So a command or a param added later fails here until it is listed.
@@ -538,7 +538,7 @@ fn refused_for_its_length(s: &mut Session, id: &str, params: &Value) -> bool {
 
 #[test]
 fn a_question_says_every_param_its_sentence_says_in_words() {
-    let words: BTreeSet<(&str, &str)> = said::WORDS.iter().flat_map(|(id, keys)| keys.iter().map(move |key| (*id, *key))).collect();
+    let words: BTreeSet<(&str, &str)> = rules::all().flat_map(|(id, r)| r.says.iter().map(move |key| (id, *key))).collect();
     let mut rows = BTreeSet::new();
     for (ids, keys, _) in ROWS {
         for pair in ids.iter().flat_map(|id| keys.iter().map(move |key| (*id, *key))) {

@@ -25,6 +25,7 @@ macro_rules! failed {
 }
 
 pub mod agent;
+pub mod agent_rules;
 pub mod arrivals;
 pub mod attext;
 pub mod catalog;
@@ -226,6 +227,17 @@ pub struct CommandSpec {
     /// It acts on a message being written (#286): it takes an optional `compose` id naming which
     /// one ([`Session::run`]), and an agent names it whenever more than one is open.
     pub writing: bool,
+    /// What an agent may do with it ([`CommandSpec::safe`], [`CommandSpec::asks`],
+    /// [`CommandSpec::never`]). `None`: not decided, and so refused (a test fails).
+    pub agent: Option<agent_rules::Access>,
+    /// What an agent may do with it was said more than once (a merge gone wrong): a test fails.
+    pub agent_twice: bool,
+    /// Whether an agent names the messages it acts on ([`CommandSpec::names_messages`]).
+    pub names: agent_rules::Names,
+    /// Its param that names a file on disk, and what for ([`CommandSpec::file`]).
+    pub file: Option<(&'static str, agent_rules::FileUse)>,
+    /// The params that the question about it says in words ([`CommandSpec::says`]).
+    pub says: &'static [&'static str],
     pub run: fn(&mut Session, &Value) -> CmdResult,
 }
 
@@ -246,8 +258,55 @@ impl CommandSpec {
             enabled: always,
             selection: false,
             writing: false,
+            agent: None,
+            agent_twice: false,
+            names: agent_rules::Names::Any,
+            file: None,
+            says: &[],
             run,
         }
+    }
+    const fn allows(mut self, access: agent_rules::Access) -> Self {
+        self.agent_twice = self.agent.is_some();
+        self.agent = Some(access);
+        self
+    }
+    /// An agent runs it unasked: reading, searching, flagging, filing, local edits, ordinary
+    /// synchronisation. What only the params and the mailbox can tell is [`agent::classify`]'s.
+    pub const fn safe(self) -> Self {
+        self.allows(agent_rules::Access::Safe)
+    }
+    /// An agent runs it only with the owner's yes, asked for as `class`.
+    pub const fn asks(self, class: agent_rules::Class) -> Self {
+        self.allows(agent_rules::Access::Owner(class))
+    }
+    /// Not for agents at all, asked or not.
+    pub const fn never(self) -> Self {
+        self.allows(agent_rules::Access::Never)
+    }
+    /// It destroys, moves, sends from or opens messages, or is costly: an agent names the
+    /// messages (`ids`, or `id`), never leaving them to the window's selection, which the owner may
+    /// have changed a moment ago (#620). The owner's own runs keep the selection.
+    pub const fn names_messages(mut self) -> Self {
+        self.names = agent_rules::Names::Messages;
+        self
+    }
+    /// [`CommandSpec::names_messages`], and it acts on one message ([`p::message_strict`]).
+    pub const fn names_one_message(mut self) -> Self {
+        self.names = agent_rules::Names::OneMessage;
+        self
+    }
+    /// `param` names a file on disk, which an agent never does. (`folder.select`'s `path` is a
+    /// folder of the mailbox, not a file.)
+    pub const fn file(mut self, param: &'static str, used: agent_rules::FileUse) -> Self {
+        self.file = Some((param, used));
+        self
+    }
+    /// The params that the question to the owner about it says in words, in a sentence of its own
+    /// (`agent::describe`); any other is shown as it came. (Tests hold each to it: `said_tests.rs`.)
+    pub const fn says(mut self, params: &'static [&'static str]) -> Self {
+        self.says = params;
+        self
     }
     pub const fn key(mut self, s: &'static str) -> Self {
         self.shortcut = s;
@@ -334,10 +393,10 @@ impl Registry {
 /// Add `agent` (`"safe"`, `"owner"`, `"never"`) and, for `"owner"`, `needs` (the `--allow`
 /// class) to a command's description.
 pub fn agent_fields(v: &mut Value, id: &str) {
-    let a = agent::access(id).unwrap_or(agent::Access::Never);
+    let a = agent::access(id).unwrap_or(agent_rules::Access::Never);
     if let Some(o) = v.as_object_mut() {
         o.insert("agent".into(), Value::from(a.label()));
-        if let agent::Access::Owner(c) = a {
+        if let agent_rules::Access::Owner(c) = a {
             o.insert("needs".into(), Value::from(c.as_str()));
         }
     }

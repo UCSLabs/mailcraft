@@ -38,6 +38,7 @@ use mailcraft_model::{FolderKind, Id, Message};
 use serde_json::{Value, json};
 
 use super::{bad, fail, needs_compose};
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Prefs, Session, p};
 
 /// How soon a Send time may be: a minute from now.
@@ -50,20 +51,37 @@ pub const LATE_AFTER: i64 = 120;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // Delay Delivery: a time on the message being written; nothing goes until Send, which is asked about
+        // (#950).
         CommandSpec::new("compose.delay", "Delay Delivery", "Options › More Options", delay)
+            .safe()
             .pure()
             .params(r#"{"at": number | null} — the message being written is not sent before this time (seconds since 1970, in the future and within a year); null takes the delay off. Kept with its draft. Answers {"sendAt": number | null}"#)
             .when_writing(needs_compose),
+        // Send, not before a time (#950).
         CommandSpec::new("compose.sendLater", "Send Later", "Message", send_later)
+            .asks(Class::Send)
+            .says(&["at"])
             .params(r#"{"at": number} — Send, but not before that time (seconds since 1970, in the future and within a year): the message waits in the Outbox, can be changed or cancelled there, and goes at its time if MailCraft is running, else at the next run after it. Answers as Send does, with "sendAt""#)
             .when_writing(needs_compose),
+        // A new time for mail waiting in the Outbox, which may be sooner (#950).
         CommandSpec::new("mail.setSendTime", "Change Send Time", "Mail", set_time)
+            .asks(Class::Send)
+            .names_one_message()
+            .says(&["at"])
             .params(r#"{"id": number, "at": number | null} — a message waiting in the Outbox goes not before `at` (seconds since 1970, in the future and within a year); null lets it go at the next run. One that is being sent, held, or that the server delivered is refused. Answers {"id", "sendAt"}"#),
+        // A message waiting in the Outbox goes back to Drafts and is not sent (#950).
         CommandSpec::new("mail.cancelSend", "Cancel Send", "Mail", cancel)
+            .safe()
+            .names_one_message()
             .params(r#"{"id": number} — a message waiting in the Outbox, or one held because it couldn't go as it was before anything of it was sent (#1686), goes back to Drafts, without its time, and is not sent. One that is being sent, one that may already have gone (a lost answer, a 5xx or other hold), or one the server delivered is refused. Answers {"id", "draft": true}"#),
+        // The message Send put in the Outbox for its wait is taken back and opened to write again (#950).
         CommandSpec::new("compose.undoSend", "Undo Send", "Message", undo_send)
+            .safe()
             .params(r#"{} — takes back the message that Send put in the Outbox for the wait before sending (sync.waitBeforeSending), while its time has not come: it goes back to Drafts and opens to be written again. Refused when nothing waits or it is on its way. Answers as Open Draft does"#),
+        // Wait before sending (Undo Send): turned off, what is sent goes at the next run (#950).
         CommandSpec::new("sync.waitBeforeSending", "Wait Before Sending", "Send / Receive › Preferences", wait_before_sending)
+            .asks(Class::Settings)
             .pure()
             .params(r#"{"seconds": 0 | 5 | 10 | 15 | 20 | 30 | 60 | 120} — how long a message waits in the Outbox after Send, with Undo Send; 0 (as it is until the owner turns it on) sends at once. Kept between runs; not an undo step. Answers {"seconds"}"#),
     ]
