@@ -4,7 +4,8 @@
 
 A JMAP account is one whose server speaks JMAP (RFC 8620 and RFC 8621) over HTTPS. MailCraft reads
 such an account in the desktop app and in the browser build, takes what you change in its mail up
-to its server, and sends mail through it. The command line has no way to reach a JMAP server yet:
+to its server, and sends mail through it. What has been seen by hand on particular JMAP servers
+is in [jmap-servers.md](jmap-servers.md). The command line has no way to reach a JMAP server yet:
 `mailcraft-cli sync` refuses it.
 
 ## What works
