@@ -75,7 +75,7 @@ pub fn media_lists(html: &str) -> Vec<String> {
 pub use preview::{MAX_PREVIEW_CHARS, preview, text_preview};
 pub use quote::{WrittenPicture, quotable, quotable_in, quotable_with_pictures, signature_file_picture, signature_html, split_draft_quote};
 pub use shown::{
-    MAX_PICTURES, MAX_STAND_IN_CHARS, Shown, Withheld, is_offered, never_shows_text_part, shown, shown_counted, shown_text, shows_html,
+    MAX_PICTURES, MAX_STAND_IN_CHARS, Shown, Withheld, is_offered, never_shows_text_part, shown, shown_counted, shown_in, shown_text, shows_html,
     stand_in_label,
 };
 pub use style::{MAX_FAMILIES, MAX_FONT_PX};

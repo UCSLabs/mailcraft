@@ -14525,6 +14525,12 @@ msgid "Not Started"
 msgstr "Nem kezdődött"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not a Teams link."
+msgstr "Ez nem Teams-hivatkozás."
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
@@ -15365,7 +15371,7 @@ msgid "Online Archive – {address}"
 msgstr "Online archívum – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "Online értekezlet"
@@ -26379,6 +26385,30 @@ msgstr "Ezt a találkozót a szervezője húzta le."
 #, fuzzy
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "A találkozó naptára ezen a számítógépen van, ami nem tudja megmondani, mikor vannak mások elfoglaltak: csak a saját naptárad van feltüntetve."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
+msgstr "Az értekezlet leírásában több Teams-értekezlet hivatkozása is szerepel, így nem egyértelmű, melyikhez kell csatlakozni. Válassza ki a megfelelőt a leírásból."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "Az értekezlet leírása túl hosszú vagy túl sok hivatkozást tartalmaz ahhoz, hogy a program teljesen elolvassa, ezért nem vesz belőle csatlakozási hivatkozást."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr "Az értekezlethez való csatlakozás hivatkozása ide vezet: {host}, nem a Teamsbe."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
+msgstr "Az értekezlethez való csatlakozás hivatkozása elrejti, hová vezet, ezért lehet, hogy nem a Teamsbe. Ha megbízik benne, nyissa meg az értekezletből."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -37510,6 +37540,10 @@ msgstr "−Sorok"
 #~ msgid_plural "{n} Public keys were imported."
 #~ msgstr[0] "{n} nyilvános kulcs importálva."
 #~ msgstr[1] "{n} nyilvános kulcs importálva."
+
+#, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "Az értekezlet leírása túl hosszú ahhoz, hogy a program teljesen elolvassa, ezért nem vesz belőle csatlakozási hivatkozást."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

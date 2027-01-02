@@ -14047,6 +14047,12 @@ msgid "Not Started"
 msgstr "Non commencée"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not a Teams link."
+msgstr "Ce n'est pas un lien Teams."
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
@@ -14884,7 +14890,7 @@ msgid "Online Archive – {address}"
 msgstr "Archive en ligne – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "Réunion en ligne"
@@ -25807,6 +25813,30 @@ msgstr "Cette réunion a été annulée par son organisateur."
 #, fuzzy
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "Le calendrier de cette réunion est conservé sur cet ordinateur, qui ne peut pas savoir quand les autres personnes sont occupées : seul votre propre calendrier est affiché."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
+msgstr "La description de cette réunion contient des liens vers plusieurs réunions Teams, il n'y en a donc pas une seule à rejoindre. Choisissez la bonne dans la description."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "La description de cette réunion est trop longue ou contient trop de liens pour être lue en entier, aucun lien pour la rejoindre n'en est donc tiré."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr "Le lien pour rejoindre cette réunion mène à {host}, pas à Teams."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
+msgstr "Le lien pour rejoindre cette réunion cache où il mène, ce n'est donc peut-être pas Teams. Ouvrez-le depuis la réunion si vous lui faites confiance."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -36875,6 +36905,10 @@ msgstr "−Lignes"
 #~ msgid_plural "{n} Public keys were imported."
 #~ msgstr[0] "{n} clé publique a été importée."
 #~ msgstr[1] "{n} clés publiques ont été importées."
+
+#, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "La description de cette réunion est trop longue pour être lue en entier, aucun lien pour la rejoindre n'en est donc tiré."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

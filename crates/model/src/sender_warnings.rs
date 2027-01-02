@@ -107,6 +107,9 @@ pub enum Warning {
     /// top-level part, an address literal such as `[192.0.2.1]`, which the window calls an
     /// address with no domain).
     MadeUpDomain { domain: String },
+    /// The message names Microsoft Teams, and its link that joins the meeting goes to `host`,
+    /// which isn't Teams ([`crate::teams::false_join`], #3038).
+    NotTeams { host: String },
 }
 
 impl Warning {
@@ -123,13 +126,14 @@ impl Warning {
             Warning::BrandLookalike { .. } => "brandLookalike",
             Warning::DomainInName { .. } => "domainInName",
             Warning::MadeUpDomain { .. } => "madeUpDomain",
+            Warning::NotTeams { .. } => "notTeams",
         }
     }
 
     pub fn level(&self) -> Level {
         match self {
             Warning::FailedCheck(Failed::DmarcPolicyNone) => Level::Caution,
-            Warning::FailedCheck(_) | Warning::NameHidesAddress { .. } | Warning::BrandName { .. } => Level::Warning,
+            Warning::FailedCheck(_) | Warning::NameHidesAddress { .. } | Warning::BrandName { .. } | Warning::NotTeams { .. } => Level::Warning,
             Warning::LookalikeSender { .. }
             | Warning::LinkMismatch { .. }
             | Warning::LinksUnchecked
@@ -159,6 +163,7 @@ impl Warning {
             Warning::BrandName { brand, domain } | Warning::BrandLookalike { brand, domain } => json!({"brand": brand, "domain": domain}),
             Warning::DomainInName { shown, domain } => json!({"shown": shown, "domain": domain}),
             Warning::MadeUpDomain { domain } => json!({"domain": domain}),
+            Warning::NotTeams { host } => json!({"host": host}),
         };
         if let (Some(o), Value::Object(more)) = (v.as_object_mut(), detail) {
             o.extend(more);
@@ -813,7 +818,8 @@ const PROOFPOINT_V3: &str = "urldefense.com";
 /// whole organisation's mail and hide where it goes belong here.
 const LINK_REWRITERS: [&str; 2] = ["mimecast.com", "mimecastprotect.com"];
 
-/// The most links one link is read as standing for (Safe Links' `url`, given more than once).
+/// The most links one link is read as standing for (Safe Links' `url` or URL Defense's `u`, given
+/// more than once).
 const MAX_INNER_LINKS: usize = 4;
 
 /// Whether `host` is `domain` or a host under it (never merely a name that contains it).
@@ -849,37 +855,66 @@ fn path_of(link: &str) -> &str {
     path.split('#').next().unwrap_or(path)
 }
 
-/// The values of the query parameter `key` of `link` (its name in any letter case), as written.
+/// The values of the query parameter `key` of `link` (its name in any letter case, written with
+/// `%XX` escapes or not), as written.
 fn query_values<'a>(link: &'a str, key: &'a str) -> impl Iterator<Item = &'a str> {
     let query = path_of(link).split_once('?').map_or("", |(_, query)| query);
-    query.split('&').filter_map(move |pair| pair.split_once('=').filter(|(k, _)| k.eq_ignore_ascii_case(key)).map(|(_, v)| v))
+    let is_key = move |name: &str| name.eq_ignore_ascii_case(key) || name.contains('%') && percent_decoded(name).eq_ignore_ascii_case(key);
+    query.split('&').filter_map(move |pair| pair.split_once('=').filter(|(name, _)| is_key(name)).map(|(_, v)| v))
 }
 
-/// The link a URL Defense link stands for; `None` when it can't be read whole.
-fn proofpoint(link: &mailcraft_link::WebLink, host: &str) -> Option<mailcraft_link::WebLink> {
-    let path = path_of(link.as_str());
-    if is_at(host, PROOFPOINT_V2) {
-        if !path.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("/v2/url")) {
-            return None;
+/// Links a link stands for, each with the text it is written as there, and whether they are all
+/// of them.
+type Inner = (Vec<(String, mailcraft_link::WebLink)>, bool);
+
+/// The links the query parameter `key` of `link` names, each value written out by `read`: every
+/// one when it is given more than once, since which of them the service follows isn't known here
+/// (#3038 review). Not all of them when there are more than [`MAX_INNER_LINKS`], or one is no web
+/// address.
+fn named_links(link: &mailcraft_link::WebLink, key: &str, read: impl Fn(&str) -> String) -> Inner {
+    let (mut named, mut whole) = (Vec::new(), true);
+    for (n, value) in query_values(link.as_str(), key).enumerate() {
+        if n >= MAX_INNER_LINKS {
+            whole = false;
+            break;
         }
-        let written: String = query_values(link.as_str(), "u")
-            .next()?
-            .chars()
-            .map(|c| match c {
-                '-' => '%',
-                '_' => '/',
-                c => c,
-            })
-            .collect();
-        return mailcraft_link::WebLink::parse(percent_decoded(&written).trim());
+        let written = read(value).trim().to_string();
+        match mailcraft_link::WebLink::parse(&written) {
+            Some(target) => named.push((written, target)),
+            None => whole = false,
+        }
     }
+    (named, whole)
+}
+
+/// The links a URL Defense link (`link`, read from `written`) stands for, each with the text it is
+/// written as there (its escapes read back; empty when that isn't found): one, or as many as an
+/// older one names ([`named_links`]); none when it can't be read.
+fn proofpoint(link: &mailcraft_link::WebLink, written: &str, host: &str) -> Inner {
+    if is_at(host, PROOFPOINT_V2) {
+        if !path_of(link.as_str()).get(..7).is_some_and(|p| p.eq_ignore_ascii_case("/v2/url")) {
+            return (Vec::new(), false);
+        }
+        return named_links(link, "u", |value| percent_decoded(&value.replace('-', "%").replace('_', "/")));
+    }
+    let inner = proofpoint_v3(link, written);
+    let whole = inner.is_some();
+    (inner.into_iter().collect(), whole)
+}
+
+/// [`proofpoint`] for a link of its newer kind, which carries one link in its path.
+fn proofpoint_v3(link: &mailcraft_link::WebLink, written: &str) -> Option<(String, mailcraft_link::WebLink)> {
+    let path = path_of(link.as_str());
     // ponytail: a `*` stands for characters given after `__;`; such a link stays uncompared
     // rather than be half read. Read them if rewritten links with one turn out common.
     let (inner, _) = path.strip_prefix("/v3/__")?.split_once("__;")?;
     if inner.contains('*') {
         return None;
     }
-    mailcraft_link::WebLink::parse(inner.trim())
+    // (Read as a link, the address has the dot segments of the link it carries resolved already:
+    // how that one is written is only in `written`, #3038 review.)
+    let as_written = path_of(written).strip_prefix("/v3/__").and_then(|rest| rest.split_once("__;")).map_or("", |(inner, _)| inner.trim());
+    mailcraft_link::WebLink::parse(inner.trim()).map(|inner| (as_written.to_string(), inner))
 }
 
 /// Where `link` really goes: through Safe Links, each link its `url` stands for (the Safe Links
@@ -887,35 +922,66 @@ fn proofpoint(link: &mailcraft_link::WebLink, host: &str) -> Option<mailcraft_li
 /// `link` itself. None for a link through one of the [`LINK_REWRITERS`], or a URL Defense link
 /// that can't be read whole: those are not compared.
 fn real_links(link: mailcraft_link::WebLink) -> Vec<mailcraft_link::WebLink> {
+    real_links_whole(link).0
+}
+
+/// [`real_links`], and whether they are every link `link` stands for: not when Safe Links names
+/// more than [`MAX_INNER_LINKS`], or one that is no web address, or one that goes through a
+/// rewriter that hides it or can't be read whole; nor when `link` itself is such a one.
+pub(crate) fn real_links_whole(link: mailcraft_link::WebLink) -> (Vec<mailcraft_link::WebLink>, bool) {
+    let as_read = link.as_str().to_string();
+    let (written, whole) = real_links_written(link, &as_read);
+    let mut links = Vec::<mailcraft_link::WebLink>::with_capacity(written.len());
+    for (_, target) in written {
+        if !links.iter().any(|known| known.as_str() == target.as_str()) {
+            links.push(target);
+        }
+    }
+    (links, whole)
+}
+
+/// [`real_links_whole`], each link with the text it is read from, as it is written there (its
+/// escapes read back): a link a rewriter names is read as a link, which resolves the dot segments
+/// of its path, and a judgement that holds a link to how it is written needs both (#3038 review).
+/// `link` is the address `address` read as a link.
+pub(crate) fn real_links_written(link: mailcraft_link::WebLink, address: &str) -> Inner {
     if !is_at(&host_key(link.host()).to_ascii_lowercase(), SAFE_LINKS) {
-        return unwrapped(link);
+        return unwrapped(link, address.trim().to_string());
     }
     // Safe Links round another rewriter (an organisation behind Proofpoint as well) is
     // unwrapped once more; no deeper.
-    let (mut inner, mut named) = (Vec::<mailcraft_link::WebLink>::new(), false);
-    for value in query_values(link.as_str(), "url").take(MAX_INNER_LINKS) {
-        let Some(target) = mailcraft_link::WebLink::parse(percent_decoded(value).trim()) else { continue };
-        named = true;
-        for target in unwrapped(target) {
-            if !inner.iter().any(|known| known.as_str() == target.as_str()) {
+    let (named, mut whole) = named_links(&link, "url", percent_decoded);
+    if named.is_empty() {
+        return (vec![(link.as_str().to_string(), link)], whole);
+    }
+    let mut inner = Vec::<(String, mailcraft_link::WebLink)>::new();
+    for (written, target) in named {
+        let (targets, all) = unwrapped(target, written);
+        whole &= all;
+        for target in targets {
+            if !inner.contains(&target) {
                 inner.push(target);
             }
         }
     }
-    if named { inner } else { vec![link] }
+    (inner, whole)
 }
 
-/// Where `link` goes, through a rewriter other than Safe Links: the link URL Defense carries,
-/// nothing for one that hides it or can't be read, else `link` itself.
-fn unwrapped(link: mailcraft_link::WebLink) -> Vec<mailcraft_link::WebLink> {
+/// Where `link`, read from `written`, goes, through a rewriter other than Safe Links: what URL
+/// Defense carries, nothing for one that hides it or can't be read, else `link` itself; each with
+/// the text it is read from ([`real_links_written`]), and whether that is all of it: never when
+/// it is nothing.
+fn unwrapped(link: mailcraft_link::WebLink, written: String) -> Inner {
     let host = host_key(link.host()).to_ascii_lowercase();
     if LINK_REWRITERS.iter().any(|rewriter| is_at(&host, rewriter)) {
-        return Vec::new();
+        return (Vec::new(), false);
     }
     if is_at(&host, PROOFPOINT_V2) || is_at(&host, PROOFPOINT_V3) {
-        return proofpoint(&link, &host).into_iter().collect();
+        let (links, whole) = proofpoint(&link, &written, &host);
+        let whole = whole && !links.is_empty();
+        return (links, whole);
     }
-    vec![link]
+    (vec![(written, link)], true)
 }
 
 /// Where the link to `href` really goes, as [`link_mismatches`] compares it: none for no web
@@ -923,6 +989,14 @@ fn unwrapped(link: mailcraft_link::WebLink) -> Vec<mailcraft_link::WebLink> {
 /// Safe Links address that names several.
 pub fn link_targets(href: &str) -> Vec<mailcraft_link::WebLink> {
     mailcraft_link::WebLink::parse(href.trim()).map(real_links).unwrap_or_default()
+}
+
+/// [`link_targets`], and whether they are every link `href` stands for: not when it is no web
+/// address, or one of the links it stands for is left out (Safe Links naming more than
+/// [`MAX_INNER_LINKS`], or one that can't be read or goes through a rewriter that hides it).
+/// For a judgement that holds only when it holds for every one of them (#3038 review).
+pub fn link_targets_whole(href: &str) -> (Vec<mailcraft_link::WebLink>, bool) {
+    mailcraft_link::WebLink::parse(href.trim()).map(real_links_whole).unwrap_or_default()
 }
 
 /// The links whose text names one place and which go to another, of `links` (each its text and

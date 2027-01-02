@@ -120,7 +120,10 @@ fn fixture() -> Fixture {
             attendees: vec![Attendee { address: addr("attendee"), ..Default::default() }],
             reminder_minutes: Some(15),
             categories: vec![marked("category")],
-            online: Some(OnlineMeeting { join_url: format!("https://meet.example.org/{}", marked("joinUrl")), ..Default::default() }),
+            online: Some(OnlineMeeting {
+                join_url: format!("https://teams.microsoft.com/l/meetup-join/{}", marked("joinUrl")),
+                ..Default::default()
+            }),
             proposals: vec![Proposal { from: addr("proposal"), start: clock(15, 10, 0), end: clock(15, 11, 0) }],
             ..Default::default()
         })
@@ -132,7 +135,7 @@ fn fixture() -> Fixture {
             title: marked("joinableTitle"),
             start: clock(15, 9, 0),
             end: clock(15, 10, 0),
-            online: Some(OnlineMeeting { join_url: "https://meet.example.org/hostile".into(), ..Default::default() }),
+            online: Some(OnlineMeeting { join_url: "https://teams.microsoft.com/l/meetup-join/hostile".into(), ..Default::default() }),
             ..Default::default()
         })
         .unwrap();

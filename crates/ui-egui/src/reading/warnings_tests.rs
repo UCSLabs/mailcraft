@@ -60,6 +60,17 @@ fn window() -> Window {
         mail("Maya Okafor", "maya@lumen.example", "Colleague", None, None),
         // A name that is another address, over an address longer than a name is shown (#2842).
         mail("billing@pay.example", LONG, "Long", None, None),
+        // A copy of a Teams invitation whose join link goes elsewhere (#3038).
+        mail(
+            "Maya Okafor",
+            "maya@lumen.example",
+            "Quarterly review",
+            None,
+            Some(
+                "<p>Agenda: the quarterly figures.</p><hr><p><b>Microsoft Teams meeting</b></p>\
+                 <p><a href=\"https://login.evil.example/join\">Click here to join the meeting</a></p><p>Meeting ID: 123 456 789 012</p>",
+            ),
+        ),
     ];
     let new = new.into_iter().enumerate().map(|(i, m)| Message { uid: i as u32 + 1, ..m }).collect();
     let result = SyncResult {
@@ -123,6 +134,25 @@ fn a_warning_is_a_red_banner_with_its_reason() {
     let hidden = open(&mut harness, "Hidden");
     assert!(harness.state().hit.rect("senderWarnings", hidden).is_some());
     assert!(says(&harness, "The name of someone you know."));
+}
+
+/// A copy of a Teams invitation whose join link goes elsewhere, from a colleague: a red banner
+/// that names where the link goes (#3038).
+#[test]
+fn a_teams_invitation_whose_join_link_goes_elsewhere_is_a_warning() {
+    let mut harness = window();
+    let invitation = open(&mut harness, "Quarterly review");
+    assert!(harness.state().hit.rect("senderWarnings", invitation).is_some());
+    assert!(says(&harness, "This message may not be what it seems."));
+    assert!(says(&harness, "Not a Teams link."));
+    assert!(says(&harness, "This meeting's join link goes to login.evil.example, not to Teams."));
+    if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+        for theme in ["light", "dark"] {
+            harness.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+            harness.run_steps(3);
+            harness.render().unwrap().save(std::path::Path::new(&dir).join(format!("teams-message-{theme}.png"))).unwrap();
+        }
+    }
 }
 
 #[test]
