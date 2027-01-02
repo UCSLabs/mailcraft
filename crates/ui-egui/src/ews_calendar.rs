@@ -336,6 +336,9 @@ impl MailApp {
     /// Start a read of `window` of `account`'s calendar. `false` when it can't be: nothing is asked
     /// for, so without a password at hand a Send/Receive asks for it first.
     fn ews_calendar_start(&mut self, account: Id, window: (Timestamp, Timestamp)) -> bool {
+        // (Before every read, one started for an invitation too: a read that fails is told apart
+        // from a selection that ended only by what was looked at here (CodeRabbit on #3184).)
+        self.ews_calendar_sweep(account);
         let Some(secret) = self.ews_secret(account) else { return false };
         let Ok(request) = ews_directory_request(&self.session, account, Some(window.0), Some(window.1), Part::Calendar, true) else {
             return false;

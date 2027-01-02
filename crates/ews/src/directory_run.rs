@@ -335,6 +335,8 @@ impl EventsRoom {
     fn restore(&mut self, event: &RemoteEvent) -> bool {
         let bytes = event_bytes(event);
         if self.events == 0 || bytes > self.bytes {
+            // (A budget stop all the same: the caller asks again with more room.)
+            self.full = true;
             return false;
         }
         self.events = self.events.saturating_sub(1);

@@ -3823,10 +3823,10 @@ impl MailApp {
                 (_, asked) => asked,
             };
             let dialog = dialogs::open_dialog(self, name, &asked);
-            // (A Forward that cannot open its dialog must not go through ask_in(None) while an
-            // unsaved form is open: that would clear it before the command's own refusal is said.
-            // Other dialogs keep the old close-and-say path.)
-            let no_dialog = name == "forwardMeeting" && dialog.is_none();
+            // (A Forward or a Public Folders dialog that cannot open must not go through
+            // ask_in(None) while an unsaved form is open: that would clear it before the command's
+            // own refusal is said. Other dialogs keep the old close-and-say path.)
+            let no_dialog = matches!(name, "forwardMeeting" | "publicFolders") && dialog.is_none();
             let keep_form = matches!(&self.dialog, Some(dialogs::Dialog::Form(form)) if form.changed());
             if no_dialog && self.refuse_dialog() {
                 return Err(tl!(DIALOG_OPEN).to_string());

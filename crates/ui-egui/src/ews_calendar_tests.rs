@@ -1009,6 +1009,21 @@ fn a_pick_undone_and_redone_after_a_failed_read_waits_for_nothing() {
     assert!(a.ews_calendar_tick_at(3.0), "the folder picked again is read at once");
 }
 
+/// A read started for an invitation looks at the selection as a scheduled one does: its failure
+/// goes with a folder closed by an undo and picked again (CodeRabbit on #3184).
+#[test]
+fn a_pick_undone_and_redone_after_a_failed_read_for_an_invitation_waits_for_nothing() {
+    let (mut a, account, _) = app(|request| EwsDirectoryResult { errors: vec!["The server said no.".into()], ..found(request) });
+    let folder = mailcraft_model::PublicFolder { id: "pf-1".into(), name: "Holidays".into(), kind: mailcraft_model::PublicFolderKind::Calendar };
+    a.session.public_folders.entry(account).or_default().folders = Some(vec![folder]);
+    a.execute("publicFolders.open", json!({"account": account, "id": "pf-1"})).unwrap();
+    a.ews_calendar_around(account, mailcraft_time::DateTime::from_timestamp(NOW, 0).date).unwrap();
+    a.poll_ews_calendar(1.0);
+    a.execute("edit.undo", json!({})).unwrap();
+    a.execute("edit.redo", json!({})).unwrap();
+    assert!(a.ews_calendar_tick_at(2.0), "the folder picked again is read at once");
+}
+
 /// A Send/Receive that read a folder after it was undone and picked again is a read of what is
 /// shown now: the next look at the calendar doesn't take it for one of the selection that ended
 /// (#3184 review).

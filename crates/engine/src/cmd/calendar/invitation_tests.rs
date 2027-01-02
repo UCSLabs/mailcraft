@@ -768,7 +768,10 @@ fn a_whole_day_that_names_no_series_is_told_by_its_day() {
         (day.calendar, day.origin.account) = (9_001, ex);
         let public = s.mailbox.add_event(day).unwrap();
         let hours = RemoteEvent { original: Some(at(15, 14)), ..remote };
-        assert_eq!(crate::cmd::remote::event_from_remote(&hours, "", &|_| 0).origin.original, Some(at(15, 14)));
+        // (Wherever this computer is: 14:00 UTC is midnight ten hours east of it.)
+        for offset in [0, 10 * 60] {
+            assert_eq!(crate::cmd::remote::event_from_remote(&hours, "", &|_| offset).origin.original, Some(at(15, 14)), "{offset}");
+        }
         let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
         let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:uid-1\r\nSUMMARY:Fair\r\n\
              RECURRENCE-ID;VALUE=DATE:20261015\r\nDTSTART;VALUE=DATE:20261016\r\nDTEND;VALUE=DATE:20261017\r\n\

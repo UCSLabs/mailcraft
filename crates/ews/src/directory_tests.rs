@@ -26,6 +26,15 @@ fn find_items(items: &str) -> ItemsPage {
     FindItems::new("folder", 0, 100).answer(&reply).unwrap()
 }
 
+/// A page of items has one container, empty or not: two would be read as the first alone, and
+/// the list taken for whole (CodeRabbit on #3184).
+#[test]
+fn a_page_with_two_item_containers_is_refused() {
+    assert_eq!(find_items("").listed, 0);
+    let two = "<m:RootFolder IncludesLastItemInRange=\"true\" TotalItemsInView=\"1\"><t:Items></t:Items><t:Items></t:Items></m:RootFolder>";
+    assert_eq!(FindItems::new("folder", 0, 100).answer(&answer("FindItem", two)).unwrap_err(), crate::Error::Unexpected);
+}
+
 #[test]
 fn only_a_flag_that_says_yes_ends_a_folder_list_and_a_message_page_without_one_is_the_last() {
     let folders = crate::folder::FindFolder::new(crate::folder::DistinguishedFolder::MessageRoot, true, 0, 100);
