@@ -415,6 +415,7 @@ const ROUTES: &[(&str, Route)] = &[
     ("calendar.deleteAnsweredRequests", Cannot(REMOVES)),
     ("calendar.dismissReminder", Cannot(IN_PLACE)),
     ("calendar.email", Cannot(MAIL)),
+    ("calendar.readFile", Cannot(READS)),
     ("calendar.forward", Cannot(MAIL)),
     ("calendar.freeBusy", Cannot(READS)),
     ("calendar.fromMessage", Cannot(NEW)),

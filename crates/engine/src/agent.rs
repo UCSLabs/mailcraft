@@ -1149,6 +1149,8 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
             let folder = p::id(params, "folder").or(if id == "file.import" { Some(s.view.folder) } else { None });
             // Or into a folder others read in the same account.
             let onto = id != "file.import" && folder.is_some_and(|f| onto_another_server(s, params, f) || others_read(&s.mailbox, f));
+            // Or a calendar file into a calendar a server keeps, as an event copied there is asked about.
+            let onto = onto || (id == "file.import" && import_onto_server(s, params).is_some());
             if folder.is_some_and(|f| is_outbox(&s.mailbox, f)) || onto { Access::Owner(Class::Send) } else { Access::Safe }
         }
         "mail.delete" => {
@@ -3257,6 +3259,21 @@ fn event_onto_server(s: &Session, id: &str, params: &Value) -> Option<(Id, Id)> 
     s.mailbox.event(event).is_some_and(|e| onto_another_server_calendar(s, e, destination)).then_some((event, destination))
 }
 
+/// The calendar a server keeps that `file.import` with these params puts a file's appointments into.
+fn import_onto_server(s: &Session, params: &Value) -> Option<Id> {
+    p::id_strict(params, "calendar").ok().flatten().filter(|c| crate::cmd::calendar::served(s, *c))
+}
+
+/// The question about such an import: each appointment of the file, the calendar and its account.
+fn import_onto_server_text(s: &Session, calendar: Id, params: &Value) -> String {
+    let events = crate::cmd::source(params).map(|(_, bytes)| crate::io::read_calendar(s, &bytes).events).unwrap_or_default();
+    let named: Vec<String> = events.iter().map(event_titled).collect();
+    let into = s.mailbox.calendar(calendar).map_or_else(|| "a calendar".to_string(), |c| calendar_text(s, c));
+    let what = plural(named.len(), "{n} appointment", "{n} appointments");
+    let what = if named.is_empty() { what } else { format!("{what} ({})", all(&named)) };
+    format!("import a file with {what} into {into}, onto that account's server")
+}
+
 /// A calendar as the owner's question names it: its name, id and where it is kept.
 fn calendar_text(s: &Session, calendar: &mailcraft_model::Calendar) -> String {
     let account = s.mailbox.account(calendar.origin.account).filter(|account| !account.email.trim().is_empty());
@@ -4012,6 +4029,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             }
         }
         // (Never into the Outbox itself: `import` puts mail elsewhere, or refuses it.)
+        "file.import" if let Some(calendar) = import_onto_server(s, params) => import_onto_server_text(s, calendar, params),
         "file.import" => "import a file with an Outbox chosen: no mail goes in it, and none is sent".to_string(),
         "mail.delete" | "mail.deletePermanently" => {
             let ids = taken(params);

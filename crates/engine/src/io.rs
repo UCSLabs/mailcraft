@@ -548,7 +548,7 @@ pub fn count_messages(name: &str, bytes: &[u8]) -> Option<usize> {
 }
 
 /// A calendar file, as [`import`] reads one.
-fn read_calendar(s: &Session, bytes: &[u8]) -> mailcraft_ical::IcsFile {
+pub(crate) fn read_calendar(s: &Session, bytes: &[u8]) -> mailcraft_ical::IcsFile {
     // (A character a fold cut in two is put back together first: RFC 5545 §3.1.)
     let whole = mailcraft_charset::fold::mended(bytes);
     // (Times in a zone become the times of the zone the calendar is shown in.)

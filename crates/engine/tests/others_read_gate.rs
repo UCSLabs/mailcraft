@@ -807,7 +807,8 @@ fn calls(id: &str, doc: &str, pool: &Pool) -> Vec<Value> {
     let ics =
         "QkVHSU46VkNBTEVOREFSDQpCRUdJTjpWRVZFTlQNClVJRDp4DQpEVFNUQVJUOjIwMjcwMTA2VDEwMDAwMA0KU1VNTUFSWTp4DQpFTkQ6VkVWRU5UDQpFTkQ6VkNBTEVOREFSDQo=";
     let vcf = "QkVHSU46VkNBUkQNClZFUlNJT046My4wDQpGTjpWaWMNCkVNQUlMOnZpY0BleGFtcGxlLm9yZw0KRU5EOlZDQVJEDQo=";
-    let files: Vec<(&str, &str)> = if id == "file.import" { vec![("x.eml", eml), ("x.ics", ics), ("x.vcf", vcf)] } else { vec![("Travel", eml)] };
+    let files: Vec<(&str, &str)> =
+        if matches!(id, "file.import" | "calendar.readFile") { vec![("x.eml", eml), ("x.ics", ics), ("x.vcf", vcf)] } else { vec![("Travel", eml)] };
     let things: Vec<Option<u64>> = std::iter::once(None).chain(pool.things.iter().map(|(_, id)| Some(*id))).collect();
     for thing in &things {
         for place in &pool.places {

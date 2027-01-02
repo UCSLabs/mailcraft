@@ -220,6 +220,25 @@ fn a_chosen_calendar_a_server_keeps_is_told_and_nobody_is_invited() {
 }
 
 /// Without a calendar named, a file goes on this computer, as before.
+/// What goes into a calendar a server keeps goes to that server: the owner says so, told which
+/// appointments and which calendar. On this computer it is the agent's to do, as before.
+#[test]
+fn an_agent_asks_before_a_file_goes_into_a_servers_calendar() {
+    use crate::agent::{Access, Class, Verdict, check, classify, describe};
+    let (mut s, _) = with_server(&[("Team", true)]);
+    let (team, here) = (named(&s, "Team"), local_calendar(&mut s, "Here"));
+    let text = file(&[&event("d1", "Dinner", EVENING), &event("d2", "Breakfast", EVENING)]);
+    let params = |calendar: Id| json!({"name": "a.ics", "data": base64_encode(text.as_bytes()), "calendar": calendar});
+    assert_eq!(classify(&s, "file.import", &params(team)), Access::Owner(Class::Send));
+    let said = describe(&s, "file.import", &params(team));
+    assert!(["Dinner", "Breakfast", "Team", "ada@example.org"].iter().all(|word| said.contains(word)), "{said}");
+    for calendar in [here, 0] {
+        assert_eq!(classify(&s, "file.import", &params(calendar)), Access::Safe);
+    }
+    assert!(!matches!(check(&s, "file.import", &params(team), &[]), Verdict::Run));
+    assert_eq!(check(&s, "file.import", &params(here), &[]), Verdict::Run);
+}
+
 #[test]
 fn without_a_calendar_named_nothing_goes_to_a_server() {
     let (mut s, _) = with_server(&[("Calendar", true)]);
