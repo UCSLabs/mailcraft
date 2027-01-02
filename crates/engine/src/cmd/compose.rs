@@ -20,7 +20,7 @@ use super::encrypting::SEALED_DRAFT;
 use super::followup::FollowUpPlan;
 use super::zimbra_mail::SENDING_NOT_BUILT;
 use super::{bad, base64_decode, done, fail, needs_compose, needs_message, source};
-use crate::agent::{Class, FileUse};
+use crate::agent_rules::{Class, FileUse};
 use crate::composing::BegunBy;
 use crate::session::SubjectStep;
 use crate::{BodyFormat, CmdError, CmdResult, CommandSpec, Compose, ComposeMode, InsertedSignature, Quote, Session, p};
@@ -3461,7 +3461,7 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     // Don't Save takes it. Any other stays when an agent not allowed that changed the message
     // ([`Compose::agent_changed`](crate::Compose::agent_changed)), or saves one the owner hasn't:
     // as one that can't be deleted does.
-    let unallowed = s.agent.as_ref().is_some_and(|allow| !allow.contains(&crate::agent::Class::Delete));
+    let unallowed = s.agent.as_ref().is_some_and(|allow| !allow.contains(&crate::agent_rules::Class::Delete));
     let may_take = c.autosaved || (!c.agent_changed && (c.owner_changed || !unallowed));
     let mut maybe_left = false;
     if m.local_only {

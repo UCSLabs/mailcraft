@@ -29,7 +29,7 @@ use serde_json::{Value, json};
 
 use super::super::dav_answers::{Route, with_taken};
 use super::super::{bad, calendar_settings, fail, remote};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
 
 pub(crate) mod passed_on;

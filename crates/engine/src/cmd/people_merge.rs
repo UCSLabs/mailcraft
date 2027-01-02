@@ -37,7 +37,7 @@ use mailcraft_time::Date;
 use serde_json::{Value, json};
 
 use super::{bad, fail};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Most contacts one merge takes, the kept one with them; a group of more lists this many.

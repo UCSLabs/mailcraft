@@ -15,7 +15,7 @@ use mailcraft_model::{AccountKind, Id, clean_name};
 use serde_json::{Value, json};
 
 use super::{bad, done, fail};
-use crate::agent::{Class, FileUse};
+use crate::agent_rules::{Class, FileUse};
 use crate::{CmdError, CmdResult, CommandSpec, Session, SignatureEdit, p};
 
 /// Most signatures one mailbox keeps.

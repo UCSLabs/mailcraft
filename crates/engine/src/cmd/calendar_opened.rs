@@ -32,7 +32,7 @@ use mailcraft_model::{Account, Calendar, Id, MAX_OPENED_CALENDARS, OAuthProvider
 use serde_json::{Value, json};
 
 use super::{bad, fail};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {

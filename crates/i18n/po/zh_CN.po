@@ -30710,19 +30710,19 @@ msgid "it can't take it"
 msgstr "无法接受此项"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "它会更改账户或登录信息"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "它会更改选项、签名或规则"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "它会在窗口中点击或键入"
@@ -30740,7 +30740,7 @@ msgid "it could not be removed"
 msgstr "无法删除"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "它会永久删除"
@@ -30830,7 +30830,7 @@ msgid "it moves mail to more than one folder"
 msgstr "它会将邮件移动到多个文件夹"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "它会打开、替换或保存邮箱文件"
@@ -30860,7 +30860,7 @@ msgid "it stopped unexpectedly"
 msgstr "它意外地停止了"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "它会让窗口离开用户正在撰写的邮件"
@@ -30896,7 +30896,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "它本应加密但未加密，因此未发送"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "它会给他人发信或访问网络"

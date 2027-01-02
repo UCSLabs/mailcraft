@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::contacts_remote;
 use super::tasks::kept_at;
 use super::{bad, done, fail, needs_message};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::session::parse_enum;
 use crate::{CmdError, CmdResult, CommandSpec, Module, PeopleSort, Session, p};
 

@@ -30751,19 +30751,19 @@ msgid "it can't take it"
 msgstr "Nem bírja ki."
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "fiókot vagy bejelentkezést módosít"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "a lehetőségek, aláírások vagy szabályok megváltoztatása"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "kattint vagy beírja az ablakba"
@@ -30781,7 +30781,7 @@ msgid "it could not be removed"
 msgstr "nem lehetett eltávolítani"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "jóra töröl"
@@ -30871,7 +30871,7 @@ msgid "it moves mail to more than one folder"
 msgstr "több mappába is áthelyezi a leveleket"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "megnyitja, helyettesíti vagy elmenti a postafiók fájlt"
@@ -30901,7 +30901,7 @@ msgid "it stopped unexpectedly"
 msgstr "váratlanul megállt."
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "leveszi az ablakot az üzenetről, amit a tulajdonos ír."
@@ -30937,7 +30937,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "titkosítani kellett volna, de nem lett, ezért nem lett elküldve"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "ír másoknak, vagy kinyúl a webre"

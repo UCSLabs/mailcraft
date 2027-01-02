@@ -7,7 +7,7 @@ use mailcraft_time::Weekday;
 use serde_json::{Value, json};
 
 use super::{bad, deliver, fail, source};
-use crate::agent::{Class, FileUse};
+use crate::agent_rules::{Class, FileUse};
 use crate::io::{Format, MAILBOX_EXT};
 use crate::opening::{export_name, export_name_or};
 use crate::sync_driver::as_received;

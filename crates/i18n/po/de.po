@@ -29442,19 +29442,19 @@ msgid "it can't take it"
 msgstr "es kann es nicht annehmen"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "es ändert ein Konto oder eine Anmeldung"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "es ändert Optionen, Signaturen oder Regeln"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "es klickt oder tippt im Fenster"
@@ -29471,7 +29471,7 @@ msgid "it could not be removed"
 msgstr "Es konnte nicht entfernt werden"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "es löscht endgültig"
@@ -29560,7 +29560,7 @@ msgid "it moves mail to more than one folder"
 msgstr "sie verschiebt E-Mails in mehr als einen Ordner"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "es öffnet, ersetzt oder speichert die Postfachdatei"
@@ -29590,7 +29590,7 @@ msgid "it stopped unexpectedly"
 msgstr "es wurde unerwartet abgebrochen"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "es nimmt das Fenster von der Nachricht weg, die der Besitzer schreibt"
@@ -29626,7 +29626,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "sie sollte verschlüsselt werden und wurde es nicht, daher wurde sie nicht gesendet"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "es schreibt an andere Personen oder greift auf das Web zu"

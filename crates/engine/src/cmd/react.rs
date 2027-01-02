@@ -11,7 +11,7 @@ use mailcraft_model::{AccountKind, Address, Body, FolderKind, Id, Message};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {

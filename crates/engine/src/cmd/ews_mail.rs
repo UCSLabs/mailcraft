@@ -44,7 +44,7 @@ use super::graph_mail::{self, Taken};
 use super::graph_up::{self, Refusals};
 use super::sync_progress::{self, Piece};
 use super::{bad, ews_down, fail, went_up};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// What a piece is refused with when the account would keep more sync state than is taken in.

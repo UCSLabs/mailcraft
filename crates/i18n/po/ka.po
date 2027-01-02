@@ -30791,19 +30791,19 @@ msgid "it can't take it"
 msgstr "ამას ვერ იღებს"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "ცვლის ანგარიშს ან შესვლას"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "ცვლის პარამეტრებს, ხელმოწერებს ან წესებს"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "ფანჯარაში აწკაპებს ან კრეფს"
@@ -30821,7 +30821,7 @@ msgid "it could not be removed"
 msgstr "ვერ წაიშალა"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "სამუდამოდ შლის"
@@ -30911,7 +30911,7 @@ msgid "it moves mail to more than one folder"
 msgstr "ფოსტა ერთზე მეტ საქაღალდეში გადააქვს"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "ხსნის, ანაცვლებს ან ინახავს საფოსტო ყუთის ფაილს"
@@ -30941,7 +30941,7 @@ msgid "it stopped unexpectedly"
 msgstr "მოულოდნელად შეწყდა"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "ფანჯარას აშორებს წერილს, რომელსაც მფლობელი წერს"
@@ -30977,7 +30977,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "უნდა დაშიფრულიყო და არ დაშიფრულა, ამიტომ არ გაიგზავნა"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "სხვა ადამიანებს წერს ან ინტერნეტს მიმართავს"

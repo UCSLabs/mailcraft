@@ -8,18 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use super::window_commands::WINDOW_COMMANDS;
-use super::{Access, FileUse};
-
-/// Whether an agent names the messages a command acts on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Names {
-    /// It may leave them to the selection, or the command acts on none.
-    Any,
-    /// `ids` (or `id`) is needed ([`crate::CommandSpec::names_messages`]).
-    Messages,
-    /// The same, for one message ([`crate::CommandSpec::names_one_message`]).
-    OneMessage,
-}
+use super::{Access, FileUse, Names};
 
 /// One command's rules: the fields of [`crate::CommandSpec`] of the same names.
 #[derive(Clone, Copy, Debug)]

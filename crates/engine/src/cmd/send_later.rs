@@ -38,7 +38,7 @@ use mailcraft_model::{FolderKind, Id, Message};
 use serde_json::{Value, json};
 
 use super::{bad, fail, needs_compose};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Prefs, Session, p};
 
 /// How soon a Send time may be: a minute from now.

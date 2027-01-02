@@ -6,8 +6,9 @@
 //! [`crate::CommandSpec::safe`], [`crate::CommandSpec::asks`], [`crate::CommandSpec::never`].)
 //! One that is registered and not here is refused, and a test of the window's fails.
 
-use super::rules::{Names, Rules};
+use super::rules::Rules;
 use super::{Access, Class, FileUse};
+use crate::agent_rules::Names;
 
 /// A command of the window's, with its rules.
 pub(super) struct WindowCommand {

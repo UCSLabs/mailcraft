@@ -25,6 +25,7 @@ macro_rules! failed {
 }
 
 pub mod agent;
+pub mod agent_rules;
 pub mod arrivals;
 pub mod attext;
 pub mod catalog;
@@ -228,11 +229,11 @@ pub struct CommandSpec {
     pub writing: bool,
     /// What an agent may do with it ([`CommandSpec::safe`], [`CommandSpec::asks`],
     /// [`CommandSpec::never`]). `None`: not decided, and so refused (a test fails).
-    pub agent: Option<agent::Access>,
+    pub agent: Option<agent_rules::Access>,
     /// Whether an agent names the messages it acts on ([`CommandSpec::names_messages`]).
-    pub names: agent::Names,
+    pub names: agent_rules::Names,
     /// Its param that names a file on disk, and what for ([`CommandSpec::file`]).
-    pub file: Option<(&'static str, agent::FileUse)>,
+    pub file: Option<(&'static str, agent_rules::FileUse)>,
     /// The params that the question about it says in words ([`CommandSpec::says`]).
     pub says: &'static [&'static str],
     pub run: fn(&mut Session, &Value) -> CmdResult,
@@ -256,7 +257,7 @@ impl CommandSpec {
             selection: false,
             writing: false,
             agent: None,
-            names: agent::Names::Any,
+            names: agent_rules::Names::Any,
             file: None,
             says: &[],
             run,
@@ -265,34 +266,34 @@ impl CommandSpec {
     /// An agent runs it unasked: reading, searching, flagging, filing, local edits, ordinary
     /// synchronisation. What only the params and the mailbox can tell is [`agent::classify`]'s.
     pub const fn safe(mut self) -> Self {
-        self.agent = Some(agent::Access::Safe);
+        self.agent = Some(agent_rules::Access::Safe);
         self
     }
     /// An agent runs it only with the owner's yes, asked for as `class`.
-    pub const fn asks(mut self, class: agent::Class) -> Self {
-        self.agent = Some(agent::Access::Owner(class));
+    pub const fn asks(mut self, class: agent_rules::Class) -> Self {
+        self.agent = Some(agent_rules::Access::Owner(class));
         self
     }
     /// Not for agents at all, asked or not.
     pub const fn never(mut self) -> Self {
-        self.agent = Some(agent::Access::Never);
+        self.agent = Some(agent_rules::Access::Never);
         self
     }
     /// It destroys, moves, sends from or opens messages, or is costly: an agent names the
     /// messages (`ids`, or `id`), never leaving them to the window's selection, which the owner may
     /// have changed a moment ago (#620). The owner's own runs keep the selection.
     pub const fn names_messages(mut self) -> Self {
-        self.names = agent::Names::Messages;
+        self.names = agent_rules::Names::Messages;
         self
     }
     /// [`CommandSpec::names_messages`], and it acts on one message ([`p::message_strict`]).
     pub const fn names_one_message(mut self) -> Self {
-        self.names = agent::Names::OneMessage;
+        self.names = agent_rules::Names::OneMessage;
         self
     }
     /// `param` names a file on disk, which an agent never does. (`folder.select`'s `path` is a
     /// folder of the mailbox, not a file.)
-    pub const fn file(mut self, param: &'static str, used: agent::FileUse) -> Self {
+    pub const fn file(mut self, param: &'static str, used: agent_rules::FileUse) -> Self {
         self.file = Some((param, used));
         self
     }
@@ -387,10 +388,10 @@ impl Registry {
 /// Add `agent` (`"safe"`, `"owner"`, `"never"`) and, for `"owner"`, `needs` (the `--allow`
 /// class) to a command's description.
 pub fn agent_fields(v: &mut Value, id: &str) {
-    let a = agent::access(id).unwrap_or(agent::Access::Never);
+    let a = agent::access(id).unwrap_or(agent_rules::Access::Never);
     if let Some(o) = v.as_object_mut() {
         o.insert("agent".into(), Value::from(a.label()));
-        if let agent::Access::Owner(c) = a {
+        if let agent_rules::Access::Owner(c) = a {
             o.insert("needs".into(), Value::from(c.as_str()));
         }
     }

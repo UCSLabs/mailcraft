@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use super::format::position;
 use super::{bad, fail};
-use crate::agent::FileUse;
+use crate::agent_rules::FileUse;
 use crate::{BodyFormat, CmdResult, CommandSpec, Session, p};
 
 /// Most bytes of a picture read to be made smaller (more is refused before it is decoded).

@@ -11,7 +11,7 @@ use mailcraft_model::organisation::{
 use serde_json::{Value, json};
 
 use super::bad;
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Longest an entry of a list in the params may be before it is cut.

@@ -30934,19 +30934,19 @@ msgid "it can't take it"
 msgstr "tega ne more sprejeti"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "spremeni račun ali prijavo"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "spremeni možnosti, podpise ali pravila"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "klika ali tipka v oknu"
@@ -30964,7 +30964,7 @@ msgid "it could not be removed"
 msgstr "ni bilo mogoče odstraniti"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "trajno izbriše"
@@ -31054,7 +31054,7 @@ msgid "it moves mail to more than one folder"
 msgstr "pošto premakne v več kot eno mapo"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "odpre, zamenja ali shrani datoteko poštnega predala"
@@ -31084,7 +31084,7 @@ msgid "it stopped unexpectedly"
 msgstr "nepričakovano se je ustavilo"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "okno odmakne od sporočila, ki ga piše lastnik"
@@ -31120,7 +31120,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "moralo bi biti šifrirano, pa ni bilo, zato ni bilo poslano"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "piše drugim osebam ali seže v splet"

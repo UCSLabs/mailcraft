@@ -30793,19 +30793,19 @@ msgid "it can't take it"
 msgstr "bunu kabul edemiyor"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "bir hesabı veya oturum açmayı değiştirir"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "seçenekleri, imzaları veya kuralları değiştirir"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "pencerede tıklar veya yazar"
@@ -30823,7 +30823,7 @@ msgid "it could not be removed"
 msgstr "kaldırılamadı"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "kalıcı olarak siler"
@@ -30913,7 +30913,7 @@ msgid "it moves mail to more than one folder"
 msgstr "postayı birden fazla klasöre taşır"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "posta kutusu dosyasını açar, değiştirir veya kaydeder"
@@ -30943,7 +30943,7 @@ msgid "it stopped unexpectedly"
 msgstr "beklenmedik biçimde durdu"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "pencereyi, sahibinin yazmakta olduğu iletiden ayırır"
@@ -30979,7 +30979,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "Şifrelenecekti ama şifrelenmedi, bu yüzden gönderilmedi"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "başkalarına yazar veya web'e bağlanır"

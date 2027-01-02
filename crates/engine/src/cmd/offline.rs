@@ -22,7 +22,7 @@ use mailcraft_model::{AccountKind, Id, KeepOffline, MAX_IMAP_MESSAGE, Message, O
 use serde_json::{Value, json};
 
 use super::{bad, fail, graph_down};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdResult, CommandSpec, Session, p};
 
 /// Most messages one `account.thinOffline` takes back.

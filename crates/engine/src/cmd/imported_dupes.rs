@@ -34,7 +34,7 @@ use mailcraft_model::{FolderKind, Id, MailIdentity, Mailbox, Message, Pending, Q
 use serde_json::{Value, json};
 
 use super::fail;
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdResult, CommandSpec, Session, p};
 
 /// Most messages one clean-up names in its answer; the rest are counted.

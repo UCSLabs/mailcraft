@@ -30788,19 +30788,19 @@ msgid "it can't take it"
 msgstr "não pode aceitá-lo"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "ele altera uma conta ou uma entrada"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "ele altera opções, assinaturas ou regras"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "ele clica ou digita na janela"
@@ -30818,7 +30818,7 @@ msgid "it could not be removed"
 msgstr "não pôde ser removido"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "elimina de vez"
@@ -30908,7 +30908,7 @@ msgid "it moves mail to more than one folder"
 msgstr "ele move e-mail para mais de uma pasta"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "ele abre, substitui ou guardada o ficheiro da caixa"
@@ -30938,7 +30938,7 @@ msgid "it stopped unexpectedly"
 msgstr "parou inesperadamente"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "ele tira a janela da mensagem que o dono está a escrever"
@@ -30974,7 +30974,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "devia ser encriptada e não foi, por isso não foi enviada"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "ele escreve para outras pessoas ou acessa a web"

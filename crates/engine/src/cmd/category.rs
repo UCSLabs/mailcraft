@@ -14,7 +14,7 @@ use mailcraft_model::{GREY_CATEGORY, Id, MAX_MADE_CATEGORIES, Mailbox, Rgb, cate
 use serde_json::{Value, json};
 
 use super::{bad, done};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {

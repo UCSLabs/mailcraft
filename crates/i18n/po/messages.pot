@@ -25549,17 +25549,17 @@ msgid "it can't take it"
 msgstr ""
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 msgid "it changes an account or a sign-in"
 msgstr ""
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 msgid "it changes options, signatures or rules"
 msgstr ""
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 msgid "it clicks or types in the window"
 msgstr ""
 
@@ -25574,7 +25574,7 @@ msgid "it could not be removed"
 msgstr ""
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 msgid "it deletes for good"
 msgstr ""
 
@@ -25649,7 +25649,7 @@ msgid "it moves mail to more than one folder"
 msgstr ""
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 msgid "it opens, replaces or saves the mailbox file"
 msgstr ""
 
@@ -25674,7 +25674,7 @@ msgid "it stopped unexpectedly"
 msgstr ""
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 msgid "it takes the window off the message the owner is writing"
 msgstr ""
 
@@ -25704,7 +25704,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr ""
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 msgid "it writes to other people or reaches out to the web"
 msgstr ""
 

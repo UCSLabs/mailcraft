@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::tasks_remote::{keeps_tasks, task_accounts, tasks_home};
 use super::{bad, done, fail, needs_message};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, TaskFilter, p};
 
 mod status;

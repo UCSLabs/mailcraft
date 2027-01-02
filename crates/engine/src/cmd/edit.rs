@@ -69,7 +69,7 @@ pub fn specs() -> Vec<CommandSpec> {
 /// `Session::run` has settled the zone, and a move between the gate and the run can make an
 /// undo take events away that it kept before).
 fn refuse_taking(s: &Session, id: &str, redo: bool) -> Result<(), CmdError> {
-    use crate::agent::{Class, needs_owner};
+    use crate::{agent::needs_owner, agent_rules::Class};
     if s.agent.as_ref().is_none_or(|allow| allow.contains(&Class::Delete)) {
         return Ok(());
     }

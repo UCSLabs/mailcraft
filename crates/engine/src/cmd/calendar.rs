@@ -7,7 +7,7 @@ use mailcraft_time::{Date, DateTime, Weekday};
 use serde_json::{Value, json};
 
 use super::{bad, fail, needs_message, remote};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
 
 #[cfg(test)]

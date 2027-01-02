@@ -23,7 +23,7 @@ use serde_json::{Map, Value, json};
 
 use super::sync_progress::{self, Piece};
 use super::{bad, fail};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {

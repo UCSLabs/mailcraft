@@ -28,7 +28,7 @@ use mailcraft_model::{ContactKey, KeyKind};
 use serde_json::{Value, json};
 
 use super::{bad, fail, source};
-use crate::agent::{Class, FileUse};
+use crate::agent_rules::{Class, FileUse};
 use crate::digital_signature::{fingerprint_digits, kept_pgp_key};
 use crate::{CmdResult, CommandSpec, Session, p};
 

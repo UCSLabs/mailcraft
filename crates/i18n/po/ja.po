@@ -30715,19 +30715,19 @@ msgid "it can't take it"
 msgstr "受け付けられません"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "アカウントまたはサインインを変更します"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "オプション、署名、ルールを変更します"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "ウィンドウ内でクリックまたは入力します"
@@ -30745,7 +30745,7 @@ msgid "it could not be removed"
 msgstr "削除できませんでした"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "完全に削除します"
@@ -30835,7 +30835,7 @@ msgid "it moves mail to more than one folder"
 msgstr "メールを複数のフォルダーに移動します"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "メールボックス ファイルを開く、置き換える、または保存します"
@@ -30865,7 +30865,7 @@ msgid "it stopped unexpectedly"
 msgstr "予期せず停止しました"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "所有者が作成中のメッセージからウィンドウを外します"
@@ -30901,7 +30901,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "暗号化される予定でしたができなかったため、送信されませんでした"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "他の人にメッセージを送る、または Web に接続します"

@@ -8,7 +8,7 @@ use mailcraft_model::{Folder, FolderKind, Id, Message};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {

@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 
 use super::super::{bad, fail, remote};
 use super::{Part, changing, kept_by, may_change, part, served};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 pub(super) fn specs() -> Vec<CommandSpec> {

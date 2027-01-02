@@ -14,7 +14,7 @@ use mailcraft_model::{Added, FolderKind, Id, JunkList, junk_entry, junk_key};
 use serde_json::{Value, json};
 
 use super::{bad, fail, needs_message, select_after_removal, targets};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {

@@ -14,7 +14,7 @@ use mailcraft_model::{FolderKind, Id};
 use serde_json::{Value, json};
 
 use super::sync_progress::RunState;
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdResult, CommandSpec, Session, p};
 
 /// What a refusal says while Work Offline is on.

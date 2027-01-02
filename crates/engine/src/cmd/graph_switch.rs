@@ -39,7 +39,7 @@ use mailcraft_model::{Account, AccountKind, Folder, FolderKind, GraphSwitch, Id,
 use serde_json::{Value, json};
 
 use super::{bad, fail};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {

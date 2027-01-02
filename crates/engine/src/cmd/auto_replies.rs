@@ -33,7 +33,7 @@ use mailcraft_time::{DateTime, Timestamp, Zone};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Why an account of a kind that has no automatic replies here (IMAP, JMAP, local) has none.

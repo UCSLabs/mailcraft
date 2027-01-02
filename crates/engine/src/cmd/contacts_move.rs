@@ -29,7 +29,7 @@ use serde_json::{Value, json};
 
 use super::contacts_remote::{called, home, note_contact, server_copy};
 use super::{bad, fail};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Most contacts one move takes.

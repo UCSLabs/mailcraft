@@ -9,7 +9,7 @@ use mailcraft_model::{Account, AccountKind, MAX_SENDER_ADDRESSES, SenderAddress,
 use serde_json::{Value, json};
 
 use super::bad;
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Longest a name or signature name in the params may be before it is cut.

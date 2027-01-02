@@ -30722,19 +30722,19 @@ msgid "it can't take it"
 msgstr "받아들일 수 없습니다"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes an account or a sign-in"
 msgstr "계정이나 로그인이 변경됩니다."
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it changes options, signatures or rules"
 msgstr "옵션, 서명 또는 규칙을 변경합니다."
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it clicks or types in the window"
 msgstr "창을 클릭하거나 입력하는 경우"
@@ -30752,7 +30752,7 @@ msgid "it could not be removed"
 msgstr "제거할 수 없었어요"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it deletes for good"
 msgstr "영원히 삭제됩니다"
@@ -30842,7 +30842,7 @@ msgid "it moves mail to more than one folder"
 msgstr "메일을 둘 이상의 폴더로 이동합니다."
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it opens, replaces or saves the mailbox file"
 msgstr "사서함 파일을 열거나 교체하거나 저장합니다."
@@ -30872,7 +30872,7 @@ msgid "it stopped unexpectedly"
 msgstr "예기치 않게 멈췄습니다"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it takes the window off the message the owner is writing"
 msgstr "소유자가 쓰고 있는 메시지에서 창을 제거합니다."
@@ -30908,7 +30908,7 @@ msgid "it was to be Encrypted and wasn't, so it wasn't sent"
 msgstr "암호화해야 하지만 하지 않았으므로 전송하지 않았습니다"
 
 #. name
-#: crates/engine/src/agent.rs
+#: crates/engine/src/agent_rules.rs
 #, fuzzy
 msgid "it writes to other people or reaches out to the web"
 msgstr "다른 사람에게 글을 쓰거나 웹에 접속합니다."

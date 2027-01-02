@@ -18,7 +18,7 @@ use mailcraft_model::{
 use serde_json::{Value, json};
 
 use super::{bad, fail, needs_message};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 use mailcraft_model::MAX_RULES;

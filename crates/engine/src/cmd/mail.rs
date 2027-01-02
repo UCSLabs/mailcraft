@@ -9,7 +9,7 @@ use mailcraft_model::{FlagStatus, FolderKind, Id, Queued, ThreadKey};
 use serde_json::{Value, json};
 
 use super::{bad, deliver, done, fail, mac_or, message_json, needs_message, select_after_removal, targets, targets_whole};
-use crate::agent::{Class, FileUse};
+use crate::agent_rules::{Class, FileUse};
 use crate::list::{Row, listed, position, position_of};
 use crate::{AfterRemoval, CmdResult, CommandSpec, Session, p};
 

@@ -28,7 +28,7 @@ use serde_json::{Value, json};
 
 use super::bad;
 use super::offline::{content_bytes, thin_these, too_large_to_fetch_again};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdResult, CommandSpec, Session, p};
 
 /// Most messages one `account.trimDevice` thins or takes off this device.

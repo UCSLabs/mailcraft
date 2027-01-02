@@ -48,7 +48,7 @@ use mailcraft_model::{AccountKind, FolderKind, Id};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
-use crate::agent::Class;
+use crate::agent_rules::Class;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Most accounts in a mailbox, as `account.add` allows.
