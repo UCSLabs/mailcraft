@@ -588,5 +588,5 @@ fn body_blocks(m: &Message) -> Vec<mailcraft_html::Block> {
             return read.blocks;
         }
     }
-    mailcraft_html::text_blocks(&m.body.text)
+    mailcraft_html::mail_text_blocks(&m.body.text)
 }

@@ -91,6 +91,21 @@ pub fn is_joiner(c: char) -> bool {
     matches!(c, '\u{200c}' | '\u{200d}')
 }
 
+/// Whether `c` goes with any letter it stands after, as one letter with it (a grapheme cluster,
+/// Unicode's UAX #29): an accent or a vowel sign written as a character of its own. Not what goes
+/// only with some characters: the vowel and the last part of a Korean syllable (U+1161, U+11A8),
+/// the second half of a flag. So this doesn't say where a text may be cut.
+pub fn extends_a_letter(c: char) -> bool {
+    if c.is_ascii() || c.is_control() {
+        return false;
+    }
+    // (Asked of every such character of a message: nothing is allocated for it.)
+    let mut pair = [b'a', 0, 0, 0, 0];
+    let [_, room @ ..] = &mut pair;
+    let len = 1 + c.encode_utf8(room).len();
+    pair.get(..len).and_then(|p| std::str::from_utf8(p).ok()).is_some_and(|p| p.graphemes(true).nth(1).is_none())
+}
+
 /// A name as it is kept: one line (a line break, a tab or any other white space parts words, and
 /// words are parted by one space), without control characters or the characters Unicode marks as
 /// showing nothing (a joiner inside a word and one variation selector after a character stay),
