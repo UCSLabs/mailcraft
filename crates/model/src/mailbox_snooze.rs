@@ -213,7 +213,7 @@ impl Mailbox {
 
     /// The Snoozed folder `account` has, or would take for it: a top-level folder that already
     /// has `name` (another device or MailCraft install made it).
-    fn snoozed_candidate(&self, account: Id, name: &str) -> Option<Id> {
+    pub fn snoozed_candidate(&self, account: Id, name: &str) -> Option<Id> {
         if let Some(id) = self.snoozed_folder(account) {
             return Some(id);
         }
@@ -322,6 +322,10 @@ impl Mailbox {
     /// Messages waiting in a Snoozed folder whose Return time is `now` or earlier, the earliest
     /// first. Only those that could come back.
     pub fn due_snoozes(&self, now: Timestamp) -> Vec<Id> {
+        // (Those that came with a mailbox file wait for the owner, [`crate::FromFile::mail`].)
+        if self.from_file.mail {
+            return Vec::new();
+        }
         let mut due: Vec<(Timestamp, Id)> =
             self.messages.values().filter(|m| self.waits(m)).filter_map(|m| m.snooze.filter(|s| s.until <= now).map(|s| (s.until, m.id))).collect();
         due.sort_unstable();
@@ -344,16 +348,7 @@ impl Mailbox {
             if !seen.insert(*id) {
                 continue;
             }
-            let Some(m) = self.message(*id).filter(|m| self.waits(m)) else { continue };
-            let Some(snooze) = m.snooze else { continue };
-            let account = m.account;
-            let snoozed = self.snoozed_folder(account);
-            let to = self
-                .folder(snooze.from)
-                .filter(|f| f.account == account && Some(f.id) != snoozed && self.fits_back(f.id))
-                .map(|f| f.id)
-                .or_else(|| self.folder_of_kind(account, FolderKind::Inbox));
-            if let Some(to) = to {
+            if let Some((to, snooze)) = self.message(*id).and_then(|m| Some((self.returns_to(m)?, m.snooze?))) {
                 plan.push((*id, to, snooze));
             }
         }
@@ -377,6 +372,17 @@ impl Mailbox {
             }
         }
         back
+    }
+
+    /// The folder [`Mailbox::return_snoozed`] brings `m` back into, when it waits in its account's
+    /// Snoozed folder: the one it came from, or the Inbox.
+    pub fn returns_to(&self, m: &crate::Message) -> Option<Id> {
+        let snooze = m.snooze.filter(|_| self.waits(m))?;
+        let snoozed = self.snoozed_folder(m.account);
+        self.folder(snooze.from)
+            .filter(|f| f.account == m.account && Some(f.id) != snoozed && self.fits_back(f.id))
+            .map(|f| f.id)
+            .or_else(|| self.folder_of_kind(m.account, FolderKind::Inbox))
     }
 
     /// Whether mail may be returned into the folder `id`: not Deleted Items, Drafts or an Outbox,

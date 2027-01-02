@@ -109,7 +109,7 @@ impl Doc {
         // the text: decided as for everyone who reads the message (`mailcraft_html::shows_html`).
         let shows =
             |blocks: &[Block]| mailcraft_html::shows_html(blocks, &message.body.text, can_download, |src| images::attachment(message, src).is_some());
-        let (blocks, sender_dark, from_text) = match parsed {
+        let (mut blocks, sender_dark, from_text) = match parsed {
             Some(mut read) if shows(&read.blocks) => {
                 if link_addresses {
                     mailcraft_html::link_addresses(&mut read.blocks);
@@ -118,6 +118,9 @@ impl Doc {
             }
             _ => (mailcraft_html::text_blocks(&message.body.text), false, true),
         };
+        if message.links_inert {
+            mailcraft_html::without_links(&mut blocks);
+        }
         Doc { lists, responsive, sender_dark, from_text, ..Doc::from_blocks(blocks) }
     }
 
@@ -292,9 +295,11 @@ pub struct Store {
     made: usize,
 }
 
-/// Whether two messages show the same body: the same text, HTML and attached bytes.
+/// Whether two messages show the same body: the same text, HTML and attached bytes, with links that
+/// lead somewhere in both or in neither.
 fn same_body(a: &Message, b: &Message) -> bool {
     a.body == b.body
+        && a.links_inert == b.links_inert
         && a.attachments.len() == b.attachments.len()
         && a.attachments.iter().zip(&b.attachments).all(|(x, y)| x.content_id == y.content_id && Arc::ptr_eq(&x.data, &y.data))
 }
@@ -848,14 +853,19 @@ pub fn paint(
                 let mut galley = ctx.fonts_mut(|f| f.layout_job((*text.job).clone()));
                 let at = pos2(rect.min.x + text.anchor, rect.min.y);
                 if let Some(link) = over.and_then(|p| link_at(text, &galley, p - at)) {
-                    hover = Some(Hover { link: Some(Arc::clone(&link.url)), flagged: is_flagged(link, flagged), note: None });
+                    hover = Some(if link.leads {
+                        Hover { link: Some(Arc::clone(&link.url)), flagged: is_flagged(link, flagged), note: None }
+                    } else {
+                        // (Told as words only: no click, menu or key reaches it.)
+                        Hover { link: None, flagged: false, note: Some(link_tip(&link.url)) }
+                    });
                 }
                 if let (Some(marks), Some(part)) = (&marks, part(text.chars as usize)) {
                     marks.text(&mut galley, part);
                 }
                 if !flagged.is_empty() {
                     for link in &text.links {
-                        if is_flagged(link, flagged) {
+                        if link.leads && is_flagged(link, flagged) {
                             for r in char_rects(&galley, &link.range) {
                                 painter.rect_stroke(
                                     r.translate(at.to_vec2()).expand(1.5),

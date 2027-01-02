@@ -747,8 +747,8 @@ fn remove(s: &mut Session, v: &Value) -> CmdResult {
     // it back. One the server was making, with no answer, is looked for by what it is.
     if s.mailbox.rule_gone.len() < mailcraft_model::MAX_RULE_GONE {
         match rule.server.as_ref().filter(|s| !s.id.is_empty()) {
-            Some(server) => s.mailbox.rule_gone.push(RuleGone { account: rule.account, id: server.id.clone(), made: None }),
-            None if rule.unanswered => s.mailbox.rule_gone.push(RuleGone { account: rule.account, id: String::new(), made: Some(Box::new(rule)) }),
+            Some(server) => s.mailbox.rule_gone.push(RuleGone { account: rule.account, id: server.id.clone(), ..Default::default() }),
+            None if rule.unanswered => s.mailbox.rule_gone.push(RuleGone { account: rule.account, made: Some(Box::new(rule)), ..Default::default() }),
             None => {}
         }
     }
@@ -1148,7 +1148,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     let gone = existing.server.as_ref().filter(|there| !there.id.is_empty() && rule.server.is_none()).map(|there| RuleGone {
         account: existing.account,
         id: there.id.clone(),
-        made: None,
+        ..Default::default()
     });
     if gone.is_some() && s.mailbox.rule_gone.len() >= mailcraft_model::MAX_RULE_GONE {
         return Err(fail("too many deleted rules wait to be deleted from the server: try again after the next Send/Receive"));

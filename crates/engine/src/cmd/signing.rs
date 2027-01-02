@@ -65,6 +65,12 @@ pub fn will_sign(s: &Session, c: &Compose) -> Result<Option<SigningKey>, &'stati
     account.signing.key.as_ref().and_then(SigningKey::checked).map(Some).ok_or(NO_KEY)
 }
 
+/// Whether the message being written goes with a Digital signature, as it stands.
+pub(crate) fn signs_now(s: &Session) -> Option<bool> {
+    let c = s.compose.as_ref()?;
+    Some(s.mailbox.account(c.account).or(s.mailbox.default_account()).is_some_and(|a| a.signing.signs(c.sign)))
+}
+
 /// Sign: on or off for the message being written, or the other way round from what it would be.
 fn sign(s: &mut Session, v: &Value) -> CmdResult {
     p::only(v, &["value"])?;
@@ -75,8 +81,7 @@ fn sign(s: &mut Session, v: &Value) -> CmdResult {
     };
     let c = s.compose.as_ref().ok_or_else(|| fail("no message is being written"))?;
     let account = s.mailbox.account(c.account).or(s.mailbox.default_account()).cloned();
-    let now = account.as_ref().is_some_and(|a| a.signing.signs(c.sign));
-    let on = wanted.unwrap_or(!now);
+    let on = wanted.or(signs_now(s).map(|now| !now)).unwrap_or(false);
     if on && account.as_ref().is_some_and(|a| !can_sign(a)) {
         return Err(fail(NOT_HERE));
     }
@@ -134,7 +139,7 @@ fn set_signing(s: &mut Session, v: &Value) -> CmdResult {
 /// Hold in the Outbox of `account` the messages its host couldn't Digitally sign, each with why:
 /// none of them went, and none goes again by itself (Send Again sends it). Whether anything
 /// changed; a line for the owner for each.
-pub fn hold_unsigned(mb: &mut Mailbox, account: Id, unsigned: &[Unsigned], lang: mailcraft_i18n::Lang, said: &mut Vec<String>) -> bool {
+pub fn hold_unsigned(mb: &mut Mailbox, account: Id, unsigned: &[Unsigned], now: i64, lang: mailcraft_i18n::Lang, said: &mut Vec<String>) -> bool {
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
     let mut changed = false;
     for u in unsigned {
@@ -148,11 +153,18 @@ pub fn hold_unsigned(mb: &mut Mailbox, account: Id, unsigned: &[Unsigned], lang:
             .message(u.message)
             .filter(|m| m.sign != Some(false))
             .and_then(|m| signing_decided(mb, m.clone()).sign_with.or_else(|| (!u.encrypting).then(no_usable_key)));
+        // One that can't be Encrypted in the form the owner was shown is held for that once when the
+        // other form will do: they are told, and sent again it takes that.
+        let other_form =
+            u.encrypting && mb.message(u.message).is_some_and(|m| super::encrypting::other_form_will_do(mb, &signing_decided(mb, m.clone()), now));
         let Ok(m) = mb.message_mut(u.message) else { continue };
         if m.account != account || Some(m.folder) != outbox {
             continue;
         }
         m.sending = false;
+        if other_form {
+            (m.encrypt, m.encrypt_with) = (Some(true), None);
+        }
         if m.sign_with.is_none() {
             m.sign_with = required;
         }
@@ -160,7 +172,7 @@ pub fn hold_unsigned(mb: &mut Mailbox, account: Id, unsigned: &[Unsigned], lang:
         let why: String = u.why.chars().filter(|c| !c.is_control()).take(300).collect();
         // One held already keeps the reason it has; the owner is told all the same, as it
         // didn't go this time either.
-        if m.held.is_empty() {
+        if !m.on_hold() {
             m.set_held(
                 if u.encrypting {
                     mailcraft_i18n::fmt(lang.t("It couldn't be Encrypted: {why}. It wasn't sent; Send Again tries again."), &[("why", &why)])

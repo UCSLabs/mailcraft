@@ -84,7 +84,7 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place) {
         Decryption::Opened(_) => {
             if app.session.decrypted_authenticated(m.id) == Some(false) {
                 extra.push(
-                    tl!("It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded.")
+                    tl!("It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded and its links can't be opened.")
                         .to_string(),
                 );
             }

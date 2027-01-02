@@ -69,6 +69,10 @@ fn why_said(why: Why) -> &'static str {
         Why::SignatureExpired => tl!("The Digital signature has expired."),
         Why::Unreadable => tl!("The Digital signature can't be read."),
         Why::NoOriginal => tl!("The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."),
+        Why::PartRemoved => tl!("A file was removed from this message here, so its Digital signature can't be checked any more."),
+        Why::NotAsItCame => {
+            tl!("What's kept of this message here isn't the same as when it came or was sent, so its Digital signature says nothing of it.")
+        }
         Why::TooMuch => tl!("There's more in this Digital signature than MailCraft checks for one message."),
     }
 }

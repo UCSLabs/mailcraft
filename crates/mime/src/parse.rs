@@ -93,6 +93,14 @@ pub fn parse_within(bytes: &[u8], most_text: usize) -> Option<Message> {
     read(bytes, Walk { opaque_limit: MAX_OPAQUE_BYTES, text_room: most_text, ..Walk::default() })
 }
 
+/// [`parse`] without opening a TNEF stream (`winmail.dat`): the files as they were attached, one for
+/// one, for a message to be compared with the one it was written from. One that came without a name
+/// has none here ([`unnamed_file`] says what it is called).
+pub fn parse_attached(bytes: &[u8]) -> Message {
+    let walk = Walk { opaque_limit: MAX_OPAQUE_BYTES, text_room: usize::MAX, tnef: MAX_TNEF, nameless: true, ..Walk::default() };
+    read(bytes, walk).unwrap_or_default()
+}
+
 /// [`parse`], opening at most `opaque_limit` bytes of opaque signed parts (for the tests, which
 /// have no 160 MB to spare).
 pub(crate) fn parse_opening(bytes: &[u8], opaque_limit: usize) -> Message {
@@ -374,6 +382,8 @@ struct Walk {
     /// one without.
     has_rich: bool,
     has_plain: bool,
+    /// A file without a name is given none ([`parse_attached`]).
+    nameless: bool,
 }
 
 impl Walk {
@@ -491,7 +501,7 @@ impl Walk {
             if !self.take_room(text.len()) {
                 return;
             }
-            let name = file_name.unwrap_or_else(|| media::default_name(media_type));
+            let name = file_name.unwrap_or_else(|| if self.nameless { String::new() } else { media::default_name(media_type) });
             let file = Attachment { name, mime: media_type.to_string(), content_id, inline, data: Arc::new(data) };
             self.pieces.add(text, is_html, goes_on, (self.attachments.len(), file));
             return;
@@ -508,11 +518,7 @@ impl Walk {
         let data = Arc::new(decode(body, &encoding));
         // An attached message with no name of its own goes by its subject (#3112), as Outlook
         // shows one: several `message.eml` say nothing of what they are.
-        let name = match file_name {
-            Some(name) => name,
-            None if media::is_message_type(&mime) => message_file_name(&data).unwrap_or_else(|| media::default_name(&mime)),
-            None => media::default_name(&mime),
-        };
+        let name = file_name.unwrap_or_else(|| if self.nameless { String::new() } else { unnamed_file(&mime, &data) });
         // A TNEF stream (`winmail.dat`): the files Outlook wrapped in it come first, then the
         // stream itself, which keeps what of it isn't read here.
         // (Never a signature's part, whatever it is called: files taken out of it would be shown as
@@ -583,6 +589,12 @@ const UNDECLARED: &str = "text/plain";
 /// The media type a part says it is of, when it says one.
 fn declared_type(content_type: &Params) -> Option<&str> {
     Some(content_type.value.as_str()).filter(|t| is_media_type(t))
+}
+
+/// What a file that came without a name is called: by its type, and an attached message by its subject.
+pub fn unnamed_file(media_type: &str, data: &[u8]) -> String {
+    let subject = if media::is_message_type(media_type) { message_file_name(data) } else { None };
+    subject.unwrap_or_else(|| media::default_name(media_type))
 }
 
 /// The name of the file a part is sent as, when it is given one.
