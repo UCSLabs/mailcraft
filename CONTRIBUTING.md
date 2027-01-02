@@ -1,6 +1,6 @@
 # Contributing to MailCraft
 
-> **Status:** current · **Written:** 2026-10-15 · **Last updated:** 2026-12-08 · **Change:** patch
+> **Status:** current · **Written:** 2026-10-15 · **Last updated:** 2027-01-01 · **Change:** minor
 
 Thank you for wanting to help. MailCraft holds people's mail, so the way work comes in matters as
 much as the work.
@@ -188,6 +188,12 @@ issue the maintainers read. Don't press it to try the window out: build with
 
 | Date | Change | Summary |
 |---|---|---|
+| 2027-01-01 | patch | `cargo xtask ci` runs `temp-folder`: the system's temporary folder named only where `xtask/temp-folder-uses.txt` says why |
+| 2026-12-30 | minor | #2688: a pull request's tests run in three parts on Linux too; the merge queue keeps Linux whole |
+| 2026-12-26 | patch | The SPDX lines are asked of Kotlin files and of shell, Python and PowerShell scripts too, not of Rust alone |
+| 2026-12-26 | minor | #2688: Windows and macOS test the workspace in three parts, a machine each |
+| 2026-12-26 | patch | #2688: a push to `main` of a commit the merge queue passed runs the suite again only on a system whose build cache is missing, macOS included |
+| 2026-12-22 | patch | `cargo xtask ci` runs `account-list`: no new read of `mailbox.accounts` outside `crates/model` (#775) |
 | 2026-12-22 | minor | A change goes through the security baseline gate (CASA and DASA), and its report goes in the pull request |
 | 2026-12-19 | minor | Every change meets CASA, checked by whoever raises the pull request before review, which says which controls it touches; no change may erode the floor |
 | 2026-12-15 | minor | Security changes meet CASA at least: checked against `docs/casa-requirements.md`, their rows updated |
