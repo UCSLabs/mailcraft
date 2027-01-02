@@ -505,8 +505,7 @@ impl Session {
         let counts = self.folder_counts();
         let mb = &self.mailbox;
         let outboxes = mb.folders.iter().filter(|f| f.kind == FolderKind::Outbox);
-        let mut held: Vec<Id> =
-            outboxes.flat_map(|f| counts.ids(f.id)).copied().filter(|id| mb.message(*id).is_some_and(|m| !m.held.is_empty())).collect();
+        let mut held: Vec<Id> = outboxes.flat_map(|f| counts.ids(f.id)).copied().filter(|id| mb.message(*id).is_some_and(|m| m.on_hold())).collect();
         held.sort_unstable();
         held
     }

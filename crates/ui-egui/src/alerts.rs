@@ -684,6 +684,14 @@ pub fn take_activation(app: &mut MailApp) -> Option<String> {
     app.alerts.activation.take()
 }
 
+impl State {
+    /// Another mailbox took the place of the open one: a click on an alert about a message of that
+    /// one, which may still be on the desktop, opens none of this one's.
+    pub(crate) fn forget_shown(&mut self) {
+        self.shown.retain(|alert| alert.opens == Opens::Reminders);
+    }
+}
+
 /// Alerts the system dropped after the host said yes to them come off what `ui.alerts` says was
 /// shown.
 fn dropped(app: &mut MailApp) {

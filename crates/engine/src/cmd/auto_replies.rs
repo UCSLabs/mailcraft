@@ -120,7 +120,7 @@ pub fn can_reply(mailbox: &Mailbox, account: Id) -> Result<(), CmdError> {
 }
 
 /// The account a command names, or the first whose replies can be had.
-fn account_of(s: &Session, v: &Value) -> Result<Id, CmdError> {
+pub(crate) fn account_of(s: &Session, v: &Value) -> Result<Id, CmdError> {
     match v.get("account") {
         None | Some(Value::Null) => reply_accounts(&s.mailbox).first().copied().ok_or_else(|| fail(NOT_SUPPORTED)),
         Some(_) => {
@@ -208,6 +208,21 @@ fn utc(at: Timestamp) -> ZonedTime {
     ZonedTime { date_time: DateTime::from_timestamp(at, 0).iso(), time_zone: "UTC".into() }
 }
 
+/// The range that replies set with `v` would go out in: the times it gives, or else those known.
+/// (A question to the owner says it too.)
+pub(crate) fn range(s: &Session, v: &Value) -> Result<(Option<Timestamp>, Option<Timestamp>), CmdError> {
+    let known = s.auto_replies.get(&account_of(s, v)?);
+    let start = time_param(s, v, "start")?.or_else(|| known.and_then(|known| known.start));
+    let end = time_param(s, v, "end")?.or_else(|| known.and_then(|known| known.end));
+    Ok((start, end))
+}
+
+/// Who outside the organisation gets a reply now, as far as is known, for a question about a call
+/// that leaves it as it is.
+pub(crate) fn known_audience(s: &Session, v: &Value) -> Option<ExternalAudience> {
+    s.auto_replies.get(&account_of(s, v).ok()?).map(|known| known.audience)
+}
+
 fn set_command(s: &mut Session, v: &Value) -> CmdResult {
     let account = account_of(s, v)?;
     if s.prefs.offline {
@@ -224,9 +239,7 @@ fn set_command(s: &mut Session, v: &Value) -> CmdResult {
     let Some(known) = s.auto_replies.get(&account).cloned() else { return Err(fail(NOT_READ)) };
     let mut change = AutoReplies { status: Some(status), ..Default::default() };
     if status == AutoReplyStatus::Scheduled {
-        let start = time_param(s, v, "start")?.or(known.start);
-        let end = time_param(s, v, "end")?.or(known.end);
-        let (Some(start), Some(end)) = (start, end) else { return Err(bad("replies sent only during a time range need a `start` and an `end`")) };
+        let (Some(start), Some(end)) = range(s, v)? else { return Err(bad("replies sent only during a time range need a `start` and an `end`")) };
         if end <= start {
             return Err(fail("the end of the time range must be after its start"));
         }

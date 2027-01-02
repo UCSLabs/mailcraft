@@ -473,7 +473,7 @@ mod tests {
     fn old_mailbox() -> Mailbox {
         let mut mailbox = Mailbox::with_local_account("Ada", "ada@example.org");
         let calendar = mailbox.default_calendar().unwrap();
-        let mut add = |event: Event| mailbox.add_event(Event { calendar, ..event }).unwrap();
+        let mut add = |event: Event| mailbox.events.insert(event.id, std::sync::Arc::new(Event { calendar, ..event }));
         add(timed(101, at(2026, 10, 12, 9, 0), 60));
         add(Event { all_day: true, start: at(2026, 10, 14, 0, 0), end: at(2026, 10, 16, 0, 0), ..timed(102, at(2026, 10, 14, 0, 0), 0) });
         add(Event {

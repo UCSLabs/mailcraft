@@ -220,6 +220,7 @@ fn message() -> impl Strategy<Value = Message> {
             fresh_stamps: false,
             sent_clear: false,
             sent_kept: false,
+            went_from_here: false,
             sent_kept_by: None,
             sent_moved_from: None,
             hops_kept: false,
@@ -233,6 +234,13 @@ fn message() -> impl Strategy<Value = Message> {
             draft_plain: true,
             agent_started: true,
             always_cc: vec![a("", "not-carried@example.org")],
+            // Not a header: whose filing it was is this mailbox's own, and no message can claim it.
+            by_agent: true,
+            sent_by_owner: true,
+            brought_in: true,
+            // Nor that it may go, or what it is held for: this mailbox's own word too.
+            goes: Some(true),
+            held_from: Some(mailcraft_model::CameFrom::Earlier),
             pinned: true,
             snooze: Some(mailcraft_model::Snooze { until: 1_900_000_000, after_id: 5, from: 7, ..Default::default() }),
             warnings_dismissed: vec!["external".into()],
@@ -254,6 +262,7 @@ fn message() -> impl Strategy<Value = Message> {
             attachments_on_server: false,
             // What the server it was on couldn't say (#1520): not carried, it comes back as any message.
             parts_sealed: true,
+            links_inert: false,
             sealed_listing: mailcraft_model::SealedListing { from: mailcraft_model::Listed::Whole, ..Default::default() },
             server_attachments: Some(true),
             attachments_changed_here: Some(true),

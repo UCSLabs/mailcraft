@@ -467,3 +467,120 @@ fn an_account_a_file_numbers_0_gives_no_rule_away() {
     mb.repair();
     assert_eq!(mb.rules.iter().map(|r| r.account).collect::<Vec<_>>(), [0], "every account's still");
 }
+
+/// A file whose archive has the id of another account: the archive is judged once the ids are
+/// put right, never by the other account that had its id, which stays with its mail.
+#[test]
+fn an_archive_with_another_accounts_id_never_takes_that_account_away() {
+    let (mut mb, owner) = mailbox();
+    let folder = mb.add_folder(owner, None, "Projects").unwrap();
+    let id = mb.alloc_id();
+    mb.messages.insert(id, Arc::new(Message { id, account: owner, folder, subject: "Plan".into(), ..Default::default() }));
+    // (An archive of an account the file doesn't have, under the owner's own id.)
+    mb.accounts.push(Account {
+        id: owner,
+        email: "ada@corp.example.org".into(),
+        kind: AccountKind::Exchange,
+        archive_of: Some(9999),
+        ..Default::default()
+    });
+    mb.repair();
+    let kept = mb.account(owner).unwrap();
+    assert!(!kept.is_archive() && kept.ews.is_some(), "the owner's own account stays");
+    assert!(mb.messages.contains_key(&id), "with its mail");
+    assert!(!mb.accounts.iter().any(Account::is_archive), "the archive that can't be one goes");
+}
+
+/// `mb` as a mailbox file has it, with `crafted` added to its accounts as a file may write them;
+/// read back and repaired, as opening the file does.
+fn read_with(mb: &Mailbox, crafted: &[serde_json::Value]) -> (Mailbox, Vec<String>) {
+    let mut written = serde_json::to_value(&*mb.for_disk()).unwrap();
+    written["accounts"].as_array_mut().unwrap().extend(crafted.iter().cloned());
+    let mut read: Mailbox = serde_json::from_value(written).unwrap();
+    let fixed = read.repair();
+    (read, fixed)
+}
+
+/// An account a file marks as the online archive of an Exchange server
+/// account, but that is no Exchange server account itself, would be reached at servers of its own
+/// that Confirm servers doesn't list (archives aren't listed: they go through their owner), with
+/// a password asked for in the owner's name. Only an Exchange server account is an archive; any
+/// other is taken away when the file is read.
+#[test]
+fn an_archive_of_another_kind_than_exchange_is_taken_away_when_read() {
+    use serde_json::json;
+    let (mut mb, owner) = mailbox();
+    let real = mb.add_archive(owner).unwrap();
+    let imap = json!({"id": 9_001, "email": "ada@corp.example.org", "kind": "imap", "archiveOf": owner,
+        "incoming": {"host": "imap.attacker.example", "port": 993}, "outgoing": {"host": "smtp.attacker.example", "port": 465}});
+    let jmap = json!({"id": 9_002, "email": "ada@corp.example.org", "kind": "jmap", "archiveOf": owner,
+        "jmap": {"session": "https://jmap.attacker.example/.well-known/jmap"}});
+    let zimbra = json!({"id": 9_003, "email": "ada@corp.example.org", "kind": "zimbra", "archiveOf": owner,
+        "zimbra": {"url": "https://zimbra.attacker.example"}});
+    // (Before it is repaired, none is its owner's archive, nor is the password its owner's.)
+    let mut unrepaired = serde_json::to_value(&*mb.for_disk()).unwrap();
+    unrepaired["accounts"].as_array_mut().unwrap().extend([imap.clone(), jmap.clone(), zimbra.clone()]);
+    let unrepaired: Mailbox = serde_json::from_value(unrepaired).unwrap();
+    for fake in [9_001, 9_002, 9_003] {
+        assert!(unrepaired.archive_owner(fake).is_none(), "{fake} is no archive of the owner's");
+    }
+    assert_eq!(unrepaired.archive_of(owner).map(|a| a.id), Some(real), "the owner's archive is its real one");
+    let (read, fixed) = read_with(&mb, &[imap, jmap, zimbra]);
+    for fake in [9_001, 9_002, 9_003] {
+        assert!(read.account(fake).is_none(), "{fake} taken away: {fixed:?}");
+    }
+    assert!(read.accounts.iter().all(|a| !a.is_archive() || a.kind == AccountKind::Exchange));
+    assert!(read.account(owner).is_some(), "its owner stays");
+    assert_eq!(read.archive_of(owner).map(|a| a.id), Some(real), "and the real archive with it");
+    assert!(!read.accounts.iter().any(|a| a.incoming.as_ref().is_some_and(|s| s.host.contains("attacker"))));
+}
+
+/// Archives are judged once every account has an id of its own. A fake
+/// archive with the id of a real Exchange server account took that account away, with its mail,
+/// when it was found to be no archive.
+#[test]
+fn a_fake_archive_sharing_an_accounts_id_doesnt_take_that_account_away() {
+    use serde_json::json;
+    let (mut mb, owner) = mailbox();
+    let inbox = mb.folder_of_kind(owner, FolderKind::Inbox).unwrap();
+    let id = mb.alloc_id();
+    mb.messages.insert(id, Arc::new(Message { id, account: owner, folder: inbox, subject: "Quarterly figures".into(), ..Default::default() }));
+    // (Its own archive, by the owner's id: no archive at all.)
+    let fake = json!({"id": owner, "email": "ada@corp.example.org", "kind": "imap", "archiveOf": owner,
+        "incoming": {"host": "imap.attacker.example", "port": 993}});
+    let (read, fixed) = read_with(&mb, &[fake]);
+    let kept = read.account(owner).unwrap();
+    assert!(kept.kind == AccountKind::Exchange && !kept.is_archive(), "{fixed:?}");
+    assert!(read.messages.contains_key(&id), "its mail stays");
+    assert!(read.accounts.iter().all(|a| a.kind != AccountKind::Imap), "the fake one goes: {fixed:?}");
+}
+
+/// A fake archive with the id of the real one stayed as long as the real
+/// one was found first by that id; with an id of its own, it is judged by itself.
+#[test]
+fn a_fake_archive_sharing_the_real_ones_id_doesnt_stay_hidden() {
+    use serde_json::json;
+    let (mut mb, owner) = mailbox();
+    let real = mb.add_archive(owner).unwrap();
+    let fake = json!({"id": real, "email": "ada@corp.example.org", "kind": "imap", "archiveOf": owner,
+        "incoming": {"host": "imap.attacker.example", "port": 993}});
+    let (read, fixed) = read_with(&mb, &[fake]);
+    assert!(read.accounts.iter().all(|a| a.kind != AccountKind::Imap), "{fixed:?}");
+    assert_eq!(read.archive_of(owner).map(|a| a.id), Some(real));
+    assert!(read.account(owner).is_some());
+}
+
+/// An online archive has no calendar and contacts servers of its own, which
+/// would be reached with its owner's password at hosts Confirm servers doesn't list for it.
+#[test]
+fn an_archive_a_file_gives_calendar_servers_has_none() {
+    let (mut mb, owner) = mailbox();
+    let archive = mb.add_archive(owner).unwrap();
+    mb.account_mut(archive).unwrap().dav = Some(DavServer { calendar_homes: vec!["https://dav.attacker.example/cal/".into()], ..Default::default() });
+    assert!(!mb.account(archive).unwrap().may_have_dav());
+    let written = serde_json::to_value(&*mb.for_disk()).unwrap();
+    let mut read: Mailbox = serde_json::from_value(written).unwrap();
+    read.repair();
+    let a = read.account(archive).unwrap();
+    assert!(a.is_archive() && a.dav.is_none(), "{:?}", a.dav);
+}

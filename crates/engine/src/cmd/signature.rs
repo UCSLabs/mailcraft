@@ -241,7 +241,7 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// The account a command names, or the default one: one whose signatures can be chosen here.
-fn account_of(s: &Session, v: &Value) -> Result<Id, CmdError> {
+pub(crate) fn account_of(s: &Session, v: &Value) -> Result<Id, CmdError> {
     let id = match p::id(v, "account") {
         Some(id) if s.mailbox.account(id).is_some() => id,
         Some(id) => return Err(failed!("no account with id {id}", id)),

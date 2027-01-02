@@ -206,7 +206,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
         mb.messages
             .values()
             .filter(|m| {
-                m.account == account && m.server.is_none() && !m.draft && !m.sending && m.held.is_empty() && !m.message_id.is_empty() && m.sent_clear
+                m.account == account && m.server.is_none() && !m.draft && !m.sending && !m.on_hold() && !m.message_id.is_empty() && m.sent_clear
             })
             .map(|m| (m.message_id.clone(), m.id))
             .collect()
@@ -232,7 +232,8 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
     let refused_waiting: Vec<(String, Id)> = match mb.folder_of_kind(account, FolderKind::Outbox) {
         Some(outbox) if in_drafts => mb
             .messages_in(outbox)
-            .filter(|m| m.account == account && (!m.held.is_empty() || m.sending) && !m.message_id.is_empty())
+            // (Not one that came with a mailbox file: a draft of the owner's isn't its copy.)
+            .filter(|m| m.account == account && (m.on_hold() || m.sending) && !m.message_id.is_empty() && !mb.came_with_file(m.id))
             .map(|m| (m.message_id.clone(), m.id))
             .collect(),
         _ => Vec::new(),
@@ -368,6 +369,13 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
             None if in_drafts && !released && mb.sent_draft_left(account, &there.message_id, &there.server.id) => {}
             None => {
                 let mut message = new_message(folder, &page.folder, there);
+                // (The server's version of a draft an agent wrote that was changed in both places.)
+                message.agent_started = message.draft
+                    && mb.messages.values().any(|m| {
+                        m.agent_started
+                            && m.account == account
+                            && m.server_draft.as_ref().is_some_and(|d| !d.other.is_empty() && d.other == there.server.id)
+                    });
                 message.server_attachments = message.server_attachments.filter(|_| answers);
                 message.parts_sealed = mb.account(account).is_some_and(|a| a.encrypted_bodies);
                 // New to this mailbox and in Sent Items, it was sent: Exchange files the copy of a
@@ -554,7 +562,7 @@ fn edited_elsewhere(mb: &mut Mailbox, account: Id, id: Id, there: &GraphMessage)
     // (Not asked whether it is `gone`: a listing afresh marks what was there so before it reads.)
     let changed =
         m.server.as_ref().is_some_and(|s| !s.change_key.is_empty() && !there.server.change_key.is_empty() && s.change_key != there.server.change_key);
-    if !(changed && Some(m.folder) == outbox && !m.draft && !super::graph_send::from_server(m) && (!m.held.is_empty() || m.sending)) {
+    if !(changed && Some(m.folder) == outbox && !m.draft && !super::graph_send::from_server(m) && (m.on_hold() || m.sending)) {
         return false;
     }
     if let Ok(m) = mb.message_mut(id) {
@@ -614,6 +622,8 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
         copy.draft = there.draft.unwrap_or(true);
         // Plain text by the owner's choice, whatever form the draft went up in.
         copy.draft_plain = copy.draft && m.draft_plain;
+        // (What an agent wrote may have gone up before: the server's copy is as much its work.)
+        copy.agent_started = m.agent_started;
         // The server's own version, a draft on its word: so kept through a save and the repair
         // of sent copies an earlier version took for drafts, wherever the server has it.
         if copy.draft {
@@ -644,7 +654,7 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     let queued = Some(m.folder) == outbox
         && mb.account(account).is_some_and(|a| a.kind == AccountKind::Exchange)
         && !super::graph_send::from_server(m)
-        && (!m.held.is_empty() || m.sending || m.server_draft.as_ref().is_some_and(|sd| !sd.marker.is_empty()));
+        && (m.on_hold() || m.sending || m.server_draft.as_ref().is_some_and(|sd| !sd.marker.is_empty()));
     let follows = !unfiled && !queued && (last.gone || was_here.is_none_or(|was| m.folder == was));
     let in_drafts = mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Drafts);
     // Only of a JMAP account: a Microsoft server keeps a follow-up's dates and "complete" itself.
@@ -1437,7 +1447,7 @@ pub fn refetch_hollow(mb: &mut Mailbox) -> usize {
     for m in mb.messages.values_mut() {
         let on_server = servers.contains(&m.account) && m.server.as_ref().is_some_and(|s| !s.gone && !s.id.is_empty());
         let original = m.moving_out.as_ref().is_some_and(|o| servers.contains(&o.account) && !o.left && !o.id.is_empty());
-        let candidate = !m.unfetched && !m.incomplete && !m.draft && m.server_draft.is_none() && m.held.is_empty() && (on_server || original);
+        let candidate = !m.unfetched && !m.incomplete && !m.draft && m.server_draft.is_none() && !m.on_hold() && (on_server || original);
         if candidate && m.looks_hollow() {
             let m = std::sync::Arc::make_mut(m);
             m.attachments_on_server = m.has_attachments();

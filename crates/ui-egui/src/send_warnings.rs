@@ -8,6 +8,7 @@
 //! asked about in the agent's question ([`crate::agent_gate`]), and an agent can't answer either
 //! for the owner.
 
+use mailcraft_engine::cmd::from_file;
 use mailcraft_engine::send_warnings::{CONFIRMED, Lines, MOVE_TO_BCC, said};
 use mailcraft_model::send_warnings::{SendWarning, has_outsiders};
 use serde_json::{Value, json};
@@ -53,12 +54,25 @@ pub(crate) fn question(app: &mut MailApp, params: &Value) -> Option<Question> {
         return None;
     }
     let warnings = app.session.send_warnings(params);
-    if warnings.is_empty() {
+    // (Whoever pressed Send: a yes to the recipients is one to where the message is from as well.)
+    let came = from_file::lets_go(&app.session, "compose.send", params);
+    let twice = from_file::may_go_twice(&app.session, "compose.send", params);
+    if warnings.is_empty() && !twice {
         return None;
     }
-    let text =
-        std::iter::once(tl!("Check the recipients before this message goes:").to_string()).chain(lines(&warnings)).collect::<Vec<_>>().join("\n\n");
-    let ask = Question::new(tl!("Check Recipients"), text, tl!("Send Anyway"), Value::Null);
+    let mut text = Vec::new();
+    if came {
+        text.push(tl!("This message came with a mailbox file. Only send it if you know it.").to_string());
+    }
+    if twice {
+        text.push(tl!("It may have been sent already. Look in Sent Items, or ask a recipient, before you send it again.").to_string());
+    }
+    if !warnings.is_empty() {
+        text.push(tl!("Check the recipients before this message goes:").to_string());
+        text.extend(lines(&warnings));
+    }
+    let title = if warnings.is_empty() { tl!("Send Again") } else { tl!("Check Recipients") };
+    let ask = Question::new(title, text.join("\n\n"), tl!("Send Anyway"), Value::Null);
     // The owner saw every reason in this one question: moved, it goes.
     Some(if offers_bcc(&warnings) && !said(params, MOVE_TO_BCC) {
         ask.or(tl!("Move to Bcc"), json!({"moveToBcc": true, "confirmed": true}))
