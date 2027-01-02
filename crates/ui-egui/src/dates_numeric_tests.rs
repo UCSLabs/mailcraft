@@ -134,6 +134,8 @@ fn a_birthday_that_is_no_day_is_not_kept_as_one() {
     type_birthday(&mut h, "31.31.2026");
     assert_ne!(birthday(&h), "2026-12-31");
     assert!(Date::parse_iso(&birthday(&h)).is_none(), "{}", birthday(&h));
+    // The hint says that the year may be left out.
+    assert!(h.query_by_label(&format!("Use {}", crate::dates::birthday_hint())).is_some());
 }
 
 #[test]

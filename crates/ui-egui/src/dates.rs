@@ -223,6 +223,22 @@ pub fn numeric_hint() -> String {
     numeric_hint_of(&date::numeric(&dated(), PROBE))
 }
 
+/// [`numeric_hint`] for a birthday's field, which takes a month and a day alone too
+/// ([`parse_birthday`]): the year, and what parts it from them, in brackets (`MM/DD(/YYYY)`,
+/// `(YYYY/)MM/DD`).
+pub fn birthday_hint() -> String {
+    let hint = numeric_hint();
+    let Some((before, after)) = hint.split_once("YYYY") else { return hint };
+    let named = |c: char| matches!(c, 'M' | 'D');
+    match after.find(named) {
+        Some(at) => format!("{before}(YYYY{}){}", &after[..at], &after[at..]),
+        None => {
+            let alone = before.trim_end_matches(|c| !named(c));
+            format!("{alone}({}YYYY{after})", &before[alone.len()..])
+        }
+    }
+}
+
 /// The day a field's text says: in the order of the window's numeric date, or as `YYYY-MM-DD`
 /// (which stays understood in every language, so that a habit or a pasted date still works).
 pub fn parse_numeric(text: &str) -> Option<Date> {

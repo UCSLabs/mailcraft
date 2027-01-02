@@ -5,7 +5,7 @@
 use mailcraft_model::Contact;
 use mailcraft_time::Date;
 
-use super::{editable_birthday, parse_birthday};
+use super::{birthday_hint, editable_birthday, parse_birthday};
 use crate::i18n::{Lang, RestoreLanguage, set_current, set_region};
 
 fn day(year: i32, month: u8, day: u8) -> Date {
@@ -27,6 +27,19 @@ fn a_birthday_without_a_year_is_shown_and_read_in_the_languages_order() {
             let shown = editable_birthday(d);
             assert_eq!((parse_birthday(&shown), shown.contains("1604")), (Some(d), false), "{lang:?}: {shown}");
         }
+    }
+    // What the empty field says to type is taken, with the year in brackets and without.
+    for (lang, hint) in [(Lang::English, "MM/DD(/YYYY)"), (Lang::German, "DD.MM(.YYYY)"), (Lang::Japanese, "(YYYY/)MM/DD")] {
+        set_current(lang);
+        assert_eq!(birthday_hint(), hint, "{lang:?}");
+    }
+    for lang in Lang::ALL {
+        set_current(lang);
+        let typed = birthday_hint().replace("MM", "04").replace("DD", "12").replace("YYYY", "1985");
+        let (start, end) = (typed.find('(').unwrap(), typed.find(')').unwrap());
+        let alone = format!("{}{}", &typed[..start], &typed[end + 1..]);
+        assert_eq!(parse_birthday(&alone), Some(day(none, 4, 12)), "{lang:?}: {alone}");
+        assert_eq!(parse_birthday(&typed.replace(['(', ')'], "")), Some(day(1985, 4, 12)), "{lang:?}: {typed}");
     }
     set_current(Lang::English);
     for text in
