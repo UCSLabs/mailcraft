@@ -273,12 +273,13 @@ fn a_file_dropped_after_the_browsers_picker_was_cancelled_goes_where_its_kind_sa
     assert_eq!(opened.lock().unwrap().as_ref().map(|(p, _)| p.as_str()), Some("attach"));
     crate::files::drain_inbox(&mut a);
     a.run("compose.close", json!({"discard": true})).unwrap();
-    // A calendar file dropped next is brought in, not taken for the attachment asked for.
+    // A calendar file dropped next is shown to be added, not taken for the attachment asked for.
     let events = a.session.mailbox.events.len();
     let ics = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:drop-1@example.org\r\nDTSTART:20261020T090000Z\r\nDTEND:20261020T100000Z\r\nSUMMARY:Dropped\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
     inbox.lock().unwrap().push(crate::Delivered::dropped("dropped.ics".into(), ics.to_vec()));
     crate::files::drain_inbox(&mut a);
-    assert_eq!(a.session.mailbox.events.len(), events + 1, "{:?}", a.status_msg);
+    assert!(matches!(a.dialog, Some(crate::dialogs::Dialog::CalendarFile(_))), "{:?}", a.status_msg);
+    a.set_dialog(None);
     // What the picker delivers is for what it was opened for, and for the message that asked:
     // an attachment, whatever the file is.
     let compose = a.execute("mail.new", json!({})).unwrap()["compose"].as_u64().unwrap();
@@ -288,7 +289,8 @@ fn a_file_dropped_after_the_browsers_picker_was_cancelled_goes_where_its_kind_sa
     picked.lock().unwrap().push(crate::Delivered::picked("invite.ics".into(), ics.to_vec(), &purpose, asking, 1));
     crate::files::drain_inbox(&mut a);
     assert_eq!(a.session.composing_by_id(compose).map(|c| c.attachments.len()), Some(1));
-    assert_eq!(a.session.mailbox.events.len(), events + 1);
+    assert!(a.dialog.is_none());
+    assert_eq!(a.session.mailbox.events.len(), events);
 }
 
 #[test]

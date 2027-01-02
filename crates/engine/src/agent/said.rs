@@ -33,7 +33,7 @@ pub(super) const WORDS: &[(&str, &[&str])] = &[
     ("mail.removeImportedDuplicates", &["folder", "preview"]),
     ("ui.unsubscribe", &["message"]),
     ("ui.unsubscribeMany", &["mail"]),
-    ("file.import", &["folder", "data"]),
+    ("file.import", &["folder", "data", "calendar"]),
     ("file.new", &["discard"]),
     ("file.open", &["name", "data", "discard"]),
     ("account.setAutomaticReplies", &["account", "status", "start", "end", "internal", "external", "audience"]),

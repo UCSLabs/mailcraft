@@ -117,6 +117,9 @@ pub mod backstage;
 mod backstage_exit_tests;
 #[cfg(test)]
 mod calendar_clipboard_wiring_tests;
+mod calendar_file;
+#[cfg(test)]
+mod calendar_file_tests;
 mod calendar_sync;
 pub mod calendar_view;
 mod categories_on_server;
@@ -3123,6 +3126,15 @@ pub struct MailApp {
     /// Calendar and contact files the system asked MailCraft to open, each waiting to be asked
     /// about ([`files::ask_next`]).
     pub(crate) opened_waiting: std::collections::VecDeque<String>,
+    /// Calendar files that came as bytes (picked or dropped in the browser), waiting the same way.
+    pub(crate) delivered_waiting: std::collections::VecDeque<(String, Vec<u8>)>,
+    /// How many found no room among those that wait since one of them was last asked about: past the
+    /// most files, and past the most bytes.
+    pub(crate) waiting_left_out: (usize, usize),
+    /// What was last said of files handed over: of each, how many were left out, and the two together
+    /// as the status bar shows them. What is said of the next goes beside it while it stands there
+    /// ([`files::say_of_file`]).
+    pub(crate) said_of_files: (String, String, String),
     /// The time zone the calendar was shown in when the window was last laid out: what the
     /// appointments that stand open were read by ([`MailApp::follow_zone`]).
     shown_zone: Option<mailcraft_time::Zone>,
@@ -3459,6 +3471,9 @@ impl MailApp {
             ctx: None,
             file_dialog: None,
             opened_waiting: Default::default(),
+            delivered_waiting: Default::default(),
+            waiting_left_out: (0, 0),
+            said_of_files: Default::default(),
             hit: Default::default(),
             reminders: Default::default(),
             sync_problems: Vec::new(),
@@ -4041,7 +4056,7 @@ impl MailApp {
             Err(e) => self.say_refused(id, e),
             Ok(v) => {
                 if let Some(msg) = feedback(id, v).or_else(|| self.stays_here_note(id, v)) {
-                    self.status(msg);
+                    if id == "file.import" { files::say_of_file(self, &msg) } else { self.status(msg) }
                 }
             }
         }
@@ -6399,6 +6414,8 @@ impl MailApp {
         let opening = self.session.openings();
         if opening != self.secrets_opening {
             self.secrets_opening = opening;
+            // (And whatever waits behind a form, which stays.)
+            self.dialog_next = None;
             // An agent's question about the mailbox that was open goes with it.
             agent_gate::forget(self);
             // The automatic replies' jobs and what waits to go up are the old mailbox's too.

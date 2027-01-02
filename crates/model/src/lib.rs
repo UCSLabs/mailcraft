@@ -38,6 +38,7 @@ pub mod gmail;
 pub mod headers;
 mod jmap_server;
 mod junk;
+mod kept_series;
 pub mod keywords;
 #[cfg(test)]
 mod keywords_tests;
@@ -100,8 +101,8 @@ pub use address::{
     Address, MAX_ADDRESS, format_list, format_list_capped, is_valid_email, mail_address, mailbox_address, shown_list_capped, shown_whole_address,
 };
 pub use calendar::{
-    Attendee, Calendar, CalendarOwner, Event, Freq, ListedTwice, MAX_JOIN_LINK, MAX_OPENED_CALENDARS, Occurrence, OnlineMeeting, OnlineProvider,
-    OpenedCalendar, Proposal, Recurrence, Response, ResponseOptions, Rights, ShowAs,
+    Attendee, Calendar, CalendarOwner, EndNotFound, Event, Freq, ListedTwice, MAX_JOIN_LINK, MAX_OPENED_CALENDARS, Occurrence, OnlineMeeting,
+    OnlineProvider, OpenedCalendar, Proposal, Recurrence, Response, ResponseOptions, Rights, ShowAs,
 };
 pub use contact::{Contact, ContactKey, ContactPicture, KeyKind, Labeled, PostalAddress, full_name, without_tel};
 pub use dav_down::{
@@ -117,6 +118,7 @@ pub use gmail::{GmailCategory, is_gmail_host};
 pub use headers::{HeaderBlock, HeaderLine};
 pub use jmap_server::{JmapServer, MAX_JMAP_ID, is_jmap_id};
 pub use junk::{Added, JunkList, JunkLists, MAX_JUNK_ENTRIES, junk_entry, junk_key};
+pub use kept_series::SeriesServer;
 pub use load_limit::{MIN_ITEM_BYTES, from_json};
 pub use mailbox::{
     Account, AccountKind, AsWritten, BETWEEN_MAILBOXES, CAME_WITH_FILE, COPY_INTO_ARCHIVE, COPY_INTO_OUTBOX, COPY_OUT_OF_ARCHIVE, CameFrom, Category,

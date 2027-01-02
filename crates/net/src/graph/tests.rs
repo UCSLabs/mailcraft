@@ -1962,6 +1962,10 @@ fn how_a_series_repeats_is_read_and_written() {
         Recurrence { by_day: vec![Weekday::Mon], nth: Some(5), ..rule(Freq::Monthly) },
         // A start that counts though the rule doesn't name it.
         Recurrence { by_day: vec![Weekday::Tue], start_counts: true, ..rule(Freq::Weekly) },
+        // Further apart, or more often, than it can be told; and two ends.
+        Recurrence { interval: 1_000, ..rule(Freq::Daily) },
+        Recurrence { count: Some(10_000), ..rule(Freq::Daily) },
+        Recurrence { count: Some(5), until: Some(day(10, 14)), ..rule(Freq::Daily) },
     ] {
         assert_eq!(recurrence_body(&odd, first, "", 0), None, "{odd:?}");
     }
@@ -2685,5 +2689,30 @@ fn an_encrypted_message_with_a_bcc_recipient_who_has_no_message_of_their_own_is_
     match send_at(&server.url(""), TOKEN, &message, &SendOptions::default()) {
         Err(NetError::Config(why)) => assert!(why.to_string().contains("Encrypted"), "{why}"),
         other => panic!("expected it refused, got {other:?}"),
+    }
+}
+
+/// What is asked before a series is offered a calendar of the mailbox is what its rule is written by.
+#[test]
+fn what_is_kept_is_what_can_be_written() {
+    let first = Date { year: 2026, month: 10, day: 15 };
+    for freq in [Freq::Daily, Freq::Weekly, Freq::Monthly, Freq::Yearly] {
+        for interval in [0, 1, 2, 999, 1_000] {
+            for (by_day, nth) in [
+                (vec![], None),
+                (vec![Weekday::Mon], Some(-1)),
+                (vec![Weekday::Thu, Weekday::Thu], Some(4)),
+                (vec![Weekday::Sun, Weekday::Mon], None),
+                (vec![Weekday::Mon, Weekday::Tue], Some(1)),
+                (vec![], Some(5)),
+            ] {
+                for (count, until) in
+                    [(None, None), (Some(0), None), (Some(999), None), (Some(1_000), None), (Some(10_000), None), (Some(2), Some(first))]
+                {
+                    let rule = Recurrence { freq, interval, by_day: by_day.clone(), nth, count, until, ..Recurrence::default() };
+                    assert_eq!(rule.kept_by(first, SeriesServer::Microsoft), recurrence_body(&rule, first, "", 0).is_some(), "{rule:?}");
+                }
+            }
+        }
     }
 }

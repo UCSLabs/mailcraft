@@ -31,6 +31,7 @@ pub(crate) fn of_the_mailbox(dialog: &Dialog) -> bool {
         | Dialog::Folder { .. }
         | Dialog::SearchFavorite { .. }
         | Dialog::MoveItems(_)
+        | Dialog::CalendarFile(_)
         | Dialog::AddReminder(_)
         | Dialog::SendLater(_)
         | Dialog::Snooze(_)
@@ -567,6 +568,9 @@ impl MailApp {
             running_after_save: _,
             ctx: _,
             opened_waiting: _,
+            delivered_waiting: _,
+            waiting_left_out: _,
+            said_of_files: _,
             shown_zone: _,
             hit: _,
             // About a question on the screen, and an agent's doing in this run: a mark that stays has the owner

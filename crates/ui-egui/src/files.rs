@@ -638,15 +638,8 @@ fn attached_said(app: &mut MailApp, batch: Batch) -> Result<Value, String> {
     app.ui.backstage = false;
     let Batch { attached, failed, past_most, past_total } = batch;
     let mut said = tln!(attached, "Attached {n} file", "Attached {n} files");
-    if past_most > 0 {
-        let most = MOST_ATTACHED.to_string();
-        let rest = tln!(past_most, "{n} more was left out: at most {most} files at a time", "{n} more were left out: at most {most} files at a time");
-        said = format!("{said} · {}", crate::i18n::fmt(&rest, &[("most", &most)]));
-    }
-    if past_total > 0 {
-        let mb = (MOST_ATTACHED_BYTES >> 20).to_string();
-        let rest = tln!(past_total, "{n} more was left out: at most {mb} MB at a time", "{n} more were left out: at most {mb} MB at a time");
-        said = format!("{said} · {}", crate::i18n::fmt(&rest, &[("mb", &mb)]));
+    for rest in left_out_said((past_most, MOST_ATTACHED), (past_total, MOST_ATTACHED_BYTES)) {
+        said = format!("{said} · {rest}");
     }
     let mut r = json!({"attached": attached});
     if past_most + past_total > 0 {
@@ -731,6 +724,11 @@ fn opened_path(app: &mut MailApp, purpose: &str, path: &str, asking: Option<u64>
         "picture" => {
             crate::signatures::add_picture(app, json!({"path": path}));
             return Ok(json!({"picture": path}));
+        }
+        // What a calendar file holds is shown before it is added.
+        "import" if is_calendar_file(path) => {
+            wait_to_ask(app, path.to_string());
+            Ok(json!({"pending": "calendarFile"}))
         }
         _ => app.run("file.import", json!({"path": path})),
     };
@@ -849,19 +847,125 @@ fn is_mail_file(path: &str) -> bool {
     matches!(kind_of(path), Some(Format::Eml | Format::Mbox))
 }
 
+/// Whether `path` names a calendar file (.ics), by its extension.
+fn is_calendar_file(path: &str) -> bool {
+    use mailcraft_engine::io::Format;
+    Format::from_extension(path) == Some(Format::Ics)
+}
+
 /// `path` waits its turn to be asked about ([`ask_next`]): once, and no more than
 /// [`MOST_WAITING`] at a time.
 fn wait_to_ask(app: &mut MailApp, path: String) {
-    let asking = matches!(&app.dialog, Some(crate::dialogs::Dialog::Confirm { command, params, .. })
-        if command == "file.import" && params.get("path").and_then(Value::as_str) == Some(path.as_str()));
-    if !asking && app.opened_waiting.len() < MOST_WAITING && !app.opened_waiting.contains(&path) {
+    let asking = match &app.dialog {
+        Some(crate::dialogs::Dialog::Confirm { command, params, .. }) => {
+            command == "file.import" && params.get("path").and_then(Value::as_str) == Some(path.as_str())
+        }
+        Some(crate::dialogs::Dialog::CalendarFile(shown)) => shown.is_of(&path),
+        _ => false,
+    };
+    let room = app.opened_waiting.len() < MOST_WAITING;
+    let new = !asking && !app.opened_waiting.contains(&path);
+    if new && room {
         app.opened_waiting.push_back(path);
     }
     ask_next(app);
+    if new && !room {
+        no_room_for_one(app, NoRoom::Files);
+    }
 }
 
-/// The most calendar and contact files waiting to be asked about; more are left alone.
+/// The most calendar and contact files waiting to be asked about; more are left out, and it says so.
 const MOST_WAITING: usize = 32;
+
+/// The most bytes of files that wait together; one of any size waits when nothing else does.
+const MOST_WAITING_BYTES: usize = 64 << 20;
+
+/// Why a file is left out of those that wait to be asked about.
+#[derive(Clone, Copy)]
+enum NoRoom {
+    Files,
+    Bytes,
+}
+
+/// One more file is left out: how many are, since one that waited was last asked about, is said.
+fn no_room_for_one(app: &mut MailApp, why: NoRoom) {
+    let (files, bytes) = &mut app.waiting_left_out;
+    let count = match why {
+        NoRoom::Files => files,
+        NoRoom::Bytes => bytes,
+    };
+    *count = count.saturating_add(1);
+    say_of_files(app);
+}
+
+/// The most said at once of files handed over, in bytes: past that it starts over.
+const MOST_SAID: usize = 32 << 10;
+
+/// Says `said` of a file, beside what the status bar still says of those before it: the last of
+/// several doesn't stand in for the others. The same is said once.
+pub(crate) fn say_of_file(app: &mut MailApp, said: &str) {
+    let said = crate::file_names::names_only(said);
+    forget_said(app);
+    let of_each = &mut app.said_of_files.0;
+    if of_each.is_empty() || of_each.len().saturating_add(said.len()) > MOST_SAID {
+        *of_each = said;
+    } else if !of_each.split(" · ").any(|one| one == said) {
+        of_each.push_str(" · ");
+        of_each.push_str(&said);
+    }
+    show_said(app);
+}
+
+/// Says how many files are left out, beside what the status bar still says of others.
+fn say_of_files(app: &mut MailApp) {
+    forget_said(app);
+    let (files, bytes) = app.waiting_left_out;
+    app.said_of_files.1 = left_out_said((files, MOST_WAITING), (bytes, MOST_WAITING_BYTES as u64)).join(" · ");
+    show_said(app);
+}
+
+/// Lets go of what was said of files handed over once the status bar no longer says it.
+fn forget_said(app: &mut MailApp) {
+    let all = &app.said_of_files.2;
+    if !app.status_msg.as_ref().is_some_and(|(shown, at)| shown == all && crate::now_ms() - at < crate::chrome::STATUS_MSG_MS) {
+        app.said_of_files = Default::default();
+    }
+}
+
+/// Puts what is said of files in the status bar, and keeps it as it is shown there.
+fn show_said(app: &mut MailApp) {
+    let (of_each, left_out, _) = &app.said_of_files;
+    let all: Vec<&str> = [of_each.as_str(), left_out.as_str()].into_iter().filter(|said| !said.is_empty()).collect();
+    app.status(all.join(" · "));
+    app.said_of_files.2 = app.status_msg.as_ref().map(|(shown, _)| shown.clone()).unwrap_or_default();
+}
+
+/// A file handed over couldn't be read (`e`, a refusal of `file.import`'s): said as any refusal is
+/// ([`MailApp::say_refused`]), beside what was said of the others.
+fn say_unread(app: &mut MailApp, e: &str) {
+    let said = app.refusal_said(e);
+    if app.by_hand && crate::refusal_worth_a_box("file.import", e) {
+        app.refused = Some(match app.refused.take() {
+            Some(before) if before.len() <= MOST_SAID => format!("{before}\n{said}"),
+            _ => said.clone(),
+        });
+    }
+    say_of_file(app, &said);
+}
+
+/// How many files are left out past the most `files` at a time, and past the most `bytes` together.
+fn left_out_said((past_most, most): (usize, usize), (past_total, bytes): (usize, u64)) -> Vec<String> {
+    let mut said = Vec::new();
+    if past_most > 0 {
+        let rest = tln!(past_most, "{n} more was left out: at most {most} files at a time", "{n} more were left out: at most {most} files at a time");
+        said.push(crate::i18n::fmt(&rest, &[("most", &most.to_string())]));
+    }
+    if past_total > 0 {
+        let rest = tln!(past_total, "{n} more was left out: at most {mb} MB at a time", "{n} more were left out: at most {mb} MB at a time");
+        said.push(crate::i18n::fmt(&rest, &[("mb", &(bytes >> 20).to_string())]));
+    }
+    said
+}
 
 /// [`MailApp::open_from_system`].
 pub(crate) fn from_system(app: &mut MailApp, what: &str) {
@@ -947,14 +1051,73 @@ fn subscribe_from_link(app: &mut MailApp, link: &str) {
 
 /// The next calendar or contact file the system asked MailCraft to open, asked about once
 /// nothing else is: Import runs `file.import` with it, Cancel leaves it. The question is the
-/// window's, so only the owner answers it (an agent can't name a file to import).
+/// window's, so only the owner answers it (an agent can't name a file to import). A calendar file
+/// is shown ([`crate::calendar_file`]); one that can't be read, or holds nothing, says so and the
+/// next is asked about.
 pub(crate) fn ask_next(app: &mut MailApp) {
-    if app.dialog.is_some() {
-        return;
+    // (Bounded: each turn takes one from the queues.)
+    while app.dialog.is_none() {
+        if let Some((name, bytes)) = app.delivered_waiting.pop_front() {
+            app.waiting_left_out = (0, 0);
+            show_calendar_file(app, &name, &name, Ok(Some(bytes)));
+            continue;
+        }
+        let Some(path) = app.opened_waiting.pop_front() else { return };
+        app.waiting_left_out = (0, 0);
+        if is_calendar_file(&path) {
+            let read = read_up_to(&path, mailcraft_engine::cmd::calendar::MAX_CALENDAR_FILE);
+            show_calendar_file(app, &path, &file_name(&path), read);
+            continue;
+        }
+        let ask = Box::new(import_question(app, &path));
+        app.set_dialog(Some(crate::dialogs::Dialog::Confirm { command: "file.import".to_string(), params: json!({"path": path}), ask }));
     }
-    let Some(path) = app.opened_waiting.pop_front() else { return };
-    let ask = import_question(app, &path);
-    app.set_dialog(Some(crate::dialogs::Dialog::Confirm { command: "file.import".to_string(), params: json!({"path": path}), ask: Box::new(ask) }));
+}
+
+/// Shows what the calendar file `of` (its path, or its name when it came as bytes) holds, as
+/// read; one too large to look into (`None`) is asked about unseen.
+fn show_calendar_file(app: &mut MailApp, of: &str, name: &str, read: Result<Option<Vec<u8>>, String>) {
+    let shown = match read {
+        Ok(Some(bytes)) if bytes.len() > mailcraft_engine::cmd::calendar::MAX_CALENDAR_FILE => {
+            Ok((json!({"name": name, "data": encode(&bytes)}), None))
+        }
+        Ok(Some(bytes)) => crate::calendar_file::CalendarFile::read(app, of, name, encode(&bytes)).map(|d| (Value::Null, Some(d))),
+        Ok(None) => Ok((json!({"path": of}), None)),
+        Err(e) => Err(e),
+    };
+    let dialog = match shown {
+        Ok((_, Some(file))) => crate::dialogs::Dialog::CalendarFile(Box::new(file)),
+        Ok((params, None)) => {
+            let ask = Box::new(import_question(app, of));
+            crate::dialogs::Dialog::Confirm { command: "file.import".to_string(), params, ask }
+        }
+        Err(e) => return say_unread(app, &e),
+    };
+    app.set_dialog(Some(dialog));
+}
+
+/// The bytes of the file at `path`; `None` when there are more than `most` of them. Why not, as
+/// `file.import` says it.
+#[cfg(not(target_arch = "wasm32"))]
+fn read_up_to(path: &str, most: usize) -> Result<Option<Vec<u8>>, String> {
+    use std::io::Read as _;
+    let most = u64::try_from(most).unwrap_or(u64::MAX);
+    let read = || -> Result<Option<Vec<u8>>, mailcraft_engine::io::ReadError> {
+        let io = mailcraft_engine::io::ReadError::Io;
+        let file = mailcraft_engine::io::regular_file(std::path::Path::new(path))?;
+        if file.metadata().map_err(io)?.len() > most {
+            return Ok(None);
+        }
+        let mut bytes = Vec::new();
+        file.take(most.saturating_add(1)).read_to_end(&mut bytes).map_err(io)?;
+        Ok(u64::try_from(bytes.len()).is_ok_and(|n| n <= most).then_some(bytes))
+    };
+    read().map_err(|e| format!("{path}: {e}"))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn read_up_to(path: &str, _most: usize) -> Result<Option<Vec<u8>>, String> {
+    Err(format!("{path}: {}", tl!("The browser can't read files by path")))
 }
 
 /// The name of the folder mail imported now goes to (#1401): the folder in view, or, for a
@@ -973,22 +1136,14 @@ fn import_target(app: &MailApp) -> String {
 
 /// Largest mail file counted for the question before an import: a larger one is not read on the
 /// window's thread just to count it, and the question says no number.
-const MOST_COUNTED: u64 = 8 << 20;
+#[cfg(not(target_arch = "wasm32"))]
+const MOST_COUNTED: usize = 8 << 20;
 
 /// How many messages the mail file at `path` holds, read as the import would read it; `None`
 /// when it can't be read (the import then says why) or is larger than [`MOST_COUNTED`].
 #[cfg(not(target_arch = "wasm32"))]
 fn messages_in_file(path: &str) -> Option<usize> {
-    use std::io::Read as _;
-    let file = mailcraft_engine::io::regular_file(std::path::Path::new(path)).ok()?;
-    if file.metadata().ok()?.len() > MOST_COUNTED {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    file.take(MOST_COUNTED.saturating_add(1)).read_to_end(&mut bytes).ok()?;
-    if u64::try_from(bytes.len()).map_or(true, |n| n > MOST_COUNTED) {
-        return None;
-    }
+    let bytes = read_up_to(path, MOST_COUNTED).ok()??;
     mailcraft_engine::io::count_messages(path, &bytes)
 }
 
@@ -1121,6 +1276,23 @@ fn delivered_one(app: &mut MailApp, d: crate::Delivered) {
             return;
         }
     };
+    if purpose == "import" && is_calendar_file(&d.name) {
+        let waiting = app.delivered_waiting.iter().fold(bytes.len(), |sum, (_, bytes)| sum.saturating_add(bytes.len()));
+        let no_room = if app.delivered_waiting.len() >= MOST_WAITING {
+            Some(NoRoom::Files)
+        } else {
+            (waiting > MOST_WAITING_BYTES && !app.delivered_waiting.is_empty()).then_some(NoRoom::Bytes)
+        };
+        if no_room.is_none() {
+            app.delivered_waiting.push_back((d.name, bytes));
+        }
+        app.ui.backstage = false;
+        ask_next(app);
+        if let Some(why) = no_room {
+            no_room_for_one(app, why);
+        }
+        return;
+    }
     let (name, data) = (d.name, encode(&bytes));
     let r = match purpose.as_str() {
         "mailbox" => app.run("file.open", json!({"name": name, "data": data})),

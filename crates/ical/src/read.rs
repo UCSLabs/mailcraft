@@ -23,6 +23,8 @@ const MAX_CATEGORIES: usize = 500;
 const MAX_ALARMS: usize = 16;
 /// Deepest nesting of components followed.
 const MAX_DEPTH: usize = 64;
+/// Longest address of an event's web page (`URL`) kept, in bytes: a longer one is none.
+const MAX_LINK: usize = 2_048;
 /// Longest keyword (`VEVENT`, `CANCELLED`, a `RECURRENCE-ID`) kept, in bytes.
 const MAX_KEYWORD: usize = 64;
 
@@ -233,8 +235,9 @@ impl Reader<'_> {
             return;
         }
         match item {
-            Item::Event(event) => {
+            Item::Event(mut event) => {
                 let mut notes = Vec::new();
+                let link = event.link.take();
                 if let Some((event, changed)) = event.finish(self.offset_at, &mut notes) {
                     if let Some((series, at)) = changed {
                         if self.file.events.is_empty() {
@@ -245,6 +248,9 @@ impl Reader<'_> {
                             });
                         }
                         self.changed.push((self.file.events.len(), series, at));
+                    }
+                    if let Some(link) = link {
+                        self.file.links.push((self.file.events.len(), link));
                     }
                     self.file.events.push(event);
                 }
@@ -496,6 +502,8 @@ struct EventBuilder {
     title: Option<String>,
     location: Option<String>,
     description: Option<String>,
+    /// `URL`: the event's page on the web.
+    link: Option<String>,
     start: Option<Stamp>,
     end: Option<Stamp>,
     /// `DURATION`: its days and its time, in seconds.
@@ -547,6 +555,13 @@ impl EventBuilder {
             "SUMMARY" => once(&mut self.title, line),
             "LOCATION" => once(&mut self.location, line),
             "DESCRIPTION" => once(&mut self.description, line),
+            // (A URI is written as it is, with nothing escaped: RFC 5545 section 3.3.13.)
+            "URL" => {
+                let link = line.value.trim();
+                if self.link.is_none() && !link.is_empty() && link.len() <= MAX_LINK {
+                    self.link = Some(link.to_string());
+                }
+            }
             "DTSTART" => {
                 if self.start.is_none() {
                     self.start = stamp_of(line, &line.value, zones, &mut self.notes);

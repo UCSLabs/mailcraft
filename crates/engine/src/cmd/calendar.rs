@@ -9,8 +9,12 @@ use serde_json::{Value, json};
 use super::{bad, fail, needs_message, remote};
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
 
+mod around;
 #[cfg(test)]
 mod dav_commands_tests;
+mod from_file;
+#[cfg(test)]
+mod from_file_tests;
 #[cfg(test)]
 mod hostile_tests;
 mod invitation;
@@ -18,6 +22,8 @@ mod invitation;
 mod invitation_tests;
 #[cfg(test)]
 mod passed_on_tests;
+pub use from_file::MAX_READ as MAX_CALENDAR_FILE;
+pub(crate) use from_file::{Here, Known, last_versions, placed, room, told};
 pub(in crate::cmd) use invitation::{answered_on, answers_event, other_copies};
 pub(crate) use invitation::{merge_answered_copies, passed_on, same_organizer, tidy_imported};
 mod meeting;
@@ -38,6 +44,7 @@ pub fn specs() -> Vec<CommandSpec> {
     let mut specs = own_specs();
     specs.extend(selection::specs());
     specs.extend(invitation::specs());
+    specs.extend(from_file::specs());
     specs.extend(meeting::specs());
     specs.extend(share::specs());
     specs

@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Series with a count are not walked from their first day: the answer is the same, found at once.
 
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use mailcraft_time::{Date, Weekday};
 
-use crate::{Freq, Recurrence};
+use crate::{EndNotFound, Freq, Recurrence};
 
 fn d(y: i32, m: u8, day: u8) -> Date {
     Date::new(y, m, day).unwrap()
@@ -52,6 +53,57 @@ fn a_huge_count_far_in_the_past_costs_almost_nothing() {
         assert!(!rule.dates(d(1970, 1, 1), d(2026, 10, 1), d(2026, 10, 31), &[]).is_empty());
     }
     assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
+}
+
+#[test]
+fn the_last_of_a_count_is_the_one_that_walking_comes_to() {
+    // (A leap day, the 31st, the end of a week.)
+    for start in [d(2020, 2, 29), d(2026, 1, 31), d(2026, 10, 18)] {
+        for rule in rules() {
+            for (skip_short_months, start_counts) in [(false, false), (true, false), (false, true), (true, true)] {
+                let rule = Recurrence { skip_short_months, start_counts, count: None, ..rule.clone() };
+                let all = Recurrence { count: Some(60), ..rule.clone() }.dates(start, start, d(9999, 1, 1), &[]);
+                for count in [0, 1, 2, 3, 7, 8, 9, 30, 59, 60] {
+                    let days = all.get(..count).unwrap_or(&all);
+                    // (None skipped, the last three, all but the first, every one, and one that isn't its day.)
+                    for skipped in
+                        [&[][..], days.get(days.len().saturating_sub(3)..).unwrap(), days.get(1..).unwrap_or_default(), days, &[d(1999, 1, 1)]]
+                    {
+                        let expected = days.iter().rev().find(|day| !skipped.contains(day)).copied();
+                        let last = rule.last_of(start, count as u32, &skipped.iter().copied().collect(), &mut 100_000);
+                        assert_eq!(last, Ok(expected), "{count} of {rule:?} from {start:?}, without {skipped:?}");
+                    }
+                }
+                // However many, the work is bounded, and no end is named that wasn't found.
+                let mut steps = 100;
+                let last = rule.last_of(start, u32::MAX, &HashSet::new(), &mut steps);
+                assert!(steps >= 0 && (steps > 0 || last == Err(EndNotFound)), "{rule:?}: {last:?}");
+            }
+        }
+    }
+}
+
+/// Said in one way, a rule has the days it had, and two ways to say the same are one.
+#[test]
+fn a_rule_said_plainly_has_the_same_days() {
+    for start in [d(2020, 2, 29), d(2026, 1, 31), d(2026, 10, 18)] {
+        for rule in rules() {
+            for (skip_short_months, start_counts, week_start) in [(false, false, Weekday::Mon), (true, true, Weekday::Sun)] {
+                let rule = Recurrence { skip_short_months, start_counts, week_start, ..rule.clone() };
+                let plain = rule.plain(start);
+                assert_eq!(plain.dates(start, start, d(2060, 1, 1), &[]), rule.dates(start, start, d(2060, 1, 1), &[]), "{rule:?}, {plain:?}");
+                assert_eq!(plain.plain(start), plain);
+            }
+        }
+    }
+    let thursday = d(2026, 10, 15);
+    let weekly = Recurrence::every(Freq::Weekly);
+    let named = Recurrence { by_day: vec![Weekday::Thu], week_start: Weekday::Sun, start_counts: true, ..weekly.clone() };
+    assert_eq!(weekly.plain(thursday), named.plain(thursday));
+    let working = vec![Weekday::Mon, Weekday::Tue, Weekday::Wed, Weekday::Thu, Weekday::Fri];
+    let by_day = Recurrence { by_day: working.clone(), ..Recurrence::every(Freq::Daily) };
+    assert_eq!(by_day.plain(thursday), Recurrence { by_day: working, ..weekly.clone() }.plain(thursday));
+    assert_ne!(weekly.plain(thursday), Recurrence::every(Freq::Monthly).plain(thursday));
 }
 
 #[test]
@@ -163,4 +215,58 @@ fn a_counted_daily_rule_on_some_days_goes_on_however_far_its_start_is() {
             }
         }
     }
+}
+
+/// By a last day, as by a count: the one that walking comes to, and none when the work runs out.
+#[test]
+fn the_last_up_to_a_day_is_the_one_that_walking_comes_to() {
+    for start in [d(2020, 2, 29), d(2026, 1, 31), d(2026, 10, 18)] {
+        for rule in rules() {
+            for (skip_short_months, start_counts, week_start) in [(false, false, Weekday::Mon), (true, true, Weekday::Sun)] {
+                let rule = Recurrence { skip_short_months, start_counts, week_start, count: None, ..rule.clone() };
+                for until in [start.add_days(-1), start, start.add_days(1), start.add_days(40), start.add_days(700)] {
+                    let days = rule.dates(start, start, until, &[]);
+                    for skipped in [&[][..], days.get(days.len().saturating_sub(3)..).unwrap(), days.get(1..).unwrap_or_default(), &days] {
+                        let expected = days.iter().rev().find(|day| !skipped.contains(day)).copied();
+                        let last = rule.last_by(start, until, &skipped.iter().copied().collect(), &mut 100_000);
+                        assert_eq!(last, Ok(expected), "{rule:?} from {start:?} to {until:?}, without {skipped:?}");
+                    }
+                }
+            }
+        }
+    }
+    let never = Recurrence { interval: 7, by_day: vec![Weekday::Mon], ..Recurrence::every(Freq::Daily) };
+    assert_eq!(never.last_by(d(2026, 10, 15), d(9999, 12, 31), &HashSet::new(), &mut 100), Err(EndNotFound));
+}
+
+/// More months than are looked at: that is no end.
+#[test]
+fn a_count_past_what_is_looked_at_has_no_end_that_was_found() {
+    let rule = Recurrence { skip_short_months: true, ..Recurrence::every(Freq::Monthly) };
+    let last = |count| rule.last_of(d(2026, 1, 31), count, &HashSet::new(), &mut 1_000_000);
+    assert_eq!(last(30_000), Err(EndNotFound));
+    assert_eq!(last(8), Ok(Some(d(2027, 1, 31))));
+}
+
+/// The first that isn't skipped is the one that walking comes to, and none when there is none.
+#[test]
+fn the_first_that_is_not_skipped_is_the_one_that_walking_comes_to() {
+    for start in [d(2020, 2, 29), d(2026, 1, 31), d(2026, 10, 18)] {
+        for rule in rules() {
+            for (skip_short_months, start_counts, count) in [(false, false, None), (true, true, Some(6)), (false, true, Some(1))] {
+                let rule = Recurrence { skip_short_months, start_counts, count, ..rule.clone() };
+                let days = rule.dates(start, start, d(2200, 1, 1), &[]);
+                for many in [0, 1, 5, 6] {
+                    let skipped: HashSet<Date> = days.iter().take(many).copied().chain([start]).collect();
+                    let expected = days.iter().find(|day| !skipped.contains(day)).copied();
+                    // (Walked to 2200 only: one after that is as good as none here.)
+                    let first = rule.first_after(start, &skipped, &mut 100_000).filter(|day| *day <= d(2200, 1, 1));
+                    assert_eq!(first, expected, "{rule:?} from {start:?}, {many}");
+                }
+            }
+        }
+    }
+    let never = Recurrence { interval: 7, by_day: vec![Weekday::Mon], start_counts: true, ..Recurrence::every(Freq::Daily) };
+    let mut steps = 100;
+    assert_eq!((never.first_after(d(2026, 10, 15), &[d(2026, 10, 15)].into(), &mut steps), steps), (None, 0));
 }

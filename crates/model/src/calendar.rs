@@ -538,6 +538,10 @@ pub struct Recurrence {
     pub partly: bool,
 }
 
+/// Where a series ends wasn't found in the work allowed for it ([`Recurrence::last_of`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EndNotFound;
+
 fn is_monday(day: &Weekday) -> bool {
     *day == Weekday::Mon
 }
@@ -610,6 +614,159 @@ impl Recurrence {
             on
         });
         ahead.flatten().filter(move |day| *day >= start)
+    }
+
+    /// The last day of a series that starts on `start` and ends after `count` days, those it skips
+    /// (`skipped`) counted: the last that it doesn't skip, if there is one. Reckoned, not walked, but
+    /// where a month can lack its day: `steps` is how many months or years may still be looked at, and
+    /// when they run out before the end is found, none is named ([`EndNotFound`]).
+    pub fn last_of(&self, start: Date, count: u32, skipped: &HashSet<Date>, steps: &mut i64) -> Result<Option<Date>, EndNotFound> {
+        if self.per_period().is_some() || self.freq == Freq::Daily {
+            // (The calendar ends with the year 9999: a day reckoned there may be past its end.)
+            if count > 0 && self.nth_day(start, count).is_none_or(|day| day.year >= 9999) {
+                return Err(EndNotFound);
+            }
+            // (No more of them are skipped than there are days to skip.)
+            let most = u32::try_from(skipped.len()).unwrap_or(u32::MAX);
+            let mut days = (count.saturating_sub(most)..=count).rev().filter_map(|n| self.nth_day(start, n));
+            return Ok(days.find(|day| !skipped.contains(day)));
+        }
+        // The start that the rule doesn't name comes before all its days.
+        let apart = count > 0 && self.start_counts && !self.names(start);
+        let mut left = count.saturating_sub(u32::from(apart));
+        let mut last = (apart && !skipped.contains(&start)).then_some(start);
+        let mut previous: Option<Date> = None;
+        for p in 0..MAX_STEPS {
+            if left == 0 {
+                return Ok(last);
+            }
+            if *steps <= 0 {
+                return Err(EndNotFound);
+            }
+            *steps -= 1;
+            let period = self.period(start, p);
+            // (The calendar ends at year 9999.)
+            if period.first().zip(previous).is_some_and(|(first, previous)| *first <= previous) {
+                return Ok(last);
+            }
+            previous = period.last().copied().or(previous);
+            for day in period.into_iter().filter(|day| *day >= start) {
+                if left == 0 {
+                    break;
+                }
+                left -= 1;
+                last = Some(day).filter(|day| !skipped.contains(day)).or(last);
+            }
+        }
+        if left == 0 { Ok(last) } else { Err(EndNotFound) }
+    }
+
+    /// The first day of a series that starts on `start` that it doesn't skip (`skipped`, the start
+    /// among them), if it is found: `steps` is how much may still be looked at, as for
+    /// [`Recurrence::last_of`].
+    pub fn first_after(&self, start: Date, skipped: &HashSet<Date>, steps: &mut i64) -> Option<Date> {
+        let mut left = self.count.unwrap_or(u32::MAX).saturating_sub(u32::from(self.start_counts && !self.names(start)));
+        let mut previous: Option<Date> = None;
+        for p in 0..MAX_STEPS {
+            *steps = steps.checked_sub(1).filter(|left| *left >= 0)?;
+            let period = self.period(start, p);
+            // (The calendar ends at year 9999.)
+            if period.first().zip(previous).is_some_and(|(first, previous)| *first <= previous) {
+                return None;
+            }
+            previous = period.last().copied().or(previous);
+            for day in period.into_iter().filter(|day| *day >= start) {
+                if left == 0 || self.until.is_some_and(|until| day > until) {
+                    return None;
+                }
+                left -= 1;
+                if !skipped.contains(&day) {
+                    return Some(day);
+                }
+            }
+        }
+        None
+    }
+
+    /// The last day up to `until` of a series that starts on `start`, whatever ends it, that it
+    /// doesn't skip (`skipped`), if there is one: looked for from `until` back. `steps` is how many
+    /// days, weeks, months or years may still be looked at, as for [`Recurrence::last_of`].
+    pub fn last_by(&self, start: Date, until: Date, skipped: &HashSet<Date>, steps: &mut i64) -> Result<Option<Date>, EndNotFound> {
+        if until < start {
+            return Ok(None);
+        }
+        let period = match self.freq {
+            Freq::Daily => start.days_until(until),
+            Freq::Weekly => start.start_of_week(self.week_start).days_until(until) / 7,
+            Freq::Monthly => (i64::from(until.year) - i64::from(start.year)) * 12 + i64::from(until.month) - i64::from(start.month),
+            Freq::Yearly => i64::from(until.year) - i64::from(start.year),
+        };
+        let happens = |day: &Date| *day >= start && *day <= until && !skipped.contains(day);
+        for p in (0..=period / self.step()).rev() {
+            if *steps <= 0 {
+                return Err(EndNotFound);
+            }
+            *steps -= 1;
+            if let Some(day) = self.period(start, p).into_iter().rev().find(happens) {
+                return Ok(Some(day));
+            }
+        }
+        // The start that the rule doesn't name comes before all its days.
+        Ok(Some(start).filter(|day| self.start_counts && happens(day)))
+    }
+
+    /// The `n`th day (the first is 1) of a series that starts on `start`, those it skips counted,
+    /// whatever ends it: for a rule whose days can be reckoned, `None` for another.
+    pub(crate) fn nth_day(&self, start: Date, n: u32) -> Option<Date> {
+        let apart = self.start_counts && !self.names(start);
+        let n = usize::try_from(n).ok()?.checked_sub(1)?;
+        let Some(n) = n.checked_sub(usize::from(apart)) else { return Some(start) };
+        if self.freq == Freq::Daily {
+            // Every seven periods give as many.
+            let on: Vec<i64> = (0..7).filter(|p| !self.period(start, *p).is_empty()).collect();
+            let weeks = i64::try_from(n.checked_div(on.len())?).ok()?;
+            let period = weeks.saturating_mul(7).saturating_add(*on.get(n % on.len())?);
+            return self.period(start, period).first().copied();
+        }
+        // (The first period has days before the start.)
+        let first: Vec<Date> = self.period(start, 0).into_iter().filter(|day| *day >= start).collect();
+        if let Some(day) = first.get(n) {
+            return Some(*day);
+        }
+        let after = n.saturating_sub(first.len());
+        let each = usize::try_from(self.per_period()?).ok().filter(|each| *each > 0)?;
+        let period = self.period(start, i64::try_from(after / each).ok()?.saturating_add(1));
+        period.get(after % each).copied()
+    }
+
+    /// The rule said in one way, for a series whose first day is `first`: two that give the same
+    /// days are equal then, however the program that wrote them put it (no day named, or the
+    /// start's own; every weekday by the day, or by the week).
+    pub fn plain(&self, first: Date) -> Recurrence {
+        let mut out = Recurrence { interval: self.interval.clamp(1, 1000), nth: self.nth.filter(|nth| *nth != 0), ..self.clone() };
+        out.by_day.sort();
+        out.by_day.dedup();
+        match self.freq {
+            Freq::Daily | Freq::Weekly => {
+                out.nth = None;
+                if out.on_every_weekday() {
+                    (out.freq, out.by_day) = (Freq::Daily, Vec::new());
+                } else if self.freq == Freq::Daily && out.interval == 1 {
+                    out.freq = Freq::Weekly;
+                }
+            }
+            Freq::Monthly | Freq::Yearly if out.nth.is_none() => out.by_day.clear(),
+            Freq::Monthly | Freq::Yearly => {}
+        }
+        if out.by_day.is_empty() && (out.freq == Freq::Weekly || out.nth.is_some()) {
+            out.by_day.push(first.weekday());
+        }
+        out.skip_short_months &= self.meets_short_months(first);
+        out.start_counts &= !self.names(first);
+        if out.same_weeks(Some(first), Weekday::Mon) {
+            out.week_start = Weekday::Mon;
+        }
+        out
     }
 
     fn step(&self) -> i64 {

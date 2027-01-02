@@ -33,12 +33,12 @@
 //! The zone the calendar is shown in is passed as its offset at an instant ([`OffsetAt`]), which is
 //! what everything that merges a server's calendar already works with.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use mailcraft_time::{DAY, Date, DateTime, MINUTE, Timestamp, Zone};
 
-use crate::{Event, Id, Mailbox, Occurrence, Recurrence};
+use crate::{EndNotFound, Event, Id, Mailbox, Occurrence, Recurrence};
 
 /// The zone the calendar is shown in: its offset from UTC (minutes east) at an instant.
 pub type OffsetAt<'a> = &'a dyn Fn(Timestamp) -> i32;
@@ -161,6 +161,46 @@ impl Event {
             return None;
         }
         Some(&self.end_zone).filter(|name| !name.is_empty()).and_then(|name| Zone::named(name)).or_else(|| self.zone())
+    }
+
+    /// The day the series starts on by the clock it repeats by, in a calendar shown in `here`: what
+    /// its rule goes by.
+    pub fn first_day(&self, here: OffsetAt) -> Date {
+        self.anchor(here).map_or(self.start.date, |anchor| anchor.first.date)
+    }
+
+    /// The last day, as [`Event::exceptions`] names them, of a series that ends: the last that it
+    /// doesn't skip, by [`Recurrence::last_of`] and [`Recurrence::last_by`]. `None` for one that
+    /// doesn't end, or skips them all.
+    pub fn last_series_day(&self, here: OffsetAt, steps: &mut i64) -> Result<Option<Date>, EndNotFound> {
+        let Some(rule) = &self.recurrence else { return Ok(None) };
+        let (first, shift) = self.anchor(here).map_or((self.start.date, 0), |anchor| (anchor.first.date, anchor.shift));
+        let skipped: HashSet<Date> = self.exceptions.iter().map(|day| day.add_days(-shift)).collect();
+        let counted = match rule.count {
+            Some(count) => rule.last_of(first, count, &skipped, steps)?,
+            None => None,
+        };
+        let last = match rule.until {
+            Some(until) if rule.count.is_none() || counted.is_some_and(|day| day > until) => rule.last_by(first, until, &skipped, steps)?,
+            _ => counted,
+        };
+        Ok(last.map(|day| day.add_days(shift)))
+    }
+
+    /// When the event first happens, by the clock here: as it starts, or for a series that skips the
+    /// day it starts on, on the first after that it doesn't, by [`Recurrence::first_after`]. `None`
+    /// when no such day is found, and for a series that ends before it starts.
+    pub fn first_times(&self, here: OffsetAt, steps: &mut i64) -> Option<(DateTime, DateTime)> {
+        let Some(rule) = &self.recurrence else { return Some((self.start, self.end)) };
+        let (first, shift) = self.anchor(here).map_or((self.start.date, 0), |anchor| (anchor.first.date, anchor.shift));
+        if rule.count == Some(0) || rule.until.is_some_and(|until| until < first) {
+            return None;
+        }
+        if !self.exceptions.contains(&self.start.date) {
+            return Some((self.start, self.end));
+        }
+        let skipped: HashSet<Date> = self.exceptions.iter().map(|day| day.add_days(-shift)).collect();
+        rule.first_after(first, &skipped, steps).map(|day| self.occurrence_times(day.add_days(shift), here))
     }
 
     /// When the event starts and ends as instants, for a timed event shown in a calendar whose
