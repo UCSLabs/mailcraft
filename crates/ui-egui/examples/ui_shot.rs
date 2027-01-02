@@ -175,7 +175,7 @@ struct Host {
     /// A folder the import looks into at once instead of waiting (`treeDir`).
     tree_dir: String,
     /// Copies of the mailbox being "written": never finished (see the header).
-    copies: Vec<Sender<Result<(), String>>>,
+    copies: Vec<Sender<Result<(), mailcraft_i18n::Text>>>,
     /// The pieces of the Send/Receive runs to come, one list for each, and whether the script
     /// spoke of Send/Receive at all (then passwords are at hand).
     sync_runs: VecDeque<Vec<serde_json::Value>>,

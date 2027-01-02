@@ -259,7 +259,7 @@ fn cant_go(message: &mailcraft_model::Message) -> Option<&'static str> {
         Some("it isn't downloaded yet")
     } else if mailcraft_mime_model::signature_missing(message) {
         Some(mailcraft_mime::NOT_SIGNED)
-    } else if mailcraft_mime_model::encryption_missing(message) || (message.encrypt == Some(true) && message.encrypt_with.is_none()) {
+    } else if mailcraft_mime_model::encryption_missing(message) {
         Some(mailcraft_mime::NOT_ENCRYPTED)
     } else {
         None

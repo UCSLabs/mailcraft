@@ -52,7 +52,8 @@ fn listed(id: &str, subject: &str, draft: bool) -> GraphMessage {
 }
 
 /// An account of `kind` whose server's Drafts holds D1, begun on another device, and whose
-/// server's Outbox holds O1, put there by the server.
+/// Outbox here holds O1, which the server put in its own, as a version before brought it here. (What
+/// a server has in an Outbox of its own isn't brought into the one here, which is the queue.)
 fn account(kind: Kind) -> (Session, Id) {
     let mut s = Session::empty();
     let added = match kind {
@@ -81,6 +82,13 @@ fn account(kind: Kind) -> (Session, Id) {
             graph_mail::apply_graph_mail(&mut s, GraphMailResult { account, email: ME.into(), listing, pages, ..Default::default() }).unwrap();
         }
     }
+    let folder = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    assert_eq!(s.mailbox.messages_in(folder).count(), 0, "{kind:?}: not brought here");
+    if let Some(elsewhere) = by_server(&s, "O1") {
+        s.mailbox.forget_message(elsewhere).unwrap();
+    }
+    let server = Some(ServerMessage { id: "O1".into(), folder: "F5".into(), ..Default::default() });
+    s.mailbox.add_message(mailcraft_model::Message { folder, account, subject: "Delivered".into(), server, ..Default::default() }).unwrap();
     (s, account)
 }
 

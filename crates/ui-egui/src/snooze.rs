@@ -282,6 +282,13 @@ impl Ask {
     }
 }
 
+impl Ask {
+    /// What OK hands `mail.snooze`, but for the time.
+    pub(crate) fn params(&self) -> serde_json::Value {
+        json!({"ids": self.ids})
+    }
+}
+
 /// The dialog's frame, for [`crate::dialogs`].
 pub fn show(ctx: &egui::Context, d: &mut Ask, app: &mut MailApp, t: &Tokens, enter: bool) -> Outcome {
     let mut outcome = Outcome::Open;
