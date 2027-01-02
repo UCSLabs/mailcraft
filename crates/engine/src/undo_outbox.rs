@@ -115,7 +115,7 @@ fields! {
         read flag flag_due follow_up categories answered forwarded pinned snooze warnings_dismissed;
     content:
         received send_at attachments_on_server attachments_changed_here draft_plain agent_started always_cc
-        read_header read_header_cut fresh_stamps hops_kept results_ends_kept results_asides_kept
+        read_header read_header_cut fresh_stamps hops_kept results_hop_kept results_ends_kept results_asides_kept
         headers_cut parts_cut categories_cut parts_sealed sealed_listing
         not_downloaded unfetched refetch refetched incomplete stale
         signature local_only answers
