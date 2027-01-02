@@ -1,6 +1,6 @@
 # JMAP accounts
 
-> **Last reviewed:** 2026-10-28 · **Last updated:** 2026-12-13 · **Change:** minor
+> **Last reviewed:** 2026-10-28 · **Last updated:** 2026-12-23 · **Change:** minor
 
 A JMAP account is one whose server speaks JMAP (RFC 8620 and RFC 8621) over HTTPS. MailCraft reads
 such an account in the desktop app and in the browser build, takes what you change in its mail up
@@ -185,7 +185,8 @@ to its server, and sends mail through it. The command line has no way to reach a
   (`cannotCalculateChanges`); the Outbox goes with that answer. The account's own address, one for a whole domain (`*@domain`) and
   one that is no address are left out; 50 at most, and Account Settings says so when there are
   that many. A list that could not be read leaves the one kept as it was, with a line and a
-  Send/Receive that is not whole; one that was read but can't be taken (nothing usable in it, or
+  Send/Receive that is not whole, though what was deleted or moved on the server is swept here
+  all the same when nothing else went wrong; one that was read but can't be taken (nothing usable in it, or
   more than 1,000 identities) leaves it as it was too, noted in the log only, so that the
   Send/Receive stays whole and what was deleted or moved on the server is still swept here. They
   are not typed in: Account Settings › Your other addresses (aliases) shows them, read only, and
@@ -200,7 +201,8 @@ to its server, and sends mail through it. The command line has no way to reach a
   changed since, and whole again when the server can't say. A contact you make, change or delete in
   one of them goes up with the next run: only the fields you changed are written, each worked out
   from the card as the server has it then, so what the card holds and MailCraft doesn't show (instant
-  messaging addresses, a title in a name, an entry's preference) stays. The order you give its numbers
+  messaging addresses, a title in a name, an entry's preference) stays. A phone number the card has
+  as a `tel:` address shows as the number (#3704). The order you give its numbers
   and addresses is kept on the card too, as each entry's preference where the card doesn't read in that
   order by itself (#3041); an order another device gave it stays unless you changed it here too. A change
   made on both sides
@@ -405,6 +407,8 @@ File › Open, and give the token when Send/Receive asks.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-23 | minor | #3041: the order of a contact's numbers and addresses goes up as each entry's preference |
+| 2026-12-14 | minor | #2377: the server's identities are the account's From list, read again when `Identity/changes` says they changed, and each message goes as the identity of its From |
 | 2026-12-13 | minor | #1524: pictures on the web in the messages of a server that stores them encrypted come through its `imageProxyUrl`; a failure is a placeholder, never a direct download |
 | 2026-12-13 | minor | #1520: a server that stores every message encrypted is asked only for the properties it lists; the first words, the paperclip and the Cc of a message come from what it opened to, in memory; a rule, or a search for attachments, never takes what the server can't say for "none" (a search for what lacks a word goes by what is listed); what the server lists never gives way to the header of the encrypted message, and a sender, a To or a subject it doesn't list is known to no rule; and a reply says when it left out people named only inside the encryption |
 | 2026-12-09 | minor | #2405: the desktop app listens to a JMAP account's event source too, as the browser build does: new mail starts the account's Send/Receive the moment the server has it |

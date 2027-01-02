@@ -364,7 +364,7 @@ pub fn without_names(planned: Planned) -> Planned {
 fn held(app: &mut MailApp, ctx: &egui::Context) {
     let now = (app.session.openings(), app.session.rev());
     let changed = app.alerts.outbox_seen.replace(now) != Some(now);
-    let focused = ctx.input(|i| i.focused);
+    let focused = crate::out_of_sight::window_in_front(ctx);
     let retry = app.alerts.retry_after();
     let left = app.alerts.outbox_refused.map(|at| retry.saturating_sub(at.so_far()));
     // (In front, nothing is asked of the host: what is held now is seen at once.)
@@ -642,7 +642,7 @@ fn tell(app: &mut MailApp, ctx: &egui::Context, mut found: Vec<Arrival>, opening
     if found.is_empty() {
         return Vec::new();
     }
-    let focused = ctx.input(|i| i.focused);
+    let focused = crate::out_of_sight::window_in_front(ctx);
     let on = app.ui.alert_new_mail;
     if !focused {
         let waiting = |a: &&Arrival| (on || a.rule) && app.session.mailbox.message(a.message).is_some_and(|m| m.rules_waiting.is_some());
@@ -682,6 +682,14 @@ fn clicks(app: &mut MailApp, ctx: &egui::Context) {
 /// it, where asking for the focus alone isn't enough (Wayland, #959).
 pub fn take_activation(app: &mut MailApp) -> Option<String> {
     app.alerts.activation.take()
+}
+
+impl State {
+    /// Another mailbox took the place of the open one: a click on an alert about a message of that
+    /// one, which may still be on the desktop, opens none of this one's.
+    pub(crate) fn forget_shown(&mut self) {
+        self.shown.retain(|alert| alert.opens == Opens::Reminders);
+    }
 }
 
 /// Alerts the system dropped after the host said yes to them come off what `ui.alerts` says was

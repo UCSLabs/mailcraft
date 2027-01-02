@@ -144,6 +144,10 @@ pub struct ServerDraft {
     /// until it is saved again (#3255). The rest of it is as it was made here.
     #[serde(skip_serializing_if = "is_false")]
     pub earlier: bool,
+    /// The server's id of the version changed there, when a run found that both were changed and this one
+    /// let go of it: that version comes down as a draft of its own, as much an agent's as this one is.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub other: String,
 }
 
 impl ServerDraft {

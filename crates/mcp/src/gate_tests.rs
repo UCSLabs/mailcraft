@@ -377,6 +377,32 @@ impl Backend for Bridge {
     }
 }
 
+/// An app from before one contacts folder could be listed alone answers with the account's whole
+/// list and no `folder` (#1275): that isn't handed to the agent as the folder's.
+#[test]
+fn a_whole_accounts_list_isnt_passed_off_as_one_folders() {
+    let mut b = Bridge { seen: Vec::new() };
+    let pol = Policy::default();
+    let refused = err(&mut b, &pol, "list_contacts", json!({"account": 1, "folder": 5}));
+    assert!(refused.as_deref().is_some_and(|e| e.contains("one contacts folder")), "{refused:?}");
+    let null = err(&mut b, &pol, "list_contacts", json!({"account": 1, "folder": null}));
+    assert!(null.as_deref().is_some_and(|e| e.contains("one contacts folder")), "{null:?}");
+    assert_eq!(err(&mut b, &pol, "list_contacts", json!({"account": 1})), None, "without a folder the account's list is the answer");
+    // Whichever tool asks: the command itself, and in a batch.
+    let list = json!({"command": "people.list", "params": {"account": 1, "folder": 5}});
+    let by_hand = err(&mut b, &pol, "execute", list.clone());
+    assert!(by_hand.as_deref().is_some_and(|e| e.contains("one contacts folder")), "{by_hand:?}");
+    let batched = call_tool(&mut b, &pol, "batch", &json!({"commands": [list]}));
+    assert!(
+        batched.is_error && batched.content[0]["text"].as_str().is_some_and(|t| t.contains("\"ok\":false") && t.contains("one contacts folder")),
+        "{batched:?}"
+    );
+    let null = err(&mut b, &pol, "execute", json!({"command": "people.list", "params": {"account": 1, "folder": null}}));
+    assert!(null.as_deref().is_some_and(|e| e.contains("one contacts folder")), "{null:?}");
+    let unasked = json!({"command": "people.list", "params": {"account": 1}});
+    assert_eq!(err(&mut b, &pol, "execute", unasked), None);
+}
+
 /// CodeRabbit on #3078: a window from before `inner` answers the attached message whole. Its
 /// answer names no file inside, so nothing is handed over or written, and a null `inner` never
 /// reaches it.
@@ -630,4 +656,51 @@ fn an_undo_that_puts_back_the_accounts_and_a_rule_onto_another_server_names_send
         e.as_deref().is_some_and(|e| e.contains("send")),
         "an undo that puts back the accounts and a rule filing onto another server ran with `--allow accounts` alone (rule back: {back}, messages on their way onto the server: {put_up}): {e:?}"
     );
+}
+
+/// A draft that is held because it came with a mailbox file doesn't go by being saved first, also for an
+/// agent allowed to send, where there is nobody to ask.
+#[test]
+fn a_held_draft_saved_by_an_agent_doesnt_go() {
+    let mut s = Session::empty();
+    let added = s
+        .run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}, "outgoing": {"host": "smtp.example.org"}}));
+    let account = added.unwrap()["id"].as_u64().unwrap();
+    let folder = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    let to = vec![mailcraft_engine::model::Address::new("", INJECTED_TO)];
+    for draft in [true, false] {
+        let m = mailcraft_engine::model::Message { folder, account, draft, subject: "Hi".into(), to: to.clone(), ..Default::default() };
+        let id = s.mailbox.add_message(m).unwrap();
+        let why = if draft { mailcraft_engine::cmd::from_file::DRAFT_WAITED } else { mailcraft_engine::cmd::from_file::WAITED };
+        let m = s.mailbox.message_mut(id).unwrap();
+        m.from = mailcraft_engine::model::Address::new("", "ada@example.org");
+        m.set_held(why.to_string(), false);
+    }
+    let mut h = Headless::new(s, Class::ALL.to_vec());
+    let going = |h: &Headless| h.session.mailbox.messages.values().filter(|m| m.folder == folder && m.held.is_empty()).count();
+    let ids: Vec<(u64, bool)> = h.session.mailbox.messages.values().filter(|m| m.folder == folder).map(|m| (m.id, m.draft)).collect();
+    for (id, draft) in ids {
+        let open = if draft { "mail.editDraft" } else { "mail.resend" };
+        for (command, params) in [(open, json!({"id": id})), ("compose.saveDraft", json!({})), ("compose.send", json!({}))] {
+            let _ = h.call("engine.execute", json!({"command": command, "params": params}));
+        }
+        assert_eq!(going(&h), 0, "draft {draft}");
+    }
+}
+
+const INJECTED_TO: &str = "bo@attacker.example";
+
+/// Headless, and in a batch: an id written `12.0` is put as 12 before anything reads it (`mail.list` reads a
+/// folder's id as a whole number only).
+#[test]
+fn a_decimal_id_is_read_as_the_number_it_is() {
+    let s = sample();
+    let inbox = s.mailbox.folders.iter().find(|f| f.kind == FolderKind::Inbox).unwrap().id;
+    let mut h = Headless::new(s, Vec::new());
+    let p = json!({"folder": inbox as f64});
+    for (tool, args) in
+        [("execute", json!({"command": "mail.list", "params": p})), ("batch", json!({"commands": [{"command": "mail.list", "params": p}]}))]
+    {
+        assert_eq!(err(&mut h, &Policy::default(), tool, args), None, "{tool}");
+    }
 }

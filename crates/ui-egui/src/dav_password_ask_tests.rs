@@ -129,3 +129,28 @@ fn nothing_is_asked_for_an_account_that_may_have_no_calendar_server() {
     assert!(a.dav_origins_wanting_password(id).is_empty());
     assert!(DavPasswordAsk::open(&a, id).is_none());
 }
+
+/// What was typed for one user, or for a server the system vouches for, isn't held for what the
+/// settings name by the time OK is pressed, on the same server or not.
+#[test]
+fn what_is_typed_is_held_only_for_the_settings_it_was_asked_for() {
+    for change in [json!({}), json!({"username": "grace"}), json!({"trusted": "ab".repeat(32)})] {
+        let (mut a, id) = app(true, CAL);
+        let mut ask = DavPasswordAsk::open(&a, id).unwrap();
+        for (_, password, _) in &mut ask.fields {
+            *password = "invented-password".into();
+        }
+        let dav = a.session.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap();
+        if let Some(user) = change["username"].as_str() {
+            dav.username = user.into();
+        }
+        if let Some(pin) = change["trusted"].as_str() {
+            dav.trusted = pin.into();
+        }
+        assert!(ask.give(&mut a), "the dialog closes");
+        let same = change == json!({});
+        assert_eq!(a.dav_passwords.values().any(|held| held.as_str() == "invented-password"), same, "{change}");
+        let said = a.status_msg.as_ref().map(|(said, _)| said.clone()).unwrap_or_default();
+        assert_eq!(said.contains("nothing was sent"), !same, "{change}: {said}");
+    }
+}

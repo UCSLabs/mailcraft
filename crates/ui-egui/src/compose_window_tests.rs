@@ -133,6 +133,8 @@ fn into_body(harness: &mut Harness, compose: u64) {
 
 /// Answer the question the window numbered `window` asks about its unsaved changes.
 fn answer(harness: &mut Harness, window: u64, kind: &str) {
+    // (Once it could be read.)
+    harness.run_steps(45);
     let rect = harness.state().hit.rect(kind, window).unwrap_or_else(|| panic!("window {window} doesn't ask ({kind})"));
     click(harness, rect.center());
 }

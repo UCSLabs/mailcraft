@@ -22,15 +22,15 @@ use std::collections::{HashMap, HashSet};
 
 use mailcraft_model::sync::{
     ChangeOutcome, FolderChange, FolderChangeDone, FolderListing, GraphFetchRequest, GraphFetchResult, GraphFolder, GraphLink, GraphMailRequest,
-    GraphMailResult, MAX_DRAFTS, MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_PLACES, MessageOutcome, SendOutcome, Shown, SyncPhase,
+    GraphMailResult, MAX_DRAFTS, MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_PLACES, Shown, SyncPhase,
 };
 use mailcraft_model::{AccountKind, Folder, FolderKind, Id, Mailbox, Queued, ServerFolder, listed_folder_name};
 use serde_json::{Value, json};
 
 use super::graph_down::{self, Down};
-use super::graph_up::{self, Refusals};
+use super::graph_up;
 use super::sync_progress::{self, Piece};
-use super::{bad, fail};
+use super::{bad, fail, went_up};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -85,7 +85,8 @@ pub fn graph_mail_request(s: &Session, account: Id) -> Result<GraphMailRequest, 
         messages: graph_up::message_changes(s, account, MAX_MESSAGE_CHANGES).0,
         drafts,
         // (Looked for once an hour, with the full sweep, and at the first run after the mailbox is opened.)
-        bcc_keep: full_sweep_due(s, account).then(|| outbox_message_ids(s, account)).flatten(),
+        // (Never by a mailbox that came from a file: the owner's own may have some waiting there.)
+        bcc_keep: (s.mailbox.from_file.before == 0 && full_sweep_due(s, account)).then(|| outbox_message_ids(s, account)).flatten(),
         clear_copies: super::graph_drafts::clear_copies(&s.mailbox, account, s.now()),
         sends,
         send_by_smtp: super::graph_send::sends_by_smtp(a),
@@ -252,6 +253,10 @@ fn moved_here(mb: &Mailbox, folder: &Folder) -> bool {
 /// at most are folders to make, as long as others wait: a deletion may free the name they wait for
 /// (#3382).
 pub(super) fn folder_changes(mb: &Mailbox, account: Id, limit: usize) -> (Vec<FolderChange>, usize) {
+    // (What came with a mailbox file waits for the owner, [`mailcraft_model::FromFile`].)
+    if mb.from_file.mail {
+        return (Vec::new(), 0);
+    }
     let (mut changes, mut count) = (Vec::new(), 0usize);
     let mut note = |change: &dyn Fn() -> FolderChange| {
         if limit > 0 {
@@ -501,62 +506,17 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
     }
     let mut taken = Taken::default();
     let mut errors = result.errors.clone();
-    errors.extend(changes_done(&mut s.mailbox, account, &result.changes, s.interface_language, &mut taken));
-    // The changes of messages (R3.3): a refusal is said once per kind of change and reason, and
-    // the status says it at the end of the run.
-    let mut refusals = Refusals::default();
-    for done in &result.messages {
-        if graph_up::message_done(&mut s.mailbox, account, done, &mut refusals) {
-            match done.outcome {
-                MessageOutcome::Done { .. } => taken.pushed += 1,
-                _ => taken.updated += 1,
-            }
-            // A message's server id is new or gone (a copy's, say): where each message is, is
-            // looked at afresh, as for an Exchange server account (#566).
-            s.graph_index = Default::default();
-        }
-    }
-    // What was made here from another mailbox of the same owner's (#70).
-    for done in &result.placed {
-        if super::graph_place::place_done(&mut s.mailbox, account, done, &mut refusals) {
-            match done.outcome {
-                MessageOutcome::Done { .. } => taken.pushed += 1,
-                _ => taken.updated += 1,
-            }
-            // A message's server id is new or gone: where each message is, is looked at afresh.
-            s.graph_index = Default::default();
-        }
-    }
-    let mut refused = refusals.lines();
-    // The drafts (R3.4.1).
-    for done in &result.drafts {
-        if super::graph_drafts::draft_done(&mut s.mailbox, account, done, s.interface_language, &mut refused) {
-            taken.updated += 1;
-            // A draft's server id is new or gone: where each message is, is looked at afresh.
-            s.graph_index = Default::default();
-        }
-    }
-    // The clear copies looked for of messages sent Encrypted (#30 part 7).
-    for looked in &result.cleared {
-        let now = s.now();
-        if super::graph_drafts::clear_copies_done(&mut s.mailbox, account, looked, now, s.interface_language, &mut refused) {
-            taken.updated += 1;
-        }
-    }
-    // What was sent (R3.4.2): gone from the Outbox, or held there with what happened.
-    let mut sent = 0;
-    for done in &result.sent {
-        let sent_at = s.now();
-        let mut notices = Vec::new();
-        if super::graph_send::send_done_at(&mut s.mailbox, account, done, s.interface_language, &mut refused, &mut notices, Some(sent_at)) {
-            refused.extend(notices);
-            sent += usize::from(matches!(done.outcome, SendOutcome::Sent));
-            taken.updated += 1;
-            s.graph_index = Default::default();
-        }
-    }
-    errors.extend(refused.iter().cloned());
-    s.graph_said.entry(account).or_default().extend(refused);
+    // What became of what went up.
+    let up = went_up::WentUp {
+        changes: &result.changes,
+        messages: &result.messages,
+        placed: &result.placed,
+        drafts: &result.drafts,
+        cleared: &result.cleared,
+        sent: &result.sent,
+        folders_at_end: false,
+    };
+    let sent = went_up::take_in(s, account, &up, &mut taken, &mut errors);
     if let Some(listing) = &result.listing {
         take_listing(&mut s.mailbox, account, listing, &mut taken);
         mark_own(&mut s.mailbox, account, &taken.own);

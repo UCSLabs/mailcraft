@@ -762,7 +762,7 @@ fn clean(leaf: &str) -> String {
 
 /// Characters that change how a name looks without being seen (right-to-left overrides that turn
 /// `gpj.exe` into what reads as `exe.jpg`, isolates, zero-width marks and joiners, the byte-order
-/// mark, a soft hyphen, the Arabic letter mark, the Mongolian vowel separator, tags).
+/// mark, a soft hyphen, line and paragraph separators, the Arabic letter mark, the Mongolian vowel separator, tags).
 fn is_invisible(c: char) -> bool {
     matches!(
         c,
@@ -770,7 +770,7 @@ fn is_invisible(c: char) -> bool {
             | '\u{061c}'
             | '\u{180e}'
             | '\u{200b}'..='\u{200f}'
-            | '\u{202a}'..='\u{202e}'
+            | '\u{2028}'..='\u{202e}'
             | '\u{2060}'..='\u{206f}'
             | '\u{feff}'
             | '\u{fff9}'..='\u{fffb}'

@@ -539,6 +539,13 @@ impl Deref for AccountRow<'_> {
 }
 
 impl Mailbox {
+    /// Each account there is, once, in no order to show: shared mailboxes, online archives and those of a kind
+    /// this version doesn't know too. For what must leave none out, as who signs in where and what is
+    /// kept for it; what is shown or chosen from asks [`Mailbox::account_rows`].
+    pub fn each_account(&self) -> impl Iterator<Item = &Account> {
+        self.accounts.iter()
+    }
+
     /// The accounts in the order the folder pane lists them ([`Mailbox::accounts_in_order`]), as
     /// rows. Each account is listed once, whatever it is or can do: a caller filters the rows. An
     /// online archive is not listed: the folder pane shows it under its account, and

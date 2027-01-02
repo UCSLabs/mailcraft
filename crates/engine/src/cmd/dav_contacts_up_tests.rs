@@ -2184,3 +2184,40 @@ fn a_corrected_name_corrects_the_full_name_the_server_gave() {
     assert_eq!(ask.writes.len(), 1);
     assert!(ask.writes[0].raw.contains("FN:Cleo Hopper\r\n"), "{}", ask.writes[0].raw);
 }
+
+/// Names that together are longer than a server's contact is kept with still go there: the full
+/// name stays as it was (#3645, CodeRabbit).
+#[test]
+fn names_too_long_for_one_full_name_are_still_sent() {
+    let mut d = desk("long-parts");
+    let folder = d.book();
+    let (first, last) = (format!("Cleo{}", "a".repeat(246)), "b".repeat(300));
+    let id = d.s.run("people.new", &json!({"first": first, "last": "Hoper", "folder": folder})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(d.send(Wire::Fine), [DavWriteKind::Create]);
+    d.s.run("people.edit", &json!({"id": id, "last": last})).unwrap();
+    let c = d.s.mailbox.contact(id).unwrap();
+    assert_eq!((c.last.as_str(), c.display_name.as_str()), (last.as_str(), format!("{first} Hoper").as_str()));
+    // One that just fits follows.
+    d.s.run("people.edit", &json!({"id": id, "last": "Hoper"})).unwrap();
+    d.s.run("people.edit", &json!({"id": id, "last": "b".repeat(249)})).unwrap();
+    assert_eq!(d.s.mailbox.contact(id).unwrap().display_name.chars().count(), 500);
+}
+
+#[cfg(unix)]
+#[path = "dav_linked_cards_tests.rs"]
+mod linked;
+
+/// A contact's change that came with a mailbox file waits for the owner's yes.
+#[test]
+fn a_change_that_came_with_a_mailbox_file_waits_for_the_owner() {
+    let mut d = desk("from-file");
+    let ada = d.s.mailbox.contacts.values().next().unwrap().id;
+    d.s.run("people.edit", &json!({"id": ada, "notes": "New"})).unwrap();
+    assert_eq!(super::dav_contacts_up::waiting(&d.s).count(), 1);
+    d.s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
+    assert_eq!(super::dav_contacts_up::waiting(&d.s).count(), 0);
+    assert!(d.send(Wire::Fine).is_empty());
+    assert_eq!(d.s.mailbox.contact_changes.len(), 1, "not dropped");
+    crate::cmd::from_file::tests::yes(&mut d.s, "sync.sendHeldChanges", json!({})).unwrap();
+    assert_eq!(d.send(Wire::Fine), [DavWriteKind::Change]);
+}
