@@ -346,6 +346,11 @@ impl SignIns {
         if known.turned_down > since {
             return Next::TurnedDown;
         }
+        // (Never taken anywhere, only lent to a listing: there is nothing to settle it with, and the
+        // answer to this request counts as any other's.)
+        if known.addresses.is_empty() {
+            return Next::Send;
+        }
         // (An address the sign-in was never taken at would settle nothing for the others.)
         let shown = known.addresses.iter().find(|(address, _)| *address == asked.address).filter(|_| settles);
         let Some((_, shown)) = shown else { return Next::Wait };

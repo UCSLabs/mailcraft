@@ -299,3 +299,24 @@ fn an_older_success_gives_no_try_back_after_a_refused_loan() {
     account.taken(&account.asking(URL, ADA), CERTIFICATE);
     assert!(account.lend_try(&account.asking(URL, ADA), false, Instant::now()), "a request sent since was taken");
 }
+
+/// A try lent by a history that never had the sign-in taken leaves nobody waiting for good
+/// (CodeRabbit on #3184).
+#[test]
+fn a_loan_of_a_sign_in_never_taken_leaves_the_account_free_to_ask() {
+    let account = Arc::<SignIns>::default();
+    let shared = account.asking(URL, ADA);
+    let listing = Arc::<SignIns>::default();
+    let asked = listing.asking(URL, ADA);
+    listing.taken(&asked, CERTIFICATE);
+    let lent = || account.lend_try(&shared, false, Instant::now());
+    let Refusal::TryOnce(mut trial) = listing.refused_within(&asked, Some(CERTIFICATE), false, Instant::now(), lent) else {
+        panic!("the listing has its try")
+    };
+    trial.lent_by(account.clone(), shared.clone());
+    let meanwhile = account.asking(URL, ADA);
+    assert!(matches!(account.refused(&meanwhile, Some(CERTIFICATE), false, Instant::now()), Refusal::Unclear));
+    Waiting::of(1).begin(&account, &meanwhile);
+    trial.refused();
+    assert!(matches!(Waiting::of(1).next(&account, &account.asking(URL, ADA)), Next::Send), "the next run asks the server");
+}
