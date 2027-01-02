@@ -120,7 +120,7 @@ fn numeric(all: &[Piece<'_>], at: usize, today: Date, written: &Written<'_>) -> 
         Some((year, 2)) => in_order(i32::try_from(year + 2000).ok()),
         Some(_) => None,
         // (Round the clock, and a part of something.)
-        None if between != '/' || matches!((a, b), (24, 7) | (1, 2 | 3 | 4) | (2, 3) | (3, 4)) => None,
+        None if between != '/' || matches!((a, b), (24, 7) | (1, 2..=4) | (2, 3) | (3, 4)) => None,
         None => in_order(None),
     }
 }
