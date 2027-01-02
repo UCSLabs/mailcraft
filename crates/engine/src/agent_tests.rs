@@ -351,6 +351,25 @@ fn the_custom_dictionary_needs_the_owners_yes() {
     assert_eq!(access("ui.dictionary.ignore"), Some(Access::Safe));
 }
 
+#[test]
+fn the_autocorrect_list_needs_the_owners_yes_and_typing_never_goes_by_it() {
+    for id in ["autoCorrect.set", "autoCorrect.remove", "autoCorrect.list", "autoCorrect.import", "autoCorrect.export"] {
+        assert_eq!(access(id), Some(Access::Owner(Class::Settings)), "{id}");
+    }
+    let s = Session::new(mailcraft_model::Mailbox::with_local_account("", ""));
+    assert_eq!(classify(&s, "compose.type", &json!({"text": " "})), Access::Safe);
+    assert_eq!(classify(&s, "compose.type", &json!({"text": " ", "autoCorrect": true})), Access::Never);
+    let said = describe(&s, "autoCorrect.set", &json!({"replace": "teh", "with": "the"}));
+    assert!(said.contains("teh") && said.contains("the"), "{said}");
+    assert!(!said.contains("take"), "{said}");
+    // The entry that goes is named, whether the list has it or not: a refusal shows the question to the agent.
+    let said = describe(&s, "autoCorrect.set", &json!({"replace": "adn", "with": "and", "was": " teh "}));
+    assert!(said.contains("take \u{201c}teh\u{201d} out of the list"), "{said}");
+    assert_eq!(said.replace("teh", "xyz"), describe(&s, "autoCorrect.set", &json!({"replace": "adn", "with": "and", "was": "xyz"})));
+    let said = describe(&s, "autoCorrect.set", &json!({"replace": "adn", "with": "and", "was": "adn"}));
+    assert!(!said.contains("take"), "{said}");
+}
+
 /// Removing or changing an account names it, a local mailbox (which has no address) as "Local
 /// mailbox", and removing the only account says that it leaves an empty mailbox (#313).
 #[test]

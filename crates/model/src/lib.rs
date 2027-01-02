@@ -12,6 +12,9 @@ mod accounts;
 mod address;
 mod archive;
 pub mod auth_results;
+pub mod auto_correct;
+#[cfg(test)]
+mod auto_correct_tests;
 pub mod auto_replies;
 pub mod brands;
 mod calendar;

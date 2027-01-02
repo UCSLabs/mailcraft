@@ -308,6 +308,9 @@ pub(crate) const NAMING_PARAMS: &[&str] = &[
     "authorizeUrl",
     "tokenUrl",
     "revokeUrl",
+    // An autocorrect entry, by the text it replaces, as `autoCorrect.list` gives it.
+    "replace",
+    "was",
 ];
 
 /// `v` with every string under one of [`NAMING_PARAMS`] that is one whole frame, as

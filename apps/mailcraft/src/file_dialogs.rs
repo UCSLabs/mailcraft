@@ -14,7 +14,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use mailcraft_ui_egui::FileDialogRequest;
+use mailcraft_ui_egui::{FileDialogRequest, files, i18n};
 
 /// A dialog the app asked for, with the channel its answer goes back through.
 type Request = (FileDialogRequest, Sender<Option<Vec<String>>>);
@@ -107,6 +107,7 @@ fn filter_list(purpose: &str, macos: bool) -> Vec<Filter> {
             ("Contacts", &["vcf", "vcard"]),
         ],
         "pst" => vec![(".pst files", &["pst"]), ALL],
+        "autoCorrect" => vec![(files::TEXT_FILES, &["txt"]), ALL],
         "picture" => vec![("Pictures (PNG, JPEG, GIF)", &["png", "jpg", "jpeg", "gif"])],
         "bodyPicture" => vec![("Pictures (PNG, JPEG, GIF, WebP)", &["png", "jpg", "jpeg", "gif", "webp"])],
         "privateKeySmime" => vec![("Certificate files (.p12, .pfx)", &["p12", "pfx"]), ALL],
@@ -129,9 +130,11 @@ fn signature_home(home: Option<std::ffi::OsString>, profile: Option<std::ffi::Os
     (if windows { profile } else { home }).filter(|p| !p.is_empty()).map(std::path::PathBuf::from)
 }
 
+/// (A label that the catalogues don't have yet stays as it is written here: all but that of an
+/// autocorrect list.)
 fn open_filters(d: rfd::AsyncFileDialog, purpose: &str) -> rfd::AsyncFileDialog {
     let d = if purpose == "signatureFile" { signature_directory(d) } else { d };
-    filter_list(purpose, cfg!(target_os = "macos")).into_iter().fold(d, |d, (name, exts)| d.add_filter(name, exts))
+    filter_list(purpose, cfg!(target_os = "macos")).into_iter().fold(d, |d, (name, exts)| d.add_filter(i18n::t(name), exts))
 }
 
 #[cfg(test)]

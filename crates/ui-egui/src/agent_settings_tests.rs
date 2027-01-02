@@ -271,6 +271,8 @@ const LEFT_OUT: &[&str] = &[
 const OPTIONS_LEFT_OUT: &[&str] = &[
     "afterRemoval",
     "autoCapitalize",
+    "autoCorrect",
+    "autoCorrectList",
     "autoLists",
     "clockChosen",
     "collapsedGroupKeys",

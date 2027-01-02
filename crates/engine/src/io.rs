@@ -426,17 +426,18 @@ pub fn is_this_users_alone(file: &std::fs::File) -> std::io::Result<bool> {
     file.metadata().map(|_| true)
 }
 
-/// The bytes of a file named from outside ([`regular_file`]), at most [`MAX_FILE`] of them.
+/// The bytes of a file named from outside ([`regular_file`]), at most `most` of them: none of a
+/// larger one is read.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn read_regular_file(path: &std::path::Path) -> Result<Vec<u8>, ReadError> {
+pub fn read_regular_file(path: &std::path::Path, most: u64) -> Result<Vec<u8>, ReadError> {
     use std::io::Read as _;
     let file = regular_file(path)?;
-    if file.metadata().map_err(ReadError::Io)?.len() > MAX_FILE {
+    if file.metadata().map_err(ReadError::Io)?.len() > most {
         return Err(ReadError::TooLarge);
     }
     let mut bytes = Vec::new();
-    file.take(MAX_FILE.saturating_add(1)).read_to_end(&mut bytes).map_err(ReadError::Io)?;
-    if u64::try_from(bytes.len()).map_or(true, |n| n > MAX_FILE) {
+    file.take(most.saturating_add(1)).read_to_end(&mut bytes).map_err(ReadError::Io)?;
+    if u64::try_from(bytes.len()).map_or(true, |n| n > most) {
         return Err(ReadError::TooLarge);
     }
     Ok(bytes)

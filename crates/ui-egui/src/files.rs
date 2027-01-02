@@ -49,6 +49,8 @@ pub(crate) enum AfterPick {
     Pst,
 }
 
+/// What the dialog that picks a list to import calls the files it looks for.
+pub const TEXT_FILES: &str = tl_later!("Text files");
 impl AfterPick {
     /// Whether what is picked is for the mailbox that was open when it was asked for.
     fn of_the_mailbox(&self) -> bool {
@@ -118,6 +120,7 @@ pub(crate) fn export_name(app: &MailApp, id: &str, params: &Value) -> Option<Str
             "ics",
         ),
         "file.exportContacts" => "contacts.vcf".to_string(),
+        "autoCorrect.export" => mailcraft_engine::cmd::auto_correct::FILE_NAME.to_string(),
         // Report a Problem on GitHub with the diagnostics: a file to attach on the page.
         "ui.reportProblem" if crate::report_problem::saves_file(params) => crate::report_problem::file_name(app),
         "mail.saveAttachment" => {
@@ -166,6 +169,7 @@ pub(crate) fn intercept(app: &mut MailApp, id: &str, params: &Value) -> Option<R
         let purpose = match id {
             "file.open" => Some("mailbox"),
             "file.import" => Some("import"),
+            "autoCorrect.import" => Some("autoCorrect"),
             "compose.attach" if app.session.compose.is_some() => Some("attach"),
             "signature.picture.add" if app.session.signature_edit.is_some() => Some("picture"),
             "insert.picture" if app.session.compose.is_some() && app.session.signature_edit.is_none() => Some("bodyPicture"),
@@ -483,6 +487,14 @@ pub fn unread_import(size: u64) -> Option<crate::Unread> {
     (size > MOST_IMPORTED_IN_A_PAGE).then(|| crate::Unread::Failed(crate::i18n::fmt(why, &[("mb", &mb)])))
 }
 
+/// Why a picked file of `size` bytes isn't read as an autocorrect list, if it isn't: decided
+/// before any of it is, as [`unread_import`].
+pub fn unread_auto_correct(size: u64) -> Option<crate::Unread> {
+    let most = mailcraft_model::auto_correct::MAX_FILE as u64;
+    let why = tl!("the file is larger than an autocorrect list can be ({mb} MB)");
+    (size > most).then(|| crate::Unread::Failed(crate::i18n::fmt(why, &[("mb", &(most >> 20).to_string())])))
+}
+
 /// What of an imported file of mail didn't come in, though it isn't here (`file.import`'s answer
 /// `v`), and what to do about it; and how many signatures can't be checked.
 pub(crate) fn left_out(v: &Value) -> Option<String> {
@@ -732,6 +744,8 @@ fn opened_path(app: &mut MailApp, purpose: &str, path: &str, asking: Option<u64>
             crate::signatures::add_picture(app, json!({"path": path}));
             return Ok(json!({"picture": path}));
         }
+        // (File › Options stays open.)
+        "autoCorrect" => return crate::auto_correct::import(app, json!({"path": path})),
         _ => app.run("file.import", json!({"path": path})),
     };
     // (A mailbox goes into Recent, and File closes, once it is open: `MailApp::run`.)
@@ -1127,6 +1141,10 @@ fn delivered_one(app: &mut MailApp, d: crate::Delivered) {
         "attach" => app.run("compose.attach", on_message(json!({"name": name, "data": data}), asking)),
         "bodyPicture" if dropped => in_text_or_attached(app, &name, json!({"file": name, "data": data}), json!({"name": name, "data": data}), asking),
         "bodyPicture" => app.run("insert.picture", on_message(json!({"file": name, "data": data}), asking)),
+        "autoCorrect" => {
+            let _ = crate::auto_correct::import(app, json!({"name": name, "data": data}));
+            return;
+        }
         _ => app.run("file.import", json!({"name": name, "data": data})),
     };
     if r.is_ok() {

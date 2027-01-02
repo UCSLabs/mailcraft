@@ -27,7 +27,7 @@ fn typed(text: &str, end: &str) -> (RichBody, Vec<(String, String)>) {
     let mut body = RichBody::default();
     body.type_text(text).unwrap();
     body.type_text(end).unwrap();
-    body.auto_link().unwrap();
+    body.auto_link(false).unwrap();
     let found = links(&body);
     (body, found)
 }
@@ -107,12 +107,12 @@ fn other_words_stay_text() {
     }
     // Only the word the separator follows: nothing at the start, with a selection, or mid-word.
     let mut body = RichBody::default();
-    assert!(!body.auto_link().unwrap());
+    assert!(!body.auto_link(false).unwrap());
     body.type_text("https://example.org x").unwrap();
     body.select(0, 5).unwrap();
-    assert!(!body.auto_link().unwrap());
+    assert!(!body.auto_link(false).unwrap());
     body.select(5, 5).unwrap();
-    assert!(!body.auto_link().unwrap());
+    assert!(!body.auto_link(false).unwrap());
     assert_eq!(links(&body), vec![]);
 }
 
@@ -124,7 +124,7 @@ fn a_word_that_is_a_link_already_is_left_alone() {
     body.format(Format::Link(Some("https://elsewhere.example/".to_string()))).unwrap();
     body.select(19, 19).unwrap();
     body.type_text(" ").unwrap();
-    assert!(!body.auto_link().unwrap());
+    assert!(!body.auto_link(false).unwrap());
     assert_eq!(links(&body).first().map(|(_, url)| url.as_str()), Some("https://elsewhere.example/"));
 }
 
@@ -144,7 +144,7 @@ fn a_link_inside_the_address_is_kept() {
     body.format(Format::Link(Some("https://elsewhere.example/".to_string()))).unwrap();
     body.select(19, 19).unwrap();
     body.type_text(" ").unwrap();
-    assert!(!body.auto_link().unwrap());
+    assert!(!body.auto_link(false).unwrap());
     assert_eq!(links(&body), one("example", "https://elsewhere.example/"));
 }
 
