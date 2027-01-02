@@ -265,6 +265,24 @@ fn places_are_picked_with_the_mouse_and_the_keyboard() {
     assert_eq!((&form(&h).1["location"], &form(&h).1["rooms"]), (&json!("Discord: General"), &Value::Null));
 }
 
+/// The room is let go of with the invitation, also where it was the only guest.
+#[test]
+fn cancelling_the_invitation_of_a_room_alone_takes_the_room_out() {
+    let mut s = session();
+    let calendar = local(&s);
+    let params = json!({"title": "Review", "start": "2026-10-14T13:00", "calendar": calendar, "location": "Elm", "rooms": "elm@example.org"});
+    let id = s.run("calendar.newMeeting", &params).unwrap()["id"].as_u64().unwrap();
+    let mut h = window(s);
+    h.state_mut().execute("ui.openWindow", json!({"event": id})).unwrap();
+    h.run_steps(5);
+    click(&mut h, "Cancel Invitation");
+    let (command, params) = form(&h);
+    assert_eq!((command, &params["rooms"]), ("calendar.edit", &json!("")));
+    h.state_mut().session.run(command, &params).unwrap();
+    let e = h.state().session.mailbox.event(id).unwrap();
+    assert!(e.attendees.is_empty() && e.location.is_empty(), "{:?} {}", e.attendees, e.location);
+}
+
 #[test]
 fn a_guest_changes_the_place_as_text_and_books_nothing() {
     let mut s = session();

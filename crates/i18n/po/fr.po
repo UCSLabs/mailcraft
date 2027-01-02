@@ -2797,6 +2797,12 @@ msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "Vous pouvez suivre au plus {n} calendriers : désabonnez-vous d'abord d'un calendrier."
 
 #. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "At most {n} people and places can be invited to one meeting."
+msgstr "Une réunion peut inviter au plus {n} personnes et lieux."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/places.rs
 #, fuzzy
 msgid "At most {n} places can be booked for one meeting."

@@ -635,7 +635,13 @@ fn apply(s: &Session, e: &mut Event, v: &Value) -> Result<(), CmdError> {
             booked.clear();
         }
         list.retain(|a| !booked.iter().any(|b| b.address.same_mailbox(&a.address)));
+        let books = !booked.is_empty();
         list.extend(booked);
+        // (A server is sent no more, and the places come last: none would be booked.)
+        let most = mailcraft_model::remote::MAX_ATTENDEES;
+        if books && list.len() > most {
+            return Err(failed!("At most {n} people and places can be invited to one meeting.", n = most));
+        }
         // People already invited keep their answers.
         for a in &mut list {
             if let Some(old) = e.attendees.iter().find(|o| o.address.same_mailbox(&a.address)) {

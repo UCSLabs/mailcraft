@@ -3057,6 +3057,12 @@ msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "購読できる予定表は最大 {n} 件です。先にどれか 1 つの購読を解除してください。"
 
 #. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "At most {n} people and places can be invited to one meeting."
+msgstr "1 つの会議に招待できる人と場所は合わせて最大 {n} 件です。"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/places.rs
 #, fuzzy
 msgid "At most {n} places can be booked for one meeting."

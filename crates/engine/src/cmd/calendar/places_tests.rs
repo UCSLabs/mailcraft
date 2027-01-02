@@ -91,6 +91,20 @@ fn more_than_can_be_booked_is_refused_and_not_cut_short() {
     assert_eq!((guests(&s, id).len(), s.mailbox.event(id).unwrap().location.as_str()), (50, ""));
 }
 
+/// A server is sent so many guests and no more: a room past them would show here and be booked nowhere.
+#[test]
+fn a_room_past_the_most_guests_is_refused_and_changes_nothing() {
+    let mut s = session();
+    let people = |n: usize| (0..n).map(|i| format!("p{i}@example.org")).collect::<Vec<_>>().join("; ");
+    let id = local(&mut s, json!({"title": "Review", "attendees": people(500)}));
+    let room = json!({"id": id, "location": "Elm", "rooms": "elm@example.org"});
+    let said = s.run("calendar.edit", &room).unwrap_err().to_string();
+    assert!(said.contains("500"), "{said}");
+    assert_eq!((guests(&s, id).len(), s.mailbox.event(id).unwrap().location.as_str()), (500, ""));
+    s.run("calendar.edit", &json!({"id": id, "attendees": people(499), "rooms": "elm@example.org"})).unwrap();
+    assert_eq!((guests(&s, id).len(), guests(&s, id)[499].1), (500, GuestKind::Room));
+}
+
 #[test]
 fn people_and_rooms_are_changed_apart() {
     let mut s = session();

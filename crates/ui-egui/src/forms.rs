@@ -2993,6 +2993,10 @@ mod event {
             } else if self.was_meeting {
                 m.insert("attendees".into(), json!(""));
                 m.insert("optional".into(), json!(""));
+                // (A meeting of a room alone has nobody whose going takes the room out too.)
+                if self.baseline.contains_key("rooms") {
+                    m.insert("rooms".into(), json!(""));
+                }
             }
             // The zones the times above are by, for an event that has (or had) zones of its
             // own: none for whole days, and none again when Time Zones was turned off.

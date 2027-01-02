@@ -28,7 +28,7 @@ pub const MAX_KEY: usize = 1_024;
 const MAX_LINE: usize = 500;
 const MAX_TEXT: usize = 100_000;
 /// Most people in one event, and most addresses, numbers and the like of one contact.
-const MAX_ATTENDEES: usize = 500;
+pub const MAX_ATTENDEES: usize = 500;
 const MAX_ENTRIES: usize = 50;
 /// The longest a reminder is ahead of its event: four weeks, as for an event made here.
 const MAX_REMINDER: u32 = 40_320;
