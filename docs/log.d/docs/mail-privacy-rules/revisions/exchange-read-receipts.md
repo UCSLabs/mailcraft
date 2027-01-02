@@ -1,0 +1,1 @@
+| 2026-12-23 | minor | A read-receipt request is never answered: every `DeleteItem`, and every `UpdateItem` that sets the read mark, tells an Exchange server not to (`SuppressReadReceipts="true"`), decided in one place, `soap::envelope`; a server that can't be told is asked without it, and `PRIVACY.md` says so |

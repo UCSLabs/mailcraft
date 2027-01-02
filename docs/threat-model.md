@@ -65,7 +65,7 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   look the message's `@media` gives it (a narrow pane, a dark one): they read only the lines every
   look shows (the text part when no look shows the HTML), an agent is told when that left out
   words the wide pane shows (`bodyWithheld`), and what one look hides is with the hidden words
-  (`hiddenText`). A picture's alt text is read only as the pane's stand-in shows it (one rule for both: `mailcraft_html::stand_in_label`), never for a picture the pane draws or may draw. A PGP or S/MIME signature of a part beside others counts only when the pane shows what was signed, whole words at each end. A signature is checked over what the pane's own MIME reader finds in the message (the signed part and the signature part, or the text an inline signature is in, its transfer encoding undone as the body's is), never over what another reading of the same bytes finds, so that a signature of the whole message is one of all the text, HTML and files the pane shows. (Not of its header: the subject, the date and the name beside the sender's address aren't signed, and only the address is compared with the signer's.) An inline signature is looked for only in a text the pane shows as the body (never one it shows as a file), in a character set whose bytes are the lines it shows (not UTF-16 or ISO-2022-JP). Its armour headers are shown and not signed: any in its signature block (`Comment:`, and the `Version:` older programs write too), more than one `Hash:` line before the text, or one of over 80 characters or with white space other than spaces in it, makes the message at best partly signed. The base64 of its signature block is shown too and could spell words: the block must be the one signature as a program writes it (even lines of 60 to 76 characters, no blank ones, its own checksum if any), with nothing beside its signer's own key id and fingerprint in the part of it nobody signed; any more, or a `- ` before a line that needed none, makes the message partly signed. So does more blank space than programs leave, which nobody signed either and which could put the signed words out of sight: a stray CR at a line's end, over 80 spaces and tabs there, or over 16 bytes of white space before the block or after it (or, in a message a server gives in a signed one's place, over 16 bytes more of it in the text than was signed). So does a name of the signature's own file that no mail program gives it, and a character set, which nobody signed either, that shows an inline text as other than the UTF-8 its bytes are, in the clear or inside an encryption. Whatever the check takes for the whole message, OpenPGP's or S/MIME's, it is said of all of it only when the pane shows the HTML and the lines of text that were signed, and no file but those that were, by name, type, `Content-ID` and bytes (a file whose bytes can't be had isn't known to be one; one sent as text may have LF line ends for the CRLF that was signed, as mail kept in a file of LF lines has, and so may an OpenPGP signature's own file, but one sent in base64 has to be the same bytes), so that a server that gives other files or HTML in a signed message's place doesn't keep its signature. A signature's part is never opened as a `winmail.dat`. Text over a picture of the message's own, whose colours the pane doesn't judge, has a thin black or white edge round each letter, so that no picture hides text the readers take in. A soft hyphen or zero-width space inside a word doesn't split it for search. Working out what a body shows costs, and a sender can make it cost much: every list a search builds (the window's, a phone's, `mail.list` and `list_messages`, the one a Delete or a Move picks the next row from, the one a question to the owner counts) reads no more HTML than a set amount (and, where there is a clock, for no longer than a set time), newest first, and says how many messages it didn't get to (`unsearched`, the window's and a phone's line, and the command line's `list`, which allows a few minutes) rather than take them for no match; a body kept on disk that it had no time to bring in counts the same; what it read is kept for the next search. Mail that came is read into the word index at once only within such an amount, the rest in the background. The snippets of one `mail.list` are read within such an amount; a row past it has none (`snippetUnread`), never its text part. The rules read the text of mail as it comes within such an amount, given again once a second however many answers come in it (its first body whatever that costs, and the next second counted from when the turn that read it ended, so a body that costs more than a second still leaves the window a second free before the next). A message whose body may not fit has all its rules wait, unrun, kept with it in the file, while the reading goes on with others; they run in order in a later second, with or without a server answer, its body brought in from disk first when it is kept there (one the owner files meanwhile is left where they put it, as for mail that waits to be fetched). A signature part with no bytes it came as kept is said to be one (to be checked again) only of a message whose words the pane shows all of: an older signed HTML message read before its bytes were kept shows no signature at all, rather than one that may not be of what it shows. A message whose HTML is kept
+  (`hiddenText`). A picture's alt text is read only as the pane's stand-in shows it (one rule for both: `mailcraft_html::stand_in_label`), never for a picture the pane draws or may draw. A PGP or S/MIME signature of a part beside others counts only when the pane shows what was signed, whole words at each end. A signature is checked over what the pane's own MIME reader finds in the message (the signed part and the signature part, or the text an inline signature is in, its transfer encoding undone as the body's is), never over what another reading of the same bytes finds, so that a signature of the whole message is one of all the text, HTML and files the pane shows. (Not of its header: the subject, the date and the name beside the sender's address aren't signed, and only the address is compared with the signer's.) An inline signature is looked for only in a text the pane shows as the body (never one it shows as a file), in a character set whose bytes are the lines it shows (not UTF-16 or ISO-2022-JP). Its armour headers are shown and not signed: any in its signature block (`Comment:`, and the `Version:` older programs write too), more than one `Hash:` line before the text, or one of over 80 characters or with white space other than spaces in it, makes the message at best partly signed. The base64 of its signature block is shown too and could spell words: the block must be the one signature as a program writes it (even lines of 60 to 76 characters, no blank ones, its own checksum if any), with nothing beside its signer's own key id and fingerprint in the part of it nobody signed; any more, or a `- ` before a line that needed none, makes the message partly signed. So does more blank space than programs leave, which nobody signed either and which could put the signed words out of sight: a stray CR at a line's end, over 80 spaces and tabs there, or over 16 bytes of white space before the block or after it (or, in a message a server gives in a signed one's place, over 16 bytes more of it in the text than was signed; line ends after the last line of a text MailCraft itself wrote don't count, as nothing comes after them). So does a name of the signature's own file that no mail program gives it, and a character set, which nobody signed either, that shows an inline text as other than the UTF-8 its bytes are, in the clear or inside an encryption. Whatever the check takes for the whole message, OpenPGP's or S/MIME's, it is said of all of it only when the pane shows the HTML and the lines of text that were signed, and no file but those that were, by name, type, `Content-ID` and bytes (a file whose bytes can't be had isn't known to be one; one sent as text may have LF line ends for the CRLF that was signed, as mail kept in a file of LF lines has, and so may an OpenPGP signature's own file, but one sent in base64 has to be the same bytes), so that a server that gives other files or HTML in a signed message's place doesn't keep its signature. A text part no pane shows, beside HTML with words of its own in every look (its pictures' alt texts are none), isn't compared. Everything else kept of the message has to be what the bytes it came as say too: the words its sender hid (none, or a run of them, as earlier versions kept fewer), which files are shown in the body, and the mark of a meeting's file. Where any of it isn't, the one result is `notAsItCame`, and a result worked out before is never given over what took its place. Every file that was signed has to be there as well: one that is missing takes the result with it. (The signature's own file may be missing: it isn't signed.) A file the owner removes here takes the bytes the message came as with it, and the result is `partRemoved`, or none where the message can't be told to be signed without them. The owner's own signed message in Sent Items is told by its body (or by this version making the very bytes that were signed from it) and always by its files too, one for one, each with the name, type, place and bytes that were signed, and the files in the body and the others each in the order they were signed in. Unless it is from an address of the owner's, here and in what was signed, its calendar parts, wherever they stand, and the parts of one `Content-ID` also have to be in the order they were signed in: the first invitation is the one that is answered, and the first such part the picture that is drawn. (Not told: other files moved between those in the body and the rest; and a calendar part signed as a file with no name that is listed as a form of the body.) A file's name or type may be otherwise only as a version of MailCraft wrote or read it: an attached message without a name of its own or sent as a file of no type under a name ending `.eml`, a file with no name or type, and a name in ISO-2022-JP. (The attached message is kept as the message it is, though it was signed as `application/octet-stream`: the name that was signed already says what it is, and that name and its bytes have to be the signed ones to the letter.) No character in a name or a `Content-ID` that wasn't signed is let pass, nor a CR alone for a line end in an invitation. Where that can't be told from a changed label the result is `notAsItCame`, though the message is the owner's: one that 0.19 or earlier sent with a file whose type had parameters or was none, or with an attached message whose name doesn't end `.eml` and that had to go as a file of no type; one with a calendar file shown in the body under a name of its own, which went without it; and one from an address no account here has any more whose invitation stood after another calendar. A message sent now keeps each file with the name and type it is written with, and its invitation before its files. Files are compared by their sizes before any is read. A signature's part is never opened as a `winmail.dat`. Text over a picture of the message's own, whose colours the pane doesn't judge, has a thin black or white edge round each letter, so that no picture hides text the readers take in. A soft hyphen or zero-width space inside a word doesn't split it for search. Working out what a body shows costs, and a sender can make it cost much: every list a search builds (the window's, a phone's, `mail.list` and `list_messages`, the one a Delete or a Move picks the next row from, the one a question to the owner counts) reads no more HTML than a set amount (and, where there is a clock, for no longer than a set time), newest first, and says how many messages it didn't get to (`unsearched`, the window's and a phone's line, and the command line's `list`, which allows a few minutes) rather than take them for no match; a body kept on disk that it had no time to bring in counts the same; what it read is kept for the next search. Mail that came is read into the word index at once only within such an amount, the rest in the background. The snippets of one `mail.list` are read within such an amount; a row past it has none (`snippetUnread`), never its text part. The rules read the text of mail as it comes within such an amount, given again once a second however many answers come in it (its first body whatever that costs, and the next second counted from when the turn that read it ended, so a body that costs more than a second still leaves the window a second free before the next). A message whose body may not fit has all its rules wait, unrun, kept with it in the file, while the reading goes on with others; they run in order in a later second, with or without a server answer, its body brought in from disk first when it is kept there (one the owner files meanwhile is left where they put it, as for mail that waits to be fetched). A signature part with no bytes it came as kept is said to be one (to be checked again) only of a message whose words the pane shows all of: an older signed HTML message read before its bytes were kept shows no signature at all, rather than one that may not be of what it shows. A message whose HTML is kept
   on disk is read from there first (a row, `snippet`, a to-do made from it, a search that has the
   time), or reads as nothing (a rule) or as not searched (a search without the time), never as its
   text part. Phones decide by
@@ -96,6 +96,11 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   a `data:` address is never sent on. Pictures on the web only on the owner's say-so, and only
   `<img>` addresses (no backgrounds, style sheets, fonts or frames, nothing 2 px or smaller), so a
   tracking pixel doesn't fire.
+- **A read receipt a sender asks for is never sent.** MailCraft answers no
+  `Disposition-Notification-To`, and tells an Exchange server, which would answer it by itself, not
+  to: `soap::envelope` (`crates/ews/src/soap.rs`) puts `SuppressReadReceipts` on every request that
+  sets the read mark or deletes an item. An Exchange server older than Exchange 2013 SP1 may not
+  understand that, and may then answer when its organisation lets it (PRIVACY.md says so).
 - **An SVG picture is a stranger's program for a renderer that was not made for strangers, so
   only the plainest drawings are shown** (#565, `crates/ui-egui/src/reading/svg.rs`; fuzzed by the
   `svg` target). An `<img>` of one (attached by `cid:`, written into the message, or on the web
@@ -123,8 +128,8 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   `reading::remote::from_contact`; the server's word below is for the sender's domain, not the
   mailbox, so whoever may send authenticated mail for a contact's domain can write the contact's
   address, and File › Options says the switch trusts no more than that; and not a contact an
-  agent made or gave an address to: `people.new`, `people.edit`, `people.fromMessage` and a vCard
-  or .pst import are safe for agents, so the engine marks what they add (`Contact::by_agent`,
+  agent made, renamed, or gave or took an address: `people.new`, `people.edit`, `people.fromMessage` and a vCard
+  or .pst import are safe for agents, so the engine marks what they add or change (`Contact::by_agent`,
   `agent::mark_agent_contacts`, whatever the command, `file.open` with `data` included, and a
   server's update of a contact keeps it. Command parameters cannot set it). A merge keeps the
   mark if any input contact has it.
@@ -294,7 +299,30 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   writes none, or a message from a file, gives no failed check: MailCraft does no DNS, DKIM or SPF
   of its own); the owner's contacts and Sent Items (an attacker who was once written to is known
   for lookalikes; for names only contacts and the owner's own count, since a name the owner wrote
-  is not the correspondent's word); a short look-alike table and a short public-suffix list (a
+  is not the correspondent's word). What an agent put there counts for nothing: a contact an agent
+  made, renamed, or gave or took an address (`Contact::by_agent`) gives only what the owner had
+  given it before (`Contact::owner_addresses`, set again by the engine after each agent's command,
+  never taken from a file; of a contact marked by a version that didn't note it, its names and addresses
+  raise warnings and quiet none, `Contact::doubted_addresses`), so the owner's name and address for somebody still count, and mail an
+  agent's command put into Sent Items or the Outbox, by whatever path (a move, a copy, an import, a
+  mailbox file opened, a change of whom it went to), is marked (`Message::by_agent`,
+  `sender_warnings::mark_agent_mail`) and its recipients are not known, so an agent can't quiet a
+  warning that way either. The owner's sent mail an agent takes out of there (archived, deleted,
+  snoozed) still says whom the owner wrote to (`Message::sent_by_owner`), until it is deleted for
+  good, which the owner is asked about. The owner's own word clears a mark: their edit of the
+  contact, their own move of the message (a copy they make is without it). Suggestions as an
+  address is typed and Check Names use the same: an address only an agent gave a contact is never
+  offered or put in as that person's. The marks are in this computer's mailbox alone, and
+  MailCraft on another device, this computer after its mailbox is made anew, or another program
+  takes what a server holds for the owner's own. So an agent's move or copy into Sent Items of an
+  account on a server, and its making or changing a contact a server keeps, need the owner's yes
+  (`agent::kept`: asked from the call, and checked again on what the command did, whatever path it
+  took, an undo too), and so does moving a contact an agent made or changed onto a server, besides
+  the delete it is; the question names the server, every address and why it is asked. After a
+  yes the owner's other devices do count them. Mail an agent takes **out** of a server's Sent
+  Items needs no yes, and on another device those it went to are then no longer known unless they
+  are contacts;
+  a short look-alike table and a short public-suffix list (a
   lookalike they miss is not caught; neither makes a known domain look strange). A public mail
   provider's domain is nobody's lookalike; a name of one word ("Maya") is never compared with
   anybody's, so it never makes a known-name warning; a name of the form "Maya Okafor via Lumen
@@ -302,7 +330,13 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   `List-Post`, does an address in it); and the External tag alone is never a warning. Mail in
   Sent Items, Drafts and the Outbox is not checked, and mail from the owner's own addresses (an
   account's aliases and a shared mailbox's too, and every other address an account's server says
-  it takes mail at: below) only for a failed check, since anybody can write them on a message.
+  it takes mail at: below) for a failed check and, unless the account's own server vouches that it
+  came from there (DMARC or the domain's own signature passed, or Exchange Online calls it
+  internal) or this program had a server take the same message to be sent (`Message::went_from_here`: its
+  Message-ID, its address and its very words; the Message-ID alone is known to whoever got it, and what lies
+  in Sent Items may have been filed, copied or imported there), for its links: anybody can write such an
+  address on a message. A server that writes no verdict vouches for nothing, and a missing
+  `Received` line proves nothing, so such mail is checked.
   An alias's domain is the organisation's too, unless it is a public mail provider's, so a
   colleague there isn't tagged External. Junk E-mail is checked. A message's links are gathered
   in every look its style sheets give it (a
@@ -329,7 +363,8 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   public mail provider's or a suffix anybody may have a name under (`co.uk`), when it is no
   domain, or past 100, and a mailbox file's list is cut to what would be taken. Both lists make
   mail quieter, never louder: a domain counted as inside loses the External tag, and its people
-  the outsiders' question; an address of the owner's is checked only for a failed check. So only
+  the outsiders' question; an address of the owner's is checked only for a failed check and, when nothing tells
+  that it is theirs, its links. So only
   the owner changes them: `mail.setOrganisationDomains` needs the owner (`Class::Settings`), and
   `account.setServerAddresses`, the host's, is never an agent's. What the server said is learnt,
   not done by the owner: Undo leaves it as it is, for the same mailbox, and it is no change of
@@ -364,9 +399,9 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   with a known address hides nothing) and 20 lookalikes said; a message to more is a warning of its
   own (`tooManyRecipients`), so what isn't looked at is never let through unasked. What they don't cover: only `compose.send`
   is checked (Send Again of a message held in an Outbox, and meeting requests and their answers,
-  are not); the known correspondents are whatever the contacts and Sent Items hold, so an agent
-  that adds a contact or moves a message into Sent Items (both safe for agents) makes that address
-  known; and an agent allowed input (`--allow input`) can press any button, a question's included.
+  are not); the known correspondents are the contacts and Sent Items as the owner made them (a
+  contact or mail an agent put there doesn't count, above); and an agent allowed input (`--allow input`)
+  can press most buttons, but no question's, and none of them mails anything without the owner's yes.
 - **A meeting invitation does not rewrite a meeting it isn't about.** An invitation carrying the
   `UID` of a meeting on a local calendar changes or removes it only when it names the same
   organizer (`crates/engine/src/cmd/calendar/invitation.rs`, `same_organizer`); the bar shows the
@@ -614,7 +649,7 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
 - Autocomplete (`compose.suggest`) skips Junk E-mail and Drafts, counts a date after now as now,
   and ranks by how much each address was sent to lately from Sent Items or the Outbox (a send
   counts half for every 90 days since it, #3178), without trusting
-  an incoming `From:` (a sender writes that line). When nobody was written to, contacts come ahead
+  an incoming `From:` (a sender writes that line), or mail an agent put there (`Message::by_agent`, counted as mail seen). When nobody was written to, contacts come ahead
   of people only seen in mail that arrived. An address that a delivery report says doesn't exist
   comes last. A report can be forged, so one counts only when it answers a message in Sent Items
   that was addressed to that recipient and went out within a week of it, and never from Junk
@@ -655,27 +690,77 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   without that yes by any route (`"confirmed": true` from the control channel).
 - The passwords and sign-ins held in memory belong to the mailbox they were given for: any
   mailbox that takes its place (File › Open, File › New) drops them all, since a file chooses its
-  accounts' ids and servers (`MailApp::drop_secrets_if_replaced`).
+  accounts' ids and servers (`MailApp::drop_secrets_if_replaced`). So it does everything else the
+  window holds by an account's or an item's id, and it closes the dialog and the windows that
+  are about the old mailbox. The lists are exhaustive (`crates/ui-egui/src/of_the_mailbox.rs`,
+  `windows.rs`): a new field, a new dialog or a new kind of window doesn't build until it is decided there. A password typed in the password
+  dialog is sent only while the account has the address, user name and servers it was asked for.
+  Changing how an account signs in drops its shared mailboxes' sign-ins with its own, and an answer
+  that a job brings for the old sign-in is let go of.
 - When an agent asks to add or change an account, or to open a mailbox file, the owner's question
   names the servers the account would connect to, read from the file for an open
   (`crates/engine/src/agent.rs`).
 - A file's rules are cut to the most a mailbox keeps (500) when it is repaired.
-- A password or sign-in the system remembers is filed under the account's address and the
-  servers it goes to (IMAP and SMTP host and port; a Microsoft account kept in step through Graph
+- A password or sign-in the system remembers is filed under the account's address, the
+  servers it goes to and the name it signs in with (IMAP and SMTP host and port; a Microsoft account kept in step through Graph
   under the address alone, Graph and Microsoft's sign-in page being fixed): an account that names
-  other servers, such as one in a mailbox from a file, finds nothing and asks. Changing an
-  account's server drops what was kept for the old one, and so does removing the account.
-  Secrets kept before this move once, for the mailbox the window starts with, to the servers of
-  its accounts (`MailApp::secret_key`, `MailApp::migrate_secrets`).
+  other servers or another user, such as one in a mailbox from a file, finds nothing and asks.
+  Changing an account's server or user, also by Undo, drops what was kept for the old one, and so does removing
+  the account: in the owner's own mailbox under every name it is noted to have had for that address, and for an account in a mailbox
+  file under that account's names alone, never the owner's at other servers. An entry the store won't let go of is found under no name an account has.
+  What 0.19 kept, under a name without the user, is looked at only when nothing is under the full
+  name, for the owner's own mailbox alone, and never once that account was changed or removed, had a newer one, or
+  remembering was turned off: a hash of the name then says that it ended, in the sealed part of `ui.json`, and while that part
+  can't be read no such name is used (`crates/ui-egui/src/secret_read.rs`). A user name changed in the mailbox file by another program
+  while such an entry still waits can't be told: it goes to the same address at the same servers.
+  Secrets from before names had servers move once, for the mailbox the window starts with.
 - A mailbox opened from a file (File › Open, a double-click, a drop) is **unconfirmed** until the
   owner has seen where each of its accounts connects and confirmed it (`crates/ui-egui/src/unconfirmed.rs`).
   Nothing of it reaches a server: no automatic Send/Receive, no quiet push, a manual Send/Receive
   asks the owner to confirm, its Outbox is not sent, its changes wait, its rules do not run, and
   nothing is signed in for it. A bar says so and lists the servers; `ui.confirmServers` is the
   owner's yes (an agent needs the owner's say, class `accounts`). The yes is kept in `ui.json` for
-  that file and a SHA-256 fingerprint of its accounts' addresses, kinds and servers: change either
+  that file and a SHA-256 fingerprint of its accounts' addresses, kinds, servers and users: change either
   and the owner is asked again. The owner's own mailbox and one named with `--mailbox` are never
   unconfirmed, nor is a file with no account that connects to a server.
+- The yes is for servers, not for what came with the file. Whose word a file is goes by who wrote it
+  last: this installation notes what each mailbox came to as it saves it, in its settings and as hashes
+  (`store::own`). A file as the newest save left it, in its place, holds nothing of anybody else's. An
+  earlier save given back (by a cloud folder, a backup, somebody who can write there), or a copy elsewhere,
+  is held as an earlier state: what waits in it may have gone already, and would go again. What waits in any other, one
+  put in the owner's own mailbox's place included, is **held** as it is read, before anything acts on it
+  or saves it: messages in an Outbox until Send Again, whatever the file says of them or of why they are held, by
+  a note MailCraft makes itself and only the owner's yes takes off (`Message::held_from`); a message
+  anywhere else in it the same from the moment something puts it into an Outbox (`Mailbox::may_go`,
+  which every way to send asks, says no until the owner let that very message go); its changes, to
+  events, contacts, tasks and rules by the item and to its mail, folders, categories, reminders and
+  snoozes by one switch (`mailcraft_model::FromFile`), until the owner has seen them, what each
+  does, for which account and servers and who may be written to (past 500 of a kind, how many more), and
+  sends or discards them (`sync.sendHeldChanges`). Every command that lets go of any of it (that answer,
+  the one for the rules, Send Again, Send of a message that came with the file, held or not, in whichever
+  folder it lay and however often it was saved since, Resend Message of a held one, rules run while the file's are off) is refused where commands run, unless the window says
+  that it is the owner's own hand, or their yes to an agent's question about that very command, which
+  says that it came with the file. Nothing sent to the control channel is: no click or key on any button,
+  no script's command, whatever an agent was allowed. The command line is the caller's own hand. What the file claims of a server and a later run would act on is taken
+  back. Changes the owner makes to that mailbox's mail while the switch is on wait with them; mail they
+  send from it goes as ever.
+- The file's rules on this computer and its Safe and Blocked Senders leave arriving mail alone until the
+  owner has seen them and turned them on (`sync.useFileRules`, never an agent's), unless they are as last
+  saved here. In a file without a server account too: one may be added.
+- A file may name any number of changes of any number of people. Holding them costs what the file is large:
+  they are counted, not copied, and those beyond the most MailCraft itself keeps waiting are left out and
+  said (copies and moves of mail have no such limit, and are all held). They are settled against the
+  mailbox once the owner lets them go, not before; those that no longer fit are then named or counted.
+- An address or a server's name in it may be of any length. One longer than any that can be used is said
+  to be that where the servers are confirmed, not shown, and such a mailbox can't be confirmed.
+- At the first start after the update that began to keep notes, the mailbox in its own place is taken for the
+  owner's: its rules go on, what waits in it is asked about once. One named on the command line is not.
+- Who can write this installation's settings folder can make a file pass for its own; that is the owner's
+  own user account, which could as well change the mailbox of a running MailCraft.
+- Nothing from before the yes, or the opening, can be undone to. An Outbox follows no folder of a
+  server, whatever a file says: it is neither downloaded into nor sent from as one.
+- `mailcraft-cli sync` has nobody to ask: it refuses a mailbox written elsewhere with mail or changes
+  waiting, or rules that sort arriving mail, unless `--mine` says all of it is the caller's.
 - No rule moves or copies mail into an Outbox, or a folder under one, whoever made it: `rules.add`
   and `rules.fromMessage` refuse it, and applying rules skips such a target (a rule from a file or
   an older version), so incoming mail is never relayed by the owner's SMTP account
@@ -700,7 +785,36 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   has a Deleted Items to come back from), and before an Undo or Redo that would put back the
   accounts, rules or signatures of before. The question shows the call in full: one too long to
   show (`MAX_QUESTION`) is refused, never cut; a calendar question names the event and the people
-  it writes to. `ui.copyDiagnostics` is not available to agents.
+  it writes to. What a yes reaches is listed whole, never cut to "and N more": a send names
+  every recipient on its line (To, Cc, Bcc), and so does each message put in an Outbox, sent
+  again or given another time to go (a yes to a move there is held to the recipients shown); a
+  forward, a meeting's invitees, the organizer an answer goes to, whom an undo writes to, the
+  contacts merged or moved, the senders put on a junk list and the addresses keys are imported
+  for are named each one. A test holds every command asked as a send to it. Every param a call gives
+  is in its question: in words, or else as it came (`crates/engine/src/agent/said.rs`), so that one
+  added later can't be left out; tests go through every command that asks. A number of messages that
+  are deleted or moved is said with their subjects, all of them while they can be read and else the
+  first three: the yes reaches the messages named in the call, which stay as they were counted.
+  Messages that go onto another account's server or where others read them are named one by one,
+  whatever their number. What a call names by its number is said by its name
+  (`crates/engine/src/agent/named.rs`). Text of a message, a file or the agent can't end the quotation
+  it stands in, and a character that shows as nothing or turns the line round is written as its
+  code, so an address can't pass for another (`agent::plain`, `agent::address`); tests put such text
+  everywhere in a mailbox and in every param. A yes about messages is held to what they say and whom
+  they go to, as shown (`bind.rs`).
+  Where the owner's data ends up decides what is asked, not the command: on another account's
+  server (a draft that holds what another account has too, `Compose::carries`), or where others
+  read it (`crates/engine/src/agent/others.rs`), and a place its server hasn't said is the account's own
+  counts as somebody else's: a mail folder, a calendar, an address book. What was done is compared
+  with that after every command.
+  A draft is sent by Send alone: none is moved or copied into an Outbox that sends what it holds.
+  `ui.copyDiagnostics` is not available to agents.
+  An agent may show the calendar in another zone, mostly unasked (`view.timeZone`), and the time it
+  gives for an appointment is by that zone's clock, or by one the call names (`startZone`). So a
+  time in a question is the one the command takes, with the clock's name when that isn't this
+  computer's own, and of a time shown twice as the clocks go back, which of the two. The yes holds
+  only while the calendar's zone and the computer's are the ones it was asked by
+  (`crates/engine/src/agent/clock.rs`).
   Undo and redo put back what the step changed (mail, contacts and events that downloads changed
   since stay as they are now: #605, #1674), so they are classed by what the step would bring back or
   remove, strongest first: accounts, a meeting change that writes to people (`send`), contacts,
@@ -722,15 +836,80 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   An undo or redo that puts a message on its way onto another account's server again, or
   changes the rules and leaves a rule switched on that copies or moves mail there, asks `send`
   and names that server (#566).
+  So does one that puts an appointment on its way to an account's server that doesn't have it
+  now: a copy or a move onto another account's calendar, redone after the owner took it back.
   `ui.copySelection` (text the owner selected in a message) is never for agents, as
   `ui.copyLinkAddress` is; saving or sending an appointment in its window
   (`ui.eventWindow` `do`) runs later as the owner, so it asks `send` and the question names the
   people invited.
+- **A question is answered only once it could be read.** The buttons of an agent's question do
+  nothing until that question has been on the screen for half a second without a break: over
+  everything else in the main window (it is brought to the top in each frame), in a window that has the
+  keyboard and that the system doesn't call minimised or covered, with its buttons standing still.
+  Each question is timed for itself, the time starts again when one of these stops being so, and a
+  press that began before then counts for nothing. A click, a tap, a screen reader and Space wait
+  alike. Enter and Escape say no, as before. Until the owner has answered, an agent only reads
+  (the next point). A window of another program that covers part
+  of this one without taking the keyboard isn't noticed, and where drawing alone takes more than a
+  second a frame the buttons may stay off: Escape still says no.
+  In a question of the window's own, the button that deletes, discards, switches or sends waits in the
+  same way, unless the owner's hand brought up that dialog (`crates/ui-egui/src/agent_gate.rs`:
+  `OnScreen`; tests in `agent_answers_tests.rs`, `agent_questions_tests.rs`).
+- **The window's questions are the window's to ask, and the answer is for what they asked about.** An agent
+  brings up none of these questions by name. By default no command of an agent's brings up a dialog that can
+  change anything; one that was allowed everything a dialog can do may open it, except over a message the owner
+  has written in, and never Search Commands, which runs any command (`Dialog::runs`, which names every dialog
+  and what it runs with what it is filled in with, and `agent_gate::dialog_refused`). A question that comes up by
+  its input or by a page the owner let it open goes by itself, as a no, when nobody answers. Discard is
+  for the message it was asked about, as it was written then, and Send unencrypted likewise: one that
+  changed meanwhile is asked about anew, and one that is gone leaves nothing to discard
+  (`agent_gate.rs`: `begin`; `dialogs.rs`: `same_message`; tests in `agent_questions_tests.rs`).
+- **The gate reads what the command reads.** A number may be written `12` or `12.0`: the request is put in one form
+  before anything judges it, and that form is judged, shown in the question, held to the yes and run
+  (`agent_gate::gate`, `agent::check`; test `a_number_is_judged_as_the_command_reads_it` over every command an
+  agent is asked about).
+- **What an agent started or changed isn't mailed by a stray key or click.** A message is marked, and so are its
+  draft, its copy in the Outbox and the server's copy of a draft changed in both places; nothing an agent does
+  takes the mark off. An appointment's window an agent opened or changed is marked too, and, until MailCraft is
+  closed, an item of the calendar it changed. Every button that mails something has one judge. Pressed with the
+  keyboard for what is marked, it asks first: for a message with whom it goes to, Bcc too, and its subject, with
+  no answer on Enter and a yes for the message as it was then. A click counts only once the button has stood in
+  front in one place, in its own window, for half a second since it came and since the agent's last change. What an agent's input
+  presses is asked about whatever it would mail. What the owner wrote and no agent touched is asked about no more
+  than before (`agent_gate.rs`: `mark_changed`, `send_pressed`, `send_question`; tests in `agent_send_tests.rs`;
+  `send_routes_tests.rs` goes over every command that mails something).
+- **While the owner answers or types a secret, an agent only reads.** While a question is up, an agent's or
+  one of the window's own, and while a window has a field for a password, a passphrase, a PIN, a recovery key
+  or a private address and for three seconds after, one gate on every request of an agent's lets through the
+  reads it lists and nothing else, whatever the agent was allowed: no input, focus, size, picture, command or
+  question. A command or method that is new is refused until somebody lists it. Input sent before is dropped,
+  and a command that waited for a download goes on waiting. What is typed after those three seconds goes where
+  the keyboard is, as ever (`agent_gate.rs`: `READS`, `held`; `Dialog::asks_for_a_secret` and
+  `Dialog::asks` name every dialog, so that a new one doesn't build until it is decided; tests in
+  `agent_held_tests.rs`, `agent_questions_tests.rs`). The bars above a message and the list, which can
+  stay for days, are no questions, and hold nobody.
+- **An agent doesn't wear the owner down.** After a no, or no answer, a question of the same class isn't put up again
+  for half a minute, and for twice as long after each further no, an hour at most. An agent with no
+  identity of its own can't be told from another: the time is for all of them (`agent_gate.rs`:
+  `not_again`).
+- **What an agent reads of the settings is listed.** `ui.inspect`, `ui.alerts` and `app.status` need
+  no yes, so an agent's answer holds only the fields in `crates/ui-egui/src/agent_settings.rs`, at
+  every level, each setting beside a command that is safe for agents. A new field is left out until
+  somebody lists it (tests in `agent_settings_tests.rs`).
+- **What an agent is given a picture of is listed.** `ui.screenshot` needs no yes either. Mail, the
+  calendar, people and tasks and the dialogs in `crates/ui-egui/src/agent_pages.rs` are given; File,
+  any other dialog and any menu or list over the window are refused, by what was drawn from when the
+  picture was asked for until it is there, and `ui.inspect` then gives no places of controls. A new
+  page is refused until somebody lists it. Ordinary views are given as they look: that the
+  program works offline, say, can be seen in them (tests in `agent_pages_tests.rs`).
 - **The bridge checks the app.** The MCP bridge (`mailcraft-cli mcp --connect`) sends the control
   key only to a program that has proved it holds it: it sends a random nonce and the app answers
-  HMAC-SHA256 over it keyed with the control key (`auth.challenge`,
-  [control protocol](control-protocol.md#keys)). A program that only took the loopback port, before
-  the app or instead of it, gets neither the key nor a request.
+  HMAC-SHA256 keyed with the control key over the nonce, a direction label and both ends of that
+  TCP connection (`auth.challenge`, [control protocol](control-protocol.md#keys)). A program that
+  only took the loopback port, before the app or instead of it, gets neither the key nor a
+  request; nor does one on another loopback address (`[::1]`, another `127.x`) that passes the
+  challenge on to the app, since the app's answer names the relay's own connection. An SSH tunnel
+  is such a relay and is refused as well; for an app on another computer the bridge runs there.
 - Counts are bounded as well as sizes. A message keeps at most 2,000 recipients (`To`, `Cc` and
   `Bcc` together; `Reply-To` as many again), 500 categories and 4 MB of header fields
   (`crates/mime/src/parse.rs`, `header.rs`); the reading pane lists the first 50 names and draws 8
@@ -759,12 +938,78 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
 
 ### Other programs and users on the same computer
 
+- **An open mailbox stays where it was opened.** The mailbox file may be a link, by its owner's
+  choice, and is followed when it is opened. Somebody who can write a folder on the way could put
+  another link there while it is open, to a file of the owner's, so where it led is kept
+  (`standing`, `crates/engine/src/store.rs`). Once the file, or a folder it is in, leads somewhere
+  else, nothing is saved over, tidied up, encrypted or removed there: the save fails and says why,
+  the changes stay in the window, and the mailbox can be saved under another name; MailCraft closed
+  without that, or while the folder is gone, keeps it in a new file with "unsaved" in its name, and says
+  so at the next start. A folder that was moved or renamed in the folder it was in is found again (not on
+  Windows), and what is read comes from there. No mailbox is begun, or saved under a new name, where a
+  link leads to nothing. A name the owner gives to save to is followed as it is then.
+  Whatever removes things beside a mailbox asks for its place again right before each file that goes, and
+  before each folder it lists, and stops for good once that isn't the same or can't be told (`Ground`; a
+  change of encryption, done or undone, looks at the mailbox file itself too, `Watch`). Not closed:
+  - the instant between that look and the removal, which goes by name: a folder put there in it can lose
+    the one file being removed, when it has a file of that very name (a name that is the hash of its
+    content, a pack's number, or one MailCraft gives); where a folder goes whole, as that of a removed
+    account's documents, or a half-written one, what is in the folder of that name;
+  - writing: a folder swapped in the middle of one save, one import or one change of encryption, after it
+    was looked at, may be left files of content, an unfinished copy of the mailbox, or a line in what is
+    noted of its encryption (in the clear when encryption is being turned off). Content already there under
+    the same name is written again, and a file or link in the place of one of the content's folders of two
+    digits gives way to a folder. The mailbox file there is not replaced, but in that same instant before
+    it is;
+  - a folder that took the very name of the one it was, no link, when that isn't found beside it: that is
+    what one put back from a backup, or on a drive that came back, looks like (while the folder above can't
+    be listed, nothing is written);
+  - on Windows, any real folder that took the place of the mailbox's: folders are told apart there by where
+    their path leads alone, so only a link or junction is noticed. A file whose bytes a cloud drive or
+    the disk itself holds elsewhere is opened a second time there, by its name, and told to be the same by
+    its length and times alone.
+  (`crates/engine/src/store_place_tests.rs`, `store_linked_files_tests.rs`,
+  `store_names_tests.rs`, `store_ground_tests.rs`).
+- **A link beside a mailbox is not followed**, but for its content folder. A mailbox may be in a
+  folder that others write to, who can leave a link at any name MailCraft gives a file or folder of
+  its own there. A new file is made only where nothing is (`create_private`, `AtomicFile`), and one
+  that is there is opened without following a link and looked at through its handle before anything
+  of it changes (`open_own`, `crates/engine/src/store.rs`; on Unix `O_NOFOLLOW`, on Windows
+  `FILE_FLAG_OPEN_REPARSE_POINT`). The word index, the packs of header lines and what says that a
+  change of encryption isn't finished (`.converting`) are also refused when they are a second name of
+  another file (Unix only). What is remembered of the encryption (`.encryption`) is read by any of its
+  names, as a backup by hard links gives it a second one, and never written through: a change puts a new
+  file in its place. A
+  link at the lock file's name is replaced by a lock file, unless another MailCraft holds the lock
+  of what it leads to. Documents of calendar and contacts servers are neither read, kept nor removed
+  through a link, and the mailbox isn't encrypted while one is in the place of their folder.
+  `crates/engine/src/store_planted_tests.rs` lists every such name and plants a link at each, and
+  `crates/engine/tests/deleting_sites.rs` lists the places that open a file to write or remove one.
+- **The content folder may be a link**, by its owner's choice (on another disk): new content is
+  saved through it, nothing in it is removed, and the owner is told that. So somebody who puts such
+  a link there can have MailCraft add files to a folder the owner can write: message content, named
+  by its hash, and packs of header lines, one of which grows at its end when a pack of the number
+  the mailbox uses is there already. A file there keeps its bytes, but for one that has the name of
+  a piece of content and isn't it: damaged, or of another length, it is written again with the right
+  content. One of the same name and length only has its time renewed.
 - **Files are the owner's alone:** on Unix the mailbox file and its message content are created
   0600 and their folders 0700 (`crates/engine/src/store.rs`), and so are the settings folder, the
   logs and the pictures kept from the web (`apps/mailcraft/src/logging.rs`,
   `apps/mailcraft/src/picture_cache.rs`); a settings, log or picture folder that an earlier version
   left open to others is closed when MailCraft next uses it. On Windows they live in the owner's
   profile.
+- **The temporary folder is everyone's** (`/tmp` on Linux and the BSDs: any user of the computer
+  lists it and writes to it), so what MailCraft puts there goes into a new folder that only the
+  owner opens: 0700, under a random name, never through anything already at that name
+  (`own_temp::TempPlace`, `crates/ui-egui/src/own_temp.rs`). That holds for a window screenshot
+  asked for on the control channel without a `path` (the PNG itself is 0600), for an attachment
+  being previewed, and for messages and attachments dragged out of the window (on Windows only, where the
+  temporary folder is in the owner's profile and has its access). A screenshot stays for the
+  program that asked for it and is taken away once it is a day old, at the next start or the next
+  such screenshot; the sweep takes only a real folder with a name MailCraft gives, never a link,
+  and on Unix only the owner's own. `cargo xtask temp-folder` fails on code outside the tests that
+  names the temporary folder and is not listed, with the reason, in
+  `xtask/temp-folder-uses.txt`, whatever system the code is for.
 - **Secrets are in the operating system's credential store** (Windows Credential Manager, the macOS
   keychain, the Secret Service: GNOME Keyring, KWallet; `apps/mailcraft/src/secrets.rs`), never in
   the mailbox file, `ui.json`, a command line, a URL or a log line. They are `#[serde(skip)]` and redacted
@@ -837,10 +1082,26 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   started with doesn't open it again: the first start holds a lock beside it (`<mailbox>.lock`, let go of by the system however the
   program ends) and listens on `127.0.0.1`, on a port the system picks, for a later start's one
   line; the port and 32 random bytes from the operating system are in `<mailbox>.instance`,
-  created 0600 on Unix (elsewhere the owner's own settings folder) and removed on exit. A later
+  created 0600 on Unix (on Windows with the rights its folder gives) and removed on exit. A later
   start (a second click, a `mailto:` link, a file opened from the file manager) connects only to
-  loopback, sends the key and what it was started with, and exits; a key is compared in constant
-  time, and a line without the right one changes nothing. What is handed over is hostile input:
+  loopback and first has the listener prove it is the window that wrote that file: it sends a random
+  nonce, and the window answers HMAC-SHA256 over it and both ends of that connection, keyed with the
+  key, as the control port answers the MCP bridge. The nonce comes with the same made with the two
+  ends the other way round, which shows the window that the start has the key: it answers nobody
+  else, and keeps that connection's place from its first line on. Only then does it send the key and what it was
+  started with, and exit. After a crash the port may be another program's, another user's even: that
+  one can't answer, and is told neither the link nor the file's path. In a folder others can write to,
+  the `.instance` file itself may be somebody else's, with a key of theirs. So a start hands a link or
+  a path over only by one that is judged to be this user's alone: on Linux, macOS and the BSDs by the
+  owner and the mode of the file it opened (0600, and not on a volume of which macOS ignores the
+  ownership); on Windows by its folder, whose real path must be in the user's profile or MailCraft's
+  settings folder, so that a mailbox kept elsewhere, on `D:\` say, is handed none. Else it says so,
+  and the owner opens the thing from the window. A start with nothing to open then sends only that it
+  was started, without the desktop's token, which brings the window forward. A link in the file's
+  place, or a file with a second name, is refused altogether. Whoever takes the mailbox's
+  lock, a window or `mailcraft-cli`, removes an `.instance` a run that is gone left behind. An older
+  MailCraft that is still open can't answer either and is handed nothing. A key is compared in
+  constant time, and a line without the right one changes nothing. What is handed over is hostile input:
   one line of at most 1 MB, at most 256 things of at most 32 KB each, and each kept only when it
   is a `mailto:` link (which the compose command reads as RFC 6068 says, taking only the
   recipients, the subject and the body, without line breaks in a header) or the whole path of a
@@ -874,14 +1135,42 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   together, 100,000 characters of text, 20 web addresses, each `http` or `https`; names lose their
   folders and the text its control characters (`mailcraft_engine::shared`). No web address opens
   one. Another user can't reach the window: the key file is not theirs to read. A start that finds the lock held but nobody answering says MailCraft is
-  already open and does not open the mailbox twice; a crashed run's lock is gone, and its stale
-  `.instance` is replaced. The sample mailbox and a run without preferences that names no
+  already open and does not open the mailbox twice; it gives a listener a few seconds for a whole
+  answer, however slowly that comes, so one that stalls can't hold it. A crashed run's lock is gone. The sample mailbox and a run without preferences that names no
   `--mailbox` take no lock and don't listen at the start (`apps/mailcraft/src/single_instance.rs`). A
   `.mailcraft` file the window opens later (File › Open, a recent one, a drop, a hand-over) or saves
   to has its lock taken first, before anything is read or asked, while the open mailbox's is still
   held; one another window has open is refused and the open mailbox stays as it was. Once the
   window has the other file open, later starts are told of it and the old lock is let go of; after
   File › New nothing is held (#517).
+- **Other apps on the phone** can hand MailCraft for Android a `mailto:` link (a web page can too), a
+  share (text, a subject and files) or a calendar file of at most 2 MB. Nothing of it is sent, or
+  added to the calendar, by itself. (A share with files is saved to Drafts after a moment, as any
+  message being written is.) A link or a share only starts a message: the link is read by the core as RFC 6068 says;
+  of a share, 100,000 characters of text and 20 files are taken at most, 25 MB each and 50 MB
+  together, each only from another app's provider (never a `file:` address or MailCraft's own),
+  its kind told by its bytes and its name made one plain line. A calendar file is read whole or
+  refused, and added only after a yes to a question that names it, counts what it holds and says
+  how many events it replaces; a second one meanwhile is turned away. So that no tap meant for
+  another app answers for the owner, that yes, and Send or Discard in such a message, count
+  only after a second on screen and in focus (no second again once the owner typed in a message
+  that had been), and never by a touch through or under another app's window (`OutsideQuestion.kt`).
+  An answer begun with Reply on a notification is such a message too. An app that keeps a window over
+  MailCraft can so hold these up, which the phone says; it can't answer them. This holds,
+  and is tested, for what another app hands over.
+- **Idle connections to the loopback ports.** Any user of the computer can connect to the hand-over's
+  port and the control port. A connection that has not shown the key gets little: at most 16 per
+  port at a time, and one more takes the place of the one that has waited longest, so that idle
+  ones neither use up threads and file handles nor keep the owner's own out; of its line only the
+  fields that show the key are kept, so that it takes no more memory than its own 1 MB; one deadline for the
+  whole request (5 seconds for the hand-over, 30 for the control port), not one per byte; and a
+  listener that rests 100 ms when the system has no connection to give. Connections that showed the
+  key keep their place, at most 32 per port (`apps/mailcraft/src/loopback.rs`); a later start and the
+  MCP bridge show it in their first line, before they send anything to be done. Until that line is
+  read, somebody who opens new connections fast enough can have theirs sent away too: nothing was
+  asked by then, and they connect again, a start for 8 seconds and the bridge for 5, and then say
+  that MailCraft wasn't reached. Somebody that fast can slow these two ports down, as anything
+  that uses up the processor does.
 - **Agents on the same computer.** The agent gate ([MCP](mcp.md#agents-get-only-what-the-owner-allows))
   binds agents that reach MailCraft only through MCP. The control channel takes a request without
   the bridge's `agent` marking for the owner's own script, so an agent that can run a shell or read
@@ -995,6 +1284,13 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 - **Malware running as the owner.** A program with the owner's rights can read the mailbox, the
   control key and, usually, the credential store. MailCraft doesn't defend against its own user's
   account being compromised.
+- **An Encrypted message that could have been changed on the way.** S/MIME's usual encryption
+  (AES-CBC, 3DES) can't tell whether its bytes were changed, and a changed copy can be made to put
+  what the message says into a web address. So what such a message opened to fetches nothing,
+  whatever the owner says, and none of its links leads anywhere, on text or on a picture
+  (`Message::links_inert`; the bar above it says so, and where a link would have led is told as
+  plain words under the pointer). That holds for honest mail sent so too. The
+  phone opens no Encrypted message.
 - **No end-to-end encryption yet.** Messages are protected in transit (TLS) but not end to end:
   S/MIME and OpenPGP signatures are checked where a message is read (S/MIME without a revocation
   check), but signing and encrypting what is sent, and opening encrypted mail, are not built

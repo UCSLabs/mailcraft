@@ -400,7 +400,7 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
     }
     let message = match p.get("message") {
         None | Some(Value::Null) => app.session.reading(),
-        Some(id) => id.as_u64(),
+        Some(id) => mailcraft_engine::p::whole(id),
     };
     let Some(message) = message else { return Some(Err(tl!("Select a message first").to_string())) };
     let info = match engine_says(app, message) {
@@ -455,7 +455,7 @@ pub(crate) fn question(app: &mut MailApp, id: &str, params: &Value) -> Option<Op
     if said("send") {
         return Some(None);
     }
-    let Some(info) = message.as_u64().and_then(|message| engine_says(app, message).ok()) else { return Some(None) };
+    let Some(info) = mailcraft_engine::p::whole(message).and_then(|message| engine_says(app, message).ok()) else { return Some(None) };
     // What can't be answered is refused by the command, in words; what can't be sent isn't asked about.
     if !info.answerable || !info.can_send {
         return Some(None);
@@ -490,6 +490,7 @@ pub(crate) fn question(app: &mut MailApp, id: &str, params: &Value) -> Option<Op
         calendar: None,
         cut: None,
         listing: None,
+        message: None,
     }))
 }
 

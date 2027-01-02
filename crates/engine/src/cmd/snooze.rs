@@ -108,7 +108,7 @@ pub fn specs() -> Vec<CommandSpec> {
 /// The Return time `until` names: a number of seconds since 1970 (UTC), or a date and time like
 /// 2026-10-11T09:00: in the zone the calendar is shown in (so that a time across a change of the
 /// clocks is the wall-clock time written), or with its own offset.
-fn until(s: &Session, v: &Value) -> Result<i64, crate::CmdError> {
+pub(crate) fn until(s: &Session, v: &Value) -> Result<i64, crate::CmdError> {
     let now = s.now();
     let wrong = || bad("`until` is a time: seconds since 1970 (UTC), or a date and time like 2026-10-11T09:00");
     let at = match v.get("until") {
@@ -180,8 +180,10 @@ pub(crate) fn tell(answer: &mut CmdResult, said: Vec<String>) {
     {
         errors.extend(said.iter().cloned().map(Value::String));
     }
-    if let Ok(Value::Object(answer)) = answer {
-        answer.insert("said".into(), json!(said));
+    if let Ok(Value::Object(answer)) = answer
+        && let Value::Array(all) = answer.entry("said").or_insert_with(|| json!([]))
+    {
+        all.extend(said.into_iter().map(Value::String));
     }
 }
 
@@ -240,7 +242,7 @@ pub(crate) fn after(s: &mut Session) -> Vec<String> {
         Some(oldest) => arrived_for(mb, &waiting, oldest, &filled),
         None => Vec::new(),
     };
-    if !back.is_empty() {
+    if !back.is_empty() && !s.mailbox.from_file.mail {
         let now = s.now();
         changed |= !s.mailbox.return_snoozed(&back, now).is_empty();
     }

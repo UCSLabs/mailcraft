@@ -1,0 +1,1 @@
+- Your yes to an agent moving or copying mail into another account's folder no longer holds when that account's address or server has changed since you were asked: nothing is done, and the agent has to ask again.

@@ -32,6 +32,22 @@ pub(super) fn write(out: &mut impl Write, mailbox: &Mailbox, load: impl Fn(Id) -
     Ok(out.bytes)
 }
 
+/// Why a mailbox of more than `limit` bytes isn't written as one file.
+pub(super) fn over(limit: u64) -> String {
+    format!(
+        "the mailbox is more than one file holds ({} MB); nothing was written. Save it to another folder instead, which keeps its content beside the mailbox file",
+        limit >> 20
+    )
+}
+
+/// Why a mailbox with a message larger than the reader takes isn't written as one file.
+pub(super) fn message_over() -> String {
+    format!(
+        "a message is more than the mailbox reader holds ({} MB); nothing was written. Save to another folder instead, which keeps content beside the mailbox file",
+        super::stream::MAX_ITEM >> 20
+    )
+}
+
 struct Messages<'a, F> {
     mailbox: &'a Mailbox,
     load: F,
@@ -67,16 +83,10 @@ struct Limited<'a, W> {
 impl<W: Write> Write for Limited<'_, W> {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         if buf.len() as u64 > self.limit.saturating_sub(self.bytes) {
-            return Err(std::io::Error::other(format!(
-                "the mailbox is more than one file holds ({} MB); nothing was written. Save it to another folder instead, which keeps its content beside the mailbox file",
-                self.limit >> 20
-            )));
+            return Err(std::io::Error::other(over(self.limit)));
         }
         if self.message_left.get().is_some_and(|left| buf.len() as u64 > left) {
-            return Err(std::io::Error::other(format!(
-                "a message is more than the mailbox reader holds ({} MB); nothing was written. Save to another folder instead, which keeps content beside the mailbox file",
-                super::stream::MAX_ITEM >> 20
-            )));
+            return Err(std::io::Error::other(message_over()));
         }
         let written = self.out.write(buf)?;
         self.bytes = self.bytes.saturating_add(written as u64);

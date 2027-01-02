@@ -2166,3 +2166,22 @@ fn a_server_put_away_tells_of_contacts_and_events_that_waited() {
     assert_eq!((&answer["lost"], &answer["notDeleted"]), (&json!([]), &json!(["Termin"])));
     assert_eq!(answer["messages"].as_array().map(Vec::len), Some(1), "{answer}");
 }
+
+#[cfg(unix)]
+#[path = "dav_linked_cards_tests.rs"]
+mod linked;
+
+/// A contact's change that came with a mailbox file waits for the owner's yes.
+#[test]
+fn a_change_that_came_with_a_mailbox_file_waits_for_the_owner() {
+    let mut d = desk("from-file");
+    let ada = d.s.mailbox.contacts.values().next().unwrap().id;
+    d.s.run("people.edit", &json!({"id": ada, "notes": "New"})).unwrap();
+    assert_eq!(super::dav_contacts_up::waiting(&d.s).count(), 1);
+    d.s.mailbox.hold_changes_from_file(true, mailcraft_model::CameFrom::Elsewhere);
+    assert_eq!(super::dav_contacts_up::waiting(&d.s).count(), 0);
+    assert!(d.send(Wire::Fine).is_empty());
+    assert_eq!(d.s.mailbox.contact_changes.len(), 1, "not dropped");
+    crate::cmd::from_file::tests::yes(&mut d.s, "sync.sendHeldChanges", json!({})).unwrap();
+    assert_eq!(d.send(Wire::Fine), [DavWriteKind::Change]);
+}
