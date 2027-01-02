@@ -1,0 +1,1 @@
+| 2026-12-08 | minor | #2220 part 1: Modern Light's and Modern Dark's title bar, ribbon, module bar (at the side or the foot) and folder pane as MailCraft's card look has them; Themes says what the two share and that the other themes keep theirs |

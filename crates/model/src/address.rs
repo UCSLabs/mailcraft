@@ -111,31 +111,30 @@ impl Address {
         format!("\"{}\"", self.email.replace('\\', "\\\\").replace('"', "\\\""))
     }
 
-    /// Split a recipient line on `,` and `;` (outside quotes and angle brackets) and parse each part.
-    pub fn parse_list(s: &str) -> Vec<Address> {
-        let mut out = Vec::new();
-        let mut part = String::new();
+    /// A recipient line split on `,` and `;` (outside quotes and angle brackets), each part as
+    /// typed without the space around it, empty ones left out.
+    pub fn split_list(s: &str) -> Vec<&str> {
         let (mut quoted, mut angle) = (false, false);
         let mut prev = '\0';
-        for c in s.chars() {
+        let between = |c: char| {
+            let mut ends = false;
             match c {
                 '"' if prev != '\\' => quoted = !quoted,
                 '<' if !quoted => angle = true,
                 '>' if !quoted => angle = false,
-                ',' | ';' if !quoted && !angle => {
-                    out.extend(Address::parse(&part));
-                    part.clear();
-                    prev = c;
-                    continue;
-                }
+                ',' | ';' => ends = !quoted && !angle,
                 _ => {}
             }
-            part.push(c);
             // (The second of `\\` escapes nothing.)
             prev = if c == '\\' && prev == '\\' { '\0' } else { c };
-        }
-        out.extend(Address::parse(&part));
-        out
+            ends
+        };
+        s.split(between).map(str::trim).filter(|part| !part.is_empty()).collect()
+    }
+
+    /// The addresses of a recipient line ([`Address::split_list`]).
+    pub fn parse_list(s: &str) -> Vec<Address> {
+        Self::split_list(s).into_iter().filter_map(Address::parse).collect()
     }
 
     /// What a list shows: the name, or the address when there is none.
