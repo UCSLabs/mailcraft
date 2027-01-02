@@ -4666,7 +4666,7 @@ msgstr "Scegli firme predefinite"
 #: crates/ui-egui/src/folder_look.rs
 #, fuzzy
 msgid "Choose it by the folder's name"
-msgstr "Selezionato in base al nome della cartella"
+msgstr "Selezionata in base al nome della cartella"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
