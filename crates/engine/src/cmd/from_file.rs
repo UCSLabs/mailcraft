@@ -54,6 +54,8 @@ pub fn hold(mb: &mut Mailbox, known: Known) -> Came {
         // Whose a key is, and that a server took a message from here, is for this installation to say.
         mb.public_keys.forget_owners_word();
         mb.messages.values_mut().filter(|m| m.went_from_here).for_each(|m| std::sync::Arc::make_mut(m).went_from_here = false);
+        // So is that a draft holds the owner's own words alone (#954): none of it is checked.
+        mb.messages.values_mut().filter(|m| m.own_text.is_some()).for_each(|m| std::sync::Arc::make_mut(m).own_text = None);
     }
     // (With what an opening before this one left out, and nobody was told of yet.)
     let left_out = mb.from_file.left_out.saturating_add(cap(mb));

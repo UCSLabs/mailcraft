@@ -621,6 +621,8 @@ fn claims(m: &Message, noted: bool) -> bool {
         links_inert: _,
         draft_plain: _,
         agent_started: _,
+        // (Only whether the grammar check may read a draft; one from elsewhere loses it, `from_file::hold`.)
+        own_text: _,
         // (A draft is held whole; this only has an agent ask once more.)
         brought_in: _,
         always_cc: _,

@@ -2922,6 +2922,12 @@ msgid "Ask the Credential Store Again"
 msgstr "Kysy tunnistetietosäilöltä uudelleen"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask the LanguageTool server on this computer (port 8081) about the words you write. Only your own words above the signature are sent to it, never a quoted original; nothing leaves this computer."
+msgstr "Kysy kirjoittamistasi sanoista tämän tietokoneen LanguageTool-palvelimelta (portti 8081). Sille lähetetään vain omat sanasi allekirjoituksen yläpuolelta, ei koskaan lainattua alkuperäistä viestiä; mitään ei lähde tältä tietokoneelta."
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Ask the account's server for the calendar round this meeting now."
@@ -4433,6 +4439,12 @@ msgstr "Tarkista uudelleen"
 msgid "Check Calendar Connection"
 msgstr "Tarkista kalenteriyhteys"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Check Grammar with Local LanguageTool"
+msgstr "Tarkista kielioppi paikallisella LanguageToolilla"
+
 #. command label, interface
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -4492,6 +4504,12 @@ msgstr "Tarkista uudet fontit"
 #, fuzzy
 msgid "Check for new versions"
 msgstr "Tarkista uudet versiot"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Check grammar and style with local LanguageTool"
+msgstr "Tarkista kielioppi ja tyyli paikallisella LanguageToolilla"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -9054,6 +9072,42 @@ msgstr "Googlen kalentereita ja yhteystietoja ei voi lukea tällä tavalla. Kirj
 #, fuzzy
 msgid "Grab bag"
 msgstr "Sekalaista"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking is paused: MailCraft can't tell your own words apart from the quoted original or the signature here."
+msgstr "Kieliopin tarkistus on keskeytetty: MailCraft ei pysty tässä erottamaan omia sanojasi lainatusta alkuperäisestä viestistä tai allekirjoituksesta."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking: LanguageTool answered with an error ({status}). Trying again shortly."
+msgstr "Kieliopin tarkistus: LanguageTool vastasi virheellä ({status}). Yritetään pian uudelleen."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking: LanguageTool took too long to answer. Trying again shortly."
+msgstr "Kieliopin tarkistus: LanguageToolin vastaus kesti liian kauan. Yritetään pian uudelleen."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking: LanguageTool's answer couldn't be read. Trying again shortly."
+msgstr "Kieliopin tarkistus: LanguageToolin vastausta ei voitu lukea. Yritetään pian uudelleen."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking: no LanguageTool server answers on this computer. Trying again shortly."
+msgstr "Kieliopin tarkistus: mikään LanguageTool-palvelin ei vastaa tällä tietokoneella. Yritetään pian uudelleen."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar or style"
+msgstr "Kielioppi tai tyyli"
 
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
@@ -14178,6 +14232,12 @@ msgid "No folders match"
 msgstr "Yksikään kansio ei vastaa hakua"
 
 #. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "No grammar suggestions"
+msgstr "Ei kielioppiehdotuksia"
+
+#. interface
 #: crates/ui-egui/src/scheduling.rs
 #, fuzzy
 msgid "No information"
@@ -15528,6 +15588,12 @@ msgstr "Vain kokouksen järjestäjä voi muuttaa sen aikaa."
 #, fuzzy
 msgid "Only the owner can sign out of Microsoft everywhere, in the window"
 msgstr "Vain omistaja voi kirjautua ulos Microsoftista kaikkialta, ikkunassa"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Only the start of this long message is checked for grammar."
+msgstr "Vain tämän pitkän viestin alun kielioppi tarkistetaan."
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -17838,6 +17904,12 @@ msgstr "Poista viive"
 #, fuzzy
 msgid "Remove them, or send the message without encryption: anybody on the way can read it."
 msgstr "Poista ne tai lähetä viesti salaamattomana: kuka tahansa matkan varrella voi lukea sen."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Remove these words"
+msgstr "Poista nämä sanat"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -23812,6 +23884,12 @@ msgstr "Viesti ylempänä Ylös-näppäimen jälkeen, alempana Alas-näppäimen 
 #, fuzzy
 msgid "The message body is drawn on a light page, as its sender made it. The header stays dark. You can change it for one message in its menu."
 msgstr "Viestin runko piirretään vaalealle sivulle, kuten lähettäjä sen teki. Otsikkotiedot pysyvät tummina. Voit muuttaa tätä yksittäiselle viestille sen valikosta."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "The message changed since it was checked; the suggestion wasn't used."
+msgstr "Viesti on muuttunut tarkistuksen jälkeen; ehdotusta ei käytetty."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt

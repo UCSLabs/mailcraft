@@ -425,6 +425,7 @@ const SHOWS_ITS_CALL: &[&str] = &[
     "ui.downloadPictures",
     "ui.downloadPicturesAutomatically",
     "ui.downloadPicturesFromContacts",
+    "ui.grammar",
     "ui.graphSwitch",
     "ui.joinMeeting",
     "ui.keepOffline",

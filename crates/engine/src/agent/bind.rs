@@ -205,7 +205,9 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.dictionary.remove"
         | "ui.dictionary.list"
         // The domains counted as the organisation's (File > Options > Mail).
-        | "mail.setOrganisationDomains" => Options,
+        | "mail.setOrganisationDomains"
+        // Grammar from LanguageTool on this computer (#954).
+        | "ui.grammar" => Options,
         _ => return None,
     })
 }

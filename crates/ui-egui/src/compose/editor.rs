@@ -1231,6 +1231,10 @@ pub(super) fn sized_from(r: Rect, i: usize, width: f32, align: Align) -> Rect {
 #[derive(Clone, Default)]
 struct State {
     spelling_menu: Option<spelling::Suggestions>,
+    /// A grammar problem right-clicked, its menu open (#954).
+    grammar_menu: Option<crate::grammar::Menu>,
+    /// The grammar problems underlined in the last frame, in the body's characters.
+    grammar_marks: Vec<mailcraft_model::grammar::Problem>,
     /// The link under the last right click, when it is one of the original that opens without its
     /// tracking codes: its menu offers the address as written.
     original_link: Option<String>,
@@ -1669,6 +1673,14 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                 let host = app.services.spelling.as_deref()?;
                 Some(spelling::Suggestions::new(host, locale, issue, start, app.ui.custom_dictionary.as_slice()))
             })();
+            // Grammar's items too: a word may be both, and then spelling's come first.
+            st.grammar_menu = None;
+            if which == Which::Message
+                && let Some(pointer) = ui.input(|input| input.pointer.interact_pos())
+                && let Some(at) = layout.char_under(pointer - origin)
+            {
+                st.grammar_menu = crate::grammar::menu_at(app, &st.grammar_marks, at);
+            }
         }
         if resp.hovered()
             && ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Secondary))
@@ -1683,11 +1695,20 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         let takes = crate::text_menu::Takes::Pictures;
         let mut chosen = None;
         let (selected, plain) = now(app, which).map_or((false, false), |(sel, plain)| (!sel.is_empty(), plain));
+        let mut grammar_chosen = None;
         crate::text_menu::body(&resp, selected, takes, plain, |ui| {
             let spelling = st.spelling_menu.as_ref().is_some_and(|suggestions| suggestions.show(ui, &mut chosen));
+            let grammar = st.grammar_menu.as_ref().is_some_and(|menu| crate::grammar::show_menu(menu, ui, &mut grammar_chosen));
             let link = st.original_link.as_deref().is_some_and(|url| crate::links::original_items(ui, url));
-            spelling || link
+            spelling || grammar || link
         });
+        if let Some(word) = grammar_chosen
+            && let Some(menu) = st.grammar_menu.take()
+        {
+            crate::grammar::apply(app, &ctx, &menu, &word);
+            resp.request_focus();
+            resync(&mut layout, app);
+        }
         if let Some(choice) = chosen
             && let Some(suggestions) = st.spelling_menu.take()
         {
@@ -1898,6 +1919,9 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     let mut marks = 0;
     let as_you_type = app.ui.check_spelling_as_you_type;
     let spelling_rev = app.spelling_rev;
+    // Grammar (#954): what a check found in the text as it is now; nothing while it isn't checked.
+    let grammar = if editable && which == Which::Message { crate::grammar::tick(app, &ctx) } else { Vec::new() };
+    let mut grammar_cursor = 0usize;
     for p in layout.paras.iter_mut().skip(first) {
         if origin.y + p.top > clip.max.y {
             break;
@@ -1934,9 +1958,23 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                 for issue in &checked.issues {
                     let is_typing = typing && sel.is_empty() && sel.head > p.start + issue.span.start && sel.head <= p.start + issue.span.end;
                     if !is_typing {
-                        paint_spelling(painter, p, at, issue.span.clone(), t.icon_red, &mut row_cursor);
+                        paint_mark(painter, p, at, issue.span.clone(), t.icon_red, &mut row_cursor, spelling::paint_squiggle);
                         marks += 1;
                     }
+                }
+            }
+        }
+        if !grammar.is_empty() {
+            let mut row_cursor = (0, 0);
+            // (In order and never overlapping: those before this paragraph are passed once.)
+            while grammar.get(grammar_cursor).is_some_and(|g| g.to <= p.start) {
+                grammar_cursor += 1;
+            }
+            for problem in grammar.iter().skip(grammar_cursor).take_while(|g| g.from < p.end()) {
+                let span = problem.from.max(p.start).saturating_sub(p.start)..problem.to.min(p.end()).saturating_sub(p.start);
+                let is_typing = typing && sel.is_empty() && sel.head > problem.from && sel.head <= problem.to;
+                if !span.is_empty() && !is_typing {
+                    paint_mark(painter, p, at, span, t.blue, &mut row_cursor, crate::grammar::paint_mark);
                 }
             }
         }
@@ -2044,6 +2082,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     }
     layout.spelling_checks = checks;
     layout.spelling_marks = marks;
+    st.grammar_marks = grammar;
     if layout.len() == 0 && !focused {
         let hint = if which == Which::Message { tl!("Write your message") } else { tl!("Write your signature") };
         painter.text(origin, Align2::LEFT_TOP, hint, regular(BASE_SIZE * zoom), t.text_disabled);
@@ -2490,7 +2529,16 @@ fn paint_selection(painter: &egui::Painter, p: &Para, at: egui::Pos2, sel: Selec
     }
 }
 
-fn paint_spelling(painter: &egui::Painter, p: &Para, at: egui::Pos2, span: std::ops::Range<usize>, ink: egui::Color32, cursor: &mut (usize, usize)) {
+/// A line under characters `span` of paragraph `p`, row by row: spelling's squiggle, or grammar's.
+fn paint_mark(
+    painter: &egui::Painter,
+    p: &Para,
+    at: egui::Pos2,
+    span: std::ops::Range<usize>,
+    ink: egui::Color32,
+    cursor: &mut (usize, usize),
+    mark: fn(&egui::Painter, f32, f32, f32, egui::Color32),
+) {
     let (mut row_index, mut start) = *cursor;
     for row in p.galley.rows.iter().skip(row_index) {
         let end = start + row.char_count_including_newline().0;
@@ -2506,7 +2554,7 @@ fn paint_spelling(painter: &egui::Painter, p: &Para, at: egui::Pos2, span: std::
             let left = x + row.x_offset(CharIndex(lo - start));
             let right = x + row.x_offset(CharIndex(hi - start));
             let y = at.y + row.max_y() - 1.0;
-            spelling::paint_squiggle(painter, left, right, y, ink);
+            mark(painter, left, right, y, ink);
         }
         start = end;
         if start >= span.end {

@@ -940,6 +940,21 @@ pub struct Compose {
     pub also: Vec<Id>,
     /// The saved draft this message continues.
     pub draft: Option<Id>,
+    /// Made again from a message saved before (a draft opened, a sent message to send again).
+    /// Kept with the message being written, so it isn't taken for a new one when MailCraft opens
+    /// it again.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub reopened: bool,
+    /// Why a grammar check asks about none of the text of a message made again, whatever is done
+    /// to it since (#954): what was saved doesn't say that its text is the owner's own, or where
+    /// its signature is. `None`: it is known, or the message was started here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unsure: Option<crate::grammar::Withheld>,
+    /// The original was put in the text (quoted there as a reply or forward started, or by Edit
+    /// Original): while the message doesn't carry it apart, no grammar check asks about any of the
+    /// text, also once the original's opening line is deleted (#954).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_mixed_in: Option<crate::grammar::Withheld>,
     /// The account it is sent from.
     pub account: Id,
     /// Which of the account's sender addresses it is from (#797), as the account keeps it; empty

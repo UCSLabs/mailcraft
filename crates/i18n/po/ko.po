@@ -2914,6 +2914,12 @@ msgid "Ask the Credential Store Again"
 msgstr "자격 증명 저장소에 다시 요청"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask the LanguageTool server on this computer (port 8081) about the words you write. Only your own words above the signature are sent to it, never a quoted original; nothing leaves this computer."
+msgstr "작성하는 내용을 이 컴퓨터의 LanguageTool 서버(포트 8081)에 확인합니다. 서명 위에 직접 쓴 내용만 보내며 인용된 원본은 절대 보내지 않습니다. 아무것도 이 컴퓨터를 벗어나지 않습니다."
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Ask the account's server for the calendar round this meeting now."
@@ -4424,6 +4430,12 @@ msgstr "다시 확인하세요"
 msgid "Check Calendar Connection"
 msgstr "캘린더 연결 확인"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Check Grammar with Local LanguageTool"
+msgstr "로컬 LanguageTool로 문법 검사"
+
 #. command label, interface
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -4483,6 +4495,12 @@ msgstr "새 글꼴 확인"
 #, fuzzy
 msgid "Check for new versions"
 msgstr "새 버전 확인"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Check grammar and style with local LanguageTool"
+msgstr "로컬 LanguageTool로 문법 및 스타일 검사"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -9033,6 +9051,42 @@ msgstr "Google의 캘린더와 연락처는 이 방식으로 읽을 수 없습�
 #, fuzzy
 msgid "Grab bag"
 msgstr "복주머니"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking is paused: MailCraft can't tell your own words apart from the quoted original or the signature here."
+msgstr "문법 검사가 일시 중지되었습니다. 여기서는 MailCraft가 직접 쓴 내용을 인용된 원본이나 서명과 구분할 수 없습니다."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking: LanguageTool answered with an error ({status}). Trying again shortly."
+msgstr "문법 검사: LanguageTool이 오류({status})로 응답했습니다. 잠시 후 다시 시도합니다."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking: LanguageTool took too long to answer. Trying again shortly."
+msgstr "문법 검사: LanguageTool의 응답이 너무 오래 걸렸습니다. 잠시 후 다시 시도합니다."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking: LanguageTool's answer couldn't be read. Trying again shortly."
+msgstr "문법 검사: LanguageTool의 응답을 읽을 수 없습니다. 잠시 후 다시 시도합니다."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking: no LanguageTool server answers on this computer. Trying again shortly."
+msgstr "문법 검사: 이 컴퓨터에서 응답하는 LanguageTool 서버가 없습니다. 잠시 후 다시 시도합니다."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar or style"
+msgstr "문법 또는 스타일"
 
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
@@ -14151,6 +14205,12 @@ msgid "No folders match"
 msgstr "일치하는 폴더가 없습니다."
 
 #. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "No grammar suggestions"
+msgstr "문법 제안 없음"
+
+#. interface
 #: crates/ui-egui/src/scheduling.rs
 #, fuzzy
 msgid "No information"
@@ -15500,6 +15560,12 @@ msgstr "모임 주최자만 시간을 변경할 수 있습니다."
 #, fuzzy
 msgid "Only the owner can sign out of Microsoft everywhere, in the window"
 msgstr "Microsoft의 모든 곳에서 로그아웃하는 것은 소유자만 창에서 할 수 있습니다"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Only the start of this long message is checked for grammar."
+msgstr "이 긴 메시지는 앞부분만 문법을 검사합니다."
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -17809,6 +17875,12 @@ msgstr "지연을 제거하세요"
 #, fuzzy
 msgid "Remove them, or send the message without encryption: anybody on the way can read it."
 msgstr "이들을 제거하거나 암호화하지 않고 메시지를 보내세요. 경로상의 누구나 읽을 수 있습니다."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Remove these words"
+msgstr "이 단어 제거"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -23774,6 +23846,12 @@ msgstr "Up 다음에는 위 메시지, Down 다음에는 아래 메시지, 클�
 #, fuzzy
 msgid "The message body is drawn on a light page, as its sender made it. The header stays dark. You can change it for one message in its menu."
 msgstr "메시지 본문은 보낸 사람이 만든 대로 밝은 페이지에 그려집니다. 헤더가 어두운 상태로 유지됩니다. 해당 메뉴에서 하나의 메시지에 대해 변경할 수 있습니다."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "The message changed since it was checked; the suggestion wasn't used."
+msgstr "검사한 뒤 메시지가 변경되어 제안을 적용하지 않았습니다."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt

@@ -618,7 +618,7 @@ const ORIGINAL: &str = "-----Original Message-----";
 /// Where a plain-text quoted original starts, in characters: the blank line before its opening
 /// line, in whichever interface language wrote it. `None` when the text has no such line. An HTML
 /// original is not in the body, so this is only for a quote written into the text.
-pub(super) fn plain_quote_start(text: &str) -> Option<usize> {
+pub(crate) fn plain_quote_start(text: &str) -> Option<usize> {
     let mut best: Option<usize> = None;
     for lang in mailcraft_i18n::Lang::ALL {
         let marker = format!("\n\n{}", lang.t(ORIGINAL));
@@ -1183,6 +1183,7 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
         ..Default::default()
     };
     c.original_lines = c.original_in_text.is_some().then(|| original_lines(c.body.text()));
+    c.original_mixed_in = c.original_in_text.is_some().then_some(crate::grammar::Withheld::OriginalInText);
     if let Some(sig) = &sig {
         start_with(&mut c, sig, 1)?;
     }
@@ -2136,6 +2137,8 @@ fn reopened(s: &Session, m: &Message) -> Result<Compose, CmdError> {
             }
         }
     };
+    // What a grammar check may ask about of it (#954).
+    let unsure = crate::grammar::unsure_of(m, quote.is_some(), body.signature().is_some());
     Ok(Compose {
         account: m.account,
         // From the sender address it was from, while the account still has it (#797).
@@ -2167,6 +2170,8 @@ fn reopened(s: &Session, m: &Message) -> Result<Compose, CmdError> {
         in_reply_to: m.in_reply_to.clone(),
         references: m.references.clone(),
         agent_started: m.agent_started,
+        reopened: true,
+        unsure,
         ..Default::default()
     })
 }
@@ -3369,6 +3374,9 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         m.draft_plain = true;
         m.signature = None;
     }
+    // Whether its text is known to be the owner's own, for a grammar check once it is opened again
+    // (#954): of the body as it is kept here, before it may be Encrypted.
+    m.own_text = crate::grammar::own_text_of(s, &c, &m);
     // A reply or forward kept as a draft still knows its original, to be marked once it is sent.
     m.answers = answers_of(s, &c).or_else(|| old.as_ref().and_then(|o| o.answers.clone()));
     m.folder = s.mailbox.folder_of_kind(m.account, FolderKind::Drafts).ok_or_else(|| fail("this account has no Drafts folder"))?;

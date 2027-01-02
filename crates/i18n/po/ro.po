@@ -2923,6 +2923,12 @@ msgid "Ask the Credential Store Again"
 msgstr "Interogare din nou a depozitului de acreditări"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask the LanguageTool server on this computer (port 8081) about the words you write. Only your own words above the signature are sent to it, never a quoted original; nothing leaves this computer."
+msgstr "Întreabă serverul LanguageTool de pe acest computer (portul 8081) despre ce scrieți. Se trimit doar propriile cuvinte de deasupra semnăturii, niciodată un original citat; nimic nu părăsește acest computer."
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Ask the account's server for the calendar round this meeting now."
@@ -4435,6 +4441,12 @@ msgstr "Verificare din nou"
 msgid "Check Calendar Connection"
 msgstr "Verificare conexiune calendar"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Check Grammar with Local LanguageTool"
+msgstr "Verifică gramatica cu LanguageTool local"
+
 #. command label, interface
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -4494,6 +4506,12 @@ msgstr "Check for new fonts"
 #, fuzzy
 msgid "Check for new versions"
 msgstr "Verificare versiuni noi"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Check grammar and style with local LanguageTool"
+msgstr "Verifică gramatica și stilul cu LanguageTool local"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -9070,6 +9088,42 @@ msgstr "Calendarele și contactele Google nu pot fi citite astfel. Tastați adre
 #, fuzzy
 msgid "Grab bag"
 msgstr "Diverse"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking is paused: MailCraft can't tell your own words apart from the quoted original or the signature here."
+msgstr "Verificarea gramaticală este întreruptă: aici MailCraft nu poate deosebi propriile cuvinte de originalul citat sau de semnătură."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking: LanguageTool answered with an error ({status}). Trying again shortly."
+msgstr "Verificare gramaticală: LanguageTool a răspuns cu o eroare ({status}). Se reîncearcă în curând."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking: LanguageTool took too long to answer. Trying again shortly."
+msgstr "Verificare gramaticală: LanguageTool a răspuns prea greu. Se reîncearcă în curând."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking: LanguageTool's answer couldn't be read. Trying again shortly."
+msgstr "Verificare gramaticală: răspunsul LanguageTool nu a putut fi citit. Se reîncearcă în curând."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking: no LanguageTool server answers on this computer. Trying again shortly."
+msgstr "Verificare gramaticală: niciun server LanguageTool nu răspunde pe acest computer. Se reîncearcă în curând."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar or style"
+msgstr "Gramatică sau stil"
 
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
@@ -14199,6 +14253,12 @@ msgid "No folders match"
 msgstr "Niciun dosar nu se potrivește"
 
 #. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "No grammar suggestions"
+msgstr "Nicio sugestie gramaticală"
+
+#. interface
 #: crates/ui-egui/src/scheduling.rs
 #, fuzzy
 msgid "No information"
@@ -15550,6 +15610,12 @@ msgstr "Doar organizatorul întâlnirii îi poate schimba ora."
 #, fuzzy
 msgid "Only the owner can sign out of Microsoft everywhere, in the window"
 msgstr "Doar proprietarul se poate deconecta de la Microsoft de peste tot, în fereastră"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Only the start of this long message is checked for grammar."
+msgstr "Doar începutul acestui mesaj lung este verificat gramatical."
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -17863,6 +17929,12 @@ msgstr "Elimină întârzierea"
 #, fuzzy
 msgid "Remove them, or send the message without encryption: anybody on the way can read it."
 msgstr "Eliminați-i sau trimiteți mesajul fără criptare: oricine de pe traseu îl poate citi."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Remove these words"
+msgstr "Elimină aceste cuvinte"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -23850,6 +23922,12 @@ msgstr "Mesajul de deasupra după Sus, cel de dedesubt după Jos; cel de dedesub
 #, fuzzy
 msgid "The message body is drawn on a light page, as its sender made it. The header stays dark. You can change it for one message in its menu."
 msgstr "Corpul mesajului este afișat pe o pagină deschisă, așa cum l-a făcut expeditorul. Antetul rămâne închis. Îl poți schimba pentru un singur mesaj din meniul său."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "The message changed since it was checked; the suggestion wasn't used."
+msgstr "Mesajul s-a schimbat de la verificare; sugestia nu a fost folosită."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt

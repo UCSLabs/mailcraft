@@ -353,6 +353,7 @@ impl MailApp {
             mail_only_next,
             alerts,
             reminders,
+            grammar,
             // Let go of by `drop_secrets_if_replaced` itself, or by what it calls (`close_dialog_of_the_mailbox`,
             // `clear_jobs_on_replace`, `forget_folder_look`, `forget_graph_switch`, `judge_mailbox`…). An
             // answer for an account that is gone, or signs in otherwise now, is compared with the
@@ -659,5 +660,7 @@ impl MailApp {
         people_picked.clear();
         alerts.forget_shown();
         reminders.forget();
+        // The text of the messages being written in it, and the checks of them still out.
+        *grammar = Default::default();
     }
 }

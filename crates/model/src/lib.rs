@@ -35,6 +35,9 @@ pub mod digital_signature;
 pub mod encrypting;
 mod ews_server;
 pub mod gmail;
+pub mod grammar;
+#[cfg(test)]
+mod grammar_tests;
 pub mod headers;
 mod jmap_server;
 mod junk;
@@ -132,7 +135,7 @@ pub use mailbox::{
 pub use mailcraft_time as time;
 pub use message::{
     Answers, Attachment, Body, ContentRef, FlagStatus, Importance, KeptBody, KeptSignature, Listed, MAX_HIDDEN_TEXT, MAX_ORIGINAL, MAX_ORIGINALS,
-    MAX_READ_HEADER, MeetingMail, Message, NOT_DOWNLOADED, NOT_DOWNLOADED_NOTE, ORIGINAL_PATIENCE, ORIGINAL_TRIES, Original, PREVIEW_CHARS,
+    MAX_READ_HEADER, MeetingMail, Message, NOT_DOWNLOADED, NOT_DOWNLOADED_NOTE, ORIGINAL_PATIENCE, ORIGINAL_TRIES, Original, OwnText, PREVIEW_CHARS,
     RETURNED_LISTINGS, SealedListing, Sensitivity, normalize_subject, size_label, size_label_in, text_hash,
 };
 pub use messages::Messages;

@@ -233,6 +233,7 @@ fn message() -> impl Strategy<Value = Message> {
             draft: true,
             draft_plain: true,
             agent_started: true,
+            own_text: Some(mailcraft_model::OwnText { signed: true, quoted: true, body: 5 }),
             always_cc: vec![a("", "not-carried@example.org")],
             // Not a header: whose filing it was is this mailbox's own, and no message can claim it.
             by_agent: true,

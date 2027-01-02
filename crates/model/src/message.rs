@@ -326,6 +326,19 @@ impl SealedListing {
     }
 }
 
+/// What [`Message::own_text`] says of a draft's text.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct OwnText {
+    /// It has a signature, which must be found in it again to tell the owner's words from it.
+    pub signed: bool,
+    /// It was saved with an original quoted below it, which must be found apart from it again: a
+    /// draft in plain text has the two in one text.
+    pub quoted: bool,
+    /// The fingerprint of the body this was said of: of any other body it says nothing.
+    pub body: u64,
+}
+
 /// The HTML signature a message was written with, and where it was put ([`Message::signature`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -416,6 +429,11 @@ pub struct Message {
     /// was carried, even after a restart. Never a MIME header, and never set from mail that comes in.
     #[serde(skip_serializing_if = "is_false")]
     pub agent_started: bool,
+    /// A draft saved here whose text is known to be the owner's own (#954): no original is in it.
+    /// `None` when that isn't known, as for a draft from elsewhere. Never a MIME header, and never
+    /// set from mail that comes in.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub own_text: Option<OwnText>,
     /// Those of a draft's `cc` that its account's Always Cc put there (#1996), so that a change of
     /// From takes them away after it is opened again too. Never a MIME header, and never set from
     /// mail that comes in.

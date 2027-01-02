@@ -47,6 +47,9 @@ mod digital_signature;
 #[cfg(test)]
 mod digital_signature_tests;
 pub mod gmail;
+pub mod grammar;
+#[cfg(test)]
+mod grammar_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod import_mbox;
 pub mod import_pst;

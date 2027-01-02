@@ -199,6 +199,7 @@ fn edit_quote(s: &mut Session, v: &Value) -> CmdResult {
     (c.pictures, c.picture_seq) = (pictures, seq);
     c.original_lines = from_line.is_some().then(|| super::compose::original_lines(&rich));
     c.original_in_text = from_line;
+    c.original_mixed_in = Some(crate::grammar::Withheld::QuoteInText);
     let files: Vec<Attachment> = taken.iter().filter(|i| **i >= own).filter_map(|i| parts.get(*i).cloned()).collect();
     // Everything on the quote is what a read-only forward sends with it (`attachments_of` sends
     // every `quote.pictures`, and #1632 put there exactly the parts the HTML draws). One the text
@@ -228,6 +229,7 @@ fn remove_quote(s: &mut Session, _: &Value) -> CmdResult {
     c.body.push_mark(Mark { picture: QUOTE_STEP, width: None });
     // (Of an Edit Original that was undone: it can't be done again after this step.)
     (c.original_in_text, c.original_lines) = (None, None);
+    c.original_mixed_in = None;
     take_out(c, quote, files, Vec::new());
     Ok(json!({}))
 }

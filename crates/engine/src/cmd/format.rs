@@ -181,7 +181,7 @@ fn spelling_cuts_at_plain_quote(s: &Session) -> bool {
 /// A draft reopened from one MailCraft saved of a reply or forward. Reopening drops `source`.
 /// A reply still carries `In-Reply-To`; a forward does not, and the saved draft records what it
 /// answers or forwards.
-fn draft_continues_reply_or_forward(s: &Session, c: &Compose) -> bool {
+pub(crate) fn draft_continues_reply_or_forward(s: &Session, c: &Compose) -> bool {
     c.source.is_some() || !c.in_reply_to.is_empty() || c.draft.is_some_and(|id| s.mailbox.message(id).is_some_and(|m| m.answers.is_some()))
 }
 
@@ -674,7 +674,7 @@ fn autolink_runs(runs: &[Run], out: &mut Vec<Run>) {
     }
     let mut piece = |run: &Run, from: usize, to: usize, link: Option<&String>| {
         if let Some(words) = text.get(from..to).filter(|words| !words.is_empty()) {
-            out.push(Run::new(words, Style { link: link.cloned(), ..run.style.clone() }));
+            out.push(Run { signature: run.signature, ..Run::new(words, Style { link: link.cloned(), ..run.style.clone() }) });
         }
     };
     let (mut start, mut next) = (0, 0);

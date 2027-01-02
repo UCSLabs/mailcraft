@@ -222,6 +222,7 @@ const LEFT_OUT: &[&str] = &[
     "folderPaneWidth",
     "forgetSignInsIn",
     "googleClientId",
+    "grammarLocal",
     "heldTold",
     "importedKeys",
     "keepPictures",
