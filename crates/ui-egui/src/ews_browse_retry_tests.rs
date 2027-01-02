@@ -282,6 +282,38 @@ fn a_called_off_run_that_ends_early_asks_its_browse_again() {
     assert_eq!(a.session.driver.round.queue.iter().copied().collect::<Vec<_>>(), [(9, false)], "one turn, and the owner's");
 }
 
+/// A List pressed while the run was still going has queued the account already: the run that was
+/// called off goes back as that same turn, the owner's.
+#[test]
+fn a_called_off_run_goes_back_as_the_turn_already_queued() {
+    for (beside, completes) in [(false, true), (true, true), (true, false)] {
+        let (mut a, account) = app_with_asked_browse(4);
+        let (tx, rx) = std::sync::mpsc::channel();
+        a.session.driver.round.queue.clear();
+        a.session.driver.round.queue.push_back((account, true));
+        if beside {
+            let mut run = crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx);
+            run.called_off = true;
+            a.ews_extra.push(run);
+        } else {
+            a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+            a.sync_run = Some((account, None, true, false));
+        }
+        if completes {
+            tx.send(last_piece(&a, account, false)).unwrap();
+        }
+        drop(tx);
+        let mut frame = crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600));
+        if beside {
+            a.poll_ews_extras(&mut frame);
+        } else {
+            a.poll_ews(&mut frame);
+        }
+        let queue: Vec<_> = a.session.driver.round.queue.iter().copied().collect();
+        assert_eq!(queue, [(account, false)], "beside {beside}, completes {completes}");
+    }
+}
+
 /// The owner's Stop stands: a called-off run that ends early after it asks nothing again and
 /// puts the account in no line.
 #[test]

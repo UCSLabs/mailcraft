@@ -878,7 +878,7 @@ impl MailApp {
             let went_through = whole && applied_ok;
             // Called off for something else (a shared mailbox's first read): it goes on after.
             if let Some((whose, _, true, quiet)) = self.sync_run.take() {
-                self.session.driver.round.queue.push_front((whose, quiet));
+                self.session.driver.round.put_back(whose, quiet);
                 self.put_run_marks_back(whose);
             }
             // (Only a refusal of the sign-in the account still has, #1556 review: one edited after
