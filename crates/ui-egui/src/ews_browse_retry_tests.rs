@@ -260,6 +260,24 @@ fn a_run_that_ends_early_fails_the_browse_it_carried() {
     assert!(!listing.asked && listing.failed, "the browse the run carried failed: {listing:?}");
 }
 
+/// A run called off to be started again whose thread ends before its last piece goes back first in
+/// line with its browse asked again, as a run beside the first does (CodeRabbit on #1270).
+#[test]
+fn a_called_off_run_that_ends_early_asks_its_browse_again() {
+    let (mut a, tx) = running_browse(true, true);
+    a.sync_rx = a.sync_rx.take().map(|run| match run {
+        crate::MailRun::Ews { account, browse, pieces, .. } => crate::MailRun::Ews { account, opening: a.session.openings(), browse, pieces },
+        other => other,
+    });
+    a.sync_run = Some((9, None, true, false));
+    drop(tx);
+    a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+    assert!(a.sync_rx.is_none() && a.sync_run.is_none(), "the run is over");
+    let listing = a.session.public_folders.get(&9).expect("the listing stands");
+    assert!(listing.asked && !listing.failed, "the browse is asked again: {listing:?}");
+    assert_eq!(a.session.driver.round.round(), vec![9], "the account goes back first in line");
+}
+
 /// Siblings: a run that never carried the browse leaves an asked browse waiting for the run that
 /// will.
 #[test]
