@@ -390,7 +390,8 @@ fn each_day_has_its_own_calendar() {
     assert_eq!(grid_day(&w), long("2026-10-01"));
     testing::key(&mut w, Key::ArrowRight);
     testing::key(&mut w, Key::Enter);
-    assert_eq!(panel(&mut w).received_from, "2026-10-02");
+    // A pick is written in the window's order, as the forms' fields write it (#2799).
+    assert_eq!(panel(&mut w).received_from, crate::dates::numeric(mailcraft_time::Date::new(2026, 10, 2).unwrap()));
     assert_eq!(panel(&mut w).received_to, "2026-10-22");
     assert!(is_open(&w), "a pick leaves the panel open");
     w.get_by_label(tl!("Pick the last day")).click();
@@ -398,7 +399,7 @@ fn each_day_has_its_own_calendar() {
     assert_eq!(grid_day(&w), long("2026-10-22"));
     w.get_by_role_and_label(egui::accesskit::Role::Button, &long("2026-10-23")).click();
     w.run_steps(2);
-    assert_eq!(panel(&mut w).received_to, "2026-10-23");
+    assert_eq!(panel(&mut w).received_to, crate::dates::numeric(mailcraft_time::Date::new(2026, 10, 23).unwrap()));
     assert!(is_open(&w));
     w.state_mut().execute("ui.advancedSearch", json!({"search": true})).unwrap();
     assert_eq!(search(&w), "received:2026-10-02..2026-10-23");

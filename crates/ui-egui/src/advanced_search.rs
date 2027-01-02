@@ -15,7 +15,7 @@
 use egui::{Area, Frame, Id, LayerId, Order, Rect, Response, Stroke, StrokeKind, Ui, pos2, vec2};
 use mailcraft_engine::{Module, Scope};
 use mailcraft_model::Importance;
-use mailcraft_model::search::{Advanced, Reading, full_date};
+use mailcraft_model::search::{Advanced, Reading};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -81,10 +81,12 @@ enum Day {
     NotADate,
 }
 
+/// A day typed here is read in the order the window writes numeric dates (#2799), and
+/// `YYYY-MM-DD` in every order; a slash date is not read month first anywhere else.
 fn day(text: &str) -> Day {
     match text.trim() {
         "" => Day::None,
-        t => full_date(t).map_or(Day::NotADate, Day::Date),
+        t => crate::dates::parse_numeric(t).map_or(Day::NotADate, Day::Date),
     }
 }
 
@@ -313,7 +315,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context, anchor: Rect, button:
     let t = Tokens::get(ctx);
     let names: Vec<String> = app.session.mailbox.every_category().into_iter().map(|c| c.name).collect();
     let today = app.session.today();
-    let today_iso = today.iso();
+    let hint = crate::dates::numeric_hint();
     let week_start = app.session.prefs.week_start;
     let mut filters = app.ui.advanced_filters;
     let (mut search, mut clear, mut save, mut enter) = (false, false, false, false);
@@ -386,14 +388,15 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context, anchor: Rect, button:
                         let side = ((field_w - 24.0) / 2.0 - button).max(60.0);
                         let one_line = side >= 100.0;
                         let mut day = |ui: &mut Ui, id: &str, text: &mut String, problem: Option<&str>, width: f32, name: &str| {
-                            let resp = field(ui, l, id, text, width, &today_iso, &mut enter);
+                            let resp = field(ui, l, id, text, width, &hint, &mut enter);
                             // (What is wrong is said in words under the two, for screen readers too.)
                             if problem.is_some() {
                                 ui.painter().rect_stroke(resp.rect, 4.0, Stroke::new(1.0, t.red), StrokeKind::Inside);
                             }
-                            let calendar = Calendar { field: resp.id, current: full_date(text), today, week_start, offer_none: true, name };
+                            let calendar =
+                                Calendar { field: resp.id, current: crate::dates::parse_numeric(text), today, week_start, offer_none: true, name };
                             match calendar.show(ui) {
-                                Some(Picked::Day(d)) => *text = d.iso(),
+                                Some(Picked::Day(d)) => *text = crate::dates::numeric(d),
                                 Some(Picked::None) => text.clear(),
                                 None => {}
                             }
