@@ -1,6 +1,6 @@
 # Releasing MailCraft
 
-> **Last reviewed:** 2026-10-18 · **Last updated:** 2026-12-23 · **Change:** minor · **Status:** releases v0.1.0 to v0.19.0 were built and published by `release.yml` and `package.yml` on GitHub's runners, for every platform in the table below; v0.5.0 is the first with MailCraft's own release signature (`SHA256SUMS.txt.sig`, verified by the in-use key), and the Windows files are signed by UCS Care Group Limited since v0.17.0; the macOS ones aren't signed with an Apple certificate yet (gap #18).
+> **Last reviewed:** 2026-10-18 · **Last updated:** 2027-01-02 · **Change:** minor · **Status:** releases v0.1.0 to v0.20.0 were built and published by `release.yml` and `package.yml` on GitHub's runners, for every platform in the table below; v0.5.0 is the first with MailCraft's own release signature (`SHA256SUMS.txt.sig`, verified by the in-use key), and the Windows files are signed by UCS Care Group Limited since v0.17.0; the macOS ones aren't signed with an Apple certificate yet (gap #18).
 
 This file is MailCraft's release recipe. The scripts in `packaging/` are WordCraft's with MailCraft's
 names, and differ from them only where the program does (what it opens, its description, its
@@ -38,6 +38,11 @@ WordCraft does.
    is published (step 5). **In short** is written on the draft. After Publish, a pull request
    puts the published text into `packaging/release-notes.md` and removes the fragments it holds
    (step 6).
+
+   Google Play has its own short notes, `packaging/play-notes.txt`: the version on the first line,
+   then the text for Android, at most 500 characters. Write them in the pull request that bumps the
+   version (step 2); a test fails until their first line is the new version. The release run puts
+   them on the draft in Play Console.
 
    The documents' tables are joined the same way: a pull request adds its row of a document's
    **Revision history** (or of `ROADMAP.md`'s **Progress log**) as a file of its own,
@@ -481,7 +486,8 @@ The same release run builds the Android app (`.github/workflows/android.yml`, ca
    (Android Publisher API v3) with the runner's `curl`, HTTPS only: an access token for the
    service account (a JWT signed RS256 with its key, scope `androidpublisher`, from
    `oauth2.googleapis.com/token`), `edits.insert`, `edits.bundles.upload`, `edits.tracks.update`
-   (`internal`, status `draft`, the version code Play read from the bundle) and `edits.commit`.
+   (`internal`, status `draft`, the version code Play read from the bundle, the notes in
+   `packaging/play-notes.txt`, which are built into the uploader) and `edits.commit`.
    The service account's JSON is read from the environment only, and it, its key and the access
    token are never on a command line, in a file or in a log: curl reads each request from its
    standard input, and an error names the step and the HTTP status alone. The release is promoted
@@ -676,6 +682,10 @@ The Flatpak is also granted `org.kde.StatusNotifierWatcher` (and nothing wider) 
 
 | Date | Change |
 |---|---|
+| 2027-01-02 | patch: the status line names v0.20.0 |
+| 2026-12-28 | patch: #3337: the `.msi` installs over an existing install into that install's folder (read from the per-machine `App Paths` value), an explicit `INSTALLFOLDER` wins; what is not yet covered (per-user, #2492) |
+| 2026-12-28 | The Flatpak may talk to the StatusNotifier watcher (and nothing wider) so the tray icon can register (#1443) |
+| 2026-12-26 | #2688: CI's run on a push to `main` leaves out the suite when the merge queue passed the same commit, but to make a missing build cache; what a release run asks for is unchanged |
 | 2026-12-23 | Dependabot opens one grouped pull request for actions and none for crates: its alerts cover crates, not actions pinned by SHA |
 | 2026-12-23 | patch: the status line names v0.19.0; an API edit of the draft names its tag, or GitHub replaces it |
 | 2026-12-22 | B11: The GPG key: signing the .deb files and `SHA256SUMS.txt` |
