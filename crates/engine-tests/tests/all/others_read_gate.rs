@@ -5,8 +5,6 @@
 //! shared IMAP folder (RFC 2342), a shared mailbox's Drafts, a shared mailbox's contacts folder, a
 //! colleague's calendar. The owner's own folders stay Safe. Every address is invented.
 
-#![recursion_limit = "256"]
-
 use mailcraft_engine::Session;
 use mailcraft_engine::agent::{self, Access, Class, Verdict};
 use mailcraft_engine::cmd::account::{apply_sync, sync_request};

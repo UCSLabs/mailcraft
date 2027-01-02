@@ -39,8 +39,9 @@ fn l0_foundation_chain_allowed_one_way() {
 }
 
 #[test]
-fn self_dev_dependency_ignored() {
-    assert!(check(&[c("mailcraft-model", &[("mailcraft-model", Dev, true)])]).is_empty());
+fn a_crate_that_its_own_tests_wait_for_is_flagged() {
+    let v = check(&[c("mailcraft-model", &[("mailcraft-model", Dev, true)])]);
+    assert!(matches!(v[..], [Violation::SelfDep { .. }]));
 }
 
 #[test]

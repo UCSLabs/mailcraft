@@ -984,7 +984,7 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   of what it leads to. Documents of calendar and contacts servers are neither read, kept nor removed
   through a link, and the mailbox isn't encrypted while one is in the place of their folder.
   `crates/engine/src/store_planted_tests.rs` lists every such name and plants a link at each, and
-  `crates/engine/tests/deleting_sites.rs` lists the places that open a file to write or remove one.
+  `crates/engine-tests/tests/all/deleting_sites.rs` lists the places that open a file to write or remove one.
 - **The content folder may be a link**, by its owner's choice (on another disk): new content is
   saved through it, nothing in it is removed, and the owner is told that. So somebody who puts such
   a link there can have MailCraft add files to a folder the owner can write: message content, named

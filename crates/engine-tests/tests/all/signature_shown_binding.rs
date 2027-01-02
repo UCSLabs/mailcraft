@@ -94,8 +94,8 @@ bM/Op48fCyoAPJ82K2f2Fd06n08/iw0=
 -----END PGP SIGNATURE-----
 ";
 
-const SMIME_CA: &[u8] = include_bytes!("../../smime/testdata/ca.rsa.der");
-const SMIME_DETACHED: &[u8] = include_bytes!("../../smime/testdata/detached.eml");
+const SMIME_CA: &[u8] = include_bytes!("../../../smime/testdata/ca.rsa.der");
+const SMIME_DETACHED: &[u8] = include_bytes!("../../../smime/testdata/detached.eml");
 
 const ALICE_WORDS: &str = "the minutes are attached";
 /// Words nobody signed.

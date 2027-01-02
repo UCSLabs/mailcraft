@@ -5,8 +5,6 @@
 //! be made for the file, a copy is written at `<file>.before-<version>.part`; a link left there to
 //! a file of the owner's elsewhere is never written through, and the copy is the owner's alone.
 
-#![cfg(unix)]
-
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};

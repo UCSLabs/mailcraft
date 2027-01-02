@@ -45,8 +45,8 @@ const ALSO_READ_BY: &[(&str, &str)] = &[("crates/smime/testdata/", "mailcraft-mi
 /// doesn't depend on theirs can still fail them. `xtask/src/affected_tests.rs` keeps the list
 /// complete.
 pub const TREE_WIDE: &[(&str, &str)] = &[
-    ("crates/engine/tests/files_mark.rs", "binary_id(mailcraft-engine::files_mark)"),
-    ("crates/engine/tests/deleting_sites.rs", "binary_id(mailcraft-engine::deleting_sites)"),
+    ("crates/engine-tests/tests/all/files_mark.rs", "(package(mailcraft-engine-tests) & test(/^files_mark::/))"),
+    ("crates/engine-tests/tests/all/deleting_sites.rs", "(package(mailcraft-engine-tests) & test(/^deleting_sites::/))"),
     ("crates/model/src/headers_tests.rs", "(package(mailcraft-model) & test(/every_name_the_program_reads_stays_on_the_message$/))"),
     ("crates/engine/src/cmd/senders_tests.rs", "(package(mailcraft-engine) & test(/a_new_reader_of_sender_addresses_is_looked_at$/))"),
     ("crates/ews/src/read_receipt_tests.rs", "(package(mailcraft-ews) & test(/every_builder_of_a_delete_or_an_update_goes_through_the_one_rule$/))"),
