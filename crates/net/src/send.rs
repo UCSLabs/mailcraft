@@ -120,6 +120,12 @@ pub(crate) fn open_smtp<'a>(account: &Account, secret: &str) -> Result<Smtp<Stre
     open_smtp_with(account, secret, &Patience::default(), None)
 }
 
+/// What the server of `smtp` says of how large a message it takes (`SIZE`, RFC 1870), as the word
+/// of the place `account` sends through; one that names no limit has said so.
+pub(crate) fn limit_said(smtp: &Smtp<Stream<'_>>, account: &Account) -> Option<mailcraft_model::send_limit::SendLimit> {
+    mailcraft_model::send_limit::SendLimit::said(account, smtp.extensions().size, None, mailcraft_time::now())
+}
+
 /// [`open_smtp`], waiting as `patience` says, and giving up at once when `cancel` is set while
 /// it is under way.
 pub(crate) fn open_smtp_with<'a>(

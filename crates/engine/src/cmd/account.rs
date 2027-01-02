@@ -1367,6 +1367,8 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     if !before.same_mailbox(&a) {
         (a.server_addresses, a.server_addresses_looked_up) = (None, false);
     }
+    // What a server said it takes was said of that server, port and user name.
+    a.clamp_send_limit();
     // So with how full it is (#2089).
     if !before.same_imap_mailbox(&a) {
         a.quota = None;
@@ -1804,6 +1806,7 @@ pub fn sign_in_identity(a: &Account) -> String {
         sender_addresses: _,
         sender_state: _,
         encrypted_bodies: _,
+        send_limit: _,
         skip_conversation_question: _,
         skip_sync_question: _,
         color: _,
@@ -2696,6 +2699,9 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
         _ => result.progress.clone(),
     };
     s.note_run_sign_ins(account, &result);
+    if let Some(said) = result.send_limit.take() {
+        super::send_limit::note(s, account, said);
+    }
     let (partial, stopped) = (result.partial, result.stopped);
     let pushed = result.pushed_count();
     run.listed_all |= result.listed_all && !result.listed.is_empty();

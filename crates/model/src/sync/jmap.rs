@@ -365,6 +365,9 @@ pub struct JmapMailResult {
     /// little of one (#1520). `None` when it wasn't reached.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub encrypted_bodies: Option<bool>,
+    /// What the server's session says of how large a message it takes ([`crate::send_limit`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub send_limit: Option<crate::send_limit::SendLimit>,
 }
 
 impl JmapMailResult {
@@ -407,6 +410,7 @@ impl JmapMailResult {
         self.calendar_events.extend(piece.calendar_events);
         self.calendars_read |= piece.calendars_read;
         self.encrypted_bodies = piece.encrypted_bodies.or(self.encrypted_bodies);
+        self.send_limit = piece.send_limit.or(self.send_limit.take());
     }
 }
 

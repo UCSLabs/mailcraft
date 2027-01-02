@@ -323,6 +323,9 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
         a.encrypted_bodies = encrypted;
         s.mailbox_changed();
     }
+    if let Some(said) = result.send_limit.clone() {
+        super::send_limit::note(s, account, said);
+    }
     let mut taken = Taken::default();
     let mut down = Down::of_run(s, account);
     // What became of the changes: the marks before the moves, since a move may give a message a

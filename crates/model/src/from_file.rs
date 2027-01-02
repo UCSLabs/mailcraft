@@ -462,6 +462,7 @@ fn take_back_answers(a: &mut Account) {
         server_addresses_looked_up: _,
         sender_state: _,
         quota: _,
+        send_limit: _,
         jmap: _,
         encrypted_bodies: _,
         ews: _,

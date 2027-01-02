@@ -109,6 +109,13 @@ fn result() -> JmapMailResult {
         }],
         calendars_read: true,
         encrypted_bodies: Some(true),
+        send_limit: Some(crate::send_limit::SendLimit {
+            server: SESSION.into(),
+            user: ME.into(),
+            message: Some(25_000_000),
+            attachments: Some(20_000_000),
+            said_at: 5,
+        }),
     }
 }
 

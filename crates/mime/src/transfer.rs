@@ -63,6 +63,12 @@ pub(crate) fn base64_lines(data: &[u8]) -> Vec<u8> {
     out
 }
 
+/// How long [`base64_lines`] is for `len` bytes, without encoding any.
+pub(crate) fn base64_lines_len(len: u64) -> u64 {
+    let encoded = len.div_ceil(3).saturating_mul(4);
+    encoded.saturating_add(encoded.div_ceil(LINE as u64).saturating_sub(1).saturating_mul(2))
+}
+
 fn hex(b: u8) -> Option<u8> {
     char::from(b).to_digit(16).map(|d| d as u8)
 }

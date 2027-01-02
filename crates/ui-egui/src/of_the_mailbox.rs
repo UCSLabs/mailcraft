@@ -443,6 +443,7 @@ impl MailApp {
             windows: _,
             read_wait: _,
             encryption_shown: _,
+            over_limits: _,
             drawn: _,
             listed_count: _,
             copy_hint: _,
