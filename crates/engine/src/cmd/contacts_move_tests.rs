@@ -670,3 +670,6 @@ fn a_moved_contacts_addresses_forget_which_server_entry_they_were() {
     r.mv(&[gus], team);
     assert_eq!(r.s.mailbox.contact(gus).unwrap().addresses, [PostalAddress { key: String::new(), ..home }]);
 }
+
+#[path = "contacts_merge_graph_tests.rs"]
+mod contacts_merge_graph_tests;

@@ -85,6 +85,12 @@ msgstr "„{name}” are modificări nesalvate. Le salvați?"
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
 #, fuzzy
+msgid "\"{name}\" is in the contacts folder \"{folder}\", which can only be read, so it can't be merged here."
+msgstr "„{name}” este în dosarul de contacte „{folder}”, care poate fi doar citit, deci nu poate fi îmbinat aici."
+
+#. what a command says
+#: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "\"{name}\" is kept by the server of {who}. Changes made here are not sent back yet, so it can't be merged here."
 msgstr "„{name}” este păstrat de serverul lui {who}. Modificările făcute aici nu sunt încă trimise înapoi, deci nu poate fi combinat aici."
 
@@ -5718,6 +5724,12 @@ msgstr "{name} nu a putut fi actualizat: {why}. Conținutul existent rămâne."
 #, fuzzy
 msgid "Couldn't update: {why}. What it held stays."
 msgstr "Nu s-a putut actualiza: {why}. Conținutul existent rămâne."
+
+#. command label
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "Count Exact Copies of Contacts"
+msgstr "Numără copiile exacte ale contactelor"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
@@ -12483,6 +12495,12 @@ msgstr ""
 "duplicate"
 
 #. command label
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "Merge All Exact Copies"
+msgstr "Îmbină toate copiile exacte"
+
+#. command label
 #: crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "Merge Contacts"
@@ -12508,6 +12526,15 @@ msgid_plural "Merge {n} Contacts…"
 msgstr[0] "Îmbinare {n} contact…"
 msgstr[1] "Îmbinare {n} contacte…"
 msgstr[2] "Îmbinare {n} de contacte…"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "Merge {n} Exact Copy"
+msgid_plural "Merge All {n} Exact Copies"
+msgstr[0] "Îmbină {n} copie exactă"
+msgstr[1] "Îmbină toate cele {n} copii exacte"
+msgstr[2] "Îmbină toate cele {n} de copii exacte"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -16528,7 +16555,7 @@ msgid "Pending development"
 msgstr "În dezvoltare"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_exact.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "Persoane"
@@ -23177,6 +23204,12 @@ msgid "The contacts couldn't be taken in: {error}"
 msgstr "Contactele nu au putut fi preluate: {error}"
 
 #. what a command says
+#: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
+msgid "The contacts folder \"{name}\" can only be read, so it can't be merged here."
+msgstr "Dosarul de contacte „{name}” poate fi doar citit, deci nu se poate îmbina aici."
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: a new contact can't be put there."
@@ -28327,6 +28360,12 @@ msgstr "Ce s-a copiat sau decupat nu are o oră la care să fie lipit"
 msgid "What was cut has changed since; cut it again to paste it"
 msgstr "Ce s-a decupat s-a schimbat între timp; decupați din nou pentru a lipi"
 
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "What was merged into {name} is back beside it."
+msgstr "Ce a fost îmbinat în {name} este din nou alături."
+
 #. name
 #: crates/ui-egui/src/start_view.rs
 #, fuzzy
@@ -31435,6 +31474,12 @@ msgid "no calendar with id {id}"
 msgstr "nu există calendar cu ID-ul {id}"
 
 #. what a command says
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "no contact has an exact copy"
+msgstr "niciun contact nu are o copie exactă"
+
+#. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
 #, fuzzy
 msgid "no contact with id {id}"
@@ -32757,7 +32802,7 @@ msgid "the connection couldn't be set up"
 msgstr "conexiunea nu a putut fi stabilită"
 
 #. what a command says
-#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
+#: crates/engine/src/cmd/contacts_merge.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_exact.rs crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "the contact is gone"
 msgstr "contactul nu mai există"
@@ -35668,6 +35713,12 @@ msgstr "{name} nu își așteaptă rândul într-o Trimitere/primire"
 #, fuzzy
 msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
 msgstr "{name} păstrează tot e-mailul pe acest computer: doar un cont Microsoft, Exchange sau IMAP păstrează o fereastră din el"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "{name} may have details that aren't shown here. They are deleted with it."
+msgstr "{name} poate avea detalii care nu apar aici. Ele sunt șterse odată cu contactul."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

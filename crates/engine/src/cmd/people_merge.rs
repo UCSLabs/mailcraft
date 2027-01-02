@@ -26,16 +26,22 @@
 //! cut, then or later: a merged field that would hold more than `people.edit` and the vCard reader
 //! keep ([`MAX_VALUES`], [`MAX_CATEGORIES`], notes whose vCard line is longer than [`MAX_NOTES`]
 //! bytes), where the kept contact's own didn't, is refused and named. Then the others are removed: one
-//! command, so one undo step brings them all back. A contact that an account's server keeps (a
-//! Microsoft account's contacts are read from it, and nothing changed here goes back) is never
-//! merged, kept or removed: the command refuses it, and the list of groups says why.
+//! command, so one undo step brings them all back.
+//!
+//! **On a server.** The kept contact's change and the others' deletions go to the servers that keep
+//! them as any edit and deletion do, the deletions only once the kept one is there with all of it
+//! ([`super::contacts_merge`]). A contact in a folder that may only be read is never merged, kept or
+//! removed: the command refuses it, and the list of groups says why. All exact copies at once:
+//! [`super::people_exact`].
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use mailcraft_model::contact_sync::ContactField;
 use mailcraft_model::{Contact, Id, Labeled, Mailbox, PostalAddress};
 use mailcraft_time::Date;
 use serde_json::{Value, json};
 
+use super::dav_contacts_up::card_kept;
 use super::{bad, fail};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
@@ -73,7 +79,7 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 const FIND: &str = r#"{"ids"?: [number] (2 to 100 contacts to merge whatever they share; default: every group of contacts that share an e-mail address or a phone number)} → {"groups": [{"ids", "keep" (suggested), "names", "shares", "locked": [{"id", "why"}], "mergeable", "fields": [{"field", "values": [{"id", "value"}]}]}], "more"}"#;
-const MERGE: &str = r#"{"keep": number, "others": [number] (1 to 99, removed after the merge), "fields"?: {"<field>": number (take that contact's value) | "all" (everybody's, for emails, phones, addresses, websites, categories, notes)}} fields: displayName, first, middle, last, nickname, company, title, department, birthday, notes, emails, phones, addresses, websites, categories"#;
+const MERGE: &str = r#"{"keep": number, "others": [number] (1 to 99, removed after the merge; one an account's server keeps is deleted there once the server of the kept one has the merge, and is back if that server won't have it), "fields"?: {"<field>": number (take that contact's value) | "all" (everybody's, for emails, phones, addresses, websites, categories, notes)}} fields: displayName, first, middle, last, nickname, company, title, department, birthday, notes, emails, phones, addresses, websites, categories"#;
 
 /// The fields of one value.
 pub const SCALARS: &[&str] = &["displayName", "first", "middle", "last", "nickname", "company", "title", "department", "birthday"];
@@ -125,11 +131,27 @@ impl Group {
     }
 }
 
-/// Why `c` can't be merged, when an account's server keeps it.
+/// Why `c` can't be merged: its folder may only be read, or no folder says that its server takes
+/// changes to it.
 pub fn locked(mailbox: &Mailbox, c: &Contact) -> Option<mailcraft_i18n::Text> {
+    if let Some(folder) = super::contacts_remote::home(mailbox, c.folder) {
+        let why = || said!("The contacts folder \"{name}\" can only be read, so it can't be merged here.", name = folder.name);
+        return (!folder.writable).then(why);
+    }
     let account = super::remote::keeper(mailbox, &c.origin)?;
     let who = super::remote::who(account);
     Some(said!("It is kept by the server of {who}, and changes made here are not sent back yet, so it can't be merged here.", who))
+}
+
+/// Of `others`, those that may say something the merge window doesn't show and that goes with them:
+/// a picture that `merged` (the kept contact as the merge leaves it) doesn't have, or what a contacts
+/// server's card says that MailCraft doesn't show ([`super::dav_contacts_up`]). Reads those cards.
+pub fn may_lose(s: &Session, merged: &Contact, others: &[Id]) -> Vec<Id> {
+    let lost = |c: &Contact| {
+        c.picture.as_ref().is_some_and(|p| merged.picture.as_ref() != Some(p))
+            || card_kept(s, c).is_none_or(|card| card.is_some_and(|card| card.may_hide(s)))
+    };
+    others.iter().copied().filter(|id| s.mailbox.contact(*id).is_some_and(lost)).collect()
 }
 
 /// How much of a contact is filled in.
@@ -455,7 +477,15 @@ pub fn merged(mailbox: &Mailbox, keep: Id, others: &[Id], picks: &BTreeMap<Strin
     }
     let all: Vec<Id> = std::iter::once(keep).chain(others.iter().copied()).collect();
     let contacts = members(mailbox, &all)?;
-    for c in &contacts {
+    for c in contacts.iter().filter(|c| locked(mailbox, c).is_some()) {
+        if let Some(folder) = super::contacts_remote::home(mailbox, c.folder) {
+            let (name, folder) = (c.shown_name(80), &folder.name);
+            return Err(failed!(
+                "\"{name}\" is in the contacts folder \"{folder}\", which can only be read, so it can't be merged here.",
+                name,
+                folder
+            ));
+        }
         if let Some(account) = super::remote::keeper(mailbox, &c.origin) {
             let (name, who) = (c.shown_name(80), super::remote::who(account));
             return Err(failed!(
@@ -495,7 +525,15 @@ pub fn merged(mailbox: &Mailbox, keep: Id, others: &[Id], picks: &BTreeMap<Strin
                     set_list(&mut out, from, field);
                 }
             }
-            _ => union(&mut out, &contacts, field),
+            // (As the kept contact has it, unless the others have more: nothing of it to send then.)
+            _ => {
+                let (mut alone, mut all) = (Contact::clone(first), Contact::clone(first));
+                union(&mut alone, &[first], field);
+                union(&mut all, &contacts, field);
+                if !ContactField::changed(&alone, &all).is_empty() {
+                    set_list(&mut out, &all, field);
+                }
+            }
         }
     }
     // Nothing is cut: a field that grows past what a contact holds is refused, by name.
@@ -511,22 +549,15 @@ pub fn merged(mailbox: &Mailbox, keep: Id, others: &[Id], picks: &BTreeMap<Strin
         }
     }
     out.favorite = contacts.iter().any(|c| c.favorite);
-    // (Which of a server's addresses each was: some may be another card's.)
-    out.addresses.iter_mut().for_each(|a| *a = a.text());
+    // (Which of a server's addresses each was, only of the kept contact's own: the rest are another
+    // card's.)
+    out.addresses.iter_mut().filter(|a| !first.addresses.contains(a)).for_each(|a| *a = a.text());
     // Merging contacts does not confirm any address an agent added (#891).
     out.by_agent = contacts.iter().any(|c| c.by_agent);
     // And tells the warnings no more of the owner's correspondents than the contacts did.
     out.owner_addresses = out.by_agent.then(|| contacts.iter().flat_map(|c| c.known_addresses()).collect());
     out.doubted = contacts.iter().flat_map(|c| c.doubted_addresses()).collect();
-    // (Where each came from in an imported file all stay known, so that importing the file again
-    // doesn't bring back one that was merged away.)
-    let mut keys: Vec<&str> = Vec::new();
-    for key in contacts.iter().flat_map(|c| c.imported.split_whitespace()) {
-        if keys.len() < MAX_IMPORT_KEYS && !keys.contains(&key) {
-            keys.push(key);
-        }
-    }
-    out.imported = keys.join(" ");
+    out.imported = import_places(&contacts);
     // The certificates and keys of every contact merged, each once; as for the lists, more than a
     // contact keeps is refused, never cut.
     let had = out.keys.len();
@@ -556,6 +587,18 @@ pub fn merged(mailbox: &Mailbox, keep: Id, others: &[Id], picks: &BTreeMap<Strin
         return Err(fail("a contact needs a name, a company or an e-mail address"));
     }
     Ok(out)
+}
+
+/// Where each of `contacts` was in imported files ([`Contact::imported`]), all of them, so that
+/// importing a file again doesn't bring back one that was merged away.
+pub(super) fn import_places(contacts: &[&Contact]) -> String {
+    let mut keys: Vec<&str> = Vec::new();
+    for key in contacts.iter().flat_map(|c| c.imported.split_whitespace()) {
+        if keys.len() < MAX_IMPORT_KEYS && !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    keys.join(" ")
 }
 
 /// How large a field of several values is: characters of the notes, else values.
@@ -655,17 +698,27 @@ fn find_duplicates(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"groups": groups.iter().map(|g| group_json(mailbox, g)).collect::<Vec<_>>(), "more": more}))
 }
 
-fn merge(s: &mut Session, v: &Value) -> CmdResult {
+/// `people.merge` in `mailbox`: the contact kept, and those merged into it. (An agent's is worked out
+/// on a copy first, to ask the owner about what it comes to: [`crate::agent::kept`].)
+pub(crate) fn merge_in(mailbox: &mut Mailbox, v: &Value) -> Result<(Id, Vec<Id>), CmdError> {
     let keep = p::req_id(v, "keep")?;
     let others = id_list(v, "others")?;
     if others.len() >= MAX_MERGE {
         return Err(failed!("At most {max} contacts can be merged at once.", max = MAX_MERGE));
     }
-    let contact = merged(&s.mailbox, keep, &others, &picks(v)?)?;
-    *s.mailbox.contact_mut(keep)? = contact;
-    for id in &others {
-        s.mailbox.remove_contact(*id)?;
+    let mut contact = merged(mailbox, keep, &others, &picks(v)?)?;
+    let account = contact.origin.account;
+    let had = mailbox.contact(keep).map(|c| c.categories.clone()).unwrap_or_default();
+    if contact.categories != had && others.iter().filter_map(|id| mailbox.contact(*id)).any(|c| (c.origin.account, account) != (0, 0)) {
+        // (As its own account's list has them, or on this computer the shared one.)
+        contact.categories = super::category::spelled_all_in(mailbox, account, &contact.categories, &had, account)?;
     }
+    super::contacts_merge::join(mailbox, contact, &others)?;
+    Ok((keep, others))
+}
+
+fn merge(s: &mut Session, v: &Value) -> CmdResult {
+    let (keep, others) = merge_in(&mut s.mailbox, v)?;
     if s.sel.contact.is_none_or(|c| others.contains(&c) || c == keep) {
         s.sel.contact = Some(keep);
         super::people::reveal(s, keep);

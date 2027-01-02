@@ -2026,6 +2026,11 @@ pub struct Mailbox {
     /// What dates [`Mailbox::categories_found`]: it goes up with each name found.
     #[serde(skip)]
     pub category_stamp: u64,
+    /// The contacts merged into another: which one, and what each was then. A merge done again leaves
+    /// alone a copy that isn't that any more, or whose other is gone. Not in the file: no undo
+    /// outlives the session.
+    #[serde(skip)]
+    pub contacts_merged: BTreeMap<Id, (Id, Arc<Contact>)>,
     /// How much HTML the rules may still read of mail as it comes ([`crate::RULE_WORK`]; `None`:
     /// as much as it takes, as Run Rules Now does). A message whose body doesn't fit has its rules
     /// wait ([`crate::RulesWaiting::deferred`]). Not in the file.
@@ -2201,6 +2206,7 @@ impl Default for Mailbox {
             category_renames: BTreeMap::new(),
             category_sweeps: BTreeMap::new(),
             category_stamp: 0,
+            contacts_merged: BTreeMap::new(),
             rule_work: None,
             tasks_awaiting_message: BTreeMap::new(),
             moved_across: BTreeMap::new(),
@@ -2372,6 +2378,11 @@ fn draft_tag_or_none<'de, D: serde::Deserializer<'de>>(from: D) -> Result<String
 /// Why a message can't go elsewhere before it is fetched whole.
 fn not_downloaded_yet(subject: &str) -> String {
     format!("\"{subject}\" isn't downloaded yet: open it, then try again")
+}
+
+/// The contacts merged into `c` whose deletion waits for it.
+fn merged_ids(c: &Arc<Contact>) -> impl Iterator<Item = Id> + '_ {
+    c.merge_hold.iter().flat_map(|hold| hold.copies.iter().map(|copy| copy.id))
 }
 
 impl Mailbox {
@@ -2575,7 +2586,7 @@ impl Mailbox {
         self.contact_folders.retain(|f| !going.contains(&f.account));
         for c in self.contacts.values_mut().filter(|c| folders.contains(&c.folder)) {
             let c = Arc::make_mut(c);
-            (c.folder, c.origin) = (0, crate::Origin::default());
+            (c.folder, c.origin, c.merge_hold) = (0, crate::Origin::default(), None);
         }
         // Its rules go with it, as Outlook keeps an account's rules in its mailbox (#566): one
         // left behind would act on the mail of accounts it was never made for. Those for every
@@ -5630,14 +5641,16 @@ impl Mailbox {
         }
         if self.contact_changes.len() > MAX_CONTACT_CHANGES {
             // A move's deletion waits for its new contact to be made (#1144): one whose Create is
-            // cut goes with it, never sent alone.
+            // cut goes with it, never sent alone. So with a merge's, which wait for the kept
+            // contact's.
             let contacts = &self.contacts;
-            let held: HashSet<Id> = self.contact_changes[MAX_CONTACT_CHANGES..]
-                .iter()
-                .filter(|c| c.kind == ContactChangeKind::Create)
-                .filter_map(|c| contacts.get(&c.contact))
+            let cut = |of: fn(ContactChangeKind) -> bool| {
+                self.contact_changes[MAX_CONTACT_CHANGES..].iter().filter(move |c| of(c.kind)).filter_map(|c| contacts.get(&c.contact))
+            };
+            let held: HashSet<Id> = cut(|kind| kind == ContactChangeKind::Create)
                 .map(|c| c.moved_from)
                 .filter(|f| *f != 0)
+                .chain(cut(|kind| kind != ContactChangeKind::Delete).flat_map(merged_ids))
                 .collect();
             self.contact_changes.truncate(MAX_CONTACT_CHANGES);
             self.contact_changes.retain(|c| !(c.kind == ContactChangeKind::Delete && held.contains(&c.contact)));
@@ -7038,7 +7051,7 @@ impl Mailbox {
         // Its address books' contacts likewise, on this computer.
         for c in self.contacts.values_mut().filter(|c| books.contains(&c.folder)) {
             let c = Arc::make_mut(c);
-            (c.folder, c.origin, c.moved_from) = (0, crate::Origin::default(), 0);
+            (c.folder, c.origin, c.moved_from, c.merge_hold) = (0, crate::Origin::default(), 0, None);
         }
         self.contact_changes.retain(|c| !books.contains(&c.folder));
         self.contact_folders.retain(|f| !books.contains(&f.id));
@@ -7249,6 +7262,25 @@ impl Mailbox {
         for c in self.contacts.values_mut() {
             if let Some(new) = moved.get(&c.moved_from) {
                 Arc::make_mut(c).moved_from = *new;
+            }
+        }
+        // And the contacts that wait for one they were merged into: by their deletions' new keys, or
+        // to be given one if they are back. Not those that are here.
+        let present: HashSet<Id> = self.contacts.values().flat_map(merged_ids).filter(|id| self.contacts.contains_key(id)).collect();
+        for c in self.contacts.values_mut().filter(|c| c.merge_hold.is_some()) {
+            let c = Arc::make_mut(c);
+            let Some(hold) = c.merge_hold.as_deref_mut() else { continue };
+            hold.copies.retain(|copy| !present.contains(&copy.id));
+            for copy in &mut hold.copies {
+                copy.merge_hold = None;
+                for id in [&mut copy.id, &mut copy.moved_from] {
+                    if *id > MAX_ID {
+                        *id = moved.get(id).copied().unwrap_or(0);
+                    }
+                }
+            }
+            if hold.copies.is_empty() {
+                c.merge_hold = None;
             }
         }
         let misnamed: Vec<Id> = self.messages.iter().filter(|(k, m)| m.id != **k).map(|(k, _)| *k).collect();

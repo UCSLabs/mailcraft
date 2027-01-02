@@ -84,6 +84,12 @@ msgstr "יש שינויים שלא נשמרו ב־\"{name}\". לשמור אות�
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
 #, fuzzy
+msgid "\"{name}\" is in the contacts folder \"{folder}\", which can only be read, so it can't be merged here."
+msgstr "\"{name}\" נמצא בתיקיית אנשי הקשר \"{folder}\", הניתנת לקריאה בלבד, ולכן לא ניתן למזג אותו כאן."
+
+#. what a command says
+#: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "\"{name}\" is kept by the server of {who}. Changes made here are not sent back yet, so it can't be merged here."
 msgstr "\"{name}\" נשמר בשרת של {who}. שינויים שנעשו כאן עדיין אינם נשלחים בחזרה, ולכן לא ניתן למזג אותו כאן."
 
@@ -5712,6 +5718,12 @@ msgstr "לא ניתן היה לעדכן את {name}: {why}. התוכן הקיי�
 #, fuzzy
 msgid "Couldn't update: {why}. What it held stays."
 msgstr "לא ניתן היה לעדכן: {why}. התוכן הקיים נשמר."
+
+#. command label
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "Count Exact Copies of Contacts"
+msgstr "ספירת עותקים זהים של אנשי קשר"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
@@ -12461,6 +12473,12 @@ msgstr ""
 "כפולים"
 
 #. command label
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "Merge All Exact Copies"
+msgstr "מיזוג כל העותקים הזהים"
+
+#. command label
 #: crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "Merge Contacts"
@@ -12485,6 +12503,14 @@ msgid "Merge {n} Contact…"
 msgid_plural "Merge {n} Contacts…"
 msgstr[0] "מיזוג {n} איש קשר…"
 msgstr[1] "מיזוג {n} אנשי קשר…"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "Merge {n} Exact Copy"
+msgid_plural "Merge All {n} Exact Copies"
+msgstr[0] "מיזוג עותק זהה {n}"
+msgstr[1] "מיזוג כל {n} העותקים הזהים"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -16503,7 +16529,7 @@ msgid "Pending development"
 msgstr "בפיתוח"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_exact.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "אנשי קשר"
@@ -23143,6 +23169,12 @@ msgid "The contacts couldn't be taken in: {error}"
 msgstr "לא ניתן היה לקלוט את אנשי הקשר: {error}"
 
 #. what a command says
+#: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
+msgid "The contacts folder \"{name}\" can only be read, so it can't be merged here."
+msgstr "תיקיית אנשי הקשר \"{name}\" ניתנת לקריאה בלבד, ולכן לא ניתן למזג כאן."
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: a new contact can't be put there."
@@ -28264,6 +28296,12 @@ msgstr "למה שהועתק או נגזר אין שעה שבה ניתן להדב
 msgid "What was cut has changed since; cut it again to paste it"
 msgstr "מה שנגזר השתנה מאז; יש לגזור אותו שוב כדי להדביק"
 
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "What was merged into {name} is back beside it."
+msgstr "מה שמוזג אל {name} חזר להופיע לצידו."
+
 #. name
 #: crates/ui-egui/src/start_view.rs
 #, fuzzy
@@ -31369,6 +31407,12 @@ msgid "no calendar with id {id}"
 msgstr "אין לוח שנה עם המזהה {id}"
 
 #. what a command says
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "no contact has an exact copy"
+msgstr "לאף איש קשר אין עותק זהה"
+
+#. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
 #, fuzzy
 msgid "no contact with id {id}"
@@ -32690,7 +32734,7 @@ msgid "the connection couldn't be set up"
 msgstr "לא ניתן היה להקים את החיבור"
 
 #. what a command says
-#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
+#: crates/engine/src/cmd/contacts_merge.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_exact.rs crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "the contact is gone"
 msgstr "איש הקשר אינו קיים עוד"
@@ -35598,6 +35642,12 @@ msgstr "{name} אינו ממתין לתורו בפעולת ״שליחה/קבלה
 #, fuzzy
 msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
 msgstr "{name} שומר את כל הדואר שלו במחשב זה: רק חשבון Microsoft, חשבון שרת Exchange או חשבון IMAP שומרים חלון ממנו"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "{name} may have details that aren't shown here. They are deleted with it."
+msgstr "ייתכן שלאיש הקשר {name} יש פרטים שאינם מוצגים כאן. הם נמחקים יחד איתו."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

@@ -36,6 +36,7 @@ use serde_json::Value;
 
 use super::clock::Clocks;
 use crate::cmd::calendar::Part;
+use crate::cmd::people_exact::{self, Copies};
 use crate::{Compose, Selection, Session, ViewState, p};
 
 /// What a question is about, by the command asked for.
@@ -121,7 +122,7 @@ pub fn object(id: &str) -> Option<Object> {
         // what goes, and is described again on the yes.)
         "file.import" | "calendar.deleteAnsweredRequests" | "mail.removeImportedDuplicates" => Folder,
         // (A new contact or a change put in a contacts folder other people read, or that a server keeps.)
-        "people.delete" | "people.merge" | "people.moveToFolder" | "people.categorize" | "people.new" | "people.edit" => Contact,
+        "people.delete" | "people.merge" | "people.mergeExact" | "people.moveToFolder" | "people.categorize" | "people.new" | "people.edit" => Contact,
         "tasks.delete" | "tasks.edit" | "tasks.recurrence" | "tasks.complete" | "tasks.categorize" | "tasks.new" => Task,
         // A calendar command that writes to people is asked about whatever it is (`classify`).
         "calendar.forward" | "calendar.propose" | "calendar.delete" | "people.meeting" | "ui.joinMeeting" => Event,
@@ -289,6 +290,14 @@ pub struct Shown {
     /// The time zones the question was asked by: a time in it is another moment by others, whether
     /// its words change with them or not.
     clocks: Clocks,
+    /// For Merge All Exact Copies: which contacts it keeps and which it deletes (the question only
+    /// counts them).
+    exact: Vec<Copies>,
+}
+
+/// The contacts `people.mergeExact` acts on, as they are now; none for any other command.
+fn exact(s: &Session, id: &str) -> Vec<Copies> {
+    if id == "people.mergeExact" { people_exact::find(s) } else { Vec::new() }
 }
 
 #[derive(Clone, Debug)]
@@ -453,6 +462,7 @@ impl Shown {
             messages: messages(s, object, params),
             encryption,
             clocks: Clocks::now(s, params),
+            exact: exact(s, id),
         })
     }
 
@@ -516,7 +526,7 @@ impl Shown {
         if super::kept::into_sent(s, id, params).iter().any(|now| !self.into_sent.contains(now)) {
             return changed();
         }
-        if people(s, id, self.object, params) != self.people || dav_identity(&self.keys, s, id, params) != self.dav {
+        if people(s, id, self.object, params) != self.people || dav_identity(&self.keys, s, id, params) != self.dav || exact(s, id) != self.exact {
             return changed();
         }
         // (A Move isn't described again, below: what it puts in an Outbox is held to what was said

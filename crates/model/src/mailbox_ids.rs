@@ -148,6 +148,8 @@ impl Mailbox {
             see(c.moved_from);
             see(c.folder);
             see(c.origin.account);
+            // (One merged into it whose server doesn't have that yet: it may be back.)
+            super::merged_ids(c).for_each(&mut *see);
         }
         for e in self.events.values() {
             see(e.calendar);

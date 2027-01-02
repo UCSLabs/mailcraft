@@ -88,6 +88,12 @@ msgstr "A(z) „{name}” mentetlen módosításokat tartalmaz. Menti őket?"
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
 #, fuzzy
+msgid "\"{name}\" is in the contacts folder \"{folder}\", which can only be read, so it can't be merged here."
+msgstr "„{name}” a(z) „{folder}” névjegymappában van, amely csak olvasható, ezért itt nem egyesíthető."
+
+#. what a command says
+#: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "\"{name}\" is kept by the server of {who}. Changes made here are not sent back yet, so it can't be merged here."
 msgstr "A(z) „{name}” névjegyet a(z) {who} kiszolgálója tárolja. A helyi módosítások egyelőre nem szinkronizálhatók vissza, ezért itt nem egyesíthető."
 
@@ -5708,6 +5714,12 @@ msgstr "A(z) {name} nem frissíthető: {why}. A meglévő tartalom megmarad."
 #, fuzzy
 msgid "Couldn't update: {why}. What it held stays."
 msgstr "Nem frissíthető: {why}. A meglévő tartalom megmarad."
+
+#. command label
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "Count Exact Copies of Contacts"
+msgstr "Névjegyek pontos másolatainak megszámlálása"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
@@ -12443,6 +12455,12 @@ msgstr ""
 "egyesítése"
 
 #. command label
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "Merge All Exact Copies"
+msgstr "Minden pontos másolat egyesítése"
+
+#. command label
 #: crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "Merge Contacts"
@@ -12467,6 +12485,14 @@ msgid "Merge {n} Contact…"
 msgid_plural "Merge {n} Contacts…"
 msgstr[0] "{n} névjegy egyesítése…"
 msgstr[1] "{n} névjegy egyesítése…"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "Merge {n} Exact Copy"
+msgid_plural "Merge All {n} Exact Copies"
+msgstr[0] "{n} pontos másolat egyesítése"
+msgstr[1] "Mind a(z) {n} pontos másolat egyesítése"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -16481,7 +16507,7 @@ msgid "Pending development"
 msgstr "Fejlesztés alatt"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_exact.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "Névjegyek"
@@ -23111,6 +23137,12 @@ msgid "The contacts couldn't be taken in: {error}"
 msgstr "A kontaktlencséket nem lehetett felvenni: {error}"
 
 #. what a command says
+#: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
+msgid "The contacts folder \"{name}\" can only be read, so it can't be merged here."
+msgstr "A(z) „{name}” névjegymappa csak olvasható, ezért itt nem egyesíthető."
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: a new contact can't be put there."
@@ -28230,6 +28262,12 @@ msgstr "Aminek a másolata vagy kivágása megtörtént, annak nincs időpontja 
 msgid "What was cut has changed since; cut it again to paste it"
 msgstr "Ami ki lett vágva, azóta megváltozott; vágja ki újra a beillesztéshez"
 
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "What was merged into {name} is back beside it."
+msgstr "Amit ezzel egyesítettek: {name}, ismét mellette van."
+
 #. name
 #: crates/ui-egui/src/start_view.rs
 #, fuzzy
@@ -31329,6 +31367,12 @@ msgid "no calendar with id {id}"
 msgstr "nincs ilyen azonosítójú naptár: {id}"
 
 #. what a command says
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "no contact has an exact copy"
+msgstr "egyik névjegynek sincs pontos másolata"
+
+#. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
 #, fuzzy
 msgid "no contact with id {id}"
@@ -32650,7 +32694,7 @@ msgid "the connection couldn't be set up"
 msgstr "A kapcsolat nem volt beépítve."
 
 #. what a command says
-#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
+#: crates/engine/src/cmd/contacts_merge.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_exact.rs crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "the contact is gone"
 msgstr "A kapcsolat eltűnt."
@@ -35558,6 +35602,12 @@ msgstr "{name} nem várja, hogy a Send/Receive"
 #, fuzzy
 msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
 msgstr "{name} minden levelét ezen a számítógépen tartja: csak a Microsoft-, az Exchange-kiszolgáló- vagy az IMAP-fiók tart belőlük ablakot"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "{name} may have details that aren't shown here. They are deleted with it."
+msgstr "{name}: lehetnek itt nem látható adatai. Ezek vele együtt törlődnek."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

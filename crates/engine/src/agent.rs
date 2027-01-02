@@ -49,6 +49,7 @@ pub(crate) mod kept;
 pub mod switch;
 
 use crate::cmd::compose::{LEAVING, draft_gone};
+use crate::cmd::people_exact;
 use crate::composing::BegunBy;
 use crate::{Session, p};
 use said::addresses;
@@ -496,6 +497,7 @@ const SAFE: &[&str] = &[
     "people.email",
     "people.fromMessage",
     "people.findDuplicates",
+    "people.exactDuplicates",
     // A meeting as calendar.newMeeting ("send": true is asked about, `classify`); a message
     // opened for the owner to send.
     "people.meeting",
@@ -637,6 +639,8 @@ const DELETE: &[&str] = &[
     "people.delete",
     // A merge removes the contacts merged into the kept one.
     "people.merge",
+    // And one of all exact copies, those copies.
+    "people.mergeExact",
     // A move into another contacts folder (#1144) deletes the contacts where they were, on that
     // account's server too, once the new folder has them.
     "people.moveToFolder",
@@ -2465,9 +2469,9 @@ fn also_besides(s: &Session, id: &str, params: &Value, class: Class) -> Vec<Clas
         }
         // Its server invites everybody in what is moved there.
         "calendar.moveToAccount" if class != Class::Send && p::bool(params, "send") == Some(true) => vec![Class::Send],
-        // Moved among the contacts a server keeps, what an agent made or changed is
+        // Moved among the contacts a server keeps, or merged into one of them, what an agent made or changed is
         // more than a delete.
-        "people.moveToFolder" if class == Class::Delete && kept::carries(s, id, params) => vec![Class::Send],
+        "people.moveToFolder" | "people.merge" if class == Class::Delete && kept::carries(s, id, params) => vec![Class::Send],
         // A category a to-do in a shared list has is deleted as `send` asks; one that goes from
         // Outlook too, where an undo only makes it anew, needs Delete as well (#661).
         "category.remove" if class != Class::Delete && removes_in_outlook(s, params) => vec![Class::Delete],
@@ -4163,13 +4167,22 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 |c: Option<u64>| c.and_then(|c| s.mailbox.contact(c)).map(|c| quoted_name(&c.shown_name(80))).unwrap_or_else(|| "(none)".to_string());
             let others: Vec<String> = params.get("others").and_then(Value::as_array).into_iter().flatten().map(|o| name(p::whole(o))).collect();
             format!(
-                "merge {} into the contact {} and permanently delete them; contacts don't go to Deleted Items",
+                "merge {} into the contact {} and permanently delete them; contacts don't go to Deleted Items{}",
                 if others.is_empty() {
                     "(no contacts)".to_string()
                 } else {
                     format!("{} ({})", plural(others.len(), "{n} contact", "{n} contacts"), all(&others))
                 },
-                name(p::id(params, "keep"))
+                name(p::id(params, "keep")),
+                kept::carried_said(s, id, params)
+            )
+        }
+        "people.mergeExact" => {
+            let (people, copies) = people_exact::counts(&people_exact::find(s));
+            format!(
+                "merge the exact copies of {} and permanently delete {}, on their servers too; contacts don't go to Deleted Items",
+                plural(people, "{n} contact", "{n} contacts"),
+                plural(copies, "{n} copy", "{n} copies")
             )
         }
         "people.moveToFolder" => {
@@ -5268,41 +5281,45 @@ pub(crate) fn overstep(id: &str, before: &Mailbox, after: &Mailbox, writing: Opt
 /// file). A merge also preserves any existing mark, even when the owner runs it.
 /// [`Session::run`](crate::Session::run) checks what agents do.
 /// `opened`: another mailbox is in view, whose contacts nobody marked may well be the owner's: what
-/// they tell is in doubt, so that it raises the warnings and quiets none.
+/// they tell is in doubt, so that it raises the warnings and quiets none. So are those merged into
+/// another there, which come back when its server hasn't the merge.
 pub(crate) fn mark_agent_contacts(before: &Mailbox, after: &mut Mailbox, opened: bool) {
     // What it tells the warnings: the addresses, each with the contact's name.
     let tells = |c: &mailcraft_model::Contact| -> std::collections::BTreeSet<(String, String)> {
         c.known_addresses().into_iter().filter(|(address, _)| !address.is_empty()).collect()
     };
-    let marked: Vec<Id> = after
-        .contacts
-        .iter()
-        .filter_map(|(id, c)| {
-            let old = before.contacts.get(id);
-            let mark = match old {
-                // (Not touched: most commands touch no contact, and the copy shares what they leave.)
-                Some(old) if std::sync::Arc::ptr_eq(old, c) => return None,
-                // One the agent's command brought marked (from a file) or left marked: what it
-                // tells the warnings is set again here, never taken from the file.
-                _ if c.by_agent => true,
-                None => !tells(c).is_empty(),
-                // A contact the agent's command replaced keeps what it was: the agent's stays the agent's
-                // (the same file opened a second time brings it back unmarked, with the same addresses).
-                // Re-marking after an undo or redo of an owner-confirmed agent contact is deliberate: it errs
-                // toward not trusting.
-                Some(old) if old.by_agent => true,
-                // An address more, one less, or another name: any of them changes whom the
-                // warnings know, and they go on knowing whom the owner had.
-                Some(old) => tells(old) != tells(c),
-            };
-            mark.then_some(*id)
-        })
-        .collect();
+    let agents = |old: Option<&mailcraft_model::Contact>, c: &mailcraft_model::Contact| match old {
+        // One the agent's command brought marked (from a file) or left marked: what it
+        // tells the warnings is set again here, never taken from the file.
+        _ if c.by_agent => true,
+        None => !tells(c).is_empty(),
+        // A contact the agent's command replaced keeps what it was: the agent's stays the agent's
+        // (the same file opened a second time brings it back unmarked, with the same addresses).
+        // Re-marking after an undo or redo of an owner-confirmed agent contact is deliberate: it errs
+        // toward not trusting.
+        Some(old) if old.by_agent => true,
+        // An address more, one less, or another name: any of them changes whom the
+        // warnings know, and they go on knowing whom the owner had.
+        Some(old) => tells(old) != tells(c),
+    };
+    // (Not touched: most commands touch no contact, and the copy shares what they leave.)
+    let touched = |id: &Id, c| before.contacts.get(id).is_none_or(|old| !std::sync::Arc::ptr_eq(old, c));
+    let marked: Vec<Id> = after.contacts.iter().filter(|(id, c)| touched(id, c) && agents(before.contact(**id), c)).map(|(id, _)| *id).collect();
     for id in marked {
         // (What the owner had given it, and what may be theirs.)
         if let Ok(c) = after.contact_mut(id) {
             let old = before.contacts.get(&id).map(std::sync::Arc::as_ref);
             if opened { c.mark_opened(old) } else { c.mark_by_agent(old) }
+        }
+    }
+    let holding: Vec<Id> = after.contacts.values().filter(|c| opened && c.merge_hold.is_some()).map(|c| c.id).collect();
+    for id in holding {
+        let hold = after.contact_mut(id).ok().and_then(|c| c.merge_hold.as_deref_mut());
+        for copy in hold.into_iter().flat_map(|hold| &mut hold.copies) {
+            let old = before.contact(copy.id);
+            if agents(old, copy) {
+                copy.mark_opened(old);
+            }
         }
     }
 }

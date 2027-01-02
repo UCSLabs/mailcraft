@@ -85,6 +85,12 @@ msgstr "„{name}“ obsahuje neuložené změny. Uložit je?"
 #. what a command says
 #: crates/engine/src/cmd/people_merge.rs
 #, fuzzy
+msgid "\"{name}\" is in the contacts folder \"{folder}\", which can only be read, so it can't be merged here."
+msgstr "„{name}“ je ve složce kontaktů „{folder}“, která je jen pro čtení, takže zde nelze sloučit."
+
+#. what a command says
+#: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
 msgid "\"{name}\" is kept by the server of {who}. Changes made here are not sent back yet, so it can't be merged here."
 msgstr "„{name}“ uchovává server účtu {who}. Změny provedené zde se zatím neodesílají zpět, takže to zde nelze sloučit."
 
@@ -5718,6 +5724,12 @@ msgstr "{name} se nepodařilo aktualizovat: {why}. Původní obsah zůstává."
 #, fuzzy
 msgid "Couldn't update: {why}. What it held stays."
 msgstr "Nepodařilo se aktualizovat: {why}. Původní obsah zůstává."
+
+#. command label
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "Count Exact Copies of Contacts"
+msgstr "Spočítat přesné kopie kontaktů"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs
@@ -12485,6 +12497,12 @@ msgstr ""
 "duplicity"
 
 #. command label
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "Merge All Exact Copies"
+msgstr "Sloučit všechny přesné kopie"
+
+#. command label
 #: crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "Merge Contacts"
@@ -12510,6 +12528,15 @@ msgid_plural "Merge {n} Contacts…"
 msgstr[0] "Sloučit {n} kontakt…"
 msgstr[1] "Sloučit {n} kontakty…"
 msgstr[2] "Sloučit {n} kontaktů…"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "Merge {n} Exact Copy"
+msgid_plural "Merge All {n} Exact Copies"
+msgstr[0] "Sloučit {n} přesnou kopii"
+msgstr[1] "Sloučit všechny {n} přesné kopie"
+msgstr[2] "Sloučit všech {n} přesných kopií"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -16530,7 +16557,7 @@ msgid "Pending development"
 msgstr "Čeká na vývoj"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_exact.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "Lidé"
@@ -23179,6 +23206,12 @@ msgid "The contacts couldn't be taken in: {error}"
 msgstr "Kontakty nešlo převzít: {error}"
 
 #. what a command says
+#: crates/engine/src/cmd/people_merge.rs
+#, fuzzy
+msgid "The contacts folder \"{name}\" can only be read, so it can't be merged here."
+msgstr "Složka kontaktů „{name}“ je jen pro čtení, takže zde nelze sloučit."
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: a new contact can't be put there."
@@ -28329,6 +28362,12 @@ msgstr "To, co bylo zkopírováno nebo vyjmuto, nemá čas, kam by se dalo vlož
 msgid "What was cut has changed since; cut it again to paste it"
 msgstr "To, co bylo vyjmuto, se mezitím změnilo; vyjměte to znovu, abyste to mohli vložit"
 
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "What was merged into {name} is back beside it."
+msgstr "To, co bylo sloučeno do kontaktu {name}, je zpět vedle něj."
+
 #. name
 #: crates/ui-egui/src/start_view.rs
 #, fuzzy
@@ -31440,6 +31479,12 @@ msgid "no calendar with id {id}"
 msgstr "žádný kalendář s id {id}"
 
 #. what a command says
+#: crates/engine/src/cmd/people_exact.rs
+#, fuzzy
+msgid "no contact has an exact copy"
+msgstr "žádný kontakt nemá přesnou kopii"
+
+#. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/print_views.rs
 #, fuzzy
 msgid "no contact with id {id}"
@@ -32762,7 +32807,7 @@ msgid "the connection couldn't be set up"
 msgstr "připojení se nepodařilo navázat"
 
 #. what a command says
-#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
+#: crates/engine/src/cmd/contacts_merge.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_exact.rs crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "the contact is gone"
 msgstr "kontakt už neexistuje"
@@ -35674,6 +35719,12 @@ msgstr "{name} nečeká na řadu v Odeslat/přijmout"
 #, fuzzy
 msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
 msgstr "{name} uchovává všechnu poštu v tomto počítači: okno pošty uchovává jen účet Microsoft, serveru Exchange nebo IMAP"
+
+#. interface
+#: crates/ui-egui/src/merge_contacts.rs
+#, fuzzy
+msgid "{name} may have details that aren't shown here. They are deleted with it."
+msgstr "{name} může mít údaje, které se zde nezobrazují. Odstraní se s ním."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

@@ -763,12 +763,18 @@ impl Mailbox {
                 events.extend(self.events.values().filter(|e| moved.contains(e.origin.id.as_str())).map(|e| e.id));
             }
         }
+        let mut contacts: BTreeSet<Id> = self.contact_changes.iter().map(|c| c.contact).collect();
+        // (Contacts merged into another come back when its server hasn't the merge, and are then to be
+        // made on their own server again.)
+        if !updated {
+            contacts.extend(self.contacts.values().filter_map(|c| c.merge_hold.as_deref()).flat_map(|hold| &hold.copies).map(|c| c.id));
+        }
         // (A snooze or a reminder that waits for its time alone is nothing that waited to be sent.)
         let mut mail = false;
         self.each_mail_waiting(&mut |w| mail |= !updated || !w.acts.iter().all(|a| matches!(a, HeldAct::Return | HeldAct::FlagLater)));
         self.from_file = FromFile {
             events,
-            contacts: self.contact_changes.iter().map(|c| c.contact).collect(),
+            contacts,
             tasks: self.tasks.values().filter(|t| task_waits(t)).map(|t| t.id).collect(),
             // (One with nothing known of what the server last had may differ once that is read.)
             rules: self.rules.iter().filter(|r| rule_waits(r) || (!updated && r.synced_empty())).map(|r| r.id).collect(),
@@ -1067,6 +1073,7 @@ impl Mailbox {
             tasks_awaiting_message: _,
             moved_across: _,
             gone_with_folders: _,
+            contacts_merged: _,
         } = self;
         let places = Places::of(self);
         for m in messages.values() {

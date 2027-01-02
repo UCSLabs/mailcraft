@@ -192,3 +192,120 @@ fn unticking_a_contact_drops_the_fields_chosen_from_it() {
     d.leave_out(out);
     assert_eq!(d.picks.keys().collect::<Vec<_>>(), ["emails"]);
 }
+
+#[test]
+fn every_exact_copy_goes_with_one_click_and_the_groups_left_follow() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut app = app();
+    let same = |first: &str| Contact { first: first.into(), emails: vec![Labeled::new("work", "exact@dup.example")], ..Default::default() };
+    let copies: Vec<Id> = (0..3).map(|_| app.session.mailbox.add_contact(same("Rowan"))).collect();
+    let other = app.session.mailbox.add_contact(same("R."));
+    let before = app.session.mailbox.contacts.clone();
+    // Contacts picked together are merged alone.
+    let picked = MergeContacts::open(&app, &json!({"ids": copies})).unwrap();
+    assert!(picked.picked && picked.exact.counted == Some((1, 2)));
+    let mut h = window(app);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+    assert_eq!(h.state().session.mailbox.contacts, before);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Merge All 2 Exact Copies").click();
+    h.run_steps(4);
+    let here = |h: &Harness<'static, MailApp>| h.state().session.mailbox.contacts.keys().copied().collect::<Vec<_>>();
+    assert!(here(&h).contains(&copies[0]) && here(&h).contains(&other) && !here(&h).contains(&copies[1]) && !here(&h).contains(&copies[2]));
+    assert!(h.query_by_label("Merge All 2 Exact Copies").is_none());
+    // The two that aren't the same are the group shown now; the keyboard merges neither.
+    assert_eq!(kept(&h), copies[0]);
+    for key in [egui::Key::Enter, egui::Key::Space] {
+        h.key_press(key);
+        h.run_steps(4);
+    }
+    assert!(here(&h).contains(&other));
+    h.state_mut().run("edit.undo", json!({})).unwrap();
+    h.run_steps(4);
+    assert_eq!(h.state().session.mailbox.contacts, before);
+    assert!(h.query_by_label("Merge All 2 Exact Copies").is_some(), "counted again");
+}
+
+/// An address book that may only be read has no copies to merge; when its server lets it be changed
+/// while the window is open, and nothing else is new, they are counted.
+#[test]
+fn the_copies_of_an_address_book_are_counted_once_it_may_be_changed() {
+    use mailcraft_model::{DavAsk, DavCalendar, DavChange, DavDownload, DavListing, DavRead, DavReadState};
+    let dir = std::env::temp_dir().join(format!("mailcraft-merge-rights-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut app = app();
+    app.session.path = Some(dir.join("box.mailcraft"));
+    (app.session.dav_enabled, app.session.dav_writes) = (true, true);
+    let account = json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}});
+    let id = app.execute("account.add", account).unwrap()["id"].as_u64().unwrap();
+    let book = "https://cards.example.org/ada/people/";
+    app.execute("account.davSet", json!({"id": id, "contactHomes": ["https://cards.example.org/ada/"]})).unwrap();
+    mailcraft_engine::cmd::dav_account::answer_sending(&mut app.session, id, Some(true), Some(true)).unwrap();
+    let asked = app.session.run("sync.davRequest", &json!({"contacts": true, "account": id})).unwrap();
+    let ask: DavAsk = serde_json::from_value(asked["ask"].clone()).unwrap();
+    let take = |app: &mut MailApp, read_only: bool, collections: Vec<DavRead>| {
+        let calendars = vec![DavCalendar { href: book.into(), name: "People".into(), read_only, ..Default::default() }];
+        let download = DavDownload {
+            account: id,
+            email: ask.email.clone(),
+            server: ask.server.clone(),
+            generation: ask.generation,
+            contacts: true,
+            listing: Some(DavListing { calendars, complete: true, capped: false }),
+            collections,
+            ..Default::default()
+        };
+        app.session.run("sync.applyDav", &json!({"result": download})).unwrap();
+    };
+    let cards = ["a", "b"].map(|name| {
+        let raw = format!("BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{name}\r\nFN:Grace Example\r\nEND:VCARD\r\n");
+        DavChange { href: format!("{book}{name}.vcf"), etag: format!("\"{name}\""), raw: Some(raw), gone: false }
+    });
+    let members = Some(cards.iter().map(|c| c.href.clone()).collect());
+    let read = DavRead { href: book.into(), state: DavReadState::Read, complete: true, changes: cards.into(), members, ..Default::default() };
+    take(&mut app, true, vec![read]);
+    let counted = |d: &mut MergeContacts, app: &MailApp| {
+        while !d.exact.refresh(app) {}
+        d.exact.counted
+    };
+    let mut d = MergeContacts::open(&app, &json!({})).unwrap();
+    assert_eq!(counted(&mut d, &app), Some((0, 0)));
+    for (read_only, count) in [(false, (1, 1)), (true, (0, 0))] {
+        take(&mut app, read_only, Vec::new());
+        assert_eq!(counted(&mut d, &app), Some(count), "read only: {read_only}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn copies_without_an_address_have_the_button_too() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut app = app();
+    for _ in 0..2 {
+        app.session.mailbox.add_contact(Contact { first: "Nameonly".into(), ..Default::default() });
+    }
+    let mut h = window(app);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Merge 1 Exact Copy").click();
+    h.run_steps(4);
+    assert_eq!(h.state().session.mailbox.contacts.values().filter(|c| c.first == "Nameonly").count(), 1);
+    assert!(matches!(h.state().dialog, Some(Dialog::MergeContacts(_))));
+}
+
+#[test]
+fn a_contact_that_goes_with_more_than_the_window_shows_is_named() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut app = app();
+    let png = [b"\x89PNG\r\n\x1a\n".as_slice(), &[1; 40]].concat();
+    let picture = |byte: u8| mailcraft_model::ContactPicture::new([png.as_slice(), &[byte]].concat());
+    let same = |picture| Contact { first: "Rowan".into(), emails: vec![Labeled::new("work", "two@dup.example")], picture, ..Default::default() };
+    let ids: Vec<Id> = [1, 1, 2].map(|byte| app.session.mailbox.add_contact(same(picture(byte)))).to_vec();
+    let mut h = window(app);
+    let more = "Rowan may have details that aren't shown here. They are deleted with it.";
+    let nothing = "Their details are the same; the kept contact loses nothing.";
+    assert_eq!(kept(&h), ids[0]);
+    assert!(h.query_all_by_label(more).count() == 1 && h.query_by_label(nothing).is_none(), "only the one with another picture");
+    let Some(Dialog::MergeContacts(d)) = &mut h.state_mut().dialog else { panic!() };
+    d.leave_out(ids[2]);
+    h.run_steps(4);
+    assert!(h.query_by_label(more).is_none() && h.query_by_label(nothing).is_some());
+}
