@@ -319,6 +319,32 @@ fn an_agents_own_click_on_send_asks() {
     assert!(h.state().session.all_composing().next().unwrap().agent_started);
 }
 
+/// The card look's Send over the message goes past the same judge: an agent's click on it asks, the
+/// owner's does nothing before the message has stood in front for a moment, and then sends.
+#[test]
+fn the_card_looks_send_button_over_the_message_is_judged_too() {
+    let agents_in_cards = || {
+        let mut h = window();
+        h.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+        h.run_steps(4);
+        agents(&mut h);
+        // (The one over the message, below the ribbon's.)
+        let button = h.query_all_by_label("Send").map(|b| b.rect()).max_by(|a, b| a.min.y.total_cmp(&b.min.y)).expect("Send");
+        (h, button.center())
+    };
+    let (mut h, at) = agents_in_cards();
+    press_at(&mut h, at);
+    assert!(gone(h.state(), "Plans") == 0 && h.state().dialog.is_none(), "too soon: nothing");
+    h.run_steps(45);
+    press_at(&mut h, at);
+    assert!(gone(h.state(), "Plans") == 1 && asked(&h).is_none(), "the owner's click sends");
+
+    let (mut h, at) = agents_in_cards();
+    h.run_steps(45);
+    input(&mut h, "ui.click", json!({"x": at.x, "y": at.y}));
+    assert!(asked(&h).is_some() && gone(h.state(), "Plans") == 0, "an agent's click asks");
+}
+
 /// The owner's own message, which no agent touched, goes at once with the keyboard, whatever an agent did
 /// beside it.
 #[test]

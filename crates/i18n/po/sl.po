@@ -6931,7 +6931,7 @@ msgid "Draft"
 msgstr "Osnutek"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Draft saved"
 msgstr "Osnutek je shranjen"
@@ -13040,7 +13040,7 @@ msgid "More"
 msgstr "Več"
 
 #. interface
-#: crates/ui-egui/src/mail_view/context_menu.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "More Actions"
 msgstr "Več dejanj"
@@ -18045,8 +18045,8 @@ msgstr "Želite s tega računalnika odstraniti svoj ključ {format} za {who}? Iz
 msgid "Remove {domain}"
 msgstr "Odstrani {domain}"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Remove {name}"
 msgstr "Odstrani {name}"
@@ -19564,7 +19564,7 @@ msgid "Send Later"
 msgstr "Pošlji pozneje"
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Send Later…"
 msgstr "Pošlji pozneje…"

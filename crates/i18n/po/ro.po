@@ -6920,7 +6920,7 @@ msgid "Draft"
 msgstr "Ciornă"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Draft saved"
 msgstr "Ciornă salvată"
@@ -13010,7 +13010,7 @@ msgid "More"
 msgstr "Mai multe"
 
 #. interface
-#: crates/ui-egui/src/mail_view/context_menu.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "More Actions"
 msgstr "Mai multe acțiuni"
@@ -18012,8 +18012,8 @@ msgstr "Eliminați de pe acest computer cheia {format} pentru {who}? Este ștear
 msgid "Remove {domain}"
 msgstr "Elimină {domain}"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Remove {name}"
 msgstr "Eliminați {name}"
@@ -19528,7 +19528,7 @@ msgid "Send Later"
 msgstr "Trimite mai târziu"
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Send Later…"
 msgstr "Trimite mai târziu…"

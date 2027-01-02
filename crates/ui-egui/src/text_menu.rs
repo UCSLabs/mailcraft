@@ -176,6 +176,12 @@ fn menu_layer(id: Id) -> LayerId {
     LayerId::new(Order::Foreground, id.with("popup"))
 }
 
+/// Whether the text `id` has its menu up, or the menu is still busy with it: a text shown some
+/// other way while it hasn't the keyboard (the card look's chips) stays a field meanwhile.
+pub(crate) fn menu_up(ctx: &Context, id: Id) -> bool {
+    busy(ctx, id) || ctx.memory(|m| m.areas().visible_last_frame(&menu_layer(id)))
+}
+
 /// Whether the pointer is on the menu of the text `id`, by what was last drawn.
 fn on_menu(ctx: &Context, id: Id) -> bool {
     ctx.input(|i| i.pointer.interact_pos()).and_then(|pos| ctx.layer_id_at(pos)) == Some(menu_layer(id))

@@ -5741,7 +5741,7 @@ msgid "Draft"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/lib.rs
 msgid "Draft saved"
 msgstr ""
 
@@ -10774,7 +10774,7 @@ msgid "More"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/mail_view/context_menu.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/context_menu.rs
 msgid "More Actions"
 msgstr ""
 
@@ -14914,8 +14914,8 @@ msgstr ""
 msgid "Remove {domain}"
 msgstr ""
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
 msgid "Remove {name}"
 msgstr ""
 
@@ -16160,7 +16160,7 @@ msgid "Send Later"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/send_later.rs
 msgid "Send Later…"
 msgstr ""
 

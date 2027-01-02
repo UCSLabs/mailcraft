@@ -6903,7 +6903,7 @@ msgid "Draft"
 msgstr "草稿"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Draft saved"
 msgstr "草稿已保存"
@@ -12959,7 +12959,7 @@ msgid "More"
 msgstr "更多"
 
 #. interface
-#: crates/ui-egui/src/mail_view/context_menu.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "More Actions"
 msgstr "更多操作"
@@ -17951,8 +17951,8 @@ msgstr "从这台计算机移除 {who} 的 {format} 密钥吗？密钥将从系�
 msgid "Remove {domain}"
 msgstr "移除 {domain}"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Remove {name}"
 msgstr "删除 {name}"
@@ -19461,7 +19461,7 @@ msgid "Send Later"
 msgstr "稍后发送"
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Send Later…"
 msgstr "稍后发送…"

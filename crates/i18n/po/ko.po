@@ -6905,7 +6905,7 @@ msgid "Draft"
 msgstr "임시"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Draft saved"
 msgstr "초안이 저장되었습니다."
@@ -12964,7 +12964,7 @@ msgid "More"
 msgstr "더보기"
 
 #. interface
-#: crates/ui-egui/src/mail_view/context_menu.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "More Actions"
 msgstr "추가 작업"
@@ -17958,8 +17958,8 @@ msgstr "이 컴퓨터에서 {who}의 {format} 키를 제거하시겠습니까? �
 msgid "Remove {domain}"
 msgstr "{domain} 제거"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Remove {name}"
 msgstr "{name} 삭제"
@@ -19468,7 +19468,7 @@ msgid "Send Later"
 msgstr "나중에 보내기"
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Send Later…"
 msgstr "나중에 보내기…"

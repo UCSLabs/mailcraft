@@ -6916,7 +6916,7 @@ msgid "Draft"
 msgstr "Luonnos"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Draft saved"
 msgstr "Luonnos tallennettu"
@@ -12990,7 +12990,7 @@ msgid "More"
 msgstr "Lisää"
 
 #. interface
-#: crates/ui-egui/src/mail_view/context_menu.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "More Actions"
 msgstr "Lisää toimintoja"
@@ -17987,8 +17987,8 @@ msgstr "Poistetaanko {format}-avaimesi ({who}) tästä tietokoneesta? Se poistet
 msgid "Remove {domain}"
 msgstr "Poista {domain}"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Remove {name}"
 msgstr "Poista {name}"
@@ -19500,7 +19500,7 @@ msgid "Send Later"
 msgstr "Lähetä myöhemmin"
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Send Later…"
 msgstr "Lähetä myöhemmin…"

@@ -584,6 +584,11 @@ pub(crate) fn overlay_scroll_style(ui: &mut Ui, t: &Tokens) {
     (widgets.active.bg_fill, widgets.active.corner_radius) = (ink.lerp_to_gamma(t.text, 0.6), round);
 }
 
+/// How wide `text` is in `font`.
+fn text_w_font(ui: &Ui, text: &str, font: &egui::FontId) -> f32 {
+    ui.ctx().fonts_mut(|f| f.layout_no_wrap(text.to_string(), font.clone(), Color32::WHITE).size().x)
+}
+
 /// A bare icon button (pane toolbars, the title bar). `true` on the frame it is clicked.
 pub fn icon_button(ui: &mut Ui, icon: &str, tip: &str, size: f32, enabled: bool) -> Response {
     let t = Tokens::get(ui.ctx());
@@ -667,6 +672,24 @@ pub fn danger_button(ui: &mut Ui, label: &str, min_size: egui::Vec2) -> Response
 /// How wide a filled button is with this label.
 pub(crate) fn primary_button_width(ui: &Ui, label: &str) -> f32 {
     text_w(ui, label, 12.5).max(44.0) + 26.0
+}
+
+/// [`primary_button`] with an icon before its label and `height` high: the card look's Send over
+/// a message being written, as the design has it.
+pub fn primary_icon_button(ui: &mut Ui, icon: &str, label: &str, height: f32) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let (r, resp) = ui.allocate_exact_size(vec2(primary_icon_button_width(ui, label), height), Sense::click());
+    let fill = if resp.hovered() { t.accent_text } else { t.accent };
+    ui.painter().rect_filled(r, f32::from(t.control_radius), fill);
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 12.0 + 8.0, r.center().y), vec2(16.0, 16.0)), icon, t.on_accent, t.on_accent);
+    ui.painter().text(pos2(r.min.x + 12.0 + 16.0 + 6.0, r.center().y), Align2::LEFT_CENTER, label, crate::theme::medium(13.0), t.on_accent);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    resp
+}
+
+/// How wide [`primary_icon_button`] is with this label.
+pub(crate) fn primary_icon_button_width(ui: &Ui, label: &str) -> f32 {
+    text_w_font(ui, label, &crate::theme::medium(13.0)) + 12.0 + 16.0 + 6.0 + 14.0
 }
 
 /// A button with an outline, for what leaves a dialog without committing anything (Close).

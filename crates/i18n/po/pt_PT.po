@@ -6913,7 +6913,7 @@ msgid "Draft"
 msgstr "Rascunho"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Draft saved"
 msgstr "Rascunho salvo"
@@ -12986,7 +12986,7 @@ msgid "More"
 msgstr "Mais"
 
 #. interface
-#: crates/ui-egui/src/mail_view/context_menu.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "More Actions"
 msgstr "Mais Ações"
@@ -17985,8 +17985,8 @@ msgstr "Remover sua chave {format} de {who} deste computador? É eliminada do ar
 msgid "Remove {domain}"
 msgstr "Remover {domain}"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Remove {name}"
 msgstr "Remover {name}"
@@ -19498,7 +19498,7 @@ msgid "Send Later"
 msgstr "Enviar Depois"
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Send Later…"
 msgstr "Enviar Depois…"

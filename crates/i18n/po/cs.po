@@ -6920,7 +6920,7 @@ msgid "Draft"
 msgstr "Koncept"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Draft saved"
 msgstr "Koncept uložen"
@@ -13012,7 +13012,7 @@ msgid "More"
 msgstr "Další"
 
 #. interface
-#: crates/ui-egui/src/mail_view/context_menu.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/context_menu.rs
 #, fuzzy
 msgid "More Actions"
 msgstr "Další akce"
@@ -18014,8 +18014,8 @@ msgstr "Odebrat z tohoto počítače váš klíč {format} pro {who}? Odstraní 
 msgid "Remove {domain}"
 msgstr "Odebrat {domain}"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Remove {name}"
 msgstr "Odebrat {name}"
@@ -19530,7 +19530,7 @@ msgid "Send Later"
 msgstr "Odeslat později"
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Send Later…"
 msgstr "Odeslat později…"
