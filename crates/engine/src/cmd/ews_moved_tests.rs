@@ -358,6 +358,59 @@ fn a_run_that_gave_way_is_a_run() {
     assert_eq!(under(&s, "N2").unwrap().flag, FlagStatus::Flagged);
 }
 
+/// A copy came, and the message was still in its folder, in a run that broke off: the copy isn't the
+/// message moved, when that is deleted later.
+#[test]
+fn a_copy_that_came_in_a_run_that_broke_off_is_given_nothing() {
+    for broke_off in [false, true] {
+        let (mut s, account, a, _) = start();
+        ask(&mut s, account, false);
+        let pages = vec![inbox_without(&[]), first_page("F5", vec![moved("N1", "F5")])];
+        took(&mut s, account, EwsMailResult { pages, partial: true, ..piece(account) });
+        if broke_off {
+            s.end_run_unfinished(account);
+        } else {
+            took(&mut s, account, EwsMailResult { whole: true, ..piece(account) });
+        }
+        s.run("mail.flag", &json!({"ids": [a]})).unwrap();
+        ask(&mut s, account, false);
+        let messages = gone(&s, account);
+        let pages = vec![EwsMessagePage { from: "S2".into(), state: "S3".into(), ..inbox_without(&["A1"]) }];
+        let said = took(&mut s, account, EwsMailResult { messages, pages, whole: true, ..piece(account) });
+        assert_eq!(errors(&said), [NO_FLAG], "broke off: {broke_off}");
+        assert!(s.mailbox.message(a).is_none());
+        assert_eq!(under(&s, "N1").unwrap().flag, FlagStatus::None, "broke off: {broke_off}");
+    }
+}
+
+/// What a run that broke off had read isn't read by the look at the Inbox after it: the message was
+/// moved there in between, and the look doesn't say that it is still where it was.
+#[test]
+fn a_run_after_one_that_broke_off_has_read_its_own_folders_alone() {
+    let (mut s, account, a, _) = start();
+    ask(&mut s, account, false);
+    let pages = vec![inbox_without(&["A1"]), first_page("F5", vec![moved("N1", "F5")])];
+    took(&mut s, account, EwsMailResult { pages, whole: true, ..piece(account) });
+    assert!(s.mailbox.message(a).is_none());
+    let here = under(&s, "N1").unwrap().id;
+    // A run reads that folder, with the message in it, and breaks off.
+    ask(&mut s, account, false);
+    took(&mut s, account, EwsMailResult { pages: vec![read_on("F5", 1, &[], Vec::new())], partial: true, ..piece(account) });
+    s.end_run_unfinished(account);
+    // It is moved to the Inbox, which a light run looks at, and is flagged here where it was.
+    ask(&mut s, account, true);
+    let back = EwsMessagePage { from: "S2".into(), state: "S3".into(), messages: vec![moved("N2", "F1")], ..inbox_without(&[]) };
+    took(&mut s, account, EwsMailResult { pages: vec![back], ..piece(account) });
+    s.run("mail.flag", &json!({"ids": [here]})).unwrap();
+    ask(&mut s, account, false);
+    let messages = gone(&s, account);
+    let pages = vec![read_on("F5", 2, &["N1"], Vec::new())];
+    let said = took(&mut s, account, EwsMailResult { messages, pages, whole: true, ..piece(account) });
+    assert!(errors(&said).is_empty(), "{said}");
+    assert!(s.mailbox.message(here).is_none());
+    assert_eq!(under(&s, "N2").unwrap().flag, FlagStatus::Flagged);
+}
+
 /// MailCraft was closed while the change waited: the first whole run tells all the same.
 #[test]
 fn a_change_that_waited_over_a_restart_is_not_lost_without_a_word() {

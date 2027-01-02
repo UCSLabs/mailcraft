@@ -259,9 +259,12 @@ fn only_in_place(mb: &Mailbox, account: Id, moved: &mut Moved, folders: &HashSet
     stayed.retain(|id, _| went.contains(id) || id_of(*id).is_some_and(|message_id| still.contains(message_id)));
 }
 
-/// A run of `account` ended without its last piece: what comes next comes in another.
+/// A run of `account` ended without its last piece: what comes next comes in another. What was still
+/// there in the folders it read was there in this one, and the next hasn't read them.
 pub(crate) fn run_unfinished(s: &mut Session, account: Id) {
+    let folders = s.ews_run_read.remove(&account).unwrap_or_default();
     if let Some(moved) = s.ews_moved.get_mut(&account) {
+        only_in_place(&s.mailbox, account, moved, &folders);
         moved.runs = moved.runs.saturating_add(1);
     }
 }

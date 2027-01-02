@@ -2806,6 +2806,9 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
         || !result.placed.is_empty()
         || !result.unplaced.is_empty();
     let gmail_moves = gmail_moves_go(s, account);
+    for ids in [&result.unsure, &result.refused.iter().map(|(id, _)| *id).collect(), &result.refused_unsent.iter().map(|(id, _)| *id).collect()] {
+        s.hold_is_the_servers(ids);
+    }
     let clock = s.rule_clock();
     // What the account had before the run's new mail, as an earlier piece of it found it.
     let had = s.run_had.remove(&account);
@@ -3231,8 +3234,9 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
 //
 // Who reads them:
 // - `matched`, `OnServer::expect`: the copy that comes down in Sent Items is the message's by the
-//   marker of its wait or of `placed`, or its Message-ID; moved on here, the message follows it
-//   (a `Pending::Move` with the copy's UID).
+//   marker of its wait or of `placed`, or its Message-ID, or else as the same mail (date, sender,
+//   subject and recipients, #2864); moved on here, the message follows it (a `Pending::Move` with
+//   the copy's UID).
 // - `graph_switch::switch` (`on_imap`: `uid != 0 || synced`): drops what the server has, to come
 //   down through Graph; keeps one at UID 0 whose copy waits or carries a sent marker (it may not
 //   be there), and "not there", which has no `synced`.
@@ -3935,6 +3939,52 @@ fn same_mail(a: &Message, b: &Message) -> bool {
     MailIdentity::of(a).fits(b)
 }
 
+/// Whether the files of two messages are the same: the same bytes, in any order, and the same names
+/// too when `named`, each shown in the same place of the text (its `Content-ID`). (Of one that isn't in memory, the name it is kept by is of its bytes.)
+fn same_files(a: &Message, b: &Message, named: bool) -> bool {
+    let sizes = |m: &Message| {
+        let mut sizes: Vec<usize> = m.attachments.iter().map(mailcraft_model::Attachment::size).collect();
+        sizes.sort_unstable();
+        sizes
+    };
+    if sizes(a) != sizes(b) {
+        return false;
+    }
+    let name = |f: &mailcraft_model::Attachment| if named { (f.name.trim().to_string(), f.content_id.clone()) } else { Default::default() };
+    if a.attachments.iter().chain(&b.attachments).all(mailcraft_model::Attachment::is_loaded) {
+        let files = |m: &Message| {
+            let mut files: Vec<(std::sync::Arc<Vec<u8>>, (String, String))> = m.attachments.iter().map(|f| (f.data.clone(), name(f))).collect();
+            files.sort_unstable();
+            files
+        };
+        return files(a) == files(b);
+    }
+    let files = |m: &Message| -> Option<Vec<([u8; 32], (String, String))>> {
+        let digest = |f: &mailcraft_model::Attachment| match f.kept.filter(|_| f.data.is_empty()) {
+            Some(kept) => Some(kept.sha256),
+            None => super::gone_folders::sha256(&f.data),
+        };
+        let mut files = m.attachments.iter().map(|f| Some((digest(f)?, name(f)))).collect::<Option<Vec<_>>>()?;
+        files.sort_unstable();
+        Some(files)
+    };
+    files(a).is_some_and(|of| files(b) == Some(of))
+}
+
+/// Whether `theirs`, a copy just come down, may carry the files of the sent message `ours`. Not told
+/// of one that isn't here whole, nor of one Digitally signed or Encrypted, whose parts are others.
+fn may_have_same_files(ours: &Message, theirs: &Message, named: bool) -> bool {
+    theirs.partly_here() || theirs.looks_protected() || same_files(ours, theirs, named)
+}
+
+/// Whether two messages are the same in all the owner can see of them, so that either may have the
+/// server's copy of the other: whom they went to (Bcc too), what they say, and their files.
+fn interchangeable(a: &Message, b: &Message) -> bool {
+    let bcc = |m: &Message| m.bcc.iter().map(|who| who.email.to_ascii_lowercase()).collect::<Vec<_>>();
+    let kept = |m: &Message| m.kept.as_deref().map(|k| (k.text, k.html)).unwrap_or_default();
+    !a.partly_here() && !b.partly_here() && same_mail(a, b) && bcc(a) == bcc(b) && a.body == b.body && kept(a) == kept(b) && same_files(a, b, true)
+}
+
 /// The message here that `theirs`, just come down into `folder`, is the server's copy of: one
 /// expected in that mailbox ([`OnServer::expected`]) with the same Message-ID, or, failing that
 /// (a server may give what it files an id of its own), one that is the same mail by its date,
@@ -3990,11 +4040,34 @@ fn matched(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, theirs: &Mess
     let is_mail = |m: &Message, same_id| MailIdentity::of(m).is_mail(theirs, same_id);
     let same = |id: &Id, loosely: bool| waiting(id).is_some_and(|m| known(m) && (loosely && m.snooze.is_none() || is_mail(m, Some(true))));
     let by_id = expected.iter().position(|id| same(id, false)).or_else(|| expected.iter().position(|id| same(id, true)));
+    // (So is the copy of a sent message whose marker and Message-ID the server didn't keep, or that
+    // it filed itself under an id of its own, #2864; never one that carries another's marker.)
+    let marked = theirs.header_values(mailcraft_mime::PLACE_HEADER).next().is_some();
     let loose = |m: &Message| {
         let same_id = m.snooze.and_then(|_| MailIdentity::same_id(&m.message_id, &theirs.message_id));
-        m.placed.is_empty() && sent_marker(m).is_none() && is_mail(m, same_id)
+        let open = if sent_marker(m).is_some() { !marked && may_have_same_files(m, theirs, false) } else { m.placed.is_empty() };
+        open && is_mail(m, same_id)
     };
-    let at = by_id.or_else(|| expected.iter().position(|id| waiting(id).is_some_and(loose)))?;
+    let at = by_id.or_else(|| {
+        // Of several alike in all else, the one that says the same goes first, with files of the same
+        // names, then of any. The copy of a sent message that may be that of more than one still is
+        // nobody's: taken for the wrong one, a move or deletion of that one would reach another's
+        // copy. Unless it says what they say and they are the same in everything: then so are their
+        // copies, and each takes one. (None for either would show the owner each of them twice.)
+        // Any other message is known to be there already, so the first takes it.
+        let may_be: Vec<(usize, &Message)> =
+            expected.iter().enumerate().filter_map(|(at, id)| waiting(id).filter(|m| loose(m)).map(|m| (at, m))).collect();
+        // (Of one that isn't here whole, neither its text nor its files say whose it is.)
+        let says_it = |m: &Message| !theirs.partly_here() && m.shown_text().trim() == theirs.shown_text().trim();
+        let best = |named: bool| -> Vec<(usize, &Message)> {
+            may_be.iter().copied().filter(|(_, m)| says_it(m) && may_have_same_files(m, theirs, named)).collect()
+        };
+        let said = [best(true), best(false)].into_iter().find(|of| !of.is_empty());
+        let (of, says_so) = said.map_or((may_be, false), |of| (of, true));
+        let (at, first) = of.first().copied()?;
+        let whichever = |other: &Message| says_so && interchangeable(first, other);
+        (sent_marker(first).is_none() || of.iter().skip(1).all(|(_, other)| whichever(other))).then_some(at)
+    })?;
     let id = expected.swap_remove(at);
     // The copy of a sent message that waited to go up is there (#2657): it no longer waits.
     mb.queued
@@ -4005,11 +4078,25 @@ fn matched(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, theirs: &Mess
         let synced = Some(RemoteFlags::of(theirs, theirs.uid));
         let to = m.folder;
         m.placed.clear();
+        named_as(m, theirs);
         mb.pending.push(Pending::Move { account, message: id, from: remote, uid: theirs.uid, synced, to });
         on_server.leaving.insert((folder, theirs.uid));
         return Some(id);
     }
     came_down(mb, on_server, folder, id, theirs)
+}
+
+/// `m` takes the Message-ID of `theirs`, its copy: the name the server knows it by, which a reply to
+/// it will carry when the server gave it to what it passed on as well; else it carries the one it was
+/// sent with, which is kept too (#2864).
+fn named_as(m: &mut Message, theirs: &Message) {
+    if theirs.message_id.is_empty() {
+        return;
+    }
+    let sent = std::mem::replace(&mut m.message_id, theirs.message_id.clone());
+    if !m.draft && m.sent_id.is_empty() && sent != m.message_id {
+        m.sent_id = sent;
+    }
 }
 
 /// Message `id` of `folder` is `theirs`, just come down: it takes the UID and the name the server
@@ -4019,10 +4106,7 @@ fn came_down(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, id: Id, the
     m.uid = theirs.uid;
     m.placed.clear();
     m.vanished = false;
-    if !theirs.message_id.is_empty() {
-        // The name the server knows it by, which a reply to it will carry.
-        m.message_id = theirs.message_id.clone();
-    }
+    named_as(m, theirs);
     merge_flags(mb, id, RemoteFlags::of(theirs, theirs.uid));
     merge_keywords(mb, id, &keywords::known_on_arrival(&theirs.keywords), theirs.keywords.cut);
     on_server.by_uid.insert((folder, theirs.uid), id);
