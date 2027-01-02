@@ -7466,7 +7466,7 @@ msgid "English (United States, built-in)"
 msgstr "İngilizce (ABD, yerleşik)"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Enter Password…"
 msgstr "Parolayı Gir…"
@@ -8882,7 +8882,7 @@ msgid "Give the password first."
 msgstr "Önce parolayı girin."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
 msgstr "Bu hesabın takvimlerinin ve kişilerinin parolasını girin. Sunucu isteyene kadar hiçbir şey gönderilmez."
@@ -23551,7 +23551,7 @@ msgid "The calendar server may not have your answer to \"{title}\": its settings
 msgstr "Takvim sunucusunda \"{title}\" için yanıtınız olmayabilir: bu belli olmadan ayarları değiştirildi. Toplantıya orada bakın ve gerekirse yanıtlayın."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
 #, fuzzy
 msgid "The calendar server needs its password."
 msgstr "Takvim sunucusunun parolası gerekiyor."
@@ -23847,6 +23847,12 @@ msgstr "\"{name}\" kişiler klasörü yalnızca okunabilir: bu kişi burada değ
 #, fuzzy
 msgid "The contacts server hasn't listed an address book yet"
 msgstr "Kişiler sunucusu henüz bir adres defteri listelemedi"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The contacts server needs its password."
+msgstr "Kişiler sunucusunun parolası gerekiyor."
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

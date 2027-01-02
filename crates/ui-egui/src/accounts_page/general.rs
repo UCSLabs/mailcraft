@@ -315,6 +315,7 @@ fn act_label(act: Act) -> &'static str {
         Act::Categories | Act::AutomaticReplies => tl!("Open"),
         Act::AllowFavorites => tl!("Allow…"),
         Act::Connection => tl!("Review…"),
+        Act::DavPassword => tl!("Enter Password…"),
     }
 }
 
@@ -333,6 +334,7 @@ fn act_name(act: Act) -> &'static str {
         Act::AutomaticReplies => tl!("Automatic Replies"),
         Act::JunkOptions => tl!("Junk E-mail Options"),
         Act::Connection => tl!("The server's certificate, on the Connection tab"),
+        Act::DavPassword => tl!("Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."),
     }
 }
 
@@ -371,6 +373,7 @@ fn run(app: &mut MailApp, id: Id, act: Act) {
             Ok(())
         }
         Act::AllowFavorites => app.run("ui.connectFavorites", json!({"account": id})).map(|_| ()),
+        Act::DavPassword => app.run("ui.dialog", json!({"name": "davPassword", "id": id})).map(|_| ()),
         Act::JunkOptions => app.run("ui.dialog", json!({"name": "junkOptions", "account": id})).map(|_| ()),
         Act::Connection => {
             go(app, Going::Account(id, Tab::Connection));

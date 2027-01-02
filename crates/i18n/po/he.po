@@ -7462,7 +7462,7 @@ msgid "English (United States, built-in)"
 msgstr "אנגלית (ארצות הברית, מובנה)"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Enter Password…"
 msgstr "הזנת סיסמה…"
@@ -8878,7 +8878,7 @@ msgid "Give the password first."
 msgstr "יש להזין קודם את הסיסמה."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
 msgstr "יש להזין את הסיסמה של לוחות השנה ואנשי הקשר של חשבון זה. דבר אינו נשלח עד שהשרת מבקש אותה."
@@ -23547,7 +23547,7 @@ msgid "The calendar server may not have your answer to \"{title}\": its settings
 msgstr "ייתכן שתשובתך ל\"{title}\" לא הגיעה לשרת לוח השנה: ההגדרות שלו שונו לפני שהדבר נודע. כדאי לעיין בפגישה שם ולהשיב אם צריך."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
 #, fuzzy
 msgid "The calendar server needs its password."
 msgstr "שרת לוח השנה צריך את הסיסמה שלו."
@@ -23843,6 +23843,12 @@ msgstr "תיקיית אנשי הקשר \"{name}\" ניתנת לקריאה בלב
 #, fuzzy
 msgid "The contacts server hasn't listed an address book yet"
 msgstr "שרת אנשי הקשר עדיין לא הציג פנקס כתובות"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The contacts server needs its password."
+msgstr "שרת אנשי הקשר צריך את הסיסמה שלו."
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

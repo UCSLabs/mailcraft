@@ -186,6 +186,12 @@ impl AccountsPage {
         if tabs.contains(&self.tab) { self.tab } else { Tab::General }
     }
 
+    /// Whether the page shows the Connection tab, which has the fields for a password and a client
+    /// secret that the Account Settings window has.
+    pub(crate) fn asks_for_a_secret(&self, app: &MailApp) -> bool {
+        app.ui.backstage && app.ui.backstage_page == "accounts" && self.tab(app) == Tab::Connection
+    }
+
     /// Whether the form in view has changes that aren't saved.
     pub fn unsaved(&self) -> bool {
         match &self.form {

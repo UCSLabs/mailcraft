@@ -7452,7 +7452,7 @@ msgid "English (United States, built-in)"
 msgstr "英語 (米国、組み込み)"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Enter Password…"
 msgstr "パスワードの入力…"
@@ -8860,7 +8860,7 @@ msgid "Give the password first."
 msgstr "先にパスワードを入力してください。"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
 msgstr "このアカウントの予定表と連絡先のパスワードを入力してください。サーバーが求めるまで何も送信されません。"
@@ -23513,7 +23513,7 @@ msgid "The calendar server may not have your answer to \"{title}\": its settings
 msgstr "「{title}」への回答が予定表サーバーに届いていない可能性があります。届いたことを確認する前に、サーバーの設定が変更されました。サーバー上の会議を確認し、必要であれば回答してください。"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
 #, fuzzy
 msgid "The calendar server needs its password."
 msgstr "予定表サーバーにはパスワードが必要です。"
@@ -23807,6 +23807,12 @@ msgstr "連絡先フォルダー「{name}」は読み取り専用です。この
 #, fuzzy
 msgid "The contacts server hasn't listed an address book yet"
 msgstr "連絡先サーバーはまだアドレス帳を一覧表示していません"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The contacts server needs its password."
+msgstr "連絡先サーバーにはパスワードが必要です。"
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

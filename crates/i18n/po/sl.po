@@ -7485,7 +7485,7 @@ msgid "English (United States, built-in)"
 msgstr "angleščina (Združene države, vgrajeno)"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Enter Password…"
 msgstr "Vnesite geslo…"
@@ -8917,7 +8917,7 @@ msgid "Give the password first."
 msgstr "Najprej vnesite geslo."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
 msgstr "Vnesite geslo koledarjev in stikov tega računa. Nič se ne pošlje, dokler ga strežnik ne zahteva."
@@ -23618,7 +23618,7 @@ msgid "The calendar server may not have your answer to \"{title}\": its settings
 msgstr "Strežnik koledarja morda nima vašega odgovora na »{title}«: njegove nastavitve so bile spremenjene, preden je bilo to znano. Oglejte si srečanje tam in po potrebi odgovorite."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
 #, fuzzy
 msgid "The calendar server needs its password."
 msgstr "Strežnik koledarja potrebuje svoje geslo."
@@ -23918,6 +23918,12 @@ msgstr "Mapa stikov „{name}“ je samo za branje: tega stika tukaj ni mogoče 
 #, fuzzy
 msgid "The contacts server hasn't listed an address book yet"
 msgstr "Strežnik stikov še ni navedel nobenega imenika"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The contacts server needs its password."
+msgstr "Strežnik stikov potrebuje svoje geslo."
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

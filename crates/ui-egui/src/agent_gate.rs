@@ -663,10 +663,12 @@ fn screen_request(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> O
 }
 
 /// Whether the window shows a field for a password, a passphrase, a PIN, a recovery key or a private
-/// address: in a dialog, on the pages of the mailbox's encryption, or in File.
+/// address: in a dialog, on the pages of the mailbox's encryption, or in File (File › Accounts'
+/// Connection tab has the fields of the Account Settings window).
 fn secret_shown(app: &MailApp) -> bool {
     app.dialog.as_ref().is_some_and(crate::dialogs::Dialog::asks_for_a_secret)
         || app.mailbox_encryption.asks_for_a_secret()
+        || app.accounts_page.asks_for_a_secret(app)
         || (app.ui.backstage && app.subscribed.again.as_ref().is_some_and(|(id, ..)| app.subscription_needs_address(*id)))
 }
 

@@ -9,7 +9,7 @@ use mailcraft_engine::Session;
 use mailcraft_model::{Folder, FolderKind, Id};
 use serde_json::json;
 
-use super::kept::{Act, Line, State, What, lines};
+use super::kept::{Act, Line, State, What, lines, needs_attention};
 use crate::task_sync::Permission;
 use crate::{MailApp, Services};
 
@@ -322,4 +322,24 @@ fn a_category_list_not_looked_at_yet_is_read_only() {
     assert_eq!(line(&app, id, What::Categories).state, State::ReadOnly);
     app.category_sync.perm.insert(id, Permission::Given);
     assert_eq!(line(&app, id, What::Categories).state, State::WithServer);
+}
+
+/// A calendar or contacts server that wants a password of its own that nothing here has waits for
+/// the owner: its line says so, with the way to give it, and the account is marked in the list.
+#[test]
+fn a_server_that_wants_its_password_needs_attention() {
+    let mut app = app();
+    app.session.switch_dav(None);
+    let id = add(&mut app, json!({"email": "noor@example.org", "incoming": {"host": "imap.mail.example", "security": "tls"}}));
+    let homes = json!({"id": id, "calendarHomes": ["https://cal.mail.example/noor/"], "contactHomes": ["https://cards.mail.example/noor/"], "separatePassword": true});
+    app.execute("account.davSet", homes).unwrap();
+    for (what, said) in [(What::Calendar, "The calendar server needs its password."), (What::Contacts, "The contacts server needs its password.")] {
+        let line = line(&app, id, what);
+        assert_eq!((line.state, line.detail.as_str(), line.act), (State::Attention, said, Some(Act::DavPassword)));
+    }
+    assert!(needs_attention(&app, &app.session.mailbox.account_row(id).unwrap()));
+    // With the password of the mail account, nothing is asked for.
+    app.execute("account.davSet", json!({"id": id, "separatePassword": false})).unwrap();
+    assert_eq!(line(&app, id, What::Calendar).state, State::ReadOnly);
+    assert!(!needs_attention(&app, &app.session.mailbox.account_row(id).unwrap()));
 }

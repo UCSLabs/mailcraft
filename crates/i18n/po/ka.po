@@ -7463,7 +7463,7 @@ msgid "English (United States, built-in)"
 msgstr "ინგლისური (ამერიკის შეერთებული შტატები, ჩაშენებული)"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Enter Password…"
 msgstr "პაროლის შეყვანა…"
@@ -8879,7 +8879,7 @@ msgid "Give the password first."
 msgstr "ჯერ პაროლი მიუთითეთ."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
 msgstr "შეიყვანეთ ამ ანგარიშის კალენდრებისა და კონტაქტების პაროლი. არაფერი გაიგზავნება, სანამ სერვერი არ მოითხოვს."
@@ -23548,7 +23548,7 @@ msgid "The calendar server may not have your answer to \"{title}\": its settings
 msgstr "კალენდრის სერვერს შეიძლება არ ჰქონდეს თქვენი პასუხი შეხვედრაზე „{title}“: მისი პარამეტრები შეიცვალა, სანამ ეს გაირკვეოდა. ნახეთ შეხვედრა იქ და საჭიროების შემთხვევაში უპასუხეთ."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
 #, fuzzy
 msgid "The calendar server needs its password."
 msgstr "კალენდრის სერვერს თავისი პაროლი სჭირდება."
@@ -23844,6 +23844,12 @@ msgstr "კონტაქტების საქაღალდე „{name}�
 #, fuzzy
 msgid "The contacts server hasn't listed an address book yet"
 msgstr "კონტაქტების სერვერს მისამართების წიგნი ჯერ არ ჩამოუთვლია"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The contacts server needs its password."
+msgstr "კონტაქტების სერვერს თავისი პაროლი სჭირდება."
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

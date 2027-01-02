@@ -7472,7 +7472,7 @@ msgid "English (United States, built-in)"
 msgstr "Angličtina (Spojené státy, vestavěná)"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Enter Password…"
 msgstr "Zadat heslo…"
@@ -8896,7 +8896,7 @@ msgid "Give the password first."
 msgstr "Nejprve zadejte heslo."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
 msgstr "Zadejte heslo ke kalendářům a kontaktům tohoto účtu. Nic se neodešle, dokud o něj server nepožádá."
@@ -23581,7 +23581,7 @@ msgid "The calendar server may not have your answer to \"{title}\": its settings
 msgstr "Kalendářový server možná nemá vaši odpověď na „{title}“: jeho nastavení bylo změněno dřív, než to bylo známo. Podívejte se na schůzku tam a v případě potřeby odpovězte."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
 #, fuzzy
 msgid "The calendar server needs its password."
 msgstr "Kalendářový server potřebuje své heslo."
@@ -23879,6 +23879,12 @@ msgstr "Složka kontaktů „{name}“ je jen pro čtení: tento kontakt zde nel
 #, fuzzy
 msgid "The contacts server hasn't listed an address book yet"
 msgstr "Server kontaktů zatím nevypsal žádný adresář kontaktů"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The contacts server needs its password."
+msgstr "Server kontaktů potřebuje své heslo."
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

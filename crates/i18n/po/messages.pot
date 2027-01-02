@@ -6196,7 +6196,7 @@ msgid "English (United States, built-in)"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 msgid "Enter Password…"
 msgstr ""
 
@@ -7368,7 +7368,7 @@ msgid "Give the password first."
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
 msgstr ""
 
@@ -19521,7 +19521,7 @@ msgid "The calendar server may not have your answer to \"{title}\": its settings
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
 msgid "The calendar server needs its password."
 msgstr ""
 
@@ -19767,6 +19767,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/accounts_page/kept.rs
 msgid "The contacts server hasn't listed an address book yet"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+msgid "The contacts server needs its password."
 msgstr ""
 
 #. interface

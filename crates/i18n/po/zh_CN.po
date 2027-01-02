@@ -7451,7 +7451,7 @@ msgid "English (United States, built-in)"
 msgstr "英语（美国，内置）"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Enter Password…"
 msgstr "输入密码…"
@@ -8857,7 +8857,7 @@ msgid "Give the password first."
 msgstr "请先输入密码。"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
 msgstr "输入此帐户的日历和联系人的密码。在服务器要求之前不会发送任何内容。"
@@ -23502,7 +23502,7 @@ msgid "The calendar server may not have your answer to \"{title}\": its settings
 msgstr "日历服务器可能没有您对“{title}”的答复：在确认之前，其设置已被更改。请在服务器上查看会议，如有需要请答复。"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
 #, fuzzy
 msgid "The calendar server needs its password."
 msgstr "日历服务器需要其密码。"
@@ -23796,6 +23796,12 @@ msgstr "联系人文件夹“{name}”为只读：无法在此更改或删除此
 #, fuzzy
 msgid "The contacts server hasn't listed an address book yet"
 msgstr "联系人服务器尚未列出通讯簿"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The contacts server needs its password."
+msgstr "联系人服务器需要其密码。"
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

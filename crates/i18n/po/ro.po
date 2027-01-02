@@ -7472,7 +7472,7 @@ msgid "English (United States, built-in)"
 msgstr "Engleză (Statele Unite, încorporat)"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Enter Password…"
 msgstr "Introduceți parola…"
@@ -8894,7 +8894,7 @@ msgid "Give the password first."
 msgstr "Introduceți mai întâi parola."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
 msgstr "Introduceți parola calendarelor și contactelor acestui cont. Nu se trimite nimic până când serverul nu o cere."
@@ -23579,7 +23579,7 @@ msgid "The calendar server may not have your answer to \"{title}\": its settings
 msgstr "Este posibil ca serverul de calendar să nu aibă răspunsul dvs. la „{title}”: setările lui au fost modificate înainte de a se ști. Uitați-vă la întâlnire acolo și răspundeți dacă e nevoie."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
 #, fuzzy
 msgid "The calendar server needs its password."
 msgstr "Serverul de calendar are nevoie de parola sa."
@@ -23877,6 +23877,12 @@ msgstr "Dosarul de contacte „{name}” poate fi doar citit: acest contact nu p
 #, fuzzy
 msgid "The contacts server hasn't listed an address book yet"
 msgstr "Serverul de contacte nu a listat încă nicio agendă"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The contacts server needs its password."
+msgstr "Serverul de contacte are nevoie de parola sa."
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

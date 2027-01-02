@@ -7452,7 +7452,7 @@ msgid "English (United States, built-in)"
 msgstr "Angol (Egyesült Államok, beépített)"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Enter Password…"
 msgstr "Jelszó megadása…"
@@ -8860,7 +8860,7 @@ msgid "Give the password first."
 msgstr "Előbb adja meg a jelszót."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
 msgstr "Adja meg a fiók naptárainak és névjegyeinek jelszavát. Semmi sem lesz elküldve, amíg a kiszolgáló nem kéri."
@@ -23515,7 +23515,7 @@ msgid "The calendar server may not have your answer to \"{title}\": its settings
 msgstr "Lehet, hogy a naptárkiszolgálón nincs meg a válasza erre: „{title}”. A beállításait módosították, mielőtt ez kiderült volna. Nézze meg ott a találkozót, és szükség esetén válaszoljon."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
 #, fuzzy
 msgid "The calendar server needs its password."
 msgstr "A naptárkiszolgálónak szüksége van a jelszavára."
@@ -23811,6 +23811,12 @@ msgstr "A(z) „{name}” névjegymappa csak olvasható: ez a névjegy itt nem m
 #, fuzzy
 msgid "The contacts server hasn't listed an address book yet"
 msgstr "A névjegykiszolgáló még nem sorolt fel címjegyzéket"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The contacts server needs its password."
+msgstr "A névjegykiszolgálónak szüksége van a jelszavára."
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

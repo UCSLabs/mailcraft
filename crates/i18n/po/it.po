@@ -7454,7 +7454,7 @@ msgid "English (United States, built-in)"
 msgstr "Inglese (Stati Uniti, integrato)"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Enter Password…"
 msgstr "Inserisci password…"
@@ -8868,7 +8868,7 @@ msgid "Give the password first."
 msgstr "Inserisci prima la password."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
 msgstr "Inserisci la password dei calendari e dei contatti di questo account. Non viene inviato nulla finché il server non la chiede."
@@ -23502,7 +23502,7 @@ msgid "The calendar server may not have your answer to \"{title}\": its settings
 msgstr "Il server del calendario potrebbe non avere la risposta a \"{title}\": le sue impostazioni sono state modificate prima di saperlo. Guardare la riunione lì e rispondere se necessario."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
 #, fuzzy
 msgid "The calendar server needs its password."
 msgstr "Il server del calendario ha bisogno della sua password."
@@ -23798,6 +23798,12 @@ msgstr "La cartella contatti \"{name}\" è di sola lettura: questo contatto non 
 #, fuzzy
 msgid "The contacts server hasn't listed an address book yet"
 msgstr "Il server dei contatti non ha ancora elencato una rubrica"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The contacts server needs its password."
+msgstr "Il server dei contatti ha bisogno della sua password."
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

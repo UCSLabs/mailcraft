@@ -7466,7 +7466,7 @@ msgid "English (United States, built-in)"
 msgstr "Englanti (Yhdysvallat, sisäänrakennettu)"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Enter Password…"
 msgstr "Anna salasana…"
@@ -8880,7 +8880,7 @@ msgid "Give the password first."
 msgstr "Anna ensin salasana."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
 msgstr "Anna tämän tilin kalenterien ja yhteystietojen salasana. Mitään ei lähetetä ennen kuin palvelin pyytää sitä."
@@ -23546,7 +23546,7 @@ msgid "The calendar server may not have your answer to \"{title}\": its settings
 msgstr "Kalenteripalvelimella ei ehkä ole vastaustasi kokoukseen \"{title}\": palvelimen asetuksia muutettiin ennen kuin se selvisi. Katso kokousta siellä ja vastaa tarvittaessa."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
 #, fuzzy
 msgid "The calendar server needs its password."
 msgstr "Kalenteripalvelin tarvitsee salasanansa."
@@ -23842,6 +23842,12 @@ msgstr "Yhteystietokansiota \"{name}\" voi vain lukea: tätä yhteystietoa ei vo
 #, fuzzy
 msgid "The contacts server hasn't listed an address book yet"
 msgstr "Yhteystietopalvelin ei ole vielä luetellut osoitekirjaa"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The contacts server needs its password."
+msgstr "Yhteystietopalvelin tarvitsee salasanansa."
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

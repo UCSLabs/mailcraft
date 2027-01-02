@@ -96,6 +96,8 @@ pub(crate) enum Act {
     JunkOptions,
     /// The Connection tab, where the server's certificate waits for the owner.
     Connection,
+    /// Asks for the password of the account's calendar and contacts servers.
+    DavPassword,
 }
 
 /// One line of the card.
@@ -157,6 +159,9 @@ fn server_calendar(app: &MailApp, row: &AccountRow<'_>) -> Line {
         && app.session.mailbox.calendars.iter().any(|c| c.origin.account == row.id && !mailcraft_model::remote::at_address(&c.origin.id));
     let calendars = calendars.filter(|_| !its_own);
     if calendars.is_some() {
+        if wants_password(app, row, |dav| &dav.calendar_homes) {
+            return Line::new(What::Calendar, State::Attention, tl!("The calendar server needs its password."), Some(Act::DavPassword));
+        }
         if app.session.sends_calendar_changes(row.id) {
             return Line::new(What::Calendar, State::WithServer, "", None).with_mark(server_mark(calendars));
         }
@@ -175,6 +180,17 @@ fn only_read(app: &MailApp, what: What) -> Line {
         tl!("Read from the server; it can't be changed here yet")
     };
     Line::new(what, State::ReadOnly, said, None)
+}
+
+/// Whether one of the servers `homes` names (calendars' or contacts') wants a password of its own that
+/// nothing here has. One the store may still hold isn't asked for yet.
+fn wants_password(app: &MailApp, row: &AccountRow<'_>, homes: fn(&mailcraft_model::DavServer) -> &Vec<String>) -> bool {
+    let Some(dav) = row.dav.as_ref() else { return false };
+    let wanted = app.dav_origins_wanting_password(row.id);
+    homes(dav)
+        .iter()
+        .filter_map(|home| mailcraft_model::origin_of(home))
+        .any(|origin| wanted.contains(&origin) && !app.dav_secret_may_come(row.id, &origin))
 }
 
 /// The mark of what a server keeps: its name, or Server when it has none to show.
@@ -213,7 +229,9 @@ pub(crate) fn lines(app: &MailApp, row: &AccountRow<'_>) -> Vec<Line> {
     } else {
         Line::new(What::Calendar, State::OnlyHere, tl!("MailCraft doesn't read a calendar from this account"), None)
     });
-    if row.can_sync_contacts() && row.contacts_in_dav() && row.jmap.is_none() {
+    if row.contacts_in_dav() && !row.is_shared() && wants_password(app, row, |dav| &dav.contact_homes) {
+        out.push(Line::new(What::Contacts, State::Attention, tl!("The contacts server needs its password."), Some(Act::DavPassword)));
+    } else if row.can_sync_contacts() && row.contacts_in_dav() && row.jmap.is_none() {
         // (From its contacts server, CardDAV, #209: read-only unless changes are sent there.)
         let host = server_mark(row.dav.as_ref().and_then(|dav| dav.contact_host()));
         out.push(if app.session.sends_contact_changes(row.id) {

@@ -7258,7 +7258,7 @@ msgid "English (United States, built-in)"
 msgstr "Engels (Verenigde Staten, ingebouwd)"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Enter Password…"
 msgstr "Wachtwoord invoeren…"
@@ -8615,7 +8615,7 @@ msgid "Give the password first."
 msgstr "Geef eerst het wachtwoord op."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
 msgstr "Geef het wachtwoord van de agenda's en contactpersonen van dit account. Er wordt niets verzonden voordat de server erom vraagt."
@@ -22955,7 +22955,7 @@ msgid "The calendar server may not have your answer to \"{title}\": its settings
 msgstr "De agendaserver heeft uw antwoord op \"{title}\" misschien niet: de instellingen zijn gewijzigd voordat dat bekend was. Bekijk de vergadering daar en beantwoord die zo nodig."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
 #, fuzzy
 msgid "The calendar server needs its password."
 msgstr "De agendaserver heeft zijn wachtwoord nodig."
@@ -23251,6 +23251,12 @@ msgstr "De contactenmap \"{name}\" is alleen-lezen: dit contact kan hier niet wo
 #, fuzzy
 msgid "The contacts server hasn't listed an address book yet"
 msgstr "De contactenserver heeft nog geen adresboek vermeld"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The contacts server needs its password."
+msgstr "De contactenserver heeft zijn wachtwoord nodig."
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs

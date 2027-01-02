@@ -7453,7 +7453,7 @@ msgid "English (United States, built-in)"
 msgstr "영어 (미국, 내장)"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Enter Password…"
 msgstr "비밀번호 입력…"
@@ -8861,7 +8861,7 @@ msgid "Give the password first."
 msgstr "먼저 비밀번호를 입력하세요."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs
 #, fuzzy
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
 msgstr "이 계정의 캘린더와 연락처 비밀번호를 입력하세요. 서버가 요청하기 전에는 아무것도 전송하지 않습니다."
@@ -23513,7 +23513,7 @@ msgid "The calendar server may not have your answer to \"{title}\": its settings
 msgstr "캘린더 서버에 \"{title}\"에 대한 응답이 없을 수 있습니다. 이를 확인하기 전에 서버 설정이 변경되었습니다. 서버에서 모임을 확인하고 필요하면 응답하세요."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/kept.rs
 #, fuzzy
 msgid "The calendar server needs its password."
 msgstr "캘린더 서버에 비밀번호가 필요합니다."
@@ -23807,6 +23807,12 @@ msgstr "연락처 폴더 \"{name}\"은(는) 읽기만 가능합니다. 이 연�
 #, fuzzy
 msgid "The contacts server hasn't listed an address book yet"
 msgstr "연락처 서버가 아직 주소록을 알려 주지 않았습니다"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The contacts server needs its password."
+msgstr "연락처 서버에 비밀번호가 필요합니다."
 
 #. interface
 #: crates/ui-egui/src/dav_contacts_job.rs
