@@ -97,7 +97,8 @@ fn note_read(s: &mut Session, download: &EventsDownload) {
         // (A read cut short says nothing of what isn't there, but what it has is there.)
         let (mut more, mut noted) = (false, false);
         for stretch in read.stretches.iter_mut().filter(|read| read.from < download.to && download.from < read.to) {
-            noted = true;
+            // (One of fewer days may be read again, and go, without the others.)
+            noted |= stretch.from <= download.from && download.to <= stretch.to;
             for over in &passed_over {
                 if let Some(had) = stretch.passed_over.iter_mut().find(|had| had.uid == over.uid) {
                     had.seen = had.seen.max(over.seen);
@@ -109,7 +110,9 @@ fn note_read(s: &mut Session, download: &EventsDownload) {
         }
         let room = MAX_EVENTS.saturating_sub(read.elsewhere.len());
         for over in passed_over.into_iter().filter(|_| !noted).take(room) {
-            if !read.elsewhere.contains(&over) {
+            if let Some(had) = read.elsewhere.iter_mut().find(|had| (&had.uid, had.from, had.to) == (&over.uid, over.from, over.to)) {
+                had.seen = had.seen.max(over.seen);
+            } else {
                 read.elsewhere.push(over);
                 more = true;
             }

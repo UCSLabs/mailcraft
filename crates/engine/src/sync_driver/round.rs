@@ -255,7 +255,7 @@ pub fn waiting_to_go_at(s: &crate::Session, account: Id, now: i64) -> usize {
         0
     } else {
         mb.folder_of_kind(account, mailcraft_model::FolderKind::Outbox)
-            .map_or(0, |f| mb.messages_in(f).filter(|m| m.held.is_empty() && !m.waits_until(now)).count())
+            .map_or(0, |f| mb.messages_in(f).filter(|m| mb.may_go(m) && !m.waits_until(now)).count())
     };
     outbox + crate::cmd::account::unpushed(s, account)
 }
@@ -285,7 +285,7 @@ pub(crate) fn outbox(s: &crate::Session, account: Id) -> impl Iterator<Item = &m
         (Some(f), None) => mb.messages_in(f).map(std::sync::Arc::as_ref).collect(),
         (None, _) => Vec::new(),
     };
-    here.into_iter().filter(move |m| m.held.is_empty() && !m.waits_until(now))
+    here.into_iter().filter(move |m| mb.may_go(m) && !m.waits_until(now))
 }
 
 /// The accounts that have a server to be sent and received with, in the mailbox's order.

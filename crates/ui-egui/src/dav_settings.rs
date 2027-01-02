@@ -770,7 +770,7 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
     if id != COMMAND {
         return None;
     }
-    let Some(account) = p.get("account").and_then(Value::as_u64) else { return Some(Err(tl!("`account` is required").to_string())) };
+    let Some(account) = mailcraft_engine::p::u64(p, "account") else { return Some(Err(tl!("`account` is required").to_string())) };
     let given = |kind: &str| p.get(kind).and_then(Value::as_bool);
     let (calendars, contacts) = (given("calendars"), given("contacts"));
     // The answer is about the servers and the sign-in the question was about, and no others.

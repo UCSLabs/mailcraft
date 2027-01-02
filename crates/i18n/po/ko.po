@@ -164,6 +164,12 @@ msgid "\"{typed}\" isn't a domain"
 msgstr "\"{typed}\"은(는) 도메인이 아닙니다"
 
 #. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "'{subject}' came with a mailbox opened from a file, so it wasn't sent. It is held in the Outbox."
+msgstr "'{subject}'은(는) 파일에서 연 사서함에 들어 있던 메시지라 보내지 않았습니다. 보낼 편지함에 보관됩니다."
+
+#. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
 msgid "'{subject}' couldn't be Digitally signed, so it wasn't sent: {why}. It is held in the Outbox."
@@ -223,6 +229,12 @@ msgstr "'{subject}'은(는) '다시 알림 보류' 폴더에 유지됩니다. �
 msgid "'{subject}' stays where it was moved: it is Digitally signed or Encrypted, and its copy in the mailbox it came from was removed while the copy it was first moved out of keeps the bytes it came as. Move it back to put it there again."
 msgstr "'{subject}'은(는) 이동된 위치에 유지됩니다. 디지털 서명되거나 암호화되어 원래 있던 사서함의 복사본은 제거되었지만 처음 이동된 복사본은 원래 바이트를 유지합니다. 다시 거기에 넣으려면 다시 이동하세요."
 
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "'{subject}' was waiting in this mailbox when MailCraft opened it, so it wasn't sent. It is held in the Outbox."
+msgstr "'{subject}'은(는) MailCraft가 이 사서함을 열었을 때 대기 중이었으므로 보내지 않았습니다. 보낼 편지함에 보관됩니다."
+
 #. android, interface, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarWeek.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/engine/src/cmd/repeats.rs crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -242,7 +254,7 @@ msgid "(as the signer says)"
 msgstr "(서명인의 말대로)"
 
 #. interface, what a command says
-#: crates/engine/src/cmd/graph_mail.rs crates/ui-egui/src/people_view.rs
+#: crates/engine/src/cmd/graph_mail.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "(no name)"
 msgstr "(이름 없음)"
@@ -254,7 +266,7 @@ msgid "(no recipients)"
 msgstr "(수신자 없음)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(제목 없음)"
@@ -803,6 +815,12 @@ msgid "A file dialog is already open."
 msgstr "파일 대화 상자가 이미 열려 있습니다."
 
 #. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "A file was removed from this message here, so its Digital signature can't be checked any more."
+msgstr "여기에서 이 메시지의 파일이 제거되어 디지털 서명을 더 이상 확인할 수 없습니다."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "A key is marked Verified only in the dialog that shows its fingerprint, by you"
@@ -1149,6 +1167,12 @@ msgstr "공유 사서함, {account} 로그인으로 읽기"
 #, fuzzy
 msgid "A short note with the link to that page, to paste into mail or chat. MailCraft sends nothing itself."
 msgstr "메일이나 채팅에 붙여넣기 위한 해당 페이지 링크가 포함된 짧은 메모입니다. MailCraft 자체는 아무것도 보내지 않습니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "A sign-in for one of these addresses and servers would be used, if one is remembered."
+msgstr "이 주소와 서버에 대해 저장된 로그인이 있으면 그 로그인이 사용됩니다."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -1990,6 +2014,12 @@ msgid "All names are checked"
 msgstr "모든 이름이 확인되었습니다."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "All of it is mine"
+msgstr "모두 내 것입니다"
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "All of them"
@@ -2152,6 +2182,12 @@ msgid "An Agent Is Asking"
 msgstr "에이전트가 요청 중"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "An Earlier Copy of Your Mailbox"
+msgstr "사서함의 이전 사본"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "An Exchange server account's password never goes to these servers: they need their own."
@@ -2220,8 +2256,14 @@ msgstr "도메인이 없는 주소입니다."
 #. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
-msgid "An agent made this contact or gave it an address. Until you edit it, its addresses don't bring pictures in mail from your contacts."
-msgstr "에이전트가 이 연락처를 만들었거나 주소를 지정했습니다. 직접 편집하기 전까지 이 주소로는 연락처에서 온 메일의 사진을 불러오지 않습니다."
+msgid "An agent made this contact, or changed its name or addresses. Until you edit it, its addresses don't bring pictures in mail from your contacts."
+msgstr "에이전트가 이 연락처를 만들었거나 이름 또는 주소를 변경했습니다. 직접 편집하기 전까지 이 주소로는 연락처에서 온 메일의 사진을 불러오지 않습니다."
+
+#. interface
+#: crates/ui-egui/src/agent_gate.rs
+#, fuzzy
+msgid "An agent or a script wrote or changed this message. Send it?"
+msgstr "에이전트 또는 스크립트가 이 메시지를 작성하거나 변경했습니다. 보내시겠습니까?"
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -2252,6 +2294,12 @@ msgstr "애플리케이션 ID는 문자, 숫자, 대시입니다."
 #, fuzzy
 msgid "An application ID is letters, digits, dots and dashes"
 msgstr "애플리케이션 ID는 문자, 숫자, 점, 대시로 구성됩니다."
+
+#. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "An appointment in a window of its own has changes that aren't saved. Save it or close it first, then open the other mailbox."
+msgstr "별도의 창에 열린 약속에 저장되지 않은 변경 내용이 있습니다. 먼저 저장하거나 닫은 다음 다른 사서함을 여세요."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -2351,8 +2399,26 @@ msgstr "애니메이션"
 msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that isn't known yet: the other mailbox isn't saved here. Once this tab may, only Replace the Stored Mailbox writes it over the stored one, for good."
 msgstr "다른 MailCraft 탭이 이 브라우저에 저장된 사서함을 보관하고 있거나, 아직 확인되지 않았습니다. 다른 사서함은 여기에 저장되지 않습니다. 이 탭에서 저장할 수 있게 된 뒤에는 저장된 사서함 바꾸기로만 저장된 사서함을 덮어쓰며, 되돌릴 수 없습니다."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#, fuzzy
+msgid "Another app is showing over this message. Close it, then try again."
+msgstr "다른 앱이 이 메시지 위에 표시되어 있습니다. 그 앱을 닫은 다음 다시 시도하세요."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/OutsideQuestion.kt
+#, fuzzy
+msgid "Another app is showing over this question. Close it, then answer."
+msgstr "다른 앱이 이 질문 위에 표시되어 있습니다. 그 앱을 닫은 다음 답하세요."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarTab.kt
+#, fuzzy
+msgid "Another calendar file is waiting for your answer. Open this one again after that."
+msgstr "다른 캘린더 파일이 답변을 기다리고 있습니다. 답한 후에 이 파일을 다시 여세요."
+
 #. interface
-#: crates/ui-egui/src/mailbox_encryption.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
 msgstr "그사이에 다른 사서함이 열려 아무것도 변경하지 않았습니다. 원하는 사서함에서 다시 시작하세요."
@@ -3381,7 +3447,7 @@ msgid "Basic Text"
 msgstr "기본 텍스트"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "숨은 참조"
@@ -3441,7 +3507,7 @@ msgid "Block Sender"
 msgstr "보낸 사람 차단"
 
 #. interface
-#: crates/ui-egui/src/forms/junk.rs
+#: crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Blocked Senders"
 msgstr "차단된 보낸 사람"
@@ -3809,8 +3875,8 @@ msgstr "읽기만 가능"
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
-msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
-msgstr "아직 암호화할 수 없음: {names}의 키가 여러 개 왔으며, 어느 것이 맞는지 직접 지정해야 합니다"
+msgid "Can't be Encrypted yet: you say which key is theirs for {names}"
+msgstr "아직 암호화할 수 없음: {names}의 키가 어느 것인지 직접 지정해야 합니다"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -3849,7 +3915,7 @@ msgid "Can't sign"
 msgstr "로그인할 수 없음"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DeleteForGood.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkList.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/OutsideQuestion.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "취소"
@@ -4050,6 +4116,12 @@ msgstr "범주…"
 msgid "Categorize"
 msgstr "범주 지정"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Category"
+msgstr "범주"
+
 #. command label
 #: crates/engine/src/cmd/categories_remote.rs
 #, fuzzy
@@ -4063,7 +4135,7 @@ msgid "Category Changes to Send"
 msgstr "보낼 범주 변경"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "참조"
@@ -4227,6 +4299,12 @@ msgstr "다음으로 변경"
 #, fuzzy
 msgid "Changed after it was signed"
 msgstr "서명 후 변경됨"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Changed on the server"
+msgstr "서버에서 변경"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -4761,7 +4839,7 @@ msgid "Clock"
 msgstr "시계"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Close"
 msgstr "닫기"
@@ -4992,11 +5070,29 @@ msgstr "조건"
 msgid "Confirm Servers"
 msgstr "서버 확인"
 
+#. command label, interface
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirm address"
+msgstr "주소 확인"
+
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Confirm servers"
 msgstr "서버 확인"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to."
+msgstr "{address}의 키로 확인했습니다. 지금은 사용되지 않습니다: 확인됨으로 표시한 키가 우선하거나 이 키로 암호화할 수 없습니다."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Confirmed: the key is used for {address}."
+msgstr "확인됨: 이 키는 {address}에 사용됩니다."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -5041,7 +5137,7 @@ msgid "Connecting to the mail server"
 msgstr "메일 서버에 연결"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/people.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Contact"
 msgstr "연락처"
@@ -6144,6 +6240,12 @@ msgid "Deleted Items"
 msgstr "지운 편지함"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Deleted on the server"
+msgstr "서버에서 삭제"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Deleting"
@@ -6318,6 +6420,18 @@ msgid "Discard"
 msgstr "버리기"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Discard changes"
+msgstr "변경 내용 취소"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Discarded, they are never sent: what the servers have is shown again, and what no server has stays on this computer."
+msgstr "취소하면 절대 보내지 않습니다. 서버에 있는 내용이 다시 표시되고, 어느 서버에도 없는 항목은 이 컴퓨터에 남습니다."
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "Discover"
@@ -6334,6 +6448,12 @@ msgstr "해제"
 #, fuzzy
 msgid "Dismiss All"
 msgstr "모두 해제"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Dismiss Kept Mailbox Notice"
+msgstr "보관된 사서함 알림 닫기"
 
 #. command label
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/lib.rs
@@ -6769,7 +6889,7 @@ msgid "Downloading {done} of {all} · {large} large messages download when opene
 msgstr "{all} 중 {done} 다운로드 · {large} 대용량 메시지 열 때 다운로드"
 
 #. interface, ribbon
-#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Draft"
 msgstr "임시"
@@ -6893,6 +7013,12 @@ msgstr "각 발신자는 아래 메시지가 포함된 하나의 자동 회신�
 #, fuzzy
 msgid "Each ticked sender's newest message says how: MailCraft asks first."
 msgstr "선택한 각 발신자의 최신 메시지에 방법이 나와 있습니다. MailCraft가 먼저 물어봅니다."
+
+#. interface
+#: crates/ui-egui/src/kept_unsaved.rs
+#, fuzzy
+msgid "Earlier, your mailbox was kept in a new file too: {files}."
+msgstr "이전에도 사서함이 새 파일에 보관되었습니다: {files}."
 
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/menubar.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/tasks_view.rs
@@ -7242,8 +7368,8 @@ msgstr "지금 이후의 시간을 입력하세요."
 msgid "Equation"
 msgstr "방정식"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Event"
 msgstr "일정 항목"
@@ -7860,6 +7986,12 @@ msgstr "브라우저의 Microsoft 페이지에서 완료하세요. MailCraft가 
 msgid "Finish or close the message you are writing, then try again."
 msgstr "작성 중인 메시지를 완료하거나 닫은 후 다시 시도하세요."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Removal.kt
+#, fuzzy
+msgid "Finish removing the data on this phone in Settings, or keep what is left, before you add an account."
+msgstr "계정을 추가하기 전에 설정에서 이 휴대폰의 데이터 제거를 마치거나 남은 것을 유지하세요."
+
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/approval.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -7957,7 +8089,7 @@ msgid "Folded"
 msgstr "접힌"
 
 #. interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/unsubscribe.rs crates/model/src/mailbox.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/tasks_view.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/unsubscribe.rs crates/model/src/mailbox.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Folder"
 msgstr "폴더"
@@ -8023,6 +8155,12 @@ msgstr "폴더 {folder}({n}/{of})"
 #, fuzzy
 msgid "Folders"
 msgstr "폴더"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Folders beside the mailbox"
+msgstr "사서함 옆에 있는 폴더"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_mail.rs
@@ -9518,14 +9656,14 @@ msgstr "숫자가 포함된 단어 무시"
 msgid "Illustrations"
 msgstr "일러스트레이션"
 
-#. command label, interface, ribbon
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/files.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Import"
 msgstr "가져오기"
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "Import Calendar File"
 msgstr "캘린더 파일 가져오기"
@@ -9608,8 +9746,8 @@ msgstr "OpenPGP 키 가져오기"
 msgid "Import an OpenPGP key (.asc)…"
 msgstr "OpenPGP 키(.asc) 가져오기…"
 
-#. interface
-#: crates/ui-egui/src/files.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "Import the appointments and tasks in {name} into your calendar?"
 msgstr "{name}의 약속과 할 일을 캘린더로 가져오시겠습니까?"
@@ -10077,6 +10215,24 @@ msgstr "발급대상"
 msgid "It Is Gone for Good"
 msgstr "영구히 사라졌습니다"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It came with a mailbox opened from a file, so it wasn't sent. Open the draft and send it"
+msgstr "파일에서 연 사서함에 들어 있던 항목이라 보내지 않았습니다. 초안을 열어 보내세요"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It came with a mailbox opened from a file, so it wasn't sent. Send Again sends it"
+msgstr "파일에서 연 사서함에 들어 있던 항목이라 보내지 않았습니다. 다시 보내기를 선택하면 보냅니다"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It came with a mailbox opened from a file."
+msgstr "파일에서 연 사서함에 들어 있던 메시지입니다."
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -10234,6 +10390,25 @@ msgid "It isn't opened until you choose it. Select it, or press Open."
 msgstr "선택하기 전까지는 열지 않습니다. 선택하거나 열기를 누르세요."
 
 #. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "It keeps its send time: after Send Again it goes {when}."
+msgstr "보내는 시간은 유지됩니다. 다시 보내기를 선택하면 {when}에 전송됩니다."
+
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "It may have been sent already. Look in Sent Items, or ask a recipient, before you send it again."
+msgstr "이미 보냈을 수 있습니다. 다시 보내기 전에 보낸 편지함을(를) 확인하거나 받는 사람에게 물어보세요."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
+#, fuzzy
+msgid "It replaces {n} event that is in your calendar now."
+msgid_plural "It replaces {n} events that are in your calendar now."
+msgstr[0] "지금 캘린더에 있는 일정 {n}개를 바꿉니다."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "It runs on this computer, while MailCraft is open."
@@ -10270,10 +10445,34 @@ msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again
 msgstr "MailCraft가 받은 원본 바이트를 보관하기 전에 다운로드한 것입니다. 다시 확인을 누르면 다운로드합니다."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was held for another reason before. Look at it before you send it again."
+msgstr "이전에 다른 이유로 보류되었습니다. 다시 보내기 전에 확인하세요."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
-msgstr "전송 중 변경 여부를 알 수 없는 오래된 암호화 방식으로 전송되었으므로 그림을 다운로드하지 않습니다."
+msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded and its links can't be opened."
+msgstr "전송 중 변경 여부를 알 수 없는 오래된 암호화 방식으로 전송되었으므로 그림을 다운로드하지 않으며 링크도 열 수 없습니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Open the draft and send it"
+msgstr "MailCraft가 이 사서함을 열었을 때 대기 중이었으므로 보내지 않았습니다. 초안을 열어 보내세요"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it, so it wasn't sent. Send Again sends it"
+msgstr "MailCraft가 이 사서함을 열었을 때 대기 중이었으므로 보내지 않았습니다. 다시 보내기를 누르면 보냅니다"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "It was waiting in this mailbox when MailCraft opened it."
+msgstr "MailCraft가 이 사서함을 열었을 때 대기 중이던 메시지입니다."
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -10336,11 +10535,23 @@ msgid "Its messages, attachments, settings and remembered sign-in go with it, an
 msgstr "메시지, 첨부 파일, 설정 및 기억된 로그인이 함께 이동하며 서버에서 제공된 캘린더, 연락처, 작업 및 근무 시간도 마찬가지입니다."
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Its name is a link to {place}, and nothing is there. If your mailbox was there, put the folder or file back. To begin a new mailbox, remove the link."
+msgstr "그 이름은 {place}(으)로 연결되는 링크이며, 그곳에는 아무것도 없습니다. 사서함이 그곳에 있었다면 폴더나 파일을 다시 넣으세요. 새 사서함을 시작하려면 링크를 제거하세요."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Its rule goes too; if its server keeps it, it stays there."
 msgid_plural "Its {n} rules go too; those its server keeps stay there."
 msgstr[0] "{n}개의 규칙도 마찬가지입니다. 서버가 유지하는 규칙은 그대로 남습니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Its rules on this computer and its Safe and Blocked Senders stay off until you turn them on."
+msgstr "이 컴퓨터의 규칙과 수신 허용 및 차단할 보낸 사람 목록은 직접 켤 때까지 꺼져 있습니다."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -11111,7 +11322,7 @@ msgid "List {n}"
 msgstr "목록 {n}"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Loading…"
 msgstr "로드 중…"
@@ -11141,10 +11352,22 @@ msgid "Look Again"
 msgstr "다시 보세요"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Look at it…"
+msgstr "살펴보기…"
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Look at the certificate the server shows now. Nothing is signed in while you decide."
 msgstr "지금 서버가 보여주는 인증서를 살펴보세요. 결정하는 동안에는 아무것도 로그인되지 않습니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Look at the rules…"
+msgstr "규칙 보기…"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -11285,7 +11508,7 @@ msgid "Made by its contributors:"
 msgstr "기여자가 만든 것:"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "다른 프로그램이나 웹에서 제작되었으며 MailCraft 부분은 표시할 수 없습니다."
@@ -11469,6 +11692,12 @@ msgstr "메일 전송 대기 중: 이번 실행에서는 Outlook.com의 메일 �
 #, fuzzy
 msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr "메일이 배달 확인 없이 전송되었습니다. Outlook.com의 메일 서버에서 배달 확인을 제공하지 않습니다"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail you removed can still be read in the mailbox file, which couldn't be written without it: {error}"
+msgstr "제거한 메일을 사서함 파일에서 아직 읽을 수 있습니다. 해당 메일을 빼고 파일을 쓸 수 없었습니다: {error}"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
@@ -11946,6 +12175,12 @@ msgid "Mailbox Encryption"
 msgstr "사서함 암호화"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Mailboxes that couldn't be saved in their place are in MailCraft's folder too, and may hold your newest mail. They go as well. To keep one, move its file and the folders named after it somewhere else first:"
+msgstr "제자리에 저장할 수 없었던 사서함도 MailCraft 폴더에 있으며, 최신 메일이 들어 있을 수 있습니다. 이 사서함도 함께 제거됩니다. 보관하려면 먼저 해당 파일과 그 이름을 딴 폴더를 다른 곳으로 옮기세요:"
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Make a signature with New."
@@ -12229,7 +12464,7 @@ msgid "Merged PRs"
 msgstr "병합된 PR"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Message"
 msgstr "메시지"
@@ -12357,6 +12592,12 @@ msgstr "밝은 배경의 메시지"
 #, fuzzy
 msgid "Messages to download per folder"
 msgstr "폴더별로 다운로드할 메시지"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Messages waiting to be sent"
+msgstr "보내기를 기다리는 메시지"
 
 #. name
 #: crates/model/src/mailbox.rs
@@ -13052,6 +13293,12 @@ msgstr[0] "{n} 연락처를 다음으로 이동:"
 #, fuzzy
 msgid "Move: drag, or press Up or Down"
 msgstr "이동: 끌거나 위/아래 화살표를 누르세요"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Moved on the server"
+msgstr "서버에서 이동"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -14282,6 +14529,12 @@ msgid "Not a date"
 msgstr "데이트가 아니야"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Not all of its addresses and servers can be shown, so they can't be confirmed"
+msgstr "주소와 서버를 모두 표시할 수 없어 확인할 수 없습니다"
+
+#. interface
 #: crates/ui-egui/src
 #, fuzzy
 msgid "Not allowed by your organisation"
@@ -14334,6 +14587,12 @@ msgstr "사용할 수 없음: {reason}"
 #, fuzzy
 msgid "Not completed"
 msgstr "완료되지 않음"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+msgstr "아직 확인하지 않음: {addresses}의 키. 확인하기 전에는 그 주소에 보관된 다른 키 대신 사용되지 않으며, 본인의 주소에도 사용되지 않습니다. 키가 정말 그 주소의 것이라면 공개 키 목록에서 그 옆의 주소 확인을 선택하세요."
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/server_search.rs
@@ -14696,6 +14955,12 @@ msgid "Nothing planned"
 msgstr "계획된 것 없음"
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Nothing says for sure which key is theirs for these recipients. Choose the one that is, or send without encryption:"
+msgstr "이 수신자들의 키가 어느 것인지 확실히 알 수 없습니다. 맞는 것을 선택하거나 암호화하지 않고 보내세요:"
+
+#. interface
 #: crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Nothing to do here."
@@ -14720,7 +14985,7 @@ msgid "Nothing was done: what the agent asked about changed after you were asked
 msgstr "아무 작업도 수행되지 않았습니다. 상담원이 요청한 내용이 귀하에게 요청한 후 변경되었습니다."
 
 #. interface
-#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Nothing was done: what you were asked about has changed since. Ask again."
 msgstr "아무런 조치도 취하지 않았습니다. 귀하가 요청한 내용이 그 이후로 변경되었습니다. 다시 물어보세요."
@@ -14822,7 +15087,7 @@ msgid "OAuth settings"
 msgstr "OAuth 설정"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/kept_unsaved.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "OK"
 msgstr "확인"
@@ -15291,6 +15556,12 @@ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes 
 msgstr "MailCraft 창이 앞에 있지 않고 자신의 계정의 받은 편지함에만 해당됩니다."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Only you can answer this question, by hand in the window"
+msgstr "이 질문에는 창에서 직접 손으로만 답할 수 있습니다"
+
+#. interface
 #: crates/ui-egui/src/categories_on_server.rs
 #, fuzzy
 msgid "Only you can choose where categories are kept: it is never done for a script or an agent"
@@ -15308,6 +15579,12 @@ msgstr "변경 내용을 캘린더 또는 연락처 서버로 보낼지는 직�
 msgid "Only you can do this, with a click in File › Info: it is never done for a script or an agent"
 msgstr "이 작업은 파일 › 정보에서 직접 클릭해야만 할 수 있습니다. 스크립트나 에이전트가 대신 하지 않습니다"
 
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "Only you can let this go, by hand in the window"
+msgstr "이 항목은 창에서 직접 손으로만 내보낼 수 있습니다"
+
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -15321,7 +15598,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "이 계정의 서명 방식은 창에서 직접 선택해야만 합니다"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/LinkChoice.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/kept_unsaved.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "열기"
@@ -17230,7 +17507,7 @@ msgid "Remind me if nobody replies by:"
 msgstr "다음 방법으로 아무도 회신하지 않으면 알림:"
 
 #. android, command label, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/engine/src/cmd/calendar.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/engine/src/cmd/calendar.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Reminder"
 msgstr "미리 알림"
@@ -18091,6 +18368,12 @@ msgstr "오른쪽"
 msgid "Right before or after: {items}"
 msgstr "직전 또는 직후: {items}"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Rule"
+msgstr "규칙"
+
 #. command label
 #: crates/engine/src/cmd/rules_remote.rs
 #, fuzzy
@@ -18098,7 +18381,7 @@ msgid "Rule Changes to Send"
 msgstr "전송 규칙 변경"
 
 #. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Rules"
 msgstr "규칙"
@@ -18120,6 +18403,18 @@ msgstr "규칙"
 #, fuzzy
 msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
 msgstr "규칙이 계정별로 지정되기 전의 규칙입니다. 모든 계정의 메일에 실행되며, 서버 규칙 다음, 이 컴퓨터의 계정별 규칙보다 먼저 실행됩니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Rules on the server that are switched off, moved or deleted"
+msgstr "꺼지거나 이동되거나 삭제되는 서버의 규칙"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Rules on the server, which act on mail from then on"
+msgstr "서버의 규칙(이후 메일에 적용됨)"
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -18264,7 +18559,7 @@ msgid "Sad"
 msgstr "슬픈"
 
 #. interface
-#: crates/ui-egui/src/forms/junk.rs
+#: crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Safe Senders"
 msgstr "안전한 발신자"
@@ -18619,6 +18914,12 @@ msgstr "사서함 저장 중… {done}/{total} 메시지"
 #, fuzzy
 msgid "Say that this is meant with \"confirmed\": true."
 msgstr "이것이 \"확인됨\"을 의미한다고 가정해 보세요. 사실입니다."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+msgstr "이 키가 이 주소의 것임을 확인합니다. 이후 이 주소로 보내는 암호화된 메일은 이 키로 암호화되며, 본인의 주소이면 본인의 사본도 이 키로 암호화됩니다"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -18995,13 +19296,13 @@ msgid "Send & Receive"
 msgstr "보내기 및 받기"
 
 #. ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/from_file.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send / Receive"
 msgstr "보내기/받기"
 
 #. command label, interface
-#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs
+#: crates/engine/src/cmd/graph_send.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "Send Again"
 msgstr "다시 보내기"
@@ -19017,6 +19318,12 @@ msgstr "어쨌든 보내기"
 #, fuzzy
 msgid "Send Cancellation"
 msgstr "취소 보내기"
+
+#. command label, interface
+#: crates/engine/src/cmd/from_file.rs crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Send Changes From This Mailbox File"
+msgstr "이 사서함 파일의 변경 내용 보내기"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -19089,6 +19396,12 @@ msgid "Send This Invitation?"
 msgstr "이 초대장을 보내시겠습니까?"
 
 #. interface
+#: crates/ui-egui/src/agent_gate.rs
+#, fuzzy
+msgid "Send This Message?"
+msgstr "이 메시지를 보내시겠습니까?"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Send Update"
@@ -19119,6 +19432,12 @@ msgid "Send a response?"
 msgstr "응답을 보내시겠습니까?"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Send all of it"
+msgstr "모두 보내기"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Send and receive automatically"
@@ -19129,6 +19448,12 @@ msgstr "자동으로 보내고 받기"
 #, fuzzy
 msgid "Send automatic replies"
 msgstr "자동 회신 보내기"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Send changes"
+msgstr "변경 내용 보내기"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -19729,12 +20054,6 @@ msgstr "설정…"
 #, fuzzy
 msgid "Several addresses: set them apart with a semicolon (;). Any one of them is enough."
 msgstr "여러 주소: 세미콜론(;)으로 구분합니다. 어느 것 하나면 충분합니다."
-
-#. interface
-#: crates/ui-egui/src/encryption.rs
-#, fuzzy
-msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
-msgstr "이 수신자들에 대해 메일과 함께 서로 다른 키가 여러 개 왔으며, 어느 것이 맞는지 알 수 없습니다. 맞는 것을 선택하거나 암호화하지 않고 보내세요:"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -20835,7 +21154,7 @@ msgid "Snooze Reminders"
 msgstr "스누즈 알림"
 
 #. what a command says
-#: crates/engine/src/cmd/snooze.rs
+#: crates/engine/src/agent/others.rs crates/engine/src/cmd/snooze.rs
 #, fuzzy
 msgid "Snoozed"
 msgstr "다시 알림 보류"
@@ -20941,6 +21260,18 @@ msgstr "다른 사람이 이 모임을 주최합니다. 이 모임은 초대를 
 #, fuzzy
 msgid "Something did not go through, or did not arrive as it was sent. The steps below say what."
 msgstr "뭔가가 처리되지 않았거나 전송된 대로 도착하지 않았습니다. 아래 단계는 무엇을 의미합니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here. What waits in it isn't sent until you have looked."
+msgstr "MailCraft가 여기에 마지막으로 저장한 후 다른 무언가가 사서함 파일에 기록했습니다. 그 안에서 대기 중인 항목은 확인할 때까지 보내지 않습니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Something else wrote to your mailbox file since MailCraft last saved it here: MailCraft on another computer, an earlier version, or another program. All of this has waited since. Only say it is yours if you know all of it."
+msgstr "MailCraft가 여기서 마지막으로 저장한 뒤 다른 무언가(다른 컴퓨터의 MailCraft, 이전 버전 또는 다른 프로그램)가 사서함 파일에 기록했습니다. 아래 항목은 모두 그때부터 대기 중입니다. 모두 알고 있는 경우에만 내 것이라고 하세요."
 
 #. interface
 #: crates/ui-egui/src/shared_in.rs
@@ -21316,7 +21647,7 @@ msgid "Subfolders"
 msgstr "하위 폴더"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/printing.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Subject"
 msgstr "제목"
@@ -21598,7 +21929,7 @@ msgid "Takes the known codes, such as utm_source, fbclid and gclid, off a link. 
 msgstr "링크에서 utm_source, fbclid, gclid 같은 알려진 코드를 제거합니다. 보낸 사람의 서버나 보안 서비스를 거치는 추적 링크는 여전히 클릭을 알려 줍니다."
 
 #. android, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "Task"
 msgstr "작업"
@@ -22202,6 +22533,12 @@ msgstr "계정의 서버가 아직 이 모임에 참여할 수 있는 링크를 
 #, fuzzy
 msgid "The account's server makes it when the meeting is sent; the link to join by comes back with it."
 msgstr "모임이 전송되면 계정의 서버가 이를 생성합니다. 으로 가입할 수 있는 링크가 함께 돌아옵니다."
+
+#. interface
+#: crates/ui-egui/src/of_the_mailbox.rs
+#, fuzzy
+msgid "The account's settings changed since its password was asked for: nothing was sent. Press Send/Receive to be asked again."
+msgstr "암호를 요청한 후 계정 설정이 변경되어 아무것도 보내지 않았습니다. 다시 입력하려면 보내기/받기를 누르세요."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23043,6 +23380,12 @@ msgid "The folder isn't there."
 msgstr "폴더가 거기에 없습니다."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The folder these copies of the mailbox were in was moved or replaced while they were being removed. What is left of them may hold mail that isn't encrypted. Look for them where that folder is now, and remove them there, not in the folder that took its place:"
+msgstr "사서함의 이 복사본이 있던 폴더가 제거 중에 이동되었거나 다른 폴더로 바뀌었습니다. 남아 있는 부분에는 암호화되지 않은 메일이 들어 있을 수 있습니다. 그 자리를 대신한 폴더가 아니라 해당 폴더가 지금 있는 위치에서 찾아 제거하세요:"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The format can't have control or direction characters."
@@ -23600,6 +23943,12 @@ msgstr "이름은 다른 도메인입니다."
 msgid "The name of someone you know."
 msgstr "당신이 아는 사람의 이름."
 
+#. what a command says
+#: crates/engine/src/io.rs
+#, fuzzy
+msgid "The name of this mailbox's file, or of its folder, now leads to another place, so nothing was written there. The mailbox is still open here with all its changes. Save it under another name with File › Save Mailbox As, or put its file back in its place."
+msgstr "이 사서함 파일 또는 그 폴더의 이름이 이제 다른 위치로 연결되므로 그곳에는 아무것도 쓰지 않았습니다. 사서함은 모든 변경 내용과 함께 여기에 계속 열려 있습니다. 파일 › 다른 이름으로 사서함 저장에서 다른 이름으로 저장하거나, 파일을 제자리에 다시 넣으세요."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -23906,6 +24255,12 @@ msgstr[0] "규칙 \"{rule}\"이(가) 메시지 {n}개를 이동할 수 없었습
 #, fuzzy
 msgid "The rule's page can't show this rule whole: it looks for several categories at once, or for words with a semicolon in them"
 msgstr "규칙 페이지는 이 규칙 전체를 표시할 수 없습니다. 여러 범주를 한꺼번에 찾거나 세미콜론이 포함된 단어를 찾습니다"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "The rules and the Safe and Blocked Senders that came with this mailbox file are off."
+msgstr "이 사서함 파일에 들어 있던 규칙과 수신 허용 및 차단할 보낸 사람 목록이 꺼져 있습니다."
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -24421,6 +24776,12 @@ msgid "The server's name"
 msgstr "서버 이름"
 
 #. interface
+#: crates/ui-egui/src/dav_password_ask.rs
+#, fuzzy
+msgid "The server's settings changed since its password was asked for: nothing was sent. Enter it again in File › Info."
+msgstr "암호를 요청한 후 서버 설정이 변경되어 아무것도 보내지 않았습니다. 파일 › 정보에서 다시 입력하세요."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The servers below are what Mozilla's ISP database lists for {domain}. Check them before you connect."
@@ -24629,6 +24990,12 @@ msgid_plural "The signatures of {n} messages can't be checked: this mailbox has 
 msgstr[0] "메시지 {n}개의 서명을 확인할 수 없습니다. 이 사서함에 필요한 공간이 없습니다."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "The signatures in it are the file's."
+msgstr "안에 있는 서명은 이 파일의 것입니다."
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "The signer's Public key (certificate) isn't in the message or kept on this computer."
@@ -24771,6 +25138,12 @@ msgstr "시험 약속('MailCraft 연결 확인', 오늘부터 1년 후)을 삭�
 #, fuzzy
 msgid "The test appointment is gone again. Nothing else in the calendar was read or changed."
 msgstr "시험 약속이 또 사라졌어요. 캘린더의 다른 내용은 읽거나 변경되지 않았습니다."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The text and attachments of a copy are in the folders named after it: move them together with its file."
+msgstr "사본의 텍스트와 첨부 파일은 사본의 이름을 딴 폴더에 있습니다. 사본 파일과 함께 옮기세요."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -25025,6 +25398,18 @@ msgstr "이것이 이 컴퓨터가 말한 답변입니다."
 #, fuzzy
 msgid "These calendar items can't be shown to you as one batch, so nothing was asked or done."
 msgstr "이러한 일정 항목은 하나의 일괄 처리로 표시될 수 없으므로 요청되거나 수행된 사항이 없습니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "These came with the mailbox file. Turned on, they sort your mail as it arrives. Only turn them on if they are yours."
+msgstr "이 항목은 사서함 파일에 들어 있었습니다. 켜면 메일이 도착할 때 분류합니다. 본인의 것인 경우에만 켜세요."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "These changes came with the mailbox file, or were made to its mail since. Sent, they change what its servers keep. Only send them if you made them."
+msgstr "이 변경 내용은 사서함 파일에 들어 있었거나 그 후 해당 메일에 적용된 것입니다. 보내면 서버에 보관된 내용이 바뀝니다. 직접 변경한 경우에만 보내세요."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -25742,11 +26127,29 @@ msgstr "이것은 MailCraft가 이 시스템에서 단독으로 사용하지 않
 msgid "This is an RSA key, which MailCraft doesn't use by itself: keep it in GnuPG, whose agent MailCraft signs with, and leave it out of here."
 msgstr "이는 MailCraft 자체적으로는 사용되지 않는 RSA 키입니다. 에이전트 MailCraft가 서명하는 GnuPG에 보관하고 여기서는 제외하세요."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is an earlier copy of your mailbox. What waits in it may have been sent already, and isn't sent until you have looked."
+msgstr "이것은 사서함의 이전 사본입니다. 그 안에서 대기 중인 항목은 이미 보냈을 수 있으며, 확인할 때까지 보내지 않습니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is an earlier copy of your mailbox: MailCraft has saved it since, or saved it somewhere else. Some of this may have been sent or done already, and would be sent again. Only send what is still to go."
+msgstr "이것은 사서함의 이전 사본입니다. MailCraft가 그 후에 저장했거나 다른 곳에 저장했습니다. 일부는 이미 보냈거나 처리되었을 수 있으며 다시 보내게 됩니다. 아직 보내야 할 것만 보내세요."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
 msgid "This is not somebody else's meeting: a message can't call it off."
 msgstr "이것은 다른 사람의 모임이 아닙니다. 메시지로 모임을 취소할 수는 없습니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This is your own mail from before MailCraft was updated. From now on MailCraft asks before it sends what waits in a mailbox file it didn't save itself, and this is that question, once. If you know these, send them."
+msgstr "이것은 MailCraft가 업데이트되기 전의 본인 메일입니다. 이제부터 MailCraft는 직접 저장하지 않은 사서함 파일에서 대기 중인 항목을 보내기 전에 묻습니다. 이것이 그 질문이며 한 번만 묻습니다. 아는 항목이면 보내세요."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -25964,6 +26367,12 @@ msgstr "이 모임의 링크는 열 수 있는 링크가 아닙니다."
 msgid "This message came from outside your organisation."
 msgstr "이 메시지는 조직 외부에서 왔습니다."
 
+#. interface
+#: crates/ui-egui/src/send_warnings.rs
+#, fuzzy
+msgid "This message came with a mailbox file. Only send it if you know it."
+msgstr "이 메시지는 사서함 파일에 들어 있던 것입니다. 아는 메시지인 경우에만 보내세요."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -26164,6 +26573,12 @@ msgstr[0] "이렇게 하면 {n} 약속이 {to}의 {when}로 이동됩니다."
 msgid "This moves {n} appointment, the earliest with a time of day to {when} and the others by as much, in {to}."
 msgid_plural "This moves {n} appointments, the earliest with a time of day to {when} and the others by as much, in {to}."
 msgstr[0] "이렇게 하면 하루 중 가장 빠른 약속인 {n} 약속이 {when}로 이동하고 나머지 약속도 그만큼 {to}로 이동합니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "This one isn't sent with the rest: it stays in the Outbox until you send it yourself."
+msgstr "이 메시지는 나머지와 함께 보내지 않습니다. 직접 보낼 때까지 보낼 편지함에 남아 있습니다."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -26492,7 +26907,7 @@ msgid "Title"
 msgstr "제목"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "To"
 msgstr "받는 사람"
@@ -26514,6 +26929,12 @@ msgstr "나에게"
 #, fuzzy
 msgid "To add another Google address, go back and start a new account setup."
 msgstr "다른 Google 주소를 추가하려면 돌아가서 새 계정 설정을 시작하세요."
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "To be Encrypted: your own key is being looked up"
+msgstr "암호화 예정: 본인의 키를 찾는 중"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -26808,6 +27229,18 @@ msgstr "화"
 #, fuzzy
 msgid "Tuesday"
 msgstr "화요일"
+
+#. command label, interface
+#: crates/engine/src/cmd/from_file.rs crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Turn On Rules From This Mailbox File"
+msgstr "이 사서함 파일의 규칙 켜기"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Turn on"
+msgstr "켜기"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -27521,6 +27954,12 @@ msgid "Waiting"
 msgstr "대기 중"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Waiting Since Before the Update"
+msgstr "업데이트 전부터 대기 중"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Waiting for MailCraft's Google registration"
@@ -27688,6 +28127,12 @@ msgstr "열었을 때의 내용이 MailCraft가 한 번에 열어 둘 수 있는
 msgid "What kind of account is it?"
 msgstr "어떤 종류의 계정인가요?"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "What only this phone has could not be counted. Anything that has not reached a server will be lost."
+msgstr "이 휴대폰에만 있는 항목을 셀 수 없습니다. 서버에 전달되지 않은 것은 모두 손실됩니다."
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -27723,6 +28168,12 @@ msgstr "조직에서 승인해야 할 때 해야 할 일 MailCraft"
 #, fuzzy
 msgid "What to do next"
 msgstr "다음에해야 할 일"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "What waited in your mailbox before MailCraft was updated isn't sent until you have looked at it once."
+msgstr "MailCraft가 업데이트되기 전에 사서함에서 대기하던 항목은 한 번 확인할 때까지 보내지 않습니다."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -27785,6 +28236,12 @@ msgid "What you see isn't what was signed: treat it with care."
 msgstr "당신이 보는 것은 서명된 것이 아닙니다. 조심해서 다루십시오."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "What you write from these accounts goes to these people as well, unless you take them off: {people}."
+msgstr "이 계정에서 쓰는 메일은 빼지 않는 한 다음 사람에게도 갑니다: {people}"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "What you wrote has been cleared from this window."
@@ -27819,6 +28276,12 @@ msgid "What's New"
 msgstr "새로운 기능"
 
 #. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What's kept of this message here isn't the same as when it came or was sent, so its Digital signature says nothing of it."
+msgstr "여기에 보관된 이 메시지의 내용은 도착했거나 보냈을 때와 같지 않으므로, 디지털 서명은 이 내용에 대해 아무것도 말해 주지 않습니다."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "What's new and how to get it:"
@@ -27829,6 +28292,12 @@ msgstr "새로운 기능과 획득 방법:"
 #, fuzzy
 msgid "When"
 msgstr "언제"
+
+#. interface
+#: crates/ui-egui/src/kept_unsaved.rs
+#, fuzzy
+msgid "When MailCraft last closed, your mailbox couldn't be saved in its place. It was kept as {file}."
+msgstr "MailCraft를 마지막으로 닫을 때 사서함을 제자리에 저장할 수 없었습니다. {file}(으)로 보관되었습니다."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -27951,6 +28420,12 @@ msgid "Whole date and time ({example})"
 msgstr "전체 날짜 및 시간({example})"
 
 #. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "Whose key it is is said only by you, not by input sent to the window"
+msgstr "키가 누구의 것인지는 창에 전송된 입력이 아니라 직접 조작해야만 정해집니다"
+
+#. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Width"
@@ -27973,6 +28448,12 @@ msgstr "Windows 인증서 저장소"
 #, fuzzy
 msgid "Windows keeps the certificate and its private key in your certificate store, and asks you before MailCraft uses it."
 msgstr "Windows는 인증서와 개인 키를 인증서 저장소에 보관하고 MailCraft가 이를 사용하기 전에 사용자에게 묻습니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "With the note: {note}"
+msgstr "메모: {note}"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -28161,6 +28642,12 @@ msgid "Write to the organizer without answering"
 msgstr "응답하지 않고 주최자에게 편지를 보내십시오."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Write to these people in your name"
+msgstr "내 이름으로 다음 사람에게 보내는 항목"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Write to {address}"
@@ -28215,7 +28702,7 @@ msgid "Yellow category"
 msgstr "노란색 범주"
 
 #. interface
-#: crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/updates.rs
+#: crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Yes"
 msgstr "예"
@@ -28394,6 +28881,12 @@ msgstr "귀하는 이 모임을 잠정적으로 수락했습니다."
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "오프라인으로 작업 중입니다. 연결하려면 오프라인 작업(보내기/받기)을 끄세요."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "Your Mailbox Was Changed Elsewhere"
+msgstr "사서함이 다른 곳에서 변경되었습니다"
+
 #. command label
 #: crates/engine/src/cmd/organisation.rs
 #, fuzzy
@@ -28459,6 +28952,12 @@ msgstr "인증서 및 키"
 #, fuzzy
 msgid "Your changes are sent to the server."
 msgstr "변경 내용은 서버로 전송됩니다."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "Your choice to keep the rest could not be saved, so MailCraft may finish the removal when it starts again. Free some space on this phone, then choose Keep data again."
+msgstr "나머지를 유지하겠다는 선택을 저장할 수 없어 다음에 시작할 때 MailCraft가 제거를 마칠 수 있습니다. 휴대폰의 공간을 확보한 다음 데이터 보관을(를) 다시 선택하세요."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -29129,6 +29628,12 @@ msgid "a message Encrypted for Bcc recipients is sent by Send/Receive, which kee
 msgstr "숨은 참조 수신자에게 암호화한 메시지는 보내기/받기로 전송하며, 누가 받았는지 추적합니다"
 
 #. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "a message an agent is writing isn't saved by itself where other people would read it, or on another account's server. Save or discard it"
+msgstr "에이전트가 작성 중인 메시지는 다른 사람이 읽을 수 있는 곳이나 다른 계정의 서버에 저절로 저장되지 않습니다. 저장하거나 삭제하세요"
+
+#. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
 msgid "a message being written or waiting to be sent can't be snoozed"
@@ -29489,7 +29994,7 @@ msgid "and"
 msgstr "그리고"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "and {n} more"
 msgid_plural "and {n} more"
@@ -29515,6 +30020,36 @@ msgstr[0] "메시지가 더 적은 발신자 {n}명 더"
 msgid "and {n} more, not merged now"
 msgid_plural "and {n} more, not merged now"
 msgstr[0] "그리고 {n} 이상, 지금은 병합되지 않음"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another importance"
+msgstr "다른 중요도"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another place"
+msgstr "다른 장소"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another text"
+msgstr "다른 내용"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another time"
+msgstr "다른 시간"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "another title"
+msgstr "다른 제목"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -29594,6 +30129,18 @@ msgstr "{category}(으)로 분류하세요"
 #, fuzzy
 msgid "category is {words}"
 msgstr "범주는 {words}입니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "changed"
+msgstr "변경됨"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "changes that came with the mailbox file still wait for you: send or discard them first"
+msgstr "사서함 파일과 함께 온 변경 사항이 아직 기다리고 있습니다. 먼저 보내거나 취소하세요"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
@@ -29747,6 +30294,12 @@ msgid_plural "delete the folder {folder} and the {n} messages in it and request 
 msgstr[0] "{folder} 폴더와 그 안의 메시지 {n}개를 삭제하고 Exchange에서 복구 가능한 삭제를 요청"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "deleted"
+msgstr "삭제됨"
+
+#. interface
 #: crates/ui-egui/src/compose_window.rs
 #, fuzzy
 msgid "discard"
@@ -29860,6 +30413,18 @@ msgstr "오늘로 신고해"
 msgid "flag it for tomorrow"
 msgstr "내일로 신고해"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "flagged"
+msgstr "플래그 지정됨"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "flagged if nobody replies"
+msgstr "회신이 없으면 플래그 지정"
+
 #. folder name
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -29939,6 +30504,12 @@ msgstr "폴더가 너무 깊게 중첩되어 있습니다."
 #, fuzzy
 msgid "for the mail of {account}"
 msgstr "{account}의 메일에 대해"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "forwarded to more people"
+msgstr "더 많은 사람에게 전달됨"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30024,11 +30595,35 @@ msgstr "중요도는 {level}"
 msgid "imported"
 msgstr "수입됨"
 
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "imported {date}"
+msgstr "{date}에 가져옴"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "imported, its address not confirmed"
+msgstr "가져옴, 주소 확인 안 됨"
+
 #. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
 msgid "importing a .pst file isn't supported in the browser yet"
 msgstr ".pst 파일 가져오기는 아직 브라우저에서 지원되지 않습니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "in another Gmail category"
+msgstr "다른 Gmail 카테고리"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "in another place among the rules"
+msgstr "규칙 중 다른 순서"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -30204,6 +30799,12 @@ msgstr "손상되었습니다"
 msgid "it is damaged, or larger than can be shown"
 msgstr "손상되었거나 표시 가능한 것보다 큽니다."
 
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "it is to be Encrypted and isn't yet, so no server is given it"
+msgstr "암호화해야 하지만 아직 암호화되지 않아 어느 서버에도 전달하지 않습니다"
+
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
@@ -30318,6 +30919,18 @@ msgstr "그 계정"
 msgid "its address is on this computer or a private network"
 msgstr "해당 주소는 이 컴퓨터 또는 사설 네트워크에 있습니다"
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its address or the name of a server is too long to be one"
+msgstr "주소나 서버 이름이 너무 길어 실제 이름일 수 없습니다"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its answered mark"
+msgstr "회신함 표시"
+
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs
 #, fuzzy
@@ -30325,16 +30938,34 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "카드에 사진이나 다른 종류의 서버로 옮길 수 없는 내용이 있어 옮기면 손실됩니다"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its flag cleared"
+msgstr "플래그 해제됨"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "its folder couldn't be made"
 msgstr "해당 폴더를 만들 수 없었습니다"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "its forwarded mark"
+msgstr "전달함 표시"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "해당 이름은 인증서를 확인할 수 있는 이름이 아닙니다."
+
+#. interface
+#: crates/ui-egui/src/encryption.rs
+#, fuzzy
+msgid "keys of {names} came from a file you imported, and you haven't confirmed that they are theirs"
+msgstr "{names}의 키는 직접 가져온 파일에서 나온 것이며, 그들의 것인지 아직 확인하지 않았습니다"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -30371,6 +31002,18 @@ msgstr "낮음"
 #, fuzzy
 msgid "mark it as read"
 msgstr "읽음으로 표시해"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "marked as read"
+msgstr "읽음으로 표시됨"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "marked as unread"
+msgstr "읽지 않음으로 표시됨"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -30446,6 +31089,18 @@ msgid_plural "move the folder {folder} and the {n} messages in it to Deleted Ite
 msgstr[0] "{folder} 폴더와 그 안의 메시지 {n}개를 지운 편지함으로 이동"
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "moved"
+msgstr "이동됨"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "moved back when its time comes"
+msgstr "때가 되면 되돌림"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "my address is in Cc"
@@ -30498,6 +31153,12 @@ msgstr "너무 깊이 중첩됨"
 #, fuzzy
 msgid "never"
 msgstr "결코"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "new"
+msgstr "새로 만듦"
 
 #. what a command says
 #: crates/engine/src/cmd/imap_fetch.rs
@@ -30757,6 +31418,12 @@ msgstr "이 메시지에는 사진이 없습니다 {id}이(가) 포함되었습�
 msgid "no rule with id {id}"
 msgstr "ID가 {id}인 규칙이 없습니다."
 
+#. why a command can't run
+#: crates/engine/src/cmd/from_file.rs
+#, fuzzy
+msgid "no rules from a mailbox file are off"
+msgstr "꺼져 있는 사서함 파일 규칙이 없습니다"
+
 #. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
@@ -30836,6 +31503,12 @@ msgid "nobody else is invited to this appointment"
 msgstr "이 약속에 다른 누구도 초대되지 않았습니다"
 
 #. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "none of the keys kept for {recipients} is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+msgstr "{recipients}에 대해 보관된 키 중 그들의 것으로 확인된 것이 없습니다. 창에서(보내기를 누르면 열리는 중지 창) 하나를 선택하거나 해당 키를 가져오거나 암호화하지 않고 보내세요"
+
+#. what a command says
 #: crates/engine/src/cmd/followup.rs
 #, fuzzy
 msgid "none of these messages has a reminder showing"
@@ -30900,6 +31573,12 @@ msgstr "전송되지 않음: {why}. Send with \"confirmed\": 어쨌든 보내려
 #, fuzzy
 msgid "not stated"
 msgstr "명시되지 않음"
+
+#. why a command can't run
+#: crates/engine/src/cmd/from_file.rs
+#, fuzzy
+msgid "nothing from a mailbox file waits"
+msgstr "사서함 파일에서 대기 중인 항목이 없습니다"
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
@@ -31068,6 +31747,18 @@ msgstr "또는"
 #, fuzzy
 msgid "organizer"
 msgstr "주최자"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "other categories"
+msgstr "다른 범주"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "other people"
+msgstr "다른 사람"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -31357,12 +32048,6 @@ msgstr "{words}에게 보냈습니다"
 msgid "set importance to {level}"
 msgstr "중요도를 {level}(으)로 설정"
 
-#. what a command says
-#: crates/engine/src/cmd/encrypting.rs
-#, fuzzy
-msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
-msgstr "{recipients}의 메일과 함께 서로 다른 키가 여러 개 왔으며 어느 것이 맞는지 알 수 없습니다. 창에서(보내기를 누르면 열리는 중지 창) 하나를 선택하거나 해당 키를 가져오거나 암호화하지 않고 보내세요"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeModel.kt
 #, fuzzy
@@ -31465,6 +32150,18 @@ msgstr "제목에 {words} 포함"
 msgid "subject or body contains {words}"
 msgstr "제목이나 본문에 {words}이(가) 포함되어 있습니다."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "switched off"
+msgstr "꺼짐"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "switched on"
+msgstr "켜짐"
+
 #. what a command says
 #: crates/model/src/archive.rs
 #, fuzzy
@@ -31544,7 +32241,7 @@ msgid "that mailbox is open in another MailCraft window; close it there first"
 msgstr "해당 메일함은 다른 MailCraft 창에 열려 있습니다. 먼저 거기 닫아"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "that message is a draft: open it and send it"
 msgstr "그 메시지는 초안입니다. 열어서 보내세요"
@@ -31608,6 +32305,12 @@ msgstr "그 시리즈에는 선택할 날이 없습니다"
 #, fuzzy
 msgid "that step changes a message that is open for writing: close it first"
 msgstr "해당 단계는 쓰기 위해 열려 있는 메시지를 변경합니다. 먼저 닫으세요."
+
+#. what a command says
+#: crates/engine/src/cmd/edit.rs
+#, fuzzy
+msgid "that step would say again whose a Public key is, which only you say, by hand in the window"
+msgstr "이 단계는 공개 키가 누구의 것인지를 다시 정하게 되며, 이는 창에서 직접 조작해야만 정해집니다"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/snooze.rs
@@ -31993,6 +32696,12 @@ msgstr "시리즈 전체 \"{name}\""
 msgid "the event is gone"
 msgstr "일정 항목이 사라졌어요"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the file beside the mailbox that ends in .encryption can't be read; nothing was changed: make sure that you may read it, and try again"
+msgstr "사서함 옆에 있는 이름이 .encryption으로 끝나는 파일을 읽을 수 없습니다. 아무것도 변경하지 않았습니다. 이 파일을 읽을 권한이 있는지 확인한 다음 다시 시도하세요"
+
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
@@ -32358,6 +33067,30 @@ msgstr "폴더를 읽는 동안 사서함이 다른 파일로 옮겨져 아무�
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "사서함이 열리지 않았습니다"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is accepted"
+msgstr "모임 수락"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is accepted as tentative"
+msgstr "모임 미정으로 수락"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is cancelled"
+msgstr "모임 취소"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "the meeting is declined"
+msgstr "모임 거절"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
@@ -33542,6 +34275,12 @@ msgid "this mailbox can't be reached through Microsoft Graph (MailboxNotEnabledF
 msgstr "이 사서함은 Microsoft Graph(MailboxNotEnabledForRESTAPI)를 통해 접근할 수 없습니다."
 
 #. what a command says
+#: crates/model/src/mailbox_ids.rs
+#, fuzzy
+msgid "this mailbox has no numbers left for new items until it is opened again"
+msgstr "이 사서함은 다시 열 때까지 새 항목에 쓸 번호가 남아 있지 않습니다"
+
+#. what a command says
 #: crates/engine/src/io.rs crates/model/src/mailbox.rs
 #, fuzzy
 msgid "this mailbox has no room left for another Encrypted message"
@@ -33636,6 +34375,12 @@ msgstr "이 메시지는 아직 다운로드되지 않았습니다. 온라인일
 #, fuzzy
 msgid "this message isn't downloaded: open it once you're online, then send it again"
 msgstr "이 메시지는 다운로드되지 않았습니다. 온라인 상태가 되면 메시지를 연 다음 다시 보내세요."
+
+#. what a command says
+#: crates/engine/src/cmd/send_later.rs
+#, fuzzy
+msgid "this message may have been sent already: choose Send, which asks you first"
+msgstr "이 메시지는 이미 보냈을 수 있습니다. 먼저 확인을 요청하는 보내기을(를) 선택하세요"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs
@@ -33789,6 +34534,12 @@ msgstr "{heading}: {reason}"
 #, fuzzy
 msgid "what the server sent is not a picture"
 msgstr "서버가 보낸 것은 사진이 아닙니다"
+
+#. what a command says
+#: crates/engine/src/cmd/from_file.rs
+#, fuzzy
+msgid "what waits has changed since it was shown, so nothing was done: look at it again"
+msgstr "대기 중인 내용이 표시된 후 바뀌어 아무 작업도 하지 않았습니다. 다시 확인하세요"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -33978,6 +34729,18 @@ msgstr "사서함이 너무 커서 먼저 저장하는 복사본을 만들 수 �
 #, fuzzy
 msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
 msgstr "복사본을 저장하는 동안 사서함이 계속 변경되어 계정이 IMAP을 유지합니다. 변경이 적을 때 다시 시도하세요"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "your own key is still being looked up, to keep the draft Encrypted: save it again in a moment"
+msgstr "임시 보관 메시지를 암호화해 보관하기 위해 본인의 키를 아직 찾는 중입니다: 잠시 후 다시 저장하세요"
+
+#. what a command says
+#: crates/engine/src/cmd/encrypting.rs
+#, fuzzy
+msgid "your own key is still being looked up: press Send again in a moment"
+msgstr "본인의 키를 아직 찾는 중입니다: 잠시 후 보내기를 다시 누르세요"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -34281,6 +35044,18 @@ msgid "{folder} couldn't be read from the server"
 msgstr "{folder}을(를) 서버에서 읽을 수 없습니다."
 
 #. what a command says
+#: crates/engine/src/cmd/dav_sync.rs crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder} is a link or a file where MailCraft keeps a folder of calendar and contacts documents, so nothing is read or kept there. Put a folder back in its place."
+msgstr "{folder}은(는) MailCraft가 캘린더 및 연락처 문서 폴더를 두는 위치에 있는 링크 또는 파일이므로, 그곳에서는 아무것도 읽거나 보관하지 않습니다. 그 자리에 폴더를 다시 넣으세요."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{folder}, which holds the content of this mailbox's mail, is a link. MailCraft goes on saving there but removes nothing from it: what you delete stays in that folder. To have it tidied again, close MailCraft and move the folder itself to where the link is."
+msgstr "이 사서함 메일의 콘텐츠가 들어 있는 {folder}은(는) 링크입니다. MailCraft는 그곳에 계속 저장하지만 아무것도 제거하지 않습니다. 삭제한 항목은 그 폴더에 남습니다. 다시 정리되게 하려면 MailCraft를 닫고 폴더 자체를 링크가 있는 자리로 옮기세요."
+
+#. what a command says
 #: crates/model/src/sync/progress.rs
 #, fuzzy
 msgid "{folder}: {done} of {total}"
@@ -34357,6 +35132,18 @@ msgstr "{ampm} {hour}:{minute}"
 #, fuzzy
 msgid "{h} h {m} min"
 msgstr "{h}시간 {m}분"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{item} - {account}"
+msgstr "{item} - {account}"
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{item}, into {folder}"
+msgstr "{item}, {folder}(으)로"
 
 #. interface
 #: crates/ui-egui/src/compose/editor.rs
@@ -34874,9 +35661,9 @@ msgstr[0] "보낼 편지함의 메시지 {n}개를 확인해야 합니다"
 #. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
-msgid "{n} Public key was imported."
-msgid_plural "{n} Public keys were imported."
-msgstr[0] "{n} 공개 키를 가져왔습니다."
+msgid "{n} Public key was imported, for {addresses}."
+msgid_plural "{n} Public keys were imported, for {addresses}."
+msgstr[0] "공개 키 {n}개를 가져왔습니다. 주소: {addresses}"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs
@@ -35019,6 +35806,20 @@ msgid_plural "{n} categories couldn't be put back: the list of categories is ful
 msgstr[0] "{n} 카테고리를 되돌릴 수 없습니다. 카테고리 목록이 가득 찼습니다."
 
 #. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} change came with this mailbox file and isn't sent."
+msgid_plural "{n} changes came with this mailbox file and aren't sent."
+msgstr[0] "이 사서함 파일에 들어 있던 변경 내용 {n}개를 보내지 않았습니다."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "{n} change has not reached the server and will be lost."
+msgid_plural "{n} changes have not reached the server and will be lost."
+msgstr[0] "변경 내용 {n}개가 서버에 전달되지 않았으며 손실됩니다."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "{n} change is waiting to be sent."
@@ -35031,6 +35832,20 @@ msgstr[0] "변경 내용 {n}건이 전송 대기 중입니다."
 msgid "{n} change made here hasn't reached the server and will be lost."
 msgid_plural "{n} changes made here haven't reached the server and will be lost."
 msgstr[0] "{n} 여기에서 변경한 내용은 서버에 도달하지 않았으므로 손실됩니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} change that waits in it isn't sent either until you say so."
+msgid_plural "{n} changes that wait in it aren't sent either until you say so."
+msgstr[0] "대기 중인 변경 내용 {n}개도 직접 지시할 때까지 보내지 않습니다."
+
+#. interface
+#: crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "{n} change to a calendar or contact waits until MailCraft has read it from its server again"
+msgid_plural "{n} changes to calendars or contacts wait until MailCraft has read them from their servers again"
+msgstr[0] "MailCraft가 서버에서 다시 읽을 때까지 캘린더 또는 연락처 변경 {n}개가 대기합니다"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -35179,7 +35994,7 @@ msgid_plural "{n} downloaded pictures are kept on this phone ({size})."
 msgstr[0] "{n} 다운로드한 사진은 이 휴대폰({size})에 보관됩니다."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} event"
 msgid_plural "{n} events"
@@ -35312,6 +36127,13 @@ msgid_plural "{n} items"
 msgstr[0] "{n} 아이템"
 
 #. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "{n} item (mail, calendar, to-dos, contacts or notes) is kept on this phone alone and will be lost."
+msgid_plural "{n} items (mail, calendar, to-dos, contacts or notes) are kept on this phone alone and will be lost."
+msgstr[0] "항목 {n}개(메일, 캘린더, 할 일, 연락처 또는 메모)가 이 휴대폰에만 있으며 손실됩니다."
+
+#. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
 #, fuzzy
 msgid "{n} item added to your calendar"
@@ -35430,6 +36252,20 @@ msgid "{n} message deleted"
 msgid_plural "{n} messages deleted"
 msgstr[0] "{n} 메시지가 삭제되었습니다."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} message in its Outbox isn't sent: it waits there until you choose Send Again for it."
+msgid_plural "{n} messages in its Outbox aren't sent: they wait there until you choose Send Again for each."
+msgstr[0] "보낼 편지함의 메시지 {n}개를 보내지 않습니다. 각 메시지에서 다시 보내기를 선택할 때까지 그대로 있습니다."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "{n} message in the Outbox has not been sent and will be lost."
+msgid_plural "{n} messages in the Outbox have not been sent and will be lost."
+msgstr[0] "보낼 편지함의 메시지 {n}개가 전송되지 않았으며 손실됩니다."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt
 #, fuzzy
@@ -35478,6 +36314,13 @@ msgstr[0] "메시지 {n}개는 메일 서버에서 이동되지 않습니다. �
 msgid "{n} message isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
 msgid_plural "{n} messages aren't moved: their mail server has moved or removed them since, or the folders they were to go to are gone or won't take them."
 msgstr[0] "{n}개의 메시지가 이동되지 않았습니다: 그 후 메일 서버가 이 메시지를 이동했거나 삭제했거나, 대상 폴더가 없어졌거나 받지 않기 때문입니다."
+
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} message isn't sent with the rest: you send it yourself."
+msgid_plural "{n} messages aren't sent with the rest: you send each of them yourself."
+msgstr[0] "메시지 {n}개는 나머지와 함께 보내지지 않습니다. 하나씩 직접 보내세요."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt crates/ui-egui/src/lib.rs
@@ -35618,6 +36461,13 @@ msgid "{n} more by mail isn't sent now: select fewer messages to see it."
 msgid_plural "{n} more by mail aren't sent now: select fewer messages to see them."
 msgstr[0] "{n} 이제 더 많은 메일이 전송되지 않습니다. 더 적은 수의 메일을 선택하면 볼 수 있습니다."
 
+#. interface
+#: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
+msgid "{n} more change in the file was over the most MailCraft keeps waiting, and is never sent."
+msgid_plural "{n} more changes in the file were over the most MailCraft keeps waiting, and are never sent."
+msgstr[0] "파일의 변경 내용 {n}개가 더 있었지만 MailCraft가 대기시키는 최대치를 넘어 보내지 않습니다."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt
 #, fuzzy
@@ -35654,11 +36504,11 @@ msgid_plural "{n} more not listed"
 msgstr[0] "{n} 목록에 없는 항목이 더 많습니다."
 
 #. interface
-#: crates/ui-egui/src/agent_gate.rs
+#: crates/ui-egui/src/calendar_sync.rs
 #, fuzzy
-msgid "{n} more question is waiting."
-msgid_plural "{n} more questions are waiting."
-msgstr[0] "{n} 더 많은 질문이 기다리고 있습니다."
+msgid "{n} more waiting calendar change couldn't be sent any more, and was given up"
+msgid_plural "{n} more waiting calendar changes couldn't be sent any more, and were given up"
+msgstr[0] "대기 중이던 일정 변경 {n}개를 더 이상 보낼 수 없어 취소했습니다"
 
 #. interface
 #: crates/ui-egui/src/files.rs
@@ -35777,7 +36627,7 @@ msgid_plural "{n} pages"
 msgstr[0] "{n}페이지"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/kept_unsaved.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} part of a message couldn't be read from the mailbox's content folder"
 msgid_plural "{n} parts of messages couldn't be read from the mailbox's content folder"
@@ -35907,8 +36757,8 @@ msgid "{n} stays on this computer"
 msgid_plural "{n} stay on this computer"
 msgstr[0] "{n}는 이 컴퓨터에 남아 있습니다."
 
-#. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} task"
 msgid_plural "{n} tasks"
@@ -36073,7 +36923,7 @@ msgid "{people} and {nameless}"
 msgstr "{people} 및 {nameless}"
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "{people} and {n} more"
 msgid_plural "{people} and {n} more"
@@ -36417,6 +37267,40 @@ msgstr "−빈"
 #, fuzzy
 msgid "−Lines"
 msgstr "−라인"
+
+#, fuzzy
+#~ msgid "{n} more question is waiting."
+#~ msgid_plural "{n} more questions are waiting."
+#~ msgstr[0] "{n} 더 많은 질문이 기다리고 있습니다."
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used only while no other key is kept for that address, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "파일에 여러 주소나 본인의 주소가 있어 아직 확인되지 않음: {addresses}의 키입니다. 그 주소에 보관된 다른 키가 없을 때만 사용되며, 본인 주소에는 사용되지 않습니다. 키가 정말 그 주소의 것이라면 공개 키 목록에서 그 옆의 주소 확인을 선택하세요."
+
+#, fuzzy
+#~ msgid "Not confirmed by you, as the file names several addresses or your own: a key for {addresses}. It is used as a key that came with mail is, never over one you imported or chose, and never for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."
+#~ msgstr "파일에 여러 주소나 본인의 주소가 있어 아직 확인되지 않음: {addresses}의 키입니다. 메일과 함께 온 키처럼 사용되며, 직접 가져오거나 선택한 키를 대신하지 않고 본인 주소에는 사용되지 않습니다. 키가 정말 그 주소의 것이라면 공개 키 목록에서 그 옆의 주소 확인을 선택하세요."
+
+#, fuzzy
+#~ msgid "Can't be Encrypted yet: several keys came for {names}, and you say which is theirs"
+#~ msgstr "아직 암호화할 수 없음: {names}의 키가 여러 개 왔으며, 어느 것이 맞는지 직접 지정해야 합니다"
+
+#, fuzzy
+#~ msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
+#~ msgstr "이 수신자들에 대해 메일과 함께 서로 다른 키가 여러 개 왔으며, 어느 것이 맞는지 알 수 없습니다. 맞는 것을 선택하거나 암호화하지 않고 보내세요:"
+
+#, fuzzy
+#~ msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
+#~ msgstr "{recipients}의 메일과 함께 서로 다른 키가 여러 개 왔으며 어느 것이 맞는지 알 수 없습니다. 창에서(보내기를 누르면 열리는 중지 창) 하나를 선택하거나 해당 키를 가져오거나 암호화하지 않고 보내세요"
+
+#, fuzzy
+#~ msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
+#~ msgstr "전송 중 변경 여부를 알 수 없는 오래된 암호화 방식으로 전송되었으므로 그림을 다운로드하지 않습니다."
+
+#, fuzzy
+#~ msgid "{n} Public key was imported."
+#~ msgid_plural "{n} Public keys were imported."
+#~ msgstr[0] "{n} 공개 키를 가져왔습니다."
 
 #, fuzzy
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."

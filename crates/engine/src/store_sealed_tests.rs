@@ -12,6 +12,15 @@ use super::*;
 #[path = "store_tidy_tests.rs"]
 mod tidy;
 
+#[path = "store_linked_tests.rs"]
+mod linked;
+
+#[path = "store_linked_files_tests.rs"]
+mod linked_files;
+#[cfg(unix)]
+#[path = "store_names_tests.rs"]
+mod names;
+
 /// Words of the mail that must be nowhere on the disk of an encrypted mailbox.
 const SECRETS: [&str; 7] = [
     "Zanzibar-subject",
@@ -343,7 +352,7 @@ fn an_older_mailcraft_takes_it_for_a_newer_ones() {
     let e = crate::io::read_mailbox(&bytes).unwrap_err();
     assert!(e.contains("encrypted"), "{e}");
     assert_eq!(crate::io::Format::detect("mail.bin", &bytes), Some(crate::io::Format::Mailbox));
-    assert_eq!(crate::store_before::format_on_disk(&path), Some(INDEX_VERSION));
+    assert_eq!(crate::store_before::format_on_disk(&path).unwrap(), Some(INDEX_VERSION));
 }
 
 /// The frames of a sealed file after its header: where each begins, its kind.
@@ -961,6 +970,28 @@ fn the_reports_of_imports_go_with_the_other_copies_in_the_clear() {
     assert_eq!(convert::plain_copies(&path), std::slice::from_ref(&report));
     Sealed::new().encrypt(&path);
     assert!(!report.exists() && others.iter().all(|f| f.exists()));
+}
+
+/// What is beside a mailbox and the link beside it that it is opened by is told once, however their folder is spelled.
+#[test]
+fn what_is_beside_a_mailbox_and_its_link_is_told_once() {
+    for t in Temp::either_way("sealed-told-once") {
+        let (file, path) = (t.file(), t.0.join("mine.mailcraft"));
+        save(&file, &secret_mailbox(2)).unwrap();
+        chosen_anew(&file);
+        if !link(&file, &path) {
+            return;
+        }
+        // (It doesn't say whose it is; beside the link alone it could be the other's in the folder.)
+        let report = t.0.join("archive import report 2026-10-16T09-00-00Z.txt");
+        fs::write(&report, "MailCraft: import of the .pst file archive.pst \n").unwrap();
+        open(&path).unwrap();
+        let report = fs::canonicalize(&report).unwrap();
+        assert_eq!(convert::plain_copies(&path), std::slice::from_ref(&report));
+        assert_eq!(convert::unsure_reports(&path), Vec::<PathBuf>::new(), "and not as another mailbox's too, which stays");
+        assert_eq!(Sealed::new().encrypt(&path).left, Vec::<PathBuf>::new());
+        assert!(!report.exists());
+    }
 }
 
 /// A folder may hold more than one mailbox: a report goes with the one it says it is of.

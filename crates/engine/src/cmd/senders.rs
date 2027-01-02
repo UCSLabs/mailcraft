@@ -60,7 +60,11 @@ fn entry(v: &Value) -> Result<SenderAddress, CmdError> {
     let text = |key: &str| -> Result<String, CmdError> {
         match o.get(key) {
             None | Some(Value::Null) => Ok(String::new()),
-            Some(Value::String(t)) => Ok(t.chars().take(MAX_FIELD).collect()),
+            // (Too long is refused, never cut: the cut may fall inside an address, and leave another.)
+            Some(Value::String(t)) if t.trim().chars().count() > MAX_FIELD => {
+                Err(bad(format!("`{key}` of a sender address is longer than {MAX_FIELD} characters")))
+            }
+            Some(Value::String(t)) => Ok(t.trim().to_string()),
             Some(_) => Err(bad(format!("`{key}` of a sender address is a string"))),
         }
     };

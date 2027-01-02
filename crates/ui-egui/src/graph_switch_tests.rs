@@ -648,6 +648,23 @@ fn a_mailbox_waiting_for_its_servers_to_be_confirmed_starts_no_switch() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// While changes to mail that came with a mailbox file wait for the owner, no switch goes ahead by itself
+/// and none is offered.
+#[test]
+fn nothing_of_the_switch_starts_while_a_files_changes_wait() {
+    for held in [true, false] {
+        let (mut app, account, dir) = app(&format!("held-{held}"));
+        app.session.mailbox.from_file.mail = held;
+        app.tick_graph_switch();
+        assert_eq!(app.dialog.is_none(), held, "offered");
+        app.set_dialog(None);
+        app.session.mailbox.account_mut(account).unwrap().graph_switch = GraphSwitch::Switching;
+        app.tick_graph_switch();
+        assert_eq!(app.graph_switch_tried.is_empty(), held, "gone ahead with");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// An IMAP host whose runs answer when the test says so: each run's request and its sender.
 type Runs = Arc<Mutex<Vec<(SyncRequest, mpsc::Sender<SyncResult>)>>>;
 
@@ -1146,6 +1163,8 @@ fn a_switch_that_fails_at_once_opens_one_message_box() {
     // (A mailbox that isn't kept in a file has nowhere for its copy.)
     app.session.path = None;
     let mut h = window(app);
+    // (Read first: a question that just came up isn't answered yet.)
+    h.run_steps(45);
     click(&mut h, "Switch");
     h.run_steps(2);
     assert_eq!(page(&h), Some("refused"));
@@ -1162,7 +1181,7 @@ fn a_switch_that_fails_at_once_opens_one_message_box() {
     }
     h.state_mut().set_dialog(Some(crate::dialogs::Dialog::GraphSwitch { account }));
     h.state_mut().session.mailbox.account_mut(account).unwrap().graph_switch = GraphSwitch::NotAsked;
-    h.run_steps(2);
+    h.run_steps(45);
     click(&mut h, "Switch");
     h.run_steps(2);
     assert_eq!(page(&h), Some("refused"));
@@ -1197,7 +1216,7 @@ fn a_called_switch_that_fails_opens_no_message_box() {
     assert_eq!(page(&h), None);
     // A call while the owner's own copy is written doesn't take their box away.
     h.state_mut().set_dialog(Some(crate::dialogs::Dialog::GraphSwitch { account }));
-    h.run_steps(2);
+    h.run_steps(45);
     click(&mut h, "Switch");
     for command in ["ui.switchToGraph", "account.graphSwitch"] {
         h.state_mut().execute(command, json!({"account": account, "answer": "switch"})).unwrap_err();

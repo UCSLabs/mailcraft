@@ -72,7 +72,10 @@ fn a_batch_ends_at_a_copy_an_agent_asks_for() {
         assert!(err(&mut b, &pol, "batch", json!({"commands": commands})).is_some(), "{copy}");
         assert!(b.session.mailbox.message(id).is_some(), "{copy}");
     }
-    assert!(std::fs::read_dir(&d).unwrap().next().is_none());
+    // (On Windows the folder holds an empty file of MailCraft's own while it is in use: `mailcraft_engine::within`.)
+    drop(pol);
+    let left: Vec<_> = std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert!(left.is_empty(), "{left:?}");
     let _ = std::fs::remove_dir_all(&d);
 }
 
