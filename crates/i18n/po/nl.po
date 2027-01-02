@@ -21818,7 +21818,7 @@ msgid "The calendar couldn't be taken in: {error}"
 msgstr "De agenda kon niet worden opgehaald: {error}"
 
 #. interface
-#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/ews_calendar.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The calendar is being updated already."
 msgstr "De agenda wordt al bijgewerkt."
@@ -24738,7 +24738,7 @@ msgid "This account's Favorites come from Outlook and are changed there (File â€
 msgstr "De favorieten van dit account komen uit Outlook en worden daar gewijzigd (Bestand â€º Opties kan in plaats daarvan de favorieten weergeven die in MailCraft worden bewaard)"
 
 #. interface
-#: crates/ui-egui/src/calendar_sync.rs
+#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/ews_calendar.rs
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "De agenda van dit account kan nog niet worden bevraagd: Verzenden/ontvangen meldt deze eerst aan."
@@ -24869,7 +24869,7 @@ msgid "This build can't open Microsoft's approval page. Copy the message for an 
 msgstr "Deze build kan de goedkeuringspagina van Microsoft niet openen. Kopieer in plaats daarvan het bericht voor een beheerder."
 
 #. interface
-#: crates/ui-egui/src/calendar_sync.rs
+#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/ews_calendar.rs
 #, fuzzy
 msgid "This build can't reach the account's calendar."
 msgstr "Deze build kan de agenda van het account niet bereiken."

@@ -740,6 +740,11 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
         match known.get(&remote.id).and_then(|id| mailbox.contact(*id)).cloned() {
             Some(old) => {
                 let waiting = mailbox.contact_changes.iter().find(|c| c.contact == old.id);
+                // (Left out, an address isn't gone from the server, nor one taken away here told it.)
+                if remote.addresses_unsaid {
+                    let had = waiting.and_then(|c| c.base.as_deref()).unwrap_or(&old);
+                    fresh.addresses = mailcraft_model::contact_sync::ews_addresses_with_known(std::mem::take(&mut fresh.addresses), &had.addresses);
+                }
                 // (What was sent of it and may have arrived is settled by this.)
                 let mut mine = waiting.map(|c| c.stands(&old, &fresh));
                 // (On a contacts server, a field changed there too since the owner saw it is never

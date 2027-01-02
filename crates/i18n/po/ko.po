@@ -22378,7 +22378,7 @@ msgid "The calendar couldn't be taken in: {error}"
 msgstr "캘린더를 가져올 수 없습니다: {error}"
 
 #. interface
-#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/ews_calendar.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The calendar is being updated already."
 msgstr "캘린더가 이미 업데이트되고 있습니다."
@@ -25291,7 +25291,7 @@ msgid "This account's Favorites come from Outlook and are changed there (File �
 msgstr "이 계정의 즐겨찾기는 Outlook에서 왔으며 그곳에서 변경되었습니다(파일 › 옵션에서는 대신 MailCraft에 보관된 항목을 표시할 수 있습니다)"
 
 #. interface
-#: crates/ui-egui/src/calendar_sync.rs
+#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/ews_calendar.rs
 #, fuzzy
 msgid "This account's calendar can't be asked yet: Send/Receive signs it in first."
 msgstr "이 계정의 캘린더는 아직 요청할 수 없습니다. 보내기/받기에서 먼저 로그인하세요."
@@ -25423,7 +25423,7 @@ msgid "This build can't open Microsoft's approval page. Copy the message for an 
 msgstr "이 빌드는 Microsoft 승인 페이지를 열 수 없습니다. 대신 관리자에게 보낼 메시지를 복사하세요."
 
 #. interface
-#: crates/ui-egui/src/calendar_sync.rs
+#: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/ews_calendar.rs
 #, fuzzy
 msgid "This build can't reach the account's calendar."
 msgstr "이 빌드는 계정의 캘린더에 접근할 수 없습니다."

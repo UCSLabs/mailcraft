@@ -1547,6 +1547,40 @@ fn addresses_that_come_while_a_change_waits_stay_on_an_exchange_server() {
     }
 }
 
+/// #3464: a contact is read while its server fails to say which postal addresses it has, and the
+/// answer leaves one out. It isn't gone from the server: it stays here, and one taken away here,
+/// which waits for the same reason, is still to go, with the times it was tried (CodeRabbit on
+/// #3473).
+#[test]
+fn an_address_the_server_fails_to_say_is_not_gone_from_it() {
+    let at = |(label, street): (&str, &str)| PostalAddress { label: label.into(), street: street.into(), ..Default::default() };
+    let (navy, mill) = (at(("business", "1 Navy Yard")), at(("home", "2 Mill Lane")));
+    for (said, unsaid) in [(vec![], true), (vec![navy.clone()], true), (vec![navy.clone()], false)] {
+        let (mut s, account) = ews_session();
+        let read = |s: &mut Session, addresses: &[PostalAddress], addresses_unsaid: bool| {
+            let bo = RemoteContact { change_key: "ck-2".into(), addresses: addresses.to_vec(), addresses_unsaid, ..person("c-bo", "Bo") };
+            run(s, "sync.applyContacts", json!({"download": download(account, vec![bo, person("c-cy", "Cy")])}));
+        };
+        read(&mut s, &[navy.clone(), mill.clone()], false);
+        let bo = called(&s, "Bo");
+        // Nothing waits: what was left out stays, and what a server that could say it no longer has goes.
+        read(&mut s, &said, unsaid);
+        assert_eq!(s.mailbox.contact(bo).unwrap().addresses, if unsaid { vec![navy.clone(), mill.clone()] } else { said.clone() });
+        read(&mut s, &[navy.clone(), mill.clone()], false);
+        run(&mut s, "people.edit", json!({"id": bo, "addresses": [navy.clone()]}));
+        let op = upload(&mut s, account).ops.remove(0);
+        let outcome = ContactOutcome { op, result: ContactResult::Failed, error: super::ADDRESSES_UNSAID.into(), ..Default::default() };
+        let uploaded = ContactsUploaded { account, email: EMAIL.into(), outcomes: vec![outcome], ..Default::default() };
+        run(&mut s, "sync.applyContactChanges", json!({"result": uploaded}));
+        read(&mut s, &said, unsaid);
+        assert_eq!(s.mailbox.contact(bo).unwrap().addresses, std::slice::from_ref(&navy), "{said:?} {unsaid}");
+        super::retry_contact_changes(&mut s, account);
+        let op = upload(&mut s, account).ops.pop();
+        let waits = op.map(|op| (op.values.addresses, op.known_addresses, op.addresses_unsaid));
+        assert_eq!(waits, unsaid.then(|| (vec![navy.clone()], Some(vec![navy.clone(), mill.clone()]), 1)), "{said:?} {unsaid}");
+    }
+}
+
 /// #3105: two addresses at one place. Another device adds the one added here, under another label:
 /// the owner's has its key, so its entry stays. It adds one where another address is: it comes too.
 #[test]

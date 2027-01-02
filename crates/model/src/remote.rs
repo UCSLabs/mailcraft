@@ -326,6 +326,10 @@ pub struct RemoteContact {
     pub emails: Vec<Labeled>,
     pub phones: Vec<Labeled>,
     pub addresses: Vec<PostalAddress>,
+    /// The server couldn't say which postal addresses it has, and may have left some out: those it
+    /// was last known to have stay (#3464).
+    #[serde(skip_serializing_if = "is_false")]
+    pub addresses_unsaid: bool,
     pub websites: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub birthday: Option<Date>,
@@ -355,6 +359,7 @@ impl RemoteContact {
             emails: c.emails.clone(),
             phones: c.phones.clone(),
             addresses: c.addresses.clone(),
+            addresses_unsaid: false,
             websites: c.websites.clone(),
             birthday: c.birthday,
             notes: c.notes.clone(),
@@ -469,6 +474,11 @@ pub struct EventsDownload {
     /// are empty.
     #[serde(skip_serializing_if = "is_false")]
     pub unchanged: bool,
+    /// When the host started reading it from the server (Unix seconds, this computer's clock); 0
+    /// when not said. Only a calendar read after an invitation came can say that the server hasn't
+    /// got the meeting (#3465).
+    #[serde(skip_serializing_if = "is_zero_time")]
+    pub read_at: Timestamp,
 }
 
 impl EventsDownload {

@@ -666,6 +666,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     to,
                     complete: true,
                     unchanged: true,
+                    read_at: request.read_at,
                     ..Default::default()
                 });
                 // (Read for the stretch it was read for: a day on, it is read again. With where it
@@ -679,6 +680,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 Ok(mut download) => {
                     download.account = request.account;
                     download.email = request.email.clone();
+                    download.read_at = request.read_at;
                     if let Some((state, _)) = synced.filter(|_| download.complete) {
                         out.calendar_states.push(mailcraft_model::sync::EwsCalendarState { calendar: remote_id.clone(), state, from, to });
                     }
@@ -1310,7 +1312,8 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         if self.address_parts.refused >= PARTS_REFUSED {
             let get = get.without_address_parts();
-            let (rows, extra) = self.ask(&get.element(), &|reply| get.answer(reply).map(|rows| (rows, get.carries_extra(reply)))).await?;
+            let (mut rows, extra) = self.ask(&get.element(), &|reply| get.answer(reply).map(|rows| (rows, get.carries_extra(reply)))).await?;
+            addresses_unsaid(&mut rows, self.address_parts.unsaid);
             return Ok(AskedContacts { rows, extra, ..Default::default() });
         }
         self.address_parts.given |= got.rows.iter().any(|row| matches!(row, Item(_)));
@@ -1346,6 +1349,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     for row in got.rows.iter_mut().filter(|row| **row == PartsRefused || alone) {
                         *row = rows.next().unwrap_or(Failed);
                     }
+                    addresses_unsaid(&mut got.rows, got.unsaid);
                     (got.extra, got.parts, why) = (got.extra || extra, false, None);
                 }
                 Err(Asked::Stop(stop)) if alone => return Err(Asked::Stop(stop)),
@@ -2513,6 +2517,16 @@ const UNSAID_TRIES: u32 = 3;
 fn refuses_parts(asked: &Asked) -> bool {
     use ResponseCode::{InvalidPropertyForOperation, InvalidPropertyRequest, SchemaValidation};
     matches!(asked, Asked::Code(InvalidPropertyRequest | InvalidPropertyForOperation | SchemaValidation))
+}
+
+/// Notes on the contacts of `rows`, which came without the parts of their postal addresses, whether
+/// that was `unsaid`: the server didn't say that it refuses them, and may have left an address out.
+fn addresses_unsaid(rows: &mut [directory::GotContact], unsaid: bool) {
+    for row in rows {
+        if let directory::GotContact::Item(contact) = row {
+            contact.addresses_unsaid = unsaid;
+        }
+    }
 }
 
 /// What came of asking for contacts ([`Run::ask_contacts`]).

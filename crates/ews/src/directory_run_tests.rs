@@ -3702,6 +3702,10 @@ fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
         assert_eq!(*server.asked.lock().unwrap(), (with, without), "{refuses:?}");
         let addresses = result.contacts.iter().flat_map(|list| &list.contacts).filter(|c| !c.addresses.is_empty()).count();
         assert!(refuses != Refuses::JustThen || addresses == LISTED, "{addresses}");
+        // Only where the server didn't say why: it may have left an address out.
+        let own_way = matches!(refuses, Refuses::InItsOwnWay | Refuses::WithAnother | Refuses::NothingThenAnother | Refuses::WithNothing);
+        let unsaid = result.contacts.iter().flat_map(|list| &list.contacts).filter(|c| c.addresses_unsaid).count();
+        assert_eq!(unsaid, if own_way { LISTED } else { 0 }, "{refuses:?}");
     }
 }
 

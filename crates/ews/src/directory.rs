@@ -826,6 +826,7 @@ fn read_contact(node: &Node) -> Option<RemoteContact> {
         emails: labeled("EmailAddresses", contact_sync::ews_email_label),
         phones: labeled("PhoneNumbers", contact_sync::ews_phone_label),
         addresses,
+        addresses_unsaid: false,
         websites,
         birthday: child_day(node, "Birthday"),
         notes: body_text(node),

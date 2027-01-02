@@ -1083,6 +1083,7 @@ fn events_in_at(base: &str, token: &str, query: &EventsQuery) -> Result<EventsDo
     };
     // Graph won't have the question as it is put (400): put as it was before the newest fields
     // were asked for, the calendar still comes.
+    let read_at = mailcraft_time::now();
     let mut listed = Err(nonsense("the calendar wasn't asked for"));
     let mut full = true;
     // (The fullest question comes first: what it adds to the next is `has_options`.)
@@ -1107,6 +1108,7 @@ fn events_in_at(base: &str, token: &str, query: &EventsQuery) -> Result<EventsDo
         match free_busy_events(&graph, &shared, from, to) {
             Ok(mut download) => {
                 download.calendar = calendar;
+                download.read_at = read_at;
                 return Ok(download);
             }
             Err(e) => log::debug!("calendar: free and busy times of somebody's calendar couldn't be had either: {e}"),
@@ -1114,6 +1116,7 @@ fn events_in_at(base: &str, token: &str, query: &EventsQuery) -> Result<EventsDo
     }
     let mut download = listed?;
     download.calendar = calendar;
+    download.read_at = read_at;
     download.has_categories = full;
     download.has_options = options;
     // Every series that happens in the stretch, and those the mailbox expected to: as themselves.
@@ -2334,6 +2337,7 @@ fn contact_of(entry: &Value) -> Option<RemoteContact> {
             .chain(numbers("homePhones", "home"))
             .collect(),
         addresses: vec![postal(entry, "businessAddress", "work"), postal(entry, "homeAddress", "home"), postal(entry, "otherAddress", "other")],
+        addresses_unsaid: false,
         websites: vec![text(entry, "businessHomePage").to_string()],
         // The day as it is written: a birthday is a day, whatever time of it the server adds.
         birthday: Some(text(entry, "birthday")).filter(|day| day.len() <= MAX_DATE).and_then(mailcraft_time::parse_iso).map(|(day, _)| day.date),

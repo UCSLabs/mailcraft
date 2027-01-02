@@ -935,6 +935,7 @@ fn contacts_come_page_by_page() {
                 },
                 PostalAddress { label: "other".into(), city: "Lynton".into(), region: "Devon".into(), ..Default::default() },
             ],
+            addresses_unsaid: false,
             websites: vec!["https://engines.example".into()],
             birthday: Date::new(1815, 12, 10),
             notes: "Met at the\nRoyal Society.".into(),
