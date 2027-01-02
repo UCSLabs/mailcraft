@@ -426,6 +426,7 @@ impl MailApp {
             // They carry the opening of the mailbox (or what the item itself is) and compare it when they are
             // used, or forget themselves at their next look.
             subscribed: _,
+            own_record: _,
             dav: _,
             attached_files: _,
             attached_names: _,

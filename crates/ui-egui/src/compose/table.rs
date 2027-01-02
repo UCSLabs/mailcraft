@@ -79,7 +79,7 @@ fn lay_cell(fonts: &mut egui::epaint::text::FontsView<'_>, job: LayoutJob, raise
 }
 
 /// A frame of typing in the cell `(row, index)` shown at `rect`: a text box over it, looking as
-/// the cell does. `click` puts the caret there. The text when it changed, and the box's answer.
+/// the cell does. `click` puts the caret there. The text when it changed, and the box's output.
 pub(super) fn edit_cell(
     ui: &mut egui::Ui,
     id: egui::Id,
@@ -88,7 +88,7 @@ pub(super) fn edit_cell(
     rect: Rect,
     click: Option<Pos2>,
     tokens: &Tokens,
-) -> Option<(Option<String>, egui::Response)> {
+) -> Option<(Option<String>, egui::text_edit::TextEditOutput)> {
     let cell = table.rows().get(row)?.get(index)?;
     let mut text = table.cell_text(row, index)?;
     let align = match cell.alignment {
@@ -130,10 +130,29 @@ pub(super) fn edit_cell(
         // (A centred or right-aligned galley's rows begin left of its origin: the box drew it so.)
         let at = out.galley.cursor_from_pos(click - out.galley_pos + vec2(out.galley.rect.left(), 0.0));
         out.state.cursor.set_char_range(Some(CCursorRange::one(at)));
-        out.state.store(ui.ctx(), id);
+        out.state.clone().store(ui.ctx(), id);
     }
-    let response = out.response.response.clone();
-    Some((response.changed().then_some(text), response))
+    Some((out.response.changed().then_some(text), out))
+}
+
+/// Whether the character before `caret` is part of a link, once the cell `(row, index)` says `text`.
+pub(super) fn in_link(table: &PastedTable, (row, index): (usize, usize), text: &str, caret: usize) -> bool {
+    let Some(table) = table.with_cell_text(row, index, text) else { return false };
+    let Some(cell) = table.rows().get(row).and_then(|r| r.get(index)) else { return false };
+    let mut end = 0usize;
+    for (i, line) in cell.lines.iter().enumerate() {
+        end += usize::from(i > 0);
+        for run in line {
+            end += run.text.chars().count();
+            if end >= caret {
+                return run.style.link.is_some();
+            }
+        }
+        if end >= caret {
+            return false;
+        }
+    }
+    false
 }
 
 /// Room kept at a cell's right for the paragraph mark, so a right-aligned line does not end

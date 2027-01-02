@@ -876,6 +876,26 @@ fn find_searches_a_plain_replys_quoted_original_and_spelling_does_not() {
     assert!(!spelled.iter().any(|word| word == "teh"), "{spelled:?}");
 }
 
+/// Autocorrect is for what the owner writes, never for what the message answered says.
+#[test]
+fn autocorrect_leaves_a_plain_replys_quoted_original_alone() {
+    let mut s = session();
+    run(&mut s, "autoCorrect.set", json!({"replace": "teh", "with": "the"}));
+    plain_reply(&mut s, "prices will rise");
+    let type_word = |s: &mut Session, text: &str| {
+        for c in text.chars() {
+            run(s, "compose.type", json!({"text": c.to_string(), "autoCorrect": true}));
+        }
+    };
+    let end = compose(&s).body.text().len();
+    run(&mut s, "compose.select", json!({"from": end}));
+    type_word(&mut s, " teh ");
+    assert!(compose(&s).body.plain().ends_with(" teh "));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    type_word(&mut s, "teh ");
+    assert!(compose(&s).body.plain().starts_with("the "));
+}
+
 /// Saving a plain reply and opening the draft again keeps the spelling cut. Reopening is
 /// `ComposeMode::Draft` with no `source`; the reply's `In-Reply-To` is what still marks it.
 #[test]

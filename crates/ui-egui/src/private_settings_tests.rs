@@ -102,6 +102,7 @@ fn file(store: &Store) -> String {
     let mut a = window(Some(store));
     names(&mut a.ui);
     a.session.prefs.recent_searches = vec!["from:babbage".into()];
+    a.session.prefs.auto_correct_list.set("lvl", "Lovelace & Co").unwrap();
     settle(&mut a);
     assert!(a.settings_sealed());
     serde_json::to_string(&a.prefs_to_keep()).unwrap()
@@ -131,7 +132,65 @@ fn the_file_names_nobody_and_the_next_run_has_everything() {
     assert_eq!(b.ui.confirmed_mailboxes.len(), 1);
     assert_eq!(b.ui.custom_dictionary, ["Lovelace"]);
     assert_eq!(b.session.prefs.recent_searches, ["from:babbage"]);
+    assert_eq!(b.session.prefs.auto_correct_list.get("lvl").map(|e| e.with.as_str()), Some("Lovelace & Co"));
     assert!(b.ui.sealed.is_empty());
+}
+
+#[test]
+fn autocorrect_entries_added_before_the_kept_ones_are_read_stay() {
+    let store = Store::default();
+    let text = file(&store);
+    let mut b = window(Some(&store));
+    b.apply_prefs(serde_json::from_str(&text).unwrap());
+    b.execute("autoCorrect.set", serde_json::json!({"replace": "lvl", "with": "level"})).unwrap();
+    b.execute("autoCorrect.set", serde_json::json!({"replace": "teh", "with": "the"})).unwrap();
+    settle(&mut b);
+    let list = &b.session.prefs.auto_correct_list;
+    assert_eq!(
+        list.iter().filter(|e| !e.starter).map(|e| (e.replace.as_str(), e.with.as_str())).collect::<Vec<_>>(),
+        [("lvl", "level"), ("teh", "the")]
+    );
+}
+
+#[test]
+fn an_autocorrect_entry_removed_stays_so_once_the_kept_ones_are_read() {
+    let store = Store::default();
+    let mut a = window(Some(&store));
+    a.execute("autoCorrect.remove", serde_json::json!({"replace": "teh"})).unwrap();
+    settle(&mut a);
+    let text = serde_json::to_string(&a.prefs_to_keep()).unwrap();
+    let mut b = window(Some(&store));
+    b.apply_prefs(serde_json::from_str(&text).unwrap());
+    b.execute("autoCorrect.remove", serde_json::json!({"replace": "waht"})).unwrap();
+    settle(&mut b);
+    let list = &b.session.prefs.auto_correct_list;
+    assert!(list.get("teh").is_none() && list.get("waht").is_none() && list.get("jsut").is_some());
+}
+
+#[test]
+fn the_owners_record_is_sealed_and_nothing_looks_removed_before_it_is_read() {
+    let store = Store::default();
+    let mut a = window(Some(&store));
+    a.own_record_tick();
+    a.execute("ui.dictionary.add", serde_json::json!({"word": "Lovelace"})).unwrap();
+    a.own_record_tick();
+    settle(&mut a);
+    let text = written(&a);
+    assert!(!text.contains("ownRecord") && !text.contains("Lovelace"));
+    // Not read yet, and not at all in a run whose store stays locked: nothing is noted.
+    let mut shut = window(Some(&Store { locked: true, ..store.clone() }));
+    shut.apply_prefs(serde_json::from_str(&text).unwrap());
+    shut.own_record_tick();
+    settle(&mut shut);
+    shut.own_record_tick();
+    assert!(shut.ui.own_record.is_empty());
+    let mut b = window(Some(&store));
+    b.apply_prefs(serde_json::from_str(&written(&shut)).unwrap());
+    b.own_record_tick();
+    assert!(b.ui.own_record.is_empty());
+    settle(&mut b);
+    b.own_record_tick();
+    assert_eq!((b.ui.custom_dictionary.len(), b.ui.own_record == a.ui.own_record), (1, true));
 }
 
 #[test]

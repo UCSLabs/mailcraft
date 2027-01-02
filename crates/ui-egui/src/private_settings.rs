@@ -30,6 +30,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::mpsc;
 
 use mailcraft_model::Id;
+use mailcraft_model::own_record::OwnRecord;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
@@ -60,11 +61,14 @@ struct Private {
     confirmed_mailboxes: Vec<ConfirmedMailbox>,
     imported_keys: Vec<own_keys::ImportedKey>,
     custom_dictionary: Vec<String>,
+    #[serde(skip_serializing_if = "OwnRecord::is_nothing")]
+    own_record: OwnRecord,
     collapsed_calendar_groups: Vec<String>,
     signature_files: HashMap<String, signature_files::Setting>,
     task_account_address: String,
     people_account_address: String,
     recent_searches: Vec<String>,
+    auto_correct_list: mailcraft_model::auto_correct::List,
     collapsed_groups: BTreeMap<Id, BTreeSet<String>>,
     collapsed_before_kinds: BTreeMap<Id, BTreeSet<String>>,
 }
@@ -82,11 +86,13 @@ impl Private {
             confirmed_mailboxes: take(&mut ui.confirmed_mailboxes),
             imported_keys: take(&mut ui.imported_keys),
             custom_dictionary: take(&mut ui.custom_dictionary),
+            own_record: take(&mut ui.own_record),
             collapsed_calendar_groups: take(&mut ui.collapsed_calendar_groups),
             signature_files: take(&mut ui.signature_files),
             task_account_address: take(&mut ui.task_account_address),
             people_account_address: take(&mut ui.people_account_address),
             recent_searches: take(&mut ui.options.recent_searches),
+            auto_correct_list: take(&mut ui.options.auto_correct_list),
             collapsed_groups: take(&mut ui.options.collapsed_groups),
             collapsed_before_kinds: take(&mut ui.options.collapsed_before_kinds),
         }
@@ -121,9 +127,13 @@ impl Private {
         join(&mut ui.confirmed_mailboxes, self.confirmed_mailboxes, |a, b| a.path == b.path);
         join(&mut ui.imported_keys, self.imported_keys, |a, b| a.store_key == b.store_key);
         join(&mut ui.custom_dictionary, self.custom_dictionary, |a, b| a == b);
+        ui.own_record = ui.own_record.merge(&self.own_record);
         join(&mut ui.collapsed_calendar_groups, self.collapsed_calendar_groups, |a, b| a == b);
         after(&mut ui.recent, self.recent);
         after(&mut ui.options.recent_searches, self.recent_searches);
+        // (The kept list, with what this run put in it: as much as there is room for.)
+        let new = std::mem::replace(&mut ui.options.auto_correct_list, self.auto_correct_list);
+        ui.options.auto_correct_list.join(&new);
         for (name, setting) in self.signature_files {
             ui.signature_files.entry(name).or_insert(setting);
         }
@@ -462,6 +472,16 @@ impl MailApp {
         let latest = std::mem::take(&mut self.ui.sealed);
         let aside = std::mem::take(&mut self.ui.sealed_aside);
         std::iter::once(latest).chain(aside).filter(|sealed| !sealed.is_empty()).collect()
+    }
+
+    /// Whether a part of the settings is sealed still, or its key is being asked for: what is in it
+    /// isn't among the settings, in this run or not yet.
+    pub(crate) fn settings_not_known(&self) -> bool {
+        match self.settings_seal {
+            Seal::Asked(_) => true,
+            Seal::Open(_) => false,
+            Seal::Unasked | Seal::Without => self.seal_settings && !(self.ui.sealed.is_empty() && self.ui.sealed_aside.is_empty()),
+        }
     }
 
     /// The preferences as the settings file has them: [`MailApp::prefs`], with what names people and

@@ -199,3 +199,19 @@ fn a_user_name_with_a_colon_makes_no_credential_and_authorization_is_endpoint_on
     let anon = Endpoint::anonymous(Origin::parse("https://dav.example.org").unwrap());
     assert!(anon.get("/x").unwrap().field("authorization").is_none());
 }
+
+#[test]
+fn a_file_is_written_over_what_was_read_or_where_nothing_is() {
+    let e = ep();
+    let file = "https://dav.example.org/file/owner/settings.json";
+    let read = e.get_file(file, 1_000).unwrap();
+    assert_eq!((read.method(), read.max_response_bytes()), (Method::Get, 1_000));
+    let new = e.put_file(file, None, b"{}").unwrap();
+    assert_eq!((new.field("if-none-match"), new.field("if-match"), new.body()), (Some("*"), None, b"{}".as_slice()));
+    let over = e.put_file(file, Some("\"7\""), b"{}").unwrap();
+    assert_eq!((over.field("if-none-match"), over.field("if-match")), (None, Some("\"7\"")));
+    for etag in ["", "*", "7", "\"7\"\r\nX: y", "\"7\", \"8\""] {
+        assert!(e.put_file(file, Some(etag), b"{}").is_err(), "{etag:?}");
+    }
+    assert!(e.put_file("https://elsewhere.example/settings.json", None, b"{}").is_err(), "the account's own server alone");
+}

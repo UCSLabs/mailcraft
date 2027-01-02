@@ -55,6 +55,9 @@
 //! `{"host": {"dav": "waits"}}` gives the first account a stand-in calendar server with a calendar and
 //! two events, which leaves what is changed waiting; `"refuses"`, one that takes no change, and
 //! `"question"`, after one of these, puts the question an account set up before gets (nothing is sent anywhere).
+//! `{"host": {"ownLists": "server"}}` has the default account's calendar server (give it one with
+//! `account.davSet`) keep the owner's autocorrect list and dictionary, or not: `"noStorage"`,
+//! `"refused"`, `"notNow"`, `"unsent"` (the owner lets no changes go to it).
 //! `{"host": {"ownKeys": true}}` lists two made-up keys of the owner's in File › Options › Security (#30).
 //! `{"host": {"printers": true}}` has two made-up printers for File › Print (#32), the first the
 //! default, as a host lists them; a job sent to one is taken and goes nowhere.
@@ -968,6 +971,39 @@ fn main() {
                         };
                         let _ = tx.send(DavFindEvent::Finished(end));
                     });
+                    rx
+                }));
+            }
+            // The default account's server takes the sign-in, and keeps the owner's two lists or not.
+            if let Some(how) = said.get("ownLists").and_then(|v| v.as_str()) {
+                use mailcraft_model::own_record::{OwnRecordDone, OwnRecordProblem};
+                let problem = match how {
+                    "noStorage" => OwnRecordProblem::NoStorage,
+                    "refused" => OwnRecordProblem::Refused,
+                    "notNow" => OwnRecordProblem::NotNow,
+                    _ => OwnRecordProblem::None,
+                };
+                harness.state_mut().stand_in_dav_answer(Some(how != "unsent"));
+                let services = &mut harness.state_mut().services;
+                services.dav = Some(Box::new(|job: mailcraft_ui_egui::DavJob| {
+                    let (tx, rx) = channel();
+                    let _ = tx.send(mailcraft_ui_egui::DavDone {
+                        download: mailcraft_model::DavDownload {
+                            account: job.ask.account,
+                            email: job.ask.email,
+                            signed_in: vec!["https://dav.example.org".into()],
+                            server: job.ask.server,
+                            generation: job.ask.generation,
+                            contacts: job.ask.contacts,
+                            ..Default::default()
+                        },
+                    });
+                    rx
+                }));
+                services.own_record = Some(Box::new(move |job: mailcraft_ui_egui::OwnRecordJob| {
+                    let (tx, rx) = channel();
+                    let record = (problem == OwnRecordProblem::None).then_some(job.ask.record);
+                    let _ = tx.send(OwnRecordDone { record, problem, wait: 0 });
                     rx
                 }));
             }

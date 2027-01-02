@@ -229,6 +229,7 @@ const LEFT_OUT: &[&str] = &[
     "listWidth",
     "microsoftClientId",
     "oldNamesEnded",
+    "ownRecord",
     "peopleAccountAddress",
     "pictureDomains",
     "pictureSenders",
@@ -271,6 +272,8 @@ const LEFT_OUT: &[&str] = &[
 const OPTIONS_LEFT_OUT: &[&str] = &[
     "afterRemoval",
     "autoCapitalize",
+    "autoCorrect",
+    "autoCorrectList",
     "autoLists",
     "clockChosen",
     "collapsedGroupKeys",

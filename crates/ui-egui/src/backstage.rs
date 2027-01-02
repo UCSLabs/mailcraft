@@ -1117,7 +1117,10 @@ fn spelling_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if ui.checkbox(&mut numbers, tl!("Ignore words that contain numbers")).changed() {
         let _ = app.run("ui.spelling", json!({"ignoreNumbers": numbers}));
     }
-    ui.label(egui::RichText::new(tl!("Custom dictionary")).color(t.text));
+    crate::rtl::line(ui, |ui| {
+        ui.label(egui::RichText::new(tl!("Custom dictionary")).color(t.text));
+        crate::own_record::mark(app, ui, t, false);
+    });
     let count = app.ui.custom_dictionary.len();
     ui.label(tln!(count, "{n} word", "{n} words"));
     if count > 0 {
@@ -1476,6 +1479,8 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     crate::organisation::options(app, ui, t);
     section(ui, tl!("Spelling"), t);
     spelling_options(app, ui, t);
+    section(ui, tl!("Autocorrect"), t);
+    crate::auto_correct::options(app, ui, t);
     // Where the system can show them (not in the browser).
     if app.services.alert.is_some() {
         section(ui, tl!("Desktop alerts"), t);

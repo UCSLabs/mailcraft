@@ -34,7 +34,7 @@ use crate::ModelError;
 mod body;
 mod find;
 
-pub use body::{MAX_UNDO, Mark, RichBody, Selection};
+pub use body::{AsTyped, MAX_UNDO, Mark, RichBody, Selection};
 pub use find::{MAX_FIND, Place};
 
 /// Most characters one body holds (counting one for each paragraph break).
@@ -2082,6 +2082,8 @@ pub fn numbers(paragraphs: &[Paragraph]) -> Vec<u32> {
 
 #[cfg(test)]
 mod align_tests;
+#[cfg(test)]
+mod auto_correct_tests;
 #[cfg(test)]
 mod auto_link_tests;
 #[cfg(test)]

@@ -141,6 +141,11 @@ pub(crate) fn decorate(app: &mut MailApp, ui: &mut egui::Ui, out: &TextEditOutpu
     out.response.request_focus();
     match choice {
         Choice::Replace(word) => subject_replaced(app, out, shown, &suggestions, &word),
+        Choice::Always(word) => {
+            let replaced = subject_replaced(app, out, shown, &suggestions, &word);
+            crate::auto_correct::always(app, suggestions.word(), &word);
+            replaced
+        }
         Choice::IgnoreAll => {
             let _ = app.run("ui.dictionary.ignore", serde_json::json!({"word": suggestions.word()}));
             false

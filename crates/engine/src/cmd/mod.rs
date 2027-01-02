@@ -27,6 +27,9 @@ mod agent_owners_message_tests;
 mod always_cc_tests;
 #[cfg(test)]
 mod answered_tests;
+pub mod auto_correct;
+#[cfg(test)]
+mod auto_correct_tests;
 #[cfg(test)]
 mod auto_link_tests;
 pub mod auto_replies;
@@ -392,6 +395,7 @@ pub fn registry() -> Registry {
     v.extend(gmail_move::specs());
     v.extend(compose::specs());
     v.extend(format::specs());
+    v.extend(auto_correct::specs());
     v.extend(picture::specs());
     v.extend(quote_edit::specs());
     v.extend(writing_tools::specs());
@@ -955,6 +959,12 @@ pub(crate) fn deliver(v: &Value, name: &str, bytes: Vec<u8>) -> CmdResult {
 
 /// The bytes a command reads: base64 `data`, or the file at `path`.
 pub(crate) fn source(v: &Value) -> Result<(String, Vec<u8>), CmdError> {
+    source_within(v, crate::io::MAX_FILE)
+}
+
+/// [`source`], of a file at `path` that has at most `most` bytes.
+#[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
+pub(crate) fn source_within(v: &Value, most: u64) -> Result<(String, Vec<u8>), CmdError> {
     let name = p::str(v, "name").or(p::str(v, "path")).unwrap_or("").to_string();
     if let Some(data) = p::str(v, "data") {
         return Ok((name, base64_decode(data)?));
@@ -963,9 +973,9 @@ pub(crate) fn source(v: &Value) -> Result<(String, Vec<u8>), CmdError> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         // Opened once, checked through that handle, read from it (`io::read_regular_file`).
-        match crate::io::read_regular_file(std::path::Path::new(path)) {
+        match crate::io::read_regular_file(std::path::Path::new(path), most) {
             Ok(bytes) => Ok((name, bytes)),
-            Err(crate::io::ReadError::TooLarge) => Err(failed!("{path} is larger than {mb} MB", path, mb = crate::io::MAX_FILE >> 20)),
+            Err(crate::io::ReadError::TooLarge) => Err(failed!("{path} is larger than {mb} MB", path, mb = most >> 20)),
             Err(e) => Err(fail(format!("{path}: {e}"))),
         }
     }

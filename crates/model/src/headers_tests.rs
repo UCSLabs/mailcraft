@@ -372,6 +372,7 @@ const NOT_A_MESSAGE: &[(&str, &str)] = &[
     // A calendar server's answer (#209): HTTP's `Location` and `ETag`.
     ("net/src/dav.rs", "response.header("),
     ("net/src/dav_cards.rs", "response.header("),
+    ("net/src/dav_files.rs", "response.header("),
     ("apps/mailcraft/src/graph_folders_flow.rs", "asked.header("),
     ("apps/mailcraft/src/alerts.rs", "signal.header("),
 ];

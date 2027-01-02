@@ -107,6 +107,7 @@ mod rtl_dialogs_tests;
 mod rtl_tests;
 pub use attachment_open::{no_kind_teller_text, sandbox_kind_text};
 pub mod attachment_preview;
+mod auto_correct;
 pub mod auto_replies;
 #[cfg(test)]
 mod auto_replies_ews_tests;
@@ -367,6 +368,7 @@ pub mod own_keys;
 #[cfg(test)]
 #[path = "own_provider_revoke_tests.rs"]
 mod own_provider_revoke_tests;
+mod own_record;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod own_temp;
 #[cfg(test)]
@@ -582,6 +584,7 @@ pub use control::ControlRequest;
 pub use dav_job::{DavDone, DavJob};
 pub use files::FileDialogRequest;
 pub use idle_watch::IdleWatch;
+pub use own_record::OwnRecordJob;
 pub use scheduling::{FreeBusyRequest, FreeBusyResult};
 pub use settings_notice::SettingsUnread;
 pub use subscribed::{SubscriptionDone, SubscriptionJob};
@@ -921,6 +924,11 @@ pub struct Services {
     /// challenge, over TLS, to the pinned certificate when one is set. Absent in the browser and
     /// the tests.
     pub dav: Option<Box<dyn Fn(DavJob) -> Receiver<DavDone>>>,
+    /// Desktop: keep the owner's autocorrect list and custom dictionary in step with the file of
+    /// them on the default account's server ([`own_record`], `mailcraft_net::own_record::keep`), on a
+    /// background thread. The passwords are given as for [`Services::dav`]. Nothing of what is in
+    /// them is logged. Absent in the browser and the tests: they are kept on this computer only.
+    pub own_record: Option<Box<dyn Fn(OwnRecordJob) -> Receiver<mailcraft_model::own_record::OwnRecordDone>>>,
     /// Desktop: search for an account's calendar and contacts servers (#209, D7,
     /// `mailcraft_net::dav_find`), on a thread of its own, once the owner pressed Find in File ›
     /// Info › Calendars and Contacts. It asks before the password may go to a host that isn't the
@@ -1498,6 +1506,10 @@ pub struct UiState {
     /// Words the owner added, kept between runs. Cleaned and capped when read.
     #[serde(deserialize_with = "spelling::read_dictionary")]
     pub custom_dictionary: Vec<String>,
+    /// When the owner changed what of that and of the autocorrect list, as it goes to their server
+    /// ([`own_record`]).
+    #[serde(skip_serializing_if = "mailcraft_model::own_record::OwnRecord::is_nothing")]
+    pub own_record: mailcraft_model::own_record::OwnRecord,
     /// Skip a word whose letters are all capitals.
     #[serde(deserialize_with = "spelling::read_on")]
     pub spelling_ignore_uppercase: bool,
@@ -1711,6 +1723,7 @@ impl Default for UiState {
             check_spelling_as_you_type: true,
             spelling_language: String::new(),
             custom_dictionary: Vec::new(),
+            own_record: Default::default(),
             spelling_ignore_uppercase: true,
             spelling_ignore_numbers: true,
             replies_in_window: false,
@@ -2774,6 +2787,8 @@ pub struct MailApp {
     subscribed: subscribed::Subscribed,
     /// Reading an account's calendars from its CalDAV server ([`dav_job`]).
     dav: dav_job::DavSync,
+    /// The owner's lists on their server ([`own_record`]).
+    own_record: own_record::OwnRecordSync,
     /// The access tokens that read shared mailboxes' calendars (they carry
     /// `Calendars.ReadWrite.Shared`, which a shared mailbox's mail token needn't), in memory only.
     shared_calendar_tokens: std::collections::HashMap<Id, Tokens>,
@@ -3322,6 +3337,7 @@ impl MailApp {
             open_shared: Default::default(),
             subscribed: Default::default(),
             dav: Default::default(),
+            own_record: Default::default(),
             shared_calendar_tokens: Default::default(),
             shared_refused: Default::default(),
             archive_reads: Default::default(),
@@ -4727,6 +4743,7 @@ impl MailApp {
                 // for the run (#209).
                 if p.get("quiet").and_then(Value::as_bool) != Some(true) {
                     self.refresh_subscribed();
+                    self.refresh_own_record();
                 }
                 self.start_sync(p)
             }
@@ -8089,6 +8106,11 @@ impl MailApp {
             // The calendars of a calendar server, when they are due ([`dav_job`]).
             self.dav_tick();
             if let Some(left) = self.dav_due_in() {
+                ctx.request_repaint_after(left);
+            }
+            // The owner's autocorrect list and dictionary, on the same server ([`own_record`]).
+            self.own_record_tick();
+            if let Some(left) = self.own_record_due_in() {
                 ctx.request_repaint_after(left);
             }
             // The tasks by themselves, after the calendar ([`task_sync`]).
