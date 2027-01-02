@@ -77,7 +77,10 @@ internal class AccountsController(
         onShown = ::refreshStatuses,
         onRestartInterrupted = ::restartInterrupted,
         onDismissInterrupted = ::dismissInterrupted,
-        onDismissGoogleAccess = { ui.update { it.copy(googleAccessRemains = false) } },
+        onDismissGoogleAccess = {
+            api.googleAccessNoticeShown()
+            ui.update { it.copy(googleAccessRemains = false) }
+        },
         onRetrySave = { scope.launch { retrySave() } },
     )
 

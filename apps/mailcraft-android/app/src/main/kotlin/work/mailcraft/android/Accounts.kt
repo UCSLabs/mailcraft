@@ -187,6 +187,9 @@ internal interface GoogleApi {
 
     /** Signs [account] in again on Google's page: its own address, and no other, is taken. */
     suspend fun signInAgain(account: AccountItem): SignInResult = SignInResult.Failed("")
+
+    /** The owner has read that access may stand at Google: the core says it at every start until then. */
+    fun googleAccessNoticeShown() = Unit
 }
 
 /** What the screens ask of the core about accounts: one seam, so that they run without the library. */
@@ -328,6 +331,8 @@ internal class CoreAccounts(private val core: Core, private val handback: SignIn
         }
 
     override fun cancel() = core.cancelSignIn()
+
+    override fun googleAccessNoticeShown() = core.googleAccessNoticeShown()
 }
 
 /** Why a sign-in that brought no account is shown as a notice on the form. */

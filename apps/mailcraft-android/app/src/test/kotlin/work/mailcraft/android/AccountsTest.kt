@@ -39,6 +39,12 @@ private class FakeApi : NoMailApi() {
         return queued ?: signedIn
     }
 
+    var accessNoticesRead = 0
+
+    override fun googleAccessNoticeShown() {
+        accessNoticesRead++
+    }
+
     override var googleOffered = false
     val googles = mutableListOf<String>()
     val agains = mutableListOf<ULong>()
@@ -193,9 +199,10 @@ class AccountsTest {
             assertTrue(text, "Google" in text && "Microsoft" !in text)
         }
         rig.controller.googleAccessRemains()
-        assertTrue(rig.ui.googleAccessRemains)
+        assertTrue(rig.ui.googleAccessRemains && rig.api.accessNoticesRead == 0)
         rig.actions.onDismissGoogleAccess()
-        assertFalse(rig.ui.googleAccessRemains)
+        // (The core says it at every start until it hears that it was read.)
+        assertTrue(!rig.ui.googleAccessRemains && rig.api.accessNoticesRead == 1)
     }
 
     /** The app goes on after Remove local data: Google can still be added, and what stays at Google is still said. */
