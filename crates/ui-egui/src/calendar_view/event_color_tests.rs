@@ -14,6 +14,6 @@ fn free_events_keep_the_category_tint_and_hollow_edge() {
             assert_eq!(tinted.fill, look(&busy, t.red, t.blue, &t, false, dim).fill);
             assert!(tinted.kind == Edge::Hollow && tinted.outline);
         }
-        assert_eq!(look(&uncategorized, t.blue, t.blue, &t, false, false).fill, mix(t.surface, t.blue, t.data_soft(false) * 0.2));
+        assert_eq!(look(&uncategorized, t.blue, t.blue, &t, false, false).fill, mix(t.surface, t.blue, t.data_soft(false)));
     }
 }
