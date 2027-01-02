@@ -256,3 +256,75 @@ proptest! {
         play(2, waits, &steps);
     }
 }
+
+/// Of a message's categories only what the step changed goes back: one that its server gave it since
+/// stays, and so does one that its server took off.
+#[test]
+fn a_category_the_server_gave_since_stays() {
+    for kind in 0..3 {
+        for held in [false, true] {
+            let (mut s, _, _, id) = desk(kind, true);
+            let names: Vec<String> = s.mailbox.categories.iter().take(4).map(|c| c.name.clone()).collect();
+            let [first, step, server, gone] = names.as_slice() else { panic!("four categories") };
+            s.mailbox.message_mut(id).unwrap().categories = vec![first.clone(), gone.clone()];
+            s.run("mail.categorize", &json!({"ids": [id], "category": step})).unwrap();
+            s.run("mail.categorize", &json!({"ids": [id], "category": first})).unwrap();
+            if held {
+                came(&mut s, id, Came::Unsure);
+            }
+            let m = s.mailbox.message_mut(id).unwrap();
+            m.categories.retain(|c| c != gone);
+            m.categories.push(server.clone());
+            let now = |s: &Session| s.mailbox.message(id).unwrap().categories.iter().cloned().collect::<std::collections::BTreeSet<_>>();
+            let set = |names: &[&String]| names.iter().map(|n| (*n).clone()).collect();
+            let what = format!("kind {kind}, held: {held}");
+            assert_eq!(now(&s), set(&[step, server]), "{what}");
+            s.run("edit.undo", &json!({})).unwrap();
+            assert_eq!(now(&s), set(&[first, step, server]), "{what}");
+            s.run("edit.undo", &json!({})).unwrap();
+            assert_eq!(now(&s), set(&[first, server]), "{what}");
+            s.run("edit.redo", &json!({})).unwrap();
+            s.run("edit.redo", &json!({})).unwrap();
+            assert_eq!(now(&s), set(&[step, server]), "{what}, redone");
+        }
+    }
+}
+
+/// A category that the step only wrote another way is written as it was, in the Outbox and elsewhere.
+#[test]
+fn a_category_written_another_way_is_written_as_it_was() {
+    for (kind, waits) in (0..3).flat_map(|kind| [(kind, false), (kind, true)]) {
+        let (mut s, _, _, id) = desk(kind, waits);
+        s.mailbox.message_mut(id).unwrap().categories = vec!["Work".into()];
+        s.run("mail.pin", &json!({"ids": [id]})).unwrap();
+        s.mailbox.message_mut(id).unwrap().categories = vec!["WORK".into()];
+        let last = s.history.last_mut().unwrap();
+        last.touched = crate::undo::touched(&last.mailbox, &s.mailbox);
+        s.mailbox.message_mut(id).unwrap().categories.push("Given since".into());
+        s.run("edit.undo", &json!({})).unwrap();
+        assert_eq!(s.mailbox.message(id).unwrap().categories, ["Work", "Given since"], "kind {kind}, waits: {waits}");
+    }
+}
+
+/// Two categories whose names differ only by a tab against a space, which are two on a server: a step
+/// that took off one of them or both is undone to both, in the Outbox and elsewhere.
+#[test]
+fn two_categories_a_tab_apart_both_come_back() {
+    let both = vec!["Team\tC".to_string(), "Team C".to_string()];
+    for (kind, waits) in (0..3).flat_map(|kind| [(kind, false), (kind, true)]) {
+        for left in [&both[..0], &both[..1], &both[1..]] {
+            let (mut s, _, _, id) = desk(kind, waits);
+            s.mailbox.message_mut(id).unwrap().categories = both.clone();
+            s.run("mail.pin", &json!({"ids": [id]})).unwrap();
+            s.mailbox.message_mut(id).unwrap().categories = left.to_vec();
+            let last = s.history.last_mut().unwrap();
+            last.touched = crate::undo::touched(&last.mailbox, &s.mailbox);
+            s.run("edit.undo", &json!({})).unwrap();
+            let mut now = s.mailbox.message(id).unwrap().categories.clone();
+            now.sort();
+            assert_eq!(now, both, "kind {kind}, waits: {waits}, left: {left:?}");
+            s.run("edit.redo", &json!({})).unwrap();
+            assert_eq!(s.mailbox.message(id).unwrap().categories, left, "kind {kind}, waits: {waits}, redone");
+        }
+    }
+}

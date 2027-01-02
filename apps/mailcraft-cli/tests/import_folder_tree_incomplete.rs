@@ -20,7 +20,11 @@ const MBOX: &str = "From a@example.org Mon Oct 12 10:00:00 2026\nFrom: a@example
 
 fn run(root: &std::path::Path) -> std::process::Output {
     let cmd = format!("file.importFolderTree={{\"path\":{}}}", serde_json::to_string(&root.to_string_lossy()).unwrap());
-    Command::new(env!("CARGO_BIN_EXE_mailcraft-cli")).args(["run", "--sample", "--cmd", &cmd, "--print"]).output().unwrap()
+    Command::new(env!("CARGO_BIN_EXE_mailcraft-cli"))
+        .env("MAILCRAFT_NO_PREFS", "1")
+        .args(["run", "--sample", "--cmd", &cmd, "--print"])
+        .output()
+        .unwrap()
 }
 
 /// What the command printed, with the white space of its layout taken out.
@@ -48,7 +52,11 @@ fn an_incomplete_tree_exits_with_an_error_and_a_whole_one_with_none() {
     assert!(squeezed(&part).contains("\"stopped\":true"));
     // Only looked at, it says the same and is no failure.
     let cmd = format!("file.importFolderTree={{\"path\":{},\"dryRun\":true}}", serde_json::to_string(&root.to_string_lossy()).unwrap());
-    let look = Command::new(env!("CARGO_BIN_EXE_mailcraft-cli")).args(["run", "--sample", "--cmd", &cmd, "--print"]).output().unwrap();
+    let look = Command::new(env!("CARGO_BIN_EXE_mailcraft-cli"))
+        .env("MAILCRAFT_NO_PREFS", "1")
+        .args(["run", "--sample", "--cmd", &cmd, "--print"])
+        .output()
+        .unwrap();
     assert!(look.status.success() && squeezed(&look).contains("\"stopped\":true"));
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -61,7 +69,9 @@ fn a_failed_import_leaves_the_content_of_a_mailbox_file_moved_aside() {
     let (file, aside) = (dir.join("m.mailcraft"), dir.join("aside"));
     let mail = dir.join("one.mbox");
     std::fs::write(&mail, MBOX.replace("Body", &"A line of the letter.\n".repeat(400))).unwrap();
-    let import = |from: &std::path::Path| Command::new(env!("CARGO_BIN_EXE_mailcraft-cli")).arg("import").arg(&file).arg(from).output().unwrap();
+    let import = |from: &std::path::Path| {
+        Command::new(env!("CARGO_BIN_EXE_mailcraft-cli")).env("MAILCRAFT_NO_PREFS", "1").arg("import").arg(&file).arg(from).output().unwrap()
+    };
     assert!(import(&mail).status.success());
     std::fs::rename(&file, &aside).unwrap();
     assert!(!import(&dir.join("gone.mbox")).status.success());
@@ -87,7 +97,7 @@ fn an_encrypted_message_with_no_room_is_left_out_and_is_an_error() {
     std::fs::write(&mail, format!("{MBOX}\n{sealed}")).unwrap();
     let (file, copy) = (dir.join("m.mailcraft"), dir.join("copy.mbox"));
     for (command, args) in [("import", [&file, &mail]), ("convert", [&mail, &copy])] {
-        let out = Command::new(env!("CARGO_BIN_EXE_mailcraft-cli")).arg(command).args(args).output().unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_mailcraft-cli")).env("MAILCRAFT_NO_PREFS", "1").arg(command).args(args).output().unwrap();
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success() && said.contains("1 encrypted message(s) left out"), "{command}: {said}");
     }

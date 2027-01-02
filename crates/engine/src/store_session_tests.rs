@@ -1053,7 +1053,10 @@ fn an_agents_move_to_the_outbox_in_a_search_is_asked_about_what_it_sends() {
     let sent = [newer, older].into_iter().filter(|id| s.mailbox.message(*id).is_some_and(|m| m.folder == outbox)).count();
     assert_eq!(
         (asked.as_str(), sent),
-        ("put 2 messages (\u{201c}Brewing notes\u{201d}, \u{201c}Brewing notes\u{201d}) in the Outbox, which sends them", 2)
+        (
+            "put 2 messages (\u{201c}Brewing notes\u{201d} from ada@example.org to avery@example.org, and \u{201c}Brewing notes\u{201d} from ada@example.org to avery@example.org) in the Outbox, which sends them",
+            2
+        )
     );
 }
 

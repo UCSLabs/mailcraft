@@ -31,7 +31,8 @@ pub fn cancel_notice(ctx: &Context) {
 }
 
 pub(crate) fn show(ctx: &Context, app: &mut MailApp) {
-    if !ctx.data(|d| d.get_temp::<bool>(pending())).unwrap_or(false) {
+    app.tray_asks = ctx.data(|d| d.get_temp::<bool>(pending())).unwrap_or(false);
+    if !app.tray_asks {
         return;
     }
     if !app.ui.close_to_tray {

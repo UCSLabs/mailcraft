@@ -140,7 +140,7 @@ impl MailApp {
             self.free_busy.forget();
             return;
         }
-        let mut result = match rx.try_recv() {
+        let result = match rx.try_recv() {
             Ok(result) => result,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => FreeBusyResult {
@@ -152,11 +152,12 @@ impl MailApp {
         let key = key.clone();
         self.free_busy.rx = None;
         let account = key.account;
-        // Only for the sign-in the job was started with (GHSA-m8gv-9w82-whgj): what it renewed isn't
-        // kept, and a token refused was the old sign-in's, not one the account has now.
+        // Only for the sign-in the job was started with: else the answer is
+        // let go of whole (people's times as the old sign-in may see them, a token of its own that
+        // was refused), and they are asked about again with the one the account has now.
         if !self.job_sign_in_held(crate::jobs::JobKind::FreeBusy, account) {
-            result.tokens = None;
-            result.token_refused = false;
+            self.session.driver.free_busy.forget_accounts(&[account].into());
+            return;
         }
         if result.token_refused {
             self.graph_tokens.remove(&account);
