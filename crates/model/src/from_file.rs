@@ -519,6 +519,8 @@ fn harmless(f: &Folder) {
         place_before_move: _,
         move_waiting: _,
         holds_only: _,
+        icon: _,
+        icon_color: _,
     } = f;
     if let Some(s) = &f.server {
         let ServerFolder {

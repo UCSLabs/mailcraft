@@ -350,6 +350,14 @@ fn what_folder_properties_adds_has_names() {
         click(&mut h, tab.label());
         assert_eq!(added(&h), Vec::<String>::new(), "{tab:?}");
     }
+    h.state_mut().dialog = None;
+    let inbox = h.state().session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    h.state_mut().run("folder.properties", json!({"id": inbox})).unwrap();
+    h.run_steps(3);
+    click(&mut h, "Customization");
+    assert_eq!(added(&h), Vec::<String>::new(), "Customization");
+    h.state_mut().run("folder.properties", json!({"account": account})).unwrap();
+    h.run_steps(3);
     click(&mut h, "Folder Size…");
     assert!(open(h.state()).size.rows.len() > 1);
     assert_eq!(added(&h), Vec::<String>::new(), "Folder Size");

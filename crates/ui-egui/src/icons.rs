@@ -651,6 +651,13 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.closed(&[(3.5, 16.5), (4.25, 12.75), (13.0, 4.0), (16.0, 7.0), (7.25, 15.75)], c);
             pen.line(&[(11.0, 6.0), (14.0, 9.0)]);
         }
+        // A page already laid out: its heading filled in, its lines to be written on.
+        "templates" => {
+            pen.rect(3.5, 2.5, 16.5, 17.5, c);
+            pen.frect_r(6.0, 5.0, 14.0, 9.0, 0.0, c);
+            pen.line(&[(6.0, 11.5), (14.0, 11.5)]);
+            pen.line(&[(6.0, 14.5), (11.0, 14.5)]);
+        }
         "inbox" => {
             pen.tray(c);
             pen.line(&[(10.0, 2.5), (10.0, 8.5)]);
@@ -1448,6 +1455,7 @@ pub const NAMES: &[&str] = &[
     "send",
     "sent",
     "drafts",
+    "templates",
     "editDraft",
     "edit",
     "rename",
