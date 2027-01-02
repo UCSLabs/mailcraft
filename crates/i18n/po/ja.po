@@ -12897,6 +12897,18 @@ msgstr "分"
 msgid "Mobile"
 msgstr "携帯電話"
 
+#. name
+#: crates/ui-egui/src/theme.rs
+#, fuzzy
+msgid "Modern Dark"
+msgstr "モダン ダーク"
+
+#. name
+#: crates/ui-egui/src/theme.rs
+#, fuzzy
+msgid "Modern Light"
+msgstr "モダン ライト"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -13004,6 +13016,12 @@ msgstr "サーバー上のその他の結果は利用できません: {why}"
 #, fuzzy
 msgid "More results on the server can't be asked for now"
 msgstr "サーバー上のその他の結果は、現在要求できません"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "More tabs"
+msgstr "その他のタブ"
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -13140,6 +13158,18 @@ msgstr "移動して更新を送信"
 #, fuzzy
 msgid "Move anyway"
 msgstr "このまま移動"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Move navigation to bottom"
+msgstr "ナビゲーションを下に移動"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Move navigation to side"
+msgstr "ナビゲーションを横に移動"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15830,8 +15860,8 @@ msgstr "オープン ソース。MIT ライセンスまたは Apache License 2.0
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
-msgstr "オープン ソース。MIT ライセンスまたは Apache License 2.0 のいずれかを選択できます。インターフェイスのフォントは Inter、Source Sans 3、JetBrains Mono (SIL Open Font License) です。アイコンはすべてコードで描画しています。"
+msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
+msgstr "オープン ソース。MIT ライセンスまたは Apache License 2.0 のいずれかを選択できます。インターフェイスのフォントは Figtree、Inter、Source Sans 3、JetBrains Mono (SIL Open Font License) です。アイコンはすべてコードで描画しています。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -16038,7 +16068,7 @@ msgid "Optional"
 msgstr "任意"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Options"
 msgstr "オプション"
@@ -19074,7 +19104,7 @@ msgid "Search by subject or sender"
 msgstr "件名または差出人で検索"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search commands"
 msgstr "コマンドを検索"
@@ -23460,8 +23490,8 @@ msgstr "受信メール サーバーがホスト名ではありません (英字
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
-msgstr "インターフェイスのフォントは Inter、Source Sans 3、JetBrains Mono (SIL Open Font License 1.1) です。アイコンはすべてコードで描画したオリジナルです。他のメール ソフトのアートワーク、フォント、テキストは含まれていません。"
+msgid "The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+msgstr "インターフェイスのフォントは Figtree、Inter、Source Sans 3、JetBrains Mono (SIL Open Font License 1.1) です。アイコンはすべてコードで描画したオリジナルです。他のメール ソフトのアートワーク、フォント、テキストは含まれていません。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -37266,6 +37296,14 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
+#~ msgstr "オープン ソース。MIT ライセンスまたは Apache License 2.0 のいずれかを選択できます。インターフェイスのフォントは Inter、Source Sans 3、JetBrains Mono (SIL Open Font License) です。アイコンはすべてコードで描画しています。"
+
+#, fuzzy
+#~ msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+#~ msgstr "インターフェイスのフォントは Inter、Source Sans 3、JetBrains Mono (SIL Open Font License 1.1) です。アイコンはすべてコードで描画したオリジナルです。他のメール ソフトのアートワーク、フォント、テキストは含まれていません。"
 
 #, fuzzy
 #~ msgid "{n} more question is waiting."

@@ -12894,6 +12894,18 @@ msgstr "分钟"
 msgid "Mobile"
 msgstr "手机"
 
+#. name
+#: crates/ui-egui/src/theme.rs
+#, fuzzy
+msgid "Modern Dark"
+msgstr "现代深色"
+
+#. name
+#: crates/ui-egui/src/theme.rs
+#, fuzzy
+msgid "Modern Light"
+msgstr "现代浅色"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -13001,6 +13013,12 @@ msgstr "未提供服务器上的更多结果：{why}"
 #, fuzzy
 msgid "More results on the server can't be asked for now"
 msgstr "目前无法在服务器上请求更多结果"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "More tabs"
+msgstr "更多选项卡"
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -13137,6 +13155,18 @@ msgstr "移动并发送更新"
 #, fuzzy
 msgid "Move anyway"
 msgstr "仍然移动"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Move navigation to bottom"
+msgstr "将导航移到底部"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Move navigation to side"
+msgstr "将导航移到侧边"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15825,8 +15855,8 @@ msgstr "本软件可按您的选择使用 MIT 许可证或 Apache 许可证 2.0�
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
-msgstr "根据您的选择，在 MIT 许可证或 Apache 许可证 2.0 下开源。界面字体为 Inter、Source Sans 3 和 JetBrains Mono（SIL 开放字体许可证）。每个图标都是用代码绘制的。"
+msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
+msgstr "根据您的选择，在 MIT 许可证或 Apache 许可证 2.0 下开源。界面字体为 Figtree、Inter、Source Sans 3 和 JetBrains Mono（SIL 开放字体许可证）。每个图标都是用代码绘制的。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -16033,7 +16063,7 @@ msgid "Optional"
 msgstr "可选"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Options"
 msgstr "选项"
@@ -19067,7 +19097,7 @@ msgid "Search by subject or sender"
 msgstr "按主题或发件人搜索"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search commands"
 msgstr "搜索命令"
@@ -23449,8 +23479,8 @@ msgstr "接收邮件服务器不是有效的主机名（应使用字母、数字
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
-msgstr "界面字体为 Inter、Source Sans 3 和 JetBrains Mono（SIL Open Font License 1.1）。所有图标均由代码绘制，为原创作品。未包含其他邮件软件的图像、字体或文本。"
+msgid "The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+msgstr "界面字体为 Figtree、Inter、Source Sans 3 和 JetBrains Mono（SIL Open Font License 1.1）。所有图标均由代码绘制，为原创作品。未包含其他邮件软件的图像、字体或文本。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -37261,6 +37291,14 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
+#~ msgstr "根据您的选择，在 MIT 许可证或 Apache 许可证 2.0 下开源。界面字体为 Inter、Source Sans 3 和 JetBrains Mono（SIL 开放字体许可证）。每个图标都是用代码绘制的。"
+
+#, fuzzy
+#~ msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+#~ msgstr "界面字体为 Inter、Source Sans 3 和 JetBrains Mono（SIL Open Font License 1.1）。所有图标均由代码绘制，为原创作品。未包含其他邮件软件的图像、字体或文本。"
 
 #, fuzzy
 #~ msgid "{n} more question is waiting."

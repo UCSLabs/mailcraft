@@ -12925,6 +12925,18 @@ msgstr "Minuuttia"
 msgid "Mobile"
 msgstr "Matkapuhelin"
 
+#. name
+#: crates/ui-egui/src/theme.rs
+#, fuzzy
+msgid "Modern Dark"
+msgstr "Moderni tumma"
+
+#. name
+#: crates/ui-egui/src/theme.rs
+#, fuzzy
+msgid "Modern Light"
+msgstr "Moderni vaalea"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -13032,6 +13044,12 @@ msgstr "Lisää tuloksia palvelimelta ei tarjota: {why}"
 #, fuzzy
 msgid "More results on the server can't be asked for now"
 msgstr "Lisää tuloksia palvelimelta ei voi pyytää nyt"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "More tabs"
+msgstr "Lisää välilehtiä"
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -13168,6 +13186,18 @@ msgstr "Siirrä ja lähetä päivitykset"
 #, fuzzy
 msgid "Move anyway"
 msgstr "Siirrä silti"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Move navigation to bottom"
+msgstr "Siirrä navigointi alareunaan"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Move navigation to side"
+msgstr "Siirrä navigointi sivulle"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15860,8 +15890,8 @@ msgstr "Avointa lähdekoodia MIT- tai Apache 2.0 -lisenssillä, valintasi mukaan
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
-msgstr "Avointa lähdekoodia MIT- tai Apache 2.0 -lisenssillä, valintasi mukaan. Käyttöliittymän fontit ovat Inter, Source Sans 3 ja JetBrains Mono (SIL Open Font License). Kaikki kuvakkeet on piirretty koodilla."
+msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
+msgstr "Avointa lähdekoodia MIT-lisenssillä tai Apache License 2.0 -lisenssillä valintasi mukaan. Käyttöliittymän fontit ovat Figtree, Inter, Source Sans 3 ja JetBrains Mono (SIL Open Font License). Jokainen kuvake piirretään koodissa."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -16068,7 +16098,7 @@ msgid "Optional"
 msgstr "Valinnainen"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Options"
 msgstr "Asetukset"
@@ -19106,7 +19136,7 @@ msgid "Search by subject or sender"
 msgstr "Hae aiheen tai lähettäjän mukaan"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search commands"
 msgstr "Hae komentoja"
@@ -23498,8 +23528,8 @@ msgstr "Saapuvan postin palvelin ei ole palvelinnimi (kirjaimia, numeroita, pist
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
-msgstr "Käyttöliittymän fontit ovat Inter, Source Sans 3 ja JetBrains Mono (SIL Open Font License 1.1). Jokainen kuvake on piirretty koodilla ja on alkuperäistä työtä. Mukana ei ole kuvitusta, fontteja eikä tekstejä muista sähköpostiohjelmista."
+msgid "The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+msgstr "Käyttöliittymän fontit ovat Figtree, Inter, Source Sans 3 ja JetBrains Mono (SIL Open Font License 1.1). Jokainen kuvake piirretään koodissa ja on alkuperäistä työtä. Mukana ei ole muiden sähköpostiohjelmien grafiikkaa, fontteja tai tekstejä."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -37518,6 +37548,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Rivit"
+
+#, fuzzy
+#~ msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
+#~ msgstr "Avointa lähdekoodia MIT- tai Apache 2.0 -lisenssillä, valintasi mukaan. Käyttöliittymän fontit ovat Inter, Source Sans 3 ja JetBrains Mono (SIL Open Font License). Kaikki kuvakkeet on piirretty koodilla."
+
+#, fuzzy
+#~ msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+#~ msgstr "Käyttöliittymän fontit ovat Inter, Source Sans 3 ja JetBrains Mono (SIL Open Font License 1.1). Jokainen kuvake on piirretty koodilla ja on alkuperäistä työtä. Mukana ei ole kuvitusta, fontteja eikä tekstejä muista sähköpostiohjelmista."
 
 #, fuzzy
 #~ msgid "{n} more question is waiting."

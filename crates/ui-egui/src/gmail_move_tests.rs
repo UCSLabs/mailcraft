@@ -192,3 +192,21 @@ fn mail_of_no_gmail_inbox_has_no_such_item() {
     assert!(has_label(&harness, "Move to Folder") || has_label(&harness, "Move"), "the menu is open");
     assert!(!has_label(&harness, "Move to Category"));
 }
+
+/// In the card look the five are rows as the menu's own.
+#[test]
+fn the_five_are_rows_of_the_card_looks_menus() {
+    let (mut harness, account, _) = gmail_window(true, true);
+    harness.state_mut().execute("ui.theme", json!({"value": "modernLight"})).unwrap();
+    harness.run_steps(4);
+    let social = message(&harness, account, 2);
+    menu_of(&mut harness, social.id);
+    let parent = harness.get_by_role_and_label(Role::Button, "Move to Category");
+    let row = parent.rect().size();
+    parent.click();
+    harness.run_steps(3);
+    for name in ["Updates", "Forums"] {
+        let size = harness.get_by_role_and_label(Role::Button, name).rect().size();
+        assert!((size.y - row.y).abs() < 1.0 && size.x >= 218.0, "{name}: {size:?}, the menu's own {row:?}");
+    }
+}

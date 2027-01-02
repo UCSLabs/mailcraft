@@ -12975,6 +12975,18 @@ msgstr "Minute"
 msgid "Mobile"
 msgstr "Mobilni"
 
+#. name
+#: crates/ui-egui/src/theme.rs
+#, fuzzy
+msgid "Modern Dark"
+msgstr "Sodobna temna"
+
+#. name
+#: crates/ui-egui/src/theme.rs
+#, fuzzy
+msgid "Modern Light"
+msgstr "Sodobna svetla"
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -13082,6 +13094,12 @@ msgstr "Več rezultatov na strežniku ni na voljo: {why}"
 #, fuzzy
 msgid "More results on the server can't be asked for now"
 msgstr "Več rezultatov na strežniku trenutno ni mogoče zahtevati"
+
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "More tabs"
+msgstr "Več zavihkov"
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -13218,6 +13236,18 @@ msgstr "Premakni in pošlji posodobitve"
 #, fuzzy
 msgid "Move anyway"
 msgstr "Vseeno premakni"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Move navigation to bottom"
+msgstr "Premakni navigacijo na dno"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Move navigation to side"
+msgstr "Premakni navigacijo ob stran"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15914,8 +15944,8 @@ msgstr "Odprta koda pod licenco MIT ali licenco Apache 2.0, po vaši izbiri."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
-msgstr "Odprta koda pod licenco MIT ali licenco Apache 2.0, po vaši izbiri. Pisave vmesnika so Inter, Source Sans 3 in JetBrains Mono (SIL Open Font License). Vsaka ikona je narisana v kodi."
+msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
+msgstr "Odprta koda pod licenco MIT ali licenco Apache 2.0, po vaši izbiri. Pisave vmesnika so Figtree, Inter, Source Sans 3 in JetBrains Mono (SIL Open Font License). Vsaka ikona je narisana v kodi."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -16122,7 +16152,7 @@ msgid "Optional"
 msgstr "Neobvezno"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Options"
 msgstr "Možnosti"
@@ -19170,7 +19200,7 @@ msgid "Search by subject or sender"
 msgstr "Išči po zadevi ali pošiljatelju"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search commands"
 msgstr "Išči ukaze"
@@ -23580,8 +23610,8 @@ msgstr "Strežnik za dohodno pošto ni ime gostitelja (črke, števke, pike in v
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
-msgstr "Pisave vmesnika so Inter, Source Sans 3 in JetBrains Mono (SIL Open Font License 1.1). Vsaka ikona je narisana v kodi in je izvirno delo. Ni vključene nobene grafike, pisav ali besedila iz drugih poštnih programov."
+msgid "The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+msgstr "Pisave vmesnika so Figtree, Inter, Source Sans 3 in JetBrains Mono (SIL Open Font License 1.1). Vsaka ikona je narisana v kodi in je izvirno delo. Ni vključene nobene grafike, pisav ali besedila iz drugih poštnih programov."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -38019,6 +38049,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
+#~ msgstr "Odprta koda pod licenco MIT ali licenco Apache 2.0, po vaši izbiri. Pisave vmesnika so Inter, Source Sans 3 in JetBrains Mono (SIL Open Font License). Vsaka ikona je narisana v kodi."
+
+#, fuzzy
+#~ msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+#~ msgstr "Pisave vmesnika so Inter, Source Sans 3 in JetBrains Mono (SIL Open Font License 1.1). Vsaka ikona je narisana v kodi in je izvirno delo. Ni vključene nobene grafike, pisav ali besedila iz drugih poštnih programov."
 
 #, fuzzy
 #~ msgid "{n} more question is waiting."
