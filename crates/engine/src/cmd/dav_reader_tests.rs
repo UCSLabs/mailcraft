@@ -4,7 +4,7 @@
 //! documents first started ([`mailcraft_ical::READER`], #3725): each goes as it would have, and its event
 //! is read again once it is settled.
 
-use mailcraft_model::{DavAsk, DavChange, DavDeleted, DavDownload, DavGone, DavProblem, DavPutOver, DavUpdated, Event, Id, Response};
+use mailcraft_model::{DavAsk, DavChange, DavDeleted, DavDownload, DavGone, DavListing, DavProblem, DavPutOver, DavUpdated, Event, Id, Response};
 use serde_json::{Value, json};
 
 use super::dav_sync_tests::{COLLECTION, Kept, change, kept, listing, read, server_of, session};
@@ -200,8 +200,10 @@ fn a_change_made_after_a_run_that_failed_goes_up() {
         let (mut s, id, e, _kept) = left_by_an_earlier_version(&event("a", "Review"), "calendar.edit", json!({"location": "Room 5"}));
         does(&mut s, e, "calendar.edit", json!({"location": ""}));
         assert!(s.mailbox.event_changes.is_empty());
-        for _ in 0..2 {
-            unreachable(&mut s, id);
+        unreachable(&mut s, id);
+        // (As a run is that couldn't list the calendars, nor send what waited.)
+        for outcome in [DavDownload::default(), updated(DavPutOver::NotNow), deleted(DavGone::NotNow), answered(DavPutOver::NotNow)] {
+            take(&mut s, id, DavDownload { problem: DavProblem::Unreachable, listing: Some(DavListing::default()), ..outcome });
         }
         does(&mut s, e, command, params);
         nothing_given_up(&unreachable(&mut s, id), command);
