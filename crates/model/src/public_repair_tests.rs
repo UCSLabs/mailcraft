@@ -470,10 +470,10 @@ fn a_nameless_contact_of_a_dropped_picked_book_is_rehomed_not_removed() {
     assert_eq!(kept.folder, 0, "kept on this computer, not deleted with the mirror");
 }
 
-/// A contact in a public book that names an account by the very number the repair only now gives the
-/// book's account was another's: it is kept on this computer, where closing the book can't take it.
-/// The book's own contacts stay in it, and one in a book of the account's own is left as it was
-/// (CodeRabbit on #3243).
+/// A contact in a public book that names the number the repair would have given the book's account
+/// was another's: the account gets no number the file names, so the contact is never read as the
+/// book's own. It keeps naming an account that isn't here, which keeps it on this computer when the
+/// book is closed. The book's own contacts follow their account (CodeRabbit on #3243).
 #[test]
 fn a_contact_that_names_an_accounts_new_number_by_chance_leaves_its_public_book() {
     use crate::contact_sync::{ContactFolder, FolderOwner};
@@ -493,13 +493,13 @@ fn a_contact_that_names_an_accounts_new_number_by_chance_leaves_its_public_book(
     };
     // (The number the repair gives out doesn't depend on whom the contact names.)
     let (_, number, ..) = damaged(7_000, FolderOwner::Public);
-    for (owner, there) in [(FolderOwner::Public, (0, 0)), (FolderOwner::Own, (50, number))] {
+    for owner in [FolderOwner::Public, FolderOwner::Own] {
         let (mut mb, now, own, strangers) = damaged(number, owner.clone());
-        assert_eq!(now, number, "the contact names the number the account got");
+        assert!(now > number, "no account gets a number the file names");
         for load in ["repaired", "loaded again"] {
             let at = |id: Id| mb.contact(id).map(|c| (c.folder, c.origin.account));
-            assert_eq!(at(own), Some((50, number)), "the book's own contact, {load}: {owner:?}");
-            assert_eq!(at(strangers), Some(there), "the other one, {load}: {owner:?}");
+            assert_eq!(at(own), Some((50, now)), "the book's own contact, {load}: {owner:?}");
+            assert_eq!(at(strangers), Some((50, number)), "the other one, {load}: {owner:?}");
             mb.repair();
         }
     }
@@ -3552,21 +3552,18 @@ fn a_renumbered_account_holds_conflicting_rows_even_when_its_book_loses_the_numb
     });
     let bob_row =
         mb.add_contact(Contact { folder: 60, origin: Origin { account: 2, id: "p-bob".into(), ..Default::default() }, ..Default::default() });
-    // (The number the renumber will hand Ada: the books under 60 lift the next number past them.)
+    // (The number above the books under 60, named by the row alone: the renumber passes it over.)
     let fresh: Id = 61;
     let saved =
         mb.add_contact(Contact { folder: 60, origin: Origin { account: fresh, id: "p-new".into(), ..Default::default() }, ..Default::default() });
     mb.repair();
     let ada = mb.accounts.iter().find(|a| a.email == "ada@example.org").unwrap().id;
-    assert_eq!(ada, fresh, "the renumber hands Ada the number above the books");
+    assert!(ada > fresh, "no account gets a number the file names");
     assert!(mb.contact_folders.iter().any(|f| f.remote == "bob-book"), "Bob's own book stands");
     assert!(mb.contact_folders.iter().all(|f| f.remote != "pf-ada"), "Ada's book lost the shared number and went");
     assert!(mb.contact(ada_row).is_none(), "the row naming Ada's original number is still hers: it goes with her stale book");
     assert!(mb.contact(bob_row).is_some(), "Bob's own row stands in his book");
-    assert!(
-        mb.contact(saved).is_some(),
-        "a row saved under the book's number and the number only the rename created is held apart: neither purge takes it"
-    );
+    assert!(mb.contact(saved).is_some(), "a row saved under the book's number and a number no account had is held apart: neither purge takes it");
 }
 
 /// Two picked public mirrors share one local number and no ordinary calendar can keep it: the
@@ -4083,8 +4080,9 @@ fn an_ordinary_book_beyond_its_cap_does_not_take_the_number_behind_a_picked_mirr
 }
 
 /// A book beyond its account's cap under the number of another account's public book: a contact of
-/// it is kept on this computer, also one that names the number the renumbering has only now given
-/// its account (CodeRabbit on #3243).
+/// it is kept on this computer. One that names the number the renumbering would have given its
+/// account names no account here, as no account gets a number the file names: it stays under the
+/// number, and closing that book keeps it on this computer (CodeRabbit on #3243).
 #[test]
 fn a_contact_of_a_book_beyond_the_cap_leaves_another_accounts_public_book() {
     use crate::contact_sync::{ContactFolder, FolderOwner, MAX_CONTACT_FOLDERS};
@@ -4108,13 +4106,18 @@ fn a_contact_of_a_book_beyond_the_cap_leaves_another_accounts_public_book() {
         let number = mb.accounts.first().expect("Ada stands").id;
         (mb, number, c)
     };
-    // (By the file's number, and by the one the repair gives out, whoever it names.)
+    // (By the file's number, and by the one the repair would have given out: it gives none a file names.)
     let (_, number, _) = damaged(OUT_OF_RANGE);
     for named in [OUT_OF_RANGE, number] {
         let (mb, now, c) = damaged(named);
-        assert_eq!(now, number);
         let c = mb.contact(c).expect("the contact stands");
-        assert!(c.folder == 0 && c.origin.is_local(), "naming {named}: on this computer: {} {:?}", c.folder, c.origin);
+        if named == OUT_OF_RANGE {
+            assert_eq!(now, number);
+            assert!(c.folder == 0 && c.origin.is_local(), "naming {named}: on this computer: {} {:?}", c.folder, c.origin);
+        } else {
+            assert!(now > named, "no account gets a number the file names");
+            assert_eq!((c.folder, c.origin.account), (50, named));
+        }
     }
 }
 
