@@ -106,6 +106,7 @@ fn filter_list(purpose: &str, macos: bool) -> Vec<Filter> {
             ("Calendars", &["ics", "ical"]),
             ("Contacts", &["vcf", "vcard"]),
         ],
+        "theme" => vec![("MailCraft theme", &["mailcrafttheme", "json"]), ALL],
         "pst" => vec![(".pst files", &["pst"]), ALL],
         "picture" => vec![("Pictures (PNG, JPEG, GIF)", &["png", "jpg", "jpeg", "gif"])],
         "bodyPicture" => vec![("Pictures (PNG, JPEG, GIF, WebP)", &["png", "jpg", "jpeg", "gif", "webp"])],

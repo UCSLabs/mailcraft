@@ -178,7 +178,7 @@ fn channel_lin(v: u8) -> f32 {
     if c <= 0.039_28 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
 }
 
-fn luminance(c: Color32) -> f32 {
+pub(super) fn luminance(c: Color32) -> f32 {
     0.2126 * channel_lin(c.r()) + 0.7152 * channel_lin(c.g()) + 0.0722 * channel_lin(c.b())
 }
 
@@ -236,7 +236,7 @@ fn with_luminance(c: Color32, target: f32) -> Color32 {
 /// bound wins: the smallest cap on a light sheet, the highest floor on a dark one. A colour that
 /// already meets the bound is kept as it is: only an unsuitable one is moved, clamped to the
 /// bound, so e.g. a custom black stays black on a light window.
-fn fg_for(fg: Color32, bgs: &[Color32], min: f32) -> Color32 {
+pub(super) fn fg_for(fg: Color32, bgs: &[Color32], min: f32) -> Color32 {
     if luminance(bgs[0]) >= 0.18 {
         let mut cap = f32::INFINITY;
         for &bg in bgs {
@@ -258,7 +258,7 @@ fn fg_for(fg: Color32, bgs: &[Color32], min: f32) -> Color32 {
 /// passes) until `contrast(fg, bg) >= min` for every `fg`, with a little margin. Used for the
 /// washes, which are mixes of the sheet and the accent and can always be eased back toward the
 /// sheet.
-fn bg_for(bg: Color32, fgs: &[Color32], min: f32, toward: Color32) -> Color32 {
+pub(super) fn bg_for(bg: Color32, fgs: &[Color32], min: f32, toward: Color32) -> Color32 {
     let light = luminance(toward) >= 0.18;
     let mut bound = if light { 0.0_f32 } else { 1.0_f32 };
     for &fg in fgs {

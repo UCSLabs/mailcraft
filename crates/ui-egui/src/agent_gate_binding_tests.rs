@@ -305,6 +305,9 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("category.set", r##"{"name": "Travel", "color": "#2E8B57", "account": $account}"##, Setup::Synced),
     ("mail.categorize", r#"{"ids": [$message], "category": "Travel"}"#, Setup::Synced),
     ("people.categorize", r#"{"id": $contact, "category": "Travel"}"#, Setup::Synced),
+    // Adding or removing a theme (#1203).
+    ("ui.importTheme", r##"{"theme": {"mailcraftTheme": 1, "name": "Dusk", "base": "dark", "colors": {"accent": "#E0A458"}}}"##, Setup::None),
+    ("ui.removeTheme", r#"{"name": "Dusk"}"#, Setup::None),
 ];
 
 /// Asked about only for a dialog with changes the owner hasn't saved, which a test can't fill in
@@ -896,6 +899,109 @@ fn a_yes_that_clears_the_user_name_does_not_reach_another_address() {
     let r = rx.try_recv().unwrap();
     assert!(r["ok"] == false && r["error"].as_str().is_some_and(|e| e.contains("changed since the owner was asked")), "{r}");
     assert_eq!(a.session.mailbox.account(account).unwrap().dav.as_ref().unwrap().username, "bo");
+}
+
+/// A yes about a theme is for the owner's theme of that name as it was when they were asked, or
+/// for there being none (#1203).
+#[test]
+fn a_yes_about_a_theme_is_for_the_theme_there_was() {
+    let theme = |name: &str, accent: &str| json!({"theme": {"mailcraftTheme": 1, "name": name, "base": "dark", "colors": {"accent": accent}}});
+    let (first, second) = (theme("Dusk", "#E0A458"), theme("Dusk", "#88CCAA"));
+    let kept = |a: &MailApp| a.ui.themes.iter().map(|t| t.to_value()).collect::<Vec<_>>();
+    // Two questions at once, both answered yes: whether the second still does what it asked.
+    let both = |there: &[&Value], one: (&str, &Value), two: (&str, &Value)| {
+        let mut a = app();
+        for t in there {
+            a.execute("ui.importTheme", (*t).clone()).unwrap();
+        }
+        let (_, rx1) = agent(&mut a, one.0, one.1.clone());
+        let (_, rx2) = agent(&mut a, two.0, two.1.clone());
+        assert_eq!(a.asking.len(), 2);
+        answer(&mut a, true);
+        assert_eq!(rx1.try_recv().unwrap()["ok"], true);
+        answer(&mut a, true);
+        let r = rx2.try_recv().unwrap();
+        let refused = r["ok"] == false && r["error"].as_str().is_some_and(|e| e.contains("changed since the owner was asked"));
+        assert!(refused || r["ok"] == true, "{r}");
+        (!refused, kept(&a))
+    };
+    let dusk = json!({"name": "dusk"});
+    let other = theme("Other", "#88CCAA");
+
+    // Replaced meanwhile: the one that took its place stays.
+    assert_eq!(both(&[&first], ("ui.importTheme", &second), ("ui.removeTheme", &dusk)), (false, vec![second["theme"].clone()]));
+    // Added meanwhile: the second would now replace a theme the question said nothing of.
+    assert_eq!(both(&[], ("ui.importTheme", &first), ("ui.importTheme", &second)), (false, vec![first["theme"].clone()]));
+    // Another theme that came or went is no change to this one.
+    assert_eq!(both(&[&first], ("ui.importTheme", &other), ("ui.removeTheme", &dusk)), (true, vec![other["theme"].clone()]));
+    assert_eq!(
+        both(&[&first, &other], ("ui.removeTheme", &json!({"name": "Other"})), ("ui.importTheme", &second)),
+        (true, vec![second["theme"].clone()])
+    );
+}
+
+/// A theme an agent adds in place of one of the owner's: the question says so (#1203).
+#[test]
+fn a_question_about_adding_a_theme_says_what_it_replaces() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    let theme = |name: &str| json!({"theme": {"mailcraftTheme": 1, "name": name, "base": "dark", "colors": {"accent": "#88CCAA"}}});
+    let mut a = app();
+    a.execute("ui.language", json!({"language": "en"})).unwrap();
+    a.execute("ui.importTheme", theme("Dusk")).unwrap();
+    let (_, rx) = agent(&mut a, "ui.importTheme", theme("DUSK"));
+    let said = crate::agent_gate::replaces(&a.asking[0]).unwrap();
+    assert_eq!(said, "This replaces your theme “Dusk”, which can't be undone.");
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], true);
+    let (_, _rx) = agent(&mut a, "ui.importTheme", theme("Dawn"));
+    assert_eq!(crate::agent_gate::replaces(&a.asking[0]), None);
+    answer(&mut a, false);
+    // However the call is padded, it is refused or the question says it within what is shown.
+    for pad in agent::MAX_QUESTION.saturating_sub(400)..agent::MAX_QUESTION {
+        let mut padded = theme("Dusk");
+        padded["pad"] = json!("x".repeat(pad));
+        let (now, _rx) = agent(&mut a, "ui.importTheme", padded);
+        if let Some(q) = a.asking.pop_front() {
+            assert!(crate::agent_gate::replaces(&q).is_some() && q.what.chars().count() <= agent::MAX_QUESTION, "{pad}");
+        } else {
+            assert_eq!(now.unwrap()["ok"], false, "{pad}");
+        }
+    }
+}
+
+/// What an agent would do to the owner's themes is asked in words, with the theme's name; a call
+/// with anything else in it is shown whole (#1203).
+#[test]
+fn a_question_about_a_theme_names_it() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    let theme = json!({"mailcraftTheme": 1, "name": "Dusk", "base": "dark", "colors": {"accent": "#88CCAA"}});
+    let mut a = app();
+    a.execute("ui.importTheme", json!({"theme": theme})).unwrap();
+    let mut asked = |id: &str, params: Value| {
+        let (now, _rx) = agent(&mut a, id, params);
+        assert!(now.is_none(), "{now:?}");
+        a.asking.pop_front().unwrap().what
+    };
+    assert_eq!(asked("ui.removeTheme", json!({"name": "Dusk"})), "remove your theme “Dusk”, which can't be undone");
+    assert_eq!(asked("ui.importTheme", json!({"theme": theme})), "add the dark theme “Dusk” (accent #88CCAA) and use it");
+    let more = asked("ui.removeTheme", json!({"name": "Dusk", "also": "Dawn"}));
+    assert!(more.contains("Dusk") && more.contains("Dawn"), "{more}");
+}
+
+/// The line about the theme replaced is in the owner's language, and drawn whole.
+#[test]
+fn what_a_theme_replaces_is_said_in_the_owners_language() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    let theme = json!({"theme": {"mailcraftTheme": 1, "name": "Dusk", "base": "dark", "colors": {"accent": "#88CCAA"}}});
+    let mut h = crate::people_view::testing::window("view.mail");
+    h.state_mut().execute("ui.language", json!({"language": "de"})).unwrap();
+    h.state_mut().execute("ui.importTheme", theme.clone()).unwrap();
+    let (now, _rx) = agent(h.state_mut(), "ui.importTheme", theme);
+    assert!(now.is_none());
+    h.run_steps(3);
+    let line = "Dies ersetzt Ihr Design „Dusk“; das lässt sich nicht rückgängig machen.";
+    let whole = h.output().shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == line && !t.galley.elided));
+    assert!(whole, "{:?}", crate::agent_gate::replaces(&h.state().asking[0]));
 }
 
 /// A synthetic Exchange message whose server copy is inside the folder being deleted.

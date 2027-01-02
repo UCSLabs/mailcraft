@@ -1166,6 +1166,36 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "Tekstimuotoinen allekirjoitustiedosto on enintään 10 000 merkkiä."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme file is at most 16 KB."
+msgstr "Teematiedosto saa olla enintään 16 kt."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme needs a name of 1 to 40 characters."
+msgstr "Teemalla on oltava 1–40 merkin pituinen nimi."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme that comes with MailCraft can't be removed."
+msgstr "MailCraftin mukana tulevaa teemaa ei voi poistaa."
+
+#. interface
+#: crates/ui-egui/src/themes.rs crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "A theme that comes with MailCraft has that name. Give yours another one."
+msgstr "MailCraftin mukana tulevalla teemalla on jo tämä nimi. Anna omallesi toinen nimi."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme's “base” is “light” or “dark”."
+msgstr "Teeman ”base” on ”light” tai ”dark”."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "A time zone of its own"
@@ -1236,10 +1266,16 @@ msgid "Above the status bar"
 msgstr "Tilarivin yläpuolella"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Accent"
 msgstr "Korostus"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Accent Color on the Title Bar"
+msgstr "Korostusväri otsikkorivillä"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -1537,6 +1573,12 @@ msgstr "Lisää tehtävä tilille {address}"
 msgid "Add a task to {address} (it waits here until To Do is allowed)"
 msgstr "Lisää tehtävä tilille {address} (se odottaa täällä, kunnes To Do sallitaan)"
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Add a theme from a file. A theme holds colors only, and MailCraft adjusts text so that it can be read on them."
+msgstr "Lisää teema tiedostosta. Teema sisältää vain värejä, ja MailCraft säätää tekstiä niin, että sen voi lukea niiden päältä."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
 #, fuzzy
@@ -1690,6 +1732,12 @@ msgstr "Lisätty MailCraftin uudemmalla versiolla: lähetä ja vastaanota sillä
 #, fuzzy
 msgid "Added by you"
 msgstr "Itse lisäämäsi"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Added the theme {name}"
+msgstr "Teema {name} lisätty"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -3378,6 +3426,12 @@ msgid "Bar on the Left"
 msgstr "Palkki vasemmalla"
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "Base"
+msgstr "Pohja"
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Basic (user name and password over a secure connection)"
@@ -4572,6 +4626,12 @@ msgid "Choose an account first."
 msgstr "Valitse ensin tili."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Choose colors and save a theme in MailCraft."
+msgstr "Valitse värit ja tallenna teema MailCraftiin."
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Choose default signatures"
@@ -4894,6 +4954,12 @@ msgstr "Kutista tämä ryhmä"
 #, fuzzy
 msgid "Collapse the Ribbon"
 msgstr "Pienennä valintanauha"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Colors the title bar and the row of tabs, in any theme. High contrast keeps them plain."
+msgstr "Värittää otsikkorivin ja välilehtirivin kaikissa teemoissa. Suurella kontrastilla ne pysyvät värittöminä."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/signatures.rs
@@ -5657,6 +5723,18 @@ msgstr "Luo sääntö"
 msgid "Create Rule…"
 msgstr "Luo sääntö…"
 
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "Create Theme"
+msgstr "Luo teema"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Create Theme…"
+msgstr "Luo teema…"
+
 #. command label
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -5747,8 +5825,8 @@ msgstr "TOIMIALUE\\käyttäjä tai sinä@example.org; tyhjä = oma osoitteesi"
 msgid "Daily"
 msgstr "Päivittäin"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Dark"
 msgstr "Tumma"
@@ -6712,7 +6790,7 @@ msgid "Downloaded updates"
 msgstr "Ladatut päivitykset"
 
 #. interface
-#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Downloaded {name}"
 msgstr "Ladattu: {name}"
@@ -7244,6 +7322,12 @@ msgid "Enter a date and a time."
 msgstr "Anna päivämäärä ja aika."
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "Enter a name to create the theme."
+msgstr "Luo teema antamalla sille nimi."
+
+#. interface
 #: crates/ui-egui/src/snooze.rs
 #, fuzzy
 msgid "Enter a time from now."
@@ -7574,6 +7658,18 @@ msgstr "Vie yhteystiedot"
 #, fuzzy
 msgid "Export Folder"
 msgstr "Vie kansio"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Export Theme"
+msgstr "Vie teema"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Export Theme…"
+msgstr "Vie teema…"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -9572,6 +9668,18 @@ msgstr "Tuo julkisia avaimia"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Import Theme"
+msgstr "Tuo teema"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Import Theme…"
+msgstr "Tuo teema…"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Import Your Certificate or Key"
 msgstr "Tuo varmenteesi tai avaimesi"
 
@@ -10983,8 +11091,8 @@ msgstr "Letter"
 msgid "Licences"
 msgstr "Käyttöoikeudet"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Light"
 msgstr "Vaalea"
@@ -11120,6 +11228,12 @@ msgstr "Luettele muistiinpanot"
 #, fuzzy
 msgid "List Tasks"
 msgstr "Luettele tehtävät"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "List Themes"
+msgstr "Luettele teemat"
 
 #. command label
 #: crates/engine/src/cmd/todo.rs
@@ -13164,7 +13278,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Name"
 msgstr "Nimi"
@@ -16090,6 +16204,12 @@ msgid "Pages:"
 msgstr "Sivut:"
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "Panel"
+msgstr "Ruutu"
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Paper"
@@ -17449,6 +17569,12 @@ msgstr "Poista tyyli"
 msgid "Remove Them"
 msgstr "Poista ne"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Remove Theme"
+msgstr "Poista teema"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17750,6 +17876,12 @@ msgstr "Korvaa aiheen teksti"
 #, fuzzy
 msgid "Replace Text at Position"
 msgstr "Korvaa teksti kohdassa"
+
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "Replace Theme"
+msgstr "Korvaa teema"
 
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/opening.rs
@@ -18073,8 +18205,8 @@ msgstr "Sulkulistaa ei tarkistettu."
 msgid "Revocation:"
 msgstr "Sulkulista:"
 
-#. ribbon location
-#: crates/ui-egui/src/lib.rs
+#. interface, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Ribbon"
 msgstr "Valintanauha"
@@ -18537,6 +18669,12 @@ msgstr "Tallenna tai hylkää tämän tilin muutokset ennen siirtymistä Google-
 msgid "Save out"
 msgstr "Tallenna ulos"
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Save this theme to a file, to share it or to make your own from it."
+msgstr "Tallenna tämä teema tiedostoon, jotta voit jakaa sen tai tehdä siitä omasi."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18580,7 +18718,7 @@ msgid "Saved to Drafts"
 msgstr "Tallennettu Luonnoksiin"
 
 #. interface
-#: crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Saved {name}"
 msgstr "Tallennettu: {name}"
@@ -19012,6 +19150,12 @@ msgstr "Valitse viesti ennen sen liitteen esikatselua."
 #, fuzzy
 msgid "Select {n} messages at most to unsubscribe from."
 msgstr "Valitse enintään {n} viestiä, joiden tilauksen haluat peruuttaa."
+
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "Selections, unread items, links and the main highlight color."
+msgstr "Valinnat, lukemattomat kohteet, linkit ja tärkein korostusväri."
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -20190,6 +20334,12 @@ msgstr "Näytä kopio Jaettujen kalenterien alla"
 #, fuzzy
 msgid "Show the Favorites from Outlook in the folder pane"
 msgstr "Näytä Outlookin suosikit kansioruudussa"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Show the accent color on the title bar"
+msgstr "Näytä korostusväri otsikkorivillä"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -21438,6 +21588,12 @@ msgid "Sunday"
 msgstr "sunnuntai"
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "Surface"
+msgstr "Pinta"
+
+#. interface
 #: crates/ui-egui/src/reading/react.rs
 #, fuzzy
 msgid "Surprised"
@@ -21948,6 +22104,12 @@ msgid "That file is larger than a key file can be."
 msgstr "Tiedosto on suurempi kuin avaintiedosto voi olla."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That file isn't a MailCraft theme."
+msgstr "Tiedosto ei ole MailCraft-teema."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "That file isn't a key file: it is empty, or larger than one is."
@@ -22030,6 +22192,18 @@ msgstr "Tulostimeen ei voi tulostaa."
 #, fuzzy
 msgid "That sign-in is for somebody else's mailbox, not this account's. Nothing was kept."
 msgstr "Kirjautuminen koskee jonkun toisen postilaatikkoa, ei tämän tilin. Mitään ei säilytetty."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That theme has something in it that isn't a color setting, so it wasn't added."
+msgstr "Teemassa on jotain muuta kuin väriasetuksia, joten sitä ei lisätty."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That theme was made for a newer version of MailCraft."
+msgstr "Teema on tehty MailCraftin uudemmalle versiolle."
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -23080,6 +23254,12 @@ msgid "The folder isn't there."
 msgstr "Kansiota ei ole."
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "The folder pane."
+msgstr "Kansioruutu."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The format can't have control or direction characters."
@@ -23530,6 +23710,12 @@ msgid "The message isn't there any more"
 msgstr "Viestiä ei ole enää"
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "The message list, reading pane and calendar."
+msgstr "Viestiluettelo, lukuruutu ja kalenteri."
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "The message says nothing of where it came from."
@@ -23924,6 +24110,12 @@ msgstr "Raporttipalvelu ei juuri nyt toimi. Yritä myöhemmin uudelleen tai avaa
 #, fuzzy
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "MailCraft ei ymmärtänyt raporttipalvelun vastausta, joten raportti on ehkä perillä. Yritä myöhemmin uudelleen tai avaa raportti GitHubissa."
+
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "The ribbon and menus."
+msgstr "Valintanauha ja valikot."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -24710,6 +24902,12 @@ msgid "The source is long: only its first megabyte is shown."
 msgstr "Lähdeteksti on pitkä: vain sen ensimmäinen megatavu näytetään."
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "The space between panes, module bar and status bar."
+msgstr "Ruutujen välinen tila, moduulipalkki ja tilarivi."
+
+#. interface
 #: crates/ui-egui/src/folder_properties.rs
 #, fuzzy
 msgid "The space the folder and the folders under it take on this computer"
@@ -24828,6 +25026,30 @@ msgstr "Tämän luonnoksen teksti on aiempi versio palvelimelta: sen jälkeen ki
 #, fuzzy
 msgid "The text wasn't found."
 msgstr "Tekstiä ei löytynyt."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme couldn't be saved."
+msgstr "Teemaa ei voitu tallentaa."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme file couldn't be read."
+msgstr "Teematiedostoa ei voitu lukea."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme's “{part}” is too light or too dark for its base, so text on it would be hard to read."
+msgstr "Teeman ”{part}” on pohjaansa nähden liian vaalea tai liian tumma, joten tekstiä olisi vaikea lukea sen päältä."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme's “{part}” isn't a color written as #RRGGBB."
+msgstr "Teeman ”{part}” ei ole muodossa #RRGGBB kirjoitettu väri."
 
 #. interface
 #: crates/ui-egui/src/reminder_dialog.rs
@@ -24980,6 +25202,12 @@ msgstr "Ladattavaa tallennettua postilaatikkoa ei ole"
 #, fuzzy
 msgid "There is no such account"
 msgstr "Tällaista tiliä ei ole"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "There is no theme with that name."
+msgstr "Sen nimistä teemaa ei ole."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -26313,6 +26541,12 @@ msgstr "Tämä poistaa kaiken, mitä MailCraft säilyttää tässä selaimessa: 
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "Tämä poistaa kaiken, mitä MailCraft säilyttää tässä tietokoneessa: kaikkien tilien sähköpostin, liitteet, yhteystiedot, kalenterin ja asetukset, järjestelmän tunnistetietosäilöön muistetut kirjautumiset, ladatut kuvat, avatut liitteet ja lokit."
 
+#. interface
+#: crates/ui-egui/src/agent_gate.rs
+#, fuzzy
+msgid "This replaces your theme “{name}”, which can't be undone."
+msgstr "Tämä korvaa teemasi ”{name}”, eikä sitä voi kumota."
+
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
@@ -26390,6 +26624,12 @@ msgstr "Tässä järjestelmässä ei ole ikkunaa, jossa valitaan tiedoston avaav
 #, fuzzy
 msgid "This task could not be read."
 msgstr "Tätä tehtävää ei voitu lukea."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "This theme has its own accent color."
+msgstr "Tällä teemalla on oma korostusväri."
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -27319,11 +27559,23 @@ msgstr "Käytä sen sijaan Google-kirjautumista"
 msgid "Use It without Encryption"
 msgstr "Käytä sitä ilman salausta"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Use My Accent Color in Every Theme"
+msgstr "Käytä omaa korostusväriäni kaikissa teemoissa"
+
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Use Send/Receive to sign in to {address}"
 msgstr "Kirjaudu osoitteeseen {address} komennolla Lähetä/vastaanota"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Use Theme"
+msgstr "Käytä teemaa"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -27372,6 +27624,12 @@ msgstr "Käytä sen sijaan https://-osoitetta"
 #, fuzzy
 msgid "Use it"
 msgstr "Käytä sitä"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Use my accent color instead of the theme's"
+msgstr "Käytä omaa korostusväriäni teeman värin sijaan"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -27630,6 +27888,12 @@ msgstr "Odottaa lähettämistä kalenteripalvelimelle"
 #, fuzzy
 msgid "Want to be one? Sign up in #11"
 msgstr "Haluatko testaajaksi? Ilmoittaudu kohdassa #11"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Warm Light"
+msgstr "Lämmin vaalea"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -28020,7 +28284,7 @@ msgid "Width"
 msgstr "Leveys"
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Window"
 msgstr "Ikkuna"
@@ -28300,6 +28564,24 @@ msgid "You accepted this meeting."
 msgstr "Hyväksyit tämän kokouksen."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "You already have a theme named {name}, so this one was added as {new}."
+msgstr "Sinulla on jo teema nimeltä {name}, joten tämä lisättiin nimellä {new}."
+
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "You already have a theme with that name. Replacing it can't be undone."
+msgstr "Sinulla on jo samanniminen teema. Sen korvaamista ei voi kumota."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "You already have the theme {name}. It is in use now."
+msgstr "Sinulla on jo teema {name}. Se on nyt käytössä."
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "You always download this sender's pictures, but the mail server didn't confirm that this message came from them, so it is asked first."
@@ -28382,6 +28664,12 @@ msgstr "Välitit tämän viestin."
 #, fuzzy
 msgid "You get a recovery key to write down. If the credential store loses the key and you have no recovery key, nobody can open the mailbox again: only mail that is still on a server comes back."
 msgstr "Saat palautusavaimen, jonka kirjoitat muistiin. Jos tunnistetietosäilö kadottaa avaimen eikä sinulla ole palautusavainta, kukaan ei voi enää avata postilaatikkoa: vain palvelimella yhä oleva posti palautuu."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "You have as many themes as MailCraft keeps. Remove one first."
+msgstr "Sinulla on niin monta teemaa kuin MailCraft säilyttää. Poista ensin yksi."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

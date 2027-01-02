@@ -306,7 +306,13 @@ pub(crate) fn button_menus(b: &Button<'_>) -> Vec<Menu> {
 /// fit holds plain buttons, which count on the popup shutting for them, so those stay as they are.
 fn menu_popup<'a>(resp: &egui::Response, menus: impl IntoIterator<Item = Menu>) -> egui::Popup<'a> {
     let popup = egui::Popup::menu(resp);
-    if menus.into_iter().any(holds_a_field) { popup.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside) } else { popup }
+    if menus.into_iter().any(keeps_clicks) { popup.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside) } else { popup }
+}
+
+/// Whether a click inside `menu` that chooses nothing leaves it open: one in a text field, or on the
+/// scroll bar of the owner's themes (#1203). Every item of such a menu shuts it itself.
+fn keeps_clicks(menu: Menu) -> bool {
+    holds_a_field(menu) || menu == Menu::Theme
 }
 
 /// A menu as an entry of another (a `▾`, a `…`): it opens while it can ([`menu_usable`]), and is
@@ -315,7 +321,7 @@ fn menu_popup<'a>(resp: &egui::Response, menus: impl IntoIterator<Item = Menu>) 
 /// its search is still the owner's to click in (#1493).
 pub(crate) fn submenu(ui: &mut Ui, app: &mut MailApp, name: String, menu: Menu) {
     if menu_usable(app, menu) {
-        if holds_a_field(menu) {
+        if keeps_clicks(menu) {
             let config = egui::containers::menu::MenuConfig::default().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
             egui::containers::menu::MenuButton::new(name).config(config).ui(ui, |ui| {
                 menu_contents(ui, app, menu);
@@ -2242,10 +2248,11 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
             mi(ui, app, "Expand All Groups", "view.expandAllGroups", json!({}));
         }
         Menu::Theme => {
-            let theme = app.ui.theme;
+            let theme = crate::themes::in_use(&app.ui).is_none().then_some(app.ui.theme);
             for a in crate::theme::Appearance::ALL {
-                mi_check(ui, app, a.label(), a == theme, "ui.theme", json!({"value": a.code()}));
+                mi_check(ui, app, a.label(), Some(a) == theme, "ui.theme", json!({"value": a.code()}));
             }
+            crate::themes::choices(app, ui);
         }
         Menu::RibbonLayout => {
             let mode = app.ui.ribbon_mode;
@@ -3123,7 +3130,12 @@ pub(crate) fn module_tab(app: &MailApp, module: Module, tab: &str) -> Tab {
 /// The row of tabs, `current` the one in view, with Search commands at its right end; `id` names
 /// its panel. The tab clicked, and whether it was a double click.
 fn strip(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, id: egui::Id) -> Option<(&'static str, bool)> {
-    let t = Tokens::get(ui.ctx());
+    let t = Tokens::get(ui.ctx()).on_title();
+    let ctx = ui.ctx().clone();
+    Tokens::scoped(&ctx, t, || strip_in(app, ui, tabs, current, id, &t))
+}
+
+fn strip_in(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, id: egui::Id, t: &Tokens) -> Option<(&'static str, bool)> {
     let mut clicked = None;
     egui::Panel::top(id)
         .exact_size(TAB_H)
@@ -3218,7 +3230,7 @@ fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id) {
     egui::Panel::top(id)
         .exact_size(height + sizes.top_gap + sizes.sheet_gap)
         .show_separator_line(false)
-        .frame(egui::Frame::NONE.fill(t.tab_strip).inner_margin(margin))
+        .frame(egui::Frame::NONE.fill(t.canvas).inner_margin(margin))
         .show(ui, |ui| {
             let area = ui.max_rect();
             let sheet = Rect::from_min_max(pos2(area.min.x - 8.0, area.min.y - edge), pos2(area.max.x + 8.0 + MODE_W, area.max.y + edge));

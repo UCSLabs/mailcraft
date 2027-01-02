@@ -1111,7 +1111,7 @@ pub(crate) mod kit {
         pub fn show(ui: &mut Ui, hit: &mut HitMap, window: u64, items: &[Item], menu: &mut dyn FnMut(&mut Ui, &'static str)) -> Option<&'static str> {
             let t = Tokens::get(ui.ctx());
             let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width().max(0.0), HEIGHT), Sense::hover());
-            ui.painter().rect_filled(strip, 0.0, t.tab_strip);
+            ui.painter().rect_filled(strip, 0.0, t.canvas);
             let sheet = Rect::from_min_max(pos2(strip.min.x + SIDE, strip.min.y + OVER), pos2(strip.max.x - SIDE, strip.min.y + OVER + BAND_H));
             // In the dark the sheet stands out by itself; on a light window it needs its edge.
             let line = t.ribbon_edge;
@@ -1633,13 +1633,14 @@ mod event {
         let was_typed = ui.data(|d| d.get_temp::<bool>(typing)).unwrap_or(false);
         let typed = focused && was_typed;
         // While nobody types in it, it reads as the people it names. (Laid out once for a text,
-        // not every frame: finding a contact's name looks through the contacts.)
+        // not every frame: finding a contact's name looks through the contacts. The colours are
+        // `names_job`'s, which two dark themes may differ in, #1203.)
         let reading = !focused && !text.trim().is_empty();
         let font = egui::TextStyle::Body.resolve(ui.style());
         let names = reading.then(|| {
             use std::hash::{Hash as _, Hasher as _};
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
-            (text.as_str(), s.rev(), t.dark, font.size.to_bits()).hash(&mut hasher);
+            (text.as_str(), s.rev(), t.text, t.text_dim, t.red, font.size.to_bits()).hash(&mut hasher);
             let stamp = hasher.finish();
             let kept = id.with("names");
             match ui.data(|d| d.get_temp::<(u64, egui::text::LayoutJob)>(kept)).filter(|(at, _)| *at == stamp) {

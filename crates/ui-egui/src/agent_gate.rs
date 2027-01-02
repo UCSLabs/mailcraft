@@ -63,6 +63,9 @@ pub struct Asking {
     shown: agent::bind::Shown,
     /// And the windows as it saw them (AU3-20).
     windows: crate::windows::Seen,
+    /// The owner's theme that it would replace or remove, as it was: a yes is for that one, or for
+    /// there being none (#1203).
+    theme: Option<mailcraft_model::theme_file::ThemeFile>,
 }
 
 impl Asking {
@@ -206,6 +209,7 @@ fn queue(
     let also = agent::also(&app.session, id, &params, class);
     let (taken, items) = undo_takes(app, id);
     let steps = app.session.undo_steps_moved();
+    let theme = crate::themes::reached(app, id, &params).cloned();
     let recipients = if id == "compose.send" { crate::send_warnings::snapshot(app, &params) } else { Value::Null };
     app.asking.push_back(Asking {
         id: id.to_string(),
@@ -225,6 +229,7 @@ fn queue(
         warnings,
         shown,
         windows: crate::windows::seen(app),
+        theme,
     });
     attention(app);
     Outcome::Pending
@@ -490,6 +495,8 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
         // window, what it names, and the windows, as they were.
         let reach = if crate::windows::seen(app) != a.windows {
             Err(format!("the windows `{}` was asked about have changed since the owner was asked: nothing was done. Ask the owner again", a.id))
+        } else if crate::themes::reached(app, &a.id, &params) != a.theme.as_ref() {
+            Err(format!("the theme `{}` was asked about has changed since the owner was asked: nothing was done. Ask the owner again", a.id))
         } else {
             a.shown.check(&app.session, &a.id, &params)
         };
@@ -590,6 +597,14 @@ pub fn keys(app: &mut MailApp, ctx: &egui::Context) {
     }
 }
 
+/// What the question adds about the owner's theme that a new one would take the place of (#1203).
+/// A line of its own, in the owner's language, and so never cut with a long description. (The
+/// engine, which describes the command, doesn't have the window's themes.)
+pub(crate) fn replaces(a: &Asking) -> Option<String> {
+    let theme = a.theme.as_ref().filter(|_| a.id == "ui.importTheme")?;
+    Some(crate::i18n::fmt(tl!("This replaces your theme “{name}”, which can't be undone."), &[("name", theme.name())]))
+}
+
 /// The question over the window, when there is one. Enter and Escape say no ([`keys`]).
 pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     expire(app, crate::now_ms());
@@ -599,6 +614,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     let t = Tokens::get(ctx);
     let what: String = a.what.chars().filter(|c| !c.is_control()).take(agent::MAX_QUESTION).collect();
     let text = crate::i18n::fmt(tl!("An agent wants to {what}."), &[("what", what.trim())]);
+    let replaces = replaces(a);
     let (yes_label, no_label) = verbs(a.class, &a.id);
     // A send warned about (#509): each reason, and Send Anyway, or Move to Bcc for the outsiders.
     let warned = crate::send_warnings::lines(&a.warnings);
@@ -613,6 +629,9 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
         ui.label(egui::RichText::new(tl!("An Agent Is Asking")).font(semibold(14.0)).color(t.text));
         ui.label(egui::RichText::new(text).color(t.text));
+        if let Some(replaces) = replaces {
+            ui.label(egui::RichText::new(replaces).font(semibold(13.0)).color(t.text));
+        }
         if !warned.is_empty() {
             ui.label(egui::RichText::new(tl!("Check the recipients before this message goes:")).font(semibold(13.0)).color(t.text));
             for line in &warned {

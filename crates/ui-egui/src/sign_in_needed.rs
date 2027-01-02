@@ -128,7 +128,8 @@ impl MailApp {
 /// (item kind `accountProblems`): a click lists each of them with Sign in again
 /// (`accountProblemsSignIn`, by account id). Nothing when every account is signed in. Its icon
 /// alone where its words take more than `room`, which the search box needs; the tooltip then names it.
-pub(crate) fn indicator(app: &mut MailApp, ui: &mut Ui, h: f32, room: f32) {
+/// The list stands on a menu, not on the title bar, so it is drawn in the `window`'s colours (#1203).
+pub(crate) fn indicator(app: &mut MailApp, ui: &mut Ui, h: f32, room: f32, window: &Tokens) {
     let accounts = app.to_sign_in();
     if accounts.is_empty() {
         return;
@@ -162,6 +163,7 @@ pub(crate) fn indicator(app: &mut MailApp, ui: &mut Ui, h: f32, room: f32) {
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let tip = tln!(accounts.len(), "{n} account has to be signed in again", "{n} accounts have to be signed in again");
     let resp = resp.on_hover_text(if words { tip } else { format!("{label}\n{tip}") });
+    let t = window;
     egui::Popup::menu(&resp).show(|ui| {
         ui.set_min_width(280.0);
         crate::rtl::body(ui, |ui| {

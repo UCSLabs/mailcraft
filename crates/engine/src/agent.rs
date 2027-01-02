@@ -540,6 +540,12 @@ const SAFE: &[&str] = &[
     "ui.highContrast",
     "ui.animations",
     "ui.accent",
+    "ui.accentTitleBar",
+    "ui.ownAccent",
+    // Which themes there are and which is shown. Adding one or removing the owner's asks first (#1203).
+    "ui.themes",
+    "ui.useTheme",
+    "ui.exportTheme",
     "ui.darkStyle",
     "ui.startView",
     "ui.lightMessages",
@@ -692,6 +698,9 @@ const SETTINGS: &[&str] = &[
     "ui.dictionary.add",
     "ui.dictionary.remove",
     "ui.dictionary.list",
+    // Adding a theme can replace one of the owner's, and removing one can't be undone (#1203).
+    "ui.importTheme",
+    "ui.removeTheme",
     // Hides the sender-warning banner of a message (#508): an agent must not be able to quiet
     // the owner's phishing warning.
     "mail.dismissWarnings",
@@ -3357,6 +3366,22 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 "import Public keys from a file {to}{what}: Digital signatures from those addresses are then checked with them (they are never marked Verified)"
             )
         }
+        // (The window's themes, #1203. A call with anything else in it is shown as it came.)
+        "ui.removeTheme" if only(params, "name") && !st("name").trim().is_empty() => {
+            format!("remove your theme {}, which can't be undone", quoted_name(st("name")))
+        }
+        "ui.importTheme" if only(params, "theme") => match params.get("theme").map(mailcraft_model::theme_file::ThemeFile::from_value) {
+            Some(Ok(theme)) => {
+                let base = if theme.dark() { "dark" } else { "light" };
+                // (Every colour it sets, as they are all that tells it from another of its name.)
+                let value = theme.to_value();
+                let colors = value.get("colors").and_then(Value::as_object).into_iter().flatten();
+                let colors = colors.filter_map(|(part, c)| Some(format!("{part} {}", c.as_str()?))).collect::<Vec<_>>().join(", ");
+                let colors = if colors.is_empty() { String::new() } else { format!(" ({colors})") };
+                format!("add the {base} theme {}{colors} and use it", quoted_name(theme.name()))
+            }
+            _ => run_text(label, id, params),
+        },
         "keys.remove" => {
             let wanted = crate::digital_signature::fingerprint_digits(st("fingerprint"));
             let address = st("address").trim().to_lowercase();
@@ -4400,6 +4425,11 @@ fn unsaved_item(params: &Value) -> (String, bool) {
         item.push_str(&format!(" and {}", plural(usize::try_from(more).unwrap_or(usize::MAX), "{n} more window", "{n} more windows")));
     }
     (item, more > 0)
+}
+
+/// Whether `key` is all that `params` has.
+fn only(params: &Value, key: &str) -> bool {
+    params.as_object().is_some_and(|p| p.len() == 1 && p.contains_key(key))
 }
 
 /// A command and its params, as they came.

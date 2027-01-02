@@ -19,7 +19,7 @@ fn import_has_no_filter_on_macos() {
 
 #[test]
 fn other_purposes_are_the_same_on_macos() {
-    for p in ["mailbox", "pst", "picture", "publicKey", "unknown"] {
+    for p in ["mailbox", "theme", "pst", "picture", "publicKey", "unknown"] {
         assert_eq!(filter_list(p, true), filter_list(p, false));
     }
 }

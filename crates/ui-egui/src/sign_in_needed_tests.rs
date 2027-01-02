@@ -832,6 +832,37 @@ fn account_problems_and_the_folder_pane_say_it_until_a_sign_in_goes_through() {
     assert!(h.state().hit.rect("accountProblems", 0).is_none() && h.state().hit.rect("accountSignInNeeded", id).is_none());
 }
 
+/// On a title bar with a colour of its own (#1203) the menu is still a menu of the window's, with
+/// the window's ink on it, not the bar's.
+#[test]
+fn the_menu_of_account_problems_reads_under_a_coloured_title_bar() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    let mut a = app();
+    let id = a.execute("account.add", json!({"email": "cy@example.org", "kind": "exchange", "ews": {"url": EWS}})).unwrap()["id"].as_u64().unwrap();
+    mailcraft_engine::cmd::account::note_sign_in_needed(&mut a.session, id, true);
+    a.execute("ui.useTheme", json!({"name": "Harbour"})).unwrap();
+    let mut h = window(a);
+    h.run_steps(3);
+    let button = h.state().hit.rect("accountProblems", 0).expect("Account Problems at the top right");
+    click_at(&mut h, button.center());
+    let t = crate::theme::Tokens::get(&h.ctx);
+    assert!(t.title_band && t.on_title().text != t.text);
+    let inks: Vec<(String, egui::Color32)> = h
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Text(text) if s.clip_rect.max.y > button.max.y && text.pos.y > button.max.y => {
+                let ink = text.galley.job.sections.first()?.format.color;
+                Some((text.galley.text().to_string(), ink))
+            }
+            _ => None,
+        })
+        .filter(|(text, _)| text == "Account Problems" || text.starts_with("Mail doesn't arrive"))
+        .collect();
+    assert!(inks.len() == 2 && inks.iter().all(|(_, ink)| [t.text, t.text_dim].contains(ink)), "{inks:?}");
+}
+
 /// The folder pane's mark is Sign in again too.
 #[test]
 fn the_folder_panes_mark_signs_in_again() {

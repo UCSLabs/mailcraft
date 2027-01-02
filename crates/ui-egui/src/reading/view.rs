@@ -222,6 +222,12 @@ impl Look {
     }
 }
 
+/// The colours of `t` that [`super::layout`] and [`super::colors`] draw with: the text, its links
+/// and lines, and what papers are made from. One they come to use belongs here too.
+fn painted(t: &Tokens) -> [egui::Color32; 6] {
+    [t.text, t.text_dim, t.accent_text, t.surface, t.panel, t.border_strong]
+}
+
 /// What a layout was made for: when any of it changes, it is made again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Key {
@@ -235,9 +241,9 @@ struct Key {
     /// High contrast, which the colours of the text are worked out for and which leaves out the
     /// pictures behind boxes ([`super::backdrop::tint`]): turning it on or off lays out again.
     high_contrast: bool,
-    /// The colour of a link that names none ([`super::colors`]): it follows the accent, so
-    /// choosing another accent lays out again.
-    link: egui::Color32,
+    /// The colours of the theme that a layout has in it ([`painted`]): choosing another accent or
+    /// theme, or changing one, lays out again.
+    colors: [egui::Color32; 6],
     /// Which region's shapes the Han characters are drawn in ([`crate::theme::cjk_preferred`],
     /// #1870, #3358): the faces change but not their generation, so changing it lays out again.
     cjk: Option<crate::theme::Cjk>,
@@ -585,7 +591,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
         dark: t.dark,
         light: light && Tokens::get(&ctx).dark,
         high_contrast: t.high_contrast,
-        link: t.accent_text,
+        colors: painted(&t),
         cjk: crate::theme::cjk_preferred(&ctx),
         scale: ctx.pixels_per_point().to_bits(),
         line: ctx.fonts_mut(|f| f.row_height(&regular(super::layout::BASE_SIZE))).to_bits(),

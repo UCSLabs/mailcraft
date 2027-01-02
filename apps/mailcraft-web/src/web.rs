@@ -405,6 +405,10 @@ fn services(inbox: Inbox, ctx: egui::Context) -> Services {
                 let plan = if many {
                     let sizes: Vec<u64> = files.iter().map(|f| f.inner().size() as u64).collect();
                     mailcraft_ui_egui::files::reads_of_pick(&sizes)
+                } else if picked_for == mailcraft_ui_egui::themes::PURPOSE {
+                    // A theme is a few colours: a larger file is no theme, and is never read.
+                    let most = mailcraft_model::theme_file::MAX_BYTES as f64;
+                    files.iter().map(|f| (f.inner().size() > most).then_some(Unread::TooLarge)).collect()
                 } else if picked_for == "import" {
                     files.iter().map(|f| mailcraft_ui_egui::files::unread_import(f.inner().size() as u64)).collect()
                 } else {
