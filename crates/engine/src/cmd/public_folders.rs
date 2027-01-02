@@ -16,6 +16,7 @@
 //! [`EwsDirectoryRequest::browse_public`]: mailcraft_model::sync::EwsDirectoryRequest::browse_public
 //! [`Account::opened_public`]: mailcraft_model::Account::opened_public
 
+use mailcraft_model::remote::EventChangeKind;
 use mailcraft_model::{Account, AccountKind, Calendar, Id, MAX_PUBLIC_FOLDERS, Mailbox, PublicFolder, PublicFolderKind};
 use serde_json::{Value, json};
 
@@ -241,7 +242,19 @@ fn close(s: &mut Session, v: &Value) -> CmdResult {
 pub(crate) fn made_here(mb: &Mailbox, account: Id) -> impl Fn(&mailcraft_model::Event) -> bool + use<> {
     let mirror = |c: &Calendar| is_mirror_row(mb, c) || (c.origin.account == account && c.group == mailcraft_model::PUBLIC_GROUP);
     let ordinary: std::collections::HashSet<(Id, Id)> = mb.calendars.iter().filter(|c| !mirror(c)).map(|c| (c.id, c.origin.account)).collect();
-    move |e| e.origin.id.is_empty() && (e.origin.account == 0 || (e.origin.series.is_empty() && !ordinary.contains(&(e.calendar, e.origin.account))))
+    // (Also what still waits to go up to a calendar that is gone from under the number: a mirror
+    // that stayed there takes no change, so it could never go from it, #3184 review.)
+    let waiting: std::collections::HashSet<Id> = mb
+        .event_changes
+        .iter()
+        .filter(|change| matches!(change.kind, EventChangeKind::Create | EventChangeKind::Update))
+        .map(|change| change.event)
+        .collect();
+    move |e| {
+        let alone = !ordinary.contains(&(e.calendar, e.origin.account));
+        (e.origin.id.is_empty() && (e.origin.account == 0 || (e.origin.series.is_empty() && alone)))
+            || (waiting.contains(&e.id) && alone && (e.origin.account == account || e.origin.account == 0))
+    }
 }
 
 /// Whether an appointment is another account's of the mailbox than `account`, and on that one's
@@ -370,8 +383,9 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
                         event.origin = Default::default();
                     }
                 }
-                mb.event_changes
-                    .retain(|change| change.kind != mailcraft_model::remote::EventChangeKind::Create || !local_only.contains(&change.event));
+                mb.event_changes.retain(|change| {
+                    !matches!(change.kind, EventChangeKind::Create | EventChangeKind::Update) || !local_only.contains(&change.event)
+                });
                 local_only
             }
             None => Vec::new(),
@@ -946,7 +960,7 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
                 None => super::remote::own_home(out).is_some_and(|own| out.event_mut(event).map(|e| e.calendar = own).is_ok()),
             };
             if kept && ours {
-                out.event_changes.retain(|c| c.kind != mailcraft_model::remote::EventChangeKind::Create || c.event != event);
+                out.event_changes.retain(|c| !matches!(c.kind, EventChangeKind::Create | EventChangeKind::Update) || c.event != event);
             }
         }
         // (The ordinary calendar the sync made of the folder stays: it came after the step's

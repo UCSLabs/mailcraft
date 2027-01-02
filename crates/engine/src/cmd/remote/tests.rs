@@ -3680,6 +3680,25 @@ fn an_unnamed_local_event_is_not_hidden_by_duplicate_local_rows() {
     assert_eq!(s.mailbox.event(event).map(|e| e.calendar), Some(server));
 }
 
+/// The same for one that names an account, under two calendars of the mailbox's own.
+#[test]
+fn an_unnamed_event_of_an_account_is_not_hidden_by_duplicate_local_rows() {
+    use mailcraft_model::{Calendar, Rights};
+
+    let (mut s, account, _, _, server) = served();
+    let shared = 9_001;
+    let first = Calendar { id: shared, name: "One".into(), rights: Rights::Edit, ..Default::default() };
+    let second = Calendar { id: shared, name: "Two".into(), rights: Rights::Edit, ..Default::default() };
+    s.mailbox.calendars.splice(0..0, [first, second]);
+    let origin = Origin { account, ..Default::default() };
+    let event = s.mailbox.add_event(Event { calendar: shared, title: "Unsent appointment".into(), origin, ..Default::default() }).unwrap();
+
+    assert!(super::stays_here(&s.mailbox, event));
+    let moved = s.run("calendar.moveToAccount", &json!({"calendar": shared, "send": false})).unwrap();
+    assert_eq!(moved["moved"].as_u64(), Some(1), "{moved}");
+    assert_eq!(s.mailbox.event(event).map(|e| e.calendar), Some(server));
+}
+
 #[test]
 fn removing_a_shared_calendar_id_with_a_subscription_or_server_row_is_refused() {
     use mailcraft_model::{Account, AccountKind, Calendar};

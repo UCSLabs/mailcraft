@@ -143,7 +143,9 @@ impl<E: HttpExchange> Run<'_, E> {
     /// One Autodiscover request: the body of a plain success, and nothing for anything else. A
     /// server without the service is no failure of the run. One that is busy and says for how long
     /// is left alone that long (for a while when it names a date), as [`Run::ask`] does, and not asked again: [`Asked::Bad`], on which
-    /// the callers go on without the fields.
+    /// the callers go on without the fields. The same for one that turns the sign-in down: every
+    /// further lookup would send the password to be refused again, and a server may count that
+    /// against the account (#3184 review).
     async fn autodiscover(&mut self, request: Result<HttpRequest, Error>) -> Result<Option<Vec<u8>>, Asked> {
         if self.cancel.load(Ordering::Relaxed) {
             return Err(Asked::Stop(Stop::Cancelled));
@@ -156,6 +158,10 @@ impl<E: HttpExchange> Run<'_, E> {
                 if !(self.wait)(crate::reply::retry_after_ms(answer.retry_after())) {
                     return Err(Asked::Stop(Stop::Cancelled));
                 }
+                Err(Asked::Bad)
+            }
+            Ok(answer) if answer.status() == 401 => {
+                log::info!("ews public folders: Autodiscover turned the sign-in down; asking without routing fields");
                 Err(Asked::Bad)
             }
             // (The transport's word for a run that was stopped: no answer to go on without.)
@@ -225,7 +231,7 @@ impl<E: HttpExchange> Run<'_, E> {
             Err(_) => return Ok(()),
         };
         let mut asked: std::collections::HashMap<String, Option<Route>> = Default::default();
-        let mut busy = false;
+        let mut given_up = false;
         for (folder, replica) in folders.iter().zip(replicas) {
             let Some(guid) = replica else { continue };
             if !asked.contains_key(&guid) {
@@ -234,11 +240,11 @@ impl<E: HttpExchange> Run<'_, E> {
                 // the run's own EWS sign-in; the route is simply not used (#1270 review).)
                 let ask = crate::oab::autodiscover_request(self.client.endpoint(), &format!("{guid}@{domain}"), self.client.authorization())
                     .map(HttpRequest::optional);
-                // (Busy once: the mailboxes known so far keep their routes, for every folder in
-                // them, and the others go without.)
-                let answer = match if busy { Ok(None) } else { self.autodiscover(ask).await } {
+                // (Busy or refused once: the mailboxes known so far keep their routes, for every
+                // folder in them, and the others go without.)
+                let answer = match if given_up { Ok(None) } else { self.autodiscover(ask).await } {
                     Err(Asked::Bad) => {
-                        busy = true;
+                        given_up = true;
                         None
                     }
                     other => other?,

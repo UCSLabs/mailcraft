@@ -3248,17 +3248,29 @@ fn pastes_onto_server(s: &Session, items: &[crate::SelectedEvent], params: &Valu
     // (Read strictly, as `batch` and `selection::paste` read it: a destination that isn't an id
     // never falls back to each item's own calendar.)
     let target = p::id_strict(params, "calendar").ok().flatten();
-    items.iter().any(|item| s.mailbox.event(item.id).is_some_and(|event| onto_another_server_calendar(s, event, target.unwrap_or(event.calendar))))
+    let cut = batch_flags("calendar.paste", params).is_ok_and(|(cut, _)| cut);
+    items.iter().any(|item| {
+        s.mailbox.event(item.id).is_some_and(|event| {
+            let destination = target.unwrap_or(event.calendar);
+            onto_another_server_calendar(s, event, destination, cut && destination == event.calendar)
+        })
+    })
 }
 
 /// Whether `event` put into the calendar `destination` is on the server of another account than
 /// its own: a calendar a server keeps, for another account than the event's (an event of this
-/// computer's is account 0's). The one rule of Paste, Copy Event and Edit Event.
-fn onto_another_server_calendar(s: &Session, event: &mailcraft_model::Event, destination: Id) -> bool {
-    // (By the event's own account's row where it has one: another account's public mirror may
-    // stand under the same number.)
-    let Some(calendar) = crate::cmd::remote::row_of(&s.mailbox, destination, event.origin.account) else { return false };
-    calendar.origin.account != event.origin.account && crate::cmd::calendar::served(s, destination)
+/// computer's is account 0's). The one rule of Paste, Copy Event and Edit Event. `stays`: the
+/// appointment itself remains in its calendar, which a copy never does.
+fn onto_another_server_calendar(s: &Session, event: &mailcraft_model::Event, destination: Id, stays: bool) -> bool {
+    let Some(calendar) = written_row(s, event, destination, stays) else { return false };
+    calendar.origin.account != event.origin.account && crate::cmd::remote::keeper(&s.mailbox, &calendar.origin).is_some()
+}
+
+/// The row under `destination` that the write goes by, where a public mirror and another calendar
+/// share the number: the event's own account's for what stays where it is, else the row that takes
+/// something new (`remote::note_created`).
+fn written_row<'a>(s: &'a Session, event: &mailcraft_model::Event, destination: Id, stays: bool) -> Option<&'a mailcraft_model::Calendar> {
+    crate::cmd::remote::row_of(&s.mailbox, destination, if stays { event.origin.account } else { 0 })
 }
 
 /// The event that `calendar.copy` or `calendar.edit` with these params would put into a
@@ -3271,7 +3283,11 @@ fn event_onto_server(s: &Session, id: &str, params: &Value) -> Option<(Id, Id)> 
         "calendar.edit" => crate::cmd::calendar::edit_into(s, params)?,
         _ => return None,
     };
-    s.mailbox.event(event).is_some_and(|e| onto_another_server_calendar(s, e, destination)).then_some((event, destination))
+    let edit = id == "calendar.edit";
+    s.mailbox
+        .event(event)
+        .is_some_and(|e| onto_another_server_calendar(s, e, destination, edit && destination == e.calendar))
+        .then_some((event, destination))
 }
 
 /// A calendar as the owner's question names it: its name, id and where it is kept.
@@ -5154,8 +5170,8 @@ fn unsaved_item(params: &Value) -> (String, bool) {
 fn onto_server_text(s: &Session, id: &str, params: &Value, label: &str) -> String {
     let Some((event, destination)) = event_onto_server(s, id, params) else { return run_text(s, label, id, params) };
     let title = s.mailbox.event(event).map_or_else(|| "an appointment".to_string(), event_titled);
-    let whose = s.mailbox.event(event).map_or(0, |e| e.origin.account);
-    let row = crate::cmd::remote::row_of(&s.mailbox, destination, whose);
+    let edit = id == "calendar.edit";
+    let row = s.mailbox.event(event).and_then(|e| written_row(s, e, destination, edit && destination == e.calendar));
     let into = row.map_or_else(|| "another calendar".to_string(), |c| calendar_text(s, c));
     let verb = if id == "calendar.copy" { "copy" } else { "move" };
     let mut what = format!("{verb} {title} into {into}, onto that account's server");
