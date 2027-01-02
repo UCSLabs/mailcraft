@@ -6,6 +6,7 @@
 //! is a distance measured there, in points (pixels at 100 %).
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2};
@@ -24,8 +25,16 @@ pub(crate) mod columns;
 mod server_rows;
 
 /// What a drag out of the message list carries: the messages to file in the folder they are
-/// let go over (`nav::folder_row` takes them).
-pub(crate) struct MessageDrag(pub Vec<Id>);
+/// let go over (`nav::folder_row` takes them), and those of them that a move leaves where they
+/// are: the deleted messages of a found conversation (#3393).
+pub(crate) struct MessageDrag(pub Vec<Id>, pub HashSet<Id>);
+
+impl MessageDrag {
+    /// What a move takes of the messages dragged.
+    pub(crate) fn moving(&self) -> Vec<Id> {
+        self.0.iter().filter(|id| !self.1.contains(id)).copied().collect()
+    }
+}
 
 /// A group heading in the list (Today, Yesterday…): a box with a line round it.
 const GROUP_H: f32 = 25.0;
@@ -1319,7 +1328,8 @@ fn message_row(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, look: Look
     if let Some((action, members)) = swipe.completed
         && let Some(command) = action.command()
     {
-        let _ = app.run(command, json!({"ids": members}));
+        let ids = if matches!(command, "mail.delete" | "mail.archive") { app.session.taken_of(&members) } else { members };
+        let _ = app.run(command, json!({"ids": ids}));
         return;
     }
     if swipe.offset.abs() < 0.1 {
@@ -1654,16 +1664,22 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
             touch.row = Some(resp.id);
         }
     } else if resp.drag_started() {
-        let mut ids: Vec<Id> = if selected { app.session.acting_on() } else { row.members.clone() };
+        let (mut ids, moving) = if selected {
+            (app.session.selected_whole(), app.session.acting_on())
+        } else {
+            (row.members.clone(), app.session.taken_of(&row.members))
+        };
+        let moving: HashSet<Id> = moving.into_iter().collect();
+        let left = ids.iter().filter(|id| !moving.contains(id)).copied().collect();
         // The row grabbed first: what a drop on the module bar opens (#873).
         if let Some(at) = ids.iter().position(|id| *id == row.id) {
             ids[..=at].rotate_right(1);
         }
-        resp.dnd_set_drag_payload(MessageDrag(ids));
+        resp.dnd_set_drag_payload(MessageDrag(ids, left));
     }
     if let Some((delete, flag)) = &quick {
         if delete.clicked() {
-            let _ = app.run("mail.delete", json!({"ids": row.members}));
+            let _ = app.run("mail.delete", json!({"ids": app.session.taken_of(&row.members)}));
             return;
         }
         if flag.clicked() {

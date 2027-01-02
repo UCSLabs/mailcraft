@@ -10044,6 +10044,12 @@ msgid "Include"
 msgstr "Includere"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "Include Deleted Items in searches"
+msgstr "Include Elemente șterse în căutări"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Include diagnostics"
@@ -28438,6 +28444,12 @@ msgid "When opened"
 msgstr "La deschidere"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "When searching Current Mailbox or All Mailboxes. Junk Email stays left out."
+msgstr "La căutarea în Cutia poștală curentă sau Toate cutiile poștale. E-mail nedorit rămâne exclus."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
@@ -37033,6 +37045,15 @@ msgid_plural "{n} other items aren't read (task lists, plain files)"
 msgstr[0] "{n} alt element nu este citit (o listă de activități, un fișier simplu)"
 msgstr[1] "{n} alte elemente nu sunt citite (liste de activități, fișiere simple)"
 msgstr[2] "{n} de alte elemente nu sunt citite (liste de activități, fișiere simple)"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "{n} alt mesaj ajunge în Elemente șterse."
+msgstr[1] "Alte {n} mesaje ajung în Elemente șterse."
+msgstr[2] "Alte {n} de mesaje ajung în Elemente șterse."
 
 #. interface
 #: crates/ui-egui/src/printing.rs

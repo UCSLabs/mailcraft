@@ -10007,6 +10007,12 @@ msgid "Include"
 msgstr "Belefoglalás"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "Include Deleted Items in searches"
+msgstr "A Törölt elemek mappa belefoglalása a keresésekbe"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Include diagnostics"
@@ -28341,6 +28347,12 @@ msgid "When opened"
 msgstr "Megnyitáskor"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "When searching Current Mailbox or All Mailboxes. Junk Email stays left out."
+msgstr "Az Aktuális postafiók vagy a Minden postafiók keresésekor. A Levélszemét továbbra is kimarad."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
@@ -36788,6 +36800,14 @@ msgid "{n} other item isn't read (a task list, a plain file)"
 msgid_plural "{n} other items aren't read (task lists, plain files)"
 msgstr[0] "{n} másik elemet nem olvasunk be (feladatlista, sima fájl)"
 msgstr[1] "{n} másik elemet nem olvasunk be (feladatlisták, sima fájlok)"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "{n} további üzenet a Törölt elemek mappába kerül."
+msgstr[1] "{n} további üzenet a Törölt elemek mappába kerül."
 
 #. interface
 #: crates/ui-egui/src/printing.rs

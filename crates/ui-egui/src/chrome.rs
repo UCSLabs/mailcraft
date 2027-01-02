@@ -317,6 +317,7 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     let now = app.session.view.scope;
     let label = scopes.iter().find(|(scope, ..)| *scope == now).map_or(tl!("Current Folder"), |(_, name, _)| *name);
     let sresp = ui.interact(scope_rect, ui.scope_id().with("search_scope"), Sense::click());
+    app.hit.add("searchScope", 0, scope_rect);
     if sresp.hovered() {
         ui.painter().rect_filled(scope_rect, 4.0, t.hover);
     }
@@ -334,7 +335,21 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
                 ui.close();
             }
         }
+        ui.separator();
+        include_deleted(app, ui);
     });
+}
+
+/// Whether a search of a mailbox or of every mailbox looks in Deleted Items too (#3393): under the
+/// places a search can look in, and in File › Options.
+pub(crate) fn include_deleted(app: &mut MailApp, ui: &mut Ui) {
+    let mut on = app.session.prefs.search_deleted;
+    let hint = tl!("When searching Current Mailbox or All Mailboxes. Junk Email stays left out.");
+    let switch = ui.checkbox(&mut on, tl!("Include Deleted Items in searches")).on_hover_text(hint);
+    app.hit.add("searchDeleted", 0, switch.rect);
+    if switch.changed() {
+        let _ = app.run("file.options", json!({"searchDeleted": on}));
+    }
 }
 
 /// The scope button's width: the widest of the four names with its arrow in the caption font, so a

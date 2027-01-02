@@ -10004,6 +10004,12 @@ msgid "Include"
 msgstr "含める"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "Include Deleted Items in searches"
+msgstr "検索に削除済みアイテムを含める"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Include diagnostics"
@@ -28310,6 +28316,12 @@ msgid "When opened"
 msgstr "開いたとき"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "When searching Current Mailbox or All Mailboxes. Junk Email stays left out."
+msgstr "現在のメールボックスまたはすべてのメールボックスを検索するとき。迷惑メールは引き続き対象外です。"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
@@ -36611,6 +36623,13 @@ msgstr[0] "未完了のタスク {n} 件"
 msgid "{n} other item isn't read (a task list, a plain file)"
 msgid_plural "{n} other items aren't read (task lists, plain files)"
 msgstr[0] "その他の項目 {n} 件は読み取られません (タスク一覧、通常のファイル)"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "ほかのメッセージ {n} 通を削除済みアイテムに移動します。"
 
 #. interface
 #: crates/ui-egui/src/printing.rs

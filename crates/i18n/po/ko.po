@@ -10006,6 +10006,12 @@ msgid "Include"
 msgstr "포함"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "Include Deleted Items in searches"
+msgstr "검색에 지운 편지함 포함"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Include diagnostics"
@@ -28312,6 +28318,12 @@ msgid "When opened"
 msgstr "개봉 시"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "When searching Current Mailbox or All Mailboxes. Junk Email stays left out."
+msgstr "현재 사서함이나 모든 사서함을 검색할 때 적용됩니다. 정크 메일은 계속 제외됩니다."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
@@ -36618,6 +36630,13 @@ msgstr[0] "{n} 열린 작업"
 msgid "{n} other item isn't read (a task list, a plain file)"
 msgid_plural "{n} other items aren't read (task lists, plain files)"
 msgstr[0] "다른 항목 {n}개는 읽지 않습니다(작업 목록, 일반 파일)"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "다른 메시지 {n}개가 지운 편지함으로 이동합니다."
 
 #. interface
 #: crates/ui-egui/src/printing.rs

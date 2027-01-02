@@ -206,3 +206,54 @@ fn several_messages_dropped_open_one_appointment_and_say_so() {
     let said = harness.state().status_msg.as_ref().map(|(text, _)| text.clone()).unwrap_or_default();
     assert!(said.contains("2 messages") && said.contains("first"), "{said}");
 }
+
+/// A conversation found with its newest message in Deleted Items: the app, the message that isn't
+/// deleted, the newest, and a folder of its own.
+fn found_conversation() -> (MailApp, Id, Id, Id) {
+    let (mut app, kept) = app();
+    let s = &mut app.session;
+    let account = s.mailbox.accounts[0].id;
+    let deleted = s.mailbox.folder_of_kind(account, FolderKind::Deleted).unwrap();
+    let folder = s.run("folder.new", &json!({"name": "Kept", "account": account})).unwrap()["id"].as_u64().unwrap();
+    let body = Body { text: "Newest words".into(), html: None };
+    let newest = Message { account, folder: deleted, subject: "Re: Quarterly review".into(), date: NOW + 120, body, ..Default::default() };
+    let newest = s.mailbox.add_message(newest).unwrap();
+    s.run("file.options", &json!({"searchDeleted": true})).unwrap();
+    s.view.conversations = true;
+    s.run("view.search", &json!({"query": "subject:quarterly", "scope": "mailbox"})).unwrap();
+    let rows = s.rows();
+    let row = rows.iter().find(|r| r.id == newest).unwrap();
+    assert!(row.members.contains(&kept), "{:?}", row.members);
+    s.sel.messages.clear();
+    (app, kept, newest, folder)
+}
+
+/// #3393: a found conversation whose newest message is deleted is dragged whole: Calendar opens for
+/// the message grabbed, and a folder takes only what isn't deleted.
+#[test]
+fn a_found_conversation_with_a_deleted_message_is_dragged_whole_and_moved_without_it() {
+    for selected in [false, true] {
+        let (mut app, kept, newest, _) = found_conversation();
+        if selected {
+            app.session.run("mail.select", &json!({"id": newest})).unwrap();
+        }
+        let mut harness = window(app);
+        let calendar = module(&harness, Module::Calendar);
+        drag_to(&mut harness, newest, calendar);
+        let drag = egui::DragAndDrop::payload::<crate::mail_view::MessageDrag>(&harness.ctx).unwrap();
+        assert_eq!(drag.0.first(), Some(&newest), "selected: {selected}");
+        assert_eq!(drag.moving(), [kept], "selected: {selected}");
+        let_go(&mut harness, calendar);
+        // (Told apart by its text: the title of both is without `Re:`.)
+        let made = new_events(&mut harness);
+        assert!(made[0]["description"].as_str().unwrap().contains("Newest words"), "selected: {selected}: {made:?}");
+    }
+    let (app, kept, newest, folder) = found_conversation();
+    let deleted = app.session.mailbox.message(newest).unwrap().folder;
+    let mut harness = window(app);
+    let to = harness.state().hit.rect("folder", folder).unwrap().center();
+    drag_to(&mut harness, newest, to);
+    let_go(&mut harness, to);
+    let at = |id| harness.state().session.mailbox.message(id).unwrap().folder;
+    assert_eq!((at(kept), at(newest)), (folder, deleted));
+}

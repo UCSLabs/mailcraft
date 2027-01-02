@@ -10046,6 +10046,12 @@ msgid "Include"
 msgstr "Zahrnout"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "Include Deleted Items in searches"
+msgstr "Zahrnout do hledání složku Odstraněná pošta"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Include diagnostics"
@@ -28442,6 +28448,12 @@ msgid "When opened"
 msgstr "Při otevření"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "When searching Current Mailbox or All Mailboxes. Junk Email stays left out."
+msgstr "Při hledání v umístění Aktuální poštovní schránka nebo Všechny poštovní schránky. Nevyžádaná pošta zůstává vynechána."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
@@ -37039,6 +37051,15 @@ msgid_plural "{n} other items aren't read (task lists, plain files)"
 msgstr[0] "{n} další položka se nečte (seznam úkolů, prostý soubor)"
 msgstr[1] "{n} další položky se nečtou (seznamy úkolů, prosté soubory)"
 msgstr[2] "{n} dalších položek se nečte (seznamy úkolů, prosté soubory)"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "{n} další zpráva se přesune do Odstraněné pošty."
+msgstr[1] "{n} další zprávy se přesunou do Odstraněné pošty."
+msgstr[2] "{n} dalších zpráv se přesune do Odstraněné pošty."
 
 #. interface
 #: crates/ui-egui/src/printing.rs

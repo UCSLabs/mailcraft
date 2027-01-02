@@ -9552,6 +9552,12 @@ msgid "Include"
 msgstr "Einschließen"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "Include Deleted Items in searches"
+msgstr "Gelöschte Elemente in Suchen einbeziehen"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 msgid "Include diagnostics"
 msgstr "Diagnosedaten einschließen"
@@ -27123,6 +27129,12 @@ msgid "When opened"
 msgstr "Beim Öffnen"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "When searching Current Mailbox or All Mailboxes. Junk Email stays left out."
+msgstr "Bei der Suche in „Aktuelles Postfach“ oder „Alle Postfächer“. Junk-E-Mail bleibt weiterhin außen vor."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
@@ -35273,6 +35285,14 @@ msgid "{n} other item isn't read (a task list, a plain file)"
 msgid_plural "{n} other items aren't read (task lists, plain files)"
 msgstr[0] "{n} anderer Eintrag wird nicht gelesen (eine Aufgabenliste, eine einfache Datei)"
 msgstr[1] "{n} andere Einträge werden nicht gelesen (Aufgabenlisten, einfache Dateien)"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} other message goes to Deleted Items."
+msgid_plural "{n} other messages go to Deleted Items."
+msgstr[0] "{n} weitere Nachricht kommt in „Gelöschte Elemente“."
+msgstr[1] "{n} weitere Nachrichten kommen in „Gelöschte Elemente“."
 
 #. interface
 #: crates/ui-egui/src/printing.rs

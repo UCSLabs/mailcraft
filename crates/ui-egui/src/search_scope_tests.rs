@@ -4,6 +4,7 @@
 //! have it drawn over the text of the box.
 
 use egui::{Rect, Shape};
+use egui_kittest::kittest::Queryable as _;
 use serde_json::json;
 
 use crate::people_view::testing;
@@ -67,4 +68,44 @@ fn a_georgian_scope_window_puts_the_language_back() {
     let before = crate::i18n::current();
     a_long_scope_name_stays_in_its_button_beside_the_edit_area();
     assert_eq!(crate::i18n::current(), before, "the Georgian test left its language on");
+}
+
+/// #3393: "Include Deleted Items in searches" stands under the places a search can look in and in
+/// File › Options, and is one setting: turned on in one, the other shows it, and a saved search's
+/// count follows it.
+#[test]
+fn deleted_items_are_included_from_the_scope_menu_and_from_the_options() {
+    let mut w = testing::window("view.mail");
+    let _ = w.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    // An unread message that only Deleted Items has.
+    let mb = &w.state().session.mailbox;
+    let deleted = mb.folders.iter().find(|f| f.kind == mailcraft_model::FolderKind::Deleted).unwrap().id;
+    let m = mailcraft_model::Message { folder: deleted, subject: "zanzibar".into(), date: testing::now(), ..Default::default() };
+    w.state_mut().session.mailbox.add_message(m).unwrap();
+    let saved = w.state_mut().execute("search.favorite", json!({"name": "Saved", "query": "zanzibar", "scope": "everywhere"})).unwrap();
+    let saved = saved["id"].as_u64().unwrap();
+    w.run_steps(3);
+    assert!(w.state().hit.rect("searchFavoriteCount", saved).is_none());
+
+    assert!(w.state().hit.rect("searchDeleted", 0).is_none(), "in the menu, which isn't open");
+    let scope = w.state().hit.rect("searchScope", 0).unwrap();
+    testing::click(&mut w, scope.center(), egui::PointerButton::Primary, 1);
+    w.run_steps(3);
+    let switch = w.state().hit.rect("searchDeleted", 0).expect("under the places");
+    if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+        w.render().unwrap().save(std::path::Path::new(&dir).join("search-deleted-menu.png")).unwrap();
+    }
+    testing::click(&mut w, switch.center(), egui::PointerButton::Primary, 1);
+    w.run_steps(3);
+    assert!(w.state().session.prefs.search_deleted);
+    assert!(w.state().hit.rect("searchFavoriteCount", saved).is_some(), "counted again with Deleted Items");
+
+    w.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    w.run_steps(3);
+    w.get_by_label("Include Deleted Items in searches").scroll_to_me();
+    w.run_steps(30);
+    let switch = w.state().hit.rect("searchDeleted", 0).expect("in File › Options");
+    testing::click(&mut w, switch.center(), egui::PointerButton::Primary, 1);
+    w.run_steps(3);
+    assert!(!w.state().session.prefs.search_deleted);
 }

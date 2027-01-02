@@ -963,7 +963,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             };
             // (Of a JMAP account, only what its server has: the rest is this computer's alone.)
             let jmap = |m: &mailcraft_model::Message| mb.account(m.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Jmap);
-            let text = if going.iter().any(|m| on_server(m.account) && (m.server.is_some() || !jmap(m))) {
+            let mut text = if going.iter().any(|m| on_server(m.account) && (m.server.is_some() || !jmap(m))) {
                 let too = if n == 1 {
                     tl!("It is removed from the mail server too, and that can't be undone.")
                 } else {
@@ -973,6 +973,12 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             } else {
                 what
             };
+            // Picked with messages that aren't in Deleted Items yet, as a search lists them (#3393).
+            let others = ids.iter().filter(|id| mb.message(**id).is_some()).count().saturating_sub(n);
+            if others > 0 {
+                text.push(' ');
+                text.push_str(&tln!(others, "{n} other message goes to Deleted Items.", "{n} other messages go to Deleted Items."));
+            }
             // It goes ahead with what it counted, not with what the selection stands for when the
             // owner says yes: a message that came into the conversation meanwhile wasn't counted (#503).
             Some(Question::new(tl!("Delete Permanently"), text, tl!("Delete"), pinned(mb, &ids, "confirmed")).permanent().focus_action())
@@ -1290,17 +1296,23 @@ fn conversation_question(app: &MailApp, ids: &[u64]) -> Option<Question> {
     let account = |r: &mailcraft_engine::list::Row| mb.message(r.id).map(|m| m.account);
     // A conversation is asked about when its row goes: not when each of its messages was picked
     // by its own row under it, the conversation open.
-    let by_rows = |r: &mailcraft_engine::list::Row| r.open && !s.picked_whole(r) && r.members.iter().all(|id| s.sel.messages.contains(id));
-    let asking: Vec<&mailcraft_engine::list::Row> = rows
+    let by_rows = |r: &mailcraft_engine::list::Row, taken: &[Id]| r.open && !s.picked_whole(r) && taken.iter().all(|id| s.sel.messages.contains(id));
+    // Each with what Delete takes of it: not the deleted messages a search lists with the others
+    // (#3393).
+    let (asking, taken): (Vec<&mailcraft_engine::list::Row>, Vec<usize>) = rows
         .iter()
-        .filter(|r| r.under.is_none() && r.members.len() > 1 && r.members.iter().all(|id| picked.contains(id)) && !by_rows(r))
+        .filter(|r| r.under.is_none() && r.members.len() > 1 && r.members.iter().any(|id| picked.contains(id)))
         .filter(|r| account(r).is_some_and(|a| mb.asks_before_deleting_conversation(a)))
-        .collect();
+        .filter_map(|r| {
+            let taken = s.taken_of(&r.members);
+            (taken.len() > 1 && taken.iter().all(|id| picked.contains(id)) && !by_rows(r, &taken)).then_some((r, taken.len()))
+        })
+        .unzip();
     if asking.is_empty() {
         return None;
     }
     // Every message that goes is counted: one conversation's alone, or all that is selected.
-    let one = asking.len() == 1 && picked.len() == asking.iter().map(|r| r.members.len()).sum::<usize>();
+    let one = asking.len() == 1 && picked.len() == taken.iter().sum::<usize>();
     let n = picked.len();
     // Whole conversations only when nothing of them in the folder in view stays: a tab or a search
     // lists some of their messages, and may list them from other folders.
