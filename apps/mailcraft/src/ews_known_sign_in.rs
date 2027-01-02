@@ -205,15 +205,15 @@ impl SignIns {
         self.refused_within(asked, certificate, basic, at, || true)
     }
 
-    /// [`SignIns::refused`], where a try with Basic also needs room in a budget kept elsewhere:
-    /// `room` is asked only when the try would be made, and books it there.
+    /// [`SignIns::refused`], where the try also needs the leave of a history kept elsewhere: `may`
+    /// is asked only when the try would be made, and books it there.
     pub(crate) fn refused_within(
         self: &Arc<Self>,
         asked: &Asked,
         certificate: Option<&[u8]>,
         basic: bool,
         at: Instant,
-        room: impl FnOnce() -> bool,
+        may: impl FnOnce() -> bool,
     ) -> Refusal {
         let mut kept = self.kept();
         let now = kept.now.saturating_add(1);
@@ -233,7 +233,7 @@ impl SignIns {
         let Some(shown) = shown else { return Refusal::Counts };
         let same = certificate == Some(shown.as_slice());
         known.basic.retain(|tried| at.saturating_duration_since(*tried) < BASIC_WINDOW);
-        if !known.good || !same || (basic && (known.basic.len() >= MOST_BASIC_TRIES || !room())) {
+        if !known.good || !same || (basic && known.basic.len() >= MOST_BASIC_TRIES) || !may() {
             known.good = false;
             (known.refused, known.turned_down) = (now, now);
             kept.now = now;
@@ -250,20 +250,28 @@ impl SignIns {
         Refusal::TryOnce(Trial { known: self.clone(), asked: asked.clone(), certificate: shown, began, became: Became::Nothing })
     }
 
-    /// Books a try with Basic of the sign-in of `asked` that is kept apart from this one's state (a
-    /// public folder listing's), in the same [`BASIC_WINDOW`]: whether there was room for it.
-    pub(crate) fn book_basic(&self, asked: &Asked, at: Instant) -> bool {
+    /// Whether a try kept apart from this history (a public folder listing's) may send the sign-in
+    /// of `asked` once more, and books it here: not when that was refused since it was last taken or
+    /// is being tried just now, nor, with Basic, beyond the tries of a [`BASIC_WINDOW`]. It is this
+    /// history's one more try too, until the server next takes the password.
+    pub(crate) fn lend_try(&self, asked: &Asked, basic: bool, at: Instant) -> bool {
         let mut kept = self.kept();
         if !kept.known.contains_key(&asked.sign_in) && kept.known.len() >= MOST_KNOWN {
             return false;
         }
         let known = kept.known.entry(asked.sign_in).or_default();
-        known.basic.retain(|tried| at.saturating_duration_since(*tried) < BASIC_WINDOW);
-        let room = known.basic.len() < MOST_BASIC_TRIES;
-        if room {
+        if known.trying || known.refused.max(known.turned_down) > known.taken {
+            return false;
+        }
+        if basic {
+            known.basic.retain(|tried| at.saturating_duration_since(*tried) < BASIC_WINDOW);
+            if known.basic.len() >= MOST_BASIC_TRIES {
+                return false;
+            }
             known.basic.push(at);
         }
-        room
+        known.good = false;
+        true
     }
 
     /// `asked`, of `account`, waits to hear how the last try of its sign-in ends: when that began.

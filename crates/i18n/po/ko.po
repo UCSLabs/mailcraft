@@ -22531,7 +22531,7 @@ msgid "The GNOME account is unavailable."
 msgstr "GNOME 계정을 사용할 수 없습니다."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The Microsoft 365 group's calendar \"{name}\" can only be read for now, for one of these reasons: your organisation's administrator hasn't allowed MailCraft to change groups (Group.ReadWrite.All) or your organisation asks for a further step of signing in first, this account isn't a member of the group, or whether it is couldn't be checked just now. It is checked again with the next look at the calendars."
 msgstr "Microsoft 365 그룹의 캘린더 \"{name}\"은(는) 다음 이유 중 하나로 지금은 읽기만 할 수 있습니다: 조직 관리자가 MailCraft의 그룹 변경(Group.ReadWrite.All)을 허용하지 않았거나 조직에서 먼저 추가 로그인 단계를 요구하는 경우, 이 계정이 그룹의 구성원이 아닌 경우, 또는 구성원인지 지금 확인할 수 없는 경우입니다. 다음에 캘린더를 확인할 때 다시 검사합니다."
@@ -22753,42 +22753,42 @@ msgid "The calendar \"{name}\" can only be read: calendar servers are only used 
 msgstr "캘린더 \"{name}\"은(는) 읽기만 할 수 있습니다. 캘린더 서버는 데스크톱 앱에서만 사용되며, 끈 상태로 시작하면 사용되지 않습니다."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" can only be read: its owner hasn't let this account change it."
 msgstr "캘린더 \"{name}\"은(는) 읽기만 가능합니다. 소유자가 이 계정에서 캘린더를 변경하도록 허용하지 않았습니다."
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is a copy of one on the web: it can only be read here."
 msgstr "캘린더 \"{name}\"은(는) 웹에 있는 캘린더의 사본입니다. 여기에서만 읽을 수 있습니다."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 msgid "The calendar \"{name}\" is a public folder, which is only read: it can't be changed from here."
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
 msgstr "캘린더 \"{name}\"은(는) JMAP 서버에 있습니다. 이 버전은 읽기만 하고 아직 변경 내용을 보낼 수 없습니다."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet."
 msgstr "캘린더 \"{name}\"은(는) 캘린더 서버에 있습니다. 이 버전은 아직 해당 변경 내용을 보낼 수 없습니다."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
 msgstr "캘린더 서버의 캘린더 \"{name}\"은(는) 읽기만 할 수 있습니다. 서버에서 이 계정의 변경을 허용하지 않습니다."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" only shows when its owner is busy: this account can't change it."
 msgstr "캘린더 \"{name}\"은(는) 소유자가 바쁠 때만 표시됩니다. 이 계정은 캘린더를 변경할 수 없습니다."
@@ -25016,7 +25016,7 @@ msgid "The shared mailbox opened through it is removed from this device too."
 msgstr "이를 통해 열린 공유 사서함도 이 장치에서 제거됩니다."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The shared mailbox's calendar \"{name}\" only shows when its owner is busy: this account can't change it."
 msgstr "공유 사서함의 캘린더 \"{name}\"은(는) 소유자가 바쁠 때만 표시됩니다. 이 계정은 이를 변경할 수 없습니다."
@@ -25793,7 +25793,7 @@ msgid "This account may not use its to-dos through Microsoft Graph"
 msgstr "이 계정은 Microsoft Graph를 통해 할 일을 사용할 수 없습니다."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "이 계정은 공유 사서함의 캘린더 \"{name}\"만 읽을 수 있습니다. 사서함 소유자가 편집 권한을 부여하지 않았습니다(또는 아직 읽지 않았습니다)."

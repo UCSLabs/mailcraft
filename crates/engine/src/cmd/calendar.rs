@@ -7,6 +7,7 @@ use mailcraft_time::{Date, DateTime, Weekday};
 use serde_json::{Value, json};
 
 use super::{bad, fail, needs_message, remote};
+pub(crate) use crate::calendar_rows::{may_be_a_mirrors, next_color};
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
 
 #[cfg(test)]
@@ -174,14 +175,6 @@ pub fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
         }
     }
     Ok(())
-}
-
-/// Whether an appointment may be a public folder's though no account of the mailbox keeps it: a server
-/// named it, and a public folder's calendar stands under its number. One made on this computer is the
-/// owner's, wherever a damaged file left it.
-pub(crate) fn may_be_a_mirrors(s: &Session, e: &Event) -> bool {
-    let named = !(e.origin.id.is_empty() && e.origin.series.is_empty());
-    named && kept_by(s, e).is_none() && super::public_folders::holds_on_mirror(&s.mailbox, e)
 }
 
 /// Refuse to change such an appointment ([`may_be_a_mirrors`]): no row of an account says it may only be
@@ -533,15 +526,6 @@ fn fits_server(s: &Session, e: &Event, account: Id) -> Result<(), CmdError> {
 /// wrong account's rights (#1270 review).
 fn writable_of(s: &Session, calendar: Id, account: Id) -> Result<(), CmdError> {
     remote::writable_of(&s.mailbox, calendar, account)
-}
-
-/// Our own palette for calendars, cycled.
-const COLORS: [Rgb; 6] =
-    [Rgb(0x2E, 0x8B, 0x57), Rgb(0xE0, 0x7B, 0x1F), Rgb(0x7E, 0x57, 0xC2), Rgb(0xD1, 0x3B, 0x3B), Rgb(0x1A, 0x9B, 0xA6), Rgb(0xD9, 0xA4, 0x0C)];
-
-/// The colour the mailbox's next calendar gets.
-pub(crate) fn next_color(mailbox: &mailcraft_model::Mailbox) -> Rgb {
-    COLORS.get(mailbox.calendars.len() % COLORS.len()).copied().unwrap_or_default()
 }
 
 /// The rule `v` says. How the rule that was there (`before`) counts its days, which most callers

@@ -590,7 +590,7 @@ fn own_events(s: &Session) -> OwnEvents {
         // what may be a public folder's, which is only read.)
         if let Some(key) = event_key(x)
             && x.origin.is_local()
-            && !crate::cmd::calendar::may_be_a_mirrors(s, x)
+            && !crate::calendar_rows::may_be_a_mirrors(s, x)
             && s.mailbox.calendar(x.calendar).is_none_or(|c| !c.is_subscribed())
         {
             own.entry(key).or_insert((x.id, x.calendar));
