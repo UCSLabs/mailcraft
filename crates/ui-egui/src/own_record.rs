@@ -138,7 +138,7 @@ impl MailApp {
 
     /// Note what the owner changed in the two lists. Whether they are here to be noted.
     fn note_own_record(&mut self) -> bool {
-        if self.is_opening() || self.settings_awaited() {
+        if self.is_opening() || self.settings_not_known() {
             return false;
         }
         let (list, words) = (&self.session.prefs.auto_correct_list, &self.ui.custom_dictionary);

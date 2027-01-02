@@ -476,7 +476,7 @@ impl MailApp {
 
     /// Whether a part of the settings is sealed still, or its key is being asked for: what is in it
     /// isn't among the settings, in this run or not yet.
-    pub(crate) fn settings_awaited(&self) -> bool {
+    pub(crate) fn settings_not_known(&self) -> bool {
         match self.settings_seal {
             Seal::Asked(_) => true,
             Seal::Open(_) => false,
