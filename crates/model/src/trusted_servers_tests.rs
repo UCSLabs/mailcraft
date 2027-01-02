@@ -4,7 +4,7 @@
 //! server, whose verdict is believed above its own hop. Invented hosts and addresses.
 
 use crate::auth_results::{Failed, dkim_passed, dkim_passed_by_own_server, failed_check, summary, vouched};
-use crate::headers::split;
+use crate::headers::{merge, split};
 use crate::{Account, AccountKind, Address, MAX_TRUSTED_SERVERS, Mailbox, Message, Security, Server, TrustedServerProblem, clean_trusted_servers};
 
 const NAMED: &str = "filter.gateway.example";
@@ -739,4 +739,68 @@ fn own_server_dkim_is_read_for_unsubscribe_but_a_named_servers_is_not() {
     let named_only = message(vec![own_hop(), result(NAMED, DKIM), filter_hop()]);
     assert!(dkim_passed_by_own_server(Some(&named), &named_only).is_empty(), "unsubscribe never trusts a named server's signature");
     assert_eq!(dkim_passed(Some(&named), &named_only), [("sender.example".to_string(), Some("abcd".to_string()))]);
+}
+
+/// A delivery (store) hop, into the mailbox store over LMTP: `is_delivery_hop` counts these above
+/// the result, up to `MAX_DELIVERY_HOPS`.
+fn sender_hop(i: usize) -> (String, String) {
+    h(
+        "Received",
+        &format!(
+            "from relay{i}.spammer.example (relay{i}.spammer.example [203.0.113.{ip}]) by hop{i}.spammer.example with ESMTP id {i}; Tue, 1 Dec 2026 10:00:00 +0000",
+            ip = i + 1
+        ),
+    )
+}
+
+#[test]
+fn many_hops_above_a_result_are_capped_and_still_round_trip_and_are_not_believed() {
+    // The real attack: the account's own hop on top (the intake rule keeps it and any store hops
+    // before it), then a long run of ordinary sender hops the intake rule does not keep. split
+    // keeps at most MAX_DELIVERY_HOPS + 2 of the hops above the topmost result; the rest go to the
+    // block and come back through merge (#3289 review: a sender could once put many hops on the
+    // working headers, held in memory for the whole mailbox and written to the mailbox file). The
+    // same message without the sender hops vouches, so the refusal is those hops above the result.
+    let named = account(&[NAMED]);
+    let cap = crate::auth_results::MAX_DELIVERY_HOPS + 2;
+    let senders = 30;
+    // Positive control: the account's own hop alone above the result still vouches.
+    let mut base = vec![own_hop()];
+    base.extend(filters());
+    base.push(filter_hop());
+    assert!(pass(&named, &message(base)), "the account's own hop above the result vouches");
+    // The attack: a long run of ordinary sender hops stacked above that own hop.
+    let mut lines = vec![own_hop()];
+    lines.extend((0..senders).map(sender_hop));
+    lines.extend(filters());
+    lines.push(filter_hop());
+    let (working, block) = split(lines.clone());
+    assert_eq!(merge(&working, &block.lines()), lines, "round-trips");
+    let at_result = working.iter().position(|(n, _)| n.eq_ignore_ascii_case("Authentication-Results")).unwrap();
+    let above = working[..at_result].iter().filter(|(n, _)| n.eq_ignore_ascii_case("Received")).count();
+    assert_eq!(above, cap, "kept only the cap above the result");
+    assert!(senders + 1 > cap, "the rest went to the block");
+    assert!(!pass(&named, &message(lines)), "sender hops above the result: not believed");
+}
+
+#[test]
+fn the_cap_keeps_the_boundary_that_was_believed_before() {
+    // The placement believes a result with at most MAX_DELIVERY_HOPS store hops and one of the
+    // account's own above it; the cap (two more) keeps every one of them, so that boundary still
+    // vouches. One more store hop, which the placement refuses, is not believed (#3289 review).
+    let named = account(&[NAMED]);
+    let store = h("Received", "from smtp.mail.example by store.mail.example with LMTP id 9");
+    let mut lines: Vec<(String, String)> = std::iter::repeat_n(store.clone(), crate::auth_results::MAX_DELIVERY_HOPS).collect();
+    lines.push(own_hop());
+    lines.extend(filters());
+    lines.push(filter_hop());
+    let m = message(lines.clone());
+    assert!(pass(&named, &m), "MAX_DELIVERY_HOPS store hops plus one own above the result still vouches");
+    let at_result = m.headers.iter().position(|(n, _)| n.eq_ignore_ascii_case("Authentication-Results")).unwrap();
+    let above = m.headers[..at_result].iter().filter(|(n, _)| n.eq_ignore_ascii_case("Received")).count();
+    assert_eq!(above, crate::auth_results::MAX_DELIVERY_HOPS + 1, "all the believable hops above are kept");
+    // One more store hop above the result: the placement refuses it, so the message is not believed.
+    let mut one_more = vec![store];
+    one_more.extend(lines);
+    assert!(!pass(&named, &message(one_more)), "one more store hop above the result is not believed");
 }

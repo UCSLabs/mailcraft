@@ -284,10 +284,9 @@ fn a_result_grown_past_the_hashed_byte_cap_reworks_the_warnings() {
 }
 
 #[test]
-fn a_result_added_past_the_hashed_cap_reworks_the_warnings() {
-    // The fingerprint reads the text of only the first MAX_RESULTS_HEADERS_HASHED (64) results but
-    // hashes their full number, so a 66th result is told from a 65th even though neither's text is
-    // read (#2198 review): adding or removing one past the cap must refresh the row.
+fn a_result_added_past_the_first_reworks_the_warnings() {
+    // The fingerprint hashes every result's text, length and place, and their number, so adding or
+    // removing one refreshes the row whatever its position (#2198 review).
     let many: Vec<(String, String)> = (0..65).map(|i| ("Authentication-Results".into(), format!("mx{i}.lumen.example; none"))).collect();
     let base = Message { headers: many, ..mail("Lin", "lin@harborworks.example", "Many") };
     let (mut s, _) = imap(vec![base]);
@@ -295,9 +294,59 @@ fn a_result_added_past_the_hashed_cap_reworks_the_warnings() {
     assert_eq!(m.header_values("Authentication-Results").count(), 65);
     let first = s.sender_warnings(&m, false);
     assert!(std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&m, false)));
-    // A 66th result, past the text cap; the first 64 are unchanged.
+    // A 66th result.
     let mut changed = m.clone();
     std::sync::Arc::make_mut(&mut changed).headers.push(("Authentication-Results".into(), "mx66.lumen.example; none".into()));
+    assert!(!std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&changed, false)));
+}
+
+#[test]
+fn a_later_results_text_changing_at_the_same_length_reworks_the_warnings() {
+    // The rules read past the first results (a named run and dmarc_failed), so a 65th whose text
+    // changes — even to the same length, which leaves its length and the count unchanged — must
+    // refresh the row. The fingerprint once hashed only the first 64 and missed this (#2198 review).
+    let many: Vec<(String, String)> =
+        (0..65).map(|i| ("Authentication-Results".into(), format!("mx{i:03}.lumen.example; dmarc=pass header.from=harborworks.example"))).collect();
+    let base = Message { headers: many, ..mail("Lin", "lin@harborworks.example", "Later") };
+    let (mut s, _) = imap(vec![base]);
+    let m = s.mailbox.messages.get(&id_of(&s, "Later")).cloned().unwrap();
+    assert_eq!(m.header_values("Authentication-Results").count(), 65);
+    let first = s.sender_warnings(&m, false);
+    assert!(std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&m, false)));
+    // The 65th result flips dmarc=pass to dmarc=fail: the same length, the first 64 unchanged.
+    let mut changed = m.clone();
+    let c = std::sync::Arc::make_mut(&mut changed);
+    let last = c.headers.iter_mut().rfind(|(n, _)| n.eq_ignore_ascii_case("Authentication-Results")).unwrap();
+    let before = last.1.len();
+    last.1 = last.1.replacen("dmarc=pass", "dmarc=fail", 1);
+    assert_eq!(last.1.len(), before, "same length");
+    assert!(!std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&changed, false)));
+}
+
+#[test]
+fn a_header_removed_between_two_later_results_reworks_the_warnings() {
+    // A separator removed between two results past the first 64 shifts their places with no change
+    // to any value or to their number, and the fingerprint hashes each result's place to catch it
+    // (#2198 review: it once hashed only the first 64 places).
+    let mut headers: Vec<(String, String)> = (0..64).map(|i| ("Authentication-Results".into(), format!("mx{i:03}.lumen.example; none"))).collect();
+    headers.push(("Authentication-Results".into(), "mx.lumen.example; spf=pass smtp.mailfrom=harborworks.example".into()));
+    headers.push(("X-MailCraft-Meeting-Response".into(), "accepted 0 0000000000000000".into()));
+    headers.push(("Authentication-Results".into(), "mx.lumen.example; dmarc=pass header.from=harborworks.example".into()));
+    let base = Message { headers, ..mail("Lin", "lin@harborworks.example", "LaterJoin") };
+    let (mut s, _) = imap(vec![base]);
+    let m = s.mailbox.messages.get(&id_of(&s, "LaterJoin")).cloned().unwrap();
+    assert_eq!(m.header_values("Authentication-Results").count(), 66);
+    let first = s.sender_warnings(&m, false);
+    assert!(std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&m, false)));
+    // Remove the separator: the two results past the cap become adjacent, their values and number
+    // unchanged, only their places shift.
+    let mut changed = m.clone();
+    std::sync::Arc::make_mut(&mut changed).headers.retain(|(n, _)| !n.eq_ignore_ascii_case("X-MailCraft-Meeting-Response"));
+    assert_eq!(
+        changed.header_values("Authentication-Results").collect::<Vec<_>>(),
+        m.header_values("Authentication-Results").collect::<Vec<_>>(),
+        "same values and same count: only the place changed"
+    );
     assert!(!std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&changed, false)));
 }
 

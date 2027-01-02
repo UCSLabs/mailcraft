@@ -653,6 +653,46 @@ fn the_trusted_servers_question_names_a_server_once_and_shows_a_refused_one() {
     assert!(refused.contains("not a server name"), "a name that can't be kept is still shown: {refused}");
 }
 
+/// A non-empty list on an account that can't take one (here a Microsoft account, with no incoming
+/// server) is said to be refused, with no effect promised, never a vouch the command won't make nor
+/// a host the account doesn't have (#3289 review).
+#[test]
+fn the_trusted_servers_question_for_an_ineligible_account_says_it_will_refuse() {
+    let mut s = Session::empty();
+    let id = s.run("account.add", &json!({"email": "ada@contoso.example", "kind": "microsoft", "auth": "oauth2"})).unwrap()["id"].as_u64().unwrap();
+    let what = describe(&s, "account.setTrustedServers", &json!({"id": id, "servers": ["filter.gateway.example"]}));
+    assert!(what.contains("filter.gateway.example"), "names the proposed server: {what}");
+    assert!(what.contains("the command will refuse") && what.contains("nothing changes"), "says it is refused with no effect: {what}");
+    assert!(!what.contains("is then believed"), "no vouch promised for an account the command refuses: {what}");
+    assert!(!what.contains("no incoming server"), "no talk of a host the account doesn't have: {what}");
+}
+
+/// A `servers` that isn't a clean list of strings is refused by the command, and the question shows
+/// the value as it came rather than dropping it: a non-string entry of a list, and a `servers` that
+/// is not a list at all (#3289 review).
+#[test]
+fn the_trusted_servers_question_shows_a_non_string_or_non_list_value_as_it_came() {
+    let mut s = Session::empty();
+    let id = s.run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    // A mixed list: the non-string entry is shown, not silently dropped.
+    let mixed = describe(&s, "account.setTrustedServers", &json!({"id": id, "servers": ["a.example", 5]}));
+    assert!(mixed.contains("a.example") && mixed.contains('5'), "both shown, the 5 not dropped: {mixed}");
+    // A list of only non-strings: the value is shown, not the value-less sentence.
+    let nums = describe(&s, "account.setTrustedServers", &json!({"id": id, "servers": [5]}));
+    assert!(nums.contains('5') && !nums.contains("to one that can't be kept"), "the value is shown: {nums}");
+    // `servers` is not a list at all: the value is shown.
+    let scalar = describe(&s, "account.setTrustedServers", &json!({"id": id, "servers": "x.example"}));
+    assert!(scalar.contains("x.example"), "a non-list value is shown: {scalar}");
+    // An empty or blank name is said as "an empty name", never "(no subject)" from quoted("").
+    let empty = describe(&s, "account.setTrustedServers", &json!({"id": id, "servers": ""}));
+    assert!(empty.contains("an empty name") && !empty.contains("(no subject)"), "empty string: {empty}");
+    let with_empty = describe(&s, "account.setTrustedServers", &json!({"id": id, "servers": ["", 5]}));
+    assert!(
+        with_empty.contains("an empty name") && with_empty.contains('5') && !with_empty.contains("(no subject)"),
+        "empty entry beside a bad one: {with_empty}"
+    );
+}
+
 /// The replies that go out once they are turned on are said, and who gets one.
 #[test]
 fn automatic_replies_turned_on_say_who_gets_one() {

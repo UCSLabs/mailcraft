@@ -20051,7 +20051,7 @@ msgstr "Määritä lähettäjäosoitteet"
 #: crates/engine/src/cmd/trusted_servers.rs
 #, fuzzy
 msgid "Set Trusted Servers"
-msgstr "Aseta luotetut palvelimet"
+msgstr "Määritä luotetut palvelimet"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs

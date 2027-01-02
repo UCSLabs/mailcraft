@@ -4777,14 +4777,23 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 Err(_) => {
                     // The names are said here (the sentence lists them, so `servers` is in
                     // [`said::WORDS`] and `rest` does not add them): the owner sees what was
-                    // proposed even though it is refused, never a question with the list gone. Each
-                    // is the agent's own text (this branch is where a name isn't a server's), so it
-                    // is `quoted`, never put in the sentence raw.
-                    let proposed: Vec<String> = params
-                        .get("servers")
-                        .and_then(Value::as_array)
-                        .map(|names| names.iter().filter_map(Value::as_str).map(quoted).collect())
-                        .unwrap_or_default();
+                    // proposed even though it is refused, never a question with the list gone, and
+                    // never a value silently dropped. Each is the agent's own text (this branch is
+                    // where a name isn't a server's), so it is `quoted`, never put in the sentence
+                    // raw; an entry that isn't a string, and a `servers` that isn't a list, are
+                    // shown as they came (their JSON), quoted the same way; an empty or blank name
+                    // is said as "an empty name", since `quoted("")` would read "(no subject)"
+                    // (#3289 review).
+                    let render = |v: &Value| match v {
+                        Value::String(name) if name.trim().is_empty() => "an empty name".to_string(),
+                        Value::String(name) => quoted(name),
+                        other => quoted(&other.to_string()),
+                    };
+                    let proposed: Vec<String> = match params.get("servers") {
+                        Some(Value::Array(names)) => names.iter().map(render).collect(),
+                        None | Some(Value::Null) => Vec::new(),
+                        Some(other) => vec![render(other)],
+                    };
                     if proposed.is_empty() {
                         format!("change the account {a}'s list of trusted servers to one that can't be kept, which the command will refuse")
                     } else {
@@ -4799,6 +4808,15 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 // up still leaves the list empty.
                 Ok(named) if named.is_empty() => format!(
                     "replace the account {a}'s list of trusted servers with none, so that only its own server's verdict on a sender is believed"
+                ),
+                // An account that can't take a non-empty list (not IMAP, or shared, an archive, or
+                // at Microsoft): the command refuses it (`trusted_servers::set`), so the question
+                // says so and promises no effect, rather than describing a vouch that cannot happen
+                // (and, for an account with no incoming server, a host it does not have) (#3289
+                // review). Clearing is still allowed for any account, so it is handled above.
+                Ok(named) if account.is_some_and(|a| !a.takes_trusted_servers()) => format!(
+                    "change the account {a}'s list of trusted servers to: {}, which the command will refuse (only an IMAP account whose incoming server isn't at Microsoft names servers), so nothing changes",
+                    named.join(", ")
                 ),
                 // The trust is for the server the account's mail comes in through: a list named for
                 // one incoming host must not be installed on another (`account.edit` clears it on a

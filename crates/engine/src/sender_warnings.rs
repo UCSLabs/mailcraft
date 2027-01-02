@@ -276,14 +276,11 @@ pub(crate) fn newly_in(before: &Mailbox, after: &Mailbox, into: &HashSet<Id>, wa
 /// How many bytes of each `Authentication-Results` header a fingerprint reads: enough to span the
 /// 4,000 characters the rules read of one (`auth_results`) even when every one is four bytes of
 /// UTF-8, so the hashed range always covers the parser-visible range; an ordinary header, whose
-/// characters are one byte, is far shorter and costs no more. Hashed for every row.
+/// characters are one byte, is far shorter and costs no more. Hashed for every row: `header_entries`
+/// stops at `auth_results::MAX_HEADERS_READ` in every case (a mailbox file or a `sync.apply` result
+/// included, not only mail read from a message, which has far fewer — the mime reader keeps at most
+/// 200 header fields and 64 KiB), so the number of rows, and the work, is bounded.
 const MAX_RESULTS_HASHED: usize = 16_000;
-
-/// How many `Authentication-Results` headers a fingerprint reads in full, in order: a named run
-/// and `dmarc_failed` read past the first, so a change in a later one must refresh the row too.
-/// Their full number is hashed as well (below the read bound), so adding or removing one past this
-/// cap refreshes the row even though its text is not read.
-const MAX_RESULTS_HEADERS_HASHED: usize = 64;
 
 /// What a message's warnings were worked out from: who sent it, where it is and the server of
 /// its account, what that server said, and whether its body is here. The body's links are
@@ -301,21 +298,23 @@ fn fingerprint(m: &Message, account: Option<&Account>, vouched: Option<bool>, re
     // [`internal`] reads `fresh_stamps`): a message re-synced with any of these changed must refresh
     // its warnings, or a stale vouch could outlast the reason for it.
     (m.hops_kept, m.results_hop_kept, m.results_ends_kept, m.results_asides_kept, m.fresh_stamps, m.headers_cut).hash(&mut hasher);
-    // Every Authentication-Results header the checks read — its text (bounded), its length and its
-    // place among the headers — in order, not only the first: a named run and `dmarc_failed` read
-    // later ones; a value longer than the bound changes where the parser stops reading it (`whole`)
+    // Every Authentication-Results header — its text (bounded), its length and its place among the
+    // headers — in order, not only the first and not only the first 64: the rules read past the
+    // first (a named run and `dmarc_failed`) up to `auth_results::MAX_HEADERS_READ`, so a later
+    // one's text or place changing must refresh the row too, or a stale verdict could outlast its
+    // reason. A value longer than the bound changes where the parser stops reading it (`whole`)
     // with the same leading bytes; and a line taken out between two results (a meeting answer,
-    // #2198) joins their run without touching any value. A change in any of these must refresh the
-    // row, or a stale verdict could outlast its reason.
-    let mut results = m.header_entries("Authentication-Results");
+    // #2198) joins their run without touching any value: both caught here. `header_entries` stops
+    // at `auth_results::MAX_HEADERS_READ` in every case, so every one is hashed, not a capped
+    // prefix; mail read from a message has far fewer.
     let mut count = 0usize;
-    for (at, v) in results.by_ref().take(MAX_RESULTS_HEADERS_HASHED) {
+    for (at, v) in m.header_entries("Authentication-Results") {
         count = count.saturating_add(1);
         (at, v.len(), v.as_bytes().get(..MAX_RESULTS_HASHED).unwrap_or(v.as_bytes())).hash(&mut hasher);
     }
-    // The full number of results within the read bound, so adding or removing one past the hashed
-    // cap refreshes the row too (two counts above the cap are told apart, not only cap vs cap+1).
-    count.saturating_add(results.count()).hash(&mut hasher);
+    // The number of results, so adding or removing one refreshes the row even when the others are
+    // unchanged.
+    count.hash(&mut hasher);
     // Whether the owner's server vouches ([`auth_results::vouched`], worked out each time as it
     // reads more of the header than is hashed above), and when it doesn't the mailbox revision,
     // since a copy in Sent Items that makes it vouch may come or go (#2198 keeps ours and main's).

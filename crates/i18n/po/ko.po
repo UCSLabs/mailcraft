@@ -113,7 +113,7 @@ msgstr "\"{name}\"은(는) 이 컴퓨터에만 보관되는 범주가 아닙니�
 #: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
 #, fuzzy
 msgid "\"{name}\" isn't a server's name"
-msgstr "'{name}'은(는) 서버 이름이 아닙니다"
+msgstr "\"{name}\"은(는) 서버 이름이 아닙니다"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

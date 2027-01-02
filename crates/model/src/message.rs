@@ -513,14 +513,23 @@ pub struct Message {
     /// below it would seem to carry on the run. Set and carried as [`Message::results_ends_kept`].
     #[serde(skip_serializing_if = "is_false")]
     pub results_asides_kept: bool,
-    /// Whether [`Message::headers`] were split by a MailCraft that keeps on the message every hop
-    /// above the topmost `Authentication-Results`, and below it the first by the server that wrote
+    /// Whether [`Message::headers`] were split by a MailCraft that keeps on the message the topmost
+    /// hops above the topmost `Authentication-Results` (to a cap, `MAX_DELIVERY_HOPS + 2`, enough
+    /// that what the placement reads is unchanged), and below it the first by the server that wrote
     /// it ([`crate::headers::split`], #2198). Only then is a server the owner named placed by
     /// them: in mail split before, its hop may be in the block, and a sender's further down would
-    /// stand for it. Mail this is false for, which includes all mail stored by a version before
-    /// this one, is written out as a message (an export, a copy put on a server) without its
-    /// verdicts, as mail not split with its hops kept is: the hop that would place them may be the
-    /// one its block lost. Set and carried as [`Message::hops_kept`].
+    /// stand for it. It is set from [`Message::headers_cut`] when the message is read
+    /// (`!headers_cut`), so it is also false whenever that is true for any reason, not only a
+    /// dropped hop: a recipient list past about 2,000 addresses, or a category list past about 500,
+    /// is truncated and sets `headers_cut` too, and such mail is then not placed by a named server
+    /// either. That withholds nothing a named server would have vouched, since a `headers_cut`
+    /// message is refused the vouch anyway (`auth_results::named_run` and the own-server rules).
+    /// Mail this is false for, which includes all mail stored by a version before this one, is
+    /// written out without its verdicts when it is rebuilt from its parts (an export, a copy put on
+    /// a server), as mail not split with its hops kept is: the hop that would place them may be the
+    /// one its block lost; written out as the bytes it came as (Save Message As of a kept original)
+    /// it keeps them, every hop whole.
+    /// Set and carried as [`Message::hops_kept`].
     #[serde(skip_serializing_if = "is_false")]
     pub results_hop_kept: bool,
     /// The message's UID in the server mailbox of the folder it is in (IMAP); 0 for a message

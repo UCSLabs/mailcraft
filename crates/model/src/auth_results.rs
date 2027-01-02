@@ -43,8 +43,9 @@ pub(crate) const MAX_HEADERS_READ: usize = 2_000;
 const MAX_TOKENS: usize = 200;
 const MAX_HEADER_CHARS: usize = 4_000;
 /// The most hops to the mailbox store looked past, above the one at which a server took mail in:
-/// a store or two in a real system, and each is read whole.
-const MAX_DELIVERY_HOPS: usize = 8;
+/// a store or two in a real system, and each is read whole. [`crate::headers::split`] keeps two
+/// more than this above the topmost result, enough that what this reads is unchanged, and no more.
+pub(crate) const MAX_DELIVERY_HOPS: usize = 8;
 /// The header Exchange writes on every message it delivers, saying whether the sender signed in
 /// inside the organisation (`Internal`) or came from outside (`Anonymous`).
 pub const AUTH_AS: &str = "X-MS-Exchange-Organization-AuthAs";
