@@ -617,10 +617,8 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
             app.alerts.taskbar = app.alerts.run.as_ref().map(|(mark, _)| mark.clone());
         } else if seen || !dot {
             // Mail already on screen, or that came while the icon showed no dot, is not counted
-            // when the run ends. The Inboxes stay the ones the run started with.
-            if let Some(mark) = app.alerts.taskbar.as_mut() {
-                arrivals::advance(mark, &app.session.mailbox);
-            }
+            // when the run ends.
+            app.alerts.look_from_here(&app.session.mailbox);
         }
         // Mail held for its rules is told of as soon as they have run, a run under way or not.
         let ready = release_held(app, ctx, opening);
@@ -682,6 +680,14 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
 }
 
 impl State {
+    /// The taskbar counts from the mailbox as it is now: what came before is not told of when the run
+    /// ends. The Inboxes stay the ones the run started with.
+    pub(crate) fn look_from_here(&mut self, mailbox: &mailcraft_model::Mailbox) {
+        if let Some(mark) = self.taskbar.as_mut() {
+            arrivals::advance(mark, mailbox);
+        }
+    }
+
     fn held_for(&self) -> std::time::Duration {
         #[cfg(test)]
         if let Some(limit) = self.held_for {

@@ -4825,6 +4825,11 @@ impl MailApp {
                 let Some(taskbar) = taskbar.map_or(Some(self.ui.taskbar_icon), alerts::TaskbarIcon::from_param) else {
                     return Some(Err(tl!("`taskbar` is `off`, `dot` or `count`").to_string()));
                 };
+                if taskbar != self.ui.taskbar_icon {
+                    // (Mail that came while the icon showed no dot is never counted, a frame between
+                    // the two choices or none.)
+                    self.alerts.look_from_here(&self.session.mailbox);
+                }
                 (self.ui.alert_new_mail, self.ui.alert_reminders, self.ui.taskbar_icon) = (mail, reminders, taskbar);
                 if taskbar != alerts::TaskbarIcon::Dot {
                     self.alerts.pending = 0;

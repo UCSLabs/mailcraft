@@ -563,6 +563,25 @@ fn mail_that_came_while_the_dot_was_off_does_not_light_it() {
     assert_eq!(app.taskbar_badge(), 1);
 }
 
+/// The dot switched off and on again with no frame between, as requests that come together do it:
+/// what arrived between them isn't counted when the run ends.
+#[test]
+fn mail_that_came_while_the_dot_was_off_is_not_counted_without_a_frame_between() {
+    let (mut app, _, account, inbox) = window();
+    let ctx = egui::Context::default();
+    frame(&mut app, &ctx, false);
+    let (_tx, rx) = std::sync::mpsc::channel();
+    app.sync_rx = Some(crate::MailRun::Imap { account: 0, opening: app.session.openings(), rx });
+    frame(&mut app, &ctx, false);
+    app.execute("ui.desktopAlerts", json!({"taskbar": "off"})).unwrap();
+    deliver(&mut app, account, inbox, &[(2, "Rowan", "While off")]);
+    app.execute("ui.desktopAlerts", json!({"taskbar": "dot"})).unwrap();
+    deliver(&mut app, account, inbox, &[(3, "Noor", "On again")]);
+    app.sync_rx = None;
+    frame(&mut app, &ctx, false);
+    assert_eq!(app.taskbar_badge(), 1);
+}
+
 #[test]
 fn the_taskbar_counts_new_mail_until_the_window_is_in_front() {
     let (mut app, _, account, inbox) = window();
