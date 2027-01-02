@@ -322,7 +322,7 @@ impl Reach<'_> {
     /// Whether `address` could carry an IPv4 one under a NAT64 prefix of the network's own
     /// ([`crate::nat64`]): an IPv6 address, which [`Reach::allows`] judged on its own.
     fn may_carry(&self, address: &SocketAddr) -> bool {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         if self.stand_ins.contains(address) {
             return false;
         }
