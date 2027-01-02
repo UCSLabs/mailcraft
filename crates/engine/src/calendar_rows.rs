@@ -7,8 +7,8 @@
 
 use std::collections::HashSet;
 
-use mailcraft_model::remote::{EventChangeKind, Rights, at_address};
-use mailcraft_model::{Account, AccountKind, Calendar, Event, Id, Mailbox, Origin, Rgb};
+use mailcraft_model::remote::{EventChange, EventChangeKind, at_address};
+use mailcraft_model::{Account, AccountKind, Calendar, Event, Id, Mailbox, Origin, Rgb, Rights};
 
 use crate::{CmdError, Session};
 
@@ -264,7 +264,7 @@ pub(crate) fn own_alone_without(mailbox: &Mailbox, going: impl Fn(&Calendar) -> 
 
 /// [`own_home`], and one made anyway where the table has no room for it: for what the owner
 /// wrote, which needs a calendar whatever [`MAX_CALENDARS`] says.
-fn own_calendar_or_new(mailbox: &mut Mailbox) -> Id {
+pub(crate) fn own_calendar_or_new(mailbox: &mut Mailbox) -> Id {
     own_home(mailbox).unwrap_or_else(|| new_own_calendar(mailbox))
 }
 

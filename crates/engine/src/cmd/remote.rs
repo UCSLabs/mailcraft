@@ -94,7 +94,7 @@ use super::{bad, fail};
 pub use crate::calendar_rows::{LOCAL_CALENDAR, dav_addable_of, from_dav, keeper};
 pub(crate) use crate::calendar_rows::{
     MAX_CALENDARS, can_give_up, forget_calendars, give_up_calendar, is_group_calendar, keep_on_this_computer, keep_whatever_the_room, own_alone,
-    own_alone_id, own_alone_without, own_home, row_of, writable_of,
+    own_alone_id, own_alone_without, own_calendar_or_new, own_home, row_of, writable_of,
 };
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
