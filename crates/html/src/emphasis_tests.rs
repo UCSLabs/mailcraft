@@ -36,6 +36,10 @@ fn marked_words_are_bold_and_italic() {
         ("*\u{bf}Ahora?* *_Now!_*", "<b>\u{bf}Ahora?</b> <b><i>Now!</i></b>"),
         ("*see https://example.org/*", "<b>see </b><b>[https://example.org/]</b>"),
         ("*Total = 5*", "<b>Total = 5</b>"),
+        // No space stands between the words, or before what is added to a name.
+        ("*重要*请在周五前回复。 *明天*見", "<b>重要</b>请在周五前回复。 <b>明天</b>見"),
+        ("*明日*の会議、*カメラ*を", "<b>明日</b>の会議、<b>カメラ</b>を"),
+        ("*내일*은 *พรุ่งนี้*ครับ", "<b>내일</b>은 <b>พรุ่งนี้</b>ครับ"),
         // An emoji with its variation selector or skin tone is no word the mark stands inside.
         ("\u{2764}\u{fe0f}*Important*", "\u{2764}\u{fe0f}<b>Important</b>"),
         ("\u{1f44b}\u{1f3fd}_hello_", "\u{1f44b}\u{1f3fd}<i>hello</i>"),
@@ -53,6 +57,7 @@ fn what_is_no_emphasis_stays_as_it_was_written() {
         "*.txt and *.doc",
         "* one\n* two",
         "snake_case_name and __init__",
+        "数量*单价*折扣 _报告_最终",
         "**strong** and ***",
         "______",
         "5* hotel, 4* food",

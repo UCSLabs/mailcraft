@@ -120,6 +120,20 @@ fn continues_a_word(c: char) -> bool {
     c.is_alphanumeric() || extends_a_letter(c)
 }
 
+/// Whether `c` is a letter of a script that puts no space between words, or, as Korean does, writes
+/// what follows a name right against it: after a closing `*`, one begins something new. (Not before an
+/// opening one: `数量*单价*折扣` is a sum, and looks just like a word made bold.)
+fn stands_unspaced(c: char) -> bool {
+    matches!(c,
+        '\u{e01}'..='\u{eff}' // Thai, Lao
+        | '\u{1000}'..='\u{109f}' // Myanmar
+        | '\u{1780}'..='\u{17ff}' // Khmer
+        | '\u{3005}'..='\u{3007}' | '\u{3041}'..='\u{30ff}' | '\u{31f0}'..='\u{31ff}' | '\u{ff66}'..='\u{ff9f}' // kana
+        | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{323af}' // Han
+        | '\u{ac00}'..='\u{d7a3}' // Hangul
+    ) && !extends_a_letter(c)
+}
+
 /// Whether what ends with `c` ends inside a word, when what stands before `c` does or not (`in_word`):
 /// an accent written as a character of its own goes on with a word, in any script, and what an emoji is
 /// followed by (its variation selector, its skin tone) begins none.
@@ -232,7 +246,7 @@ fn marks(spans: &[Span], mut found: impl FnMut(Mark) -> ControlFlow<()>) -> Cont
                     opens: !in_word && before.is_none_or(|b| b != c && !closes_a_word(b)) && after != Some(c) && first.is_some_and(begins_a_sentence),
                     closes: said
                         && before.is_some_and(|b| b != c)
-                        && after.is_none_or(|a| a != c && !continues_a_word(a) && !opens_a_word(a))
+                        && after.is_none_or(|a| a != c && (!continues_a_word(a) || (c == '*' && stands_unspaced(a))) && !opens_a_word(a))
                         && !token.is_some_and(|t| t.dot.is_some_and(|dot| dot > here)),
                 })?;
             } else if !c.is_whitespace() {
