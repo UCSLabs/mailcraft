@@ -232,6 +232,7 @@ impl MailApp {
             calendar: None,
             cut: None,
             listing: None,
+            message: None,
         };
         for id in accounts.iter().filter(|id| **id != first) {
             ask.more.push((label(*id), json!({"account": id})));

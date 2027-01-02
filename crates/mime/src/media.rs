@@ -127,7 +127,7 @@ pub(crate) fn default_name(media_type: &str) -> String {
 /// A media type that is safe to write for a leaf part: `type/subtype` in lower case. Anything
 /// malformed, and `multipart/*` (which would make readers look for parts), becomes
 /// `application/octet-stream`.
-pub(crate) fn safe_media_type(media_type: &str) -> String {
+pub fn safe_media_type(media_type: &str) -> String {
     let t = media_type.trim().to_ascii_lowercase();
     let token = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$&^_.+-".contains(&b));
     match t.split_once('/') {

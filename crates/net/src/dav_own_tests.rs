@@ -39,6 +39,16 @@ impl HttpExchange for Partly<'_> {
 }
 
 fn read<'a>(server: &'a StandIn, own: bool, instead: impl Fn(&HttpRequest) -> Option<Answer> + 'a) -> (DavDownload, Vec<String>) {
+    read_with(server, own, false, instead)
+}
+
+/// The same; with `scheduling` the calendars' server is asked about answers to meetings as well.
+fn read_with<'a>(
+    server: &'a StandIn,
+    own: bool,
+    scheduling: bool,
+    instead: impl Fn(&HttpRequest) -> Option<Answer> + 'a,
+) -> (DavDownload, Vec<String>) {
     let x = Partly { server, instead: Box::new(instead), asked: RefCell::default() };
     let ask = DavAsk {
         account: 7,
@@ -47,6 +57,7 @@ fn read<'a>(server: &'a StandIn, own: bool, instead: impl Fn(&HttpRequest) -> Op
         homes: vec![format!("{ORIGIN}/dav/cal/owner/")],
         list_homes: true,
         own_addresses: own,
+        scheduling,
         ..Default::default()
     };
     let out = run(&ask, &|_| Some("test-only-not-a-secret".to_string()), &x, NOW, &Limits::default());
@@ -77,6 +88,9 @@ fn a_principal_that_isnt_the_accounts_owner_gives_no_address() {
     }
 }
 
+/// The question for who is signed in, alone: the listing asks for it beside the rest.
+const WHO: &str = "<d:prop><d:current-user-principal/><d:resourcetype/></d:prop>";
+
 #[test]
 fn only_who_is_signed_in_is_asked_about_and_never_on_another_server() {
     let s = server(&["mailto:owner@example.org"], "");
@@ -90,7 +104,7 @@ fn only_who_is_signed_in_is_asked_about_and_never_on_another_server() {
             .into_bytes(),
         )
     };
-    let asks_who = |r: &HttpRequest| String::from_utf8_lossy(r.body()).contains("current-user-principal");
+    let asks_who = |r: &HttpRequest| String::from_utf8_lossy(r.body()).contains(WHO);
     let elsewhere = "<d:current-user-principal><d:href>https://other.example.net/p/</d:href></d:current-user-principal>";
     for who in [elsewhere, "<d:current-user-principal><d:unauthenticated/></d:current-user-principal>", ""] {
         let (out, asked) = read(&s, true, |r| asks_who(r).then(|| Ok(says(who))));
@@ -120,11 +134,31 @@ fn a_server_that_fails_at_it_has_no_answer_and_the_read_is_as_it_was() {
     // It answers, but not who is signed in.
     let unsaid = "<d:multistatus xmlns:d=\"DAV:\"><d:response><d:href>/dav/cal/owner/</d:href><d:propstat><d:prop><d:current-user-principal/></d:prop>\
                   <d:status>HTTP/1.1 503 Service Unavailable</d:status></d:propstat></d:response></d:multistatus>";
-    let asks_who = |r: &HttpRequest| String::from_utf8_lossy(r.body()).contains("current-user-principal");
+    let asks_who = |r: &HttpRequest| String::from_utf8_lossy(r.body()).contains(WHO);
     let (out, _) = read(&s, true, |r| asks_who(r).then(|| Ok(HttpResponse::new(207, unsaid.as_bytes().to_vec()))));
     assert!(out == plain, "{out:?}");
     // One that the calendars' server sent on to itself isn't about who was asked.
     let (out, _) =
         read(&s, true, |r| (r.url() == PRINCIPAL).then(|| Ok(HttpResponse::new(302, Vec::new()).with_field("location", "/dav/cal/owner/"))));
     assert!(out == plain, "{out:?}");
+}
+
+/// A server that fails at the questions about answers (#209) is asked for the addresses all the same.
+#[test]
+fn the_addresses_come_from_a_server_that_fails_at_the_questions_about_answers() {
+    use mailcraft_dav::http::Method;
+    let s = server(&["mailto:owner@example.org", "mailto:info@example.org"], "");
+    let answers: [fn() -> Answer; 4] = [
+        || Ok(HttpResponse::new(401, Vec::new()).with_field("www-authenticate", "Basic realm=\"dav\"")),
+        || Ok(HttpResponse::new(503, Vec::new()).with_field("retry-after", "120")),
+        || Ok(HttpResponse::new(302, Vec::new()).with_field("location", "https://other.example.net/")),
+        || Err(TransportError::Unreachable),
+    ];
+    for (n, answer) in answers.into_iter().enumerate() {
+        let instead = |r: &HttpRequest| (r.method() == Method::Options && r.field("authorization").is_some()).then(answer);
+        let (out, _) = read_with(&s, true, true, instead);
+        assert_eq!(out.own_addresses.unwrap_or_default(), ["owner@example.org", "info@example.org"], "{n}");
+        let schedules = out.listing.unwrap().calendars[0].schedules;
+        assert_eq!((out.problem, out.wait, out.refused.len(), schedules), (DavProblem::None, 0, 0, None), "{n}");
+    }
 }

@@ -22,7 +22,7 @@ internal fun listedRecords(all: List<AttachmentRecord>): List<AttachmentRecord> 
 /** The attachments the reading pane lists ([listedRecords]). */
 internal fun listedAttachments(all: List<AttachmentRecord>): List<AttachmentItem> =
     listedRecords(all).map { record ->
-        val check = uniffi.mailcraft_mobile.attachmentCheck(record.name)
+        val check = record.check
         AttachmentItem(
             index = record.index,
             name = check.name,
