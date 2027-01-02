@@ -142,6 +142,13 @@ pub fn on_menu_event(ctx: &Context, id: &str) -> bool {
     true
 }
 
+/// Whether the main window is shown after these tray actions. Quit alone leaves it hidden, or it
+/// would flash up just before it closes (#3732): `quit` brings it back when something holds the
+/// close, a question about unsaved work or a save still to finish.
+fn brings_back(pending: u8, hidden: bool, focus: bool, reachable: bool) -> bool {
+    pending & SHOW != 0 || hidden && (focus || !reachable)
+}
+
 struct Signals {
     pending: AtomicU8,
     online: AtomicBool,
@@ -195,7 +202,7 @@ impl Tray {
     }
 
     /// After the app's logic: tray actions and existing requests to focus the window (a
-    /// notification, another launch, an unsaved-work question) restore a hidden window too.
+    /// notification, another launch) restore a hidden window too; Quit doesn't ([`brings_back`]).
     pub fn pump(&mut self, ctx: &Context, app: &mut MailApp) {
         self.configure(app.ui.close_to_tray, backend::Backend::start);
         let unread = self.backend.is_some() && has_unread(&mut app.session);
@@ -220,7 +227,7 @@ impl Tray {
         if pending & QUIT != 0 {
             app.quit_requested = true;
         }
-        if pending & (SHOW | QUIT) != 0 || app.quit_requested || self.hidden && (focus || !self.available() || !app.ui.close_to_tray) {
+        if brings_back(pending, self.hidden, focus, self.available() && app.ui.close_to_tray) {
             self.show(ctx);
         }
     }

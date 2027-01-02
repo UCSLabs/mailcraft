@@ -198,11 +198,23 @@ fn hidden_windows_remain_reachable_and_quit_keeps_using_the_apps_save_path() {
             tray.after_frame(ctx);
         });
         let commands = out.viewport_commands.get(&egui::ViewportId::ROOT).cloned().unwrap_or_default();
-        assert_eq!(commands.contains(&ViewportCommand::Visible(true)), action != "idle", "{action}");
-        assert_eq!(tray.hidden, action == "idle", "{action}");
+        let stays_hidden = matches!(action, "idle" | "quit");
+        assert_eq!(commands.contains(&ViewportCommand::Visible(true)), !stays_hidden, "{action}");
+        assert_eq!(tray.hidden, stays_hidden, "{action}");
         assert_eq!(app.quit_requested, action == "quit", "{action}");
         assert!(!commands.contains(&ViewportCommand::Close), "Quit must pass through the app's save and unsaved-work checks");
     }
+}
+
+#[test]
+fn quit_alone_leaves_a_hidden_window_hidden() {
+    assert!(!brings_back(QUIT, true, false, true), "the window flashed up before it closed (#3732)");
+    assert!(!brings_back(0, true, false, true));
+    assert!(brings_back(SHOW, true, false, true));
+    assert!(brings_back(SHOW | QUIT, true, false, true));
+    assert!(brings_back(QUIT, true, true, true), "something else asked for the window");
+    assert!(brings_back(0, true, false, false), "without a tray, a hidden window would be out of reach");
+    assert!(!brings_back(QUIT, false, true, false), "a window that isn't hidden is left as it is");
 }
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
