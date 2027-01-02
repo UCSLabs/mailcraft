@@ -16,7 +16,7 @@ use serde_json::json;
 use super::*;
 use crate::{SecretStore, Services, StoreTrouble};
 
-const PASSWORD_KEY: &str = "password:avery@mail.example|imap=imap.mail.example:993|smtp=smtp.mail.example:465";
+const PASSWORD_KEY: &str = "password:avery@mail.example|imap=imap.mail.example:993|smtp=smtp.mail.example:465|user=avery@mail.example";
 
 /// A credential store that can be locked (`get` waits for the owner, as a keychain's prompt does)
 /// or refuse, and that notes who asked.
@@ -63,6 +63,10 @@ impl SecretStore for Locked {
             return None;
         }
         (key == PASSWORD_KEY).then(|| self.kept.lock().unwrap().clone()).flatten()
+    }
+    fn read(&self, key: &str) -> Result<Option<String>, mailcraft_host::SecretError> {
+        let got = self.get(key);
+        if self.refuses.load(Ordering::SeqCst) { Err(mailcraft_host::SecretError::Refused) } else { Ok(got) }
     }
     fn set(&self, _: &str, _: &str) -> Result<(), mailcraft_host::SecretError> {
         Ok(())
@@ -153,7 +157,7 @@ fn a_store_waiting_for_its_unlock_never_stops_the_window() {
     assert!(a.can_sync_quietly(imap));
     let (by_window, all) = store.asks();
     assert_eq!(by_window, 0);
-    assert_eq!(all, 4, "one background read: a password and a refresh token for each of the two accounts");
+    assert_eq!(all, 5, "one background read: a password and a refresh token for each of the two accounts, and the old name of the one not found");
 }
 
 #[test]

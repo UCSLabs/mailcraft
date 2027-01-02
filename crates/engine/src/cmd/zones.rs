@@ -212,6 +212,24 @@ impl Times {
         }
     }
 
+    /// The zones whose clocks a start and an end given with `v` are by (`None`: the calendar's);
+    /// nothing when it names no zone, and both are by the calendar's. (A question to the owner
+    /// reads it too, so that it says the time the command takes.)
+    pub(crate) fn clocks(&self, v: &Value) -> Result<Option<(Option<Zone>, Option<Zone>)>, CmdError> {
+        let (start_zone, end_zone) = (named(v, "startZone")?, named(v, "endZone")?);
+        if start_zone.is_none() && end_zone.is_none() {
+            return Ok(None);
+        }
+        let starts_in = start_zone.unwrap_or(self.start_zone);
+        let ends_in = match end_zone {
+            Some(named) => named.or(starts_in),
+            // It follows the start's, unless the end had a zone of its own.
+            None if self.end_zone == self.start_zone => starts_in,
+            None => self.end_zone,
+        };
+        Ok(Some((starts_in, ends_in)))
+    }
+
     /// Give `e` the zones the parameters name, after its times were set from them (`timed`:
     /// whether `start` and `end` were given).
     ///
@@ -221,7 +239,7 @@ impl Times {
     /// start's unless it was another before, or is named itself. A whole-day event has no
     /// zones. A time that is given without a zone is by the calendar's clock, as ever.
     pub(crate) fn apply(&self, s: &Session, e: &mut Event, v: &Value, timed: (bool, bool)) -> Result<(), CmdError> {
-        let (start_zone, end_zone) = (named(v, "startZone")?, named(v, "endZone")?);
+        let clocks = self.clocks(v)?;
         if e.all_day {
             (e.start_zone, e.end_zone, e.start_repeated, e.end_repeated) = (String::new(), String::new(), false, false);
             return Ok(());
@@ -232,17 +250,8 @@ impl Times {
         } else if timed.1 {
             e.end_repeated = false;
         }
-        if start_zone.is_none() && end_zone.is_none() {
-            return Ok(());
-        }
+        let Some((starts_in, ends_in)) = clocks else { return Ok(()) };
         let here = remote::offset_of(s);
-        let starts_in = start_zone.unwrap_or(self.start_zone);
-        let ends_in = match end_zone {
-            Some(named) => named.or(starts_in),
-            // It follows the start's, unless the end had a zone of its own.
-            None if self.end_zone == self.start_zone => starts_in,
-            None => self.end_zone,
-        };
         // The times on the clock: the ones just given, else the ones the event had by its own.
         let fresh = self.all_day;
         let start = if timed.0 || fresh { e.start } else { self.start };

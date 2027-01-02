@@ -189,11 +189,11 @@ fn send_later_sends_only_the_message_it_was_opened_for() {
     for (mode, sends) in [(crate::send_later::Mode::Send, true), (crate::send_later::Mode::Delay, false)] {
         let mut ask = crate::send_later::Ask::open(app, mode).unwrap();
         assert!(app.session.show_compose(second.unwrap()));
-        assert!(matches!(ask.go(app), crate::send_later::Outcome::Open), "{sends}");
+        assert!(matches!(ask.go(app, crate::agent_gate::Press::Sends), crate::send_later::Outcome::Open), "{sends}");
         assert!(app.session.compose.as_ref().unwrap().send_at.is_none(), "{sends}");
         assert!(app.session.show_compose(first.unwrap()));
         if !sends {
-            assert!(matches!(ask.go(app), crate::send_later::Outcome::Close));
+            assert!(matches!(ask.go(app, crate::agent_gate::Press::Sends), crate::send_later::Outcome::Close));
             assert!(app.session.compose.as_ref().unwrap().send_at.is_some());
         }
     }

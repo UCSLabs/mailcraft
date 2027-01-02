@@ -1,0 +1,1 @@
+| 2026-12-31 | patch | `mail.digitalSignature`: the `why` of a result can be `notAsItCame` or `partRemoved`, and what a Digital signature covers is said (nothing of the header: not the subject, the recipients, Reply-To, nor the names beside the addresses) |

@@ -60,7 +60,8 @@ ring = { workspace = true }
 libc = { workspace = true }
 # The room left on the disk, before a mailbox is written again in its other form
 # (`store::convert`); already in the tree under the window's crates.
-rustix = { version = "1.1", default-features = false, features = ["std", "fs"] }
+# `process`: whose a file is (`io::is_this_users_alone`).
+rustix = { version = "1.1", default-features = false, features = ["std", "fs", "process"] }
 
 # The machine's physical memory (`store::physical_memory`) and the room left on the disk
 # (`store::convert`), which Windows says only through calls that need `unsafe`.
@@ -73,6 +74,8 @@ sysinfo = { workspace = true, features = ["disk"] }
 test-support = []
 
 [dev-dependencies]
+# GIFs with a frame beside their screen, for the tests of what a picture may take.
+gif = { workspace = true }
 # Its own integration tests (`tests/`) with `test-support`.
 mailcraft-engine = { workspace = true, features = ["test-support"] }
 # Synthetic .pst files for the import's tests (the writer is a dev-only feature).
