@@ -321,6 +321,24 @@ fn the_calendar_question_names_the_event_and_the_invitees() {
 }
 
 #[test]
+fn the_calendar_question_names_what_is_booked() {
+    let mut s = sample();
+    let new = json!({"title": "Review", "start": "2026-11-02T10:00", "rooms": "Elm <elm@example.org>", "send": true});
+    let d = describe(&s, "calendar.newMeeting", &new);
+    assert!(d.contains("1 person") && d.contains("elm@example.org"), "{d}");
+    let mut both = new.clone();
+    both["attendees"] = json!("a@example.org");
+    let d = describe(&s, "calendar.new", &both);
+    assert!(d.contains("2 people") && d.contains("a@example.org") && d.contains("elm@example.org"), "{d}");
+    // One added to a meeting that is there.
+    let calendar = s.mailbox.calendars.iter().find(|c| c.origin.is_local()).unwrap().id;
+    let made = json!({"title": "Plan", "start": "2026-11-02T10:00", "attendees": "b@example.org", "calendar": calendar});
+    let id = s.run("calendar.newMeeting", &made).unwrap()["id"].clone();
+    let d = describe(&s, "calendar.edit", &json!({"id": id, "rooms": "elm@example.org", "send": true}));
+    assert!(d.contains("b@example.org") && d.contains("elm@example.org"), "{d}");
+}
+
+#[test]
 fn undo_that_would_revert_rules_or_accounts_asks() {
     let mut s = sample();
     let archive = folder_of(&s, FolderKind::Archive);

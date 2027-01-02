@@ -720,6 +720,8 @@ const SETTINGS: &[&str] = &[
     // External tag or the send warnings on its own.
     "mail.setOrganisationDomains",
     "file.options",
+    // Which address a room of the owner's list is booked at.
+    "calendar.places",
     // Work Offline: turned off, what waits in the Outbox goes out.
     "sync.offline",
     // Wait before sending (Undo Send): turned off, what is sent goes at the next run (#950).
@@ -3305,6 +3307,7 @@ fn named_event<'a>(s: &'a Session, params: &Value) -> Option<&'a mailcraft_model
 fn invitees(s: &Session, params: &Value) -> Vec<String> {
     let mut who = addresses(params.get("attendees"));
     who.extend(addresses(params.get("optional")));
+    who.extend(addresses(params.get("rooms")));
     if let Some(e) = named_event(s, params) {
         who.extend(attendee_addresses(e));
     }

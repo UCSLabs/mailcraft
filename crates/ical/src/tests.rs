@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Whole-crate properties: what is written reads back the same, and no text makes the reader panic.
 
-use mailcraft_model::{Address, Attendee, Event, Freq, Importance, Recurrence, Response, ShowAs, Task};
+use mailcraft_model::{Address, Attendee, Event, Freq, GuestKind, Importance, Recurrence, Response, ShowAs, Task};
 use mailcraft_time::{DAY, Date, DateTime, Weekday};
 use proptest::prelude::*;
 
@@ -55,10 +55,25 @@ fn sample_events() -> Vec<Event> {
         end: at(2026, 10, 12, 10, 30),
         organizer: Some(Address::new("Okafor, Nadia", "nadia.okafor@example.org")),
         attendees: vec![
-            Attendee { address: Address::new("Tomas Lindqvist", "tomas.lindqvist@example.org"), optional: false, response: Response::None },
-            Attendee { address: Address::new("Mei \"MT\" Tanaka ^_^", "mei.tanaka@example.org"), optional: true, response: Response::Tentative },
-            Attendee { address: Address::new("", "ibrahim@example.org"), optional: false, response: Response::Declined },
-            Attendee { address: Address::new("Zoë: ops; night", "zoe@example.org"), optional: true, response: Response::Accepted },
+            Attendee {
+                address: Address::new("Tomas Lindqvist", "tomas.lindqvist@example.org"),
+                optional: false,
+                response: Response::None,
+                ..Default::default()
+            },
+            Attendee {
+                address: Address::new("Mei \"MT\" Tanaka ^_^", "mei.tanaka@example.org"),
+                optional: true,
+                response: Response::Tentative,
+                ..Default::default()
+            },
+            Attendee { address: Address::new("", "ibrahim@example.org"), optional: false, response: Response::Declined, ..Default::default() },
+            Attendee {
+                address: Address::new("Zoë: ops; night", "zoe@example.org"),
+                optional: true,
+                response: Response::Accepted,
+                ..Default::default()
+            },
         ],
         reminder_minutes: Some(15),
         show_as: ShowAs::Tentative,
@@ -165,19 +180,40 @@ fn every_free_busy_state_and_response_round_trips() {
     for show_as in ShowAs::ALL {
         for response in [Response::None, Response::Accepted, Response::Tentative, Response::Declined] {
             for optional in [false, true] {
-                let e =
-                    Event { show_as, attendees: vec![Attendee { address: Address::new("A", "a@example.org"), optional, response }], ..base.clone() };
+                let e = Event {
+                    show_as,
+                    attendees: vec![Attendee { address: Address::new("A", "a@example.org"), optional, response, ..Default::default() }],
+                    ..base.clone()
+                };
                 assert_eq!(round_trip(std::slice::from_ref(&e), &[]).events, [e]);
             }
         }
     }
 }
 
+/// A room and an account for online meetings are written as what they are (RFC 5545 section 3.2.3).
+#[test]
+fn what_is_booked_for_a_meeting_round_trips() {
+    let guest = |email: &str, kind: GuestKind| Attendee { address: Address::new("", email), kind, ..Default::default() };
+    let kinds = [("bo@example.org", GuestKind::Person), ("elm@example.org", GuestKind::Room), ("zoom@example.org", GuestKind::Resource)];
+    let event = Event {
+        uid: "booked-1".into(),
+        title: "Review".into(),
+        start: at(2026, 10, 12, 9, 0),
+        end: at(2026, 10, 12, 10, 0),
+        attendees: kinds.map(|(email, kind)| guest(email, kind)).to_vec(),
+        ..Default::default()
+    };
+    let text = write(&[&event], &[], &options());
+    assert!(text.contains("CUTYPE=ROOM;") && text.contains("CUTYPE=RESOURCE;") && text.matches("CUTYPE").count() == 2, "{text}");
+    assert_eq!(round_trip(std::slice::from_ref(&event), &[]).events[0].attendees, event.attendees);
+}
+
 #[test]
 fn importance_what_is_asked_of_the_people_invited_and_the_link_to_join_by_round_trip() {
     use mailcraft_model::{OnlineMeeting, OnlineProvider, ResponseOptions};
     let join = "https://teams.example.org/l/meetup-join/19%3ameeting_abc%40thread.v2/0?context=%7b%22Tid%22%3a%221%22%7d";
-    let invited = vec![Attendee { address: Address::new("Bo", "bo@example.org"), optional: false, response: Response::None }];
+    let invited = vec![Attendee { address: Address::new("Bo", "bo@example.org"), optional: false, response: Response::None, ..Default::default() }];
     let base = Event { uid: "x".into(), attendees: invited, ..Default::default() };
     for importance in [Importance::Low, Importance::Normal, Importance::High] {
         for (request_responses, allow_proposals) in [(true, true), (false, true), (true, false), (false, false)] {
@@ -326,8 +362,10 @@ fn event() -> impl Strategy<Value = Event> {
         let end = if all_day { start.add_days(days) } else { start.add_minutes(minutes) };
         let (organizer, attendees) = people;
         let responses = [Response::None, Response::Accepted, Response::Tentative, Response::Declined];
-        let attendees =
-            attendees.into_iter().map(|(address, optional, response)| Attendee { address, optional, response: responses[response] }).collect();
+        let attendees = attendees
+            .into_iter()
+            .map(|(address, optional, response)| Attendee { address, optional, response: responses[response], ..Default::default() })
+            .collect();
         let (recurrence, exceptions, reminder_minutes) = series;
         let (show_as, categories, private, cancelled) = flags;
         Event {

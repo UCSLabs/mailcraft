@@ -54,6 +54,9 @@ mod offline;
 pub mod organisation;
 pub mod outlook_colors;
 pub mod pictures;
+pub mod places;
+#[cfg(test)]
+mod places_tests;
 pub mod pop;
 pub mod protected;
 pub mod provider;
@@ -100,8 +103,8 @@ pub use address::{
     Address, MAX_ADDRESS, format_list, format_list_capped, is_valid_email, mail_address, mailbox_address, shown_list_capped, shown_whole_address,
 };
 pub use calendar::{
-    Attendee, Calendar, CalendarOwner, Event, Freq, ListedTwice, MAX_JOIN_LINK, MAX_OPENED_CALENDARS, Occurrence, OnlineMeeting, OnlineProvider,
-    OpenedCalendar, Proposal, Recurrence, Response, ResponseOptions, Rights, ShowAs,
+    Attendee, Calendar, CalendarOwner, Event, Freq, GuestKind, ListedTwice, MAX_JOIN_LINK, MAX_OPENED_CALENDARS, Occurrence, OnlineMeeting,
+    OnlineProvider, OpenedCalendar, Proposal, Recurrence, Response, ResponseOptions, Rights, ShowAs,
 };
 pub use contact::{Contact, ContactKey, ContactPicture, KeyKind, Labeled, PostalAddress, full_name};
 pub use dav_down::{

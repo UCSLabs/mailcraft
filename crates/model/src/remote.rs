@@ -28,7 +28,7 @@ pub const MAX_KEY: usize = 1_024;
 const MAX_LINE: usize = 500;
 const MAX_TEXT: usize = 100_000;
 /// Most people in one event, and most addresses, numbers and the like of one contact.
-const MAX_ATTENDEES: usize = 500;
+pub const MAX_ATTENDEES: usize = 500;
 const MAX_ENTRIES: usize = 50;
 /// The longest a reminder is ahead of its event: four weeks, as for an event made here.
 const MAX_REMINDER: u32 = 40_320;
@@ -919,7 +919,7 @@ impl EventFields {
             for attendee in list {
                 let Some(address) = person(attendee.address).filter(|address| !address.email.is_empty()) else { continue };
                 if invited.len() < MAX_ATTENDEES && !invited.iter().any(|have| have.address.email.eq_ignore_ascii_case(&address.email)) {
-                    invited.push(Attendee { address, optional: attendee.optional, response: Response::None });
+                    invited.push(Attendee { address, optional: attendee.optional, response: Response::None, kind: attendee.kind });
                 }
             }
             invited
@@ -2024,7 +2024,12 @@ mod tests {
                 title: "Review".into(),
                 start: 120,
                 end: 150,
-                attendees: vec![Attendee { address: Address::new("Bo", "bo@example.org"), optional: true, response: Response::Accepted }],
+                attendees: vec![Attendee {
+                    address: Address::new("Bo", "bo@example.org"),
+                    optional: true,
+                    response: Response::Accepted,
+                    ..Default::default()
+                }],
                 kind: RemoteEventKind::Exception,
                 ..Default::default()
             }],

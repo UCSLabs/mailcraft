@@ -289,6 +289,7 @@ fn cases(id: &str, w: &World, which: &str) -> Vec<(Value, Then)> {
             let asks = did(|_, said| said["ask"]["people"] == json!(["bo@example.org"]));
             vec![(json!({"people": ["bo@example.org"], "from": "2026-10-15T09:00", "to": "2026-10-15T17:00"}), asks)]
         }
+        "calendar.places" => vec![(json!({"places": [{"name": "Elm"}]}), did(|_, said| said["places"][0]["name"] == "Elm"))],
         "calendar.timeZones" => vec![(json!({"id": series}), did(|_, said| said["zones"].as_array().is_some_and(|zones| !zones.is_empty())))],
         "calendar.calendars" => {
             let read_only = did(move |_, said| {

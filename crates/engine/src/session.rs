@@ -1256,6 +1256,13 @@ fn lenient_list_dates<'de, D: serde::Deserializer<'de>>(d: D) -> Result<ListDate
     Ok(ListDates::deserialize(value).unwrap_or_default())
 }
 
+fn lenient_places<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<mailcraft_model::places::Place>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    let list = value.as_array().map(Vec::as_slice).unwrap_or_default();
+    let read = list.iter().take(mailcraft_model::places::MAX_PLACES).filter_map(|place| serde_json::from_value(place.clone()).ok());
+    Ok(mailcraft_model::places::tidied(read.collect()))
+}
+
 fn lenient_date_format<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     let value = serde_json::Value::deserialize(d)?;
     let usable = value.as_str().filter(|f| crate::date_format::DateFormat::parse(f).is_ok());
@@ -1301,6 +1308,10 @@ pub struct Prefs {
     pub read_delay: u32,
     /// Reminder a new appointment gets, in minutes before it starts.
     pub default_reminder: Option<u32>,
+    /// The places the Where line of a meeting offers (`calendar.places`). What of it can't be
+    /// read is left out, so that no other setting is lost with it.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "lenient_places")]
+    pub places: Vec<mailcraft_model::places::Place>,
     /// Put the original message under a reply.
     pub quote_on_reply: bool,
     /// Put a reply's or forward's HTML original straight into the body as editable text.
@@ -1441,6 +1452,7 @@ impl Default for Prefs {
             after_removal: AfterRemoval::Heading,
             read_delay: 0,
             default_reminder: Some(15),
+            places: Vec::new(),
             quote_on_reply: true,
             edit_original: false,
             auto_lists: true,

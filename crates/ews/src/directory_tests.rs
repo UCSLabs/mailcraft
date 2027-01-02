@@ -72,6 +72,7 @@ fn a_calendar_item_is_read_as_an_event() {
          <t:IsResponseRequested>true</t:IsResponseRequested><t:AllowNewTimeProposal>true</t:AllowNewTimeProposal>\
          <t:CalendarItemType>Single</t:CalendarItemType><t:UID>uid-1</t:UID><t:Categories><t:String>Work</t:String></t:Categories>\
          <t:RequiredAttendees><t:Attendee><t:Mailbox><t:Name>Cy</t:Name><t:EmailAddress>cy@example.org</t:EmailAddress><t:RoutingType>SMTP</t:RoutingType></t:Mailbox><t:ResponseType>Accept</t:ResponseType></t:Attendee></t:RequiredAttendees>\
+         <t:Resources><t:Attendee><t:Mailbox><t:Name>Elm</t:Name><t:EmailAddress>elm@example.org</t:EmailAddress><t:RoutingType>SMTP</t:RoutingType></t:Mailbox><t:ResponseType>Decline</t:ResponseType></t:Attendee></t:Resources>\
          </t:CalendarItem>",
     );
     assert!(page.last);
@@ -81,8 +82,10 @@ fn a_calendar_item_is_read_as_an_event() {
     assert_eq!(event.start, mailcraft_time::iso_to_timestamp("2026-10-12T13:00:00Z", 0).unwrap());
     assert_eq!(event.end, mailcraft_time::iso_to_timestamp("2026-10-12T14:00:00Z", 0).unwrap());
     assert_eq!(event.organizer, None);
-    assert_eq!(event.attendees.len(), 1);
+    assert_eq!(event.attendees.len(), 2);
     assert_eq!(event.attendees[0].address.email, "cy@example.org");
+    let elm = &event.attendees[1];
+    assert_eq!((elm.address.email.as_str(), elm.kind, elm.response), ("elm@example.org", GuestKind::Room, Response::Declined));
     assert_eq!(event.categories, ["Work"]);
     assert_eq!(event.kind, RemoteEventKind::Single);
 }
@@ -154,12 +157,12 @@ fn an_all_day_event_keeps_the_instant_and_the_day_of_its_zone() {
 #[test]
 fn only_the_people_a_server_can_name_are_written() {
     let people = vec![
-        Attendee { address: Address::new("Ada", "ada@example.org"), optional: false, response: Response::None },
-        Attendee { address: Address::new("No Address", ""), optional: false, response: Response::None },
+        Attendee { address: Address::new("Ada", "ada@example.org"), optional: false, response: Response::None, ..Default::default() },
+        Attendee { address: Address::new("No Address", ""), optional: false, response: Response::None, ..Default::default() },
         Attendee {
             address: Address::new("Directory", "/o=example/ou=Exchange Administrative Group/cn=Someone"),
             optional: true,
-            response: Response::None,
+            ..Default::default()
         },
     ];
     let event = RemoteEvent { title: "Review".into(), start: 1_795_000_000, end: 1_795_001_800, attendees: people, ..Default::default() };
@@ -171,14 +174,35 @@ fn only_the_people_a_server_can_name_are_written() {
     assert!(!written.contains("No Address"), "nothing of one without an address: {written}");
 }
 
+/// What is booked goes in the list of its own that a server keeps, in a new meeting and in a change.
+#[test]
+fn a_room_is_written_as_a_resource() {
+    let people = vec![
+        Attendee { address: Address::new("Elm", "elm@example.org"), kind: GuestKind::Room, ..Default::default() },
+        Attendee { address: Address::new("Ada", "ada@example.org"), ..Default::default() },
+    ];
+    let event = RemoteEvent { title: "Review".into(), start: 1_795_000_000, end: 1_795_001_800, attendees: people.clone(), ..Default::default() };
+    let written = calendar_item(&event, "", None).unwrap().write();
+    let (named, booked) = written.split_once("<t:Resources>").expect("a list of what is booked, after the people");
+    assert!(named.contains("ada@example.org") && !named.contains("elm@example.org") && booked.contains("elm@example.org"), "{written}");
+    let change = |people: Vec<Attendee>| {
+        let fields = EventFields { attendees: Some(people), ..Default::default() };
+        update_event(&fields, "event-1", "key-1", false, "").unwrap().write()
+    };
+    assert!(change(people.clone()).contains("<t:Resources>"));
+    // Taken off again, the list goes.
+    let without = change(people[1..].to_vec());
+    assert!(!without.contains("<t:Resources>") && without.contains("calendar:Resources"), "{without}");
+}
+
 /// The same for a change: only the people the server can name are set, and a list that has none
 /// of them is cleared rather than written half.
 #[test]
 fn a_change_writes_only_the_people_a_server_can_name() {
     let fields = EventFields {
         attendees: Some(vec![
-            Attendee { address: Address::new("Ada", "ada@example.org"), optional: false, response: Response::None },
-            Attendee { address: Address::new("No Address", ""), optional: false, response: Response::None },
+            Attendee { address: Address::new("Ada", "ada@example.org"), optional: false, response: Response::None, ..Default::default() },
+            Attendee { address: Address::new("No Address", ""), optional: false, response: Response::None, ..Default::default() },
         ]),
         ..Default::default()
     };
@@ -192,7 +216,7 @@ fn a_change_writes_only_the_people_a_server_can_name() {
 }
 
 fn people_without_an_address() -> Attendee {
-    Attendee { address: Address::new("No Address", ""), optional: false, response: Response::None }
+    Attendee { address: Address::new("No Address", ""), ..Default::default() }
 }
 
 /// An appointment made here names this account as its sender (`PR_SENT_REPRESENTING_*`), so that
@@ -229,7 +253,12 @@ fn a_plain_appointment_says_it_is_not_a_meeting() {
         title: "Review".into(),
         start: 1_795_000_000,
         end: 1_795_001_800,
-        attendees: vec![Attendee { address: Address::new("Ada", "ada@example.org"), optional: false, response: Response::None }],
+        attendees: vec![Attendee {
+            address: Address::new("Ada", "ada@example.org"),
+            optional: false,
+            response: Response::None,
+            ..Default::default()
+        }],
         ..Default::default()
     };
     let written = calendar_item(&meeting, "", None).unwrap().write();

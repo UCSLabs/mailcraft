@@ -26,7 +26,7 @@ msgid "\"{address}\" isn't an address mail can be sent to"
 msgstr "”{address}” ei ole osoite, johon voi lähettää postia"
 
 #. interface, what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/senders.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/places.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/senders.rs
 #, fuzzy
 msgid "\"{address}\" isn't an e-mail address"
 msgstr "”{address}” ei ole sähköpostiosoite"
@@ -1021,6 +1021,12 @@ msgstr "Verkossa oleva kuva kertoo lähettäjälle, että avasit viestin ja mill
 msgid "A picture you asked for is kept for a month, so that reading the message again doesn't ask its sender's server again. Nothing kept is ever run, and it is checked like a new download before it is shown."
 msgstr "Pyytämäsi kuva säilytetään kuukauden, jotta viestin lukeminen uudelleen ei kysy sitä uudelleen lähettäjän palvelimelta. Mitään säilytettyä ei koskaan suoriteta, ja se tarkistetaan kuin uusi lataus ennen näyttämistä."
 
+#. interface
+#: crates/ui-egui/src/meeting_places.rs
+#, fuzzy
+msgid "A place that is booked needs its email address."
+msgstr "Varattava paikka tarvitsee sähköpostiosoitteen."
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -1302,7 +1308,7 @@ msgid "Accept this meeting?"
 msgstr "Hyväksytäänkö tämä kokous?"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/model/src/calendar.rs crates/ui-egui/src/meeting_dialogs/share.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/model/src/calendar.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/meeting_places.rs
 #, fuzzy
 msgid "Accepted"
 msgstr "Hyväksytty"
@@ -1428,6 +1434,12 @@ msgstr "Lisää tili"
 #, fuzzy
 msgid "Add Calendar"
 msgstr "Lisää kalenteri"
+
+#. interface
+#: crates/ui-egui/src/meeting_places.rs
+#, fuzzy
+msgid "Add Place"
+msgstr "Lisää paikka"
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -2156,6 +2168,12 @@ msgstr "Siirrä aina tämän lähettäjän viestit"
 #, fuzzy
 msgid "Always add a Digital signature to messages from this account"
 msgstr "Lisää aina digitaalinen allekirjoitus tämän tilin viesteihin"
+
+#. interface, name
+#: crates/ui-egui/src/meeting_places.rs
+#, fuzzy
+msgid "Always available"
+msgstr "Aina käytettävissä"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
@@ -3047,6 +3065,18 @@ msgstr "Osoitteella voi avata enintään {n} kalenteria: poista ensin yksi."
 msgid "At most {n} calendars can be subscribed to: unsubscribe from one first."
 msgstr "Kalentereita voi tilata enintään {n}: peru ensin yhden tilaus."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "At most {n} people and places can be invited to one meeting."
+msgstr "Yhteen kokoukseen voi kutsua enintään {n} henkilöä ja paikkaa."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "At most {n} places can be booked for one meeting."
+msgstr "Yhteen kokoukseen voi varata enintään {n} paikkaa."
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -3192,7 +3222,7 @@ msgid "Attendance"
 msgstr "Osallistuminen"
 
 #. ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar/share.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar/places.rs crates/engine/src/cmd/calendar/share.rs
 #, fuzzy
 msgid "Attendees"
 msgstr "Osallistujat"
@@ -3556,6 +3586,18 @@ msgstr "Leipäteksti sisältää"
 #, fuzzy
 msgid "Bold"
 msgstr "Lihavointi"
+
+#. interface
+#: crates/ui-egui/src/meeting_places.rs
+#, fuzzy
+msgid "Bookable"
+msgstr "Varattavissa"
+
+#. interface
+#: crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/scheduling.rs
+#, fuzzy
+msgid "Booked"
+msgstr "Varattu"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -4576,6 +4618,12 @@ msgstr "Tarkistetaan: raportti tulee hetken kuluttua…"
 #, fuzzy
 msgid "Checking…"
 msgstr "Tarkistetaan…"
+
+#. interface
+#: crates/ui-egui/src/meeting_places.rs
+#, fuzzy
+msgid "Choices, separated by commas"
+msgstr "Vaihtoehdot pilkuilla erotettuina"
 
 #. command label
 #: crates/engine/src/cmd/signature.rs
@@ -6010,7 +6058,7 @@ msgid "Decline without Telling"
 msgstr "Hylkää ilmoittamatta"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/model/src/calendar.rs crates/ui-egui/src/meeting_dialogs/share.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/model/src/calendar.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/meeting_places.rs
 #, fuzzy
 msgid "Declined"
 msgstr "Hylätty"
@@ -7013,6 +7061,12 @@ msgstr "Kunkin tilin allekirjoitus lisätään sen uusien viestien, vastausten j
 msgid "Each condition and exception needs something to look for."
 msgstr "Jokaiselle ehdolle ja poikkeukselle tarvitaan jotain etsittävää."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "Each place needs a name of its own."
+msgstr "Jokainen paikka tarvitsee oman nimensä."
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -7080,6 +7134,12 @@ msgstr "Muokkaa viestiä"
 #, fuzzy
 msgid "Edit Original"
 msgstr "Muokkaa alkuperäistä"
+
+#. interface
+#: crates/ui-egui/src/meeting_places.rs
+#, fuzzy
+msgid "Edit Places…"
+msgstr "Muokkaa paikkoja…"
 
 #. command label, interface
 #: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
@@ -7188,7 +7248,7 @@ msgid "Email Message"
 msgstr "Sähköpostiviesti"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/meeting_places.rs
 #, fuzzy
 msgid "Email address"
 msgstr "Sähköpostiosoite"
@@ -8467,8 +8527,8 @@ msgstr[1] "Löytyi {n} kansiota"
 msgid "Found: sign-in at {signIn}, tokens from {token}."
 msgstr "Löytyi: kirjautuminen osoitteessa {signIn}, tunnukset osoitteesta {token}."
 
-#. name
-#: crates/model/src/calendar.rs
+#. interface, name
+#: crates/model/src/calendar.rs crates/ui-egui/src/meeting_places.rs
 #, fuzzy
 msgid "Free"
 msgstr "Vapaa"
@@ -8478,6 +8538,12 @@ msgstr "Vapaa"
 #, fuzzy
 msgid "Free and Busy Times"
 msgstr "Vapaat ja varatut ajat"
+
+#. interface
+#: crates/ui-egui/src/meeting_places.rs
+#, fuzzy
+msgid "Free text"
+msgstr "Vapaa teksti"
 
 #. date and time, name
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
@@ -11273,6 +11339,12 @@ msgstr "Yhdistä GNOMEen"
 msgid "Links"
 msgstr "Linkit"
 
+#. interface
+#: crates/ui-egui/src/meeting_places.rs
+#, fuzzy
+msgid "List"
+msgstr "Luettelo"
+
 #. command label
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -11358,7 +11430,7 @@ msgid "Local mailbox"
 msgstr "Paikallinen postilaatikko"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/folder_properties.rs
 #, fuzzy
 msgid "Location"
 msgstr "Sijainti"
@@ -12430,10 +12502,16 @@ msgid "Mechanism"
 msgstr "Mekanismi"
 
 #. command label, interface, ribbon, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/people.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar/places.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/people.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Meeting"
 msgstr "Kokous"
+
+#. command label
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "Meeting Places"
+msgstr "Kokouspaikat"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt
@@ -13412,7 +13490,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/meeting_places.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Name"
 msgstr "Nimi"
@@ -13428,6 +13506,12 @@ msgstr "Nimi (A–Ö)"
 #, fuzzy
 msgid "Name (optional)"
 msgstr "Nimi (valinnainen)"
+
+#. interface
+#: crates/ui-egui/src/meeting_places.rs
+#, fuzzy
+msgid "Name only"
+msgstr "Vain nimi"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -14796,7 +14880,7 @@ msgid "Not verified"
 msgstr "Ei vahvistettu"
 
 #. android, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/notes.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/notes.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_places.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Notes"
 msgstr "Muistiinpanot"
@@ -15388,6 +15472,12 @@ msgstr "Verkossa"
 #, fuzzy
 msgid "Online Archive – {address}"
 msgstr "Verkkoarkisto – {address}"
+
+#. interface, name
+#: crates/ui-egui/src/meeting_places.rs
+#, fuzzy
+msgid "Online account"
+msgstr "Verkkotili"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -16715,6 +16805,12 @@ msgstr "Vaaleanpunainen"
 msgid "Pinned"
 msgstr "Kiinnitetty"
 
+#. interface
+#: crates/ui-egui/src/meeting_places.rs
+#, fuzzy
+msgid "Places"
+msgstr "Paikat"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17570,7 +17666,7 @@ msgid "Reminders Window"
 msgstr "Muistutusikkuna"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/forms/junk.rs crates/ui-egui/src/meeting_places.rs crates/ui-egui/src/open_shared.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Remove"
 msgstr "Poista"
@@ -17893,8 +17989,8 @@ msgstr "Poistetaanko {format}-avaimesi ({who}) tästä tietokoneesta? Se poistet
 msgid "Remove {domain}"
 msgstr "Poista {domain}"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/meeting_places.rs
 #, fuzzy
 msgid "Remove {name}"
 msgstr "Poista {name}"
@@ -18397,6 +18493,12 @@ msgstr "Oikea"
 msgid "Right before or after: {items}"
 msgstr "Juuri ennen tai jälkeen: {items}"
 
+#. interface, name
+#: crates/ui-egui/src/meeting_places.rs
+#, fuzzy
+msgid "Room"
+msgstr "Huone"
+
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -18612,7 +18714,7 @@ msgid "Saturday"
 msgstr "lauantai"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_places.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Save"
 msgstr "Tallenna"
@@ -21955,6 +22057,12 @@ msgstr "Poista peruttu kokous kalenteristasi. Kenellekään ei kirjoiteta."
 msgid "Take this key off the card"
 msgstr "Poista tämä avain kortilta"
 
+#. interface
+#: crates/ui-egui/src/meeting_places.rs
+#, fuzzy
+msgid "Taken {from} – {to}"
+msgstr "Varattu {from} – {to}"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -22058,7 +22166,7 @@ msgid "Teams"
 msgstr "Teams"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/meeting_places.rs
 #, fuzzy
 msgid "Teams Meeting"
 msgstr "Teams-kokous"
@@ -22538,7 +22646,7 @@ msgid "The account's server forwards it."
 msgstr "Tilin palvelin välittää sen."
 
 #. interface
-#: crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_places.rs
 #, fuzzy
 msgid "The account's server has made this a Teams meeting, and it stays one"
 msgstr "Tilin palvelin on tehnyt tästä Teams-kokouksen, ja se pysyy sellaisena"
@@ -23566,6 +23674,12 @@ msgstr "Linkki on leikepöydällä: lähetä se organisaatiosi järjestelmänval
 #, fuzzy
 msgid "The linked GNOME account is no longer available."
 msgstr "linkitetty GNOME-tili ei ole enää käytettävissä."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/places.rs
+#, fuzzy
+msgid "The list holds at most {n} places."
+msgstr "Luettelossa voi olla enintään {n} paikkaa."
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -28406,7 +28520,7 @@ msgid "When {when}: {then}"
 msgstr "Kun {when}: {then}"
 
 #. interface
-#: crates/ui-egui/src/reading/invitation.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Where"
 msgstr "Missä"
@@ -37548,6 +37662,10 @@ msgstr "−Rivit"
 #~ msgid_plural "{n} Public keys were imported."
 #~ msgstr[0] "{n} julkinen avain tuotiin."
 #~ msgstr[1] "{n} julkista avainta tuotiin."
+
+#, fuzzy
+#~ msgid "Every place needs a name."
+#~ msgstr "Jokainen paikka tarvitsee nimen."
 
 #, fuzzy
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."

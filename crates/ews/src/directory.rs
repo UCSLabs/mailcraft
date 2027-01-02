@@ -17,7 +17,7 @@
 
 use mailcraft_model::contact_sync::{self, ContactField};
 use mailcraft_model::remote::{RemoteContact, RemoteEvent, RemoteEventKind};
-use mailcraft_model::{Address, Attendee, Freq, Importance, Labeled, PostalAddress, Recurrence, Response, ResponseOptions, ShowAs};
+use mailcraft_model::{Address, Attendee, Freq, GuestKind, Importance, Labeled, PostalAddress, Recurrence, Response, ResponseOptions, ShowAs};
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday};
 
 use crate::error::Error;
@@ -238,7 +238,7 @@ const LIST_FIELDS: [&str; 6] =
 
 /// What [`GetCalendarItems`] asks of each item beyond `AllProperties`: what a server leaves out of
 /// it (Grommunio's leaves out the body and the people invited) and what is MailCraft's own.
-const ITEM_FIELDS: [&str; 18] = [
+const ITEM_FIELDS: [&str; 19] = [
     "item:Body",
     "item:Categories",
     "item:ReminderIsSet",
@@ -249,6 +249,7 @@ const ITEM_FIELDS: [&str; 18] = [
     "calendar:UID",
     "calendar:RequiredAttendees",
     "calendar:OptionalAttendees",
+    "calendar:Resources",
     "calendar:StartTimeZone",
     "calendar:EndTimeZone",
     "calendar:OriginalStart",
@@ -920,7 +921,9 @@ fn attendees(node: &Node, name: &str, optional: bool) -> Vec<Attendee> {
                 "Decline" | "Declined" => Response::Declined,
                 _ => Response::None,
             };
-            Some(Attendee { address, optional, response })
+            // (`Resources` has the rooms, and whatever else is booked.)
+            let kind = if name == "Resources" { GuestKind::Room } else { GuestKind::Person };
+            Some(Attendee { address, optional, response, kind })
         })
         .collect()
 }
@@ -967,7 +970,7 @@ pub fn not_kept_whole(node: &Node, notes: bool, people: bool) -> Option<&'static
         }
     }
     if people {
-        for name in ["RequiredAttendees", "OptionalAttendees"] {
+        for name in ["RequiredAttendees", "OptionalAttendees", "Resources"] {
             let Some(list) = node.child_in(TYPES, name) else { continue };
             if list.children.len() > MAX_PEOPLE {
                 return Some("it has more people invited than are kept here");
@@ -1072,7 +1075,11 @@ fn read_calendar(node: &Node) -> Option<RemoteEvent> {
         start_zone: line(&start_zone, 64),
         end_zone: line(&end_zone, 64),
         organizer: organizer(node),
-        attendees: attendees(node, "RequiredAttendees", false).into_iter().chain(attendees(node, "OptionalAttendees", true)).collect(),
+        attendees: attendees(node, "RequiredAttendees", false)
+            .into_iter()
+            .chain(attendees(node, "OptionalAttendees", true))
+            .chain(attendees(node, "Resources", false))
+            .collect(),
         response,
         show_as,
         private: child_text(node, "Sensitivity") == "Private",
@@ -1377,14 +1384,17 @@ fn categories_element(categories: &[String]) -> Element {
         .fold(Element::new("t:Categories"), |list, name| list.child(Element::new("t:String").text(&line(name, MAX_CATEGORY))))
 }
 
-/// The people invited, as the two lists a server keeps (required, then optional), each only when
-/// it has somebody the server can name.
+/// The people invited, as the three lists a server keeps (required, optional, then what is
+/// booked), each only when it has somebody the server can name.
 fn attendee_lists(people: &[Attendee]) -> Vec<(&'static str, Vec<Element>)> {
-    [("t:RequiredAttendees", false), ("t:OptionalAttendees", true)]
+    let list_of = |a: &Attendee| match (a.kind.is_person(), a.optional) {
+        (true, false) => "t:RequiredAttendees",
+        (true, true) => "t:OptionalAttendees",
+        (false, _) => "t:Resources",
+    };
+    ["t:RequiredAttendees", "t:OptionalAttendees", "t:Resources"]
         .into_iter()
-        .map(|(name, optional)| {
-            (name, people.iter().filter(|a| a.optional == optional).take(MAX_PEOPLE).filter_map(|a| attendee_element(&a.address)).collect())
-        })
+        .map(|name| (name, people.iter().filter(|a| list_of(a) == name).take(MAX_PEOPLE).filter_map(|a| attendee_element(&a.address)).collect()))
         .filter(|(_, list): &(&str, Vec<Element>)| !list.is_empty())
         .collect()
 }
@@ -1988,7 +1998,11 @@ pub fn update_event(fields: &mailcraft_model::remote::EventFields, id: &str, cha
     }
     if let Some(people) = &fields.attendees {
         let mut lists = attendee_lists(people);
-        for (name, uri) in [("t:RequiredAttendees", "calendar:RequiredAttendees"), ("t:OptionalAttendees", "calendar:OptionalAttendees")] {
+        for (name, uri) in [
+            ("t:RequiredAttendees", "calendar:RequiredAttendees"),
+            ("t:OptionalAttendees", "calendar:OptionalAttendees"),
+            ("t:Resources", "calendar:Resources"),
+        ] {
             let field = match lists.iter().position(|(list, _)| *list == name) {
                 Some(at) => set(uri, lists.swap_remove(at).1.into_iter().fold(Element::new(name), Element::child)),
                 None => delete_field(uri),
@@ -2113,7 +2127,7 @@ pub fn read_uid(reply: &Reply) -> Result<(String, String), Error> {
 /// `GetItem` of an item's notes and people, as plain text: whether they can be written back
 /// ([`not_kept_whole`]).
 pub fn get_kept(id: &str) -> Element {
-    get_plain(id, &["item:Body", "calendar:RequiredAttendees", "calendar:OptionalAttendees"])
+    get_plain(id, &["item:Body", "calendar:RequiredAttendees", "calendar:OptionalAttendees", "calendar:Resources"])
 }
 
 /// `GetItem` of a contact's notes, as plain text: whether they can be written back

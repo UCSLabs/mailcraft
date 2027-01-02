@@ -258,6 +258,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("mail.dismissWarnings", r#"{"ids": [$message]}"#, Setup::None),
     ("mail.setOrganisationDomains", r#"{"domains": ["corvid.example"]}"#, Setup::None),
     ("file.options", "{}", Setup::None),
+    ("calendar.places", r#"{"places": [{"name": "Elm"}]}"#, Setup::None),
     ("sync.offline", "{}", Setup::None),
     ("sync.waitBeforeSending", r#"{"seconds": 10}"#, Setup::None),
     ("rules.add", r#"{"name": "x"}"#, Setup::None),
@@ -987,6 +988,18 @@ fn a_meeting_sent_is_the_one_in_the_window_the_question_named() {
     answer(&mut a, true);
     assert_eq!(rx.try_recv().unwrap()["ok"], true);
     assert!(crate::windows::told(&a, second));
+}
+
+#[test]
+fn a_meeting_sent_names_what_is_booked_and_not_another_booked_since() {
+    let mut a = app();
+    let (r, _) = agent(&mut a, "ui.openWindow", json!({"new": "meeting", "title": "Plan", "rooms": "Elm <elm@example.org>"}));
+    assert_eq!(r.unwrap()["ok"], true);
+    let (_, rx) = agent(&mut a, "ui.eventWindow", json!({"do": "send"}));
+    assert!(a.asking.front().unwrap().what.contains("1 person (elm@example.org)"), "{}", a.asking.front().unwrap().what);
+    a.windows.event_form_mut().unwrap().unbook_places();
+    answer(&mut a, true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], false);
 }
 
 #[test]

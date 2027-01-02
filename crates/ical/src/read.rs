@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use mailcraft_model::zoned::{instant_at, own_zones, wall_at};
-use mailcraft_model::{Address, Attendee, Event, Importance, OnlineMeeting, OnlineProvider, Response, ResponseOptions, ShowAs, Task};
+use mailcraft_model::{Address, Attendee, Event, GuestKind, Importance, OnlineMeeting, OnlineProvider, Response, ResponseOptions, ShowAs, Task};
 use mailcraft_time::{Date, DateTime, Timestamp, Zone};
 
 use crate::IcsFile;
@@ -596,7 +596,10 @@ impl EventBuilder {
                         "DECLINED" => Response::Declined,
                         _ => Response::None,
                     };
-                    self.attendees.push(Attendee { address, optional: matches!(role.as_str(), "OPT-PARTICIPANT" | "NON-PARTICIPANT"), response });
+                    let kind = line.param("CUTYPE").map(GuestKind::of_cutype).unwrap_or_default();
+                    // (A room that is a `NON-PARTICIPANT` is booked all the same.)
+                    let optional = kind.is_person() && matches!(role.as_str(), "OPT-PARTICIPANT" | "NON-PARTICIPANT");
+                    self.attendees.push(Attendee { address, optional, response, kind });
                     match line.param("RSVP").map(keyword).unwrap_or_default().as_str() {
                         "TRUE" => self.rsvp.0 = self.rsvp.0.saturating_add(1),
                         "FALSE" => self.rsvp.1 = self.rsvp.1.saturating_add(1),
@@ -961,10 +964,12 @@ END:VCALENDAR\r\n";
             [
                 ("Tomas Lindqvist", "tomas.lindqvist@example.org", false, Response::None),
                 ("Mei Tanaka", "mei.tanaka@example.org", true, Response::Tentative),
-                ("Room 4.12", "room-412@example.org", true, Response::Accepted),
+                ("Room 4.12", "room-412@example.org", false, Response::Accepted),
                 ("", "ibrahim@example.org", false, Response::Declined),
             ]
         );
+        let rooms: Vec<&str> = e.attendees.iter().filter(|a| a.kind == GuestKind::Room).map(|a| a.address.email.as_str()).collect();
+        assert_eq!(rooms, ["room-412@example.org"]);
         assert_eq!(e.reminder_minutes, Some(15));
         assert_eq!(e.show_as, ShowAs::Tentative);
         assert!(!e.private && !e.cancelled && e.recurrence.is_none() && e.exceptions.is_empty() && e.categories.is_empty());

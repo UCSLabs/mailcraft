@@ -282,6 +282,7 @@ const OPTIONS_LEFT_OUT: &[&str] = &[
     "mailboxHours",
     "markReadOnOpen",
     "offline",
+    "places",
     "quoteOnReply",
     "readDelay",
     "recentSearches",

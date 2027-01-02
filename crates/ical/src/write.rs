@@ -325,7 +325,8 @@ fn write_event(out: &mut String, e: &Event, stamp: &str, zone: Option<Zone>, of:
             Response::Tentative => "TENTATIVE",
             Response::Declined => "DECLINED",
         };
-        fold(out, &format!("ATTENDEE;ROLE={role};PARTSTAT={status}{}", person(&attendee.address)));
+        let kind = attendee.kind.cutype().map(|kind| format!("CUTYPE={kind};")).unwrap_or_default();
+        fold(out, &format!("ATTENDEE;{kind}ROLE={role};PARTSTAT={status}{}", person(&attendee.address)));
     }
     if let Some(minutes) = e.reminder_minutes {
         fold(out, "BEGIN:VALARM");
@@ -420,10 +421,25 @@ mod tests {
             end: at(2026, 10, 12, 10, 30),
             organizer: Some(Address::new("Okafor, Nadia", "nadia.okafor@example.org")),
             attendees: vec![
-                Attendee { address: Address::new("Tomas Lindqvist", "tomas.lindqvist@example.org"), optional: false, response: Response::None },
-                Attendee { address: Address::new("Mei \"MT\" Tanaka", "mei.tanaka@example.org"), optional: true, response: Response::Tentative },
-                Attendee { address: Address::new("", "ibrahim@example.org"), optional: false, response: Response::Declined },
-                Attendee { address: Address::new("Zoë: ops", "zoe@example.org"), optional: false, response: Response::Accepted },
+                Attendee {
+                    address: Address::new("Tomas Lindqvist", "tomas.lindqvist@example.org"),
+                    optional: false,
+                    response: Response::None,
+                    ..Default::default()
+                },
+                Attendee {
+                    address: Address::new("Mei \"MT\" Tanaka", "mei.tanaka@example.org"),
+                    optional: true,
+                    response: Response::Tentative,
+                    ..Default::default()
+                },
+                Attendee { address: Address::new("", "ibrahim@example.org"), optional: false, response: Response::Declined, ..Default::default() },
+                Attendee {
+                    address: Address::new("Zoë: ops", "zoe@example.org"),
+                    optional: false,
+                    response: Response::Accepted,
+                    ..Default::default()
+                },
                 Attendee::default(),
             ],
             recurrence: Some(Recurrence { interval: 2, by_day: vec![Weekday::Mon, Weekday::Wed], count: Some(8), ..Recurrence::every(Freq::Weekly) }),

@@ -402,7 +402,8 @@ fn contact_attendees(s: &mut Session, v: &Value) -> CmdResult {
     p::only(v, &["id", "discard"])?;
     let id = target(s, v)?;
     let e = s.mailbox.event(id).cloned().ok_or_else(|| fail("the event is gone"))?;
-    let to = others(s, e.organizer.iter().chain(e.attendees.iter().map(|a| &a.address)));
+    // (A room reads no mail.)
+    let to = others(s, e.organizer.iter().chain(e.attendees.iter().filter(|a| a.kind.is_person()).map(|a| &a.address)));
     if to.is_empty() {
         return Err(fail("nobody else is invited to this appointment"));
     }
@@ -424,7 +425,7 @@ fn respond_email(s: &mut Session, v: &Value) -> CmdResult {
         Some(b) => b.as_bool().ok_or_else(|| bad("`all` is true or false"))?,
     };
     let organizer = e.organizer.as_ref().filter(|o| o.is_valid() && !own(s, o)).ok_or_else(|| fail("this meeting has no organizer to write to"))?;
-    let rest = e.attendees.iter().map(|a| &a.address).filter(|_| all);
+    let rest = e.attendees.iter().filter(|a| all && a.kind.is_person()).map(|a| &a.address);
     let to = others(s, std::iter::once(organizer).chain(rest));
     message_about(s, &e, &to, re(&e.title))
 }
@@ -457,7 +458,7 @@ fn tracking(s: &mut Session, v: &Value) -> CmdResult {
             if let Some(c) = counts.get_mut(n) {
                 *c = c.saturating_add(1);
             }
-            json!({"name": one_line(&a.address.name, 120), "email": one_line(&a.address.email, 320), "optional": a.optional, "response": response_code(a.response)})
+            json!({"name": one_line(&a.address.name, 120), "email": one_line(&a.address.email, 320), "optional": a.optional, "kind": a.kind, "response": response_code(a.response)})
         })
         .collect();
     let [accepted, tentative, declined, none] = counts;

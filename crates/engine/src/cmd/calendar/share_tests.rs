@@ -69,9 +69,24 @@ fn week(s: &mut Session) -> (Id, Id, Id) {
             show_as: ShowAs::Tentative,
             organizer: Some(Address::new("Dana Fern", "dana@partner.example")),
             attendees: vec![
-                Attendee { address: Address::new("Eli Moss", "eli@partner.example"), optional: false, response: Response::Accepted },
-                Attendee { address: Address::new("Avery Quinn", "avery@lumen.example"), optional: false, response: Response::Tentative },
-                Attendee { address: Address::new("Fay Lin", "fay@partner.example"), optional: true, response: Response::Declined },
+                Attendee {
+                    address: Address::new("Eli Moss", "eli@partner.example"),
+                    optional: false,
+                    response: Response::Accepted,
+                    ..Default::default()
+                },
+                Attendee {
+                    address: Address::new("Avery Quinn", "avery@lumen.example"),
+                    optional: false,
+                    response: Response::Tentative,
+                    ..Default::default()
+                },
+                Attendee {
+                    address: Address::new("Fay Lin", "fay@partner.example"),
+                    optional: true,
+                    response: Response::Declined,
+                    ..Default::default()
+                },
             ],
             origin: mailcraft_model::Origin { guest: true, ..Default::default() },
             ..Default::default()
@@ -239,7 +254,10 @@ fn tracking_says_who_answered_how() {
     assert_eq!(t["counts"], json!({"accepted": 1, "tentative": 1, "declined": 1, "none": 0}));
     assert_eq!(t["organizer"]["email"], json!("dana@partner.example"));
     assert_eq!(t["organizes"], json!(false));
-    assert_eq!(t["attendees"][2], json!({"name": "Fay Lin", "email": "fay@partner.example", "optional": true, "response": "declined"}));
+    assert_eq!(
+        t["attendees"][2],
+        json!({"name": "Fay Lin", "email": "fay@partner.example", "optional": true, "kind": "person", "response": "declined"})
+    );
     assert!(s.run("calendar.tracking", &json!({"id": "x"})).is_err());
 }
 

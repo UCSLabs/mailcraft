@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::io::{Read, Seek};
 
-use mailcraft_model::{Address, Attendee, Event, Freq, Importance, JournalEntry, Note, Recurrence, Response, ShowAs, Task};
+use mailcraft_model::{Address, Attendee, Event, Freq, GuestKind, Importance, JournalEntry, Note, Recurrence, Response, ShowAs, Task};
 use mailcraft_pst::{Error as PstError, NamedMap, PropName, PropValue, Pst, Recur, recur};
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday, Zone};
 
@@ -360,7 +360,8 @@ fn people(m: &mailcraft_pst::Message, text: &Text, notes: &mut Vec<String>) -> (
         };
         // (PidTagRecipientType: 1 required, 2 optional, 3 a resource.)
         let optional = p.int(0x0C15) == Some(2);
-        list.push(Attendee { address, optional, response });
+        let kind = if p.int(0x0C15) == Some(3) { GuestKind::Room } else { GuestKind::Person };
+        list.push(Attendee { address, optional, response, kind });
     }
     (list, organizer)
 }

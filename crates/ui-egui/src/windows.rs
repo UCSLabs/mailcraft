@@ -365,6 +365,19 @@ impl Windows {
         self.showing((true, message))
     }
 
+    #[cfg(test)]
+    pub(crate) fn event_form(&self) -> Option<&crate::forms::EventForm> {
+        self.open.iter().find_map(|w| w.what.form()).and_then(Form::event)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn event_form_mut(&mut self) -> Option<&mut crate::forms::EventForm> {
+        self.open.iter_mut().find_map(|w| match &mut w.what {
+            What::Event { form, .. } => form.event_mut(),
+            _ => None,
+        })
+    }
+
     /// The messages of the mailbox open in windows of their own.
     pub(crate) fn messages(&self) -> Vec<Id> {
         self.open
@@ -1112,7 +1125,7 @@ pub(crate) fn event_window_people(app: &MailApp, p: &Value) -> Vec<String> {
     let wanted = mailcraft_engine::p::u64(p, "window");
     let form = app.windows.open.iter().rev().filter(|w| wanted.is_none_or(|id| w.id == id)).find_map(|w| w.what.form().and_then(Form::event));
     let Some(meeting) = form.map(|f| f.meeting()) else { return Vec::new() };
-    meeting.required.iter().chain(meeting.optional.iter()).map(|a| a.email.clone()).collect()
+    meeting.required.iter().chain(meeting.optional.iter()).chain(meeting.places.iter()).map(|a| a.email.clone()).collect()
 }
 
 /// What the window an agent's `id` (`ui.eventWindow`, `ui.closeWindow`) with `p` is about has in it,
@@ -1146,7 +1159,7 @@ pub(crate) struct Seen {
 pub(crate) fn seen(app: &MailApp) -> Seen {
     let people = |w: &Open| {
         let meeting = w.what.form().and_then(Form::event).map(|f| f.meeting());
-        meeting.map(|m| m.required.iter().chain(m.optional.iter()).map(|a| a.email.clone()).collect()).unwrap_or_default()
+        meeting.map(|m| m.required.iter().chain(m.optional.iter()).chain(m.places.iter()).map(|a| a.email.clone()).collect()).unwrap_or_default()
     };
     Seen {
         windows: app.windows.open.iter().map(|w| (w.id, w.what.subject(), w.what.compose(), people(w))).collect(),
@@ -1182,9 +1195,18 @@ fn event_window(app: &mut MailApp, p: &Value) -> Result<Value, String> {
         None => None,
     };
     if let Some(schedule) = p.get("freeBusy").filter(|v| !v.is_null()) {
-        let meeting = app.windows.open.get(at).and_then(|w| w.what.form()).and_then(Form::event).map(|form| form.meeting());
-        let Some(meeting) = meeting else { return Err(tl!("No appointment is open in a window of its own").to_string()) };
-        crate::scheduling::stand_in(app, &meeting, schedule)?;
+        let form = app.windows.open.get(at).and_then(|w| w.what.form()).and_then(Form::event);
+        let meeting = form.map(|form| (form.meeting(), form.places_asked(&app.session)));
+        let Some((meeting, places)) = meeting else { return Err(tl!("No appointment is open in a window of its own").to_string()) };
+        let said = crate::scheduling::stand_in(app, &meeting, schedule);
+        // (The places the Where line asks about are questions of their own; with one of them,
+        // nobody need be invited yet.)
+        if places.is_empty() {
+            said?;
+        }
+        for asked in places {
+            app.free_busy_stand_in(meeting.calendar, &asked, meeting.day, schedule)?;
+        }
     }
     let Some(window) = app.windows.open.get_mut(at) else { return Err(tl!("No appointment is open in a window of its own").to_string()) };
     let mut closed = false;

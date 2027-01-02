@@ -254,6 +254,11 @@ pub(crate) const NAMING_PARAMS: &[&str] = &[
     "file",
     // A picture's address in a message (`mail.savePicture`'s `cid:`).
     "src",
+    // What the owner's places say of themselves (`calendar.places`, read and written back whole).
+    "about",
+    "choices",
+    "rooms",
+    "detail",
     "remote",
     "parent",
     "gone",
