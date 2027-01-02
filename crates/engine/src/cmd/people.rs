@@ -43,7 +43,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"query"?: string, "account"?: "all" | "here" | number, "folder"?: number (a contacts folder people.folders lists, of that account)} (default: what the list shows, the folder it shows alone; naming an account lists all of its folders unless a folder is given; 0 is "here") — {"account", "folder": the folder listed alone, or null, "contacts": [{…, "folder": its contacts folder, 0 on this computer, "hasPicture": whether the contact has a picture}]}"#),
         CommandSpec::new("people.folders", "List Contacts Folders", "People", list_folders)
             .reads()
-            .params(r#"{"account"?: "all" | "here" | number} (default: what the list shows; an account whose contacts aren't read from its server is refused, as by people.list) — the contacts folders kept there, as the accounts' servers list them, in the folder pane's order of the accounts: {"account", "folders": [{"id", "name", "account", "accountName": (the account's name, or its address while it has none), "owner": "own" | "mailbox" | "person", "address"?: (a shared one's address, only there), "writable": bool (false: it may be shown, never changed here), "shown": bool (view.peopleFolder shows this one alone)}]}; contacts kept on this computer belong to no folder and are not listed"#),
+            .params(r#"{"account"?: "all" | "here" | number} (default: what the list shows; an account whose contacts aren't read from its server is refused, as by people.list) — the contacts folders kept there, as the accounts' servers list them, in the folder pane's order of the accounts: {"account", "folders": [{"id", "name", "account", "accountName": (the account's name, or its address while it has none), "owner": "own" | "mailbox" | "person" | "public", "address"?: (a shared one's address, only there), "writable": bool (false: it may be shown, never changed here), "shown": bool (view.peopleFolder shows this one alone)}]}; contacts kept on this computer belong to no folder and are not listed"#),
         CommandSpec::new("people.search", "Search People", "Home › Find", search).pure().params(r#"{"query": string}"#),
         CommandSpec::new("people.favorite", "Add to Favorites", "Home › Actions", favorite)
             .params(r#"{"value"?: bool (default: toggle), "id"?: number}"#)
@@ -639,6 +639,7 @@ fn list_folders(s: &mut Session, v: &Value) -> CmdResult {
                 mailcraft_model::contact_sync::FolderOwner::Own => ("own", None),
                 mailcraft_model::contact_sync::FolderOwner::Mailbox(address) => ("mailbox", Some(address.as_str())),
                 mailcraft_model::contact_sync::FolderOwner::Person(address) => ("person", Some(address.as_str())),
+                mailcraft_model::contact_sync::FolderOwner::Public => ("public", None),
             };
             let mut row = json!({
                 "id": f.id, "name": f.name, "account": f.account, "accountName": a.name_or_address(),
