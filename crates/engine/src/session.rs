@@ -1519,9 +1519,15 @@ impl Prefs {
     pub const ANY_KIND: &'static str = "any";
 
     /// How a collapsed group is kept (#2289): its kind ([`SortBy::group_kind`], or `pinned` or
-    /// `date`), then its heading.
+    /// `date`), then its heading. A sender's is in lower case, so that the group stays collapsed
+    /// whatever capitals its newest mail has the name in (#3539), and so is one from before kinds,
+    /// which may be a sender's.
     pub fn group_key(kind: &str, heading: &str) -> String {
-        format!("{kind}:{heading}")
+        match kind {
+            // "İ" alone gets longer in lower case: kept as one character, a heading that fits still fits.
+            "from" | Self::ANY_KIND => format!("{kind}:{}", crate::list::fold(heading).replace("i\u{307}", "\u{130}")),
+            _ => format!("{kind}:{heading}"),
+        }
     }
 
     /// The kind and heading of a group as it is kept, or no kind for a heading kept alone, without
@@ -1568,7 +1574,7 @@ impl Prefs {
     /// How the group of `key` can be kept from before kinds (#2289): as `any:` and its heading,
     /// as a settings file of a MailCraft from before kinds is read; and as its heading alone,
     /// where that can't be read as another kind and heading.
-    fn kept_before(key: &str) -> Vec<String> {
+    pub(crate) fn kept_before(key: &str) -> Vec<String> {
         let (kind, heading) = Self::split_group_key(key);
         if kind.is_none() || kind == Some(Self::ANY_KIND) {
             return Vec::new();
@@ -1618,6 +1624,14 @@ impl Prefs {
         // that keep something (#1318).
         for groups in self.collapsed_groups.values_mut() {
             groups.retain(|g| Self::fits(g));
+            // Senders kept with their capitals, by a MailCraft from before #3539, or as a heading alone.
+            *groups = std::mem::take(groups)
+                .into_iter()
+                .map(|g| match Self::split_group_key(&g) {
+                    (Some(kind), heading) => Self::group_key(kind, heading),
+                    (None, heading) => Self::group_key(Self::ANY_KIND, heading),
+                })
+                .collect();
         }
         self.collapsed_groups.retain(|_, groups| !groups.is_empty());
         let keep: std::collections::HashSet<Id> = self.collapsed_groups.keys().copied().take(Self::COLLAPSED_FOLDERS).collect();

@@ -432,7 +432,7 @@ fn what_a_settings_file_holds_is_cut_to_the_caps() {
     prefs.cap_collapsed();
     assert_eq!(prefs.collapsed_groups[&1].len(), Prefs::COLLAPSED_GROUPS, "the folder's own cap");
     assert!(!prefs.collapsed_groups.contains_key(&2), "a heading too long takes no place at all");
-    assert_eq!(prefs.collapsed_groups[&3], BTreeSet::from(["Today".to_string()]), "and the rest is untouched");
+    assert_eq!(prefs.collapsed_groups[&3], BTreeSet::from([Prefs::group_key(Prefs::ANY_KIND, "Today")]), "and the rest is kept");
     assert!(prefs.collapsed_count() <= Prefs::COLLAPSED_TOTAL);
 }
 
@@ -1264,8 +1264,83 @@ fn headings_too_long_take_no_folders_place() {
     let last = Prefs::COLLAPSED_FOLDERS as Id + 10;
     prefs.collapsed_groups.insert(last, BTreeSet::from(["Today".to_string()]));
     prefs.cap_collapsed();
-    assert_eq!(prefs.collapsed_groups.get(&last), Some(&BTreeSet::from(["Today".to_string()])), "{:?}", prefs.collapsed_groups.len());
+    assert_eq!(
+        prefs.collapsed_groups.get(&last),
+        Some(&BTreeSet::from([Prefs::group_key(Prefs::ANY_KIND, "Today")])),
+        "{:?}",
+        prefs.collapsed_groups.len()
+    );
     assert_eq!(prefs.collapsed_groups.len(), 1);
+}
+
+/// One sender whose name comes in different capitals is one group (#3539), collapsed whole by any
+/// of its messages, and still collapsed when newer mail has the name in other capitals.
+#[test]
+fn a_sender_written_in_other_capitals_is_one_group() {
+    let (mut s, _) = inbox();
+    let folder = s.view.folder;
+    let account = s.mailbox.folder(folder).unwrap().account;
+    let add = |s: &mut Session, name: &str, at: i64| {
+        let from = mailcraft_model::Address::new(name, "quinn@example.org");
+        let m = mailcraft_model::Message { folder, account, from, date: at, received: at, ..Default::default() };
+        let id = s.mailbox.add_message(m).unwrap();
+        s.mailbox_changed();
+        id
+    };
+    add(&mut s, "Quinn Example", now() - 60);
+    let middle = add(&mut s, "quinn example", now() - 120);
+    add(&mut s, "Quinn Example", now() - 180);
+    run(&mut s, "view.sort", json!({"by": "from"}));
+    let quinn = |s: &mut Session| groups(&s.rows()).into_iter().filter(|(g, _)| g.eq_ignore_ascii_case("quinn example")).collect::<Vec<_>>();
+    assert_eq!(quinn(&mut s), [("Quinn Example".to_string(), 3)]);
+
+    let answer = run(&mut s, "view.collapseGroup", json!({"id": middle}));
+    assert_eq!(answer["collapsed"], json!(["Quinn Example"]), "named as the list heads it");
+    let folded = |s: &mut Session| s.rows().iter().filter_map(|r| r.folded).collect::<Vec<_>>();
+    assert_eq!(folded(&mut s), [3]);
+    add(&mut s, "QUINN EXAMPLE", now());
+    assert_eq!(quinn(&mut s), [("QUINN EXAMPLE".to_string(), 4)]);
+    assert_eq!(folded(&mut s), [4], "newer mail doesn't open the group");
+    run(&mut s, "view.expandGroup", json!({"group": "QUINN EXAMPLE"}));
+    assert_eq!(folded(&mut s), [] as [usize; 0]);
+}
+
+/// A sender's group a MailCraft from before #3539 kept collapsed, with the capitals of its name,
+/// is collapsed still.
+#[test]
+fn a_sender_kept_with_capitals_stays_collapsed() {
+    for (field, kept) in [("collapsedGroupKeys", "from:Quinn Example"), ("collapsedGroupKeys", "Quinn Example"), ("collapsedGroups", "Quinn Example")]
+    {
+        let mut read: Prefs = serde_json::from_value(json!({field: {"1": [kept]}})).unwrap();
+        read.cap_collapsed();
+        assert!(read.is_collapsed(1, &Prefs::group_key("from", "Quinn Example")), "{field} {kept}: {:?}", read.collapsed_groups);
+    }
+}
+
+/// Lower case can make a name longer: one that could be kept as it was can be kept still (#3539).
+#[test]
+fn a_sender_longer_in_lower_case_stays_collapsed() {
+    let name = "\u{130}".repeat(200);
+    let key = Prefs::group_key("from", &name);
+    for kept in [key.clone(), format!("from:{name}")] {
+        let mut read: Prefs = serde_json::from_value(json!({"collapsedGroupKeys": {"1": [kept]}})).unwrap();
+        read.cap_collapsed();
+        assert!(read.is_collapsed(1, &key), "{:?}", read.collapsed_groups);
+    }
+    let long = "\u{130}".repeat(199);
+    assert_ne!(Prefs::group_key("from", &format!("{long}a")), Prefs::group_key("from", &format!("{long}b")), "two senders, two groups");
+}
+
+/// A group kept from before kinds is answered as the list heads it too (#3539).
+#[test]
+fn a_group_kept_before_kinds_is_answered_as_headed() {
+    let (mut s, group) = inbox();
+    let folder = s.view.folder;
+    s.prefs.collapsed_groups.insert(folder, BTreeSet::from([Prefs::group_key(Prefs::ANY_KIND, &group)]));
+    let other = groups(&s.rows()).into_iter().map(|(g, _)| g).find(|g| *g != group).expect("a second group");
+    let answer = run(&mut s, "view.collapseGroup", json!({"group": other}));
+    let collapsed: BTreeSet<&str> = answer["collapsed"].as_array().unwrap().iter().filter_map(|g| g.as_str()).collect();
+    assert_eq!(collapsed, BTreeSet::from([group.as_str(), other.as_str()]));
 }
 
 /// A named heading that isn't one of the list's is refused (#1318 review): kept, it would be
