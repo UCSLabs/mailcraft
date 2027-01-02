@@ -250,16 +250,60 @@ fn others_folders_are_a_subtree_with_dots_too() {
     assert_eq!(tree.iter().filter(|(_, _, _, kind)| *kind == Inbox).count(), 1);
 }
 
-/// What can be told without a NAMESPACE answer is as before: a server that doesn't name its
-/// namespaces has nothing of anyone else's told apart, and nothing is made above its folders.
+/// A server that doesn't name its namespaces has nothing of anyone else's told apart: its folders
+/// lie in a tree as the account's own do (#2268), and none is said to be the account's own.
 #[test]
-fn without_namespaces_nothing_is_made_above() {
+fn without_namespaces_the_folders_lie_in_a_tree_too() {
     let mut world = dovecot('/');
     world.namespace = None;
     let imap = Fake::imap(world);
     let result = sync(&request(&imap));
     assert!(result.errors.is_empty(), "{:?}", result.errors);
-    assert!(!result.listed.iter().any(|f| f.remote == "shared" || f.remote == "shared/bob"));
+    assert_whole(&result.listed, '/');
+    let holds: Vec<&str> = result.listed.iter().filter(|f| f.holds_only).map(|f| f.remote.as_str()).collect();
+    assert_eq!(holds, ["shared", "shared/alice", "shared/bob", "Public"], "{:?}", tree(&result.listed));
+    assert!(result.listed.iter().all(|f| f.theirs));
+}
+
+/// The levels above the account's own folders (#2268): made whether the server lists them as
+/// closed or not at all, the account's own as what they hold is; none for the Inbox, however it is
+/// spelt and listed or not, nor above a standard folder.
+#[test]
+fn the_accounts_own_folders_lie_in_levels_that_are_not_read() {
+    let own = |name: &str, flags: &[&str]| Mailbox {
+        name: name.into(),
+        raw: name.into(),
+        delimiter: Some('.'),
+        flags: flags.iter().map(|f| f.to_string()).collect(),
+    };
+    let mailboxes = [
+        own("Inbox.A.B.x", &[]),
+        own("INBOX.A.B", &["\\Noselect"]),
+        own("INBOX.A.B.y", &[]),
+        own("Shut.Bin", &["\\Trash"]),
+        own("Old.Sent.2019", &[]),
+    ];
+    let others = Others::default();
+    for inbox in [true, false] {
+        let mut mailboxes = mailboxes.to_vec();
+        if inbox {
+            mailboxes.push(own("INBOX", &[]));
+        }
+        let plan = planned(&mailboxes, &[], false, &others);
+        let listed = listed(&plan, &others, false);
+        assert!(listed.iter().all(|f| !f.theirs));
+        let at = |remote: &str| listed.iter().find(|f| f.remote == remote).map(|f| (f.parent.as_str(), f.name.as_str(), f.holds_only));
+        assert_eq!(at("INBOX"), inbox.then_some(("", "INBOX", false)));
+        assert_eq!(at("INBOX.A"), Some(("INBOX", "A", true)));
+        assert_eq!(at("INBOX.A.B"), Some(("INBOX.A", "B", true)));
+        assert_eq!(at("INBOX.A.B.y"), Some(("INBOX.A.B", "y", false)));
+        assert_eq!(at("Inbox.A"), Some(("INBOX", "A", true)));
+        assert_eq!(at("Inbox.A.B.x"), Some(("Inbox.A.B", "x", false)));
+        assert_eq!(at("Shut.Bin"), Some(("Shut", "Bin", false)));
+        assert_eq!(at("Shut"), None);
+        assert_eq!(at("Old"), Some(("", "Old", true)));
+        assert_eq!(at("Old.Sent.2019"), Some(("Old.Sent", "2019", false)));
+    }
 }
 
 /// Hostile namespaces and names: a namespace with no prefix takes in nothing, `INBOX` is never
@@ -381,8 +425,8 @@ fn a_refused_or_failed_namespace_question() {
     let imap = Fake::imap(world);
     let result = sync(&request(&imap));
     assert!(result.errors.is_empty(), "{:?}", result.errors);
-    assert!(!result.listed.iter().any(|f| f.remote == "shared/alice"), "nothing is made above others' folders");
-    // Its parent is named by its path, which isn't listed: it is shown at the top under it.
+    // The level above it, listed as closed, holds it as one of the account's own does (#2268).
+    assert!(result.listed.iter().any(|f| f.remote == "shared/alice" && f.holds_only));
     assert!(result.listed.iter().any(|f| f.remote == "shared/alice/INBOX" && f.parent == "shared/alice"));
     assert!(result.folders.iter().any(|f| f.remote == "shared/alice/INBOX"));
 

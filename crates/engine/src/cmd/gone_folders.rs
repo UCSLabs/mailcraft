@@ -356,7 +356,8 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
             f.remote.clear();
             (f.uid_validity, f.uid_seen, f.uid_from, f.uid_gaps, f.imap_status) = (0, 0, 0, Vec::new(), None);
             (f.failing, f.whole, f.server, f.unlisted, f.unlisted_runs) = (Default::default(), None, None, false, 0);
-            (f.awaiting_listing, f.gmail_sorted_at) = (false, 0);
+            // (A level that only held others is a folder like any other on this computer.)
+            (f.awaiting_listing, f.gmail_sorted_at, f.holds_only) = (false, 0, false);
         }
         for id in staying_mail {
             if let Ok(m) = mb.message_mut(id) {
