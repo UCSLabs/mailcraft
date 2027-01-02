@@ -447,6 +447,7 @@ fn the_case_of_an_address_is_no_other_user_and_that_of_a_name_is() {
         a.adopt_password(id, "of-the-first".into());
         a.remember("password", id, "of-the-first");
         a.execute("account.edit", json!({"id": id, "username": then})).unwrap();
+        written(&mut a);
         assert_eq!((a.passwords.contains_key(&id), store.holds("of-the-first")), (stays, usize::from(stays)), "{then}");
     }
 }
