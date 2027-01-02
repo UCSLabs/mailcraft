@@ -189,6 +189,69 @@ fn zones_nobody_knows_are_said_and_nothing_is_guessed() {
     assert_eq!((file.events.len(), file.notes.len()), (500, 20));
 }
 
+/// A name with commas, semicolons or backslashes is written with backslashes before them where the
+/// zone is defined, and without them where a time names it (#3674).
+#[test]
+fn a_zone_is_found_by_a_name_with_commas_in_it() {
+    let berlin = zone("Europe/Berlin");
+    let long = format!("(UTC+01:00) {}", "Aa, ".repeat(50));
+    for name in [
+        "(UTC+01:00) Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna",
+        "(UTC+01:00) Here; there",
+        "(UTC+01:00) Offices\\Vienna",
+        "(UTC+01:00) Offices\\north, new",
+        "(UTC+01:00) Offices\\, new",
+        long.trim_end_matches([',', ' ']),
+    ] {
+        let escaped = name.replace('\\', "\\\\").replace(',', "\\,").replace(';', "\\;");
+        // As the standard has it; and by programs that escape both or neither.
+        for (defined, named) in [(escaped.as_str(), name), (escaped.as_str(), escaped.as_str()), (name, name)] {
+            let definition = BERLIN.replace("W. Europe Standard Time", defined);
+            let text = format!(
+                "BEGIN:VCALENDAR\r\n{definition}BEGIN:VEVENT\r\nDTSTART;TZID=\"{named}\":20260715T160000\r\nEND:VEVENT\r\n\
+BEGIN:VEVENT\r\nDTSTART;TZID=\"{}\":20260115T160000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+                named.to_ascii_uppercase()
+            );
+            let file = read_in(&text, berlin);
+            let starts: Vec<DateTime> = file.events.iter().map(|e| e.start).collect();
+            assert_eq!(starts, [at(2026, 7, 15, 16, 0), at(2026, 1, 15, 16, 0)], "{defined} | {named}");
+            assert!(file.notes.is_empty(), "{:?}", file.notes);
+        }
+    }
+}
+
+/// A backslash that belongs to a name tells it from the same name without one.
+#[test]
+fn two_zones_that_differ_by_a_backslash_are_two() {
+    let define = |name: &str, offset: &str| {
+        format!(
+            "BEGIN:VTIMEZONE\r\nTZID:{name}\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:{offset}\r\nTZOFFSETTO:{offset}\r\n\
+END:STANDARD\r\nEND:VTIMEZONE\r\n"
+        )
+    };
+    let event = |name: &str| format!("BEGIN:VEVENT\r\nDTSTART;TZID={name}:20260715T120000\r\nEND:VEVENT\r\n");
+    let zones = define(r"Offices\\Vienna", "+0100") + &define("OfficesVienna", "+0200");
+    let text = format!("BEGIN:VCALENDAR\r\n{zones}{}{}END:VCALENDAR\r\n", event(r"Offices\Vienna"), event("OfficesVienna"));
+    let starts: Vec<DateTime> = read_in(&text, Zone::UTC).events.iter().map(|e| e.start).collect();
+    assert_eq!(starts, [at(2026, 7, 15, 11, 0), at(2026, 7, 15, 10, 0)]);
+}
+
+#[test]
+fn a_zone_that_isnt_known_is_named_without_the_backslashes_of_the_file() {
+    let file =
+        read_in("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;TZID=\"Here\\, there\":20260715T120000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", Zone::UTC);
+    assert!(file.notes.iter().any(|note| note.contains("\"Here, there\"")), "{:?}", file.notes);
+}
+
+#[test]
+fn a_backslash_of_a_zones_own_is_in_what_is_said_of_it() {
+    let zones = "BEGIN:VTIMEZONE\r\nTZID:Offices\\\\\\,Vienna\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:+0317\r\nTZOFFSETTO:+0317\r\n\
+END:STANDARD\r\nEND:VTIMEZONE\r\n";
+    let event = "BEGIN:VEVENT\r\nDTSTART;TZID=\"Offices\\,Vienna\":20260715T120000\r\nEND:VEVENT\r\n";
+    let file = read_in(&format!("BEGIN:VCALENDAR\r\n{zones}{event}END:VCALENDAR\r\n"), Zone::UTC);
+    assert!(file.notes.iter().any(|note| note.contains("\"Offices\\,Vienna\" is defined in the file")), "{:?}", file.notes);
+}
+
 #[test]
 fn whole_days_are_days_in_every_zone() {
     for name in ["Pacific/Kiritimati", "Pacific/Pago_Pago", "Europe/Berlin"] {
