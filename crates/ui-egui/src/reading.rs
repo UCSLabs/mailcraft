@@ -1287,7 +1287,7 @@ fn held_menu(ui: &mut Ui, app: &mut MailApp, window: u64, index: usize) {
         (tl_later!("Save All Attachments…"), "ui.saveAllWindowAttachments", json!({"window": window})),
     ];
     for (label, command, params) in entries {
-        if ui.add(egui::Button::new(tl!(label)).min_size(vec2(190.0, 0.0))).clicked() {
+        if crate::widgets::menu_row(ui, true, egui::Button::new(tl!(label))).clicked() {
             app.windows.asked.push((command, params));
             ui.close();
         }

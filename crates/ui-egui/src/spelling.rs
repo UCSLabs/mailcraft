@@ -249,12 +249,13 @@ impl Suggestions {
     }
 
     pub(crate) fn show(&self, ui: &mut Ui, chosen: &mut Option<Choice>) -> bool {
+        use crate::widgets::plain_menu_row;
         let mut keyboard = false;
         if self.words.is_empty() {
             ui.label(tl!("No spelling suggestions"));
         }
         for word in &self.words {
-            let response = ui.button(word);
+            let response = plain_menu_row(ui, egui::Button::new(word));
             keyboard |= response.has_focus();
             if response.clicked() {
                 *chosen = Some(Choice::Replace(word.clone()));
@@ -262,13 +263,13 @@ impl Suggestions {
             }
         }
         ui.separator();
-        let ignore = ui.button(tl!("Ignore All"));
+        let ignore = plain_menu_row(ui, egui::Button::new(tl!("Ignore All")));
         keyboard |= ignore.has_focus();
         if ignore.clicked() {
             *chosen = Some(Choice::IgnoreAll);
             ui.close();
         }
-        let add = ui.button(tl!("Add to Dictionary"));
+        let add = plain_menu_row(ui, egui::Button::new(tl!("Add to Dictionary")));
         keyboard |= add.has_focus();
         if add.clicked() {
             *chosen = Some(Choice::Add);
@@ -292,7 +293,7 @@ pub(crate) fn review(ui: &mut Ui, app: &mut MailApp) {
     // The key and this item open the walkthrough. A script's `review.spelling` does not: it runs
     // the engine command (`MailApp::execute` never asks `input_dialog`).
     crate::widgets::mi(ui, app, "Check Spelling…", "review.spelling", json!({}));
-    if ui.add(egui::Button::new(tl!("Custom Dictionary…")).min_size(egui::vec2(190.0, 0.0))).clicked() {
+    if crate::widgets::menu_row(ui, true, egui::Button::new(tl!("Custom Dictionary…"))).clicked() {
         ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("backstage-show-spelling"), true));
         let _ = app.run("ui.backstage", json!({"value": true, "page": "options"}));
         ui.close();
@@ -308,7 +309,7 @@ pub(crate) fn review(ui: &mut Ui, app: &mut MailApp) {
     let mut languages = host.locales();
     languages.sort_unstable();
     languages.dedup();
-    ui.menu_button(tl!("Spelling language"), |ui| {
+    crate::widgets::sub_menu(ui, None, None, tl!("Spelling language"), |ui| {
         egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
             let choices = [(String::new(), tl!("Automatic").to_string()), (OFF.to_string(), tl!("Off").to_string())];
             for (tag, name) in choices.into_iter().chain(languages.into_iter().map(|tag| (tag.clone(), locale_name(&tag)))) {
@@ -331,7 +332,7 @@ pub(crate) fn review(ui: &mut Ui, app: &mut MailApp) {
             ui.close();
         }
         if let Some((issue, start)) = editor::selected_spelling(app, ui.ctx(), &locale) {
-            ui.menu_button(tl!("Spelling suggestions"), |ui| {
+            crate::widgets::sub_menu(ui, None, None, tl!("Spelling suggestions"), |ui| {
                 let Some(host) = app.services.spelling.as_deref() else { return };
                 let key = editor::id(app).with("review-suggestions");
                 let now = ui.input(|input| input.time);
