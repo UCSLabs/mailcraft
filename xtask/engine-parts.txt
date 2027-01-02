@@ -6,6 +6,7 @@
 base:
   arrivals.rs
   attext.rs
+  cmd/from_file.rs
   cmd/mod.rs
   columns.rs
   composing.rs
@@ -28,13 +29,16 @@ base:
   store_convert.rs
   store_export.rs
   store_index.rs
+  store_own.rs
   store_pack.rs
   store_seal.rs
   store_stream.rs
   test_support.rs
   undo.rs
+  undo_outbox.rs
   unified.rs
   unpushed_cache.rs
+  within.rs
   words.rs
 
 pim: base
@@ -137,6 +141,7 @@ servers: base pim mail
   cmd/sync_progress.rs
   cmd/thread_ids.rs
   cmd/unmarked_drafts.rs
+  cmd/went_up.rs
   cmd/zimbra_down.rs
   cmd/zimbra_mail.rs
 

@@ -799,7 +799,7 @@ fn rules_and_accounts() {
     run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "subject": "Queued", "account": a}));
     assert_eq!(run(&mut s, "compose.send", json!({}))["queued"], true);
     let req = cmd::account::sync_request(&s, a).unwrap();
-    assert_eq!((req.outbox.len(), req.folders.len(), req.password.as_str()), (1, 7, ""));
+    assert_eq!((req.outbox.len(), req.folders.len(), req.password.as_str()), (1, 6, ""), "all but the Outbox, which no server has");
     assert_eq!(run(&mut s, "sync.request", json!({"account": a}))["outbox"][0]["subject"], "Queued");
 }
 
@@ -3579,6 +3579,8 @@ fn files_round_trip() {
     run(&mut s, "file.new", json!({}));
     assert_eq!((s.mailbox.messages.len(), s.can_undo(), s.dirty), (0, false, false));
     run(&mut s, "file.open", json!({"name": "mailbox.mailcraft", "data": saved["data"]}));
+    // (From bytes anybody may have made, so what came with them is noted.)
+    (s.mailbox.from_file, s.mailbox.mail_from_file) = Default::default();
     assert!(s.mailbox == before);
     assert!(s.run("file.open", &json!({"name": "x.mailcraft", "data": "bm9wZQ=="})).is_err());
     assert!(s.mailbox == before);

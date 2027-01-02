@@ -69,6 +69,7 @@ pub fn registry() -> Registry {
     v.extend(graph_switch::specs());
     v.extend(graph_send::specs());
     v.extend(remote::specs());
+    v.extend(from_file::specs());
     v.extend(tasks_remote::specs());
     v.extend(contacts_remote::specs());
     v.extend(contacts_move::specs());

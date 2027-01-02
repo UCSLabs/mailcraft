@@ -111,6 +111,7 @@ class ShareIntakeTest {
         assertEquals("evil.exe", safeShareName("C:\\Users\\a\\evil.exe"))
         assertEquals("a b.txt", safeShareName("a\u0000 b\r\n.txt"))
         assertEquals("fdp.exe", safeShareName("\u202Efdp.exe"))
+        assertEquals("fdp.exe", safeShareName("fdp\u2028.e\u2029xe"))
         assertEquals("report.pdf", safeShareName("  ..report.pdf.. "))
         assertEquals("attachment", safeShareName(null))
         assertEquals("attachment", safeShareName(""))

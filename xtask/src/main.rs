@@ -25,6 +25,7 @@ mod release_key;
 mod release_notes;
 mod spdx;
 mod stats;
+mod temp_folder;
 mod test_files;
 mod test_parts;
 mod text_part;
@@ -56,6 +57,9 @@ commands:
                   says so; what a message says is `Message::shown_text()` (GHSA-xh67-66vf-wmp6)
   account-list    code outside crates/model asks crates/model/src/accounts.rs about accounts; the older reads of
                   `mailbox.accounts` are listed in xtask/account-list-readers.txt, to be brought down (#775)
+  temp-folder     code outside the tests names the system's temporary folder only where
+                  xtask/temp-folder-uses.txt says so; what is the owner's goes through
+                  `own_temp::TempPlace`
   layers          enforce the crate dependency layering (docs/architecture.md)
   engine-parts    a part of the engine names only what is in the parts it stands on (docs/architecture.md); the older
                   ties are listed in xtask/engine-ties.txt, to be undone (#2688)
@@ -72,7 +76,7 @@ commands:
   deny            cargo deny check (advisories, licences, bans, sources; see deny.toml), and the advisories
                   of the crates taken from our forks, at the version each starts from (xtask/forks)
   ci              the cheap checks first (fmt --check, assets, baseline, spdx, test-files, text-part, account-list,
-                  workflows, layers, engine-parts, wasm-clock,
+                  temp-folder, workflows, layers, engine-parts, wasm-clock,
                   i18n --check, release-notes, docs-log), then clippy -D warnings, test, wasm, deny
                   (stops at first failure; XTASK_CI_ONLY=a,b runs only those steps, XTASK_CI_SKIP=a,b skips them,
                   XTASK_CI_NO_WAIT=1 runs the tests without waiting for another checkout's,
@@ -115,6 +119,7 @@ fn main() -> ExitCode {
         Some("test-files") => test_files::run(&root()),
         Some("text-part") => text_part::run(&root()),
         Some("account-list") => account_list::run(&root()),
+        Some("temp-folder") => temp_folder::run(&root()),
         Some("layers") => cmd_layers(),
         Some("engine-parts") => engine_parts::run(&root()),
         Some("workflows") => workflows::run(&root()),
@@ -387,6 +392,7 @@ fn cmd_ci() -> Result<(), String> {
         ("test-files", Box::new(|| test_files::run(&root()))),
         ("text-part", Box::new(|| text_part::run(&root()))),
         ("account-list", Box::new(|| account_list::run(&root()))),
+        ("temp-folder", Box::new(|| temp_folder::run(&root()))),
         ("workflows", Box::new(|| workflows::run(&root()))),
         ("layers", Box::new(cmd_layers)),
         ("engine-parts", Box::new(|| engine_parts::run(&root()))),

@@ -353,6 +353,8 @@ fn its_days_are_asked_of_the_server() {
 fn an_agent_asks_before_it_closes_a_form_with_changes() {
     use crate::control::{ControlRequest, Outcome};
     let agent = |h: &mut Harness, w: u64| {
+        // (That a no isn't asked about again at once: `agent_held_tests.rs`.)
+        h.state_mut().said_no.clear();
         let (req, _rx) = ControlRequest::new("engine.execute", json!({"command": "ui.closeWindow", "params": {"window": w}}));
         let asks = matches!(
             crate::control::handle(h.state_mut(), &egui::Context::default(), &req.from_agent(mailcraft_engine::agent::Class::ALL.to_vec())),
@@ -494,6 +496,7 @@ fn a_dialog_asks_before_it_takes_a_forms_place() {
     type_text(&mut h, "!");
     assert!(!typed(&h), "the form has the keyboard again");
     run(&mut h, "ui.dialog", json!({"name": "goToDate"}));
+    h.run_steps(45);
     let at = asks(&h).expect("the question").center();
     click(&mut h, at);
     assert!(matches!(h.state().dialog, Some(Dialog::GoToDate { .. })) && asks(&h).is_none());
@@ -576,15 +579,19 @@ fn a_command_that_fails_after_the_yes_leaves_the_form() {
     h.state_mut().windows.claim_dialog(DialogOwner::Module(w));
     h.run_steps(4);
     type_text(&mut h, "Nadia");
-    run(&mut h, "ui.dialog", json!({"name": "goToDate"}));
-    assert!(h.state().dialog_next.is_some() && h.state().windows.len() == 2);
     // (It doesn't say what becomes of the message being written.)
     let (req, answer) = ControlRequest::new("engine.execute", json!({"command": "ui.closeWindow", "params": {"all": true}}));
     let req = req.from_agent(mailcraft_engine::agent::Class::ALL.to_vec());
     assert!(matches!(crate::control::handle(h.state_mut(), &egui::Context::default(), &req), Outcome::Pending));
+    // What the owner is asked first is answered first.
+    run(&mut h, "ui.dialog", json!({"name": "goToDate"}));
+    assert!(h.state().dialog_next.is_some() && h.state().windows.len() == 2);
     crate::agent_gate::answer(h.state_mut(), true);
     let answer = answer.try_recv().expect("an answer");
-    assert!(answer.to_string().contains("say `save: true`"), "{answer}");
+    assert!(answer["ok"] == false && answer.to_string().contains("the owner is being asked something"), "{answer}");
+    // Nor does the same from a script.
+    let failed = h.state_mut().execute("ui.closeWindow", json!({"all": true})).unwrap_err();
+    assert!(failed.to_string().contains("say `save: true`"), "{failed}");
     h.run_steps(3);
     assert!(matches!(&h.state().dialog, Some(Dialog::Form(form)) if form.changed()), "the form stays");
     assert!(h.state().dialog_next.is_some() && h.state().windows.len() == 2);
@@ -651,9 +658,10 @@ fn another_mailbox_waits_for_a_dialog_in_it() {
     assert!(h.state().windows.is_empty() && h.state().session.openings() != opening);
 }
 
-/// Another mailbox closes the window, and what was typed in its form stays, in the main window.
+/// Another mailbox closes the window, and with it the form filled in for the one before (File › New
+/// and File › Open wait for a form with changes: nothing typed is lost without a word).
 #[test]
-fn another_mailbox_leaves_a_form_with_changes() {
+fn another_mailbox_closes_a_form_of_the_one_before() {
     let mut h = window();
     run(&mut h, "ui.dismissReminder", json!({"all": true}));
     let w = open(&mut h, "people");
@@ -661,13 +669,12 @@ fn another_mailbox_leaves_a_form_with_changes() {
     h.state_mut().session.replace_mailbox(mailcraft_engine::sample::mailbox(NOW, 0), None);
     h.run_steps(3);
     assert!(h.state().windows.is_empty());
-    assert!(has_typed(&h), "the form stays");
-    assert_eq!(crate::windows::dialog_owner(h.state()), None, "in the main window");
+    assert!(h.state().dialog.is_none(), "the form goes");
 }
 
 /// So it does when a command runs before the next frame is drawn: that lets go of the window too.
 #[test]
-fn a_command_before_the_next_frame_leaves_a_form_with_changes() {
+fn a_command_before_the_next_frame_closes_a_form_of_the_one_before() {
     let mut h = window();
     run(&mut h, "ui.dismissReminder", json!({"all": true}));
     let w = open(&mut h, "people");
@@ -676,8 +683,7 @@ fn a_command_before_the_next_frame_leaves_a_form_with_changes() {
     h.state_mut().execute("view.calendar", json!({})).expect("it runs");
     assert!(h.state().windows.is_empty());
     h.run_steps(3);
-    assert!(has_typed(&h), "the form stays");
-    assert_eq!(crate::windows::dialog_owner(h.state()), None, "in the main window");
+    assert!(h.state().dialog.is_none(), "the form goes");
 }
 
 /// The arrow keys are the active window's: People in a window behind it leaves them.

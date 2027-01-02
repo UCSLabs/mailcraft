@@ -10,6 +10,9 @@ internal interface PicturePrefsStore {
     fun load(): PicturePrefs
 
     fun save(prefs: PicturePrefs)
+
+    /** Forgets every choice, the senders and domains named in them too: true when nothing of them is kept. */
+    fun forget(): Boolean
 }
 
 /** [PicturePrefsStore] in the app's private preferences. A store that cannot be read gives the defaults: all off. */
@@ -38,6 +41,11 @@ internal class DevicePicturePrefs(context: Context) : PicturePrefsStore {
         }
     }
 
+    // (`commit`: the owner is told that it is gone once it is gone from the disk.)
+    // (The KTX `edit {}` gives no answer, and this one is needed.)
+    @SuppressLint("UseKtx")
+    override fun forget(): Boolean = prefs?.edit()?.clear()?.commit() ?: false
+
     /** What was read, held to the cap and to what is an address. */
     private fun capped(kept: Set<String>?): Set<String> =
         kept.orEmpty().filter { it.length <= MAX_KEPT_LENGTH }.take(PicturePrefs.MAX_REMEMBERED).toSet()
@@ -58,5 +66,10 @@ internal class MemoryPicturePrefs(private var prefs: PicturePrefs = PicturePrefs
 
     override fun save(prefs: PicturePrefs) {
         this.prefs = prefs
+    }
+
+    override fun forget(): Boolean {
+        prefs = PicturePrefs()
+        return true
     }
 }

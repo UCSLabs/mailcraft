@@ -247,7 +247,8 @@ fn first_mailbox(named: bool, lease: Lease) -> Arrival {
     } else {
         let (keeper, opened) = open_stored(&Web, |text| mailcraft_engine::io::read_mailbox(text.as_bytes()).map_err(|e| e.to_string()));
         let arrival = match opened {
-            Opened::Mailbox(mailbox) => Arrival::opened(mailbox, None),
+            // (Stored while the window held it back: this one does too, I6 of `keep.rs`.)
+            Opened::Mailbox { mailbox, held_back } => Arrival { unconfirmed: held_back, ..Arrival::opened(mailbox, None) },
             Opened::Nothing => Arrival::opened(fresh(), None),
             Opened::Held { why, original } => {
                 log::error!("the stored mailbox couldn't be read: {why}");
@@ -432,11 +433,12 @@ fn services(inbox: Inbox, ctx: egui::Context) -> Services {
         download: Some(Box::new(download)),
         picked: Some(picked),
         inbox: Some(inbox),
-        persist: Some(Box::new(|bytes: &[u8]| keep(bytes, None))),
+        persist: Some(Box::new(|bytes: &[u8], unconfirmed: bool| keep(bytes, None, unconfirmed))),
         data_wipe: Some(Box::new(BrowserWipe)),
         // A look around has nothing kept to replace.
         replace_stored: (!page::is_ephemeral(&query())).then(|| {
-            Box::new(|bytes: &[u8], copy: Option<&[u8]>| keep(bytes, Some(copy))) as Box<dyn Fn(&[u8], Option<&[u8]>) -> Result<(), String>>
+            Box::new(|bytes: &[u8], copy: Option<&[u8]>, unconfirmed: bool| keep(bytes, Some(copy), unconfirmed))
+                as Box<dyn Fn(&[u8], Option<&[u8]>, bool) -> Result<(), String>>
         }),
         stored_text: (!page::is_ephemeral(&query())).then(|| {
             Box::new(|| Web.get(crate::keep::MAILBOX_KEY).map(|text| text.map(String::into_bytes)))
@@ -562,14 +564,15 @@ async fn read_file(file: &web_sys::File) -> Result<Vec<u8>, String> {
 
 /// Keep the mailbox in the browser's storage when the page may (`keep.rs`); `replace`: the owner
 /// chose to write it over what is stored, which must still be the copy downloaded first (`None`:
-/// nothing was stored).
-fn keep(bytes: &[u8], replace: Option<Option<&[u8]>>) -> Result<(), String> {
+/// nothing was stored); `unconfirmed`: the window holds it back until its servers are confirmed,
+/// which is stored beside it (I6).
+fn keep(bytes: &[u8], replace: Option<Option<&[u8]>>, unconfirmed: bool) -> Result<(), String> {
     use mailcraft_ui_egui::opening as said;
     let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
     let expected = replace.map(|copy| copy.map(|copy| crate::keep::fingerprint(&String::from_utf8_lossy(copy))));
     with_keeper(|keeper| match expected {
-        Some(expected) => keeper.replace(&Web, text, expected),
-        None => keeper.save(&Web, text),
+        Some(expected) => keeper.replace_as(&Web, text, expected, unconfirmed),
+        None => keeper.save_as(&Web, text, unconfirmed),
     })
     .map_err(|unkept| match unkept {
         Unkept::LookAround => said::look_around_text(),

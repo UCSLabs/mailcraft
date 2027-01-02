@@ -54,7 +54,7 @@ fn only_a_question_that_deletes_for_good_has_the_red_button() {
     let kept = mail(app, bin);
     assert!(ask(app, "mail.delete", json!({"id": kept})).unwrap().permanent, "Delete in Deleted Items");
     for in_browser in [false, true] {
-        assert!(crate::data_removal::question(in_browser).permanent, "Remove MailCraft's Data, in the browser {in_browser}");
+        assert!(crate::data_removal::question(in_browser, &[]).permanent, "Remove MailCraft's Data, in the browser {in_browser}");
     }
     // Not red: to Deleted Items, or not a deletion.
     let to_bin = ask(app, "folder.empty", json!({"id": clients})).unwrap();
@@ -162,7 +162,8 @@ fn both_layouts_draw_the_red_button_and_cancel_stays_plain() {
             ask = ask.or("Other way", json!({"a": 1})).or("Another way", json!({"b": 1}));
         }
         w.state_mut().dialog = Some(Dialog::Confirm { command: "folder.delete".into(), params: json!({}), ask: Box::new(ask) });
-        w.run_steps(4);
+        // (Red once it answers.)
+        w.run_steps(45);
         let shapes: Vec<Shape> = w.output().shapes.iter().map(|c| c.shape.clone()).collect();
         let mut all = Vec::new();
         rects(&shapes, &mut all);

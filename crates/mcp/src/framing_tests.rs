@@ -1058,6 +1058,9 @@ const WRITTEN_PARAMS: &[&str] = &[
     // The titles of meetings whose answers go with a calendar server's settings (`account.davSet`,
     // `account.davOff`): an organizer wrote them, so they are framed, and nothing takes them back.
     "unanswered",
+    // The program's own word for what it showed (`sync.sendHeldChanges`, `sync.useFileRules`): 16
+    // hexadecimal digits, compared and nothing else. Neither command is ever an agent's.
+    "seen",
 ];
 
 #[test]
@@ -1085,4 +1088,23 @@ fn every_param_that_takes_text_is_reviewed() {
         }
     }
     assert!(unreviewed.is_empty(), "params that take text, neither naming nor written: {unreviewed:?}");
+}
+
+/// The names and addresses of contacts folders, which a server gave, are framed too (#1275).
+#[test]
+fn what_people_folders_lists_is_framed() {
+    use mailcraft_engine::model::contact_sync::{ContactFolder, FolderOwner};
+    use mailcraft_engine::model::{Account, AccountKind};
+    let mut s = Session::at(mailcraft_engine::sample::mailbox(now(), 0), now(), 0);
+    let (account, id) = (s.mailbox.alloc_id(), s.mailbox.alloc_id());
+    s.mailbox.accounts.push(Account { id: account, kind: AccountKind::Jmap, email: "ada@example.org".into(), ..Default::default() });
+    let owner = FolderOwner::Person(marked("address"));
+    s.mailbox.contact_folders.push(ContactFolder { id, account, name: marked("name"), owner, ..Default::default() });
+    let mut h = Headless::new(s, Vec::new());
+    let r = call_tool(&mut h, &Policy::default(), "execute", &json!({"command": "people.folders", "params": {"account": account}}));
+    let text = r.content.first().and_then(|c| c["text"].as_str()).unwrap_or_default();
+    assert!(!r.is_error && text.contains("Hostile"), "{text}");
+    let mut bare = Vec::new();
+    bare_marks(&serde_json::from_str(text).unwrap(), "", &mut bare);
+    assert!(bare.is_empty(), "{bare:?}");
 }
