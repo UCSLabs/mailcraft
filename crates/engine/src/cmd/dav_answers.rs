@@ -179,8 +179,8 @@ fn ready(s: &Session, e: &Event) -> Result<Place, CmdError> {
     let account = mailbox.account(e.origin.account).ok_or_else(|| fail("the account is gone"))?;
     let home = mailbox.calendar(e.calendar).map(|c| c.origin.id.as_str()).unwrap_or_default();
     let schedules = account.dav.as_ref().is_some_and(|d| d.collections.iter().any(|c| c.href == home && c.schedules));
-    if !remote::dav_addable(mailbox, e.calendar) {
-        remote::writable(mailbox, e.calendar)?;
+    if !remote::dav_addable_of(mailbox, e.calendar, e.origin.account) {
+        remote::writable_of(mailbox, e.calendar, e.origin.account)?;
     }
     if !schedules {
         // (Nor when the calendar's owner has other addresses there: it would tell nobody.)

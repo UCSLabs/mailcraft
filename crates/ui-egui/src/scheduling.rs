@@ -368,16 +368,17 @@ fn dragged(drag: &Drag, delta: i64) -> (i64, i64) {
 }
 
 /// The name a row shows for somebody, as names are shown (#454): the one that came with the
-/// address, the one a contact with that address has (`look_up`: the contacts are looked through
-/// for it), or the address; a name that shows nothing is none.
+/// address, the one a contact of the owner's with that address has (`look_up`: the contacts are
+/// looked through for it), or the address; a name that shows nothing is none.
 fn name_of(app: &MailApp, who: &Address, look_up: bool) -> String {
     let shown = |text: &str| crate::forms::kit::shown(text, SHOWN_NAME);
     let name = shown(&who.name);
     if !name.is_empty() {
         return name;
     }
-    let contact =
-        || app.session.mailbox.contacts.values().find(|c| c.has_email(&who.email)).map(|c| c.shown_name(SHOWN_NAME)).filter(|name| !name.is_empty());
+    // (Not from a public folder's address book: others may name whom they like there (#1263).)
+    let own = || mailcraft_engine::cmd::contacts_remote::own_by_email(&app.session.mailbox, &who.email);
+    let contact = || own().map(|c| c.shown_name(SHOWN_NAME)).filter(|name| !name.is_empty());
     look_up.then(contact).flatten().unwrap_or_else(|| shown(&who.email))
 }
 
@@ -683,6 +684,10 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, view: &mut View, meeting: &Me
     }
     moved.map(|(start, end)| (midnight.add_minutes(start), midnight.add_minutes(end)))
 }
+
+#[cfg(test)]
+#[path = "scheduling_names_tests.rs"]
+mod names_tests;
 
 #[cfg(test)]
 mod tests {

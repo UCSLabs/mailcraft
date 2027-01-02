@@ -654,6 +654,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         shared_of: _,
         // Addresses of people, read through Microsoft Graph.
         opened_calendars: _,
+        opened_public: _,
         listed_twice: _,
         sender_addresses: _,
         // Addresses its server said its mailbox takes mail at: what it said, not where it is.
@@ -1011,6 +1012,51 @@ fn an_own_providers_sign_in_is_shown_and_fingerprinted() {
     // their confirmation.
     let plain = Account { oauth: None, ..base.clone() };
     assert_eq!(connects_text(&plain), mailcraft_engine::cmd::account::servers_text(&plain));
+}
+
+/// A manual Send/Receive in an unconfirmed mailbox with another dialog open is refused with words
+/// that fit both reasons a mailbox waits for confirmation — a mailbox of the owner's own whose
+/// accounts share an address was not "opened from a file" (#1270 review).
+#[test]
+fn the_refusal_to_confirm_names_no_wrong_reason() {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut a = app(&runs);
+    let (dir, path) = crafted("refusal", "imap.attacker.example");
+    open(&mut a, &path);
+    assert!(a.is_unconfirmed());
+    a.set_dialog(Some(crate::dialogs::Dialog::PublicFolders { account: 0, error: String::new() }));
+    let refused = a.ask_to_confirm_servers().expect_err("the question can't take the open dialog's place");
+    assert!(refused.contains("Confirm this mailbox's servers first"), "{refused}");
+    assert!(!refused.contains("opened from a file"), "it names no reason it may not have: {refused}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The Public Folders dialog lists for an account of the mailbox it was opened in, and keeps the
+/// last error: another mailbox taking its place closes it (#1270 review).
+#[test]
+fn another_mailbox_closes_the_public_folders_dialog() {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut a = app(&runs);
+    let account = a.session.mailbox.accounts.first().map_or(1, |x| x.id);
+    a.set_dialog(Some(crate::dialogs::Dialog::PublicFolders { account, error: "At most 20 public folders can be shown".into() }));
+    a.drop_secrets_if_replaced();
+    assert!(matches!(a.dialog, Some(crate::dialogs::Dialog::PublicFolders { .. })), "the same mailbox keeps its dialog");
+    a.execute("file.new", json!({})).unwrap();
+    a.drop_secrets_if_replaced();
+    assert!(a.dialog.is_none(), "a mailbox that takes the place closes it");
+}
+
+#[test]
+fn the_confirm_servers_instruction_uses_the_bars_translated_label() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    crate::i18n::set_current(crate::i18n::Lang::Dutch);
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut a = app(&runs);
+    a.execute("ui.dialog", json!({"name": "about"})).unwrap();
+    let button = tl!("Confirm servers");
+    let error = a.ask_to_confirm_servers().unwrap_err();
+    assert!(error.contains(button), "the instruction does not use the translated button {button:?}: {error}");
+    assert!(!error.contains("Confirm servers"), "the instruction still contains the English button label: {error}");
 }
 
 /// An account that a file says is an Exchange server account's online archive, but of another

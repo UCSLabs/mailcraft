@@ -107,6 +107,9 @@ fn put_back_keeps_one_place_and_forgetting_accounts_clears_all_of_theirs() {
     r.begin_round(&[1, 2], true);
     r.put_back(2, false);
     assert_eq!(r.round(), [1, 2], "already in line");
+    assert_eq!(r.queue, [(1, true), (2, false)], "in its place, and the owner's now that he asked for it");
+    r.put_back(2, true);
+    assert_eq!(r.queue, [(1, true), (2, false)], "one nobody asks for takes nothing from the owner's");
     r.put_back(3, false);
     assert_eq!(r.queue.front(), Some(&(3, false)));
     r.inbox_queue.push_back((1, true));
@@ -123,7 +126,7 @@ fn a_new_mailbox_keeps_the_clock_and_drops_the_rest() {
     r.begin_auto_round(&[1], 9.0);
     r.push_checked = 4.0;
     r.note_pushed(1, 1, 1.0);
-    r.reset();
+    let r = r.emptied();
     assert_eq!((r.last_auto, r.push_checked), (9.0, 4.0));
     assert!(r.queue.is_empty() && r.push_seen.is_empty());
 }

@@ -3,7 +3,7 @@
 //! Listing an account's contacts folders for a script, and narrowing `people.list` to one
 //! (#1275): whose a folder is, whether it may be changed here, and which one People shows alone.
 
-use mailcraft_model::contact_sync::{FolderOwner, RemoteContactFolder};
+use mailcraft_model::contact_sync::{ContactFolder, FolderOwner, RemoteContactFolder};
 use mailcraft_model::remote::{ContactsDownload, RemoteContact};
 use serde_json::{Value, json};
 
@@ -89,6 +89,15 @@ fn an_accounts_folders_are_listed_with_whose_they_are_and_what_may_change() {
         .collect();
     assert!(names.contains(&(json!(ms), json!("Work"))), "{names:?}");
     assert!(names.contains(&(json!(ex), json!("ben@example.org"))), "{names:?}");
+}
+
+#[test]
+fn a_public_folder_is_listed_as_the_organisations() {
+    let (mut s, _, _, ex, _) = session();
+    s.mailbox.contact_folders.push(ContactFolder { id: 9_000, account: ex, remote: "pf-1".into(), owner: FolderOwner::Public, ..Default::default() });
+    let listed = row(&mut s, ex);
+    let public = listed.iter().find(|f| f["id"] == json!(9_000)).unwrap();
+    assert_eq!((public["owner"].clone(), public["writable"].clone(), public.get("address")), (json!("public"), json!(false), None));
 }
 
 #[test]

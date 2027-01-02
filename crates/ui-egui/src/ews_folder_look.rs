@@ -291,10 +291,17 @@ impl MailApp {
         }
     }
 
+    /// The Send/Receive that waits for a light run to stop, taken out: the mailbox is read again, and
+    /// that run's end won't start it.
+    pub(crate) fn take_after_folder_look(&mut self) -> Option<Value> {
+        self.folder_look.then.take()
+    }
+
     /// The Send/Receive asked for while a light run was under way, now that it has stopped.
     pub(crate) fn start_after_folder_look(&mut self, p: Option<Value>) {
         let Some(p) = p else { return };
         if let Err(e) = self.start_sync(&p) {
+            self.browse_keeps_its_turn(&p);
             self.session.sync_status.clear();
             self.status(e);
         }
@@ -306,8 +313,25 @@ impl MailApp {
     pub(crate) fn folder_look_stopped(&mut self) {
         self.folder_look.called_off = false;
         self.folder_look.stopped = true;
-        if self.folder_look.then.take().is_some() {
+        if let Some(p) = self.folder_look.then.take() {
+            self.held_run_stopped(&p);
             self.session.sync_status.clear();
+        }
+    }
+
+    /// The owner stopped the Send/Receive asked for with `p`, which was held until something else was
+    /// over: its browse is stopped with it, as those in line are (CodeRabbit on #1270).
+    pub(crate) fn held_run_stopped(&mut self, p: &Value) {
+        for account in self.browses_without_a_run(p) {
+            self.browse_stopped(account);
+        }
+    }
+
+    /// The owner stopped what was to read the public folders of `account`: a listing asked for fails,
+    /// and he can ask again.
+    pub(crate) fn browse_stopped(&mut self, account: Id) {
+        if let Some(token) = self.session.public_folders.get(&account).filter(|listing| listing.asked).map(|listing| listing.browse_token) {
+            mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
         }
     }
 

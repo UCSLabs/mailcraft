@@ -43,7 +43,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"query"?: string, "account"?: "all" | "here" | number, "folder"?: number (a contacts folder people.folders lists, of that account)} (default: what the list shows, the folder it shows alone; naming an account lists all of its folders unless a folder is given; 0 is "here") — {"account", "folder": the folder listed alone, or null, "contacts": [{…, "folder": its contacts folder, 0 on this computer, "hasPicture": whether the contact has a picture}]}"#),
         CommandSpec::new("people.folders", "List Contacts Folders", "People", list_folders)
             .reads()
-            .params(r#"{"account"?: "all" | "here" | number} (default: what the list shows; an account whose contacts aren't read from its server is refused, as by people.list) — the contacts folders kept there, as the accounts' servers list them, in the folder pane's order of the accounts: {"account", "folders": [{"id", "name", "account", "accountName": (the account's name, or its address while it has none), "owner": "own" | "mailbox" | "person", "address"?: (a shared one's address, only there), "writable": bool (false: it may be shown, never changed here), "shown": bool (view.peopleFolder shows this one alone)}]}; contacts kept on this computer belong to no folder and are not listed"#),
+            .params(r#"{"account"?: "all" | "here" | number} (default: what the list shows; an account whose contacts aren't read from its server is refused, as by people.list) — the contacts folders kept there, as the accounts' servers list them, in the folder pane's order of the accounts: {"account", "folders": [{"id", "name", "account", "accountName": (the account's name, or its address while it has none), "owner": "own" | "mailbox" | "person" | "public", "address"?: (a shared one's address, only there), "writable": bool (false: it may be shown, never changed here), "shown": bool (view.peopleFolder shows this one alone)}]}; contacts kept on this computer belong to no folder and are not listed"#),
         CommandSpec::new("people.search", "Search People", "Home › Find", search).pure().params(r#"{"query": string}"#),
         CommandSpec::new("people.favorite", "Add to Favorites", "Home › Actions", favorite)
             .params(r#"{"value"?: bool (default: toggle), "id"?: number}"#)
@@ -68,7 +68,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"account"?: number} (an Exchange server account; default: the first down the folder pane) — People shows that account's organisation's address list in place of the contacts, searched for what is typed in its search box: the window looks it up on the account's server, and who is found is shown there and kept nowhere (a script or an agent is shown nothing of it and has nothing looked up). view.peopleAccount goes back to the contacts"#)
             .when(needs_address_list),
         CommandSpec::new("people.fromMessage", "Add to Contacts", "Home › Actions", from_message)
-            .params(r#"{"id"?: number} (a message; default: the selected one) — a new contact is kept on this computer; the list moves to show the contact"#)
+            .params(r#"{"id"?: number} (a message; default: the selected one) — a new contact is kept on this computer; the list moves to show the contact. One that has the address already is shown instead, unless it is in a public folder's address book"#)
             .selection(needs_message),
     ]
 }
@@ -639,6 +639,7 @@ fn list_folders(s: &mut Session, v: &Value) -> CmdResult {
                 mailcraft_model::contact_sync::FolderOwner::Own => ("own", None),
                 mailcraft_model::contact_sync::FolderOwner::Mailbox(address) => ("mailbox", Some(address.as_str())),
                 mailcraft_model::contact_sync::FolderOwner::Person(address) => ("person", Some(address.as_str())),
+                mailcraft_model::contact_sync::FolderOwner::Public => ("public", None),
             };
             let mut row = json!({
                 "id": f.id, "name": f.name, "account": f.account, "accountName": a.name_or_address(),
@@ -708,7 +709,7 @@ fn from_message(s: &mut Session, v: &Value) -> CmdResult {
     if !from.is_valid() {
         return Err(fail("the sender has no usable e-mail address"));
     }
-    if let Some(existing) = s.mailbox.contact_by_email(&from.email).map(|c| c.id) {
+    if let Some(existing) = contacts_remote::own_by_email(&s.mailbox, &from.email).map(|c| c.id) {
         s.sel.contact = Some(existing);
         reveal(s, existing);
         s.view.module = Module::People;

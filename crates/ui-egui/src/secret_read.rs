@@ -281,19 +281,57 @@ impl MailApp {
             }
         }
         // The Send/Receive the owner pressed while it was out goes on, with the answer in.
-        for (mut p, asked_for) in std::mem::take(&mut self.sync_after_secrets) {
-            let account = mailcraft_engine::p::u64(&p, "account").unwrap_or_default();
-            if p.get("smtpPassword").is_some() && !self.still_asked_for(account, asked_for.as_deref()) {
-                self.status(crate::of_the_mailbox::changed_since());
+        // (One that has to ask the owner for a password isn't asked over by the next: the accounts of
+        // those after it wait in line until it has its answer, CodeRabbit on #1270.)
+        let asks = |said: &Value| matches!(said.get("pending").and_then(Value::as_str), Some("password" | "outgoingPassword"));
+        let mut asking: Option<Vec<Id>> = None;
+        let mut in_line: Vec<Id> = Vec::new();
+        let held = std::mem::take(&mut self.sync_after_secrets);
+        // (What was typed goes to no other address or server than the account's it was asked for: a
+        // run whose account changed since doesn't start, and a listing it would have read fails.)
+        let mut held: Vec<Value> = held
+            .into_iter()
+            .filter_map(|(p, asked_for)| {
+                let account = mailcraft_engine::p::u64(&p, "account").unwrap_or_default();
+                if p.get("smtpPassword").is_some() && !self.still_asked_for(account, asked_for.as_deref()) {
+                    self.status(crate::of_the_mailbox::changed_since());
+                    self.held_run_stopped(&p);
+                    return None;
+                }
+                Some(p)
+            })
+            .collect();
+        // (The outgoing server's password one came with is its account's from here on, also when the run
+        // is put in line, which only knows accounts, or can't start: CodeRabbit on #3287. Behind Work
+        // Offline it stays in the request: the gate `start_sync` first refuses every run at is the same
+        // one credential install waits behind — a replay that can't send anything doesn't replace the
+        // password a later admitted run signs in with (CodeRabbit on #1270).)
+        if !self.offline() {
+            for p in &mut held {
+                if let Some(account) = p.get("account").and_then(Value::as_u64) {
+                    self.take_typed_passwords(account, p);
+                    p.as_object_mut().and_then(|p| p.remove("smtpPassword"));
+                }
+            }
+        }
+        for mut p in held {
+            if let Some(asked_for) = &asking {
+                in_line.extend(self.accounts_of_run(&p).into_iter().filter(|account| !asked_for.contains(account)));
                 continue;
             }
             if let Some(object) = p.as_object_mut() {
                 object.insert("secretsAsked".into(), Value::Bool(true));
             }
-            if let Err(e) = self.start_sync(&p) {
-                self.status(e);
+            match self.start_sync(&p) {
+                Ok(said) if asks(&said) => asking = Some(self.accounts_of_run(&p)),
+                Ok(_) => {}
+                Err(e) => {
+                    in_line.extend(self.browses_without_a_run(&p));
+                    self.status(e);
+                }
             }
         }
+        self.first_in_line(&in_line, false);
     }
 
     /// Whether the store could still say something about what the account needs to sign in that
@@ -323,6 +361,52 @@ impl MailApp {
         }
     }
 
+    /// The outgoing server's password of `account` was typed, or that server is another one now: the one a
+    /// held run came with isn't its password any more (CodeRabbit on #3184 and #1270).
+    pub(crate) fn held_outgoing_password_is_old(&mut self, account: Id) {
+        let of_it = |p: &&mut Value| p.get("account").and_then(Value::as_u64) == Some(account);
+        for p in self.sync_after_secrets.iter_mut().map(|(p, _)| p).filter(of_it) {
+            p.as_object_mut().and_then(|p| p.remove("smtpPassword"));
+        }
+    }
+
+    /// The accounts a Send/Receive asked for with `p` is of: the one it names, or all of them.
+    pub(crate) fn accounts_of_run(&self, p: &Value) -> Vec<Id> {
+        p.get("account").and_then(Value::as_u64).map_or_else(|| self.server_accounts(), |account| vec![account])
+    }
+
+    /// The accounts of the Send/Receive asked for with `p` whose public folders are still asked for
+    /// and that no run under way reads.
+    pub(crate) fn browses_without_a_run(&self, p: &Value) -> Vec<Id> {
+        let waits =
+            |account: &Id| self.session.public_folders.get(account).is_some_and(|listing| listing.asked) && !self.public_listing_reading(*account);
+        self.accounts_of_run(p).into_iter().filter(waits).collect()
+    }
+
+    /// The Send/Receive asked for with `p` couldn't start after all: accounts whose public folders are
+    /// still asked for get a turn in line, or nothing would read them (CodeRabbit on #1270).
+    pub(crate) fn browse_keeps_its_turn(&mut self, p: &Value) {
+        let quiet = p.get("quiet").and_then(Value::as_bool).unwrap_or(false);
+        self.first_in_line(&self.browses_without_a_run(p), quiet);
+    }
+
+    /// Put `accounts` first in line, in their order. One that already waits moves up with them; a turn
+    /// the owner asked for stays his.
+    fn first_in_line(&mut self, accounts: &[Id], quiet: bool) {
+        if self.data_removed {
+            return;
+        }
+        // (Each goes to the front, so the last one there is first: from the end. One named twice counts
+        // where it is named first.)
+        let line = &mut self.session.driver.round.queue;
+        for (at, account) in accounts.iter().enumerate().rev() {
+            if !accounts.iter().take(at).any(|earlier| earlier == account) {
+                let waited = line.iter().position(|(there, _)| there == account).and_then(|there| line.remove(there));
+                line.push_front((*account, waited.is_none_or(|(_, unasked)| unasked) && quiet));
+            }
+        }
+    }
+
     /// Send/Receive started by the owner: when the store might know a sign-in nothing here has,
     /// ask it again (this is the owner's act: a locked store may ask to be unlocked) and hold the
     /// run until it has answered. Gives whether the run was held.
@@ -330,11 +414,7 @@ impl MailApp {
         if p.get("secretsAsked").and_then(Value::as_bool).unwrap_or(false) || p.get("password").is_some() {
             return false;
         }
-        let accounts = match mailcraft_engine::p::u64(p, "account") {
-            Some(account) => vec![account],
-            None => self.server_accounts(),
-        };
-        if !accounts.into_iter().any(|a| self.store_may_know(a)) {
+        if !self.accounts_of_run(p).into_iter().any(|a| self.store_may_know(a)) {
             return false;
         }
         // (The settings say which old names may be looked at: `secrets_tick` reads once they are here.)
@@ -346,6 +426,8 @@ impl MailApp {
         if !waits && self.secret_read.is_none() || self.sync_after_secrets.len() >= 4 {
             return false;
         }
+        // (The account as it is now: what was typed, which always names its account, is sent to it
+        // only as it was asked for.)
         let asked_for = mailcraft_engine::p::u64(p, "account").and_then(|a| self.session.mailbox.account(a)).cloned().map(Box::new);
         self.sync_after_secrets.push((p.clone(), asked_for));
         true

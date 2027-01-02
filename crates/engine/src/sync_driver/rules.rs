@@ -19,7 +19,7 @@ use crate::Session;
 use crate::cmd::rules_remote;
 
 /// What the driver remembers of the rules' jobs.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct RulesDriver {
     /// When each account's rules were last asked for, the failures since the last answer, and
     /// the changes waiting.

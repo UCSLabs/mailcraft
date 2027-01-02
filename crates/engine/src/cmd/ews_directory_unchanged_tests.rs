@@ -1036,6 +1036,32 @@ fn an_older_read_does_not_undo_what_a_later_run_sent_to_the_book() {
     assert!(contact(&s, "contact-1").and_then(|id| s.mailbox.contact(id)).is_some_and(|c| c.name() == "Kit Moss"));
 }
 
+/// A public folder's address book goes by the same order, by itself; one that isn't shown any more
+/// is passed over, and isn't counted as refused.
+#[test]
+fn an_older_read_of_a_public_address_book_says_nothing_after_a_newer_one() {
+    use mailcraft_model::{PublicFolder, PublicFolderKind};
+    let (mut s, account, _) = read_once();
+    let pick = PublicFolder { id: "pf-phones".into(), name: "Phones".into(), kind: PublicFolderKind::Contacts };
+    s.mailbox.account_mut(account).unwrap().opened_public.push(pick);
+    let (older, newer) = (asks(&s, account), asks(&s, account));
+    let desk = |asked, at: &str, name: &str| {
+        let own = of(asked, answer(asked, at, vec![named("contact-1", "Kit Lee")]));
+        let folder = RemoteContactFolder { id: "pf-phones".into(), name: "Phones".into(), owner: FolderOwner::Public, ..Default::default() };
+        let public =
+            ContactsDownload { folder: Some(folder), contacts: vec![named("c-desk", name)], delta: String::new(), ..own.contacts[0].clone() };
+        EwsDirectoryResult { contacts: vec![public], ..own }
+    };
+    apply_ews_directory(&mut s, &desk(&newer, "S3", "Front Desk")).unwrap();
+    let late = desk(&older, "S2", "Reception");
+    assert_eq!(apply_ews_directory(&mut s, &late).unwrap()["refused"].as_u64(), Some(1));
+    let shown = |s: &Session| contact(s, "c-desk").and_then(|id| s.mailbox.contact(id)).map(|c| c.name());
+    assert_eq!(shown(&s).as_deref(), Some("Front Desk"));
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    assert_eq!(apply_ews_directory(&mut s, &late).unwrap()["refused"].as_u64(), Some(0), "not shown any more");
+    assert_eq!(shown(&s), None);
+}
+
 /// A book one list left out and a later one named again without reading it: the read that came
 /// between them still keeps an older one out (CodeRabbit on #3093).
 #[test]

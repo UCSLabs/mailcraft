@@ -168,6 +168,9 @@ pub struct HttpRequest {
     /// request that makes or sends something: if its answer is lost after it went out, it may
     /// have happened, and it is never sent again.
     repeatable: bool,
+    /// A request the run treats as nothing when it isn't answered (the routing lookups): a
+    /// sign-in problem seen on it says nothing about the run's own sign-in (#1270 review).
+    optional: bool,
 }
 
 impl HttpRequest {
@@ -182,7 +185,7 @@ impl HttpRequest {
             .take(MAX_FIELDS)
             .map(|(name, value)| ((*name).to_owned(), value.chars().filter(|c| !c.is_control()).collect()))
             .collect();
-        Ok(Self { method, url: url.to_owned(), headers, body, max_response: RESPONSE_LIMIT, whole_message: false, repeatable: true })
+        Ok(Self { method, url: url.to_owned(), headers, body, max_response: RESPONSE_LIMIT, whole_message: false, repeatable: true, optional: false })
     }
 
     /// A `POST` of the SOAP document `body` to `url`, with `authorization` in its `Authorization`
@@ -207,6 +210,15 @@ impl HttpRequest {
         self
     }
 
+    /// One header field more, held to the same rules as [`HttpRequest::new`]'s.
+    #[must_use]
+    pub(crate) fn field_added(mut self, name: &str, value: &str) -> Self {
+        if field_name(name).is_some() && self.headers.len() < MAX_FIELDS {
+            self.headers.push((name.to_owned(), value.chars().filter(|c| !c.is_control()).collect()));
+        }
+        self
+    }
+
     /// Whether its answer carries a message whole, however much of one it has room for
     /// ([`HttpRequest::with_larger_response_limit`]): it has longer to come than any other.
     pub fn carries_whole_message(&self) -> bool {
@@ -224,6 +236,20 @@ impl HttpRequest {
     /// Whether the program may send the request again after a failure of the connection.
     pub fn is_repeatable(&self) -> bool {
         self.repeatable
+    }
+
+    /// Marks a request the run treats as nothing when it isn't answered: a transport that
+    /// remembers sign-in troubles keeps one seen on this request out of the run's own sign-in
+    /// result (#1270 review).
+    #[must_use]
+    pub fn optional(mut self) -> Self {
+        self.optional = true;
+        self
+    }
+
+    /// Whether a sign-in problem seen on this request belongs to the run.
+    pub fn is_optional(&self) -> bool {
+        self.optional
     }
 
     /// The method.
@@ -402,4 +428,21 @@ impl std::error::Error for TransportError {}
 pub trait HttpExchange {
     /// Sends `request` and describes the response.
     fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>>;
+
+    /// Whether the transport has kept a word of its own about a sign-in it couldn't have (one
+    /// that signs in itself, such as NTLM's): that word is told at the end of the run.
+    fn sign_in_noted(&self) -> bool {
+        false
+    }
+
+    /// The service answered a request of the run, a SOAP fault included: it took the sign-in. (The
+    /// transport sees statuses alone, and a bare `500` may be anybody's.)
+    fn sign_in_answered(&self) {}
+
+    /// Keeps a public-folder listing's refusals in its own retry state while `isolate` is true.
+    fn isolate_sign_in(&self, _isolate: bool) {}
+
+    /// Forgets that word: the refusal it went with was one part's alone (the public folders'
+    /// hierarchy, after the sign-in was taken), not the run's.
+    fn forget_sign_in_trouble(&self) {}
 }

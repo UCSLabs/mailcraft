@@ -7,6 +7,7 @@
 //!
 //! The known correspondents are the contacts' addresses and whoever mail in Sent Items or the
 //! Outbox went to. The same set says whose pictures sender images may ask for
+//! ([`Session::knows`]). The public folders' address books (#1263) are left out: others write there.
 //! ([`Session::knows`]). What an agent put there doesn't count: an address an agent gave a
 //! contact ([`Contact::owner_addresses`]), and mail an agent's command put into Sent Items or the
 //! Outbox ([`Message::by_agent`], [`mark_agent_mail`]), so an agent can't quiet a warning. Nor
@@ -40,6 +41,9 @@ struct Known {
     /// The contacts read, and their addresses with their names. Holding them makes any change to
     /// one a new one (`Arc::make_mut`), so comparing them with the mailbox's finds what changed.
     contacts: BTreeMap<Id, Arc<Contact>>,
+    /// The public folders' address books they were read with: whoever may write to one may add a
+    /// contact, so its contacts are nobody the owner is known to know.
+    public: HashSet<(Id, Id)>,
     of_contacts: HashSet<String>,
     contact_names: Vec<(String, String)>,
     /// What may be the owner's of a contact an agent touched ([`Contact::doubted_addresses`]).
@@ -99,11 +103,16 @@ impl Known {
         }
         let same = self.contacts.len() == mailbox.contacts.len()
             && self.contacts.iter().zip(&mailbox.contacts).all(|((was, kept), (id, now))| was == id && Arc::ptr_eq(kept, now));
-        if fresh || !same {
+        let public = mailbox.public_books();
+        if fresh || !same || public != self.public {
             self.contacts = mailbox.contacts.clone();
-            // Of a contact an agent made or gave an address, only what the owner had given it.
-            self.contact_names = self.contacts.values().flat_map(|c| c.known_addresses()).collect();
-            self.doubted = self.contacts.values().flat_map(|c| c.doubted_addresses()).collect();
+            self.public = public;
+            // Of a contact an agent made or gave an address, only what the owner had given it; and
+            // of one in a public book nothing at all.
+            let public = &self.public;
+            let counted = || self.contacts.values().filter(|c| !public.contains(&(c.folder, c.origin.account)));
+            self.contact_names = counted().flat_map(|c| c.known_addresses()).collect();
+            self.doubted = counted().flat_map(|c| c.doubted_addresses()).collect();
             self.of_contacts = self.contact_names.iter().map(|(address, _)| address.clone()).collect();
             self.changed();
         }

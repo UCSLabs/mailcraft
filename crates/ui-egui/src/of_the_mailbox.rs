@@ -44,6 +44,8 @@ pub(crate) fn of_the_mailbox(dialog: &Dialog) -> bool {
         | Dialog::DateTime { .. }
         | Dialog::WordCount { .. }
         | Dialog::Password { .. }
+        // The account it lists for, and the error it shows.
+        | Dialog::PublicFolders { .. }
         | Dialog::DiscardDraft { .. }
         | Dialog::Confirm { .. }
         | Dialog::GraphSwitch { .. }
@@ -343,6 +345,7 @@ impl MailApp {
             sync_outgoing_password,
             ews_ask_again,
             password_ask_again,
+            public_folders_sync,
             shared_next,
             setup_sign_in,
             setup_client,
@@ -394,6 +397,10 @@ impl MailApp {
             graph_pieces: _,
             send_gate: _,
             sync_run: _,
+            // About the run under way too: the browse it settled, and the owner's Stop. Another
+            // mailbox takes the first in `drop_secrets_if_replaced`.
+            ews_browse_settled: _,
+            sync_stopped: _,
             inbox_run: _,
             inbox_check: _,
             idle: _,
@@ -613,7 +620,8 @@ impl MailApp {
         shared_page_given.retain(|id| !gone(id, Forgotten));
         archive_reads.retain(|id, _| !gone(id, Forgotten));
         archive_failed.retain(|id| !gone(id, Forgotten));
-        ews_ask_again.take_if(|id| gone(id, Forgotten));
+        ews_ask_again.take_if(|(id, _)| gone(id, Forgotten));
+        public_folders_sync.take_if(|id| gone(id, Forgotten));
         shared_next.take_if(|id| gone(id, Forgotten));
         address_book.take_if(|book| gone(&book.account(), Forgotten));
         if let Some(asks) = password_ask_again {

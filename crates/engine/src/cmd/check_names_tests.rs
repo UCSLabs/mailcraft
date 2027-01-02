@@ -198,3 +198,45 @@ fn an_account_that_is_no_exchange_server_account_has_no_address_list_to_ask() {
     assert_eq!(check(&mut s, json!({}))["directory"], json!(false));
     assert!(ews_resolve_request(&s, &["grace".into()]).is_err());
 }
+
+/// A name that only a contact of a public folder's address book has, where others may add whom they
+/// like, is never put in by itself: the address list is asked, and the owner chooses. The same
+/// person in the owner's contacts or in the address list settles it, under that name (#3243).
+#[test]
+fn a_public_books_contact_alone_settles_no_name() {
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+    let mut s = session();
+    let account = s.mailbox.accounts.iter().find(|a| a.email == ME).unwrap().id;
+    s.mailbox.contact_folders.push(ContactFolder { id: 9_000, account, remote: "pf-1".into(), owner: FolderOwner::Public, ..Default::default() });
+    for (name, email) in
+        [("Grace Hopper", "grace@outside.example"), ("Maya of the book", "Maya@Partner.example"), ("Lin of the book", "lin@example.org")]
+    {
+        s.mailbox.add_contact(mailcraft_model::Contact {
+            display_name: name.into(),
+            emails: vec![mailcraft_model::Labeled::new("work", email)],
+            folder: 9_000,
+            origin: mailcraft_model::Origin { account, id: email.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    // (The owner's Maya made after the book's.)
+    let maya = s.mailbox.contacts.values().find(|c| c.last == "Lopez").unwrap().as_ref().clone();
+    s.mailbox.remove_contact(maya.id).unwrap();
+    let again = s.mailbox.add_contact(mailcraft_model::Contact { id: 0, ..maya });
+    assert_eq!(s.mailbox.contacts.keys().next_back(), Some(&again));
+
+    to(&mut s, "grace; maya; lin");
+    let answer = check(&mut s, json!({}));
+    assert_eq!(answer["unresolved"], json!(["grace", "lin"]));
+    assert_eq!(answer["choices"][0]["people"], json!([{"name": "Grace Hopper", "email": "grace@outside.example", "from": "publicFolder"}]));
+    assert_eq!(s.compose.as_ref().unwrap().to, "grace; Maya Lopez <maya@partner.example>; lin");
+
+    // The address list has another Grace, and the very Lin.
+    let found = json!({"grace": [person("Grace Hopper", "grace@example.org")], "lin": [person("Lin Zhao", "lin@example.org")]});
+    let answer = check(&mut s, json!({"found": found}));
+    assert_eq!(answer["unresolved"], json!(["grace"]));
+    let people: Vec<(&str, &str)> =
+        answer["choices"][0]["people"].as_array().unwrap().iter().map(|p| (p["email"].as_str().unwrap(), p["from"].as_str().unwrap())).collect();
+    assert_eq!(people, [("grace@example.org", "directory"), ("grace@outside.example", "publicFolder")]);
+    assert_eq!(s.compose.as_ref().unwrap().to, "grace; Maya Lopez <maya@partner.example>; Lin Zhao <lin@example.org>");
+}

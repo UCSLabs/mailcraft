@@ -296,6 +296,18 @@ fn importance_and_response_options_go_both_ways() {
     assert!(matches!(s.run("calendar.responseOptions", &json!({"id": own.id})), Err(CmdError::Params(_))));
 }
 
+/// A damaged file can leave a calendar of this computer under the number of the server's: the
+/// appointment's own account's row says whether a Teams meeting can be made of it (CodeRabbit on
+/// #3184).
+#[test]
+fn a_local_calendar_under_the_same_number_does_not_make_the_appointment_local() {
+    let (mut s, _, main, _) = session();
+    let solo = json!({"title": "Solo", "start": "2026-10-20T10:00", "calendar": main});
+    let made = run(&mut s, "calendar.new", solo)["id"].as_u64().unwrap();
+    s.mailbox.calendars.push(mailcraft_model::Calendar { id: main, name: "Here".into(), ..Default::default() });
+    assert_eq!(run(&mut s, "calendar.teamsMeeting", json!({"id": made, "send": true}))["online"], true);
+}
+
 #[test]
 fn a_teams_meeting_is_made_by_the_server_and_comes_back_with_its_link() {
     let (mut s, account, main, _) = session();
@@ -954,6 +966,63 @@ fn an_appointment_is_moved_to_another_calendar_of_its_account() {
 }
 
 #[test]
+fn an_accountless_duplicate_does_not_hide_the_destinations_account() {
+    let (mut s, account, _, side) = session();
+    serve(&mut s, account, "", vec![remote("e-1", "Eye test", at(13, 9, 0))]);
+    let before = event_called(&s, "e-1");
+    s.mailbox.calendars.insert(
+        0,
+        mailcraft_model::Calendar {
+            id: side,
+            name: "Accountless duplicate".into(),
+            origin: mailcraft_model::Origin::default(),
+            ..Default::default()
+        },
+    );
+    let after = Event { calendar: side, ..before.clone() };
+    assert_eq!(super::movable(&s, &before, &after, "Ada").unwrap(), account);
+}
+
+#[test]
+fn a_move_records_the_validated_destination_account() {
+    use mailcraft_model::{Calendar, Origin, PublicFolder, PublicFolderKind, Rights};
+
+    let (mut s, account, _, side) = session();
+    serve(&mut s, account, "", vec![remote("e-1", "Eye test", at(13, 9, 0))]);
+    let before = event_called(&s, "e-1");
+    let bob = s
+        .run(
+            "account.add",
+            &json!({"email": "bob@example.org", "kind": "exchange", "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}}),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    s.mailbox.account_mut(bob).unwrap().opened_public.push(PublicFolder {
+        id: "pf-h".into(),
+        name: "Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.calendars.insert(
+        0,
+        Calendar {
+            id: side,
+            name: "Bob mirror".into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            rights: Rights::Read,
+            origin: Origin { account: bob, id: "pf-h".into(), ..Default::default() },
+            ..Default::default()
+        },
+    );
+
+    let moved = run(&mut s, "calendar.edit", json!({"id": before.id, "calendar": side}));
+    assert_eq!(moved, json!({"id": before.id, "moved": true}));
+    assert_eq!(s.mailbox.event(before.id).unwrap().origin.account, account);
+    let create = s.mailbox.event_changes.iter().find(|change| change.kind == EventChangeKind::Create && change.event == before.id).unwrap();
+    assert_eq!(create.account, account);
+}
+
+#[test]
 fn a_move_the_server_refuses_is_put_back_and_says_so() {
     let (mut s, account, main, side) = session();
     serve(&mut s, account, "", vec![remote("e-1", "Eye test", at(13, 9, 0))]);
@@ -1373,4 +1442,33 @@ fn an_item_with_files_attached_is_not_copied_without_them() {
     // An item without files is copied as before.
     let copy = run(&mut s, "calendar.copy", json!({"id": dentist, "start": "2026-10-20T09:00", "calendar": side}));
     assert!(s.mailbox.event(copy["id"].as_u64().unwrap()).is_some_and(|e| e.calendar == side && e.title == "Eye test"));
+}
+
+/// A damaged file can leave a public folder's calendar first under the number of the owner's: what
+/// can be made for an appointment of the owner's there is asked of the owner's row (CodeRabbit on
+/// #3184).
+#[test]
+fn a_public_folder_under_the_same_number_allows_no_teams_meeting_for_the_owners_appointment() {
+    let (mut s, _, main, _) = session();
+    let made = run(&mut s, "calendar.new", json!({"title": "Review", "calendar": main}))["id"].clone();
+    s.mailbox.calendars.iter_mut().find(|c| c.id == main).unwrap().online_providers = Some(vec![OnlineProvider::Skype]);
+    let server = mailcraft_model::EwsServer { url: "https://exchange.example.org/EWS/Exchange.asmx".into(), ..Default::default() };
+    let exchange = mailcraft_model::Account {
+        email: "ada@example.net".into(),
+        kind: mailcraft_model::AccountKind::Exchange,
+        ews: Some(server),
+        ..Default::default()
+    };
+    let exchange = s.mailbox.add_account(exchange);
+    let mirror = mailcraft_model::Calendar {
+        id: main,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: mailcraft_model::Rights::Read,
+        origin: mailcraft_model::Origin { account: exchange, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    };
+    s.mailbox.calendars.insert(0, mirror);
+    let cannot = "The account of the calendar \"Calendar\" can't make Teams meetings.";
+    assert_eq!(refused(&mut s, "calendar.teamsMeeting", json!({"id": made})), cannot);
 }

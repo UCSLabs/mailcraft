@@ -748,3 +748,355 @@ fn a_download_that_waited_for_its_place_does_not_send_a_password_turned_down_mea
         }
     }
 }
+
+/// A listing's first request is answered with the fault of a version the server doesn't know, and
+/// the request asked again in the older one is refused twice: both refusals stay the listing's, and
+/// the account's next request still reaches the server (CodeRabbit on #3184).
+#[test]
+fn refusals_after_a_listing_steps_the_version_down_stay_the_listings() {
+    let server = serve(Mode::Basic);
+    server.standin.state().exchange2010 = true;
+    {
+        let mut misbehaves = server.misbehaves.lock().unwrap();
+        (misbehaves.stray, misbehaves.stray_of) = (2, Some("Exchange2010_SP2"));
+    }
+    let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+    let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+    transport.known = Arc::<SignIns>::default();
+    transport.isolate_sign_in(true);
+    let listed = crate::block_on::block_on(client.check(&transport));
+    transport.isolate_sign_in(false);
+    assert!(listed.is_err(), "{listed:?}");
+    assert_eq!(refused(&server), 2, "the request asked again, and its one more try");
+    let next = crate::block_on::block_on(client.check(&transport));
+    assert!(next.is_ok(), "{next:?}");
+}
+
+#[test]
+fn a_hierarchy_only_refusal_keeps_the_next_required_request() {
+    let server = serve(Mode::Basic);
+    {
+        let mut misbehaves = server.misbehaves.lock().unwrap();
+        (misbehaves.stray, misbehaves.stray_of) = (2, Some("publicfoldersroot"));
+    }
+    let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+    let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+    transport.known = Arc::<SignIns>::default();
+    let asked = EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: server.url.clone(),
+        username: USER.into(),
+        calendars: true,
+        contacts: false,
+        browse_public: true,
+        browse_token: 9,
+        ..Default::default()
+    };
+    let cancel = AtomicBool::new(false);
+    let result = crate::block_on::block_on(mailcraft_ews::sync_directory(&client, &transport, &asked, &cancel, &mut |_| true));
+    assert!(!result.auth_refused, "the listing must not brand the run: {:?}", result.errors);
+    assert!(result.errors.iter().any(|line| line.contains("turned the sign-in down for them")), "{:?}", result.errors);
+    assert!(result.calendars.as_ref().is_some_and(|list| list.complete), "{:?}", result.calendars);
+    assert_eq!(refused(&server), 2, "the listing must keep its own one more try");
+
+    let later = client.request(&mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::Inbox]).element()).unwrap();
+    let before = server.standin.state().requests.len();
+    let answer = transport.send(&later).unwrap();
+    assert_eq!(answer.status(), 200, "the later required request was answered from the hierarchy's retry state");
+    assert!(server.standin.state().requests.len() > before, "the later required request never reached the server");
+}
+
+#[test]
+fn a_first_hierarchy_refusal_remains_the_runs_refusal() {
+    let server = serve(Mode::Basic);
+    {
+        let mut misbehaves = server.misbehaves.lock().unwrap();
+        (misbehaves.stray, misbehaves.stray_of) = (2, Some("publicfoldersroot"));
+    }
+    let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+    let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+    transport.known = Arc::<SignIns>::default();
+    let asked = EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: server.url.clone(),
+        username: USER.into(),
+        calendars: false,
+        contacts: false,
+        browse_public: true,
+        browse_token: 9,
+        ..Default::default()
+    };
+    let cancel = AtomicBool::new(false);
+    let result = crate::block_on::block_on(mailcraft_ews::sync_directory(&client, &transport, &asked, &cancel, &mut |_| true));
+    assert!(result.auth_refused, "without an earlier successful request, the hierarchy refusal is the run's: {:?}", result.errors);
+}
+
+#[test]
+fn a_hierarchy_root_acceptance_isolates_later_child_refusals() {
+    let server = serve(Mode::Basic);
+    {
+        let mut state = server.standin.state();
+        state.folders.push(mailcraft_ews::standin::Folder {
+            distinguished: "publicfoldersroot".into(),
+            id: "pf-root".into(),
+            name: "Public folders".into(),
+            total: 0,
+            unread: 0,
+            parent: String::new(),
+            class: "IPF.Note".into(),
+        });
+        state.folders.push(mailcraft_ews::standin::Folder {
+            distinguished: String::new(),
+            id: "pf-child".into(),
+            name: "Child calendar".into(),
+            total: 0,
+            unread: 0,
+            parent: "pf-root".into(),
+            class: "IPF.Appointment".into(),
+        });
+    }
+    {
+        let mut misbehaves = server.misbehaves.lock().unwrap();
+        (misbehaves.stray, misbehaves.stray_of) = (2, Some("pf-child"));
+    }
+    let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+    let known = Arc::<SignIns>::default();
+    let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+    transport.known = known.clone();
+    let asked = EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: server.url.clone(),
+        username: USER.into(),
+        calendars: false,
+        contacts: false,
+        browse_public: true,
+        browse_token: 9,
+        ..Default::default()
+    };
+    let cancel = AtomicBool::new(false);
+    let result = crate::block_on::block_on(mailcraft_ews::sync_directory(&client, &transport, &asked, &cancel, &mut |_| true));
+    assert!(!result.auth_refused, "only the listing may fail: {:?}", result.errors);
+    assert!(result.errors.iter().any(|line| line.contains("turned the sign-in down for them")), "{:?}", result.errors);
+    assert!(result.public_browsed && result.public_listing.is_none(), "{:?}", result);
+    assert_eq!(refused(&server), 2, "the child must keep its own one more try");
+
+    let later = client.request(&mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::Inbox]).element()).unwrap();
+    let before = server.standin.state().requests.len();
+    let mut next_run = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+    next_run.known = known;
+    let answer = next_run.send(&later).unwrap();
+    assert_eq!(answer.status(), 200, "the next account run was turned down by the child's retry state");
+    assert!(server.standin.state().requests.len() > before, "the next account run never reached EWS");
+}
+
+/// A fault of the service's own (HTTP 500) took the sign-in as an answer does: a public folder's
+/// refusal after nothing but such faults is that folder's, and the account's next run still asks the
+/// server (CodeRabbit on #3184).
+#[test]
+fn a_refusal_after_faults_alone_stays_the_public_folders() {
+    use mailcraft_model::{PublicFolder, PublicFolderKind};
+    let server = serve(Mode::Basic);
+    let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+    let known = Arc::<SignIns>::default();
+    let run = || {
+        let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+        transport.known = known.clone();
+        transport
+    };
+    let inbox = client.request(&mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::Inbox]).element()).unwrap();
+    assert_eq!(run().send(&inbox).unwrap().status(), 200, "an earlier run: the server took the password");
+    {
+        let mut misbehaves = server.misbehaves.lock().unwrap();
+        (misbehaves.fault_of, misbehaves.stray, misbehaves.stray_of) = (Some("publicfoldersroot"), 2, Some("pf-cal"));
+    }
+    let asked = EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: server.url.clone(),
+        username: USER.into(),
+        browse_public: true,
+        browse_token: 9,
+        public: vec![PublicFolder { id: "pf-cal".into(), name: "Holidays".into(), kind: PublicFolderKind::Calendar }],
+        from: 0,
+        to: 2_000_000_000,
+        ..Default::default()
+    };
+    let cancel = AtomicBool::new(false);
+    let result = crate::block_on::block_on(mailcraft_ews::sync_directory(&client, &run(), &asked, &cancel, &mut |_| true));
+    assert_eq!(refused(&server), 2, "the folder's request and its one more try: {:?}", result.errors);
+    assert!(!result.auth_refused, "only the folder fails: {:?}", result.errors);
+
+    let before = server.standin.state().requests.len();
+    assert_eq!(run().send(&inbox).unwrap().status(), 200, "the next run was turned down by the folder's refusal");
+    assert!(server.standin.state().requests.len() > before, "the next run never reached the server");
+}
+
+/// Each Send/Receive keeps its listing's refusals in a state of its own, but the password goes to
+/// the same directory: with Basic, the tries of all of them are counted together, and after two in
+/// half an hour a refused listing is asked only once (CodeRabbit on #1270).
+#[test]
+fn listings_of_later_runs_share_the_budget_of_basic_tries() {
+    let server = serve(Mode::Basic);
+    {
+        let mut misbehaves = server.misbehaves.lock().unwrap();
+        (misbehaves.stray, misbehaves.stray_of) = (16, Some("publicfoldersroot"));
+    }
+    let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+    let known = Arc::<SignIns>::default();
+    let inbox = client.request(&mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::Inbox]).element()).unwrap();
+    let mut tries = Vec::new();
+    for _ in 0..3 {
+        let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+        transport.known = known.clone();
+        assert_eq!(transport.send(&inbox).unwrap().status(), 200, "the mail sign-in is untouched");
+        transport.isolate_sign_in(true);
+        let root = mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::PublicFoldersRoot]);
+        let root = client.request(&root.element()).unwrap();
+        assert_eq!(transport.send(&root).unwrap().status(), 401);
+        tries.push(refused(&server));
+    }
+    assert_eq!(tries, [2, 2, 1]);
+}
+
+/// Once the account's own requests were turned down, a listing whose sign-in was taken before that
+/// sends the password no second time (CodeRabbit on #1270).
+#[test]
+fn a_listing_tries_nothing_once_the_accounts_history_has_the_password_refused() {
+    for mode in MODES {
+        let server = serve(mode);
+        server.misbehaves.lock().unwrap().one_request_per_sign_in = true;
+        let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+        let known = Arc::<SignIns>::default();
+        let run = || {
+            let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+            transport.known = known.clone();
+            transport
+        };
+        let inbox = client.request(&mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::Inbox]).element()).unwrap();
+        let root = mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::PublicFoldersRoot]);
+        let root = client.request(&root.element()).unwrap();
+        let listing = run();
+        assert_eq!(listing.send(&inbox).unwrap().status(), 200, "the listing's sign-in is taken");
+        server.misbehaves.lock().unwrap().stray = 2;
+        assert_eq!(run().send(&inbox).unwrap().status(), 401, "the mail's is turned down since");
+        assert_eq!(refused(&server), 2);
+        {
+            let mut misbehaves = server.misbehaves.lock().unwrap();
+            (misbehaves.stray, misbehaves.stray_of) = (4, Some("publicfoldersroot"));
+        }
+        listing.isolate_sign_in(true);
+        assert_eq!(listing.send(&root).unwrap().status(), 401);
+        assert_eq!(refused(&server), 1, "no second try for a password the account has refused");
+    }
+}
+
+/// A listing's one more try is the account's too: a password changed in the middle of a run is sent
+/// once more by the account's own requests, not twice, until the server takes it again
+/// (CodeRabbit on #1270).
+#[test]
+fn a_listings_try_uses_up_the_accounts_until_the_password_is_taken_again() {
+    for mode in MODES {
+        let server = serve(mode);
+        server.misbehaves.lock().unwrap().one_request_per_sign_in = true;
+        let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+        let known = Arc::<SignIns>::default();
+        let run = || {
+            let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+            transport.known = known.clone();
+            transport
+        };
+        let inbox = client.request(&mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::Inbox]).element()).unwrap();
+        let root = mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::PublicFoldersRoot]);
+        let root = client.request(&root.element()).unwrap();
+        // Refused for the folders alone: the account's next request is taken, and has its try back.
+        let listing = run();
+        assert_eq!(listing.send(&inbox).unwrap().status(), 200);
+        {
+            let mut misbehaves = server.misbehaves.lock().unwrap();
+            (misbehaves.stray, misbehaves.stray_of) = (2, Some("publicfoldersroot"));
+        }
+        listing.isolate_sign_in(true);
+        assert_eq!(listing.send(&root).unwrap().status(), 401);
+        assert_eq!(refused(&server), 2);
+        assert_eq!(run().send(&inbox).unwrap().status(), 200);
+        {
+            let mut misbehaves = server.misbehaves.lock().unwrap();
+            (misbehaves.stray, misbehaves.stray_of) = (1, None);
+        }
+        assert_eq!(run().send(&inbox).unwrap().status(), 200, "one stray refusal is tried again");
+        assert_eq!(refused(&server), 1);
+    }
+}
+
+/// See [`a_listings_try_uses_up_the_accounts_until_the_password_is_taken_again`].
+#[test]
+fn a_password_changed_before_a_listing_is_sent_once_more_by_the_account() {
+    for mode in MODES {
+        let server = serve(mode);
+        server.misbehaves.lock().unwrap().one_request_per_sign_in = true;
+        let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+        let known = Arc::<SignIns>::default();
+        let run = || {
+            let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+            transport.known = known.clone();
+            transport
+        };
+        let inbox = client.request(&mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::Inbox]).element()).unwrap();
+        let root = mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::PublicFoldersRoot]);
+        let root = client.request(&root.element()).unwrap();
+        let listing = run();
+        assert_eq!(listing.send(&inbox).unwrap().status(), 200);
+        server.misbehaves.lock().unwrap().changed = true;
+        listing.isolate_sign_in(true);
+        assert_eq!(listing.send(&root).unwrap().status(), 401);
+        assert_eq!(refused(&server), 2);
+        assert_eq!(run().send(&inbox).unwrap().status(), 401);
+        assert_eq!(refused(&server), 1, "the listing's try was the one");
+    }
+}
+
+/// A listing's try that the server takes gives the account its own back, and the next stray refusal
+/// of the same listing is tried again too; a password changed after two listings had it taken is
+/// retried by one of them only (CodeRabbit on #1270).
+#[test]
+fn a_taken_try_is_given_back_and_a_refused_one_is_not_borrowed_twice() {
+    for mode in MODES {
+        let server = serve(mode);
+        server.misbehaves.lock().unwrap().one_request_per_sign_in = true;
+        let client = mailcraft_ews::Client::new(&server.url, Secret::basic(USER, PASSWORD).unwrap()).unwrap();
+        let known = Arc::<SignIns>::default();
+        let run = || {
+            let mut transport = Transport::new("").of_account(1).with_ntlm(ntlm_key(USER, "", PASSWORD));
+            transport.known = known.clone();
+            transport
+        };
+        let inbox = client.request(&mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::Inbox]).element()).unwrap();
+        let root = mailcraft_ews::GetFolder::new(&[mailcraft_ews::DistinguishedFolder::PublicFoldersRoot]);
+        let root = client.request(&root.element()).unwrap();
+        let stray = |count| {
+            let mut misbehaves = server.misbehaves.lock().unwrap();
+            (misbehaves.stray, misbehaves.stray_of) = (count, Some("publicfoldersroot"));
+        };
+        let (first, second) = (run(), run());
+        for listing in [&first, &second] {
+            assert_eq!(listing.send(&inbox).unwrap().status(), 200);
+            listing.isolate_sign_in(true);
+        }
+        for _ in 0..2 {
+            stray(1);
+            assert_eq!(first.send(&root).unwrap().status(), 200, "tried again, and taken");
+            assert_eq!(refused(&server), 1);
+        }
+        // (With Basic, the half hour's tries are spent now: the password change is looked at apart.)
+        known.clear_basic_tries();
+        first.isolated_known.clear_basic_tries();
+        server.misbehaves.lock().unwrap().changed = true;
+        assert_eq!(first.send(&root).unwrap().status(), 401);
+        assert_eq!(refused(&server), 2);
+        assert_eq!(second.send(&root).unwrap().status(), 401);
+        assert_eq!(refused(&server), 1, "the try was the first listing's");
+    }
+}

@@ -67,8 +67,21 @@ fn each_folder_is_named_for_whose_it_is() {
     assert_eq!(name(shared), "bo@example.org's shared contacts");
     assert_eq!(folder_name(mailbox, 0), "On this computer");
     assert_eq!(folder_name(mailbox, 9_999_999), "On this computer");
-    // A person known by name is named.
+    // Not by what a public folder's address book calls that address, where others may name whom
+    // they like (CodeRabbit on #3243).
     let mut w = w;
+    let mailbox = &mut w.state_mut().session.mailbox;
+    let book = mailcraft_model::contact_sync::ContactFolder { id: 9_000, account: ada, remote: "pf-1".into(), ..Default::default() };
+    mailbox.contact_folders.push(mailcraft_model::contact_sync::ContactFolder { owner: FolderOwner::Public, ..book });
+    mailbox.add_contact(mailcraft_model::Contact {
+        display_name: "Head Office".into(),
+        emails: vec![mailcraft_model::Labeled::new("work", "bo@example.org")],
+        folder: 9_000,
+        origin: mailcraft_model::Origin { account: ada, id: "c-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    assert_eq!(folder_name(mailbox, mailbox.contact(shared).unwrap().folder), "bo@example.org's shared contacts");
+    // A person known by name is named.
     w.state_mut().execute("people.new", json!({"first": "Bo", "last": "Baker", "email": "bo@example.org", "folder": 0})).unwrap();
     let mailbox = &w.state().session.mailbox;
     assert_eq!(folder_name(mailbox, mailbox.contact(shared).unwrap().folder), "Bo Baker's shared contacts");
@@ -97,6 +110,53 @@ fn the_card_says_where_it_is_kept_and_what_waits() {
     // A change waits to go up: the card with "Not sent yet" draws.
     run(&mut w, "people.edit", json!({"id": mine, "title": "Lead"}));
     assert_eq!(card(&w, mine), (Some("Contacts (ada@example.org)".to_string()), false, true));
+}
+
+/// A card too narrow for where the contact is kept has all of it on hover: what tells two accounts with
+/// one address apart comes last (CodeRabbit on #3243).
+#[test]
+fn a_narrow_card_says_on_hover_where_the_contact_is_kept() {
+    let mut w = testing::window("view.people");
+    let server = |host: &str| json!({"email": "ada@example.org", "kind": "exchange", "ews": {"url": format!("https://{host}/EWS/Exchange.asmx")}});
+    let first = w.state_mut().execute("account.add", server("exch01.example.org")).unwrap()["id"].as_u64().unwrap();
+    let mut twin = w.state().session.mailbox.account(first).unwrap().clone();
+    twin.id = 9_100;
+    twin.ews.as_mut().unwrap().url = "https://exch02.example.org/EWS/Exchange.asmx".into();
+    w.state_mut().session.mailbox.accounts.push(twin);
+    // (A public folder can only be read; one of the account's own can be written to.)
+    let own = ("Suppliers", FolderOwner::Own, first, "Suppliers (ada@example.org)");
+    let book = |account, host| ("Phone list", FolderOwner::Public, account, host);
+    for (name, owner, account, end) in [book(first, "exch01.example.org"), book(9_100, "exch02.example.org"), own] {
+        let writable = owner == FolderOwner::Own;
+        let id = w.state().session.mailbox.contact_folders.len() as u64 + 9_200;
+        if owner == FolderOwner::Public {
+            let kind = mailcraft_model::PublicFolderKind::Contacts;
+            let pick = mailcraft_model::PublicFolder { id: format!("remote-{id}"), name: name.into(), kind };
+            w.state_mut().session.mailbox.account_mut(account).unwrap().opened_public.push(pick);
+        }
+        w.state_mut().session.mailbox.contact_folders.push(mailcraft_model::contact_sync::ContactFolder {
+            id,
+            account,
+            remote: format!("remote-{id}"),
+            name: name.into(),
+            owner,
+            writable,
+            ..Default::default()
+        });
+        let origin = mailcraft_model::Origin { account, id: "c-1".into(), ..Default::default() };
+        let c = Contact { folder: id, display_name: "Front desk".into(), origin, ..Default::default() };
+        let app = w.state();
+        assert_eq!(read_only_here(app, &c), !writable, "{end}");
+        let mut card = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(vec2(160.0, 400.0)).build_ui(|ui| {
+            card_kept_in(app, ui, &c);
+        });
+        card.run_steps(5);
+        assert!(card.query_by_label_contains(end).is_none(), "nothing is said before");
+        card.hover_at(pos2(60.0, 32.0));
+        card.run_steps(60);
+        assert!(card.query_by_label_contains(end).is_some(), "{end}");
+        assert_eq!(card.query_by_label_contains("can only be read").is_some(), !writable, "{end}");
+    }
 }
 
 #[test]

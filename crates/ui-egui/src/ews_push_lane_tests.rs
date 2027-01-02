@@ -151,6 +151,28 @@ fn news_from_the_server_is_read_in_a_light_run_and_the_round_reads_everything() 
     assert_eq!(asked.lock().unwrap().last(), Some(&(false, false, true)));
 }
 
+/// The listing of the public folders asked for comes with a whole run alone: while it is waited
+/// for, a run marked to read less, or only to go up, reads whole and brings it (#1270).
+#[test]
+fn a_listing_of_the_public_folders_asked_for_has_a_marked_run_read_whole() {
+    for light in [true, false] {
+        let (mut a, asked) = app_asked();
+        let ews = account(&mut a, "noor@example.org", "M1");
+        a.session.run("publicFolders.list", &json!({"account": ews})).unwrap();
+        let round = &mut a.session.driver.round;
+        if light {
+            round.light_next.insert(ews);
+        } else {
+            round.push_only_next.insert(ews);
+        }
+        round.queue.push_back((ews, true));
+        a.auto_sync();
+        assert_eq!(*asked.lock().unwrap(), [(false, false, true)], "light: {light}");
+        let Some(crate::MailRun::Ews { browse, .. }) = &a.sync_rx else { panic!("a run is under way, light: {light}") };
+        assert!(browse.is_some(), "light: {light}");
+    }
+}
+
 /// A run that read less than every folder says nothing of the folders it didn't read: what File >
 /// Info said of them stays as the last whole run left it (#3027 review).
 #[test]

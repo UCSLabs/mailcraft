@@ -78,10 +78,25 @@ pub(super) fn apply(e: &mut Event, v: &Value) -> Result<(), CmdError> {
 /// Why a Teams meeting can't be made in `calendar`; `None` when one can, as far as is known
 /// here (the server may still refuse, which is then said).
 pub fn teams_refusal(s: &Session, calendar: Id) -> Option<String> {
-    if !served(s, calendar) {
+    refusal_in(s, calendar, None)
+}
+
+/// [`teams_refusal`], for an appointment of `account` that is in `calendar` already: where a
+/// damaged file left two rows under the number, that account's says what can be made.
+fn refusal_in(s: &Session, calendar: Id, account: Option<Id>) -> Option<String> {
+    // (The appointment's own row, for whether a server keeps it too: a calendar of this computer
+    // under the same number doesn't make it local, CodeRabbit on #3184.)
+    let (kept, row) = match account {
+        Some(account) => {
+            let row = remote::row_of(&s.mailbox, calendar, account);
+            (row.is_some_and(|c| remote::keeper(&s.mailbox, &c.origin).is_some()), row)
+        }
+        None => (served(s, calendar), s.mailbox.calendar(calendar)),
+    };
+    if !kept {
         return Some("A Teams meeting is made by an account's server, and this calendar is kept on this computer only.".into());
     }
-    match s.mailbox.calendar(calendar) {
+    match row {
         Some(c) if !c.allows_teams() => Some(format!("The account of the calendar \"{}\" can't make Teams meetings.", c.name)),
         _ => None,
     }
@@ -101,7 +116,8 @@ pub(super) fn online_fits(s: &Session, e: &Event, before: Option<&Event>) -> Res
                     who
                 ));
             }
-            match teams_refusal(s, e.calendar) {
+            let kept_in = before.filter(|before| before.calendar == e.calendar).map(|before| before.origin.account);
+            match refusal_in(s, e.calendar, kept_in) {
                 Some(why) => Err(fail(why)),
                 None => Ok(()),
             }
@@ -119,6 +135,20 @@ fn mailbox_of(c: &Calendar) -> (Id, Option<String>) {
     (c.origin.account, mailcraft_model::remote::opened_address(&c.origin.id).map(|address| address.to_ascii_lowercase()))
 }
 
+/// The calendar under `number` that something of `account` is moved into: that account's own, where a
+/// damaged file left several there, else another one that isn't a public folder's. Such a one is only
+/// read, and is meant where there is nothing else (CodeRabbit on #3243).
+fn destination(mailbox: &mailcraft_model::Mailbox, number: Id, account: Id) -> Option<&Calendar> {
+    let ordinary = |c: &&Calendar| !crate::cmd::public_folders::is_mirror_row(mailbox, c);
+    let of = |account: Id| remote::row_of(mailbox, number, account);
+    of(account)
+        .filter(|c| c.origin.account == account)
+        .filter(ordinary)
+        .or_else(|| of(0).filter(ordinary))
+        .or_else(|| mailbox.calendars.iter().filter(|c| c.id == number).find(ordinary))
+        .or_else(|| of(account))
+}
+
 /// Whether an event that an account's server keeps (`before`) may go into the calendar `e`
 /// names: an appointment, into another calendar of the same account, or (#70) of a shared
 /// mailbox's or of one opened by address, which the owner may edit. The server has no way of
@@ -126,17 +156,17 @@ fn mailbox_of(c: &Calendar) -> (Id, Option<String>) {
 /// (in a mailbox that is not the same, only an appointment: a meeting would send cancellations
 /// and break its replies); what would not arrive whole, or would write to other people on the
 /// way, stays where it is and is told why.
-pub(super) fn movable(s: &Session, before: &Event, e: &Event, who: &str) -> Result<(), CmdError> {
-    let target = s.mailbox.calendar(e.calendar).ok_or_else(|| fail("the calendar is gone"))?;
+pub(super) fn movable(s: &Session, before: &Event, e: &Event, who: &str) -> Result<Id, CmdError> {
+    let target = destination(&s.mailbox, e.calendar, e.origin.account).ok_or_else(|| fail("the calendar is gone"))?;
     if remote::keeper(&s.mailbox, &target.origin).is_none() {
         return Err(failed!(
             "This event is kept by the server of {who}. It can be moved to another calendar of that account, not out of it: taking it out would delete it there.",
             who
         ));
     }
-    remote::writable(&s.mailbox, target.id)?;
-    remote::writable(&s.mailbox, before.calendar)?;
-    let across = s.mailbox.calendar(before.calendar).is_none_or(|from| mailbox_of(from) != mailbox_of(target));
+    remote::writable_of(&s.mailbox, target.id, target.origin.account)?;
+    remote::writable_of(&s.mailbox, before.calendar, before.origin.account)?;
+    let across = remote::row_of(&s.mailbox, before.calendar, before.origin.account).is_none_or(|from| mailbox_of(from) != mailbox_of(target));
     if across && (before.origin.guest || !before.attendees.is_empty() || !e.attendees.is_empty()) {
         return Err(fail(
             "A meeting can't be moved to another mailbox's calendar: that would send everyone invited a cancellation, and their replies would no longer reach it. Forward the meeting, or create it again in that calendar.",
@@ -169,7 +199,7 @@ pub(super) fn movable(s: &Session, before: &Event, e: &Event, who: &str) -> Resu
     if before.origin.id.is_empty() || s.mailbox.event_changes.iter().any(waits) {
         return Err(fail("This item is still on its way to the account's server. Move it once it is there (in a moment)."));
     }
-    Ok(())
+    Ok(target.origin.account)
 }
 
 /// An event as one of the three commands that change one thing of it would leave it.
@@ -309,6 +339,14 @@ fn recipients(v: &Value) -> Result<Vec<Address>, CmdError> {
 fn forward(s: &mut Session, v: &Value) -> CmdResult {
     let id = super::target(s, v)?;
     let event = s.mailbox.event(id).cloned().ok_or_else(|| fail("the event is gone"))?;
+    // (A public folder's calendar is only read: no people make this possible, so it is said
+    // before anything is asked — the form's button reaches here with none yet (#1270 review).
+    // The mirror's own row says it, whatever the appointment's origin names: a loaded item whose
+    // account went missing sits on the mirror all the same, and the dialog refuses it — the
+    // command must not let through what the dialog keeps out (#1270 review).)
+    if crate::cmd::public_folders::holds_on_mirror(&s.mailbox, &event) {
+        return Err(fail("This item is in a public folder, which is only read: it can't be forwarded from there."));
+    }
     let to = recipients(v)?;
     if p::bool(v, "send") != Some(true) {
         let who = if to.len() == 1 { "1 person".to_string() } else { format!("{} people", to.len()) };
