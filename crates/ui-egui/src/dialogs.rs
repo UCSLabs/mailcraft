@@ -2987,6 +2987,7 @@ pub(crate) fn scrim_layer() -> egui::LayerId {
 /// The shade over the whole window, in `layer`, taking every click.
 pub(crate) fn scrim(ctx: &egui::Context, t: &Tokens, layer: egui::LayerId) {
     let screen = ctx.content_rect();
+    crate::caption::shaded(ctx, layer);
     egui::Area::new(layer.id).order(layer.order).fixed_pos(screen.min).show(ctx, |ui| {
         let resp = ui.allocate_response(screen.size(), egui::Sense::click());
         ui.painter().rect_filled(screen, 0.0, t.scrim);
@@ -3003,7 +3004,9 @@ pub(crate) fn window(ctx: &egui::Context, title: &str, width: f32, add: impl FnO
 /// [`window`] under an id of its own, with or without the close button (without it the answer is
 /// always `true`).
 pub(crate) fn window_in(ctx: &egui::Context, id: egui::Id, closable: bool, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
-    window_put(ctx, id, closable, title, width, |window| window.anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0)), add)
+    let height = ctx.memory(|m| m.area_rect(id)).map_or(0.0, |r| r.height());
+    let down = crate::caption::clear_of_row(ctx, height, -40.0);
+    window_put(ctx, id, closable, title, width, |window| window.anchor(Align2::CENTER_CENTER, vec2(0.0, down)), add)
 }
 
 /// [`window`] with its top left corner where `at` says, asked each frame with the window's size (no

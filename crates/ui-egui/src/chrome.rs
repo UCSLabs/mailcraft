@@ -40,9 +40,9 @@ fn diagnostics_pill(ui: &mut Ui, app: &mut MailApp, h: f32, words: bool) {
 
 /// "Report a Problem", beside Copy Diagnostics: the same command as Help › Report a Problem,
 /// which opens its window ([`crate::report_problem`]).
-fn report_pill(ui: &mut Ui, app: &mut MailApp, h: f32) {
+fn report_pill(ui: &mut Ui, app: &mut MailApp, h: f32, words: bool) {
     let tip = tl!("Tell MailCraft's makers what went wrong, on GitHub or by email. You check the report and send it yourself.");
-    pill(ui, app, h, "report", report_label(), true, tip, "ui.reportProblem");
+    pill(ui, app, h, "report", report_label(), words, tip, "ui.reportProblem");
 }
 
 fn copy_label() -> &'static str {
@@ -117,6 +117,19 @@ const MAC_LIGHTS_LEFT: f32 = 10.0;
 /// Where title-bar content starts to the right of the traffic lights.
 pub const MAC_CONTENT_LEFT: f32 = MAC_LIGHTS_LEFT + 2.0 * MAC_LIGHT_PITCH + MAC_LIGHT + (MAC_TITLE_BAR - MAC_LIGHT) / 2.0;
 
+/// What the empty search box says. In mail it gives examples of the query language, but not with
+/// Clean Header (`ui.cleanHeader`).
+pub(crate) fn search_hint(app: &MailApp) -> &'static str {
+    match app.session.view.module {
+        Module::People if app.address_book_shown().is_some() => tl!("Search the address list"),
+        Module::People => tl!("Search people"),
+        // Calendar and Tasks have no search of their own yet: what is typed looks in the mail.
+        Module::Calendar | Module::Tasks => tl!("Search mail"),
+        Module::Mail if app.ui.clean_header => tl!("Search mail"),
+        Module::Mail => tl!("Search mail (try from:, has:attachment, is:unread)"),
+    }
+}
+
 /// The search box: typing filters the message list as you go, or in People the contacts, which
 /// have a search of their own (#366); Escape clears it. In mail, a list under it offers what the
 /// word being typed may be (#308; `search_suggest`), and Escape closes that first; and the button
@@ -188,13 +201,7 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
         }
     }
     let panel = app.advanced_search.is_some();
-    let hint = match app.session.view.module {
-        Module::People if app.address_book_shown().is_some() => tl!("Search the address list"),
-        Module::People => tl!("Search people"),
-        // Calendar and Tasks have no search of their own yet: what is typed looks in the mail.
-        Module::Calendar | Module::Tasks => tl!("Search mail"),
-        Module::Mail => tl!("Search mail (try from:, has:attachment, is:unread)"),
-    };
+    let hint = search_hint(app);
     // The tabs' size in the tall box of the title row; the small one in the macOS title bar.
     let font = if rect.height() >= SEARCH_BOX { regular(13.0) } else { TypeRung::Control.regular() };
     // Keywords as pills (#196), drawn under the text in a place kept for them.
@@ -391,6 +398,8 @@ pub(crate) fn caret_at_end(ctx: &egui::Context, text: &str) {
 pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let mac = app.integrated_titlebar;
+    // On Windows the row is the window's title bar, its own buttons at its right end (#1851).
+    let caption = app.drawn_caption && !mac;
     // The first button stands over the module bar's icons.
     let left = if mac { MAC_CONTENT_LEFT as i8 } else { 10 };
     let (search_h, avatar_h) = if mac { (22.0, 22.0) } else { (SEARCH_BOX, AVATAR) };
@@ -398,28 +407,26 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
         .exact_size(if mac { MAC_TITLE_BAR } else { TITLE_BAR })
         // One colour with the tabs under it, and no line between the two.
         .show_separator_line(false)
-        .frame(egui::Frame::NONE.fill(t.title_bar).inner_margin(egui::Margin { left, right: 10, top: 0, bottom: 0 }))
+        .frame(egui::Frame::NONE.fill(t.title_bar).inner_margin(egui::Margin { left, right: if caption { 0 } else { 10 }, top: 0, bottom: 0 }))
         .show(ui, |ui| {
             let full = ui.max_rect();
-            // Drag the window by the title bar (integrated title bar on macOS).
-            let drag = ui.interact(full, ui.scope_id().with("title_drag"), Sense::click_and_drag());
-            if drag.drag_started() {
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
-            }
-            if drag.double_clicked() {
-                let max = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
-            }
+            // Drag the window by this row, on every system. Where it is the caption (Windows), from the
+            // window's left edge, and the window's buttons keep their own end of it.
+            let row = Rect::from_min_max(pos2(full.min.x - f32::from(left), full.min.y), full.max);
+            let buttons_w = if caption { 3.0 * crate::caption::BUTTON_W } else { 0.0 };
+            let drag = if caption { Rect::from_min_max(row.min, pos2(row.max.x - buttons_w, row.max.y)) } else { full };
+            crate::caption::drag_area(app, ui, drag);
             let mut qat_end = full.min.x;
             let mut right_start = full.max.x;
+            let mut qat = full;
+            let mut right = full;
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
                 // MailCraft's mark, then the Quick Access Toolbar: Send/Receive, Undo, Redo.
                 let (mark, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
-                if let Some(icon) = title_icon(ui.ctx()) {
-                    ui.painter().image(icon.id(), mark, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
-                }
+                paint_mark(ui, mark);
                 ui.add_space(8.0);
+                let qat_start = ui.min_rect().max.x;
                 let sync_tip = if app.syncing() { tl!("Sending and receiving…") } else { tl!("Send/Receive All Folders") };
                 qat_button(ui, app, "sync", sync_tip, "ui.sync");
                 let undo = crate::i18n::fmt(tl!("Undo {what}"), &[("what", tl!(app.session.undo_label().unwrap_or("")))]);
@@ -427,7 +434,14 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
                 let redo = crate::i18n::fmt(tl!("Redo {what}"), &[("what", tl!(app.session.redo_label().unwrap_or("")))]);
                 qat_button(ui, app, "redo", redo.trim(), "edit.redo");
                 qat_end = ui.min_rect().max.x;
+                qat = Rect::from_min_max(pos2(qat_start, full.min.y), pos2(qat_end, full.max.y));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // The window's own buttons, drawn over the room kept for them here.
+                    if caption {
+                        ui.allocate_exact_size(vec2(buttons_w, full.height()), Sense::hover());
+                        ui.add_space(8.0);
+                    }
+                    let controls_end = ui.min_rect().min.x;
                     // The account in use.
                     let me = app
                         .session
@@ -443,34 +457,61 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
                         let _ = app.run("ui.backstage", json!({"value": true, "page": "info"}));
                     }
                     ui.add_space(8.0);
-                    // What the pills may take: all that the search box leaves.
-                    let gap = PILL_GAP + ui.spacing().item_spacing.x;
-                    let after = gap + pill_width(ui, copy_label()) + gap + pill_width(ui, report_label());
-                    let room = ui.available_rect_before_wrap().max.x - qat_end - after - SEARCH_SIDES - SEARCH_LEAST;
+                    let icon = avatar_h.min(PILL);
+                    let between = PILL_GAP + ui.spacing().item_spacing.x;
+                    // In a narrow window they give way to what is at the left: Report a Problem its
+                    // words first, then both of them (Help has them too).
                     let problems = !app.to_sign_in().is_empty();
+                    let spare = ui.available_rect_before_wrap().max.x - qat_end - between - icon - if problems { icon + between } else { 0.0 };
+                    // Clean Header leaves Copy Diagnostics and Report a Problem to Help (`ui.cleanHeader`).
+                    let pills = !app.ui.clean_header && spare >= icon;
+                    let report_words = spare >= pill_width(ui, report_label());
+                    // What the pills may take: all that the search box leaves.
+                    let gap = between;
+                    let after = if pills { gap + pill_width(ui, copy_label()) + gap + pill_width(ui, report_label()) } else { 0.0 };
+                    let room = ui.available_rect_before_wrap().max.x - qat_end - after - SEARCH_SIDES - SEARCH_LEAST;
                     // Copy Diagnostics gives up its words where the search box would go, after
                     // Account Problems has given up its own: longer languages, a narrow window.
-                    let copy_words = room >= if problems { gap + avatar_h.min(PILL) } else { 0.0 };
-                    // An account that has to be signed in again (#1556): beside the account's picture.
+                    let copy_words = room >= if problems { gap + icon } else { 0.0 };
+                    // An account that has to be signed in again (#1556): beside the account's picture,
+                    // under Clean Header too.
                     if problems {
-                        crate::sign_in_needed::indicator(app, ui, avatar_h.min(PILL), room);
+                        crate::sign_in_needed::indicator(app, ui, icon, room);
                         ui.add_space(PILL_GAP);
                     }
-                    diagnostics_pill(ui, app, avatar_h.min(PILL), copy_words);
-                    ui.add_space(PILL_GAP);
-                    report_pill(ui, app, avatar_h.min(PILL));
+                    if pills {
+                        diagnostics_pill(ui, app, icon, copy_words);
+                        ui.add_space(PILL_GAP);
+                        report_pill(ui, app, icon, report_words);
+                    }
                     right_start = ui.min_rect().min.x;
+                    right = Rect::from_min_max(pos2(right_start, full.min.y), pos2(controls_end, full.max.y));
                 });
             });
             // The search box, centred, as wide as the space allows.
             let room = (right_start - qat_end - SEARCH_SIDES).max(0.0);
             let w = room.min(520.0);
             app.search_box_shown = w >= SEARCH_LEAST;
+            let mut controls = vec![qat, right];
             if app.search_box_shown {
                 let cx = full.center().x.clamp(qat_end + 20.0 + w / 2.0, (right_start - 20.0 - w / 2.0).max(qat_end + 20.0 + w / 2.0));
-                search_box(app, ui, Rect::from_center_size(pos2(cx, full.center().y), vec2(w, search_h)));
+                let search = Rect::from_center_size(pos2(cx, full.center().y), vec2(w, search_h));
+                search_box(app, ui, search);
+                controls.push(search);
+            }
+            if caption {
+                crate::caption::show_buttons(app, ui, full, Sense::click());
+                // For the pointer (`caption::part_at`).
+                app.caption.row = crate::caption::Row { rect: row, controls };
             }
         });
+}
+
+/// MailCraft's mark at the left of the title row, in `r`.
+pub(crate) fn paint_mark(ui: &Ui, r: Rect) {
+    if let Some(icon) = title_icon(ui.ctx()) {
+        ui.painter().image(icon.id(), r, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+    }
 }
 
 /// How tall the status bar is.

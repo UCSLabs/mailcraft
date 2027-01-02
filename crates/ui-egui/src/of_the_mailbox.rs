@@ -492,6 +492,8 @@ impl MailApp {
             spelling_rev: _,
             services: _,
             integrated_titlebar: _,
+            drawn_caption: _,
+            caption: _,
             search_text: _,
             search_focus: _,
             search_box_shown: _,

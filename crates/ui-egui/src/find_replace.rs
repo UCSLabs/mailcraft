@@ -63,10 +63,11 @@ impl FindReplace {
             ctx.request_repaint();
         }
         let size = ctx.memory(|m| m.area_rect(egui::Id::unique("dialog"))).map(|r| r.size());
+        let screen = crate::caption::below_row(ctx, size.map_or(0.0, |s| s.y));
         if let (true, Some(found), Some(size)) = (still, found, size) {
-            self.moved = off(ctx.content_rect(), found, pane, size, self.moved);
+            self.moved = off(screen, found, pane, size, self.moved);
         }
-        let (moved, screen) = (self.moved, ctx.content_rect());
+        let moved = self.moved;
         move |size| moved.unwrap_or_else(|| place(screen, None, pane, size))
     }
 

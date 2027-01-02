@@ -19,6 +19,7 @@ pub(crate) const SETTINGS: &[(&str, &str)] = &[
     ("backstagePage", "ui.backstage"),
     ("ribbonCollapsed", "ui.collapseRibbon"),
     ("ribbonMode", "ui.ribbonMode"),
+    ("cleanHeader", "ui.cleanHeader"),
     ("showFormattingMarks", "ui.showFormattingMarks"),
     ("theme", "ui.theme"),
     ("highContrast", "ui.highContrast"),
