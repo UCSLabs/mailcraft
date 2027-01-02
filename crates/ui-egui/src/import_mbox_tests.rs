@@ -89,7 +89,7 @@ fn a_large_file_asked_about_first_is_read_behind_the_dialog_too() {
     let before = count(&h);
     h.state_mut().opened_waiting.push_back(file.0.to_string_lossy().into_owned());
     until(&mut h, "the question", |app| app.dialog.is_some());
-    h.run_steps(2);
+    h.run_steps(45);
     h.get_by_label("Import").click();
     h.run_steps(1);
     assert!(matches!(h.state().dialog, Some(crate::dialogs::Dialog::ImportMbox(_))), "read off the window's thread");

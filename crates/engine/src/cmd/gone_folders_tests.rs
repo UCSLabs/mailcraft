@@ -608,10 +608,13 @@ fn what_is_kept_only_here_goes_to_the_copy() {
     let here = r.s.mailbox.message_mut(m).unwrap();
     // (Completed is this computer's alone: the server has it as not flagged.)
     (here.flag, here.flag_due, here.warnings_dismissed) = (FlagStatus::Complete, Some(NOW + 60), vec!["link".into()]);
+    // (An agent's filing stays an agent's, or its recipients would become people the owner wrote to.)
+    here.by_agent = true;
     r.gone_twice();
     assert!(r.s.mailbox.message(m).is_none());
     let c = r.s.mailbox.message(copy).unwrap();
     assert_eq!((c.flag, c.flag_due, c.warnings_dismissed.clone()), (FlagStatus::Complete, Some(NOW + 60), vec!["link".to_string()]));
+    assert!(c.by_agent);
 }
 
 #[test]

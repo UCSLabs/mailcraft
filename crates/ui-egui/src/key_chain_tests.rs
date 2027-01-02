@@ -667,7 +667,7 @@ fn enter_after_a_click_on_the_main_list_is_the_main_windows() {
 
 /// The source of the crate without its tests: the files of their own, and the modules of tests
 /// inside a file.
-fn sources() -> Vec<(String, String)> {
+pub(crate) fn sources() -> Vec<(String, String)> {
     fn walk(dir: &std::path::Path, root: &std::path::Path, out: &mut Vec<(String, String)>) {
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();

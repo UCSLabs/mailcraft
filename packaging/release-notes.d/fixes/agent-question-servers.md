@@ -1,0 +1,1 @@
+- When an agent asks to open a mailbox file or to confirm its servers, the question now names every account's server instead of the first ten; a list too long to read is refused.

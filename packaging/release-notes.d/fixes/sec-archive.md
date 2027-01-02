@@ -1,0 +1,1 @@
+- An online archive in a mailbox file is always an Exchange server account's, reached at its owner's server. An account of any other kind that a file calls one is taken away as the file is read, and Confirm servers lists every account that reaches a server of its own.
