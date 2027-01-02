@@ -292,7 +292,7 @@ impl MailApp {
         let mut held: Vec<Value> = held
             .into_iter()
             .filter_map(|(p, asked_for)| {
-                let account = mailcraft_engine::p::u64(&p, "smtpAccount").or_else(|| mailcraft_engine::p::u64(&p, "account")).unwrap_or_default();
+                let account = mailcraft_engine::p::u64(&p, "account").unwrap_or_default();
                 if p.get("smtpPassword").is_some() && !self.still_asked_for(account, asked_for.as_deref()) {
                     self.status(crate::of_the_mailbox::changed_since());
                     self.held_run_stopped(&p);
@@ -308,7 +308,7 @@ impl MailApp {
         // password a later admitted run signs in with (CodeRabbit on #1270).)
         if !self.offline() {
             for p in &mut held {
-                if let Some(account) = p.get("smtpAccount").and_then(Value::as_u64) {
+                if let Some(account) = p.get("account").and_then(Value::as_u64) {
                     self.take_typed_passwords(account, p);
                     p.as_object_mut().and_then(|p| p.remove("smtpPassword"));
                 }
@@ -364,7 +364,7 @@ impl MailApp {
     /// The outgoing server's password of `account` was typed, or that server is another one now: the one a
     /// held run came with isn't its password any more (CodeRabbit on #3184 and #1270).
     pub(crate) fn held_outgoing_password_is_old(&mut self, account: Id) {
-        let of_it = |p: &&mut Value| p.get("smtpAccount").and_then(Value::as_u64) == Some(account);
+        let of_it = |p: &&mut Value| p.get("account").and_then(Value::as_u64) == Some(account);
         for p in self.sync_after_secrets.iter_mut().map(|(p, _)| p).filter(of_it) {
             p.as_object_mut().and_then(|p| p.remove("smtpPassword"));
         }
@@ -426,17 +426,10 @@ impl MailApp {
         if !waits && self.secret_read.is_none() || self.sync_after_secrets.len() >= 4 {
             return false;
         }
-        // (The outgoing server's password it came with is of the account it starts with, settled now: by
-        // the time the store answers another may be the first, CodeRabbit on #1270.)
-        let mut held = p.clone();
-        let first = self.accounts_of_run(p).first().copied();
-        if let (Some(held), Some(account)) = (held.as_object_mut(), first) {
-            held.insert("smtpAccount".into(), account.into());
-        }
-        // (The account as it is now: what was typed is sent to it only as it was asked for.)
-        let of = mailcraft_engine::p::u64(p, "account").or(first.filter(|_| p.get("smtpPassword").is_some()));
-        let asked_for = of.and_then(|a| self.session.mailbox.account(a)).cloned().map(Box::new);
-        self.sync_after_secrets.push((held, asked_for));
+        // (The account as it is now: what was typed, which always names its account, is sent to it
+        // only as it was asked for.)
+        let asked_for = mailcraft_engine::p::u64(p, "account").and_then(|a| self.session.mailbox.account(a)).cloned().map(Box::new);
+        self.sync_after_secrets.push((p.clone(), asked_for));
         true
     }
 }

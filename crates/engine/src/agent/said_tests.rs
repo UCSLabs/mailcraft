@@ -232,6 +232,20 @@ const ROWS: &[Row] = &[
         }),
     ),
     (&["calendar.openShared"], &["address"], Whole(|_, t| json!({"address": t}))),
+    (
+        &["publicFolders.list"],
+        &["account"],
+        As(
+            |s| {
+                let account = &mut s.mailbox.accounts[0];
+                account.kind = mailcraft_model::AccountKind::Exchange;
+                account.email = "folders@example.org".into();
+                account.ews = Some(mailcraft_model::EwsServer { url: "https://exchange.example.org/EWS/Exchange.asmx".into(), ..Default::default() });
+                json!({"account": account.id})
+            },
+            "folders@example.org's",
+        ),
+    ),
     (&["calendar.subscribe"], &["address"], As(|_| json!({"address": "https://cal.example.org/s3cret.ics"}), "the host cal.example.org")),
     (
         &["calendar.subscriptionSettings"],

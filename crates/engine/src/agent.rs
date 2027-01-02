@@ -3738,6 +3738,7 @@ const TAKES_ACCOUNT: &[&str] = &[
     "junk.add",
     "junk.remove",
     "junk.list",
+    "publicFolders.list",
     "signature.defaults",
     "signature.set",
 ];
@@ -4777,8 +4778,10 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             // (Resolved the way the command resolves it: with no account in the params that is
             // the first eligible one — the owner is asked about the sign-in that will browse
             // (#1270 review). The binding of the yes to this one account is [`bind::Shown`].)
+            // (One the call names and that can't show any is named all the same.)
+            let named = || p::id(params, "account").and_then(|id| s.mailbox.account(id)).map(|a| format!("{}'s", clip(&a.email, 80)));
             let a = crate::cmd::public_folders::account_of(s, params).ok().and_then(|id| s.mailbox.account(id)).map_or_else(
-                || "the account's".to_string(),
+                || named().unwrap_or_else(|| "the account's".to_string()),
                 |a| {
                     // (Two eligible accounts can carry one address at two servers: the owner
                     // must see which sign-in will walk the tree before saying yes. The label and

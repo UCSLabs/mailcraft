@@ -1334,6 +1334,7 @@ const TAKES: &[(&str, &str)] = &[
     ("ui.switchToGraph", "qaccount@"),
     ("ui.sync", "-"),
     ("calendar.openShared", "qaccount@"),
+    ("publicFolders.list", "qaccount@"),
     ("calendar.removeShared", "- found by its address, whichever account it was opened under"),
     ("calendar.subscribe", "- makes a calendar"),
     ("calendar.moveToAccount", "from this computer"),
