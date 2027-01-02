@@ -1,0 +1,1 @@
+- While a password, a key's passphrase or PIN, a recovery key or a private address is being typed, and for three seconds after, an agent can only read, also when it opened that dialog itself: you close it. The group of the recovery key you type back is dots in a screenshot.

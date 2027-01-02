@@ -7,6 +7,12 @@
 //! test's own. One that changes something of the whole process, as `before_relative.rs` does its
 //! working folder, is a program of its own beside this folder.
 
+#![recursion_limit = "256"]
+
+mod agent_known_correspondents;
+mod agent_question_recipients;
+#[cfg(unix)]
+mod before_part_link;
 mod calendar_batch_agent;
 mod calendar_batch_binding_tests;
 mod calendar_batch_edge_tests;
@@ -14,6 +20,7 @@ mod calendar_batch_files_tests;
 mod calendar_batch_followup_tests;
 mod calendar_batch_review_tests;
 mod calendar_batch_tests;
+mod calendar_copy_edit_onto_server_tests;
 mod calendar_list_calendars_tests;
 mod calendar_paste_placement_tests;
 mod calendar_selected_paste;
@@ -21,13 +28,17 @@ mod calendar_selection_contract;
 mod calendar_selection_lifecycle;
 mod cid_listing;
 mod cleartext_signature_block;
+mod deleting_sites;
 mod draft_elsewhere;
 mod files_mark;
 mod forwarded_logo_mime;
 mod large_save_as;
 mod mailbox_element_budget;
+mod others_read_gate;
+mod signature_shown_binding;
 mod stale_fetch;
 mod uidvalidity_rebind;
+mod where_it_ends_up;
 
 /// A file nobody names above, or in the file that its folder is called after, would never be run, and
 /// nothing would say so.

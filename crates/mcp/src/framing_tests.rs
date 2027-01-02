@@ -1058,6 +1058,9 @@ const WRITTEN_PARAMS: &[&str] = &[
     // The titles of meetings whose answers go with a calendar server's settings (`account.davSet`,
     // `account.davOff`): an organizer wrote them, so they are framed, and nothing takes them back.
     "unanswered",
+    // The program's own word for what it showed (`sync.sendHeldChanges`, `sync.useFileRules`): 16
+    // hexadecimal digits, compared and nothing else. Neither command is ever an agent's.
+    "seen",
 ];
 
 #[test]

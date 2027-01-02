@@ -193,14 +193,16 @@ fn a_card_sent_before_is_still_known_when_it_arrived() {
     let c = d.contact();
     d.s.run("people.edit", &json!({"id": c, "notes": "x"})).unwrap();
     d.s.mailbox.contact_mut(c).unwrap().notes = "Rings twice\\r\nBack door\\r".into();
-    // The city of the address that has marks, whose street goes as it is, and one beside it.
+    // The city of the address that has marks, whose street goes as it is, and one beside it that
+    // was given the same street, which goes as new text.
     d.s.mailbox.contact_mut(c).unwrap().addresses[0].city = "Lakeside".into();
-    let more = mailcraft_model::PostalAddress { label: "home".into(), city: "Riverton".into(), ..Default::default() };
+    let more =
+        mailcraft_model::PostalAddress { label: "home".into(), street: "1 Mill Lane\\r\nYard".into(), city: "Eastham".into(), ..Default::default() };
     d.s.mailbox.contact_mut(c).unwrap().addresses.push(more);
     d.s.mailbox.contact_changes[0].fields.insert(mailcraft_model::contact_sync::ContactField::Addresses);
     assert_eq!(d.ask(true).writes.len(), 1);
     // As an earlier version sent it and read it back: only the lines that changed were written.
-    let note = "NOTE:Rings twice\\\\r\\nBack door\\\\r\r\nADR;TYPE=HOME:;;;Riverton;;;\r\nEND:VCARD\r\n";
+    let note = "NOTE:Rings twice\\\\r\\nBack door\\\\r\r\nADR;TYPE=HOME:;;1 Mill Lane\\\\r\\nYard;Eastham;;;\r\nEND:VCARD\r\n";
     let raw = format!("{}{note}", CARD[..CARD.find("NOTE:").unwrap()].replace("Riverton", "Lakeside"));
     let there = super::super::dav_contacts::person_of(&DavChange { raw: Some(raw), ..Default::default() }).unwrap().0;
     let card = d.s.mailbox.contact_changes[0].unsure.as_deref_mut().unwrap().card.as_deref_mut().unwrap();
@@ -285,6 +287,121 @@ fn an_event_without_its_document_is_asked_for_again_and_a_contact_without_its_ca
     d.read(false, "\"1\"", PLAN);
     assert_eq!(d.s.mailbox.contact(d.contact()).unwrap().title, "Head of stores");
     assert_eq!(d.s.mailbox.event(d.event()).unwrap().description, "Bring slides\nand tea\n");
+}
+
+/// A change made before the update goes up after it, also when the server's own version changed
+/// meanwhile, where the events aren't read anew. Where they are (an older reader, whose next run
+/// takes every ETag off: [`mailcraft_ical::READER`]) and for a change that waits for its ETag, the
+/// server's version it was made on gives it one.
+#[test]
+fn a_change_that_waits_is_never_given_up_for_marks() {
+    for (name, reader) in [("tagged", mailcraft_ical::READER), ("bare", mailcraft_ical::READER), ("older", 1)] {
+        let etag = if name == "tagged" { "\"1\"" } else { "" };
+        let mut d = desk(name);
+        let e = d.event();
+        d.s.run("calendar.edit", &json!({"id": e, "title": "Plan B"})).unwrap();
+        if name == "bare" {
+            d.s.mailbox.event_changes[0].base.as_deref_mut().unwrap().origin.change_key.clear();
+            d.s.mailbox.event_mut(e).unwrap().origin.change_key.clear();
+            crate::dav_raw::drop_one(&d.s.path.clone().unwrap(), d.id, &format!("{WORK}p.ics"));
+        }
+        d.s.mailbox.account_mut(d.id).unwrap().dav.as_mut().unwrap().reader = reader;
+        d.open();
+        let base = |d: &Desk| d.s.mailbox.event_changes[0].base.clone().unwrap();
+        // A run that brings nothing new.
+        d.take_in(DavDownload::default());
+        assert_eq!(base(&d).origin.change_key, etag, "{name}");
+        if etag.is_empty() {
+            let said = d.read(false, "\"1\"", PLAN);
+            assert_eq!(said["kept"], json!([]), "{name}: {said}");
+        }
+        assert_eq!((base(&d).description.as_str(), base(&d).origin.change_key.as_str()), ("Bring slides\nand tea\n", "\"1\""), "{name}");
+        assert!(d.ask(false).updates[0].body.contains("SUMMARY:Plan B"), "{name}");
+        assert_eq!(d.s.mailbox.event(e).unwrap().description, "Bring slides\nand tea\n", "{name}");
+        // Changed on the server as well: its answer decides, so the change goes with its ETag.
+        let said = d.read(false, "\"2\"", &PLAN.replace("SUMMARY:Plan", "SUMMARY:Theirs"));
+        assert_eq!((&said["kept"], d.s.mailbox.event(e).unwrap().title.as_str()), (&json!([]), "Plan B"), "{name}: {said}");
+        assert_eq!(base(&d).origin.change_key, "\"1\"", "{name}");
+    }
+}
+
+/// A line break the server's side took out or added is a change of theirs, not a mark: a change that
+/// waits for its ETag wasn't made on that version, so the owner is told, and nothing goes over it.
+#[test]
+fn a_line_break_changed_on_the_server_is_no_mark() {
+    let slides = "Bring slides\\r\nand tea\\r\n";
+    let changed = [
+        (slides, "Bring slides and tea\\r\\n"),
+        (slides, "Bring slides\\r\\n\\r\\nand tea\\r\\n"),
+        (slides, "Bring slidesand tea\\r\\n"),
+        // An empty line at the start, and one at the end.
+        ("\\r\nBring slides", "Bring slides"),
+        ("Bring slides\\r\n\\r\n", "Bring slides\\r\\n"),
+    ];
+    for (n, (was, theirs)) in changed.into_iter().enumerate() {
+        let mut d = desk(&format!("breaks-{n}"));
+        let e = d.event();
+        d.s.mailbox.event_mut(e).unwrap().description = was.into();
+        d.s.run("calendar.edit", &json!({"id": e, "title": "Plan B"})).unwrap();
+        d.s.mailbox.event_changes[0].base.as_deref_mut().unwrap().origin.change_key.clear();
+        d.s.mailbox.event_mut(e).unwrap().origin.change_key.clear();
+        crate::dav_raw::drop_one(&d.s.path.clone().unwrap(), d.id, &format!("{WORK}p.ics"));
+        d.open();
+        let from = PLAN.lines().find(|l| l.starts_with("DESCRIPTION:")).unwrap();
+        let said = d.read(false, "\"2\"", &PLAN.replace(from, &format!("DESCRIPTION:{theirs}")));
+        assert_eq!((&said["kept"], d.s.mailbox.event_changes.len()), (&json!(["Plan"]), 0), "{theirs}: {said}");
+        assert_eq!(d.s.mailbox.event(e).unwrap().title, "Plan", "{theirs}");
+    }
+}
+
+#[test]
+fn a_mark_is_told_by_where_it_stands() {
+    let marks = [
+        ("a\\r\nb\\r\n", "a\nb\n"),
+        ("a\\r\n\\r\nb", "a\n\nb"),
+        // One line, its words parted by one space.
+        ("a\\r \\r b\\r", "a b"),
+        // An empty line between two of them leaves its space where the text keeps those (#3439).
+        ("a\\r \\r b\\r", "a  b"),
+        ("Head\\r \\r of stores", "Head  of stores"),
+        ("in C:\\r\\r\nb", "in C:\\r\nb"),
+    ];
+    for (was, now) in marks {
+        assert!(super::only_marks(was, now) && super::only_marks_in_card(was, now), "{was:?} {now:?}");
+    }
+    // White space at the ends of a contact's texts goes, which a mark there had kept; not of an event's.
+    let ends = [
+        ("a\\r\n\\r", "a"),
+        ("\\r\na", "a"),
+        ("\\r\n  a", "a"),
+        ("\\r\n \n\\r\n a\\r\nb ", "a\nb "),
+        ("a  \n\\r", "a"),
+        ("\\r\n\\r", ""),
+        ("a  \\r", "a"),
+        ("\\r  Head of stores", "Head of stores"),
+        ("\\r \\r Head\\r \\r of stores", "Head  of stores"),
+        ("a\\r\nb  \\r", "a\nb"),
+        // One of the card's own, at the end or the start of it, stays.
+        ("Use \\r\\r\n\\r", "Use \\r"),
+        ("\\r\n\\r b", "\\r b"),
+    ];
+    for (was, now) in ends {
+        assert!(super::only_marks_in_card(was, now) && !super::only_marks(was, now), "{was:?} {now:?}");
+    }
+    let others = [
+        ("a\\r\nb", "ab"),
+        ("a\\r\nb", "a b"),
+        ("a\\r\nb", "a\n\nb"),
+        ("a\\r\nb\\r\n", "a\nb"),
+        ("a\\r b", "ab"),
+        ("a\\rb\nc", "ab\nc"),
+        ("a\\r\nb", "a\\r\nb"),
+        ("a\nb", "a b"),
+        ("a\\r\nb", "a\nc"),
+    ];
+    for (was, now) in others {
+        assert!(!super::only_marks(was, now) && !super::only_marks_in_card(was, now), "{was:?} {now:?}");
+    }
 }
 
 /// What was typed here, and what other servers and this computer keep, is nobody's fault to mend.

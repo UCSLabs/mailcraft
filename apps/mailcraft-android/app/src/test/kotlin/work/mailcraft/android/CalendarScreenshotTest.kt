@@ -4,11 +4,13 @@
 
 package work.mailcraft.android
 
+import android.view.MotionEvent
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.ide.common.rendering.api.SessionParams
 import com.android.resources.NightMode
 import java.time.LocalDate
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 
@@ -91,6 +93,27 @@ class PhoneCalendarScreenshotTest {
         2f,
         CalendarShots.state(CalendarMode.Agenda, page = CalendarPage.Editor(CalendarShots.draft)),
     )
+
+    /** A calendar file another app handed over: the question before any of it is added. */
+    private fun importing() = CalendarShots.state(CalendarMode.Agenda)
+        .copy(ask = Ask.Import(IcsLook.Holds("Garden club 2027.ics", events = 12, tasks = 1, replaced = 2), ByteArray(0)))
+
+    @Test
+    fun importLight100() = shoot("calendar_phone_import_light_100", false, 1f, importing())
+
+    @Test
+    fun importDark200() = shoot("calendar_phone_import_dark_200", true, 2f, importing())
+
+    /** The same form once it takes a yes, and after a touch through another app's window. */
+    @Test
+    fun importCovered() {
+        val guard = OutsideYes()
+        runBlocking { guard.focused(true) {} }
+        guard.touched(down = true, MotionEvent.FLAG_WINDOW_IS_OBSCURED)
+        paparazzi.snapshot("calendar_phone_import_covered") {
+            MailCraftTheme(false) { OutsideQuestion(EnglishTexts, "Import Calendar File", "Import", {}, {}, guard) {} }
+        }
+    }
 }
 
 /** The same on a tablet. */

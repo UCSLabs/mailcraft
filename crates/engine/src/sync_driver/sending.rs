@@ -205,7 +205,7 @@ impl Session {
         }
         // (One newly held because it is kept Encrypted, or can't be read here, says so too,
         // CodeRabbit on #1116; also when a mark was taken off that says nothing, #3277.)
-        said.into_iter().next().or_else(|| kept.map(str::to_string))
+        said.into_iter().next().or(kept)
     }
 
     /// Whether the Outbox of the shared mailbox `account` waits for the owner's permission to send
@@ -244,9 +244,8 @@ impl Session {
     /// gone once its Outbox is empty.
     pub fn shared_send_none_waits(&mut self, account: Id) {
         let (mb, now) = (&self.mailbox, self.now());
-        let outbox = mb
-            .folder_of_kind(account, FolderKind::Outbox)
-            .map_or(0, |f| mb.messages_in(f).filter(|m| m.held.is_empty() && !m.waits_until(now)).count());
+        let outbox =
+            mb.folder_of_kind(account, FolderKind::Outbox).map_or(0, |f| mb.messages_in(f).filter(|m| mb.may_go(m) && !m.waits_until(now)).count());
         if outbox == 0 {
             self.driver.sending.pressed.remove(&account);
         }
