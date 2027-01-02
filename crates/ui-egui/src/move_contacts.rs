@@ -56,7 +56,8 @@ impl MoveContacts {
     /// For the contacts `params` names (`ids`), else those picked together in the list, else the
     /// selected one; none when there is nobody to move.
     pub fn open(app: &MailApp, params: &Value) -> Option<MoveContacts> {
-        let named: Vec<Id> = params.get("ids").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+        let named: Vec<Id> =
+            params.get("ids").and_then(Value::as_array).map(|a| a.iter().filter_map(mailcraft_engine::p::whole).collect()).unwrap_or_default();
         let ids = if !named.is_empty() {
             named
         } else if app.people_picked.len() >= 2 {
@@ -77,7 +78,11 @@ impl MoveContacts {
         }
         let mailbox = &app.session.mailbox;
         let n = self.ids.len() as u64;
-        let name = if n == 1 { self.ids.first().and_then(|id| mailbox.contact(*id)).map(|c| c.name()).unwrap_or_default() } else { String::new() };
+        let name = if n == 1 {
+            self.ids.first().and_then(|id| mailbox.contact(*id)).map(crate::people_view::shown_name).unwrap_or_default()
+        } else {
+            String::new()
+        };
         let lead = if n == 1 {
             crate::i18n::fmt(tl!("Move \"{name}\" to:"), &[("name", &name)])
         } else {
@@ -121,6 +126,11 @@ impl MoveContacts {
         cancel
     }
 
+    /// Whether it asks about somebody who is in the folder already.
+    pub(crate) fn asking(&self) -> bool {
+        self.duplicate.is_some()
+    }
+
     /// Move into `folder`, unless somebody there has one of the same addresses: then ask first.
     /// True once moved.
     fn choose(&mut self, app: &mut MailApp, folder: Id) -> bool {
@@ -134,7 +144,7 @@ impl MoveContacts {
     /// "<name> is already in <folder>": Open that one, or Move anyway.
     fn ask(&mut self, app: &mut MailApp, ui: &mut Ui, there: Id, folder: Id) -> bool {
         let mailbox = &app.session.mailbox;
-        let name = mailbox.contact(there).map(|c| c.name()).unwrap_or_default();
+        let name = mailbox.contact(there).map(crate::people_view::shown_name).unwrap_or_default();
         let place = targets(mailbox).into_iter().find(|(id, _)| *id == folder).map(|(_, label)| label).unwrap_or_default();
         ui.label(crate::i18n::fmt(tl!("{name} is already in {folder}."), &[("name", &name), ("folder", &place)]));
         let (mut open, mut anyway) = (false, false);

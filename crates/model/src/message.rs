@@ -326,6 +326,16 @@ impl SealedListing {
     }
 }
 
+/// The HTML signature a message was written with, and where it was put ([`Message::signature`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct KeptSignature {
+    /// As its owner wrote it.
+    pub html: String,
+    /// Where it starts in the body, HTML or plain text: the bytes before it, CRs not counted.
+    pub at: usize,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Message {
@@ -334,6 +344,11 @@ pub struct Message {
     pub folder: Id,
     /// `Message-ID` without angle brackets.
     pub message_id: String,
+    /// The `Message-ID` it was sent with from here, when its account's server files its copy under
+    /// another (#2864): the one the people it went to have, which their replies and a delivery
+    /// report name. Empty otherwise.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub sent_id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub in_reply_to: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -393,10 +408,37 @@ pub struct Message {
     pub answered: bool,
     pub forwarded: bool,
     pub draft: bool,
-    /// A local draft saved with HTML to retain editable pictures, but composed as plain text.
+    /// A local draft saved with HTML to retain editable pictures and horizontal lines, but composed as plain text.
     /// Sending rebuilds the message in its chosen format; this flag never becomes a MIME header.
     #[serde(skip_serializing_if = "is_false")]
     pub draft_plain: bool,
+    /// A draft an agent or a script started (#1584). Opening it later leaves the original as it
+    /// was carried, even after a restart. Never a MIME header, and never set from mail that comes in.
+    #[serde(skip_serializing_if = "is_false")]
+    pub agent_started: bool,
+    /// Those of a draft's `cc` that its account's Always Cc put there (#1996), so that a change of
+    /// From takes them away after it is opened again too. Never a MIME header, and never set from
+    /// mail that comes in.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub always_cc: Vec<crate::Address>,
+    /// An agent's command put it into Sent Items or an Outbox (moved, copied, imported, opened
+    /// with a mailbox file), or changed whom it went to there: it is not mail the owner sent, so
+    /// its recipients are not among the people the owner wrote to, for the sender and send
+    /// warnings and for the suggestions as an address is typed. Set by the engine after an
+    /// agent's command and kept after that, until the owner moves the message themselves (a copy
+    /// they make is without it): that says it is where they want it, as their edit of a contact
+    /// confirms one an agent made. Nothing else clears it: not reading, flagging or filing by a
+    /// rule. Mail the owner sends, or a server brings into Sent Items, never has it, which is why
+    /// an agent asks before it puts mail into Sent Items on a server.
+    #[serde(skip_serializing_if = "is_false")]
+    pub by_agent: bool,
+    /// The owner's own sent mail that an agent's command took out of Sent Items or the Outbox
+    /// (archived, deleted, moved, snoozed): its recipients are still people the owner wrote to,
+    /// so an agent can't make them strangers and quiet the warning about an address that looks
+    /// like theirs. Set and cleared by the engine alone, as [`Message::by_agent`] is; the owner's
+    /// own move clears it.
+    #[serde(skip_serializing_if = "is_false")]
+    pub sent_by_owner: bool,
     pub pinned: bool,
     /// Its snooze (#949): when it comes back and where it came from; once it has come back, the
     /// mark it wears until opened. `None` for a message never snoozed.
@@ -484,8 +526,15 @@ pub struct Message {
     /// copy that comes down is matched to it by its Message-ID instead of being added.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub synced: Option<RemoteFlags>,
+    /// What the message's IMAP server last said of its categories and its forwarded mark, which
+    /// it keeps as keywords: what differs here was changed here ([`crate::keywords`]).
+    #[serde(skip_serializing_if = "crate::keywords::ServerKeywords::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub keywords: crate::keywords::ServerKeywords,
     /// For an IMAP message too large to download, of which only the header is here: its size on
-    /// the server in bytes, as the server gave it (`RFC822.SIZE`); 0 for every other message.
+    /// the server in bytes, as the server gave it (`RFC822.SIZE`); 0 for every other message. For
+    /// an Exchange server account's, found too large when it was fetched (#3129): the size its
+    /// server lists, or just past the most that is taken when that is less; it stays
+    /// [`Message::unfetched`], so that nothing takes it for whole, and isn't asked for again.
     /// A synchronisation sets it from what the server says; unlike the header [`NOT_DOWNLOADED`],
     /// which any sender can write into a message, nothing in a message's MIME can. A mailbox file
     /// (one opened from elsewhere too) or a synchronisation result given to `sync.apply` can hold
@@ -553,6 +602,11 @@ pub struct Message {
     /// wherever it is moved or copied; a draft written here, or saved here again, says what it has.
     #[serde(skip_serializing_if = "is_false")]
     pub parts_sealed: bool,
+    /// The view of an Encrypted message opened with an encryption that can't tell whether it was
+    /// changed on the way: a link in it may carry what it says to whoever changed it, so none of its
+    /// links leads anywhere where it is read. Never of a message that is kept, nor written.
+    #[serde(skip)]
+    pub links_inert: bool,
     /// What that server listed of who it is from and to and of its subject: what it didn't is not known
     /// here either, fetched or not. Says nothing of a message that isn't sealed.
     #[serde(skip_serializing_if = "SealedListing::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
@@ -603,7 +657,8 @@ pub struct Message {
     #[serde(skip_serializing_if = "is_false")]
     pub vanished: bool,
     /// The server's copy was gone before it could be fetched: only the headers and preview it
-    /// had are here, kept as they are, and nothing will fetch the rest (R3 spec S19).
+    /// had are here, kept as they are, and nothing will fetch the rest (R3 spec S19). Also what lost
+    /// its text or a file in a copy of the mailbox (#3329): a draft, or one that was still to go.
     #[serde(skip_serializing_if = "is_false")]
     pub incomplete: bool,
     /// Some of its header fields, recipients (To, Cc) or categories were left out as it was read,
@@ -640,6 +695,27 @@ pub struct Message {
     /// what to check. It isn't sent again until the owner says so. Empty for every other message.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub held: String,
+    /// For a held message of an Outbox (#1686): the hold happened before anything of it was handed
+    /// to a server, so nothing went. Open Draft and Cancel Send may take it back to be corrected
+    /// and sent once ([`Message::held`] and the Outbox copy go with it). Set only when
+    /// [`Message::blind_sent`] is empty, and always moved with `held` ([`Message::set_held`],
+    /// [`Message::clear_held`]). False for a 5xx refusal, a lost answer (it may have gone), a
+    /// shared-mailbox hold, and a message held by an older version, which has no fact stored and
+    /// so can't be taken back (the safe side).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub held_unsent: bool,
+    /// For a message that lay in an Outbox of a mailbox this installation didn't write last: that it
+    /// waits for the owner, and whose word it was. MailCraft's own note, made as the mailbox is opened
+    /// (`from_file::hold`) whatever the file says of the message; [`Message::held`] says it in words,
+    /// with anything else there is to know. Only the owner's yes takes it off ([`crate::Mailbox::let_go`]).
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub held_from: Option<crate::CameFrom>,
+    /// Whether the owner let this message go ([`crate::Mailbox::let_go`]), of one that came with a mailbox
+    /// this installation didn't write last. `None`: nobody said, and it came with one when its id says
+    /// so ([`crate::Mailbox::came_unasked`]); `false`: it came with one, whatever its id, or was let go
+    /// and has been put somewhere else since. Never believed of a file: taken off as it is opened.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub goes: Option<bool>,
     /// Send later (#950): for a message in an Outbox, the time (seconds since 1970) before which
     /// it is not sent. It is due once the clock says that time or a later one, judged at each run
     /// ([`Message::waits_until`]); there is no timer that decides. `None` for mail that goes at
@@ -673,6 +749,12 @@ pub struct Message {
     /// False for mail Send didn't queue.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub unsigned_at_send: bool,
+    /// The HTML signature it was written with, for a draft in plain text and a message waiting to be
+    /// sent, whose bodies don't say it (#1652): opened to be written again, it has its signature.
+    /// Read here alone: written to no message and given to no server. Gone once the message is
+    /// filed as sent.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub signature: Option<Box<KeptSignature>>,
     /// Encrypt (#30 R16a), as the owner set it for this message: `None` while they haven't, and
     /// the account's Encrypt when every recipient has a key holds. A reply to an Encrypted message
     /// is begun with it on. Kept with a draft.
@@ -735,6 +817,20 @@ pub struct Message {
     /// review). False again once it is handed to a run to be sent, and for a copy of it.
     #[serde(skip_serializing_if = "is_false")]
     pub sent_kept: bool,
+    /// A server took it from this program to be sent: set when its answer comes in, and by nothing else.
+    /// That alone says that the words of a message from an address of the owner's are theirs; lying in
+    /// Sent Items doesn't, where anything can be filed. Never a MIME header, never set from mail that
+    /// comes in or is imported, and not kept of a mailbox an agent opens. False for what an earlier
+    /// version sent, which didn't note it.
+    #[serde(skip_serializing_if = "is_false")]
+    pub went_from_here: bool,
+    /// The account that sent it, of a message kept as sent ([`Message::sent_kept`]): another
+    /// account's answer is its own, so that moved there and sent again, it has gone (#2965). `None`
+    /// when an earlier build kept it: the account it lies in, until it leaves ([`Message::lies_in`]).
+    /// Beside `sent_kept`, not in its place, so that a mailbox opens in a build that knows only
+    /// that one, and what such a build saved keeps its meaning (CodeRabbit on #3307).
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub sent_kept_by: Option<Id>,
     /// The account that kept it as sent ([`Message::sent_clear`]) and that it was moved out of
     /// before its server's copy was listed: that copy is this message's, and goes with it
     /// ([`crate::Mailbox::sent_copies_unwanted`]), not with another copy here of the same
@@ -746,6 +842,10 @@ pub struct Message {
     /// other message, and once it is sent.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub answers: Option<Answers>,
+    /// For a draft: it holds what another account than its own has, or this computer alone (the
+    /// engine's `Compose::carries`). Not written.
+    #[serde(skip)]
+    pub brought_in: bool,
     /// Where the body is while it isn't in memory ([`KeptBody`]); `None` once it is (or when it
     /// always was). Not written: see [`Attachment::kept`].
     #[serde(skip)]
@@ -899,11 +999,84 @@ impl Message {
         self.unfetched || self.incomplete || self.not_downloaded > 0
     }
 
+    /// Hold this message in the Outbox with `reason` (#2347, #1686). `unsent` records that nothing
+    /// of it went, so Open Draft and Cancel Send can take it back ([`Message::held_unsent`]); pass
+    /// it true only for a hold found before anything was handed over and only when no Bcc copy has
+    /// gone. The reason and the fact are always set together, so the fact never goes stale.
+    pub fn set_held(&mut self, reason: String, unsent: bool) {
+        // (What waits for the owner's yes isn't taken back without one.)
+        let unsent = unsent && self.waits_for_yes().is_none();
+        self.held = reason;
+        self.held_unsent = unsent;
+    }
+
+    /// It has been sent: no draft any more, nor anything kept to write it again with.
+    pub fn no_longer_draft(&mut self) {
+        self.draft = false;
+        self.server_draft = None;
+        self.signature = None;
+    }
+
+    /// Take this message out of its hold: the reason and the "nothing went" fact go together
+    /// (#1686), so a later hold, a take-back or a move can never leave a stale takeable fact. Not one
+    /// that waits for the owner's yes ([`crate::Mailbox::let_go`]): that stays as it is.
+    pub fn clear_held(&mut self) {
+        if self.waits_for_yes().is_none() {
+            self.held.clear();
+        }
+        self.held_unsent = false;
+    }
+
+    /// Whether it is held, for whatever reason: no run sends it.
+    pub fn on_hold(&self) -> bool {
+        self.held_from.is_some() || !self.held.is_empty()
+    }
+
+    /// Whether it waits for the owner's yes, having come with a mailbox ([`Message::held_from`]), and whose
+    /// word it was. (A file saved before there was a note of it has the words alone.)
+    pub fn waits_for_yes(&self) -> Option<crate::CameFrom> {
+        self.held_from.or_else(|| crate::came_by(&self.held))
+    }
+
+    /// The owner's yes was to sending it from where it lay: put somewhere else, by whoever it is, it
+    /// takes another one.
+    pub fn no_longer_let_go(&mut self) {
+        self.goes = self.goes.map(|_| false);
+    }
+
+    /// The owner's yes to sending it ([`crate::Mailbox::let_go`]), of one that `came` with a mailbox or
+    /// not: nothing holds this message any more.
+    pub(crate) fn let_go(&mut self, came: bool) {
+        self.held_from = None;
+        self.goes = came.then_some(true);
+        self.held.clear();
+        self.held_unsent = false;
+    }
+
+    /// Whether what is here of it is only its headers and its server's preview, or an older version:
+    /// not fetched whole yet. (One whose bytes as they came are asked for alone,
+    /// [`Message::original_wanted`], waits for those and has its text and files here.)
+    pub fn preview_only(&self) -> bool {
+        self.unfetched && (!self.original_wanted || self.stale)
+    }
+
+    /// Whether it isn't fetched and never will be: too large to take ([`Message::not_downloaded`]), of
+    /// an account whose server knows it by an id (#3129). An IMAP message with that mark may be asked
+    /// for again: its server says anew how large it is.
+    pub fn never_coming(&self) -> bool {
+        self.unfetched && self.not_downloaded > 0 && (self.server.is_some() || self.moving_out.is_some())
+    }
+
     /// Whether the message waits for its Send time (#950) at the clock's `now`: it has one and it
     /// has not come. The one test every run asks before it sends from an Outbox, so that nothing
     /// delayed goes early, whatever the account; a clock set back only makes it wait longer.
     pub fn waits_until(&self, now: i64) -> bool {
         self.send_at.is_some_and(|at| at > now)
+    }
+
+    /// Whether it is kept here as what `account` sent, in which it lies ([`Message::sent_kept`]).
+    pub fn kept_as_sent_by(&self, account: Id) -> bool {
+        self.sent_kept && self.account == account && self.sent_kept_by.is_none_or(|by| by == account)
     }
 
     /// It lies in `folder` of `account` from now on: the message `uid` of that folder's server
@@ -913,12 +1086,22 @@ impl Message {
     pub fn lies_in(&mut self, folder: Id, account: Id, uid: u32, synced: Option<RemoteFlags>) {
         if folder != self.folder {
             self.left_gmail_inbox();
+            self.no_longer_let_go();
         }
         // (Moved on in its account and back while it waits, it waits as before.)
         self.vanished &= uid == 0 && account == self.account;
         // Kept as sent by the account it was sent from, it is not another account's (#2211 review):
         // that one's server files no copy of it to take it for, nor to delete when it goes.
         self.sent_clear &= account == self.account;
+        if account != self.account {
+            self.keywords.elsewhere();
+        } else if self.synced.is_some() {
+            self.keywords.there_anew();
+        }
+        // (One an earlier build kept: it says so now, as any kept since does from the start.)
+        if self.sent_kept && account != self.account {
+            self.sent_kept_by.get_or_insert(self.account);
+        }
         (self.folder, self.account, self.uid, self.synced) = (folder, account, uid, synced);
         self.placed.clear();
     }
@@ -942,13 +1125,32 @@ impl Message {
     /// `false` too for one whose server can't say ([`Message::parts_sealed`]): it shows no paperclip, but a
     /// rule or a search must not take that for "has none".
     pub fn has_attachments(&self) -> bool {
-        !self.parts_sealed && ((self.unfetched && self.attachments_on_server) || self.listed_attachments().next().is_some())
+        self.has_attachments_within(&mut crate::shown::ShownBudget::of(u64::MAX)).unwrap_or(false)
+    }
+
+    /// [`Message::has_attachments`], when telling needs no HTML read, or what its HTML shows in
+    /// place is remembered or fits in `budget` ([`crate::shown::shown_ids_within`]); `None`: not
+    /// told. For a search, which asks it of many messages and must stop in time.
+    pub fn has_attachments_within(&self, budget: &mut crate::shown::ShownBudget<'_>) -> Option<bool> {
+        // (A part no HTML can show in place answers without the HTML being read.)
+        if self.parts_sealed {
+            return Some(false);
+        }
+        if (self.unfetched && self.attachments_on_server) || self.attachments.iter().any(|a| !crate::shown::may_be_shown(a)) {
+            return Some(true);
+        }
+        if self.attachments.is_empty() || self.html_not_here() {
+            return Some(false);
+        }
+        let ids = crate::shown::shown_ids_within(self.body.html.as_deref().unwrap_or(""), budget)?;
+        Some(self.attachments.iter().any(|a| !crate::shown::shown_in_place(&ids, a)))
     }
 
     /// The attachments the attachment list shows, with their index: everything except pictures
-    /// the HTML body shows in place ([`crate::shown`]: an `<img>` asks for it by `cid:`, and it is
-    /// a PNG, JPEG, GIF or WebP by its bytes) and that is marked inline. A part the body draws
-    /// is marked inline when the message is read in, however its sender labelled it
+    /// the HTML body shows in place ([`crate::shown`]: an `<img>` asks for it by `cid:` where some
+    /// look of the message has a place for it, and it is a PNG, JPEG, GIF or WebP by its bytes)
+    /// and that is marked inline. A picture the HTML hides in every look is listed (#2806). A part
+    /// the body draws is marked inline when the message is read in, however its sender labelled it
     /// (`mailcraft_mime_model::mark_drawn`: a signature picture sent as `Content-Disposition:
     /// attachment`, or one Graph calls `isInline: false`), so the mark goes with the body to disk.
     /// A file merely marked "inline" by the sending program, which no `<img>` of the body asks
@@ -957,16 +1159,20 @@ impl Message {
     /// `Content-ID` is taken to be one it shows, until the HTML is read and says; a file that is
     /// no picture is listed all the same.
     pub fn listed_attachments(&self) -> impl Iterator<Item = (usize, &Attachment)> {
-        let html_kept = self.body.html.is_none() && self.kept.as_ref().is_some_and(|k| k.html.is_some() && !k.failed);
+        let html_kept = self.html_not_here();
         // Read only when some part may be one it shows.
-        let may_show = self.attachments.iter().any(|a| a.inline && !a.content_id.is_empty());
+        let may_show = self.attachments.iter().any(crate::shown::may_be_shown);
         let ids = if may_show && !html_kept { crate::shown::shown_ids(self.body.html.as_deref().unwrap_or("")) } else { Default::default() };
-        self.attachments.iter().enumerate().filter(move |(_, a)| {
-            let shown = a.inline
-                && !a.content_id.is_empty()
-                && if html_kept { crate::shown::is_picture_part(a) } else { crate::shown::shown_in_place(&ids, a) };
-            !shown
-        })
+        self.attachments
+            .iter()
+            .enumerate()
+            .filter(move |(_, a)| !(crate::shown::may_be_shown(a) && (html_kept || crate::shown::shown_in_place(&ids, a))))
+    }
+
+    /// Whether its HTML is kept outside memory and may still be brought in: what it shows in place
+    /// is not told yet ([`Message::listed_attachments`]).
+    fn html_not_here(&self) -> bool {
+        self.body.html.is_none() && self.kept.as_ref().is_some_and(|k| k.html.is_some() && !k.failed)
     }
 
     /// The subject without `Re:` / `Fw:` prefixes: what a conversation is about.
@@ -1240,18 +1446,20 @@ impl Message {
 
 /// Strip reply and forward prefixes (`Re:`, `RE:`, `Fw:`, `Fwd:`, `Re[2]:`; German `AW:`, `WG:`;
 /// Spanish `RV:`; Italian `R:`, `I:`; French `TR :`; Dutch `Antw:`, `Doorst:`; Slovenian `Odg:`,
-/// `Posl:`), however many there are.
+/// `Posl:`; Finnish `VS:`, `VL:`), however many there are.
 pub fn normalize_subject(subject: &str) -> String {
     topic_of(subject).to_string()
 }
 
 /// [`normalize_subject`] as a part of `subject`, without a copy.
 pub(crate) fn topic_of(subject: &str) -> &str {
-    const PREFIXES: [&str; 15] = ["re", "fw", "fwd", "aw", "wg", "sv", "vs", "tr", "rv", "r", "i", "antw", "doorst", "odg", "posl"];
+    const PREFIXES: [&str; 16] = ["re", "fw", "fwd", "aw", "wg", "sv", "vs", "vl", "tr", "rv", "r", "i", "antw", "doorst", "odg", "posl"];
     let mut s = subject.trim();
     while let Some((prefix, rest)) = s.split_once(':') {
         let p = prefix.trim().split('[').next().unwrap_or("").trim();
-        if PREFIXES.iter().any(|x| p.eq_ignore_ascii_case(x)) {
+        // A subject that is only `VL:` keeps it, as before `VL:` was a prefix: an empty topic
+        // threads with nothing.
+        if PREFIXES.iter().any(|x| p.eq_ignore_ascii_case(x)) && !(p.eq_ignore_ascii_case("vl") && rest.trim().is_empty()) {
             s = rest.trim();
         } else {
             break;
@@ -1282,6 +1490,9 @@ mod tests {
         assert_eq!(normalize_subject("R: I: Pranzo"), "Pranzo");
         assert_eq!(normalize_subject("Antw: Doorst: Lunch"), "Lunch");
         assert_eq!(normalize_subject("Odg: Posl: Kosilo"), "Kosilo");
+        assert_eq!(normalize_subject("VS: VL: Lounas"), "Lounas");
+        assert_eq!(normalize_subject("VL:"), "VL:");
+        assert_eq!(normalize_subject("Re: VL:"), "VL:");
         assert_eq!(normalize_subject("Ristorante: Pranzo"), "Ristorante: Pranzo");
     }
 

@@ -1,6 +1,6 @@
 # Android store listing and data safety
 
-> **Last reviewed:** 2026-11-13 · **Last updated:** 2026-11-13 · **Change:** major
+> **Last reviewed:** 2026-11-13 · **Last updated:** 2026-12-26 · **Change:** minor
 
 The words for MailCraft's Google Play listing: the data-safety answers, each with its reason, and
 the short and full descriptions. Every sentence says only what the app does as built on the open mobile pull requests, which are
@@ -17,7 +17,7 @@ same pull request.
 | Does the app collect user data? | Only the optional problem report | The app has no telemetry, analytics, advertising or crash reporting. The one thing the project receives is a problem report the owner chooses to send, after the window has shown what it holds. |
 | Data collected, and is it optional? | Diagnostics, what the owner types in a problem report, and the optional GitHub username; optional, only when sent | Collected means sent off the device to the project. The report is shown first, is never sent by itself, and holds no message, address or sign-in. The relay's monitoring works out a rough location (country and region) from the IP address of the request. To decide: whether Play counts the optional username as a user ID and that location as approximate location. |
 | Is data shared with third parties? | No | Nothing goes to anybody on the project's behalf. Mail, calendar and tasks travel only between the phone and the owner's own provider. To add a mail account with a password at a provider the app doesn't know, it looks up the domain of the address (the part after the @, never the rest) when the owner presses Continue: with a public DNS-over-HTTPS resolver, the domain itself and Mozilla's ISP database. Pictures a message names are fetched from the address it gives, only when the owner asks. Sender images are off by default; when the owner turns them on, the switch says who is told what (a hash of the sender's address to Gravatar, the sender's site domain to favicon.im and Google's icon service), so it is an action the owner started with a plain disclosure, and nothing is sent on the project's behalf. |
-| Is data encrypted in transit? | Yes | All of the owner's data (mail, sign-in, calendar, tasks) goes over TLS. The one plain `http` request is a picture the owner allowed whose address the message gives as `http`; it carries nothing of the owner's but that address. |
+| Is data encrypted in transit? | Yes | All of the owner's data (mail, sign-in, calendar, tasks) goes over TLS. Two kinds of request go over plain `http`: a picture the owner allowed whose address the message gives as `http`, which carries nothing of the owner's but that address, and on Android the signed revocation lists of two certificate authorities, which carry nothing of the owner's. |
 | Can the owner ask for data to be deleted? | Yes for data on the device; no for a sent report | Mail, settings and sign-ins are kept only on the phone, and uninstalling the app removes them. For a Google account, MailCraft's access at Google stays until the owner removes the account in the app or takes the access back in their Google Account. A report already sent is kept as an issue, and the privacy statement names no way to ask for it to be deleted yet: the owner decides whether to add one (an issue or contact link) before the form is filled in. |
 | Is the data processed ephemerally? | No | Play asks this of collected data, which is the problem report: it is kept as an issue, not discarded. The mailbox stays on the device and is not collected. |
 | Does the app follow the families policy or target children? | No | It is a mail program for adults. |
@@ -83,4 +83,6 @@ specifications. The source and the privacy statement are at github.com/UCSLabs/m
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-26 | patch | Encryption in transit: the signed revocation lists Android fetches over plain `http` |
+| 2026-12-24 | minor | #2804: mail accounts with a password: the domain look-up and where the password goes, in the data-safety answers and the descriptions |
 | 2026-11-13 | major | MB4.3: first version, the Play data-safety answers and the listing texts |

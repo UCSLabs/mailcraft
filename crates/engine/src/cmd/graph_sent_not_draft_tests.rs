@@ -102,7 +102,9 @@ fn a_draft_changed_here_and_sent_elsewhere_keeps_the_sent_copy_as_sent() {
     let copy = only_in(&mb, account, "FS").id;
     let reopened = |mb: &Mailbox| crate::io::read_mailbox(&crate::io::write_mailbox(mb).unwrap()).unwrap();
     assert!(reopened(&mb).message(copy).unwrap().draft, "the unsent server copy lost its draft mark on reopen");
-    assert!(take_fetched(&mut mb, &mut index, account, "AAkD2", b"From: avery@mail.example\r\nSubject: Quarterly figures\r\n\r\nSoon.\r\n"));
+    assert!(
+        take_fetched_as(&mut mb, &mut index, account, "AAkD2", b"From: avery@mail.example\r\nSubject: Quarterly figures\r\n\r\nSoon.\r\n").is_some()
+    );
     let opened = reopened(&mb);
     assert!(opened.message(copy).unwrap().draft, "lost its draft mark on reopen after a fetch");
     assert!(opened.message(copy).unwrap().server_draft.as_ref().is_some_and(|d| d.theirs && d.synced.is_some()));
@@ -219,7 +221,7 @@ fn a_sent_copy_kept_as_a_draft_and_fetched_whole_is_put_right_when_the_mailbox_o
     take_page(&mut mb, &mut index, account, &page("FS", "AAkS1", Some(true)), &mut Down::default());
     let sent = only_in(&mb, account, "FS").id;
     mb.message_mut(sent).unwrap().draft = true;
-    assert!(take_fetched(&mut mb, &mut index, account, "AAkS1", MIME));
+    assert!(take_fetched_as(&mut mb, &mut index, account, "AAkS1", MIME).is_some());
     let m = mb.message(sent).unwrap();
     assert!(m.server_draft.as_ref().is_some_and(|d| d.only_fetched()) && !m.unfetched, "the fetch gave it a server_draft");
     let bytes = crate::io::write_mailbox(&mb).unwrap();
@@ -231,7 +233,7 @@ fn a_sent_copy_kept_as_a_draft_and_fetched_whole_is_put_right_when_the_mailbox_o
     let mut index = ServerIndex::default();
     take_page(&mut mb, &mut index, account, &page("FD", "AAkD1", Some(true)), &mut Down::default());
     let draft = only_in(&mb, account, "FD").id;
-    assert!(take_fetched(&mut mb, &mut index, account, "AAkD1", MIME));
+    assert!(take_fetched_as(&mut mb, &mut index, account, "AAkD1", MIME).is_some());
     let bytes = crate::io::write_mailbox(&mb).unwrap();
     let opened = crate::io::read_mailbox(&bytes).unwrap();
     assert!(opened.message(draft).unwrap().draft);
@@ -536,7 +538,9 @@ fn a_draft_sent_elsewhere_waits_for_its_new_version_without_its_old_size() {
     draft.messages[0].server.size = 5_000;
     take_page(&mut mb, &mut index, account, &draft, &mut Down::default());
     let id = only_in(&mb, account, "FD").id;
-    assert!(take_fetched(&mut mb, &mut index, account, "AAkD1", b"From: avery@mail.example\r\nSubject: Quarterly figures\r\n\r\nDraft.\r\n"));
+    assert!(
+        take_fetched_as(&mut mb, &mut index, account, "AAkD1", b"From: avery@mail.example\r\nSubject: Quarterly figures\r\n\r\nDraft.\r\n").is_some()
+    );
     assert!(!mb.message(id).unwrap().stale);
     let mut sent = page("FS", "AAkD1", Some(false));
     sent.messages[0].server.change_key = String::new();
@@ -556,7 +560,9 @@ fn a_message_that_is_a_draft_again_waits_for_its_new_version_without_its_old_siz
     first.messages[0].server.size = 5_000;
     take_page(&mut mb, &mut index, account, &first, &mut Down::default());
     let id = only_in(&mb, account, "FS").id;
-    assert!(take_fetched(&mut mb, &mut index, account, "AAkD1", b"From: avery@mail.example\r\nSubject: Quarterly figures\r\n\r\nSent.\r\n"));
+    assert!(
+        take_fetched_as(&mut mb, &mut index, account, "AAkD1", b"From: avery@mail.example\r\nSubject: Quarterly figures\r\n\r\nSent.\r\n").is_some()
+    );
     assert!(!mb.message(id).unwrap().draft && !mb.message(id).unwrap().stale);
     let mut gone = MessagePage { folder: "FS".into(), removed: vec!["AAkD1".into()], ..Default::default() };
     gone.link = "next".into();
@@ -661,4 +667,70 @@ fn a_draft_sent_as_its_own_bytes_is_never_kept_here_as_the_sent_copy() {
     super::super::graph_send::send_done(&mut mb, account, &done, mailcraft_i18n::Lang::English, &mut Vec::new());
     assert_eq!(mb.messages_in(sent).count(), 0);
     assert!(mb.message(id).is_none());
+}
+
+/// A draft the owner made plain text goes up as HTML when it holds a picture or a line. Changed
+/// here and elsewhere, the server's copy is a plain-text draft too; one that was sent is no draft.
+#[test]
+fn the_servers_copy_of_a_plain_draft_changed_twice_is_plain_too() {
+    for (plain, draft) in [(true, true), (false, true), (true, false)] {
+        let (mut mb, account) = mailbox();
+        let mut index = ServerIndex::default();
+        take_page(&mut mb, &mut index, account, &page("FD", "AAkD1", Some(true)), &mut Down::default());
+        let here = only_in(&mb, account, "FD").id;
+        let m = mb.message_mut(here).unwrap();
+        m.draft_plain = plain;
+        m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, ..Default::default() });
+        let mut there = page("FS", "AAkD1", Some(draft));
+        there.messages[0].server.change_key = "CK2".into();
+        take_page(&mut mb, &mut index, account, &there, &mut Down::default());
+        assert_eq!(only_in(&mb, account, "FS").draft_plain, plain && draft);
+        assert_eq!(mb.message(here).unwrap().draft_plain, plain);
+    }
+}
+
+/// A draft an agent wrote and the server changed since: both that are kept are an agent's.
+#[test]
+fn both_drafts_of_a_conflict_are_an_agents() {
+    let (mut mb, account) = mailbox();
+    let mut index = ServerIndex::default();
+    take_page(&mut mb, &mut index, account, &page("FD", "AAkD1", Some(true)), &mut Down::default());
+    let here = only_in(&mb, account, "FD").id;
+    {
+        let m = mb.message_mut(here).unwrap();
+        m.agent_started = true;
+        m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, ..Default::default() });
+    }
+    let mut there = page("FD", "AAkD1", Some(true));
+    there.messages[0].server.change_key = "CK2".into();
+    take_page(&mut mb, &mut index, account, &there, &mut Down::default());
+    let folder = mb.folder_by_server(account, "FD").unwrap();
+    let marks: Vec<bool> = mb.messages_in(folder).map(|m| m.draft && m.agent_started).collect();
+    assert_eq!(marks, [true, true]);
+}
+
+/// The same when the change there is found as the draft goes up: the server's version comes down later, as a
+/// draft of its own.
+#[test]
+fn a_conflict_found_while_a_draft_goes_up_leaves_both_an_agents() {
+    for agents in [true, false] {
+        let (mut mb, account) = mailbox();
+        let mut index = ServerIndex::default();
+        take_page(&mut mb, &mut index, account, &page("FD", "AAkD1", Some(true)), &mut Down::default());
+        let here = only_in(&mb, account, "FD").id;
+        {
+            let m = mb.message_mut(here).unwrap();
+            m.agent_started = agents;
+            m.server_draft = Some(mailcraft_model::sync::ServerDraft { pending: true, marker: "mc-1".into(), ..Default::default() });
+        }
+        let change = mailcraft_model::sync::DraftUp { message: here, marker: "mc-1".into(), id: "AAkD1".into(), ..Default::default() };
+        let done = mailcraft_model::sync::DraftDone { change, conflict: true, ..Default::default() };
+        assert!(crate::cmd::graph_drafts::draft_done(&mut mb, account, &done, mailcraft_i18n::Lang::default(), &mut Vec::new()));
+        let mut there = page("FD", "AAkD1", Some(true));
+        there.messages[0].server.change_key = "CK2".into();
+        take_page(&mut mb, &mut ServerIndex::default(), account, &there, &mut Down::default());
+        let folder = mb.folder_by_server(account, "FD").unwrap();
+        let marks: Vec<bool> = mb.messages_in(folder).map(|m| m.draft && m.agent_started).collect();
+        assert_eq!(marks, [agents, agents]);
+    }
 }

@@ -9,7 +9,7 @@ use mailcraft_model::sync::{EwsMailResult, EwsMessagePage, GraphMessage, SendDon
 use mailcraft_model::{Address, FolderKind, Id};
 use serde_json::json;
 
-use super::up_tests::{piece, setup, took};
+use super::up_tests::{outbox_left_out, piece, setup, took, with_listed_outbox};
 use super::{apply_ews_mail, ews_mail_request};
 use crate::Session;
 
@@ -579,6 +579,24 @@ fn where_the_owner_puts_a_message_does_not_say_whether_its_answer_was_taken_in()
     assert_eq!(s.mailbox.message(id).unwrap().folder, deleted, "it stays where its owner put it");
 }
 
+/// CodeRabbit on #3307: put in the server's own Outbox, listed as a folder of its own, and kept on
+/// this computer when that folder is listed no more, then moved back: it was still its account that
+/// sent it, and the same answer again leaves it there.
+#[test]
+fn a_kept_message_put_on_this_computer_by_a_run_still_says_which_account_sent_it() {
+    let (mut s, account, original, _) = setup();
+    let id = reply(&mut s, account, original);
+    went(&mut s, account, id);
+    let theirs = with_listed_outbox(&mut s, account);
+    s.run("mail.move", &json!({"id": id, "folder": theirs})).unwrap();
+    took(&mut s, account, EwsMailResult { account, email: "ada@example.org".into(), ..outbox_left_out() });
+    assert!(s.mailbox.message(id).is_some_and(|m| m.account != account), "it is on this computer");
+    let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    s.run("mail.move", &json!({"id": id, "folder": inbox})).unwrap();
+    went(&mut s, account, id);
+    assert!(s.mailbox.message(id).is_some_and(|m| m.folder == inbox), "it stays where its owner put it");
+}
+
 /// CodeRabbit on #2964: a copy kept here of a message deleted for good is not that message: the
 /// server's copy is deleted, not handed to it.
 #[test]
@@ -642,4 +660,15 @@ fn a_message_with_no_message_id_is_not_kept_beside_its_copy() {
     assert!(asked(&mut s, account).contains(&id));
     went(&mut s, account, id);
     assert!(s.mailbox.message(id).is_none(), "the server's copy comes down as the message sent");
+}
+
+/// #1652: what is kept to write it again with goes once it is filed as sent.
+#[test]
+fn a_message_that_went_keeps_no_copy_of_its_signature() {
+    let (mut s, account, original, _) = setup();
+    let id = reply(&mut s, account, original);
+    s.mailbox.message_mut(id).unwrap().signature = Some(Box::new(mailcraft_model::KeptSignature { html: "<p>Ada</p>".into(), at: 0 }));
+    went(&mut s, account, id);
+    assert!(s.mailbox.message(id).unwrap().sent_kept);
+    assert_eq!(s.mailbox.message(id).unwrap().signature, None);
 }

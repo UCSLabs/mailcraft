@@ -140,7 +140,7 @@ impl MailApp {
             self.free_busy.forget();
             return;
         }
-        let mut result = match rx.try_recv() {
+        let result = match rx.try_recv() {
             Ok(result) => result,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => FreeBusyResult {
@@ -152,11 +152,12 @@ impl MailApp {
         let key = key.clone();
         self.free_busy.rx = None;
         let account = key.account;
-        // Only for the sign-in the job was started with (GHSA-m8gv-9w82-whgj): what it renewed isn't
-        // kept, and a token refused was the old sign-in's, not one the account has now.
+        // Only for the sign-in the job was started with: else the answer is
+        // let go of whole (people's times as the old sign-in may see them, a token of its own that
+        // was refused), and they are asked about again with the one the account has now.
         if !self.job_sign_in_held(crate::jobs::JobKind::FreeBusy, account) {
-            result.tokens = None;
-            result.token_refused = false;
+            self.session.driver.free_busy.forget_accounts(&[account].into());
+            return;
         }
         if result.token_refused {
             self.graph_tokens.remove(&account);
@@ -366,19 +367,22 @@ fn dragged(drag: &Drag, delta: i64) -> (i64, i64) {
     }
 }
 
-/// The name a row shows for somebody: the one that came with the address, the one a contact
-/// with that address has (`look_up`: the contacts are looked through for it), or the address.
+/// The name a row shows for somebody, as names are shown (#454): the one that came with the
+/// address, the one a contact with that address has (`look_up`: the contacts are looked through
+/// for it), or the address; a name that shows nothing is none.
 fn name_of(app: &MailApp, who: &Address, look_up: bool) -> String {
-    let name = if !who.name.trim().is_empty() {
-        who.name.clone()
-    } else if look_up {
-        let contact = app.session.mailbox.contacts.values().find(|c| c.has_email(&who.email)).map(|c| c.name());
-        contact.filter(|name| !name.trim().is_empty()).unwrap_or_else(|| who.email.clone())
-    } else {
-        who.email.clone()
-    };
-    name.chars().map(|c| if c.is_control() { ' ' } else { c }).take(120).collect()
+    let shown = |text: &str| crate::forms::kit::shown(text, SHOWN_NAME);
+    let name = shown(&who.name);
+    if !name.is_empty() {
+        return name;
+    }
+    let contact =
+        || app.session.mailbox.contacts.values().find(|c| c.has_email(&who.email)).map(|c| c.shown_name(SHOWN_NAME)).filter(|name| !name.is_empty());
+    look_up.then(contact).flatten().unwrap_or_else(|| shown(&who.email))
 }
+
+/// Most characters of a person's name a row shows.
+const SHOWN_NAME: usize = 120;
 
 /// Who a meeting is for: the owner whose calendar it is in, and the people invited (2 for one
 /// who is required, 3 for one who is optional), each once and never the owner.
@@ -426,7 +430,7 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, view: &mut View, meeting: &Me
     let mut rows: Vec<Row> = Vec::with_capacity(invited.len() + 2);
     // (A meeting with very many people isn't looked up in the contacts one by one, every frame.)
     let look_up = invited.len() <= 60;
-    let organizer = if owner.display().trim().is_empty() { tl!("You").to_string() } else { name_of(app, &owner, true) };
+    let organizer = if owner.shown_name(SHOWN_NAME).is_empty() { tl!("You").to_string() } else { name_of(app, &owner, true) };
     rows.push(Row {
         name: organizer,
         detail: tl!("Organizer: your own calendar").to_string(),

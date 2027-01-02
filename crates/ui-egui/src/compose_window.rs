@@ -27,7 +27,7 @@ use egui::{Key, Ui};
 use mailcraft_model::Id;
 use serde_json::{Value, json};
 
-use super::{Open, Opens, What, embedded_layer, viewport_of};
+use super::{DialogOwner, Open, Opens, What, embedded_layer, viewport_of};
 use crate::forms::Verdict;
 use crate::{MailApp, theme::Tokens};
 
@@ -84,6 +84,10 @@ pub(crate) fn settle_pane(app: &mut MailApp) {
 /// draft alone (a click on its row). Every one is saved before any is closed: a draft that can't
 /// be saved leaves them all open, the selection as it was, and the error says why. A selection
 /// that would be refused (a message that isn't there) lets go of nothing.
+///
+/// One with changes that isn't saved behind the owner's back (an agent's for a shared mailbox,
+/// [`mailcraft_engine::Session::kept_from_drafts`]) stays open, unsaved, in a window of its own
+/// behind this one: it neither goes where others read it nor holds the message list.
 pub(crate) fn leave_for_selection(app: &mut MailApp, id: &str, params: &Value) -> Result<(), String> {
     let moving = crate::keys::MOVES_IN_LIST.contains(&id) || id == "mail.selectAll";
     // (A move that can't be made, or that goes nowhere, moves nothing.)
@@ -96,13 +100,18 @@ pub(crate) fn leave_for_selection(app: &mut MailApp, id: &str, params: &Value) -
         return Ok(());
     }
     let s = &app.session;
-    let unsaved: Vec<u64> = s
-        .all_composing()
-        .filter(|c| app.windows.of_compose(c.id).is_none() && (c.dirty || mailcraft_engine::cmd::compose::draft_gone(s, c)))
-        .map(|c| c.id)
-        .collect();
+    let unsaved: Vec<u64> =
+        s.all_composing().filter(|c| app.windows.of_compose(c.id).is_none() && mailcraft_engine::cmd::compose::to_save(s, c)).map(|c| c.id).collect();
+    let (kept, unsaved): (Vec<u64>, Vec<u64>) = unsaved.into_iter().partition(|c| app.session.kept_from_drafts(*c));
+    for c in kept {
+        put_in_window(app, c, true)?;
+    }
     for c in unsaved {
-        app.session.save_in_background(c).map_err(|e| e.to_string())?;
+        let saved = app.session.save_in_background(c).map_err(|e| e.to_string())?;
+        // (The message is closed next, and its line with it.)
+        if saved.get("clearCopyLeft").and_then(Value::as_bool) == Some(true) {
+            app.status(crate::encryption::copy_left_note());
+        }
     }
     for _ in 0..mailcraft_engine::composing::MAX_COMPOSING {
         settle_pane(app);
@@ -159,7 +168,7 @@ fn keeps(app: &mut MailApp, id: &str, params: &Value, c: u64) -> bool {
         return false;
     }
     let Some(d) = app.session.composing_by_id(c).and_then(|c| c.draft).filter(|d| selects_only(params, *d)) else { return false };
-    let copy = params.get("copy").and_then(Value::as_u64).unwrap_or(0);
+    let copy = mailcraft_engine::p::u64(params, "copy").unwrap_or(0);
     !app.session.rows().iter().any(|r| r.id == d && u64::from(r.copy) == copy && r.conversation())
 }
 
@@ -167,8 +176,8 @@ fn keeps(app: &mut MailApp, id: &str, params: &Value, c: u64) -> bool {
 fn selects_only(params: &Value, id: mailcraft_model::Id) -> bool {
     let more = ["extend", "range"].iter().any(|k| params.get(*k).and_then(Value::as_bool) == Some(true));
     let named = match params.get("ids") {
-        Some(ids) => ids.as_array().is_some_and(|ids| ids.len() == 1 && ids.first().and_then(Value::as_u64) == Some(id)),
-        None => params.get("id").and_then(Value::as_u64) == Some(id),
+        Some(ids) => ids.as_array().is_some_and(|ids| ids.len() == 1 && ids.first().and_then(mailcraft_engine::p::whole) == Some(id)),
+        None => mailcraft_engine::p::id(params, "id") == Some(id),
     };
     named && !more
 }
@@ -184,7 +193,8 @@ pub(crate) fn hint(app: &MailApp, id: &str) -> Option<Opens> {
 /// its own when there is no room for one is refused, unless the owner starts a new message or
 /// answers one (that one stays in the reading pane). An agent's are all refused: the reading pane is the owner's. Pop
 /// Out too, for a message that has no window yet.
-pub(crate) fn before_run(app: &MailApp, id: &str, params: &Value) -> Result<(), String> {
+pub(crate) fn before_run(app: &mut MailApp, id: &str, params: &Value) -> Result<(), String> {
+    super::let_go_of_gone(app);
     if !app.windows.full() {
         return Ok(());
     }
@@ -330,10 +340,11 @@ pub(crate) fn close_message(app: &mut MailApp, compose: u64, discard: bool) -> b
 /// `ui.closeWindow` of windows that show a message being written: each closes with its message,
 /// which the call says how: `save` (to Drafts) or `discard` (as it was last saved). Neither, or
 /// both, is an error, and nothing is closed (no command asks the owner anything).
-pub(crate) fn close_by_command(app: &mut MailApp, closing: &[u64], p: &Value) -> Result<(), String> {
+/// `true` when a save it made left a clear copy of a draft on its server.
+pub(crate) fn close_by_command(app: &mut MailApp, closing: &[u64], p: &Value) -> Result<bool, String> {
     let composes: Vec<u64> = app.windows.open.iter().filter(|w| closing.contains(&w.id)).filter_map(|w| w.what.compose()).collect();
     if composes.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
     let said = |key: &str| match p.get(key).filter(|v| !v.is_null()) {
         None => Ok(false),
@@ -346,14 +357,20 @@ pub(crate) fn close_by_command(app: &mut MailApp, closing: &[u64], p: &Value) ->
                 .to_string(),
         );
     }
+    let left = |answer: &Value| answer.get("clearCopyLeft").and_then(Value::as_bool) == Some(true);
+    let mut copy_left = false;
     for compose in composes {
         let mut params = json!({"compose": compose});
         if discard {
             params["discard"] = json!(true);
+        } else if app.session.composing_by_id(compose).is_some_and(|c| c.draft.is_none() || mailcraft_engine::cmd::compose::to_save(&app.session, c))
+        {
+            // (Asked for by name: closing alone saves only what it doesn't let go of, #3298.)
+            copy_left |= left(&app.execute("compose.saveDraft", params.clone())?);
         }
-        app.execute("compose.close", params)?;
+        copy_left |= left(&app.execute("compose.close", params)?);
     }
-    Ok(())
+    Ok(copy_left)
 }
 
 /// What an agent's `ui.closeWindow` with `discard` would throw away of what the owner wrote
@@ -377,7 +394,7 @@ pub(crate) fn discarding(app: &MailApp, closing: &[u64]) -> Vec<Value> {
 /// said, at the first that can't be: the owner is asked then, as before.
 pub(crate) fn save_all_for_quit(app: &mut MailApp) -> bool {
     let s = &app.session;
-    let unsaved: Vec<u64> = s.all_composing().filter(|c| c.dirty || mailcraft_engine::cmd::compose::draft_gone(s, c)).map(|c| c.id).collect();
+    let unsaved: Vec<u64> = s.all_composing().filter(|c| mailcraft_engine::cmd::compose::to_save(s, c)).map(|c| c.id).collect();
     unsaved.into_iter().all(|compose| match app.execute("compose.saveDraft", json!({"compose": compose})) {
         Ok(_) => true,
         Err(e) => {
@@ -522,9 +539,8 @@ fn run_keys(app: &mut MailApp, ctx: &egui::Context) {
             continue;
         }
         let combo = crate::keys::combo(modifiers, name);
-        let bound = |c: &&mailcraft_engine::CommandSpec| {
-            c.writing && !c.shortcut.is_empty() && c.shortcut.split(" / ").any(|k| k.eq_ignore_ascii_case(&combo) && k != "Escape")
-        };
+        let keys = app.session.key_set();
+        let bound = |c: &&mailcraft_engine::CommandSpec| c.writing && combo != "Escape" && keys.has(c, &combo);
         let found = app.session.registry.all().iter().filter(bound).find(|c| (c.enabled)(&app.session).is_none()).map(|c| c.id);
         if let Some(id) = found {
             ctx.input_mut(|i| {
@@ -550,6 +566,7 @@ pub(super) fn contents(app: &mut MailApp, ui: &mut Ui, window: &mut Open, keyboa
     let before: Vec<u64> = app.session.all_composing().map(|c| c.id).collect();
     let dialog = app.dialog.is_some();
     let dialog_gen = app.windows.dialog_gen;
+    let next = app.dialog_next.take();
     let was = app.session.compose_id();
     app.session.show_compose(compose);
     let scope = app.hit.scope(id);
@@ -564,6 +581,11 @@ pub(super) fn contents(app: &mut MailApp, ui: &mut Ui, window: &mut Open, keyboa
         }
     });
     app.hit.scope(scope);
+    // One that waits for the owner's answer about a form open already, opened here: this window's.
+    match &mut app.dialog_next {
+        Some(opened) => opened.owner = Some(DialogOwner::Compose(compose)),
+        none => *none = next,
+    }
     let gone = app.session.composing_by_id(compose).is_none();
     let opened = app.session.all_composing().any(|c| !before.contains(&c.id));
     if app.dialog.is_some() && (!dialog || app.windows.dialog_gen != dialog_gen) {
@@ -573,7 +595,7 @@ pub(super) fn contents(app: &mut MailApp, ui: &mut Ui, window: &mut Open, keyboa
         // is the main window's). A dialog opened elsewhere bumps the generation too and is not
         // claimed here.
         app.windows.focus = Some(compose);
-        app.windows.claim_dialog(compose);
+        app.windows.claim_dialog(DialogOwner::Compose(compose));
     } else if !opened
         && let Some(was) = was
         && was != compose

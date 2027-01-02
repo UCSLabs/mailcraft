@@ -972,6 +972,8 @@ fn moved_to_this_computer_its_original_stays_while_a_file_of_it_cant_be_read_her
     let dir = std::env::temp_dir().join(format!("mailcraft-451-files-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("moved.mailcraft");
+    // (Saved and opened by one installation, whose own word the file is.)
+    crate::store::own::TEST_SETTINGS.set(Some(dir.join("settings")));
     s.run("file.save", &json!({"path": path})).unwrap();
     // Opened again: the attachment is on disk, read back whole, and the server's copy may go.
     let mut s = Session::empty();
@@ -1639,7 +1641,7 @@ fn moving_many_at_once_does_what_moving_each_in_turn_does() {
 }
 
 #[test]
-fn what_is_moving_out_of_a_server_is_found_at_once_as_it_is_for_each_message() {
+fn what_is_moving_out_of_a_server_is_found_and_what_moves_within_one_is_not() {
     let (mut s, a, kept) = imap();
     let archive = s.mailbox.folder_of_kind(a, FolderKind::Archive).unwrap();
     // Out of the IMAP account onto this computer, and within it.
@@ -1652,9 +1654,7 @@ fn what_is_moving_out_of_a_server_is_found_at_once_as_it_is_for_each_message() {
     let body = Body { text: "All of it.".into(), html: None };
     let m = s.mailbox.add_message(Message { folder: inbox, subject: "Receipt".into(), server: Some(server), body, ..Default::default() }).unwrap();
     s.run("mail.move", &json!({"ids": [m], "folder": kept})).unwrap();
-    let each: std::collections::HashSet<Id> = s.mailbox.messages.keys().copied().filter(|id| s.mailbox.moving_out_of_a_server(*id)).collect();
-    assert_eq!(each, [titled(&s, "Two"), m].into_iter().collect());
-    assert_eq!(s.mailbox.moving_out_of_servers(), each);
+    assert_eq!(s.mailbox.moving_out_of_servers(), [titled(&s, "Two"), m].into_iter().collect());
 }
 
 #[test]
@@ -1695,12 +1695,22 @@ fn ids_named_wrongly_never_move_or_copy_the_selected_message_onto_another_server
     assert_eq!((at(&s, one).0, at(&s, two).0, s.mailbox.messages.len()), (ms, a, 5));
 }
 
+/// The IMAP accounts' folders as their servers' listings give them: the accounts' own. A folder
+/// no listing has said is the account's own is asked about as one other people read
+///.
+fn listed_as_own(s: &mut Session, accounts: &[Id]) {
+    for f in s.mailbox.folders.iter_mut().filter(|f| accounts.contains(&f.account) && !f.remote.is_empty()) {
+        f.theirs = Some(false);
+    }
+}
+
 #[test]
 fn an_agent_is_asked_before_it_puts_mail_on_another_accounts_server() {
     use crate::agent::{Access, Class, classify, describe};
     let (mut s, a, kept) = imap();
     let ms = microsoft(&mut s, OWNER);
     let b = second_imap(&mut s);
+    listed_as_own(&mut s, &[a, b]);
     let (theirs, other) = (s.mailbox.folder_of_kind(ms, FolderKind::Inbox).unwrap(), s.mailbox.folder_of_kind(b, FolderKind::Inbox).unwrap());
     let archive = s.mailbox.folder_of_kind(a, FolderKind::Archive).unwrap();
     let two = titled(&s, "Two");
@@ -1729,6 +1739,7 @@ fn an_agent_is_asked_before_a_rule_puts_mail_on_another_accounts_server() {
     use crate::agent::{Access, Class, classify, describe};
     let (mut s, a, kept) = imap();
     let b = second_imap(&mut s);
+    listed_as_own(&mut s, &[a, b]);
     let (inbox, other) = (s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap(), s.mailbox.folder_of_kind(b, FolderKind::Inbox).unwrap());
     let two = titled(&s, "Two");
     let rule = |folder: Id| json!({"name": "R", "account": a, "conditions": [{"type": "subjectContains", "value": "two"}], "actions": [{"type": "moveTo", "value": folder}]});

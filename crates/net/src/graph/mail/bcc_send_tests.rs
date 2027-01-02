@@ -205,6 +205,9 @@ fn clear_draft_with_key(server: &StandIn) -> (String, String) {
         },
     );
     let made = first.drafts.first().cloned().unwrap();
+    // (Said with the Message-ID the server gave it, without its angle brackets, #1175.)
+    let there = server.state().mailbox.messages.get(&made.id).unwrap().internet_id.clone();
+    assert_eq!(format!("<{}>", made.message_id), there);
     (made.id, made.change_key)
 }
 
@@ -578,4 +581,25 @@ fn nothing_left_to_send_still_takes_the_saved_draft_away() {
     assert!(matches!(all.sent.as_slice(), [d] if d.outcome == SendOutcome::Sent && d.draft_left.is_empty()), "{:?} {:?}", all.sent, all.errors);
     assert!(server.state().sent.is_empty(), "nothing sent again");
     assert!(!server.state().mailbox.messages.contains_key(&draft), "the saved draft is gone");
+}
+
+/// Encrypt on and nothing decided what it is encrypted to: held before anything reaches the server,
+/// and so is the draft of it that was moved into the Outbox, whose body is its clear text.
+#[test]
+fn a_message_or_a_draft_to_be_encrypted_with_no_key_is_held_and_never_handed_over() {
+    for draft in [false, true] {
+        for delivery_receipt in [false, true] {
+            let server = StandIn::start().unwrap();
+            let clear = Message { encrypt_with: None, original: None, draft, delivery_receipt, ..*encrypted(&["zoe@example.org"], &[], &[]) };
+            let all = run(&server, send(Box::new(clear.clone())));
+            assert!(
+                matches!(all.sent.as_slice(), [d] if matches!(&d.outcome, SendOutcome::Held { lost: false, why } if why == mailcraft_mime::NOT_ENCRYPTED)),
+                "{draft}: {:?}",
+                all.sent
+            );
+            assert!(crate::graph::send_recording_at(&server.url(), TOKEN, &clear, &Default::default(), &mut Vec::new()).is_err(), "{draft}");
+            let state = server.state();
+            assert!(state.sent.is_empty() && state.mailbox.messages.is_empty(), "{draft}: nothing reached the server");
+        }
+    }
 }

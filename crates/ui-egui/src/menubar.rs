@@ -20,11 +20,15 @@
 //! So a key is shown only where the item may have it: never one a text field needs for editing
 //! (⌘A, ⌘C, ⌘X, ⌘V, ⌘Z, ⌘Y) or ⌘Q, W, H and M, which the system's own items have; and never a key
 //! without ⌘ (Delete, Escape, the arrows), which a text field needs as well. Those items still
-//! work with their keys, as before: the window handles them.
+//! work with their keys, as before: the window handles them. The keys are those of the key set in
+//! force (#2833). One that a command on a message being written shares with another command goes to
+//! the first while a message is being written, and to the other otherwise ([`shared_keys`]): ⌘F is
+//! Find's, then Forward's.
 
 use std::collections::HashSet;
 
 use egui::{Event, Key, Modifiers, ViewportId};
+use mailcraft_engine::{CommandSpec, Module};
 use mailcraft_model::Id;
 use serde_json::Value;
 
@@ -172,6 +176,7 @@ const EDIT: &[Row] = &[
     O(Own::Edit(EditKey::Paste)),
     O(Own::Edit(EditKey::SelectAll)),
     Sep,
+    Cmd("edit.find"),
     Cmd("view.search"),
     Cmd("view.clearSearch"),
 ];
@@ -195,6 +200,7 @@ const VIEW: &[Row] = &[
     Cmd("view.today"),
     Cmd("view.goToDate"),
     Sep,
+    Cmd("view.newWindow"),
     Cmd("view.reminders"),
     Cmd("view.reset"),
 ];
@@ -374,12 +380,14 @@ pub fn chord(shortcut: &str) -> Option<Chord> {
 /// doesn't have is left out.
 pub fn menus(app: &MailApp) -> Vec<MenuBlock> {
     let mut taken: HashSet<Chord> = HashSet::new();
-    let mut blocks: Vec<MenuBlock> = TABLES.iter().map(|(menu, rows)| block(app, tl!(menu.title()), rows, &mut taken)).collect();
-    blocks.push(block(app, tl!("Help"), HELP, &mut taken));
+    // (A command on a message being written has a key it shares only while one is written.)
+    let waits: Vec<&'static str> = shared(app).into_iter().map(|s| s.writing).collect();
+    let mut blocks: Vec<MenuBlock> = TABLES.iter().map(|(menu, rows)| block(app, tl!(menu.title()), rows, &waits, &mut taken)).collect();
+    blocks.push(block(app, tl!("Help"), HELP, &waits, &mut taken));
     blocks
 }
 
-fn block(app: &MailApp, title: &str, rows: &[Row], taken: &mut HashSet<Chord>) -> MenuBlock {
+fn block(app: &MailApp, title: &str, rows: &[Row], waits: &[&str], taken: &mut HashSet<Chord>) -> MenuBlock {
     let mut entries: Vec<Entry> = Vec::new();
     for row in rows {
         let found = match row {
@@ -393,7 +401,7 @@ fn block(app: &MailApp, title: &str, rows: &[Row], taken: &mut HashSet<Chord>) -
             Row::Own(own) => Some(item(*own)),
             Row::Cmd(id) => app.session.registry.get(id).map(|spec| Item {
                 label: tl!(spec.label).to_string(),
-                chord: chord(spec.shortcut),
+                chord: chord(app.session.key_set().of(spec)).filter(|_| !waits.contains(id)),
                 action: Action::Command { id: spec.id, params: "{}" },
             }),
         };
@@ -409,6 +417,78 @@ fn block(app: &MailApp, title: &str, rows: &[Row], taken: &mut HashSet<Chord>) -
         entries.pop();
     }
     MenuBlock { title: title.to_string(), entries }
+}
+
+/// A key two items have in turn: `writing`'s while a message is being written, `other`'s otherwise.
+struct Shared {
+    writing: &'static str,
+    other: &'static str,
+    key: Chord,
+}
+
+/// The keys of the menus that a command on a message being written shares with one that isn't, in
+/// the key set in force. (Of several commands of a kind with one key, the first in the menus.)
+fn shared(app: &MailApp) -> Vec<Shared> {
+    let keys = app.session.key_set();
+    let commands = TABLES.iter().flat_map(|(_, rows)| rows.iter()).filter_map(|row| match row {
+        Row::Cmd(id) => app.session.registry.get(id),
+        _ => None,
+    });
+    let keyed: Vec<(&CommandSpec, Chord)> = commands.filter_map(|c| Some((c, chord(keys.of(c))?))).collect();
+    let mut found: Vec<Shared> = Vec::new();
+    for (writing, key) in keyed.iter().filter(|(c, _)| c.writing) {
+        if let Some((other, _)) = keyed.iter().find(|(c, k)| !c.writing && k == key)
+            && !found.iter().any(|s| s.key == *key)
+        {
+            found.push(Shared { writing: writing.id, other: other.id, key: key.clone() });
+        }
+    }
+    found
+}
+
+/// The items that share a key and the key each has now, for each such key the one without it
+/// first. As in the window ([`keys::resolve`]), it is that of the command on the message being
+/// written while the window with the keyboard writes one, and the other's otherwise (#3376). `None`
+/// while no window reports the keyboard (another program is in front): the items stay as they are.
+pub fn shared_keys(app: &MailApp, ctx: &egui::Context) -> Option<Vec<(&'static str, Option<Chord>)>> {
+    if !ctx.embed_viewports() && !ctx.input(|i| i.raw.viewports.values().any(|v| v.focused == Some(true))) {
+        return None;
+    }
+    let writes = writes_here(app, ctx).is_some();
+    Some(
+        shared(app)
+            .into_iter()
+            .flat_map(|s| {
+                let (has, hasnt) = if writes { (s.writing, s.other) } else { (s.other, s.writing) };
+                [(hasnt, None), (has, Some(s.key))]
+            })
+            .collect(),
+    )
+}
+
+/// The window with the keyboard this frame, as the main window and the others report it: whether
+/// the main one has it (`None`: it doesn't say), and the other one that has.
+fn keyboard(ctx: &egui::Context) -> (Option<bool>, Option<ViewportId>) {
+    ctx.input(|i| {
+        let viewports = &i.raw.viewports;
+        let main = viewports.get(&ViewportId::ROOT).and_then(|info| info.focused);
+        let child = viewports.iter().find_map(|(&id, info)| (id != ViewportId::ROOT && info.focused == Some(true)).then_some(id));
+        (main, child)
+    })
+}
+
+/// The message being written in the window that has the keyboard this frame (embedded viewports:
+/// the remembered focus, a frame behind). The reading pane's is there in Mail only.
+fn writes_here(app: &MailApp, ctx: &egui::Context) -> Option<u64> {
+    let (main, child) = keyboard(ctx);
+    let here = if ctx.embed_viewports() {
+        crate::windows::compose_window::target(app)
+    } else if main == Some(true) {
+        crate::windows::compose_window::pane_compose(app)
+    } else {
+        child.and_then(|viewport| crate::windows::compose_in_viewport(app, viewport))
+    };
+    here.filter(|c| app.session.view.module == Module::Mail || app.windows.of_compose(*c).is_some())
 }
 
 /// Commands without `CommandSpec::selection` that still take the folder or message in view in the
@@ -442,12 +522,7 @@ const MAIN_VIEW: &[&str] = &[
 /// a window of its own that is none of those, so what could act on the wrong window is greyed.
 pub fn for_focus(app: &MailApp, ctx: &egui::Context, action: &Action) -> Option<Action> {
     let Action::Command { id, .. } = action else { return Some(action.clone()) };
-    let (main, child) = ctx.input(|i| {
-        let viewports = &i.raw.viewports;
-        let main = viewports.get(&ViewportId::ROOT).and_then(|info| info.focused);
-        let child = viewports.iter().find_map(|(&id, info)| (id != ViewportId::ROOT && info.focused == Some(true)).then_some(id));
-        (main, child)
-    });
+    let (main, child) = keyboard(ctx);
     // A command on a message being written acts only on the one in the window that has the
     // keyboard this frame (embedded viewports: the remembered focus, a frame behind), and only
     // while it is current: the engine would otherwise take the current one, perhaps a message in
@@ -455,14 +530,7 @@ pub fn for_focus(app: &MailApp, ctx: &egui::Context, action: &Action) -> Option<
     if let Some(run) = keys::window_command(app, id)
         && app.session.registry.get(run).is_some_and(|spec| spec.writing)
     {
-        let here = if ctx.embed_viewports() {
-            crate::windows::compose_window::target(app)
-        } else if main == Some(true) {
-            crate::windows::compose_window::pane_compose(app)
-        } else {
-            child.and_then(|viewport| crate::windows::compose_in_viewport(app, viewport))
-        };
-        let compose = here.filter(|c| app.session.compose_id() == Some(*c))?;
+        let compose = writes_here(app, ctx).filter(|c| app.session.compose_id() == Some(*c))?;
         return Some(Action::Compose { id: run, compose });
     }
     if main == Some(true) || (main.is_none() && child.is_none()) {

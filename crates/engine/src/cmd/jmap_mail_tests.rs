@@ -5,7 +5,7 @@
 //! `apps/mailcraft-cli/tests/jmap_mail.rs`.)
 
 use mailcraft_model::sync::{FolderListing, GraphFetched, GraphFolder, GraphMessage, JmapKnown, MessagePage, ServerMessage};
-use mailcraft_model::{Address, FlagStatus, Importance, Message};
+use mailcraft_model::{Address, FlagStatus, Importance, Message, SenderAddress};
 use serde_json::json;
 
 use super::*;
@@ -301,6 +301,43 @@ fn nothing_is_removed_for_a_window_read_in_part_or_a_run_that_went_wrong() {
     assert!(here(&s, account, "E1").is_none() && here(&s, account, "E3").is_some());
 }
 
+/// #2377: a server that refuses the identities every time never has a run that is whole, and what
+/// was deleted there stayed here.
+#[test]
+fn what_the_server_no_longer_has_goes_though_its_identities_could_not_be_read() {
+    let (mut s, account) = session();
+    let line = || format!("{}the server failed", JmapMailResult::IDENTITIES_UNREAD);
+    let ended = |errors: Vec<String>| JmapMailResult { errors, mail_whole: true, partial: false, ..piece(account) };
+    let without_e1 = || JmapMailResult { pages: vec![window("M1", vec![marks("E2", false, false)], true)], ..piece(account) };
+    run(&mut s, account, vec![window("M1", vec![email("E1", "One", 1_000), email("E2", "Two", 2_000)], true)], true);
+    // A piece that says so and tells of more trouble than that is not taken at its word.
+    let troubles = [
+        ended(vec![line(), "Couldn't read the mail in 1 mailbox: the server failed".into()]),
+        // One line, and not the identities'; and one that is not even shown.
+        ended(vec!["Couldn't read the mail in 1 mailbox: the server failed".into()]),
+        ended(vec![format!("Couldn't list the mailboxes: {}", line())]),
+        ended(vec![String::new()]),
+        JmapMailResult { whole: true, ..ended(vec![String::new()]) },
+        ended(vec![line(), String::new()]),
+        JmapMailResult { stopped: true, ..ended(vec![line()]) },
+        JmapMailResult { auth_refused: true, ..ended(vec![line()]) },
+        JmapMailResult { busy_for: Some(30), ..ended(vec![line()]) },
+        JmapMailResult { partial: true, ..ended(vec![line()]) },
+    ];
+    for (n, trouble) in troubles.into_iter().enumerate() {
+        apply_jmap_mail(&mut s, without_e1()).unwrap();
+        apply_jmap_mail(&mut s, trouble).unwrap();
+        assert!(here(&s, account, "E1").is_some(), "trouble {n}");
+    }
+    s.run("sync.jmapRequest", &json!({})).unwrap();
+    // The identities alone: what is gone there goes here, and the line is still told.
+    apply_jmap_mail(&mut s, without_e1()).unwrap();
+    let answer = apply_jmap_mail(&mut s, ended(vec![line()])).unwrap();
+    assert_eq!(answer["removedMessages"].as_u64(), Some(1));
+    assert_eq!(answer["errors"], json!([line()]));
+    assert!(here(&s, account, "E1").is_none() && here(&s, account, "E2").is_some());
+}
+
 #[test]
 fn a_run_removes_only_what_its_own_complete_windows_left_out() {
     let (mut s, account) = session();
@@ -459,6 +496,39 @@ fn a_piece_that_had_to_be_cut_removes_nothing() {
     assert!(here(&s, account, "E1").is_some());
 }
 
+/// #3728: a message moved to another mailbox, whose window had to be cut before it: the whole
+/// window of the mailbox it left doesn't take it away, whichever of the two came first.
+#[test]
+fn a_piece_cut_earlier_in_a_run_keeps_the_runs_end_from_removing() {
+    let (mut s, account) = session();
+    run(&mut s, account, vec![window("M1", vec![email("E1", "One", 1)], true)], true);
+    // 500 others, then E1, which is past what is taken in.
+    let moved_to = || {
+        let mut many: Vec<GraphMessage> = (0..500i64).map(|n| email(&format!("N{n}"), "Many", 10 + n)).collect();
+        many.push(marks("E1", false, false));
+        window("M6", many, true)
+    };
+    for pages in [vec![window("M1", vec![], true), moved_to()], vec![moved_to(), window("M1", vec![], true)]] {
+        let answer = run(&mut s, account, pages, true);
+        assert_eq!(answer["removedMessages"].as_u64(), Some(0));
+        assert!(here(&s, account, "E1").is_some());
+    }
+    // Nor does one remove anything that ends with its mail read and its identities not (#2377).
+    for page in [moved_to(), window("M1", vec![], true)] {
+        apply_jmap_mail(&mut s, JmapMailResult { pages: vec![page], ..piece(account) }).unwrap();
+    }
+    let errors = vec![format!("{}the server failed", JmapMailResult::IDENTITIES_UNREAD)];
+    let answer = apply_jmap_mail(&mut s, JmapMailResult { errors, mail_whole: true, partial: false, ..piece(account) }).unwrap();
+    assert_eq!(answer["removedMessages"].as_u64(), Some(0));
+    assert!(here(&s, account, "E1").is_some());
+    // A run that was cut and never came to its end is no part of the next one, which removes again
+    // what its whole windows left out.
+    apply_jmap_mail(&mut s, JmapMailResult { pages: vec![moved_to()], ..piece(account) }).unwrap();
+    s.run("sync.jmapRequest", &json!({})).unwrap();
+    assert_eq!(run(&mut s, account, vec![window("M1", vec![], true)], true)["removedMessages"].as_u64(), Some(1));
+    assert!(here(&s, account, "E1").is_none());
+}
+
 #[test]
 fn what_a_window_says_of_marks_alone_keeps_what_was_known_of_the_rest() {
     let (mut s, account) = session();
@@ -542,6 +612,11 @@ fn the_status_says_how_the_run_ended() {
     assert_eq!(answer["authRefused"].as_bool(), Some(true));
     assert_eq!(answer["errors"][0].as_str(), Some(format!("The server turned down the sign-in for {ME}: sign in again").as_str()));
     assert!(s.sync_status.starts_with("The server turned down the sign-in"), "{}", s.sync_status);
+    // The account is named as names are shown (#454).
+    s.mailbox.account_mut(account).unwrap().name = "Home\n\u{200b}Mail".into();
+    let answer = apply_jmap_mail(&mut s, JmapMailResult { auth_refused: true, partial: false, ..piece(account) }).unwrap();
+    assert_eq!(answer["errors"][0].as_str(), Some("The server turned down the sign-in for Home Mail: sign in again"));
+    s.mailbox.account_mut(account).unwrap().name = ME.into();
     let busy = vec!["Couldn't bring the mail down from the server: busy\r\nnow".to_string()];
     let answer = apply_jmap_mail(&mut s, JmapMailResult { errors: busy, busy_for: Some(120), partial: false, ..piece(account) }).unwrap();
     assert_eq!(
@@ -884,4 +959,76 @@ fn run_rules_now_doesnt_copy_jmap_mail_not_downloaded_yet() {
         s.mailbox.messages_in(folder).filter(|m| m.server.is_none()).map(|m| (m.unfetched, m.body.text.contains("All of it."))).collect::<Vec<_>>()
     };
     assert_eq!((copies(projects), copies(elsewhere)), (vec![(false, true)], vec![(false, true)]), "only the downloaded one is copied");
+}
+
+#[test]
+fn the_identities_a_run_brings_are_the_accounts_from_list_and_a_signature_chosen_for_one_stays() {
+    let (mut s, account) = session();
+    assert!(jmap_mail_request(&s, account, false).unwrap().identities, "a run of every mailbox asks for them");
+    assert!(!jmap_mail_request(&s, account, true).unwrap().identities, "a light run does not");
+    let address = |email: &str, name: &str| SenderAddress { email: email.into(), display_name: name.into(), ..Default::default() };
+    let listed = vec![address(ME, "Ada"), address("ada@work.example", "Ada at work"), address("*@example.org", ""), address("no address", "")];
+    apply_jmap_mail(&mut s, JmapMailResult { identities: Some(listed.clone()), ..piece(account) }).unwrap();
+    let senders = |s: &Session| s.mailbox.account(account).unwrap().sender_addresses().map(|x| x.email.clone()).collect::<Vec<_>>();
+    // Its own address is the account's already; one for a whole domain and one that is none are no From.
+    assert_eq!(senders(&s), ["ada@work.example"]);
+    assert_eq!(s.mailbox.account(account).unwrap().from_address("ada@work.example"), Address::new("Ada at work", "ada@work.example"));
+
+    // A signature chosen for one stays with it; one the server no longer lists goes.
+    s.mailbox.account_mut(account).unwrap().sender_addresses[0].signature = "Work".into();
+    let more = vec![address("ada@work.example", "Ada at work"), address("ada@home.example", "")];
+    apply_jmap_mail(&mut s, JmapMailResult { identities: Some(more), ..piece(account) }).unwrap();
+    assert_eq!(senders(&s), ["ada@work.example", "ada@home.example"]);
+    assert_eq!(s.mailbox.account(account).unwrap().sender_addresses[0].signature, "Work");
+    apply_jmap_mail(&mut s, JmapMailResult { identities: Some(vec![address("ada@home.example", "")]), ..piece(account) }).unwrap();
+    assert_eq!(senders(&s), ["ada@home.example"]);
+
+    // A piece without the list leaves it as it is; they are not typed in here.
+    apply_jmap_mail(&mut s, JmapMailResult { whole: true, partial: false, ..piece(account) }).unwrap();
+    assert_eq!(senders(&s), ["ada@home.example"]);
+    let typed = s.run("account.setSenderAddresses", &json!({"id": account, "addresses": [{"email": "eve@example.net"}]}));
+    assert!(typed.is_err());
+}
+
+#[test]
+fn the_state_the_identities_were_read_at_is_kept_and_asked_from_next_time() {
+    let (mut s, account) = session();
+    let since = |s: &Session, light: bool| jmap_mail_request(s, account, light).unwrap().identities_since;
+    assert_eq!(since(&s, false), None, "no state yet: the whole list is read");
+    let listed = vec![SenderAddress { email: "ada@work.example".into(), ..Default::default() }];
+    let with =
+        |state: Option<&str>| JmapMailResult { identities: Some(listed.clone()), identities_state: state.map(str::to_string), ..piece(account) };
+    apply_jmap_mail(&mut s, with(Some("i1"))).unwrap();
+    assert_eq!(since(&s, false).as_deref(), Some("i1"));
+    assert_eq!(since(&s, true), None, "a light run asks nothing of them");
+    // A run that brought no list (nothing changed, or it could not be read) keeps the state.
+    apply_jmap_mail(&mut s, JmapMailResult { whole: true, partial: false, ..piece(account) }).unwrap();
+    assert_eq!(since(&s, false).as_deref(), Some("i1"));
+    // A new state alone is a change to keep, though the list is the same.
+    apply_jmap_mail(&mut s, with(Some("i2"))).unwrap();
+    assert_eq!(s.mailbox.account(account).unwrap().sender_state, "i2");
+    // A list that came without one: the next run reads the whole list again.
+    apply_jmap_mail(&mut s, with(None)).unwrap();
+    assert_eq!(since(&s, false), None);
+
+    // The parameters count as hostile: a state that is none by the server's rule is not kept.
+    for bad in ["s".repeat(257), "with space".into(), "line\nbreak".into(), "\u{e9}t\u{e9}".into()] {
+        apply_jmap_mail(&mut s, with(Some("i5"))).unwrap();
+        apply_jmap_mail(&mut s, with(Some(&bad))).unwrap();
+        assert_eq!(since(&s, false), None, "{bad:?}");
+        assert_eq!(s.mailbox.account(account).unwrap().sender_state, "", "{bad:?}");
+    }
+    apply_jmap_mail(&mut s, with(Some(&"s".repeat(256)))).unwrap();
+    assert_eq!(since(&s, false).map(|state| state.len()), Some(256));
+
+    // An edit that keeps the address and the session keeps the state; another address or session
+    // drops it, and the whole list is read again.
+    apply_jmap_mail(&mut s, with(Some("i3"))).unwrap();
+    s.run("account.edit", &json!({"id": account, "name": "Ada"})).unwrap();
+    assert_eq!(since(&s, false).as_deref(), Some("i3"));
+    s.run("account.edit", &json!({"id": account, "jmap": {"session": "https://other.example/.well-known/jmap", "bearer": true}})).unwrap();
+    assert_eq!(since(&s, false), None, "another session");
+    apply_jmap_mail(&mut s, with(Some("i4"))).unwrap();
+    s.run("account.edit", &json!({"id": account, "email": "ada@work.example"})).unwrap();
+    assert_eq!(since(&s, false), None, "another address");
 }

@@ -259,8 +259,9 @@ impl Core {
         let (ready_tx, ready) = mpsc::sync_channel::<bool>(1);
         let (done_tx, finished) = mpsc::sync_channel::<()>(1);
         let thread_keep = keep.clone();
+        let thread_sync = sync.clone();
         let spawned = std::thread::Builder::new().name("mailcraft-session".to_string()).spawn(move || {
-            run_session(make, inbox, &sink, &ready_tx, thread_keep.as_deref());
+            run_session(make, inbox, &sink, &ready_tx, thread_keep.as_deref(), &thread_sync);
             let _ = done_tx.send(());
         });
         let session_thread = spawned.as_ref().ok().map(|h| h.thread().id());
@@ -307,7 +308,7 @@ impl Core {
                 }
                 let Some(core) = weak.upgrade() else { return };
                 core.enqueue_tick();
-                wait = sync.next_wait();
+                wait = sync.wait_after_wake();
             }
         });
         if started.is_err() {
@@ -402,7 +403,14 @@ fn busy() -> CoreError {
 
 /// The session thread: one job after another, `RevChanged` when a job moved the revision, the
 /// autosave when it is due, and a last save when the core ends.
-fn run_session(make: impl FnOnce() -> Session, inbox: mpsc::Receiver<Job>, sink: &EventSink, ready: &mpsc::SyncSender<bool>, keep: Option<&Keep>) {
+fn run_session(
+    make: impl FnOnce() -> Session,
+    inbox: mpsc::Receiver<Job>,
+    sink: &EventSink,
+    ready: &mpsc::SyncSender<bool>,
+    keep: Option<&Keep>,
+    sync: &SyncHost,
+) {
     let Ok(mut session) = catch_unwind(AssertUnwindSafe(make)) else {
         let _ = ready.send(false);
         return sink.queue.close();
@@ -437,6 +445,8 @@ fn run_session(make: impl FnOnce() -> Session, inbox: mpsc::Receiver<Job>, sink:
         if now != last {
             last = now;
             sink.push(Event::RevChanged { rev: now });
+            sync.mailbox_changed();
+            let _ = catch_unwind(AssertUnwindSafe(|| sync.settle_notices(&session)));
             if catch_unwind(AssertUnwindSafe(|| reminders.changed(&session))).unwrap_or(false) {
                 sink.push(Event::ReminderScheduleChanged);
             }
@@ -495,20 +505,35 @@ impl Core {
     pub async fn delete_local_data(&self) -> Result<DataRemoved, CoreError> {
         let keep = self.keep.clone();
         let (sync, sink) = (self.sync.clone(), self.sink());
+        let events = self.events.clone();
         self.call(move |session| {
             // (Not given back at Google, which would end the owner's sign-ins on other devices: told.)
             let google = session.mailbox.accounts.iter().any(crate::google::is_google);
             // Both are tried, so that one failing doesn't leave the other undone.
+            let first = session.mailbox.last_id_handed_out().saturating_add(1);
             let signed_in = sync.forget_sign_ins(session);
             let removed = match &keep {
-                Some(keep) => keep.delete_all(),
+                Some(keep) => {
+                    // (Kept on disk before anything goes, for a start after this one was cut short.)
+                    keep.number_from(first);
+                    let gone = keep.delete_all();
+                    // (Again, should the disk have been too full for it before.)
+                    keep.number_from(first);
+                    gone
+                }
                 None => Ok(()),
             };
             // Whatever came of it, the session lets go of the mail: some or all of its files may
             // be gone, and a mailbox kept in memory would be written back by the next save. The
             // fresh one counts as saved, so nothing is written until the owner changes something;
             // the names of sign-ins still in the store are kept by `sync` for the retry.
-            session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""), None);
+            // It goes on counting from the old one's numbers: an answer the owner gave about a message,
+            // or a notification's button, never comes to be about another that got its number.
+            let fresh = mailcraft_model::Mailbox::with_local_account_from("", "", first);
+            session.replace_mailbox(fresh, None);
+            // A notification not yet read from the queue is about mail that is gone: the app, which
+            // takes the ones it shows away once this returns, must not show it after that.
+            events.retain(|e| !matches!(e, Event::Notification { .. }));
             // The accounts held back went with it (a new one may come to have the same number).
             sync.release_holds();
             if let Some(keep) = &keep {
@@ -602,10 +627,11 @@ impl Core {
     /// Follow a link of a message: a web address goes to the browser and a telephone number to the
     /// dialer, through the platform. Only an address [`crate::links::link_target`] vouches for is
     /// handed on; anything else (another scheme, a mail address, a part of the message) is refused
-    /// here and the platform is never asked.
+    /// here and the platform is never asked. The address is opened as handed over: what takes
+    /// tracking codes off is [`crate::links::link_target`], whose answer the owner was shown.
     pub fn open_link(&self, url: String) -> Result<(), HostError> {
-        match crate::links::link_target(url) {
-            Some(LinkTarget { kind: LinkKind::Web | LinkKind::Phone, shown }) => self.platform.open_link(shown).map_err(|_| HostError::Failed),
+        match crate::links::vouched(url) {
+            Some(LinkTarget { kind: LinkKind::Web | LinkKind::Phone, shown, .. }) => self.platform.open_link(shown).map_err(|_| HostError::Failed),
             _ => Err(HostError::Unsupported),
         }
     }

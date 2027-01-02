@@ -9,7 +9,7 @@
 //! to fit; a double-click opens it and its `▾` menu is the chip's. Everything else stays a chip.
 //!
 //! The bytes are hostile, as every attachment's: whether a file is a picture is told by its
-//! bytes alone ([`images::probe_raster`], within the reading pane's caps, never by its name or its
+//! bytes alone ([`images::probe_counted`], within the reading pane's caps, never by its name or its
 //! declared type), and it is decoded by [`images::decode_raster`] with the same caps, off the window's
 //! thread (one at a time), into a small texture. Mail in Junk E-mail is shown by names only. Only
 //! the first [`MAX_PREVIEWS`] files of a message whose type or name says they may be pictures
@@ -207,8 +207,10 @@ fn bring_in(app: &mut MailApp, ctx: &egui::Context, m: &Message, files: &[(usize
 }
 
 /// An attachment that is a picture of `size` pixels, as a small picture with its name and size
-/// under it; its `▾` and what a double-click does are the chip's.
-pub(super) fn tile(app: &mut MailApp, ui: &mut Ui, m: &Message, index: usize, a: &Attachment, size: [u32; 2], t: &Tokens) {
+/// under it; its `▾` and what a double-click does are the chip's (`held`: the window that holds
+/// `m` when it is a message file shown there, #3112).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn tile(app: &mut MailApp, ui: &mut Ui, m: &Message, held: Option<u64>, index: usize, a: &Attachment, size: [u32; 2], t: &Tokens) {
     let shown = mailcraft_engine::opening::file_name(&a.name);
     let picture = fit(size, BOX);
     let inner = picture.x.max(MIN_WIDTH);
@@ -224,7 +226,7 @@ pub(super) fn tile(app: &mut MailApp, ui: &mut Ui, m: &Message, index: usize, a:
         thumbs.texture(ui.ctx(), &a.data, wanted)
     };
     let size_label = mailcraft_model::size_label_in(crate::i18n::current(), a.size() as u64);
-    super::file_item(app, ui, m, index, &shown, tile, t, |painter, main| {
+    super::file_item(app, ui, m, held, index, &shown, tile, t, |painter, main| {
         let room = Rect::from_min_size(main.min + vec2(PAD, PAD), vec2(main.width() - 2.0 * PAD, BOX.y));
         let at = Rect::from_center_size(room.center(), picture);
         match &texture {
@@ -272,6 +274,8 @@ struct Thumb {
     data: Weak<Vec<u8>>,
     /// Its size in pixels; `None` when it is not a picture that is shown.
     size: Option<[u32; 2]>,
+    /// What looking at it took ([`images::probe_counted`]).
+    rounds: u64,
     state: State,
     /// The frame it was last asked about.
     used: u64,
@@ -337,8 +341,12 @@ impl Thumbs {
                         // Everything kept is on screen now: this one is a chip.
                         drop(self.entries.swap_remove(oldest?));
                     }
-                    let size = images::probe_raster(data);
-                    self.entries.push(Thumb { data: Arc::downgrade(data), size, state: State::Waiting, used: frame });
+                    // (What is left beside those asked about in this frame and the last.)
+                    let took = self.entries.iter().filter(|e| e.used.saturating_add(1) >= frame).map(|e| e.rounds).sum();
+                    let left = images::ALL_ROUNDS.saturating_sub(took);
+                    let mut rounds = left;
+                    let size = images::probe_counted(data, &mut rounds);
+                    self.entries.push(Thumb { data: Arc::downgrade(data), size, rounds: left - rounds, state: State::Waiting, used: frame });
                     self.entries.len() - 1
                 }
             },

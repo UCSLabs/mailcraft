@@ -217,6 +217,33 @@ fn save_attachment_keeps_the_files_rule() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// CodeRabbit on #3078: a file inside an attached message written under `--files` is answered
+/// with its `inner`, as one answered as `data` is, so the agent can tell it was that file.
+#[test]
+fn a_file_inside_an_attached_message_written_under_files_names_its_inner() {
+    use mailcraft_engine::model::{Attachment, Mailbox, Message};
+    let base = temp("inner-path");
+    let root = base.join("files");
+    std::fs::create_dir_all(&root).unwrap();
+    let forwarded = b"From: Bo Brandt <bo@example.org>\r\nSubject: The plans\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nAttached.\r\n--b\r\nContent-Type: text/plain; name=\"plans.txt\"\r\nContent-Disposition: attachment; filename=\"plans.txt\"\r\n\r\nThe plans.\r\n--b--\r\n";
+    let mut mb = Mailbox::with_local_account("Ada", "ada@example.org");
+    let inbox = mb.inbox().unwrap();
+    let attachments = vec![Attachment::new("The plans.eml", "message/rfc822", forwarded.to_vec())];
+    let id = mb.add_message(Message { folder: inbox, attachments, ..Default::default() }).unwrap();
+    let mut h = Headless::new(Session::new(mb), Vec::new());
+    let pol = Policy { files: Some(FilesDir::new(&root).unwrap()), allow: Vec::new() };
+    let r = call_tool(&mut h, &pol, "save_attachment", &json!({"id": id, "index": 0, "inner": 0, "path": "plans.txt"}));
+    assert!(!r.is_error, "{r:?}");
+    let out: Value = serde_json::from_str(r.content[0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(out, json!({"path": "plans.txt", "bytes": 10, "inner": 0}));
+    assert_eq!(std::fs::read(root.join("plans.txt")).unwrap(), b"The plans.");
+    // The attachment itself, without `inner`, is answered as before.
+    let r = call_tool(&mut h, &pol, "save_attachment", &json!({"id": id, "index": 0, "path": "whole.eml"}));
+    let out: Value = serde_json::from_str(r.content[0]["text"].as_str().unwrap()).unwrap();
+    assert!(out.get("inner").is_none(), "{out}");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 #[test]
 fn never_and_unknown_commands_are_refused() {
     let mut h = Headless::new(sample(), Class::ALL.to_vec());
@@ -348,6 +375,85 @@ impl Backend for Bridge {
     fn describe(&self) -> String {
         "test bridge".into()
     }
+}
+
+/// An app from before one contacts folder could be listed alone answers with the account's whole
+/// list and no `folder` (#1275): that isn't handed to the agent as the folder's.
+#[test]
+fn a_whole_accounts_list_isnt_passed_off_as_one_folders() {
+    let mut b = Bridge { seen: Vec::new() };
+    let pol = Policy::default();
+    let refused = err(&mut b, &pol, "list_contacts", json!({"account": 1, "folder": 5}));
+    assert!(refused.as_deref().is_some_and(|e| e.contains("one contacts folder")), "{refused:?}");
+    let null = err(&mut b, &pol, "list_contacts", json!({"account": 1, "folder": null}));
+    assert!(null.as_deref().is_some_and(|e| e.contains("one contacts folder")), "{null:?}");
+    assert_eq!(err(&mut b, &pol, "list_contacts", json!({"account": 1})), None, "without a folder the account's list is the answer");
+    // Whichever tool asks: the command itself, and in a batch.
+    let list = json!({"command": "people.list", "params": {"account": 1, "folder": 5}});
+    let by_hand = err(&mut b, &pol, "execute", list.clone());
+    assert!(by_hand.as_deref().is_some_and(|e| e.contains("one contacts folder")), "{by_hand:?}");
+    let batched = call_tool(&mut b, &pol, "batch", &json!({"commands": [list]}));
+    assert!(
+        batched.is_error && batched.content[0]["text"].as_str().is_some_and(|t| t.contains("\"ok\":false") && t.contains("one contacts folder")),
+        "{batched:?}"
+    );
+    let null = err(&mut b, &pol, "execute", json!({"command": "people.list", "params": {"account": 1, "folder": null}}));
+    assert!(null.as_deref().is_some_and(|e| e.contains("one contacts folder")), "{null:?}");
+    let unasked = json!({"command": "people.list", "params": {"account": 1}});
+    assert_eq!(err(&mut b, &pol, "execute", unasked), None);
+}
+
+/// CodeRabbit on #3078: a window from before `inner` answers the attached message whole. Its
+/// answer names no file inside, so nothing is handed over or written, and a null `inner` never
+/// reaches it.
+#[test]
+fn a_window_that_doesnt_name_the_inner_file_it_gave_gives_the_agent_nothing() {
+    let base = temp("older-window");
+    let root = base.join("files");
+    std::fs::create_dir_all(&root).unwrap();
+    let mut b = Bridge { seen: Vec::new() };
+    let pol = Policy { files: Some(FilesDir::new(&root).unwrap()), allow: Vec::new() };
+    let why = err(&mut b, &pol, "save_attachment", json!({"id": 1, "index": 0, "inner": 0}));
+    assert!(why.as_deref().is_some_and(|e| e.contains("older")), "{why:?}");
+    let why = err(&mut b, &pol, "save_attachment", json!({"id": 1, "index": 0, "inner": 0, "path": "plans.pdf"}));
+    assert!(why.as_deref().is_some_and(|e| e.contains("older")), "{why:?}");
+    assert!(!root.join("plans.pdf").exists(), "nothing written");
+    let asked = b.seen.len();
+    for inner in [json!(null), json!(-1), json!(0.5), json!("0")] {
+        assert!(err(&mut b, &pol, "save_attachment", json!({"id": 1, "index": 0, "inner": inner})).is_some(), "{inner}");
+    }
+    assert_eq!(b.seen.len(), asked, "refused here, never asked of the window");
+    // A whole number written `0.0` is the engine's 0 (CodeRabbit on #3078): it is asked of the
+    // window, as 0, and its answer must still name the file it gave.
+    let why = err(&mut b, &pol, "save_attachment", json!({"id": 1, "index": 0, "inner": 0.0}));
+    assert!(why.as_deref().is_some_and(|e| e.contains("older")), "{why:?}");
+    assert_eq!(b.seen.last().map(|(_, p)| p["params"]["inner"].clone()), Some(json!(0)));
+    // The attachment itself, without `inner`, goes as before.
+    assert!(err(&mut b, &pol, "save_attachment", json!({"id": 1, "index": 0})).is_none());
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// benandez on #3078: a window from before the list of an attached message's files answers
+/// `mail.get` with `index` with the whole message. Its answer names no `index`, so it is refused,
+/// whether asked through read_message or execute; a junk `index` never reaches the window.
+#[test]
+fn a_window_that_doesnt_name_the_attached_message_it_listed_gives_the_agent_nothing() {
+    let mut b = Bridge { seen: Vec::new() };
+    let pol = Policy::default();
+    let why = err(&mut b, &pol, "read_message", json!({"id": 1, "index": 0}));
+    assert!(why.as_deref().is_some_and(|e| e.contains("older")), "{why:?}");
+    let why = err(&mut b, &pol, "execute", json!({"command": "mail.get", "params": {"id": 1, "index": 2}}));
+    assert!(why.as_deref().is_some_and(|e| e.contains("older")), "{why:?}");
+    let asked = b.seen.len();
+    for index in [json!(null), json!(-1), json!(0.5), json!("0")] {
+        assert!(err(&mut b, &pol, "read_message", json!({"id": 1, "index": index})).is_some(), "{index}");
+    }
+    assert_eq!(b.seen.len(), asked, "refused here, never asked of the window");
+    // `0.0` is asked as 0; without `index` the message is read as before.
+    let why = err(&mut b, &pol, "read_message", json!({"id": 1, "index": 0.0}));
+    assert!(why.as_deref().is_some_and(|e| e.contains("older")), "{why:?}");
+    assert_eq!(b.seen.last().map(|(_, p)| p["params"]["index"].clone()), Some(json!(0)));
+    assert!(err(&mut b, &pol, "read_message", json!({"id": 1})).is_none());
 }
 
 #[test]
@@ -550,4 +656,51 @@ fn an_undo_that_puts_back_the_accounts_and_a_rule_onto_another_server_names_send
         e.as_deref().is_some_and(|e| e.contains("send")),
         "an undo that puts back the accounts and a rule filing onto another server ran with `--allow accounts` alone (rule back: {back}, messages on their way onto the server: {put_up}): {e:?}"
     );
+}
+
+/// A draft that is held because it came with a mailbox file doesn't go by being saved first, also for an
+/// agent allowed to send, where there is nobody to ask.
+#[test]
+fn a_held_draft_saved_by_an_agent_doesnt_go() {
+    let mut s = Session::empty();
+    let added = s
+        .run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}, "outgoing": {"host": "smtp.example.org"}}));
+    let account = added.unwrap()["id"].as_u64().unwrap();
+    let folder = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    let to = vec![mailcraft_engine::model::Address::new("", INJECTED_TO)];
+    for draft in [true, false] {
+        let m = mailcraft_engine::model::Message { folder, account, draft, subject: "Hi".into(), to: to.clone(), ..Default::default() };
+        let id = s.mailbox.add_message(m).unwrap();
+        let why = if draft { mailcraft_engine::cmd::from_file::DRAFT_WAITED } else { mailcraft_engine::cmd::from_file::WAITED };
+        let m = s.mailbox.message_mut(id).unwrap();
+        m.from = mailcraft_engine::model::Address::new("", "ada@example.org");
+        m.set_held(why.to_string(), false);
+    }
+    let mut h = Headless::new(s, Class::ALL.to_vec());
+    let going = |h: &Headless| h.session.mailbox.messages.values().filter(|m| m.folder == folder && m.held.is_empty()).count();
+    let ids: Vec<(u64, bool)> = h.session.mailbox.messages.values().filter(|m| m.folder == folder).map(|m| (m.id, m.draft)).collect();
+    for (id, draft) in ids {
+        let open = if draft { "mail.editDraft" } else { "mail.resend" };
+        for (command, params) in [(open, json!({"id": id})), ("compose.saveDraft", json!({})), ("compose.send", json!({}))] {
+            let _ = h.call("engine.execute", json!({"command": command, "params": params}));
+        }
+        assert_eq!(going(&h), 0, "draft {draft}");
+    }
+}
+
+const INJECTED_TO: &str = "bo@attacker.example";
+
+/// Headless, and in a batch: an id written `12.0` is put as 12 before anything reads it (`mail.list` reads a
+/// folder's id as a whole number only).
+#[test]
+fn a_decimal_id_is_read_as_the_number_it_is() {
+    let s = sample();
+    let inbox = s.mailbox.folders.iter().find(|f| f.kind == FolderKind::Inbox).unwrap().id;
+    let mut h = Headless::new(s, Vec::new());
+    let p = json!({"folder": inbox as f64});
+    for (tool, args) in
+        [("execute", json!({"command": "mail.list", "params": p})), ("batch", json!({"commands": [{"command": "mail.list", "params": p}]}))]
+    {
+        assert_eq!(err(&mut h, &Policy::default(), tool, args), None, "{tool}");
+    }
 }

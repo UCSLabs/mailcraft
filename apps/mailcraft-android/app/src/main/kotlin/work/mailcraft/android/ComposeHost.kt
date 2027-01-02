@@ -21,10 +21,10 @@ import androidx.compose.runtime.collectAsState
 import uniffi.mailcraft_mobile.ComposeStart
 import uniffi.mailcraft_mobile.Core
 
-/** What is said when a message is done with: it is queued (not yet sent from the phone), filed as sent, or kept as a draft. */
+/** What is said when a message is done with: it is queued (the next Send/Receive sends it), filed as sent, or kept as a draft. */
 internal fun doneText(texts: Texts, done: ComposeDone): String? = when (done) {
     is ComposeDone.Sent ->
-        if (done.queued) texts.t("Message queued. Sending from this phone is not available yet.") else texts.t("Message sent.")
+        if (done.queued) texts.t("Message queued. It will be sent at the next Send/Receive.") else texts.t("Message sent.")
     ComposeDone.Saved -> texts.t("Draft saved.")
     ComposeDone.Discarded, ComposeDone.Closed -> null
 }
@@ -57,7 +57,7 @@ private val Idle = MutableStateFlow(ComposeUi())
  * about that left for the shell to show once.
  */
 internal class ComposeHost(
-    private val core: Core,
+    private val source: ComposeSource,
     private val texts: Texts,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher = Dispatchers.IO,
@@ -80,9 +80,11 @@ internal class ComposeHost(
         blocked = null
     }
 
-    fun begin(start: ComposeStart) {
+    fun begin(start: ComposeStart) = begin(start, outside = false)
+
+    private fun begin(start: ComposeStart, outside: Boolean) {
         if (controller != null) return
-        controller = ComposeController(CoreCompose(core), scope).also { it.start(start) }
+        controller = ComposeController(source, scope).also { it.start(start, outside = outside) }
     }
 
     fun newMessage() = begin(ComposeStart.New(0uL, null))
@@ -98,7 +100,7 @@ internal class ComposeHost(
             return false
         }
         when (incoming) {
-            is Incoming.Mailto, is Incoming.Reply -> incoming.start?.let(::begin)
+            is Incoming.Mailto, is Incoming.Reply -> incoming.start?.let { begin(it, outside = true) }
             is Incoming.Share -> {
                 scope.launch {
                     reading = true
@@ -121,7 +123,7 @@ internal class ComposeHost(
                         ComposeStart.Shared(0uL, incoming.subject, incoming.text.orEmpty())
                     }
                     val told = load.refusals.takeIf { it.isNotEmpty() }?.let { refusalText(texts, it) }
-                    controller = ComposeController(CoreCompose(core), scope).also { it.start(start, load.files, told) }
+                    controller = ComposeController(source, scope).also { it.start(start, load.files, told, outside = true) }
                 }
             }
         }
@@ -155,4 +157,4 @@ internal class ComposeHost(
 
 @Composable
 internal fun rememberComposeHost(core: Core, texts: Texts, scope: CoroutineScope): ComposeHost =
-    remember(core) { ComposeHost(core, texts, scope) }
+    remember(core) { ComposeHost(CoreCompose(core), texts, scope) }

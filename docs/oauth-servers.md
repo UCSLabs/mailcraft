@@ -1,6 +1,6 @@
 # Signing in with your own identity provider
 
-> **Last reviewed:** 2026-11-22 · **Last updated:** 2026-12-06 · **Change:** major
+> **Last reviewed:** 2026-11-22 · **Last updated:** 2026-12-27 · **Change:** minor
 
 An IMAP account on a mail server of your own (Dovecot for IMAP, Postfix for sending, say) can
 sign in on your own identity provider's page instead of with a password, the way Microsoft and
@@ -64,7 +64,7 @@ provider's address, to check the name against.
 
 1. **File › Add Account**, type the address, **Connect**.
 2. On the page with the servers, check the incoming and outgoing servers, then choose
-   **Sign in with your identity provider (OAuth 2.0) instead**. (When your domain's autoconfig
+   **Sign in with OAuth 2.0 instead**. (When your domain's autoconfig
    document says its mail signs in with OAuth 2.0 and names a provider, MailCraft offers that
    provider's address: **Use it**, also when the domain's SRV records name its servers.)
 3. Enter the provider's address and press **Discover**, or enter the sign-in and token
@@ -80,9 +80,22 @@ provider's address, to check the name against.
 **File › Info › Account Settings** shows every value the sign-in uses and lets you change them.
 For a Microsoft or Google account it shows their built-in values; only the application ID (and
 Microsoft's tenant) can change there, and **Use your own identity provider instead…** turns the
-account into one with its own provider, after a question, starting from the values it had. It is
-offered once the incoming and outgoing servers are your own: a sign-in from your own provider is
-never sent to Microsoft's or Google's mail servers, so an account that names them is refused.
+account into one with its own provider, after a question, keeping its application ID but none of
+its addresses or scopes: enter your provider's. It is offered once the incoming and outgoing
+servers are your own: a sign-in from your own provider is never sent to Microsoft's or Google's
+mail servers, so an account that names them is refused.
+
+Your own provider is never Microsoft's, Google's, Yahoo's or AOL's: an issuer, sign-in, token or
+revocation address they are known to sign people in at is refused, in the window and from a command,
+so that their sign-in doesn't go to other mail servers. A mailbox file's account with one is kept,
+but doesn't sign in. An identity provider of your own that such a company hosts (Entra External ID
+or Azure AD B2C, a server on Google's cloud) can still be used. A mail server of your own that takes
+tokens straight from your company's Microsoft Entra ID or from Google can't be set up this way: it
+needs a password or another identity provider. Another provider's addresses can be entered in
+Account Settings. To use a password instead, remove the account and add it again, after sending or
+copying anything kept only on this computer: removing an account also removes the drafts written in
+MailCraft that are only here. MailCraft's access can also be removed on that company's own account
+page.
 
 The sign-in is remembered (when File › Options says to remember sign-ins) under a name that holds
 the provider, its token and revocation addresses, the client id and both mail servers: changing any of them, from
@@ -165,6 +178,11 @@ them on the submission port too: nothing else to set.
 - **"the sign-in came back from another identity provider than the one asked"**: the page that
   sent you back named an issuer other than the one in the settings. Check the issuer address, and
   what opened the page.
+- **"the … address is Microsoft's"** (or Google's, Yahoo's, AOL's): that company's sign-in can't
+  be your own identity provider. A mailbox on Microsoft's worldwide service uses the built-in
+  Microsoft sign-in (not the government or China clouds); a Google mailbox the built-in Google
+  sign-in or an app password; a Yahoo or AOL mailbox an app password. A mail server of your own
+  needs a password or another identity provider.
 - **The browser says the redirect address isn't allowed**: register `http://127.0.0.1` with any
   port, or set the same fixed port in both places.
 - **"the server offers no way to sign in with an access token"**: the mail server offers neither
@@ -179,6 +197,8 @@ them on the submission port too: nothing else to set.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-27 | patch | #3231: the button on the page with the servers is Sign in with OAuth 2.0 instead |
+| 2026-12-23 | minor | #3074: the addresses Microsoft, Google, Yahoo and AOL are known to sign people in at are refused for your own identity provider; in the window, turning a Microsoft or Google account into an own provider's one starts with none of their addresses or scopes |
 | 2026-12-06 | patch | Use it is offered for the provider a domain's autoconfig document names when its SRV records name the servers too; the issuer may be longer than the host; the issuer-mismatch message names the issuer the description gives; what a refused sign-in may mean |
 | 2026-12-04 | patch | Confirm Servers names an own provider's sign-in; Discover refuses addresses on this computer or a private network from a provider that isn't there; a provider that names itself needs its address; `MAILCRAFT_CLIENT_SECRET` only for an account whose client has a secret; the Extra scopes hint names the scopes asked for |
 | 2026-12-02 | patch | The redirect port is an own provider's setting alone; a mail server that says the token doesn't cover mail (`insufficient_scope`) isn't asked again with a renewed one, and what MailCraft says then |

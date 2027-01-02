@@ -266,7 +266,14 @@ fn anything_still_owed_to_the_server_keeps_the_folder_as_it_is() {
             // Being moved out of its account.
             3 => r.s.mailbox.message_mut(m).unwrap().moving_out = Some(MovingOut { account, id: "x".into(), ..Default::default() }),
             // A deletion out of its mailbox, waiting to go up.
-            _ => r.s.mailbox.pending.push(Pending::Delete { account, from: "Old".into(), uid: 7, message_id: String::new(), seen: None }),
+            _ => r.s.mailbox.pending.push(Pending::Delete {
+                account,
+                from: "Old".into(),
+                uid: 7,
+                message_id: String::new(),
+                seen: None,
+                original: false,
+            }),
         }
         r.gone_twice();
         assert!(r.untouched(), "owed {owed}");
@@ -499,9 +506,14 @@ fn a_copy_that_isnt_one_keeps_the_mail_here() {
                 let account = r.account;
                 r.s.mailbox.message_mut(copy).unwrap().moving_out = Some(MovingOut { account, id: "x".into(), ..Default::default() });
             }
-            "delete waiting" => {
-                r.s.mailbox.pending.push(Pending::Delete { account: r.account, from: "New".into(), uid: 5, message_id: String::new(), seen: None })
-            }
+            "delete waiting" => r.s.mailbox.pending.push(Pending::Delete {
+                account: r.account,
+                from: "New".into(),
+                uid: 5,
+                message_id: String::new(),
+                seen: None,
+                original: false,
+            }),
             _ => r.s.mailbox.message_mut(copy).unwrap().from.email = "someone@else.example".into(),
         }
         r.gone_twice();
@@ -596,10 +608,13 @@ fn what_is_kept_only_here_goes_to_the_copy() {
     let here = r.s.mailbox.message_mut(m).unwrap();
     // (Completed is this computer's alone: the server has it as not flagged.)
     (here.flag, here.flag_due, here.warnings_dismissed) = (FlagStatus::Complete, Some(NOW + 60), vec!["link".into()]);
+    // (An agent's filing stays an agent's, or its recipients would become people the owner wrote to.)
+    here.by_agent = true;
     r.gone_twice();
     assert!(r.s.mailbox.message(m).is_none());
     let c = r.s.mailbox.message(copy).unwrap();
     assert_eq!((c.flag, c.flag_due, c.warnings_dismissed.clone()), (FlagStatus::Complete, Some(NOW + 60), vec!["link".to_string()]));
+    assert!(c.by_agent);
 }
 
 #[test]

@@ -90,7 +90,7 @@ fn rename_folder_without_a_name_asks_for_the_folder_s_new_name() {
     // New Folder still asks for a folder in the one in view.
     a.dialog = None;
     assert_eq!(a.run("folder.new", json!({})).unwrap()["pending"], "folder");
-    assert!(matches!(a.dialog, Some(Dialog::Folder { mode: FolderMode::New { parent: Some(p) }, .. }) if p == reports));
+    assert!(matches!(a.dialog, Some(Dialog::Folder { mode: FolderMode::New { parent: Some(p), .. }, .. }) if p == reports));
 }
 
 #[test]
@@ -310,12 +310,12 @@ fn saved_settings_come_back_and_bad_ones_are_tamed() {
     assert!(b.session.view.conversations);
     // How People and Tasks were arranged carries over too (#327).
     assert_eq!((b.session.view.people_sort, b.session.view.task_sort), (PeopleSort::Categories, TaskSort::Categories));
-    // A file from before they were kept starts them on Name and Due Date.
+    // A file from before they were kept starts them on First Name and Due Date.
     let mut older = fields.clone();
     older["view"].as_object_mut().unwrap().retain(|k, _| k != "peopleSort" && k != "taskSort");
     let mut c = app();
     c.apply_prefs(serde_json::from_value(older).unwrap());
-    assert_eq!((c.session.view.people_sort, c.session.view.task_sort), (PeopleSort::Name, TaskSort::DueDate));
+    assert_eq!((c.session.view.people_sort, c.session.view.task_sort), (PeopleSort::FirstName, TaskSort::DueDate));
     assert!(c.session.view.conversations);
     // A hand-edited file with nonsense in it still loads.
     let odd: UiState = serde_json::from_value(
@@ -717,10 +717,14 @@ fn send_receive_signs_in_first_for_an_account_without_a_password() {
     let (synced2, refuse2, error2) = (synced.clone(), refuse.clone(), error.clone());
     a.services.sync = Some(Box::new(move |req: SyncRequest| {
         synced2.lock().unwrap().push((req.access_token.to_string(), req.password.to_string()));
-        let mut errors = if refuse2.load(Ordering::Relaxed) { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
-        errors.extend(error2.lock().unwrap().take());
+        let refused = refuse2.load(Ordering::Relaxed);
+        let mut errors = if refused { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
+        // (The run says a refusal itself, as `mailcraft-net` does: a token let go of part-way too.)
+        let ended = error2.lock().unwrap().take();
+        let spent = ended.as_deref().is_some_and(|e| e.contains("AccessTokenExpired"));
+        errors.extend(ended);
         let (tx, rx) = mpsc::channel();
-        tx.send(SyncResult { account: req.account.id, errors, ..Default::default() }).unwrap();
+        tx.send(SyncResult { account: req.account.id, errors, auth_refused: Some(refused || spent), ..Default::default() }).unwrap();
         rx
     }));
     let (asked2, answer2, waiting2) = (asked.clone(), answer.clone(), waiting.clone());
@@ -875,9 +879,11 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
         let (synced, refuse) = (synced.clone(), refuse.clone());
         a.services.sync = Some(Box::new(move |req: SyncRequest| {
             synced.lock().unwrap().push((req.password.to_string(), req.access_token.to_string()));
-            let errors = if refuse.load(Ordering::Relaxed) { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
+            let refused = refuse.load(Ordering::Relaxed);
+            let errors = if refused { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
             let (tx, rx) = mpsc::channel();
-            tx.send(SyncResult { account: req.account.id, errors, ..Default::default() }).unwrap();
+            // (The run says the refusal itself, as `mailcraft-net` does.)
+            tx.send(SyncResult { account: req.account.id, errors, auth_refused: Some(refused), ..Default::default() }).unwrap();
             rx
         }));
         let renewals = renewals.clone();
@@ -900,15 +906,15 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
 
     // A password is remembered once it has worked, not when it is typed.
     a.execute("ui.sync", json!({"account": plain, "password": "pw-one"})).unwrap();
-    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none"), None);
+    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none|user=avery@mail.example"), None);
     a.poll_sync();
-    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none").as_deref(), Some("pw-one"));
+    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none|user=avery@mail.example").as_deref(), Some("pw-one"));
     // A sign-in is remembered as its refresh token; the access token is not kept anywhere.
     a.execute("ui.sync", json!({"account": signed})).unwrap();
     crate::secret_read_tests::settle(&mut a);
     a.poll_sign_in();
     a.poll_sync();
-    assert_eq!(kept("refresh:quinn@mail.example|imap=imap.mail.example:0|smtp=none").as_deref(), Some("ref-kept"));
+    assert_eq!(kept("refresh:quinn@mail.example|imap=imap.mail.example:0|smtp=none|user=quinn@mail.example").as_deref(), Some("ref-kept"));
     assert!(!store.0.lock().unwrap().values().any(|v| v == "tok"));
     // Neither reaches the settings or the mailbox.
     let written = format!("{}{}", serde_json::to_string(&a.prefs()).unwrap(), serde_json::to_string(&a.session.mailbox).unwrap());
@@ -933,7 +939,7 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
     b.execute("ui.sync", json!({"account": plain})).unwrap();
     b.poll_sync();
     refuse.store(false, Ordering::Relaxed);
-    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none"), None);
+    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none|user=avery@mail.example"), None);
     assert_eq!(b.execute("ui.sync", json!({"account": plain})).unwrap()["pending"], "secrets");
     crate::secret_read_tests::settle(&mut b);
     assert_eq!(b.dialog.as_ref().map(|d| d.name()), Some("password"));
@@ -942,7 +948,7 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
     // Switched off: what was kept goes, and nothing new is kept.
     b.execute("ui.sync", json!({"account": plain, "password": "pw-two"})).unwrap();
     b.poll_sync();
-    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none").as_deref(), Some("pw-two"));
+    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none|user=avery@mail.example").as_deref(), Some("pw-two"));
     assert_eq!(b.execute("ui.rememberSignIn", json!({"value": false})).unwrap()["value"], false);
     assert!(store.0.lock().unwrap().is_empty());
     b.execute("ui.sync", json!({"account": plain})).unwrap();
@@ -953,9 +959,9 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
     b.execute("ui.rememberSignIn", json!({"value": true})).unwrap();
     b.execute("ui.sync", json!({"account": plain})).unwrap();
     b.poll_sync();
-    assert!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none").is_some());
+    assert!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none|user=avery@mail.example").is_some());
     b.execute("account.remove", json!({"id": plain})).unwrap();
-    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none"), None);
+    assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none|user=avery@mail.example"), None);
 }
 
 /// (#103) An account that exists is signed in again, and on the provider's page the owner picks
@@ -1040,7 +1046,7 @@ fn a_sign_in_as_somebody_else_is_never_taken_for_an_account_that_exists() {
     a.poll_sign_in();
     assert_eq!(a.tokens.get(&id).map(|t| t.access.as_str()), Some("tok-other"));
     assert_eq!(
-        store.0.lock().unwrap().get("refresh:quinn@mail.example|imap=outlook.office365.com:0|smtp=none").map(String::as_str),
+        store.0.lock().unwrap().get("refresh:quinn@mail.example|imap=outlook.office365.com:0|smtp=none|user=quinn@mail.example").map(String::as_str),
         Some("ref-other")
     );
     assert_eq!(synced.lock().unwrap().as_slice(), ["tok-other"]);
@@ -2211,6 +2217,14 @@ fn opening_a_damaged_mailbox_file_says_what_was_left_out() {
     assert_eq!(said(json!({"lostSaves": 0, "unfinished": 0, "unavailable": 0})), None);
 }
 
+#[test]
+fn a_copy_of_the_mailbox_that_is_not_whole_says_so() {
+    let said = |v: Value| crate::feedback("file.saveAs", &v);
+    assert_eq!(said(json!({"copy": true, "unavailable": 1})).as_deref(), Some("The copy is not complete: 1 file of the mailbox couldn't be read"));
+    assert_eq!(said(json!({"copy": true, "unavailable": 3})).as_deref(), Some("The copy is not complete: 3 files of the mailbox couldn't be read"));
+    assert_eq!(said(json!({"copy": true, "unavailable": 0, "held": 0})), None);
+}
+
 /// R3 spec S30: mail imported for a Microsoft account goes to a local folder, and the status bar
 /// says how it gets into the account: moved there, it is put on the server by the next run (#451).
 #[test]
@@ -2460,7 +2474,8 @@ fn a_jmap_account_is_left_out_of_send_receive_until_one_can_be_run() {
     assert_eq!(why, "ada@jmap.example is a JMAP account, and this version doesn't send and receive with one yet");
     assert!(handed.lock().unwrap().is_empty() && a.dialog.is_none());
     // A Send/Receive of every account is the IMAP account's alone.
-    a.execute("ui.sync", json!({"password": "not-a-real-password"})).unwrap();
+    a.adopt_password(imap, "not-a-real-password".into());
+    a.execute("ui.sync", json!({})).unwrap();
     assert_eq!(*handed.lock().unwrap(), ["ada@imap.example"]);
     let inbox = a.session.mailbox.folder_of_kind(jmap, mailcraft_model::FolderKind::Inbox).unwrap();
     let kept = mailcraft_model::Message { folder: inbox, subject: "Kept there".into(), ..Default::default() };

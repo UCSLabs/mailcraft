@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-@file:OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalFoundationApi::class)
 
 package work.mailcraft.android
 
@@ -19,22 +19,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -50,10 +45,10 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 private val Gutter = 16.dp
+private val DotGutter = 8.dp
 private val RowGap = 0.dp
 private val MinRow = 48.dp
 private val SmallIcon = 16.dp
-private const val FLAG_TINT = 0.35f
 private val SwipeIcon = 24.dp
 private val Gap8 = Arrangement.spacedBy(space = 8.dp)
 private val Gap4 = Arrangement.spacedBy(space = 4.dp)
@@ -80,26 +75,14 @@ internal fun SwipeableRow(
     val current by rememberUpdatedState(row)
     val config by rememberUpdatedState(swipe)
     val act by rememberUpdatedState(actions)
-    val state = rememberSwipeToDismissBoxState()
     // The row always springs back; the list changes when the core has done what was asked.
-    LaunchedEffect(state.currentValue) {
-        when (state.currentValue) {
-            SwipeToDismissBoxValue.StartToEnd -> act.onTriage(config.start.triage(current))
-            SwipeToDismissBoxValue.EndToStart -> act.onTriage(config.end.triage(current))
-            SwipeToDismissBoxValue.Settled -> Unit
-        }
-        if (state.currentValue != SwipeToDismissBoxValue.Settled) state.snapTo(SwipeToDismissBoxValue.Settled)
-    }
-    SwipeToDismissBox(
-        state = state,
-        modifier = modifier,
-        backgroundContent = {
-            when (state.dismissDirection) {
-                SwipeToDismissBoxValue.StartToEnd -> SwipeBackdrop(texts, swipe.start, row, Alignment.CenterStart)
-                SwipeToDismissBoxValue.EndToStart -> SwipeBackdrop(texts, swipe.end, row, Alignment.CenterEnd)
-                SwipeToDismissBoxValue.Settled -> Unit
-            }
+    RowSwipeBox(
+        onSwiped = { toEnd -> act.onTriage((if (toEnd) config.start else config.end).triage(current)) },
+        backdrop = { toEnd ->
+            val action = if (toEnd) swipe.start else swipe.end
+            SwipeBackdrop(texts, action, row, if (toEnd) Alignment.CenterStart else Alignment.CenterEnd)
         },
+        modifier = modifier,
     ) {
         MailRowContent(texts, row, swipe, actions, avatar, account)
     }
@@ -168,6 +151,8 @@ internal fun MailRowContent(
     account: RowAccount? = null,
 ) {
     val weight = if (row.unread) FontWeight.Bold else FontWeight.Normal
+    val ink = rowInk(row, MaterialTheme.colorScheme)
+    val timeInk = rowTimeInk(row, MaterialTheme.colorScheme)
     val description = accountDescription(rowDescription(texts, row), account)
     Row(
         modifier = Modifier.fillMaxWidth()
@@ -187,40 +172,26 @@ internal fun MailRowContent(
                 }
             }
             .heightIn(min = MinRow)
-            .padding(start = Gutter, top = 4.dp, bottom = 4.dp),
+            .padding(start = DotGutter, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Gap8,
     ) {
+        UnreadDot(row.unread)
         if (avatar != null) SenderAvatar(row, avatar)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RowGap)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Gap8) {
-                Line(row.sender, weight, Modifier.weight(1f), MaterialTheme.typography.bodyMedium)
-                if (row.members > 1) Text("${row.members}", style = MaterialTheme.typography.labelMedium)
+                Line(row.sender, weight, ink, Modifier.weight(1f), MaterialTheme.typography.bodyMedium)
+                if (row.members > 1) Text("${row.members}", style = MaterialTheme.typography.labelMedium, color = ink)
                 val whenText = formatWhen(row.whenSeconds, LocalMessageZone.current, LocalMessageLocale.current)
-                Text(whenText, style = MaterialTheme.typography.labelSmall)
+                Text(whenText, style = MaterialTheme.typography.labelSmall, color = timeInk)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Gap4) {
-                Line(row.subject, weight, Modifier.weight(1f), MaterialTheme.typography.bodyMedium)
+                Line(row.subject, weight, ink, Modifier.weight(1f), MaterialTheme.typography.bodyMedium)
                 ImportanceMark(row)
                 if (row.hasAttachments) MarkIcon(ListIcons.Attachment)
                 if (row.flagged) MarkIcon(ListIcons.FlagFilled, MaterialTheme.colorScheme.error)
             }
-            Text(
-                row.preview,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (row.categories.isNotEmpty()) {
-                Text(
-                    row.categories.joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            PreviewLines(row)
         }
         // The visible way to the row's actions (the long press and the screen reader's "More actions" stay).
         MoreButton(actions.onMenu)
@@ -236,19 +207,15 @@ private fun MoreButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun Line(text: String, weight: FontWeight, modifier: Modifier, style: TextStyle) {
+private fun Line(text: String, weight: FontWeight, color: Color, modifier: Modifier, style: TextStyle) {
     Text(
-        text, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier, style = style,
+        text, fontWeight = weight, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = modifier, style = style,
     )
 }
 
-/** A flagged row is tinted, so it is seen from across the list and not only by its small mark. */
 @Composable
-private fun rowFill(row: InboxRow): Color {
-    val surface = MaterialTheme.colorScheme.surface
-    if (!row.flagged) return surface
-    return MaterialTheme.colorScheme.errorContainer.copy(alpha = FLAG_TINT).compositeOver(surface)
-}
+private fun rowFill(row: InboxRow): Color = rowFill(row, MaterialTheme.colorScheme)
 
 @Composable
 internal fun MarkIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {

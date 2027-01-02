@@ -24,6 +24,8 @@ use serde_json::{Map, Value, json};
 
 use crate::MailApp;
 use crate::dialogs::{Dialog, buttons};
+use crate::graph_fetch::SignedInWith;
+use crate::job_sign_in::StartedFor;
 use crate::theme::regular;
 
 /// The dialog's width.
@@ -49,8 +51,11 @@ pub(crate) struct Resolving {
     account: Id,
     rx: Receiver<EwsResolveResult>,
     cancel: Arc<AtomicBool>,
-    /// The password it went with: only that one is forgotten when the server turns it down.
-    used: String,
+    /// Who it signed in as, with which password: only that one is forgotten when the server turns
+    /// it down.
+    used: SignedInWith,
+    /// The account as it signed in then: what comes for a sign-in it no longer has is let go of.
+    started: StartedFor,
     /// The names not asked yet.
     rest: Vec<String>,
     gathered: Gathered,
@@ -134,10 +139,11 @@ impl MailApp {
         let rest = names.into_iter().filter(|name| !key(name).is_empty() && !sent.contains(&key(name))).collect();
         let account = request.account;
         let cancel = Arc::new(AtomicBool::new(false));
-        let used = secret.clone();
+        let used = self.ews_signs_in_with(account, &secret);
         let rx = resolve(EwsResolveJob { request, secret: secret.into(), cancel: cancel.clone() });
         gathered.asked.extend(sent);
-        self.resolving = Some(Resolving { compose, opening, account, rx, cancel, used, rest, gathered });
+        let started = self.sign_in_now(account);
+        self.resolving = Some(Resolving { compose, opening, account, rx, cancel, used, started, rest, gathered });
         Ok(())
     }
 
@@ -160,11 +166,14 @@ impl MailApp {
         let (compose, opening, account) = (resolving.compose, resolving.opening, resolving.account);
         let (rest, mut gathered, used) =
             (std::mem::take(&mut resolving.rest), std::mem::take(&mut resolving.gathered), std::mem::take(&mut resolving.used));
+        let started = std::mem::take(&mut resolving.started);
         self.resolving = None;
         // For a message no longer being written, in a mailbox no longer open, or now sent from
-        // another account than the one whose address list answered: let go of.
+        // another account than the one whose address list answered, or from one that signs in
+        // otherwise since: let go of.
         let from = ews_resolve_request(&self.session, &[]).ok().map(|request| request.account);
-        if self.session.compose_id() != Some(compose) || self.session.openings() != opening || from != Some(account) {
+        let ours = self.session.compose_id() == Some(compose) && self.session.openings() == opening && from == Some(account);
+        if !ours || !self.sign_in_still(Some(&started), account) {
             if self.status_msg.as_ref().is_some_and(|(text, _)| text == looking()) {
                 self.status_msg = None;
             }
@@ -337,9 +346,10 @@ impl NameChoice {
     }
 }
 
-/// The name and address of a person of a choice.
-fn first_line(person: &Value) -> String {
+/// The name and address of a person of a choice, the name as names are shown (#454).
+pub(crate) fn first_line(person: &Value) -> String {
     let (name, email) = (person["name"].as_str().unwrap_or(""), person["email"].as_str().unwrap_or(""));
+    let name = crate::forms::kit::shown(name, 200);
     if name.is_empty() { email.to_string() } else { format!("{name} <{email}>") }
 }
 

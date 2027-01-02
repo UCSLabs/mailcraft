@@ -53,7 +53,7 @@ fn account_of(s: &Session, v: &Value, required: bool) -> Result<Option<Id>, crat
     if !a.kind.keeps_offline_window() {
         return Err(failed!(
             "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it",
-            name = a.name
+            name = a.shown_name(120)
         ));
     }
     if a.is_shared() {
@@ -108,8 +108,8 @@ fn outside(s: &Session, account: Option<Id>) -> Vec<Id> {
 }
 
 fn can_thin(s: &Session, account: Id) -> bool {
-    // A kind behind a switch is never thinned in this stage: `sync.zimbraFetchRequest` is not
-    // built yet, so a body its window dropped could not be fetched back.
+    // A kind behind a switch is never thinned in this stage: no host asks `sync.zimbraFetchRequest`
+    // yet, so a body its window dropped would not be fetched back.
     s.mailbox.account(account).is_none_or(|a| !a.kind.needs_switch())
 }
 

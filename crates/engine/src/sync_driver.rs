@@ -78,7 +78,8 @@ pub use graph_mail::{MailPlan, MailStart, Refusal as MailRefusal, plan_graph_mai
 pub use jobs::{Busy, JobKind, Start};
 pub use offline::{DAY_MS, THIN_BATCH, Thinned, Thinning};
 pub use round::{
-    Next, PUSH_LOOK_MS, PUSH_RETRY_MS, RUN_LOOK_MS, RoundDriver, Waiting, server_accounts, waiting_to_go, waiting_to_go_at, waiting_to_go_looked,
+    Next, PUSH_LOOK_MS, PUSH_RETRY_MS, RUN_LOOK_MS, RoundDriver, Waiting, note_left, run_began, run_ended, server_accounts, waiting_to_go,
+    waiting_to_go_at, waiting_to_go_looked,
 };
 pub use rules::{RulesCame, RulesDriver, RulesFacts, RulesPlan};
 pub use sending::{GateStep, Pressed, SendingDriver};
@@ -226,19 +227,9 @@ impl JobBook {
         self.checked.get(&account).copied()
     }
 
-    /// Forget when every account was last asked for.
-    pub fn forget_all_checked(&mut self) {
-        self.checked.clear();
-    }
-
     /// Forget the failures of `account`: the next look is not made to wait for them.
     pub fn forget_failures(&mut self, account: Id) {
         self.failures.remove(&account);
-    }
-
-    /// Forget every account's failures.
-    pub fn forget_all_failures(&mut self) {
-        self.failures.clear();
     }
 
     /// A job for `account` was started at `now`.

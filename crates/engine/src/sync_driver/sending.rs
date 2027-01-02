@@ -148,6 +148,16 @@ impl Session {
         GateStep::Open(gate.account)
     }
 
+    /// The program closes while a run waits for the saver: it never goes to the host, so nothing of
+    /// it is in doubt.
+    pub fn send_gate_left(&mut self) {
+        if let Some(gate) = self.driver.sending.gate.take()
+            && gate.opening == self.openings()
+        {
+            self.sending_answered(gate.account);
+        }
+    }
+
     /// The run that waited for the saver `went` to the host or was called off while it waited:
     /// called off, nothing went, so nothing is in doubt.
     pub fn send_gate_went(&mut self, account: Id, went: bool) {
@@ -183,7 +193,7 @@ impl Session {
         // (What it holds, and a message it records as to be Encrypted, are changes to the mailbox
         // like any other: autosave keeps them, #2222.)
         let was = std::mem::take(&mut self.dirty);
-        let kept = graph_send::hold_kept_encrypted(self, account);
+        let kept = graph_send::hold_what_cannot_go(self, account);
         if self.dirty {
             self.mailbox_changed();
         }
@@ -192,10 +202,10 @@ impl Session {
         if graph_send::hold_unanswered(&mut self.mailbox, account, self.interface_language, &mut said) {
             log::warn!("send/receive: {} message(s) handed to the server by an earlier run got no answer; held", said.len());
             self.mailbox_changed();
-            return said.into_iter().next();
         }
-        // (One newly held because it is kept Encrypted says so too, CodeRabbit on #1116.)
-        kept.then(|| graph_send::KEPT_ENCRYPTED_HELD.to_string())
+        // (One newly held because it is kept Encrypted, or can't be read here, says so too,
+        // CodeRabbit on #1116; also when a mark was taken off that says nothing, #3277.)
+        said.into_iter().next().or(kept)
     }
 
     /// Whether the Outbox of the shared mailbox `account` waits for the owner's permission to send
@@ -234,9 +244,8 @@ impl Session {
     /// gone once its Outbox is empty.
     pub fn shared_send_none_waits(&mut self, account: Id) {
         let (mb, now) = (&self.mailbox, self.now());
-        let outbox = mb
-            .folder_of_kind(account, FolderKind::Outbox)
-            .map_or(0, |f| mb.messages_in(f).filter(|m| m.held.is_empty() && !m.waits_until(now)).count());
+        let outbox =
+            mb.folder_of_kind(account, FolderKind::Outbox).map_or(0, |f| mb.messages_in(f).filter(|m| mb.may_go(m) && !m.waits_until(now)).count());
         if outbox == 0 {
             self.driver.sending.pressed.remove(&account);
         }

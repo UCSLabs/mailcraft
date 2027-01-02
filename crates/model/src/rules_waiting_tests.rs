@@ -73,6 +73,7 @@ fn a_rule_that_couldnt_tell_acts_once_the_message_is_whole_and_one_that_acted_is
             folder: inbox,
             rules: vec![RuleWaiting { rule: 1, delete_only: false }],
             marked,
+            categorized: vec![],
             binned: false,
             deferred: false,
             found: false

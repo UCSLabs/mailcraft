@@ -24,7 +24,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 
 use egui::{Color32, RichText, Ui, vec2};
 use mailcraft_model::digital_signature::SignatureFormat;
-use mailcraft_model::public_keys::KeySource;
+use mailcraft_model::public_keys::{KeySource, PublicKey};
 use mailcraft_model::{ContactKey, KeyKind};
 use mailcraft_time::{DateTime, Timestamp};
 use serde_json::{Value, json};
@@ -290,6 +290,82 @@ fn imported(app: &mut MailApp, result: Result<Imported, String>) {
     }
 }
 
+/// The most addresses an import's status line names.
+const MAX_SAID_ADDRESSES: usize = 8;
+
+/// What `keys.import` answered, in words: the addresses each key was kept for (from the file:
+/// data), those it is the owner's key for, and apart, those of a file that named several, or the
+/// owner's own, which the owner didn't confirm.
+pub(crate) fn imported_said(answer: &Value) -> String {
+    let entries = answer.get("imported").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    let mut confirmed: Vec<String> = Vec::new();
+    let mut unconfirmed: Vec<String> = Vec::new();
+    let mut n = 0usize;
+    for e in entries {
+        let Some(address) = e.get("address").and_then(Value::as_str) else { continue };
+        let address = crate::own_keys::clip(address);
+        let list = if e.get("confirmed").and_then(Value::as_bool).unwrap_or(false) {
+            n = n.saturating_add(1);
+            &mut confirmed
+        } else {
+            &mut unconfirmed
+        };
+        if !list.contains(&address) {
+            list.push(address);
+        }
+    }
+    let named = |list: &[String]| {
+        let shown: Vec<&str> = list.iter().take(MAX_SAID_ADDRESSES).map(String::as_str).collect();
+        let more = list.len().saturating_sub(shown.len());
+        if more == 0 {
+            shown.join(", ")
+        } else {
+            crate::i18n::fmt(&tln!(more, "{people} and {n} more", "{people} and {n} more"), &[("people", &shown.join(", "))])
+        }
+    };
+    let mut said = Vec::new();
+    if n > 0 {
+        said.push(crate::i18n::fmt(
+            &tln!(n, "{n} Public key was imported, for {addresses}.", "{n} Public keys were imported, for {addresses}."),
+            &[("addresses", &named(&confirmed))],
+        ));
+    }
+    if !unconfirmed.is_empty() {
+        said.push(crate::i18n::fmt(
+            tl!("Not confirmed by you yet: a key for {addresses}. Until you confirm it, it is never used in place of another key kept for that address, nor for your own address. If a key really is that address's, choose Confirm address beside it in the list of Public keys."),
+            &[("addresses", &named(&unconfirmed))],
+        ));
+    }
+    said.join(" ")
+}
+
+/// The owner's word, by a click here or in the stop that Send opens, that the key `fingerprint` kept for
+/// `address` is that address's (their own too, which no file says for them): a step of the history, as an
+/// import is. What to tell them. Never input the control channel injected into the window.
+pub(crate) fn confirm_key(app: &mut MailApp, address: &str, format: SignatureFormat, fingerprint: &str) -> Result<String, String> {
+    let v = app.run("keys.confirm", json!({"address": address, "format": format.as_str(), "fingerprint": fingerprint}))?;
+    let said = if v.get("used").and_then(Value::as_bool) == Some(true) {
+        tl!("Confirmed: the key is used for {address}.")
+    } else {
+        tl!("Confirmed for {address}. It isn't used now: a key you marked Verified goes before it, or it can't be encrypted to.")
+    };
+    // (With the key's own digits: the list may have moved under the pointer.)
+    Ok(format!("{} ({})", crate::i18n::fmt(said, &[("address", &crate::own_keys::clip(address))]), short(fingerprint)))
+}
+
+/// Confirm address, in the list of Public keys.
+fn confirm_address(app: &mut MailApp, address: &str, key: &PublicKey) {
+    if app.driven {
+        return;
+    }
+    let said = match confirm_key(app, address, key.format, &key.fingerprint) {
+        Ok(said) => (true, said),
+        Err(e) => (false, e),
+    };
+    app.status(said.1.clone());
+    app.security.said = Some(said);
+}
+
 /// What an import is told when the page lists as many imported keys as it keeps.
 fn full() -> String {
     crate::i18n::fmt(
@@ -394,19 +470,19 @@ fn remove_private_key(app: &mut MailApp, p: &Value) -> Result<Value, String> {
         return Err(tl!("No key imported here has that fingerprint").to_string());
     };
     if p.get("confirmed").and_then(Value::as_bool) != Some(true) {
-        let who = key.addresses.first().cloned().unwrap_or_else(|| key.name.clone());
+        let who = key.addresses.first().cloned().unwrap_or_else(|| crate::people_view::one_line(&key.name, 200));
         let text = crate::i18n::fmt(
             tl!(
                 "Remove your {format} key for {who} from this computer? It is deleted from the system's credential store, and MailCraft can't sign with it any more. Keep a copy of the file if you may need it again."
             ),
             &[("format", format_name(key.format)), ("who", &crate::own_keys::clip(&who))],
         );
-        app.set_dialog(Some(Dialog::Confirm {
+        let ask = Dialog::Confirm {
             command: "ui.removePrivateKey".to_string(),
             params: json!({"fingerprint": key.fingerprint}),
             ask: Box::new(Question::new(tl!("Remove Your Key"), text, tl!("Remove"), json!({"confirmed": true}))),
-        }));
-        return Ok(json!({"pending": "confirm"}));
+        };
+        return app.ask_in(Some(ask), "confirm");
     }
     // The owner's own answer: never input the control channel injected, or one of its requests.
     if app.driven {
@@ -427,12 +503,12 @@ fn remove_private_key(app: &mut MailApp, p: &Value) -> Result<Value, String> {
             tl!("Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there.")
         );
         app.security.said = Some((false, said));
-        app.set_dialog(Some(Dialog::Confirm {
+        let ask = Dialog::Confirm {
             command: "ui.removePrivateKey".to_string(),
             params: json!({"fingerprint": key.fingerprint}),
             ask: Box::new(Question::new(tl!("Remove Your Key"), text, tl!("Stop Tracking"), json!({"confirmed": true, "stopTracking": true}))),
-        }));
-        return Ok(json!({"pending": "confirm"}));
+        };
+        return app.ask_in(Some(ask), "confirm");
     }
     app.ui.imported_keys.retain(|k| k.store_key != key.store_key);
     let said = if given_up {
@@ -511,10 +587,7 @@ pub(crate) fn picked(app: &mut MailApp, purpose: &str, name: &str, bytes: Result
         PURPOSE_PUBLIC => {
             let r = app.run("keys.import", json!({"name": name, "data": encode(&bytes)}));
             let said = match &r {
-                Ok(v) => {
-                    let n = v.get("imported").and_then(Value::as_array).map_or(0, Vec::len);
-                    (true, tln!(n, "{n} Public key was imported.", "{n} Public keys were imported."))
-                }
+                Ok(v) => (true, imported_said(v)),
                 Err(e) => (false, e.clone()),
             };
             app.status(said.1.clone());
@@ -808,7 +881,9 @@ fn own_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, key: &OwnKey, t: &Token
         ui.spacing_mut().item_spacing = vec2(6.0, 3.0);
         ui.horizontal_wrapped(|ui| {
             badge(ui, format_name(key.format), t);
-            let who = if key.name.is_empty() { key.addresses.first().cloned().unwrap_or_default() } else { key.name.clone() };
+            // (The name as names are shown, #454.)
+            let name = crate::people_view::one_line(&key.name, 200);
+            let who = if name.is_empty() { key.addresses.first().cloned().unwrap_or_default() } else { name };
             ui.add(egui::Label::new(RichText::new(crate::own_keys::clip(&who)).font(semibold(12.5)).color(t.text)).truncate());
             if key.place == KeyPlace::Imported {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -849,7 +924,7 @@ fn public_keys(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if ui.button(tl!("Import a Public key…")).on_hover_text(tl!("An X.509 certificate (.cer, .pem) or an OpenPGP Public key (.asc)")).clicked() {
         let _ = app.run("ui.importPublicKey", json!({}));
     }
-    let rows: Vec<(String, mailcraft_model::public_keys::PublicKey)> =
+    let rows: Vec<(String, PublicKey)> =
         app.session.mailbox.public_keys.iter().flat_map(|(a, keys)| keys.iter().map(move |k| (a.to_string(), k.clone()))).take(4_000).collect();
     if rows.is_empty() {
         dim(ui, tl!("No Public keys are kept yet."), t);
@@ -889,7 +964,7 @@ fn verified_said(format: SignatureFormat, verified: bool, t: &Tokens) -> (&'stat
     }
 }
 
-fn public_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, address: &str, key: &mailcraft_model::public_keys::PublicKey, t: &Tokens) {
+fn public_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, address: &str, key: &PublicKey, t: &Tokens) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 3.0);
         ui.add(egui::Label::new(RichText::new(crate::own_keys::clip(address)).font(semibold(12.0)).color(t.text)).truncate());
@@ -898,10 +973,13 @@ fn public_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, address: &str, key: 
             .on_hover_text(key.fingerprint.as_str());
         let (said, hue) = verified_said(key.format, key.verified, t);
         ui.label(RichText::new(said).color(hue).size(11.5));
+        // (Marked Verified, it is the owner's word for it wherever it came from.)
+        let vouched = key.vouched(app.session.mailbox.takes_mail_at(address));
         let source = match key.source {
-            KeySource::Imported => tl!("imported"),
-            KeySource::Chosen => tl!("chosen by you"),
-            _ => tl!("collected from mail"),
+            KeySource::Chosen if vouched => tl!("chosen by you"),
+            source if !source.from_file() => tl!("collected from mail"),
+            _ if vouched => tl!("imported"),
+            _ => tl!("imported, its address not confirmed"),
         };
         let mut facts = vec![source.to_string()];
         if key.not_after != 0 {
@@ -916,6 +994,15 @@ fn public_key_row(app: &mut MailApp, ui: &mut Ui, i: usize, address: &str, key: 
             // (Not for a click the control channel injected: the dialog is the owner's.)
             if r.clicked() && !app.driven {
                 let _ = app.run("ui.verifyKey", json!({"address": address, "fingerprint": key.fingerprint}));
+            }
+        }
+        if !vouched {
+            let r = ui.small_button(tl!("Confirm address")).on_hover_text(tl!(
+                "Say that this key is this address's: Encrypted mail to it then goes to this key and, when the address is your own, so do your copies"
+            ));
+            app.hit.add("confirmAddress", i as u64, r.rect);
+            if r.clicked() {
+                confirm_address(app, address, key);
             }
         }
         let r = ui.small_button(tl!("Remove")).on_hover_text(tl!("Stop keeping this Public key"));
@@ -948,7 +1035,9 @@ pub(crate) fn card_key_line(app: &MailApp, ui: &mut Ui, key: &ContactKey, t: &To
             return;
         }
         // Who it is for: its name, else (a certificate that names only an address) its address.
-        let holder = if facts.name.is_empty() { facts.addresses.first().cloned().unwrap_or_default() } else { facts.name.clone() };
+        // (The name as names are shown, #454.)
+        let name = crate::people_view::one_line(&facts.name, 200);
+        let holder = if name.is_empty() { facts.addresses.first().cloned().unwrap_or_default() } else { name };
         if !holder.is_empty() {
             ui.add(egui::Label::new(RichText::new(crate::own_keys::clip(&holder)).color(t.text).size(12.0)).truncate());
         }

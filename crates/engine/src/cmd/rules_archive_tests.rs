@@ -49,6 +49,22 @@ fn a_rule_made_from_the_archives_mail_is_its_owners() {
     assert_eq!([account_of(&s, in_view), account_of(&s, named)], [Some(owner); 2]);
 }
 
+/// A file can leave an online archive with no owner, and nothing else: a rule made with its folder
+/// in view and no account named is refused, as one named for it is, never one for every account.
+#[test]
+fn with_only_an_archive_whose_owner_is_gone_a_new_rule_is_refused() {
+    let (mut s, owner, archive, old, _, _) = session();
+    s.mailbox.accounts.retain(|a| a.id != owner);
+    s.view.folder = old;
+    let before = s.mailbox.rules.clone();
+    let rule = json!({"name": "Read", "conditions": [{"type": "toMe"}], "actions": [{"type": "markRead"}]});
+    assert!(s.run("rules.add", &rule).is_err());
+    let mut named = rule.clone();
+    named["account"] = json!(archive);
+    assert!(s.run("rules.add", &named).is_err());
+    assert_eq!(s.mailbox.rules, before);
+}
+
 /// Run Rules Now over a folder of the archive runs the owner's rules there, one or all.
 #[test]
 fn run_rules_now_over_the_archive_runs_its_owners_rules() {
@@ -81,7 +97,7 @@ fn an_agents_question_says_the_owners_rules_run_and_names_the_archive() {
     assert!(matches!(classify(&s, "rules.run", &run), Access::Owner(Class::Send)), "{:?}", classify(&s, "rules.run", &run));
     let into = json!({"name": "Old", "account": owner, "conditions": [{"type": "subjectContains", "value": "2019"}], "actions": [{"type": "moveTo", "value": old}]});
     let said = describe(&s, "rules.add", &into);
-    assert!(said.contains("2019 in the online archive of ada@corp.example"), "{said}");
+    assert!(said.contains("\u{201c}2019\u{201d} in the online archive of ada@corp.example"), "{said}");
     let said = describe(&s, "rules.fromMessage", &json!({"id": m, "folder": old}));
     assert!(said.contains("\u{201c}2019\u{201d} in the online archive of ada@corp.example"), "{said}");
 }
@@ -153,5 +169,5 @@ fn an_agents_question_names_the_archive_of_an_owner_with_no_address_by_name() {
     let o = s.mailbox.account_mut(owner).unwrap();
     (o.email, o.name) = (String::new(), "Ada at work".into());
     let said = describe(&s, "rules.run", &json!({"folder": old}));
-    assert!(said.contains("in the online archive of Ada at work"), "{said}");
+    assert!(said.contains("in the online archive of \u{201c}Ada at work\u{201d}"), "{said}");
 }

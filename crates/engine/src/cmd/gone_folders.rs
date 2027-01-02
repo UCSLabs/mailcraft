@@ -356,7 +356,7 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
             f.remote.clear();
             (f.uid_validity, f.uid_seen, f.uid_from, f.uid_gaps, f.imap_status) = (0, 0, 0, Vec::new(), None);
             (f.failing, f.whole, f.server, f.unlisted, f.unlisted_runs) = (Default::default(), None, None, false, 0);
-            f.awaiting_listing = false;
+            (f.awaiting_listing, f.gmail_sorted_at) = (false, 0);
         }
         for id in staying_mail {
             if let Ok(m) = mb.message_mut(id) {
@@ -460,14 +460,14 @@ impl Part<'_> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn sha256(bytes: &[u8]) -> Option<[u8; 32]> {
+pub(crate) fn sha256(bytes: &[u8]) -> Option<[u8; 32]> {
     Some(crate::words::sha256(bytes))
 }
 
 // lean: the browser build keeps nothing outside memory, so this never decides there; a hash
 // there would need a dependency for it.
 #[cfg(target_arch = "wasm32")]
-fn sha256(_: &[u8]) -> Option<[u8; 32]> {
+pub(crate) fn sha256(_: &[u8]) -> Option<[u8; 32]> {
     None
 }
 
@@ -497,7 +497,7 @@ fn content(m: &Message) -> Option<Vec<Part<'_>>> {
 }
 
 /// What a message keeps on this computer alone, that its server isn't told of (an IMAP server
-/// keeps no categories, follow-up, due date, completed flag, importance set here, pin or
+/// may keep no categories, and keeps no follow-up, due date, completed flag, importance set here, pin or
 /// warnings dismissed): what goes to its copy.
 #[derive(Clone, Debug, PartialEq)]
 struct Local {
@@ -508,6 +508,8 @@ struct Local {
     importance: Importance,
     pinned: bool,
     warnings_dismissed: Vec<String>,
+    by_agent: bool,
+    sent_by_owner: bool,
 }
 
 impl Local {
@@ -520,6 +522,8 @@ impl Local {
             importance: m.importance,
             pinned: m.pinned,
             warnings_dismissed: m.warnings_dismissed.clone(),
+            by_agent: m.by_agent,
+            sent_by_owner: m.sent_by_owner,
         }
     }
 
@@ -547,6 +551,8 @@ impl Local {
             return None;
         }
         out.pinned |= m.pinned;
+        out.by_agent |= m.by_agent;
+        out.sent_by_owner |= m.sent_by_owner;
         for w in &m.warnings_dismissed {
             if !out.warnings_dismissed.contains(w) {
                 out.warnings_dismissed.push(w.clone());
@@ -558,6 +564,7 @@ impl Local {
     fn put(self, c: &mut Message) {
         (c.categories, c.follow_up, c.flag, c.flag_due) = (self.categories, self.follow_up, self.flag, self.flag_due);
         (c.importance, c.pinned, c.warnings_dismissed) = (self.importance, self.pinned, self.warnings_dismissed);
+        (c.by_agent, c.sent_by_owner) = (self.by_agent, self.sent_by_owner);
     }
 }
 

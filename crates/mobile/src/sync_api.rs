@@ -16,6 +16,7 @@ use mailcraft_i18n::Lang;
 use mailcraft_model::{AccountKind, OAuthProvider};
 
 use crate::core::CancelOnDrop;
+use crate::not_sent::{NotSent, not_sent};
 use crate::queue::Queue;
 use crate::sync::{SyncAnswer, SyncHost, SyncStatus, SyncSummary, Wake};
 use crate::{Core, CoreError, SignInOutcome, SignInsForgotten};
@@ -132,13 +133,28 @@ impl Core {
         let out = match replies.next().await {
             Some(Wake::Done(summary)) => Ok(summary),
             Some(Wake::Budget) => {
-                let sync = self.sync.clone();
-                self.call(move |session| Ok(sync.stop(session))).await
+                // (Its own round only: it may have ended meanwhile, and another begun.)
+                let (sync, round) = (self.sync.clone(), stop_on_drop.shared.round.load(Ordering::SeqCst).saturating_sub(1));
+                self.call(move |session| Ok(sync.stop_round(session, round))).await
             }
             None => Err(CoreError::Cancelled),
         };
         stop_on_drop.armed = false;
         out
+    }
+
+    /// Whether something done here (a message deleted, moved, marked or written) still waits to go
+    /// to its server. The app asks before the system may stop it, and has a run made when so.
+    pub async fn changes_waiting(&self) -> Result<bool, CoreError> {
+        let sync = self.sync.clone();
+        self.call(move |session| Ok(sync.changes_waiting(session))).await
+    }
+
+    /// What was written or done here and no server has: what a removal of the data on the phone
+    /// would lose for good (the question before it says so). Counted offline and for an account
+    /// held back too.
+    pub async fn not_sent(&self) -> Result<NotSent, CoreError> {
+        self.call(move |session| Ok(not_sent(session))).await
     }
 
     /// Where Send/Receive stands: whether a round is under way, what the last said went wrong,
@@ -165,6 +181,40 @@ impl Core {
     /// Settings, off by default). The app tells the core at start and when the switch changes.
     pub fn set_notify_new_mail_only(&self, on: bool) {
         self.sync.set_notify_new_mail_only(on);
+    }
+
+    /// A group of new-mail notifications the app still shows from before a restart: `state` is
+    /// what its summary carried (`NoticeGroup::state`). It counts again what it stood for and
+    /// loses what was read since (told at once); one the core knows already is left as it is.
+    pub async fn resume_notices(&self, account: u64, state: String) -> Result<(), CoreError> {
+        let sync = self.sync.clone();
+        self.call(move |s| {
+            sync.resume_notices(account, &state);
+            sync.settle_notices(s);
+            Ok(())
+        })
+        .await
+    }
+
+    /// The owner swept one message's notification away: it is not counted in its group any more.
+    pub async fn dismiss_notice(&self, account: u64, message: u64) -> Result<(), CoreError> {
+        let sync = self.sync.clone();
+        self.call(move |s| {
+            sync.dismiss_notice(s, account, message);
+            Ok(())
+        })
+        .await
+    }
+
+    /// The owner swept an account's summary away: what it stood for (`state`, what the app kept of
+    /// it) is not counted in the group again. Mail that came after it still is.
+    pub async fn forget_notices(&self, account: u64, state: String) -> Result<(), CoreError> {
+        let sync = self.sync.clone();
+        self.call(move |s| {
+            sync.forget_notices(s, account, &state);
+            Ok(())
+        })
+        .await
     }
 
     /// Whether new mail that Gmail put in a category other than Primary raises no notification, nor

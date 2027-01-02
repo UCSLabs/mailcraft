@@ -111,24 +111,17 @@ fn source(params: &serde_json::Value) -> Option<(String, Vec<u8>)> {
     Some((name(path), std::fs::read(path).ok()?))
 }
 
+/// Most memory a picture may take decoded to be made smaller.
+const MAX_ALLOC: u64 = 256 * 1024 * 1024;
+
 /// `bytes` as a picture within [`MAX_PICTURE_BYTES`] and [`MAX_WIDTH`] px: PNG, or JPEG when it has
 /// no transparency and PNG is still too big, at half the width again until it fits (a few tries).
 /// And the width and the extension to name it by. `None` when it is no PNG, JPEG, GIF or WebP,
 /// can't be read (limits on what it may decode to) or won't fit.
 fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, u32, &'static str)> {
-    use image::{ImageDecoder as _, ImageEncoder as _};
-    let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
+    use image::ImageEncoder as _;
     // Only the kinds a message shows, by what the bytes are: never another decoder the build has.
-    if !crate::reading::images::KINDS.contains(&reader.format()?) {
-        return None;
-    }
-    let mut decoder = reader.into_decoder().ok()?;
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(16_384);
-    limits.max_image_height = Some(16_384);
-    limits.max_alloc = Some(256 * 1024 * 1024);
-    decoder.set_limits(limits).ok()?;
-    let img = image::DynamicImage::from_decoder(decoder).ok()?;
+    let img = mailcraft_print::decode::decode(bytes, crate::reading::images::KINDS, 16_384, MAX_ALLOC)?;
     let opaque = !img.color().has_alpha();
     let mut width = img.width().min(u32::from(MAX_WIDTH));
     for _ in 0..5 {
@@ -136,7 +129,8 @@ fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, u32, &'static str)> {
             return None;
         }
         let height = u32::try_from(u64::from(img.height()) * u64::from(width) / u64::from(img.width().max(1))).ok()?.max(1);
-        let small = img.resize_exact(width, height, image::imageops::FilterType::Triangle);
+        // `thumbnail_exact` allocates only what it makes; `resize_exact` takes a float copy.
+        let small = img.thumbnail_exact(width, height);
         let mut png = Vec::new();
         let rgba = small.to_rgba8();
         image::codecs::png::PngEncoder::new(&mut png).write_image(rgba.as_raw(), width, height, image::ExtendedColorType::Rgba8).ok()?;
@@ -158,9 +152,25 @@ fn shrink(bytes: &[u8]) -> Option<(Vec<u8>, u32, &'static str)> {
     None
 }
 
+/// Save the open signature: `false` when it was refused, which the page says.
+fn save(app: &mut MailApp) -> bool {
+    app.signature_note = None;
+    match app.execute("signature.save", json!({})) {
+        Ok(_) => {
+            app.signature_held = None;
+            true
+        }
+        Err(why) => {
+            let why = app.refusal_said(&why);
+            refuse(app, why);
+            false
+        }
+    }
+}
+
 /// Open `name`, keeping what was changed in the one open now.
 fn choose(app: &mut MailApp, name: &str) {
-    if app.session.signature_edit.as_ref().is_some_and(|e| e.dirty) && app.run("signature.save", json!({})).is_err() {
+    if app.session.signature_edit.as_ref().is_some_and(|e| e.dirty) && !save(app) {
         return;
     }
     let _ = app.run("signature.open", json!({"name": name}));
@@ -309,7 +319,7 @@ fn editing(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let dirty = app.session.signature_edit.as_ref().is_some_and(|e| e.dirty);
     ui.horizontal(|ui| {
         if ui.add_enabled(dirty, egui::Button::new(tl!("Save"))).clicked() {
-            let _ = app.run("signature.save", json!({}));
+            save(app);
         }
         if dirty {
             ui.label(egui::RichText::new(tl!("Changed: saved when you choose another signature or leave this page.")).color(t.text_dim));
@@ -368,10 +378,12 @@ fn html_source(app: &mut MailApp, ui: &mut Ui, t: &Tokens, mut source: String) {
         .desired_width(f32::INFINITY)
         .char_limit(MAX_HTML)
         .hint_text(tl!("Paste or write the signature's HTML"));
-    if crate::text_menu::field(ui.add(edit)).changed()
-        && let Err(why) = app.execute("signature.html", json!({"html": source}))
-    {
-        refuse(app, why);
+    if crate::text_menu::field(ui.add(edit)).changed() {
+        // (What was said of the HTML before may no longer hold.)
+        app.signature_note = None;
+        if let Err(why) = app.execute("signature.html", json!({"html": source})) {
+            refuse(app, why);
+        }
     }
     if let Some(note) = &app.signature_note {
         ui.label(egui::RichText::new(note.text.as_str()).color(if note.error { t.red } else { t.text_dim }));
@@ -605,9 +617,13 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if sig.set_body(e.body.text().clone()).is_err() {
         return;
     }
+    let mut from_file = false;
     if let Some(file) = crate::signature_files::preview(app, &sig.name) {
         match file {
-            Ok(loaded) => sig = loaded,
+            Ok(loaded) => {
+                sig = loaded;
+                from_file = true;
+            }
             Err(why) => {
                 ui.colored_label(t.orange, why);
             }
@@ -621,15 +637,15 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         sig.pictures().iter().map(|p| (p.id, p.width, p.alt.clone(), p.data.clone())).collect::<Vec<_>>(),
         sig.html().map(str::to_string),
     );
-    let kept: Option<(u64, std::sync::Arc<mailcraft_model::Message>)> = ctx.data(|d| d.get_temp(key));
+    let kept: Option<(u64, std::sync::Arc<mailcraft_model::Message>, Option<mailcraft_i18n::Text>)> = ctx.data(|d| d.get_temp(key));
     let hash = {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         stamp.hash(&mut h);
         h.finish()
     };
-    let message = match kept.filter(|(k, _)| *k == hash) {
-        Some((_, m)) => m,
+    let (message, file_picture) = match kept.filter(|(k, ..)| *k == hash) {
+        Some((_, m, file_picture)) => (m, file_picture),
         None => {
             let cid = |p: &mailcraft_model::signature::Picture| format!("sig-{}@preview.invalid", p.id);
             // An HTML signature as it is sent: cleaned.
@@ -641,10 +657,15 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 *html = format!("<p>{}</p>\r\n{html}", tl!("Thanks, Thursday at ten works for me. I'll bring the drawings."));
             }
             let m = std::sync::Arc::new(message);
-            ctx.data_mut(|d| d.insert_temp(key, (hash, m.clone())));
-            m
+            let file_picture = sig.html().and_then(mailcraft_engine::cmd::signature::file_picture);
+            ctx.data_mut(|d| d.insert_temp(key, (hash, m.clone(), file_picture.clone())));
+            (m, file_picture)
         }
     };
+    // A signature file is never saved here, where Save would say this (#1652).
+    if let Some(why) = file_picture.filter(|_| from_file) {
+        ui.colored_label(t.orange, why.in_lang(crate::i18n::current()));
+    }
     egui::CollapsingHeader::new(tl!("Preview")).default_open(true).show(ui, |ui| {
         ui.label(egui::RichText::new(tl!("As recipients see it")).font(regular(11.5)).color(t.text_dim));
         ui.scope(|ui| {
@@ -797,3 +818,7 @@ fn paper(app: &MailApp, ui: &mut egui::Ui, t: &Tokens) -> egui::Frame {
     let page = if page.fill == egui::Color32::TRANSPARENT { page.fill(t.surface) } else { page };
     page.stroke(egui::Stroke::new(1.0, border)).inner_margin(10.0)
 }
+
+#[cfg(test)]
+#[path = "signatures_shrink_tests.rs"]
+mod signatures_shrink_tests;

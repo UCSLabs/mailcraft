@@ -323,7 +323,17 @@ fn cells_are_read_without_a_copy_of_the_pictures_to_take() {
     let html = format!(r#"<table data-mailcraft-grid="1">{}</table>"#, row.repeat(MAX_PASTED_CELLS / 8));
     let blocks = mailcraft_html::parse_text_with_tables(&html, Some(super::safe_link));
     let claimed: super::Claimed = (0..1_000_000).map(|id| (id, 1)).collect();
-    let mut reader = super::Reader { out: Vec::new(), claimed, copies: usize::MAX, tables: true, short: false, keep_breaks: true, lines: 0 };
+    let mut reader = super::Reader {
+        out: Vec::new(),
+        claimed,
+        copies: usize::MAX,
+        tables: true,
+        short: false,
+        keep_breaks: true,
+        lines: 0,
+        in_cell: false,
+        after_h: false,
+    };
     let started = std::time::Instant::now();
     reader.blocks(&blocks);
     assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
@@ -346,17 +356,21 @@ fn many_cells_before_many_pictures_come_back() {
     assert_eq!(runs().filter(|run| run.picture == Some(7)).count(), PICTURES);
 }
 
-/// No more pictures are taken than a text holds, however many the HTML writes.
+/// No more pictures are taken than a text holds, however many the HTML writes: none past what the
+/// reading of the text reads (#2579: it says which `<img>`s the text shows), each mark read as the
+/// shortest one is.
 #[test]
 fn no_more_pictures_are_taken_than_a_text_holds() {
     use mailcraft_model::rich::MAX_CHARS;
 
     let mut asked = 0usize;
-    let (_, claimed) = super::mark_pictures(&r#"<img src="cid:a">"#.repeat(MAX_CHARS + 10), &mut |_| {
+    let (_, claimed) = super::mark_pictures(&r#"<img src="cid:a">"#.repeat(MAX_CHARS + 10), &|_| true, &mut |_| {
         asked += 1;
         Some(7)
     });
-    assert_eq!((asked, claimed.get(&7).copied()), (MAX_CHARS, Some(MAX_CHARS)));
+    assert_eq!(claimed.claimed.get(&7).copied(), Some(asked));
+    assert!(asked <= MAX_CHARS, "{asked}");
+    assert!(asked >= mailcraft_html::MAX_INPUT / 7 - 1, "as many as their marks would be read: {asked}");
 }
 
 /// A picture in a cell leaves its table out and is read in the text, once for each time it was
@@ -369,4 +383,17 @@ fn a_picture_in_a_cell_is_given_back_for_the_text() {
     assert!(runs.iter().all(|run| run.table.is_none()));
     assert_eq!(runs.iter().filter(|run| run.picture == Some(3)).count(), 2);
     assert!(draft.to_plain().contains('a'));
+}
+
+/// A draft's marked table keeps its large text, and is still a table (#3532).
+#[test]
+fn a_drafts_table_keeps_its_large_text() {
+    for size in [28, 36] {
+        let cell = |pt: u8| format!("<table><tr><td><span style=\"font-size:{pt}pt\">Large</span></td><td>small</td></tr></table>");
+        let saved = to_html(&from_html_for_compose(&cell(11))).replace("11pt", &format!("{size}pt"));
+        assert!(saved.contains(&format!("{size}pt")), "{saved}");
+        let reopened = from_html_with_pictures(&saved, &mut |_| None);
+        assert_eq!(to_html(&reopened), saved, "{size}");
+        assert!(saved.contains("<table"), "{saved}");
+    }
 }

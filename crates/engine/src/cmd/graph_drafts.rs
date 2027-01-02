@@ -16,47 +16,48 @@ use crate::Session;
 
 /// The drafts of `account` that wait to go up: at most `limit` spelled out, and how many there are.
 pub fn draft_changes(s: &Session, account: Id, limit: usize) -> (Vec<DraftUp>, usize) {
-    let mb = &s.mailbox;
-    let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
-    let mut waiting: Vec<&Message> = mb
-        .messages
-        .values()
-        .map(AsRef::as_ref)
-        .filter(|m| m.account == account && m.draft && !m.local_only && !to_be_encrypted(m) && Some(m.folder) != outbox)
-        .filter(|m| m.server_draft.as_ref().is_some_and(|d| d.pending))
-        .collect();
+    let mut waiting: Vec<&Message> = waiting(&s.mailbox, account).map(|(m, _)| m).collect();
     waiting.sort_by_key(|m| m.id);
     let count = waiting.len();
     // Compared and sent whole: a draft's body and files kept on disk (R6.1) are read for it, so
-    // that it neither looks changed nor goes up empty. One that can't be read waits for the next run.
+    // that it neither looks changed nor goes up empty. One that can't be read waits for the next
+    // run: what it says in place of its text never goes over what the server has.
+    // (Counted once read, so that those never take the place of one that can go.)
     let ups = waiting
         .into_iter()
+        .filter_map(|m| s.loaded_to_send(m.id).inspect_err(|e| log::warn!("draft {} waits to go up: {e}", m.id)).ok())
         .take(limit)
-        .filter_map(|m| match s.loaded_message(m.id) {
-            Ok(m) => draft_up(&m),
-            Err(e) => {
-                log::warn!("draft {} waits to go up: {e}", m.id);
-                None
-            }
-        })
+        .filter_map(|m| draft_up(&m))
         .collect();
     (ups, count)
 }
 
 /// How many drafts of `account` wait to go up (cheap: nothing is compared).
 pub fn pending(mb: &Mailbox, account: Id) -> usize {
+    waiting(mb, account).count()
+}
+
+/// The drafts of `account` that wait to go up, each with what is known of it on the server.
+pub(super) fn waiting(mb: &Mailbox, account: Id) -> impl Iterator<Item = (&Message, &ServerDraft)> {
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
+    // (What came with a mailbox file waits for the owner, [`mailcraft_model::FromFile`].)
+    let held = mb.from_file.mail;
     mb.messages
         .values()
-        .filter(|m| {
-            m.account == account
-                && m.draft
-                && !m.local_only
-                && !to_be_encrypted(m)
-                && Some(m.folder) != outbox
-                && m.server_draft.as_ref().is_some_and(|d| d.pending)
-        })
-        .count()
+        .map(AsRef::as_ref)
+        .filter(move |m| !held && waits_to_go(m, account, outbox))
+        .filter_map(|m| m.server_draft.as_ref().map(|d| (m, d)))
+}
+
+/// Whether `m` is a draft of `account` whose change waits to go ([`waiting`]), `outbox` being the
+/// account's Outbox.
+pub(super) fn waits_to_go(m: &Message, account: Id, outbox: Option<Id>) -> bool {
+    m.account == account
+        && m.draft
+        && !m.local_only
+        && !to_be_encrypted(m)
+        && Some(m.folder) != outbox
+        && m.server_draft.as_ref().is_some_and(|d| d.pending)
 }
 
 /// Whether `m` is to go Encrypted (asked for, or planned at Send): what a server would be given of
@@ -64,6 +65,30 @@ pub fn pending(mb: &Mailbox, account: Id) -> usize {
 /// (Undo Send, Cancel Send: review of #1116).
 fn to_be_encrypted(m: &Message) -> bool {
     m.encrypt == Some(true) || m.encrypt_with.is_some()
+}
+
+/// Whether the draft `m`, which a server has, was changed here in a way that server isn't told of: it
+/// wouldn't take the change, the draft is to go Encrypted, or drafts of its account don't go up.
+pub fn kept_from_server(s: &Session, m: &Message) -> bool {
+    use super::mail::check_again::{came, wants_words};
+    // (One whose newer version is still to come down is the server's.)
+    if !m.draft || m.stale {
+        return false;
+    }
+    if m.only_a_part_here() {
+        return wants_words(m) && !waits_to_go(m, m.account, None);
+    }
+    if !s.mailbox.keeps_drafts_on_server(m.account) {
+        return !came(m);
+    }
+    if waits_to_go(m, m.account, None) || m.server_draft.as_ref().is_none_or(ServerDraft::only_fetched) {
+        return false;
+    }
+    // What is in memory first: the text and the files are read from the disk only when that is the
+    // same. (What can't be read here is no loss of its own.)
+    let differs = |up: DraftUp| up.has_fields() || up.attachments.is_some_and(|a| a.here.len() != a.synced.len());
+    draft_up(m).is_some_and(|up| differs(DraftUp { body: None, ..up }))
+        || s.loaded_to_send(m.id).is_ok_and(|whole| draft_up(&whole).is_some_and(|up| up.has_fields() || up.attachments.is_some()))
 }
 
 /// What of `m` goes up: what differs from what the server last had.
@@ -168,6 +193,9 @@ fn may_have_clear_copy(mb: &Mailbox, m: &Message, now: i64) -> bool {
 /// ([`mailcraft_model::sync::ClearMarker`]).
 pub fn clear_copies(mb: &Mailbox, account: Id, now: i64) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
+    if mb.from_file.mail {
+        return out;
+    }
     // (Those of messages not yet on the mailbox's list first; then the list, in its order, which a
     // look puts each at the end of: every marker gets its turn, CodeRabbit on #1116.)
     let kept: Vec<&String> = mb.clear_markers.iter().filter(|c| c.account == account).map(|c| &c.marker).collect();
@@ -510,11 +538,13 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
 pub fn keep_twice(mb: &mut Mailbox, here: Id, there: Option<Message>) -> Option<Id> {
     let tag = mb.draft_tag();
     let m = mb.message_mut(here).ok()?;
-    let key = m.server.as_ref().map(|s| s.change_key.clone()).unwrap_or_default();
+    let (key, other) = m.server.as_ref().map(|s| (s.change_key.clone(), s.id.clone())).unwrap_or_default();
+    super::mail::check_again::no_words_come(m);
     m.server = None;
     if let Some(sd) = m.server_draft.as_mut() {
         sd.synced = None;
         sd.pending = true;
+        sd.other = other;
         sd.saves = sd.saves.saturating_add(1);
         sd.marker = marker(&tag, here, fingerprint(key.as_bytes()) ^ u64::from(sd.saves));
     }
@@ -549,9 +579,12 @@ mod tests {
         let sd = first.server_draft.clone().unwrap();
         assert!(sd.pending && sd.saves == 1 && !sd.marker.is_empty());
         assert_eq!(super::pending(&s.mailbox, account), 1);
+        let before = crate::cmd::account::waiting_changes(&s, account);
+        assert_eq!(before.len(), 1);
         s.mailbox.message_mut(draft).unwrap().server = Some(ServerMessage { id: "AAkA-draft".into(), ..Default::default() });
         s.run("compose.set", &json!({"subject": "Two"})).unwrap();
         s.run("compose.saveDraft", &json!({})).unwrap();
+        assert!(!crate::cmd::account::waiting_changes(&s, account).is_subset(&before), "saved again: a change of its own");
         let again = s.mailbox.message(draft).unwrap();
         assert_eq!(again.server.as_ref().unwrap().id, "AAkA-draft");
         assert_eq!(again.message_id, first.message_id);

@@ -48,6 +48,7 @@ use mailcraft_model::{Account, Id};
 use serde_json::{Value, json};
 
 use crate::forms::kit;
+use crate::graph_fetch::SignedInWith;
 use crate::task_sync::fingerprint;
 use crate::theme::{Tokens, regular};
 use crate::{MailApp, Tokens as SignIn, now_ms};
@@ -116,9 +117,9 @@ pub struct AutoRepliesSync {
     /// The job under way: for which account, the change it makes, the [`fingerprint`] of the
     /// refresh token it was given, and the answer to come.
     rx: Option<(Id, Option<AutoReplies>, u64, Receiver<AutoRepliesResult>)>,
-    /// The password an Exchange server account's job went with: only that one is forgotten when
-    /// the server turns it down.
-    used: Option<String>,
+    /// Who an Exchange server account's job signed in as, with which password: only that one is
+    /// forgotten when the server turns it down.
+    used: Option<SignedInWith>,
     /// The mailbox opening all of this is about ([`mailcraft_engine::Session::openings`]).
     opening: u64,
 }
@@ -291,7 +292,7 @@ impl MailApp {
         let Some(host) = self.services.ews_auto_replies.as_ref() else { return false };
         self.auto_replies.rx = Some((account, change, 0, host(job)));
         self.note_job_sign_in(crate::jobs::JobKind::AutoReplies, account);
-        self.auto_replies.used = Some(secret);
+        self.auto_replies.used = Some(self.ews_signs_in_with(account, &secret));
         self.session.auto_replies_started(account, now);
         if changing {
             self.session.sync_status = tl!("Changing your automatic replies…").to_string();
@@ -359,7 +360,7 @@ impl MailApp {
         self.auto_replies_forget_if_replaced();
         let Some((account, change, given, rx)) = &self.auto_replies.rx else { return };
         let (account, given) = (*account, *given);
-        let mut result = match rx.try_recv() {
+        let result = match rx.try_recv() {
             Ok(result) => result,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -378,10 +379,13 @@ impl MailApp {
         if change.is_some() {
             self.session.sync_status.clear();
         }
-        // Only for the sign-in the job was started with (GHSA-m8gv-9w82-whgj): else the tokens go
-        // before anything looks at them, so that no renewal is counted that wasn't kept.
+        // Only for the sign-in the job was started with: else the answer is
+        // let go of whole. Its replies and its refusals are another mailbox's than the account's now.
         if !self.job_sign_in_held(crate::jobs::JobKind::AutoReplies, account) {
-            result.tokens = None;
+            if change.is_some() {
+                self.status(Unchanged::Unknown.said());
+            }
+            return;
         }
         if let Some(tokens) = &result.tokens
             && !tokens.refresh.is_empty()

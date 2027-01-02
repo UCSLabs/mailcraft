@@ -57,6 +57,9 @@ pub(crate) struct IdleWatches {
     /// What each running watch was started with ([`MailApp::idle_key`]): when it changes, the
     /// watch is stopped and made anew.
     keys: HashMap<Id, u64>,
+    /// The JMAP secret each running watch signed in with (memory only), so that a refusal forgets
+    /// that one and keeps one typed since (#2555 review).
+    used: HashMap<Id, mailcraft_model::secret::Secret>,
     /// When (the session's clock, seconds) an account may be watched again, and, for a JMAP account,
     /// what its watch was started with: once its server, its address or its secret change, the wait
     /// is over.
@@ -70,6 +73,7 @@ impl IdleWatches {
             watch.stop.store(true, Ordering::Relaxed);
         }
         self.keys.clear();
+        self.used.clear();
         self.retry.clear();
     }
 
@@ -118,6 +122,7 @@ impl MailApp {
                 watch.stop.store(true, Ordering::Relaxed);
             }
             self.idle.keys.remove(&id);
+            self.idle.used.remove(&id);
         }
         // What the running ones say.
         let mut arrived = Vec::new();
@@ -146,6 +151,7 @@ impl MailApp {
         for (id, end) in ended {
             self.idle.running.remove(&id);
             let key = self.idle.keys.remove(&id);
+            let used = self.idle.used.remove(&id);
             let kind = self.session.mailbox.account(id).map(|a| a.kind);
             let jmap = kind == Some(AccountKind::Jmap);
             // A JMAP or Exchange server account whose server turned its secret down is treated as a
@@ -158,10 +164,11 @@ impl MailApp {
             if (jmap || exchange) && end == Some(IdleEnd::Refused) {
                 self.idle.retry.remove(&id);
                 if jmap {
-                    self.jmap_secret_refused(id);
+                    // (Without a secret of its own to name, fail closed: the one in memory goes.)
+                    self.jmap_secret_refused(id, used.as_deref());
                 } else if key.is_some() && key == self.idle_key(id) {
                     // (The password the watch went with: one typed meanwhile is kept.)
-                    self.ews_password_refused(id);
+                    self.ews_password_refused(id, used.as_deref());
                 } else {
                     // (A guard only: the `gone` filter above has already stopped a watch whose key changed.)
                     continue;
@@ -183,9 +190,19 @@ impl MailApp {
         // New mail: the account's run is queued, once.
         for id in arrived {
             // A run already waiting for this account must fetch, not only send what changed here.
-            self.session.driver.round.push_only_next.remove(&id);
+            let was_push_only = self.session.driver.round.push_only_next.remove(&id);
+            // An Exchange server account's reads the Inbox and the folder on screen, as a light
+            // look does: not every folder, the calendar and the contacts again, for each message
+            // that arrives (#2594). A whole run already waiting stays whole.
+            let exchange = self.session.mailbox.account(id).is_some_and(|a| a.kind == AccountKind::Exchange);
             if self.session.driver.round.is_queued(id) || !self.can_sync_quietly(id) {
+                if exchange && was_push_only {
+                    self.session.driver.round.light_next.insert(id);
+                }
                 continue;
+            }
+            if exchange {
+                self.session.driver.round.light_next.insert(id);
             }
             // A round that is under way keeps its rows: the account waits its turn in the queue.
             let begin = !self.session.sync_progress.running();
@@ -212,6 +229,9 @@ impl MailApp {
                 self.idle_request(id).zip(self.services.idle.as_ref()).map(|(request, start)| start(request))
             };
             if let Some(watch) = watch {
+                if jmap && let Some(secret) = self.jmap_secret(id).filter(|s| !s.is_empty()) {
+                    self.idle.used.insert(id, secret.into());
+                }
                 self.idle.running.insert(id, watch);
                 self.idle.keys.insert(id, key);
             }

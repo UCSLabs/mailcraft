@@ -9,8 +9,8 @@
 //! Item ids change when an item is moved, as the service's do; folder ids don't. A change that
 //! is made is one more revision, so that a later read tells of it.
 
-use crate::soap::{MESSAGES, TYPES};
-use crate::standin::{Check, Folder, Refusal, State, error_message, invalid, response};
+use crate::soap::{MESSAGES, TYPES, Version};
+use crate::standin::{BeforeSp1, Check, Folder, Refusal, State, error_message, invalid, response};
 use crate::standin_mail::{Item, ItemChange, ItemLog};
 use crate::xml::{Node, escape};
 
@@ -103,8 +103,36 @@ impl State {
         self.items.iter().position(|i| i.id == id)
     }
 
+    /// Whether `operation` tells the server not to answer read receipts (`SuppressReadReceipts`,
+    /// [MS-OXWSCORE]): a boolean, which only a version from Exchange 2013 SP1's on has, and
+    /// Exchange 2010's schema not at all (unless it [takes any version](State::takes_any_version):
+    /// then the version asked for says). An Exchange 2013 from before SP1 has it or not as
+    /// [`State::before_sp1`] says.
+    fn suppresses_receipts(&self, operation: &Node) -> Result<bool, Refusal> {
+        let Some(value) = operation.attribute("SuppressReadReceipts") else { return Ok(false) };
+        let asked = self.versions.last().and_then(|v| Version::ALL.iter().find(|known| known.as_str() == v.as_str()));
+        let known = match self.before_sp1 {
+            Some(release) => release == BeforeSp1::KnowsSuppression && asked.is_some_and(|v| v.has_preview()),
+            None => asked.is_some_and(|v| v.has_receipt_suppression()),
+        };
+        if (self.exchange2010 && !self.takes_any_version) || !known {
+            return Err(invalid("SuppressReadReceipts is not in the schema of this version"));
+        }
+        match value.trim() {
+            "true" | "1" => Ok(true),
+            "false" | "0" => Ok(false),
+            _ => Err(invalid("SuppressReadReceipts is true or false")),
+        }
+    }
+
     fn update_item(&mut self, operation: &Node) -> Answer {
-        Check::is(operation, MESSAGES, "UpdateItem", &["MessageDisposition", "ConflictResolution"])?;
+        Check::is(
+            operation,
+            MESSAGES,
+            "UpdateItem",
+            &["MessageDisposition", "ConflictResolution", "SendMeetingInvitationsOrCancellations", "SuppressReadReceipts"],
+        )?;
+        let suppressed = self.suppresses_receipts(operation)?;
         if operation.attribute("MessageDisposition") != Some("SaveOnly") {
             return Err(invalid("MessageDisposition is SaveOnly here"));
         }
@@ -178,6 +206,9 @@ impl State {
                             "false" => false,
                             _ => return Err(invalid("IsRead is true or false")),
                         };
+                        if item.read && !suppressed {
+                            self.receipts_answered.push(item.id.clone());
+                        }
                     }
                     "item:Importance" => {
                         let v = value("Importance").ok_or_else(|| invalid("Importance is missing"))?.text.trim().to_owned();
@@ -336,6 +367,7 @@ impl State {
 
     fn delete_item(&mut self, operation: &Node) -> Answer {
         Check::is(operation, MESSAGES, "DeleteItem", &["DeleteType", "SendMeetingCancellations", "AffectedTaskOccurrences", "SuppressReadReceipts"])?;
+        let suppressed = self.suppresses_receipts(operation)?;
         let kind = Check::attribute(operation, "DeleteType")?.to_owned();
         if !["HardDelete", "SoftDelete", "MoveToDeletedItems"].contains(&kind.as_str()) {
             return Err(invalid("DeleteType is HardDelete, SoftDelete or MoveToDeletedItems"));
@@ -350,6 +382,9 @@ impl State {
             let (code, inner) = match found {
                 None => ("ErrorItemNotFound", error_message("DeleteItem", "ErrorItemNotFound")),
                 Some(at) => {
+                    if !suppressed && self.items.get(at).is_some_and(|item| !item.read) {
+                        self.receipts_answered.push(id.clone());
+                    }
                     if kind == "MoveToDeletedItems" {
                         if let Some(deleted) = self.folder("deleteditems", true).cloned() {
                             self.relocate(at, &deleted, false);
@@ -699,6 +734,11 @@ impl State {
         // (Nor does one go where another of its name is.)
         let name = self.folders.iter().find(|f| f.id == id).map(|f| f.name.clone()).unwrap_or_default();
         if self.folders.iter().any(|f| f.id != id && f.parent == parent.id && f.name.eq_ignore_ascii_case(&name)) {
+            return no("MoveFolder", "ErrorMoveCopyFailed");
+        }
+        // (Nor into itself, or into one that lies in it.)
+        let above = |id: &String| self.folders.iter().find(|f| f.id == *id).map(|f| f.parent.clone()).filter(|p| !p.is_empty());
+        if std::iter::successors(Some(parent.id.clone()), above).take(self.folders.len().saturating_add(1)).any(|up| up == id) {
             return no("MoveFolder", "ErrorMoveCopyFailed");
         }
         self.rev = self.rev.saturating_add(1);

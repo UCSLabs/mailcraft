@@ -3,6 +3,7 @@
 //! E-mail addresses as people type and read them.
 
 use serde::{Deserialize, Serialize};
+use unicode_segmentation::UnicodeSegmentation;
 
 /// Whether `email` looks deliverable: `local@domain`, no spaces.
 pub fn is_valid_email(email: &str) -> bool {
@@ -22,6 +23,54 @@ pub struct Address {
     pub email: String,
 }
 
+/// How many characters of an address [`shown_address`] reads, as a name's cleaning reads no more
+/// ([`mailcraft_names::shown`]): a message may hold an address of any length.
+const ADDRESS_READ: usize = 65_536;
+
+/// An address as it is shown, whole (#454): one line, without control characters or the
+/// characters Unicode marks as showing nothing, trimmed. Its spaces stay as they are, unlike a
+/// name's: inside quotes they are part of the address (`"a  b"@example.org` is another mailbox
+/// than `"a b"@example.org`). Empty when nothing of it shows. Only for showing it: what is sent
+/// or compared is the address as kept.
+pub fn shown_whole_address(email: &str) -> String {
+    let kept: String = email
+        .chars()
+        .map(|c| if c.is_whitespace() { ' ' } else { c })
+        .filter(|&c| !c.is_control() && !mailcraft_names::is_format(c) && !mailcraft_names::is_ignorable(c))
+        .collect();
+    let kept = kept.trim();
+    // An address of nothing that shows, as a name's cleaning judges it (a braille blank, variation
+    // selectors alone), is none.
+    if mailcraft_names::incoming(kept, 1).is_none() { String::new() } else { kept.to_string() }
+}
+
+/// An address in a name's place (#454): [`shown_whole_address`] at most `max` characters, the
+/// last of them an ellipsis when it was longer, cut where a letter ends as a name is (a letter
+/// goes with its accents).
+pub(crate) fn shown_address(email: &str, max: usize) -> String {
+    let read = email.char_indices().nth(ADDRESS_READ).map_or(email.len(), |(at, _)| at);
+    let kept = shown_whole_address(email.get(..read).unwrap_or(email));
+    if kept.chars().nth(max).is_none() {
+        return kept;
+    }
+    if max == 0 {
+        return String::new();
+    }
+    let room = max.saturating_sub(1);
+    let mut out = String::new();
+    let mut count = 0usize;
+    for letter in kept.graphemes(true) {
+        count = count.saturating_add(letter.chars().count());
+        if count > room {
+            break;
+        }
+        out.push_str(letter);
+    }
+    out.truncate(out.trim_end().len());
+    out.push('…');
+    out
+}
+
 impl Address {
     pub fn new(name: impl Into<String>, email: impl Into<String>) -> Address {
         Address { name: name.into().trim().to_string(), email: email.into().trim().to_string() }
@@ -38,16 +87,22 @@ impl Address {
         {
             let email = s.get(open + 1..close)?.trim();
             let name = s.get(..open)?.trim();
-            let name = name.strip_prefix('"').unwrap_or(name);
-            let name = name.strip_suffix('"').unwrap_or(name).replace("\\\"", "\"");
+            // (Between quotes `\"` and `\\` stand for what they escape, as [`Address::full`] writes
+            // them; any other `\` is the name's own, `DOMAIN\ada`.)
+            let name = match name.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')) {
+                Some(inner) => unescape(inner, |c| matches!(c, '"' | '\\')),
+                None => name.trim_matches('"').replace("\\\"", "\""),
+            };
             return Some(Address::new(name.trim(), email));
         }
         // Wholly quoted (a name written back as it was typed): `\"` and `\\` stand for what they
         // escape.
         if let Some(inner) = s.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')) {
-            return Some(Address::new("", unescape(inner)));
+            return Some(Address::new("", unescape(inner, |_| true)));
         }
-        Some(Address::new("", s.trim_matches('"')))
+        // (The quotes of a quoted local part are the address's own: `"last,first"@example.org`.)
+        let local_quoted = s.starts_with('"') && s.contains("\"@");
+        Some(Address::new("", if local_quoted { s } else { s.trim_matches('"') }))
     }
 
     /// The address part quoted for a recipient line, `"` and `\` escaped, so that a comma, a
@@ -76,7 +131,8 @@ impl Address {
                 _ => {}
             }
             part.push(c);
-            prev = c;
+            // (The second of `\\` escapes nothing.)
+            prev = if c == '\\' && prev == '\\' { '\0' } else { c };
         }
         out.extend(Address::parse(&part));
         out
@@ -87,13 +143,33 @@ impl Address {
         if self.name.is_empty() { &self.email } else { &self.name }
     }
 
+    /// [`Address::display`] as a name is shown (#454): the name cleaned and cut to at most `max`
+    /// characters ([`mailcraft_names::shown`]), or, when the name shows nothing, the address
+    /// without what shows nothing but with its spaces as they are ([`shown_address`]). Empty when
+    /// neither shows anything.
+    pub fn shown_name(&self, max: usize) -> String {
+        let name = mailcraft_names::shown(&self.name, max);
+        if name.is_empty() { shown_address(&self.email, max) } else { name }
+    }
+
     /// `Name <a@b>` (the name quoted when it needs it), or just the address.
     pub fn full(&self) -> String {
         if self.name.is_empty() {
             return self.email.clone();
         }
         let plain = self.name.chars().all(|c| c.is_alphanumeric() || " .'-_".contains(c));
-        if plain { format!("{} <{}>", self.name, self.email) } else { format!("\"{}\" <{}>", self.name.replace('"', "\\\""), self.email) }
+        if plain {
+            format!("{} <{}>", self.name, self.email)
+        } else {
+            format!("\"{}\" <{}>", self.name.replace('\\', "\\\\").replace('"', "\\\""), self.email)
+        }
+    }
+
+    /// [`Address::full`] as a name is shown (#454): the name through [`mailcraft_names::shown`]
+    /// at most `max` characters, beside the address as it is kept, or the address alone when the
+    /// name shows nothing.
+    pub fn shown_full(&self, max: usize) -> String {
+        Address { name: mailcraft_names::shown(&self.name, max), email: self.email.clone() }.full()
     }
 
     /// Up to two initials for an avatar.
@@ -127,13 +203,24 @@ pub const MAX_ADDRESS: usize = 254;
 /// local part is RFC 5322's dot-atom, the domain dot-separated labels of letters, digits and
 /// hyphens, at most [`MAX_ADDRESS`] long. Trimmed, letter case kept; `None` when it isn't one.
 pub fn mailbox_address(text: &str) -> Option<String> {
+    plain_address(text, b"")
+}
+
+/// As [`mailbox_address`], with the characters of a local part that a URL reads as well
+/// (`ada/news@example.org`). Only for an address that is compared with others: never for one that
+/// goes into a URL.
+pub fn mail_address(text: &str) -> Option<String> {
+    plain_address(text, b"#%/?")
+}
+
+fn plain_address(text: &str, more: &[u8]) -> Option<String> {
     let address = text.trim();
     if address.is_empty() || address.len() > MAX_ADDRESS || !address.is_ascii() {
         return None;
     }
     let (local, domain) = address.split_once('@')?;
-    // RFC 5322's `atext` without `#`, `%`, `/` and `?`, which a URL reads.
-    let atext = |b: u8| b.is_ascii_alphanumeric() || b"!$&'*+-=^_`{|}~".contains(&b);
+    // RFC 5322's `atext`, of which a URL reads `#`, `%`, `/` and `?`: those only when asked for.
+    let atext = |b: u8| b.is_ascii_alphanumeric() || b"!$&'*+-=^_`{|}~".contains(&b) || more.contains(&b);
     let dot_atom =
         |part: &str, allowed: &dyn Fn(u8) -> bool| !part.is_empty() && part.split('.').all(|piece| !piece.is_empty() && piece.bytes().all(allowed));
     let label = |b: u8| b.is_ascii_alphanumeric() || b == b'-';
@@ -159,13 +246,32 @@ pub fn format_list_capped(list: &[Address], max: usize) -> (String, usize) {
     (format_list(shown), list.len().saturating_sub(shown.len()))
 }
 
-/// Text between quotes with each `\x` read as `x`.
-fn unescape(inner: &str) -> String {
+/// [`format_list_capped`] as names are shown (#454): each person by [`Address::shown_full`], a
+/// name at most `name_chars` characters, one that shows nothing at all left out; at most `max` of
+/// them, and how many more there were. Nothing and no count when nobody on the whole list shows
+/// anything.
+pub fn shown_list_capped(list: &[Address], max: usize, name_chars: usize) -> (String, usize) {
+    let shown = list.get(..max).unwrap_or(list);
+    let line = shown.iter().map(|who| who.shown_full(name_chars)).filter(|text| !text.is_empty()).collect::<Vec<_>>().join("; ");
+    let rest = list.get(shown.len()..).unwrap_or_default();
+    // (The rest is looked at only when the first ones all show nothing.)
+    if line.is_empty() && rest.iter().all(|who| who.shown_full(name_chars).is_empty()) {
+        return (String::new(), 0);
+    }
+    // (The count is of everybody past the first ones, somebody who shows nothing among them
+    // included, on purpose. Such an entry, with no address and a name of nothing but characters
+    // that show nothing, is only in a line a sender made up so; there it makes the count a little
+    // high and hides nobody, which isn't worth one more rule here.)
+    (line, rest.len())
+}
+
+/// Text between quotes with each `\x` read as `x`, for each `x` that is `escaped`.
+fn unescape(inner: &str, escaped: fn(char) -> bool) -> String {
     let mut out = String::with_capacity(inner.len());
-    let mut chars = inner.chars();
+    let mut chars = inner.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
-            '\\' => out.extend(chars.next()),
+            '\\' if chars.peek().is_some_and(|x| escaped(*x)) => out.extend(chars.next()),
             c => out.push(c),
         }
     }

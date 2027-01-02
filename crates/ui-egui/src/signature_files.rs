@@ -198,7 +198,7 @@ fn configure(app: &mut MailApp, id: &str, p: &Value) -> Result<Value, String> {
         .get("name")
         .and_then(Value::as_str)
         .map(str::to_string)
-        .or_else(|| p.get("account").and_then(Value::as_u64).and_then(|id| app.session.mailbox.account(id)).map(|a| a.signature.clone()))
+        .or_else(|| mailcraft_engine::p::u64(p, "account").and_then(|id| app.session.mailbox.account(id)).map(|a| a.signature.clone()))
         .ok_or_else(|| "missing `name`".to_string())?;
     let key = key_for_name(app, &name).ok_or_else(|| "no such signature".to_string())?;
     if id == "ui.chooseSignatureFile" {
@@ -272,7 +272,7 @@ pub(crate) fn load(path: &Path) -> Result<Signature, String> {
             }
             // As `signature.html` does: HTML with no words (a logo alone) shows its pictures' descriptions.
             let rich = mailcraft_engine::mime::rich::from_html(text);
-            let rich = if rich.to_plain().trim().is_empty() {
+            let rich = if !mailcraft_engine::mime::rich::stands_for(&rich, text) {
                 mailcraft_model::rich::RichText::from_plain(mailcraft_html::to_text(text).trim())
             } else {
                 rich

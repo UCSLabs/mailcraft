@@ -90,7 +90,7 @@ fn a_reminder_is_dismissed_while_the_main_window_has_no_passes() {
     click(&ctx, paint.as_ref(), &mut time, pos2(row.max.x - 20.0, row.center().y));
     assert_eq!(lock(&app.reminders.shared).actions, [Action::Dismiss(first.event, first.start.iso())]);
     assert!(logic_only(&ctx, &mut app).is_empty());
-    assert!(app.ui.dismissed_reminders.contains(&key_of(&app, &first)));
+    assert!(app.ui.dismissed_reminders.contains(&dismissed_key(&app, first.event, &first.start.iso())));
     assert!(!app.reminders.showing.contains(&first));
     // What the window shows follows at once, for its next pass.
     assert_eq!(lock(&app.reminders.shared).rows.len(), before.len() - 1);
@@ -389,4 +389,72 @@ fn a_card_names_the_days_about_today() {
     let day = |d: u8| mailcraft_time::Date::new(2026, 10, d).unwrap();
     let said: Vec<String> = [12, 13, 14, 15, 16].iter().map(|d| day_label(day(*d), Some(day(14)))).collect();
     assert_eq!(said, ["Oct 12", "Yesterday", "Today", "Tomorrow", "Oct 16"]);
+}
+
+/// Carried to another time zone with the window minimized, the calendar is read by the new clock
+/// before its server is told anything or a download is taken in.
+#[test]
+fn a_minimized_window_follows_the_time_zone() {
+    let mut app = app();
+    let zone = |name: &str| mailcraft_time::Zone::named(name);
+    (app.session.clock.offset, app.session.clock.zone) = (None, zone("America/Chicago"));
+    app.session.settle_zone();
+    let made = app.execute("calendar.new", json!({"title": "Lunch", "start": "2026-10-13T12:00", "end": "2026-10-13T13:00"})).unwrap();
+    let lunch = made["id"].as_u64().unwrap();
+    app.session.clock.zone = zone("Europe/London");
+    logic_only(&egui::Context::default(), &mut app);
+    assert_eq!(app.session.mailbox.zone, "Europe/London");
+    assert_eq!(app.session.mailbox.event(lunch).unwrap().start.hour, 18);
+}
+
+/// A dismissal is kept in the settings, beyond the mailbox: another mailbox's event of the same
+/// number and time still comes up, and one an earlier version kept by that number alone hides nothing.
+#[test]
+fn a_dismissal_in_one_mailbox_hides_nothing_of_another() {
+    let mut first = app();
+    let id = only(&mut first, vec![invitation("", "")])[0];
+    let start = mailcraft_time::DateTime::from_timestamp(NOW, 0).iso();
+    refresh(&mut first);
+    assert_eq!(dismiss(&mut first, Some((id, &start))), 1);
+    assert!(first.reminders.showing.is_empty());
+    // The next start, on the same mailbox: it stays dismissed.
+    let mut again = MailApp::new(Session::at(first.session.mailbox.clone(), NOW, 0), crate::Services::default());
+    again.ui.dismissed_reminders = first.ui.dismissed_reminders.clone();
+    refresh(&mut again);
+    assert!(again.reminders.showing.is_empty(), "dismissed for good");
+    // Another mailbox, whose event has the same number and time.
+    let mut other = app();
+    assert_eq!(only(&mut other, vec![invitation("", "")])[0], id);
+    other.ui.dismissed_reminders = first.ui.dismissed_reminders.clone();
+    other.ui.dismissed_reminders.extend([format!("id:{id}@{start}"), format!("{id}@{start}")]);
+    refresh(&mut other);
+    assert_eq!(other.reminders.showing.len(), 1, "this one was never dismissed");
+}
+
+/// Undo takes back what the owner did to the mailbox, and a dismissal is none of it.
+#[test]
+fn a_dismissed_reminder_stays_dismissed_when_what_was_done_before_it_is_undone() {
+    let mut app = app();
+    let id = only(&mut app, vec![invitation("", "")])[0];
+    assert!(app.session.mailbox.draft_tag.is_empty());
+    let message = *app.session.mailbox.messages.keys().next().unwrap();
+    app.execute("mail.flag", json!({"id": message})).unwrap();
+    assert_eq!(dismiss(&mut app, Some((id, &mailcraft_time::DateTime::from_timestamp(NOW, 0).iso()))), 1);
+    for step in ["edit.undo", "edit.redo"] {
+        app.execute(step, json!({})).unwrap();
+        refresh(&mut app);
+        assert!(app.reminders.showing.is_empty(), "{step}");
+    }
+}
+
+/// What a mailbox file says its tag is goes into the settings only as a tag.
+#[test]
+fn a_files_tag_is_no_longer_in_the_settings_than_a_tag_is() {
+    let mut app = app();
+    let id = only(&mut app, vec![invitation("", "")])[0];
+    let mut file = serde_json::to_value(&app.session.mailbox).unwrap();
+    file["draftTag"] = json!("ab".repeat(1_000_000));
+    app.session.mailbox = serde_json::from_value(file).unwrap();
+    dismiss(&mut app, Some((id, &mailcraft_time::DateTime::from_timestamp(NOW, 0).iso())));
+    assert!(app.ui.dismissed_reminders.iter().all(|key| key.len() < 100) && app.ui.dismissed_reminders.len() == 1);
 }

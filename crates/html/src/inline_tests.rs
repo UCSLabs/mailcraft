@@ -497,7 +497,7 @@ fn boxes_share_a_line_only_when_nothing_ends_it_between_them() {
     assert_eq!(beside(&format!("<div>{b}{b}</div><div>{b}{b}</div>")), [false, true, false, true]);
     let d = "<div style='display:inline-block;width:100px'>x</div>";
     assert_eq!(beside(&format!("<div>{d}\n{d}</div>")), [false, true]);
-    assert_eq!(beside(&format!("{b}<br>{b}")), []);
+    assert!(beside(&format!("{b}<br>{b}")).is_empty());
     assert_eq!(beside(&format!("{b}<p>text</p>{b}")), [false, false]);
 }
 
@@ -700,4 +700,10 @@ fn what_column_builders_write_keeps_its_boxes() {
         })
     }
     assert!(find_box(&parse(&deep)), "the button is a box sixteen tables deep");
+}
+
+/// The list says of an `<xmp>` what the message shows: its text as it is written (#3542).
+#[test]
+fn the_preview_of_raw_text_is_as_it_is_written() {
+    assert_eq!(crate::preview("<xmp>a &amp; b &lt;i&gt;</xmp>c &amp; d", 200), "a &amp; b &lt;i&gt; c & d");
 }

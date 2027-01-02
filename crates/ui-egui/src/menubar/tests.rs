@@ -250,7 +250,7 @@ fn pops(app: &mut MailApp, shown: u64) -> Pops {
     let compose = app.execute("mail.new", json!({})).unwrap()["compose"].as_u64().unwrap();
     app.execute("ui.openWindow", json!({"compose": compose})).unwrap();
     let message = app.session.mailbox.messages.get(&shown).cloned().unwrap();
-    let file = app.windows.add_file(message, std::sync::Arc::new(Vec::new())).unwrap();
+    let file = app.windows.add_file(message, std::sync::Arc::new(Vec::new()), 0).unwrap();
     let appointment = app.execute("ui.openWindow", json!({"new": "appointment"})).unwrap()["window"].as_u64().unwrap();
     Pops {
         message: viewport_of(app.windows.of_message(shown).unwrap()),
@@ -328,6 +328,88 @@ fn writing_commands_belong_to_the_window_that_writes() {
     for focus in [pops.message, pops.file, pops.appointment, pops.reminders] {
         assert!(chosen(&mut app, "compose.saveDraft", Some(focus), &pops).is_none());
     }
+}
+
+/// ⌘F is a key equivalent, which AppKit takes before the window sees it, so the menu bar has to
+/// give it to the item the window would run (#3376): Find while the window with the keyboard writes
+/// a message, Forward otherwise.
+#[test]
+fn command_f_is_finds_while_writing_and_forwards_otherwise() {
+    use serde_json::json;
+    const FIND: &str = "edit.find";
+    const FORWARD: &str = "mail.forward";
+    let f = || Some(Chord::new(false, false, "F"));
+    let writing = Some(vec![(FORWARD, None), (FIND, f())]);
+    let reading = Some(vec![(FIND, None), (FORWARD, f())]);
+    let (mut app, selected) = sample();
+    // As the menu bar is made, before a window has the keyboard.
+    let key = |app: &MailApp, id: &str| {
+        let bar = menus(app);
+        bar.iter().flat_map(items).find(|i| matches!(&i.action, Action::Command { id: i, .. } if *i == id)).map(|i| i.chord.clone())
+    };
+    assert_eq!((key(&app, FIND), key(&app, FORWARD)), (Some(None), Some(f())));
+
+    let shown = app.session.rows().iter().find(|row| row.id != selected).unwrap().id;
+    let pops = pops(&mut app, shown);
+    let shared = |app: &MailApp, focused: Option<egui::ViewportId>, main: bool| {
+        let ctx = egui::Context::default();
+        ctx.set_embed_viewports(false);
+        let mut input = raw(main);
+        for viewport in [pops.message, pops.writing, pops.file, pops.appointment, pops.reminders] {
+            input.viewports.entry(viewport).or_default().focused = Some(focused == Some(viewport));
+        }
+        let mut found = None;
+        let _ = ctx.run_logic(&input, |ctx| found = shared_keys(app, ctx));
+        found
+    };
+    // The message is written in a window of its own: only there.
+    assert_eq!(shared(&app, None, true), reading);
+    assert_eq!(shared(&app, Some(pops.writing), false), writing);
+    for viewport in [pops.message, pops.file, pops.appointment, pops.reminders] {
+        assert_eq!(shared(&app, Some(viewport), false), reading);
+    }
+    // No window has the keyboard: the items stay as they are.
+    assert_eq!(shared(&app, None, false), None);
+    // One is written in the reading pane.
+    app.execute("mail.new", json!({})).unwrap();
+    crate::windows::compose_window::settle_pane(&mut app);
+    assert_eq!(shared(&app, None, true), writing);
+    assert_eq!(shared(&app, Some(pops.message), false), reading);
+    // It isn't on screen in Calendar; one in a window of its own still is.
+    app.execute("view.calendar", json!({})).unwrap();
+    assert_eq!(shared(&app, None, true), reading);
+    assert_eq!(shared(&app, Some(pops.writing), false), writing);
+}
+
+/// The keys of the items are those of the key set in force (#2833), and so are the ones two items
+/// have in turn: in this set ⌘F is Find's while a message is being written and Search's otherwise,
+/// and Forward has a key of its own.
+#[test]
+fn the_items_have_the_keys_of_the_set() {
+    use mailcraft_engine::keys::KeySet;
+    use serde_json::json;
+    const OTHER: KeySet =
+        KeySet::new(&[("mail.forward", "Mod+Shift+F"), ("view.search", "F3 / Mod+F"), ("mail.archive", "Mod+Ctrl+A"), ("mail.reply", "")]);
+    let (mut app, _) = sample();
+    app.session.use_key_set(OTHER);
+    let key = |app: &MailApp, id: &str| {
+        let bar = menus(app);
+        bar.iter().flat_map(items).find(|i| matches!(&i.action, Action::Command { id: i, .. } if *i == id)).and_then(|i| i.chord.clone())
+    };
+    let f = Chord::new(false, false, "F");
+    assert_eq!((key(&app, "mail.forward"), key(&app, "view.search")), (Some(Chord::new(true, false, "F")), Some(f.clone())));
+    assert_eq!((key(&app, "edit.find"), key(&app, "mail.archive"), key(&app, "mail.reply")), (None, None, None));
+    let shared = |app: &MailApp| {
+        let ctx = egui::Context::default();
+        ctx.set_embed_viewports(false);
+        let mut found = None;
+        let _ = ctx.run_logic(&raw(true), |ctx| found = shared_keys(app, ctx));
+        found
+    };
+    assert_eq!(shared(&app), Some(vec![("edit.find", None), ("view.search", Some(f.clone()))]));
+    app.execute("mail.new", json!({})).unwrap();
+    crate::windows::compose_window::settle_pane(&mut app);
+    assert_eq!(shared(&app), Some(vec![("view.search", None), ("edit.find", Some(f))]));
 }
 
 /// While the keyboard moves between windows (the main window reports none and no other has it

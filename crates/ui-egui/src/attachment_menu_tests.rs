@@ -83,6 +83,151 @@ fn opened(o: &Opened) -> Vec<(String, Vec<u8>)> {
     o.lock().unwrap().clone()
 }
 
+/// A message from Bo, as it is forwarded as an attachment, with `plans.txt` (#3026).
+const FORWARDED: &[u8] = b"From: Bo Brandt <bo@example.org>\r\nSubject: The plans\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nAttached.\r\n--b\r\nContent-Type: text/plain; name=\"plans.txt\"\r\nContent-Disposition: attachment; filename=\"plans.txt\"\r\n\r\nThe plans.\r\n--b--\r\n";
+
+/// The entry of the open menus whose label starts with `label` (a submenu's ends with its arrow).
+fn choose_starting(h: &mut Window, label: &str) {
+    let at = h
+        .query_all_by_label_contains(label)
+        .find(|n| n.accesskit_node().role() == Role::Button && n.accesskit_node().label().is_some_and(|l| l.trim().starts_with(label)))
+        .unwrap_or_else(|| panic!("no {label}"))
+        .rect()
+        .center();
+    click(h, at, PointerButton::Primary, 1);
+}
+
+/// An attached message's menu reaches the files inside it (#3026): Files in This Message lists
+/// each under the name it is saved by, and a file's Open opens that file, not the message.
+#[test]
+fn an_attached_messages_menu_opens_a_file_inside_it() {
+    let (mut h, o) = window();
+    h.state_mut().session.mailbox.message_mut(A).unwrap().attachments =
+        vec![Attachment::new("The plans.eml", "message/rfc822", FORWARDED.to_vec()), Attachment::new("cover.pdf", "application/pdf", b"c".to_vec())];
+    h.run_steps(5);
+    let at = arrow(&h, A, 0).center();
+    click(&mut h, at, PointerButton::Primary, 1);
+    menu_has_its_entries(&h);
+    assert!(entry_nodes(&h, "Save All Files in This Message…").next().is_some());
+    choose_starting(&mut h, "Files in This Message");
+    choose_starting(&mut h, "plans.txt");
+    // The file's own Open, in its submenu: the one furthest right (the chip menu has one too).
+    let at = entry_nodes(&h, "Open").map(|n| n.rect().center()).max_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
+    assert!(entry_nodes(&h, "Open").count() >= 2, "the file's submenu is open");
+    click(&mut h, at, PointerButton::Primary, 1);
+    assert_eq!(opened(&o), vec![("plans.txt".to_string(), b"The plans.".to_vec())]);
+    // A file of any other kind has no such entries.
+    key(&mut h, Key::Escape);
+    let at = arrow(&h, A, 1).center();
+    click(&mut h, at, PointerButton::Primary, 1);
+    menu_has_its_entries(&h);
+    assert!(h.query_all_by_label_contains("Files in This Message").next().is_none());
+}
+
+/// Give `A` an attached message with 60 files inside, `plan00.txt` to `plan59.txt`, and open its
+/// menu's list of them.
+fn open_sixty_files(h: &mut Window) {
+    let mut eml = String::from(
+        "From: Bo Brandt <bo@example.org>\r\nSubject: The plans\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n",
+    );
+    for n in 0..60 {
+        eml.push_str(&format!("--b\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=\"plan{n:02}.txt\"\r\n\r\n{n}\r\n"));
+    }
+    eml.push_str("--b--\r\n");
+    h.state_mut().session.mailbox.message_mut(A).unwrap().attachments = vec![Attachment::new("The plans.eml", "message/rfc822", eml.into_bytes())];
+    h.run_steps(5);
+    let at = arrow(h, A, 0).center();
+    click(h, at, PointerButton::Primary, 1);
+    choose_starting(h, "Files in This Message");
+}
+
+/// malard on #3078: with many files inside, the list scrolls, so that the last one can be reached
+/// and opened, and Open With… (#288) is offered for it where the system has a window for that.
+#[test]
+fn many_files_inside_an_attached_message_scroll() {
+    let (mut h, _) = window();
+    let picked: Opened = Default::default();
+    let sink = picked.clone();
+    h.state_mut().services.open_file_with = Some(Box::new(move |name, bytes| {
+        sink.lock().unwrap().push((name.to_string(), bytes.to_vec()));
+        Ok(())
+    }));
+    open_sixty_files(&mut h);
+    let rect = |h: &Window, name: &str| h.query_all_by_label_contains(name).next().unwrap_or_else(|| panic!("no {name}")).rect();
+    let screen = h.ctx.content_rect();
+    let first = rect(&h, "plan00.txt");
+    assert!(screen.contains_rect(first), "{first:?}");
+    assert!(!screen.contains_rect(rect(&h, "plan59.txt")), "the last one is reached by scrolling");
+    h.event(egui::Event::PointerMoved(first.center()));
+    for _ in 0..40 {
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -200.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: Default::default(),
+            source: egui::MouseWheelSource::Unknown,
+        });
+        h.run_steps(2);
+    }
+    h.run_steps(10);
+    let last = rect(&h, "plan59.txt");
+    assert!(screen.contains_rect(last), "{last:?}");
+    choose_starting(&mut h, "plan59.txt");
+    let at = entry_nodes(&h, "Open With…").map(|n| n.rect().center()).max_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
+    assert!(entry_nodes(&h, "Open With…").count() >= 2, "the file's submenu is open");
+    click(&mut h, at, PointerButton::Primary, 1);
+    assert_eq!(opened(&picked), vec![("plan59.txt".to_string(), b"59".to_vec())]);
+}
+
+/// benandez on #3078: a file further down the list than it shows is brought into sight when the
+/// keyboard comes to it, going down and back up.
+#[test]
+fn a_file_inside_the_keyboard_comes_to_is_brought_into_sight() {
+    let (mut h, _) = window();
+    open_sixty_files(&mut h);
+    let file = |n: usize| format!("plan{n:02}.txt");
+    let node = |h: &Window, n: usize| h.query_all_by_label_contains(&file(n)).next().map(|f| (f.rect(), f.is_focused())).unwrap();
+    // What the list shows: from its first file down, as high as it is.
+    let top = node(&h, 0).0.min.y;
+    let sight = egui::Rangef::new(top - 2.0, top + super::attached_files::MENU_HEIGHT + 2.0);
+    assert!(!sight.contains(node(&h, 59).0.max.y), "the last file is out of sight to begin with");
+    h.query_all_by_label_contains(&file(0)).next().unwrap().focus();
+    h.run_steps(10);
+    for (press, files) in [(Key::ArrowDown, (1..60).collect::<Vec<_>>()), (Key::ArrowUp, (0..59).rev().collect())] {
+        for n in files {
+            key(&mut h, press);
+            h.run_steps(10);
+            let (rect, focused) = node(&h, n);
+            assert!(focused, "{press:?}: {} has the keyboard", file(n));
+            assert!(sight.contains(rect.min.y) && sight.contains(rect.max.y), "{press:?}: {} at {rect:?}, in sight is {sight:?}", file(n));
+        }
+    }
+}
+
+/// #3139: an attached message with more parts than MailCraft reads says under its files that some may
+/// be missing; one read whole doesn't.
+#[test]
+fn files_missing_from_an_attached_message_are_said_in_its_menu() {
+    const SAID: &str = "some files may be missing";
+    for (parts, cut) in [(2, false), (1_100, true)] {
+        let (mut h, _) = window();
+        let mut eml = String::from("Subject: The plans\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n");
+        for n in 0..parts {
+            eml.push_str(&format!("--b\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=\"plan{n:04}.txt\"\r\n\r\n{n}\r\n"));
+        }
+        eml.push_str("--b--\r\n");
+        h.state_mut().session.mailbox.message_mut(A).unwrap().attachments =
+            vec![Attachment::new("The plans.eml", "message/rfc822", eml.into_bytes())];
+        h.run_steps(5);
+        let at = arrow(&h, A, 0).center();
+        click(&mut h, at, PointerButton::Primary, 1);
+        choose_starting(&mut h, "Files in This Message");
+        h.run_steps(5);
+        let note = h.query_all_by_label_contains(SAID).next().map(|n| n.rect());
+        assert_eq!(note.is_some_and(|r| h.ctx.content_rect().contains_rect(r)), cut, "{parts} parts: {note:?}");
+    }
+}
+
 #[test]
 fn a_click_on_the_arrow_opens_the_menu_and_a_second_closes_it() {
     let (mut h, _) = window();
@@ -250,9 +395,10 @@ fn a_greyed_entry_is_greyed_in_both_menus() {
     assert_eq!(from_arrow, from_right_click);
 }
 
-/// A message file that is not filed: its `▾` is greyed, takes no keyboard and opens nothing.
+/// A message file that is not filed (#515): its `▾` opens the window's own menu (#3112), whose
+/// Open opens the file the window holds, as a double-click on the chip does. Nothing is filed.
 #[test]
-fn an_unfiled_message_has_a_greyed_arrow() {
+fn an_unfiled_messages_arrow_opens_the_windows_own_menu() {
     let dir = std::env::temp_dir().join(format!("mailcraft-attachment-menu-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -260,22 +406,25 @@ fn an_unfiled_message_has_a_greyed_arrow() {
     let eml = "From: a@example.org\r\nTo: b@example.org\r\nSubject: Handed over\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nSee the file.\r\n--b\r\nContent-Type: application/pdf; name=\"handed.pdf\"\r\nContent-Disposition: attachment; filename=\"handed.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\naGVsbG8=\r\n--b--\r\n";
     std::fs::write(&path, eml).unwrap();
     let (mut h, o) = window();
+    let before = h.state().session.mailbox.messages.len();
     h.state_mut().open_from_system(&path.to_string_lossy());
     h.run_steps(8);
     let w = crate::windows::inspect(h.state()).as_array().unwrap().iter().find(|w| w["kind"] == "file").and_then(|w| w["id"].as_u64());
     let w = w.expect("a window for the file");
     let drop = h.state().hit.rect_in(w, "attachmentMenu", attachment_key(0, 0)).expect("the file's ▾");
     click(&mut h, drop.center(), PointerButton::Primary, 1);
-    assert!(!egui::Popup::is_any_open(&h.ctx), "no menu");
-    assert!(h.query_by_label("Attachment options for handed.pdf").is_none(), "not a button");
-    // Its hover text says why.
-    // (A click hides tooltips until the pointer moves.)
-    h.hover_at(drop.center() + egui::vec2(0.0, 200.0));
-    h.run_steps(5);
-    h.hover_at(drop.center());
-    h.run_steps(60);
-    assert!(h.query_all_by_label_contains("Move the message to a folder to open or save its attachments").next().is_some());
-    assert!(opened(&o).is_empty());
+    for entry in ["Open", "Save As…", "Save All Attachments…"] {
+        assert!(entry_nodes(&h, entry).next().is_some_and(|n| !n.accesskit_node().is_disabled()), "{entry}");
+    }
+    assert!(entry_nodes(&h, "Remove Attachment").next().is_none(), "nothing to remove it from");
+    choose(&mut h, "Open");
+    h.run_steps(2);
+    assert_eq!(opened(&o), vec![("handed.pdf".to_string(), b"hello".to_vec())]);
+    let body = h.state().hit.rect_in(w, "attachment", attachment_key(0, 0)).unwrap();
+    click(&mut h, body.center(), PointerButton::Primary, 2);
+    h.run_steps(2);
+    assert_eq!(opened(&o).len(), 2, "a double-click opens it too");
+    assert_eq!(h.state().session.mailbox.messages.len(), before);
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -664,4 +813,40 @@ fn the_latest_preview_retries_busy_and_is_discarded_when_its_attachment_is_remov
     h.state_mut().session.mailbox.message_mut(A).unwrap().attachments.remove(0);
     h.run_steps(4);
     assert!(h.state().hit.rect("attachmentPreviewBack", A).is_none());
+}
+
+/// #3112: an attached message stored as `message.eml` shows its subject, comma and all; a
+/// double-click shows it in a window of MailCraft's own and hands nothing to another program.
+#[test]
+fn an_attached_message_shows_its_subject_and_a_double_click_opens_it_in_a_window() {
+    let (mut h, o) = window();
+    let forwarded = b"From: Bo Brandt <bo@example.org>\r\nSubject: Site visit, 3 March\r\n\r\nGate B.".to_vec();
+    h.state_mut().session.mailbox.message_mut(A).unwrap().attachments = vec![Attachment::new("message.eml", "message/rfc822", forwarded)];
+    h.run_steps(5);
+    assert!(h.query_by_label("Site visit, 3 March.eml").is_some(), "shown by its subject");
+    let at = chip(&h, A, 0).center();
+    click(&mut h, at, PointerButton::Primary, 2);
+    h.run_steps(4);
+    let files = crate::windows::inspect(h.state()).as_array().unwrap().iter().filter(|w| w["kind"] == "file").count();
+    assert_eq!(files, 1, "a window of its own");
+    assert!(opened(&o).is_empty(), "nothing handed to another program");
+}
+
+#[test]
+fn a_chip_dragged_is_the_attachment_held_and_opens_or_selects_nothing() {
+    let (mut h, opened) = window_with(&["notes.pdf", "plan.pdf"]);
+    let from = chip(&h, A, 1).center();
+    h.event(egui::Event::PointerMoved(from));
+    h.event(egui::Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Default::default() });
+    h.run_steps(2);
+    let to = from + egui::vec2(60.0, 40.0);
+    h.event(egui::Event::PointerMoved(to));
+    h.run_steps(2);
+    let held = egui::DragAndDrop::payload::<crate::drag_out::AttachmentDrag>(&h.ctx).expect("the attachment is held");
+    assert_eq!((held.id, held.index), (A, 1));
+    h.event(egui::Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Default::default() });
+    h.run_steps(3);
+    assert!(!egui::DragAndDrop::has_payload_of_type::<crate::drag_out::AttachmentDrag>(&h.ctx), "let go inside the window, it is over");
+    assert!(opened.lock().unwrap().is_empty(), "nothing was opened");
+    assert_eq!(crate::attachment_preview::target(h.state(), 0, A), None, "nothing was selected");
 }

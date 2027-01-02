@@ -10,7 +10,8 @@
 //! - `ui.click {x, y, button?, count?, shift?, cmd?}`, `ui.move {x, y}`, `ui.drag {x, y, toX, toY}`:
 //!   real pointer input in screen points (reaches every widget)
 //! - `ui.key {key, shift?, alt?, cmd?}`, `ui.text {text}`: keyboard input through egui
-//! - `ui.screenshot {path?, inline?}`: PNG of the window (`inline`: as base64 `data` in the answer)
+//! - `ui.screenshot {path?, inline?}`: PNG of the window (`inline`: as base64 `data` in the answer;
+//!   no `path`: a new private folder in the temp folder, [`write_private_screenshot`])
 //! - `app.status`: whether the mailbox is open; while the window still opens it, the one request
 //!   answered (every other is refused, `crate::opening::STILL_OPENING`)
 //!
@@ -20,9 +21,12 @@
 use std::borrow::Cow;
 use std::sync::mpsc::Sender;
 
+use mailcraft_engine::agent::Unanswered;
 use serde_json::{Value, json};
 
 use crate::MailApp;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::own_temp::TempPlace;
 
 pub struct ControlRequest {
     pub method: String,
@@ -31,12 +35,60 @@ pub struct ControlRequest {
     /// From an agent (the MCP bridge marks its requests), with what the owner allowed it in
     /// advance; `None`: the owner's own script.
     pub agent: Option<Vec<mailcraft_engine::agent::Class>>,
+    /// Whether the window took it in, or its caller stopped waiting first ([`Ticket`]).
+    ticket: Ticket,
 }
+
+/// What became of a request between its caller and the window, so that the caller's answer is true:
+/// the window carries it out only if it takes it in ([`Ticket::take`]) before the caller stops
+/// waiting ([`Ticket::give_up`]), and whichever comes first is the only one. A window that comes to
+/// it later leaves it alone: the caller was told that it wasn't carried out, and may have asked
+/// again, or done something else.
+#[derive(Clone, Default)]
+pub struct Ticket(std::sync::Arc<std::sync::OnceLock<bool>>);
+
+impl Ticket {
+    /// The window takes the request in: `false` when its caller stopped waiting, and it is not to be
+    /// carried out.
+    pub fn take(&self) -> bool {
+        *self.0.get_or_init(|| true)
+    }
+
+    /// The caller stops waiting: `true` when the window hadn't taken the request in, and never will.
+    pub fn give_up(&self) -> bool {
+        !*self.0.get_or_init(|| false)
+    }
+}
+
+/// What the control channel answers when the window didn't: `ticket` is the request's, `closed`
+/// whether MailCraft closed (else the time it waits went by). It says whether the request was, or
+/// may have been, carried out, in words and by a code ([`Unanswered`]) for a caller to act on.
+pub fn unanswered(ticket: &Ticket, closed: bool) -> Value {
+    let not_taken_in = ticket.give_up();
+    let error = match (closed, not_taken_in) {
+        (false, true) => "timeout: MailCraft's window didn't take the request in within 60 s. It was not carried out, and won't be",
+        (false, false) => {
+            "timeout: MailCraft took the request in and hasn't answered for 60 s. It may have been carried out, or still be: look before you ask again"
+        }
+        (true, true) => NOT_BEFORE_CLOSING,
+        (true, false) => "MailCraft closed before it answered: the request may have been carried out. Look before you ask again",
+    };
+    let reason = if not_taken_in { Unanswered::NotTakenIn } else { Unanswered::MaybeDone };
+    json!({"ok": false, "error": error, "reason": reason.as_str()})
+}
+
+/// What a request that the window hadn't taken in when it closed is answered.
+pub(crate) const NOT_BEFORE_CLOSING: &str = "MailCraft closed before it took the request in: it was not carried out";
 
 impl ControlRequest {
     pub fn new(method: impl Into<String>, params: Value) -> (Self, std::sync::mpsc::Receiver<Value>) {
         let (tx, rx) = std::sync::mpsc::channel();
-        (Self { method: method.into(), params, reply: tx, agent: None }, rx)
+        (Self { method: method.into(), params, reply: tx, agent: None, ticket: Ticket::default() }, rx)
+    }
+
+    /// The request's [`Ticket`], for its caller and for the window.
+    pub fn ticket(&self) -> &Ticket {
+        &self.ticket
     }
 
     /// The same request, as an agent's that was allowed `allow`.
@@ -221,7 +273,8 @@ pub fn inspect(app: &mut MailApp, ctx: &egui::Context) -> Value {
 
             "subject": c.subject,
             "mode": c.mode,
-            "changed": c.dirty,
+            // (Begun with its text and saved nowhere yet, too, #3298.)
+            "changed": c.dirty || c.begun.is_some(),
         })).collect::<Vec<_>>(),
         "dialog": app.dialog.as_ref().map(|d| d.name()),
         // Send/Receive Progress, a panel in the window rather than a dialog.
@@ -241,7 +294,7 @@ pub fn inspect(app: &mut MailApp, ctx: &egui::Context) -> Value {
         "textSelection": crate::reading::selection_inspect(app, ctx),
         "perf": {"frameMs": app.frame_ms},
         "input": {
-            "windowFocused": ctx.input(|i| i.focused),
+            "windowFocused": crate::out_of_sight::window_in_front(ctx),
             "focus": ctx.memory(|m| m.focused()).map(|id| format!("{id:?}")),
             "bodyFocused": crate::compose::editor::has_focus(ctx),
             "trail": app.input_trail,
@@ -252,14 +305,16 @@ pub fn inspect(app: &mut MailApp, ctx: &egui::Context) -> Value {
 /// Most entries of [`MailApp::input_trail`].
 const TRAIL: usize = 60;
 
-/// Note this frame's input in the trail, by kind: no text, no positions.
+/// Note this frame's input in the trail, by kind: no text, no positions, no names of keys that type
+/// ([`trail_key_name`]).
 pub(crate) fn trail(app: &mut MailApp, ctx: &egui::Context) {
     use egui::{Event, ImeEvent};
     for e in ctx.input(|i| i.raw.events.clone()) {
         let entry = match e {
             Event::Text(t) => format!("text {}", t.chars().count()),
             Event::Key { key, pressed, modifiers, .. } => {
-                format!("key {} {}{}", key.name(), if pressed { "down" } else { "up" }, if modifiers.any() { " +mods" } else { "" })
+                let name = trail_key_name(key).map(|n| format!("{n} ")).unwrap_or_default();
+                format!("key {name}{}{}", if pressed { "down" } else { "up" }, if modifiers.any() { " +mods" } else { "" })
             }
             Event::PointerButton { pressed, .. } => format!("button {}", if pressed { "down" } else { "up" }),
             Event::WindowFocused(f) => format!("windowFocused {f}"),
@@ -272,6 +327,40 @@ pub(crate) fn trail(app: &mut MailApp, ctx: &egui::Context) {
         app.input_trail.push_back(format!("{} {entry}", ctx.cumulative_pass_nr()));
         while app.input_trail.len() > TRAIL {
             app.input_trail.pop_front();
+        }
+    }
+}
+
+/// The name the trail gives a key: only one that types nothing (moving, Enter, Escape, Tab,
+/// Backspace, the function keys). A key that types a character, letters, digits, punctuation and
+/// Space, is kept without its name, whatever has the keyboard: what the owner types is nobody's to
+/// read back, also not a script's of theirs. (An agent isn't given the trail at all:
+/// [`crate::agent_settings`].)
+pub(crate) fn trail_key_name(key: egui::Key) -> Option<&'static str> {
+    use egui::Key as K;
+    match key {
+        K::ArrowDown
+        | K::ArrowLeft
+        | K::ArrowRight
+        | K::ArrowUp
+        | K::Escape
+        | K::Tab
+        | K::Backspace
+        | K::Enter
+        | K::Insert
+        | K::Delete
+        | K::Home
+        | K::End
+        | K::PageUp
+        | K::PageDown
+        | K::Copy
+        | K::Cut
+        | K::Paste
+        | K::BrowserBack => Some(key.name()),
+        _ => {
+            let name = key.name();
+            let function = name.strip_prefix('F').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+            function.then_some(name)
         }
     }
 }
@@ -317,11 +406,12 @@ fn click_events(app: &mut MailApp, pos: egui::Pos2, button: egui::PointerButton,
 /// Every command, the engine's and the window's, with whether it can run now.
 pub fn commands(app: &MailApp) -> Value {
     let reg = app.session.registry.clone();
+    let keys = app.session.key_set();
     let mut all: Vec<Value> = reg
         .all()
         .iter()
         .map(|c| {
-            let mut v = json!({"id": c.id, "label": c.label, "location": c.location, "shortcut": c.shortcut, "params": c.params, "enabled": (c.enabled)(&app.session).is_none()});
+            let mut v = json!({"id": c.id, "label": c.label, "location": c.location, "shortcut": keys.of(c), "params": c.params, "enabled": (c.enabled)(&app.session).is_none()});
             mailcraft_engine::agent_fields(&mut v, c.id);
             v
         })
@@ -389,6 +479,11 @@ fn dispatch(app: &mut MailApp, ctx: &egui::Context, req: &ControlRequest) -> Out
             Ok(v) => ok(v),
             Err(e) => err(e),
         },
+        // (An agent is given the fields listed for it, and none that was added since.)
+        "ui.inspect" if req.agent.is_some() => {
+            let pictured = !crate::agent_pages::unlisted(app) && !crate::agent_pages::just_drawn(app);
+            ok(crate::agent_settings::inspected(inspect(app, ctx), pictured))
+        }
         "ui.inspect" => ok(inspect(app, ctx)),
         // The families installed on this computer, which `format.font` writes text in (#1493).
         // Read-only: it starts the look if it hasn't been made, and says so while it is being.
@@ -398,15 +493,19 @@ fn dispatch(app: &mut MailApp, ctx: &egui::Context, req: &ControlRequest) -> Out
         }
         // Whether the mailbox is open (while it opens, this alone is answered: `opening`), and
         // the one being read in the background, if any.
+        "app.status" if req.agent.is_some() => {
+            ok(crate::agent_settings::status(json!({"mailbox": "open", "opening": crate::opening::ahead_inspect(app)})))
+        }
         "app.status" => ok(json!({"mailbox": "open", "opening": crate::opening::ahead_inspect(app)})),
         "ui.parity" => ok(mailcraft_engine::catalog::parity(&app.session.registry)),
         // The desktop alerts the window showed (read only: nothing can ask for one).
+        "ui.alerts" if req.agent.is_some() => ok(crate::agent_settings::alerts(crate::alerts::inspect(app, p))),
         "ui.alerts" => ok(crate::alerts::inspect(app, p)),
         "ui.click" => {
             // By coordinates, or by what to click (`{"kind": "message", "id": 12}`).
             let pos = match (f("x"), f("y")) {
                 (Some(x), Some(y)) => egui::pos2(x, y),
-                _ => match (s("kind"), p.get("id").and_then(Value::as_u64)) {
+                _ => match (s("kind"), mailcraft_engine::p::u64(p, "id")) {
                     (Some(kind), Some(id)) => match app.hit.rect(kind, id) {
                         Some(r) => r.center(),
                         None => return err(format!("no {kind} {id} on screen")),
@@ -517,26 +616,88 @@ pub fn inline_screenshot(image: &egui::ColorImage) -> Value {
     json!({"ok": true, "result": {"data": mailcraft_engine::cmd::base64_encode(png.get_ref()), "width": w, "height": h}})
 }
 
+/// The window as a PNG file at `path`, or, with none given, in a private folder of its own in the
+/// temporary folder ([`write_private_screenshot`]).
 pub fn save_screenshot(image: &egui::ColorImage, path: Option<&str>) -> Value {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (image, path);
+        json!({"ok": false, "error": "screenshots can't be saved from the browser"})
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    save_screenshot_in(&TempPlace::system(), image, path)
+}
+
+/// [`save_screenshot`], with `temp` for the temporary folder.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn save_screenshot_in(temp: &TempPlace, image: &egui::ColorImage, path: Option<&str>) -> Value {
     let [w, h] = image.size;
     let bytes: Vec<u8> = image.pixels.iter().flat_map(|c| c.to_array()).collect();
     let Some(buffer) = image::RgbaImage::from_raw(w as u32, h as u32, bytes) else {
         return json!({"ok": false, "error": "the screenshot had no pixels"});
     };
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = (buffer, path);
-        json!({"ok": false, "error": "screenshots can't be saved from the browser"})
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let path = match path {
-            Some(p) => std::path::PathBuf::from(p),
-            None => std::env::temp_dir().join("mailcraft-screenshot.png"),
-        };
-        if let Err(e) = buffer.save_with_format(&path, image::ImageFormat::Png) {
-            return json!({"ok": false, "error": format!("{}: {e}", path.display())});
+    let path = match path {
+        Some(p) => std::path::PathBuf::from(p),
+        None => {
+            // The window is the owner's mail: never at a name of its own in a folder everyone
+            // writes to (`/tmp`), never readable by others, never through a link left there.
+            let mut png = std::io::Cursor::new(Vec::new());
+            if let Err(e) = buffer.write_to(&mut png, image::ImageFormat::Png) {
+                return json!({"ok": false, "error": e.to_string()});
+            }
+            return match write_private_screenshot(temp, png.get_ref()) {
+                Ok(path) => json!({"ok": true, "result": {"path": path.to_string_lossy(), "width": w, "height": h}}),
+                Err(e) => json!({"ok": false, "error": format!("the screenshot couldn't be saved in the temp folder: {e}")}),
+            };
         }
-        json!({"ok": true, "result": {"path": path.to_string_lossy(), "width": w, "height": h}})
+    };
+    if let Err(e) = buffer.save_with_format(&path, image::ImageFormat::Png) {
+        return json!({"ok": false, "error": format!("{}: {e}", path.display())});
     }
+    json!({"ok": true, "result": {"path": path.to_string_lossy(), "width": w, "height": h}})
+}
+
+/// The start of the name of a folder made for one screenshot, in the temporary folder.
+#[cfg(not(target_arch = "wasm32"))]
+const SCREENSHOT: &str = "mailcraft-screenshot-";
+
+/// A screenshot no `path` was given for: `mailcraft-screenshot.png` in a new folder of its own in
+/// the temporary folder, made for its owner alone ([`TempPlace::folder`]), the file in it created
+/// new (0600 on Unix). It stays for whoever asked to read it, and goes with a sweep once a day
+/// old ([`sweep_screenshots`]).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn write_private_screenshot(temp: &TempPlace, png: &[u8]) -> std::io::Result<std::path::PathBuf> {
+    use std::io::Write as _;
+    sweep_screenshots_in(temp);
+    // (Taken away again when it goes out of scope, unless the picture was written whole.)
+    let dir = temp.folder(SCREENSHOT)?;
+    let path = dir.path().join("mailcraft-screenshot.png");
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+    let mut file = open.open(&path)?;
+    file.write_all(png)?;
+    file.sync_all()?;
+    let _ = dir.keep();
+    Ok(path)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn is_screenshot_folder(name: &str) -> bool {
+    crate::own_temp::is_made(name, SCREENSHOT)
+}
+
+/// Takes away the screenshots of a day ago and more that were given no `path`: this program's own
+/// folders in the temporary folder, and nothing that only looks like one ([`TempPlace::sweep`]).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn sweep_screenshots() {
+    sweep_screenshots_in(&TempPlace::system());
+}
+
+/// (A version before these folders wrote each one over the last, for everyone to read.)
+#[cfg(not(target_arch = "wasm32"))]
+pub fn sweep_screenshots_in(temp: &TempPlace) {
+    temp.sweep(is_screenshot_folder);
+    temp.sweep_file("mailcraft-screenshot.png");
 }

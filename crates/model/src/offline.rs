@@ -242,7 +242,7 @@ impl OfflineWindow {
             return true;
         }
         let folder = self.folders.get(&m.folder);
-        if folder.is_some_and(|f| f.always) || m.draft || !m.held.is_empty() || m.incomplete || m.moving_out.is_some() || m.server_draft.is_some() {
+        if folder.is_some_and(|f| f.always) || m.draft || m.on_hold() || m.incomplete || m.moving_out.is_some() || m.server_draft.is_some() {
             return true;
         }
         // Put back after a refused copy (#451): the server may not have it any more, and what is
@@ -266,11 +266,6 @@ impl OfflineWindow {
         let received = if m.received != 0 { m.received } else { m.date };
         received == 0 || received >= since
     }
-
-    /// The earliest received time `account` keeps in full; `None` when it keeps all.
-    pub fn since_of(&self, account: Id) -> Option<Timestamp> {
-        self.since.get(&account).copied()
-    }
 }
 
 impl Mailbox {
@@ -292,9 +287,10 @@ impl Mailbox {
     }
 
     /// Whether `m` is not fetched whole yet and its server can give it: by its server id, or by
-    /// its UID ([`Mailbox::imap_key`]).
+    /// its UID ([`Mailbox::imap_key`]). Not one that never comes
+    /// ([`Message::never_coming`]).
     pub fn fetchable(&self, m: &Message) -> bool {
-        m.unfetched && (m.server.is_some() || self.imap_key(m).is_some())
+        m.unfetched && !m.never_coming() && (m.server.is_some() || self.imap_key(m).is_some())
     }
 
     /// Once a mailbox (#653): IMAP accounts added before they kept a window keep all their mail,

@@ -11,13 +11,13 @@ use mailcraft_time::{Date, DateTime, Timestamp, Zone};
 use crate::IcsFile;
 use crate::lines::{ContentLine, Lines, prefix};
 use crate::rrule;
-use crate::values::{When, parse_duration, split_list, unescape_text};
+use crate::values::{When, format_date, format_local, format_utc, parse_duration, parse_length, split_list, unescape_text};
 use crate::zones::{FileZones, MAX_NOTES, Source};
 
 /// Most events and to-dos read from one text.
 const MAX_COMPONENTS: usize = 20_000;
 const MAX_ATTENDEES: usize = 500;
-const MAX_EXDATES: usize = 5_000;
+pub(crate) const MAX_EXDATES: usize = 5_000;
 const MAX_CATEGORIES: usize = 500;
 /// Most alarms looked at per event or to-do.
 const MAX_ALARMS: usize = 16;
@@ -50,7 +50,9 @@ type OffsetAt<'a> = &'a dyn Fn(Timestamp) -> i32;
 /// is the instant the series in the same text has that day at, and for a day of a whole-day series
 /// in the same text midnight UTC of the day. One that names no organizer's address has its series'
 /// organizer. A component that lacks its
-/// `END` is still read; an event without a `DTSTART` is skipped.
+/// `END` is still read; an event without a `DTSTART` is skipped. An event whose `RRULE` the model
+/// can't hold comes with the part of it that it can ([`mailcraft_model::Recurrence::partly`]), else
+/// without a rule, on the day it starts ([`Event::first_only`]).
 ///
 /// Work is bounded: at most 20 000 events and to-dos are read, 500 attendees and 5 000 excluded
 /// days per event, 64 time zones, and what a line holds beyond 1 MiB is dropped.
@@ -235,6 +237,13 @@ impl Reader<'_> {
                 let mut notes = Vec::new();
                 if let Some((event, changed)) = event.finish(self.offset_at, &mut notes) {
                     if let Some((series, at)) = changed {
+                        if self.file.events.is_empty() {
+                            self.file.first_day = Some(match at.when {
+                                When::Date(day) => format_date(day),
+                                _ if event.uid.ends_with(['Z', 'z']) => format_utc(at.written.to_timestamp(0)),
+                                _ => format_local(at.written),
+                            });
+                        }
                         self.changed.push((self.file.events.len(), series, at));
                     }
                     self.file.events.push(event);
@@ -469,7 +478,8 @@ fn person(line: &ContentLine) -> Option<Address> {
     let mailto = value.get(..7).filter(|scheme| scheme.eq_ignore_ascii_case("mailto:")).and_then(|_| value.get(7..));
     let email = match mailto {
         Some(rest) => rest,
-        None if value.contains(':') => "",
+        // (A calendar server may write a person as the path of a principal on it, #209.)
+        None if value.contains(':') || value.starts_with('/') => "",
         None => value,
     };
     let email = if email.trim().is_empty() { line.param("EMAIL").unwrap_or("") } else { email };
@@ -488,8 +498,8 @@ struct EventBuilder {
     description: Option<String>,
     start: Option<Stamp>,
     end: Option<Stamp>,
-    /// `DURATION`, in seconds.
-    duration: Option<i64>,
+    /// `DURATION`: its days and its time, in seconds.
+    duration: Option<(i64, i64)>,
     /// `RECURRENCE-ID`: the value as written, and what it says.
     instance: Option<(String, Stamp)>,
     /// `RRULE`, as written: what its `UNTIL` means depends on the start, which may come later.
@@ -547,7 +557,7 @@ impl EventBuilder {
                     self.end = stamp_of(line, &line.value, zones, &mut self.notes);
                 }
             }
-            "DURATION" => self.duration = self.duration.or_else(|| parse_duration(&line.value)),
+            "DURATION" => self.duration = self.duration.or_else(|| parse_length(&line.value)),
             "RECURRENCE-ID" => {
                 if self.instance.is_none() {
                     self.instance =
@@ -556,7 +566,7 @@ impl EventBuilder {
             }
             "RRULE" => {
                 // The first rule that is one counts.
-                if self.rule.is_none() && rrule::parse_rrule(&line.value).is_some() {
+                if self.rule.is_none() && rrule::is_rule(&line.value) {
                     self.rule = Some(prefix(line.value.trim(), 4096).to_string());
                 }
             }
@@ -624,12 +634,34 @@ impl EventBuilder {
         notes.extend(self.notes);
         let is_instant = |at: &Stamp| matches!(at.when, When::Utc(_));
         let mut start = first.when.local(offset_at);
+        let duration = self.duration.filter(|(days, time)| *days >= 0 && *time >= 0);
+        // So long after a start that is an instant: the days by the clock of the zone it is written
+        // in, then the time in seconds. A series has one length in seconds for all its times, so its
+        // days are 24 hours: the hour more or less of its first would be on every one. (A changed
+        // instance is no series, whatever rule it carries, nor is an event whose rule can't be kept.)
+        // (Not covered: a zone the file defines that is like none known is kept as the offset it has
+        // at the start (`zone_in`), so its days are 24 hours.)
+        // (Whether a rule can be kept doesn't hang on the zone its `UNTIL` is read in, and only a start
+        // with a time has a zone: so this asks the same as the read of the rule below.)
+        let repeats = self.instance.is_none() && self.rule.is_some();
+        let kept = |start| self.rule.as_deref().is_some_and(|rule| rrule::parse_with(rule, Some((start, false)), None).is_some());
+        let until = duration.map(|(days, time)| {
+            let begins = first.when.timestamp(offset_at);
+            let day = match first.zone {
+                // (From the time the clock there shows then: one the clocks skip is written, not shown.)
+                Some(zone) if days > 0 && !(repeats && kept(zone.wall(begins))) => {
+                    zone.instant(DateTime::from_civil_seconds(zone.wall(begins).civil_seconds().saturating_add(days)))
+                }
+                _ => begins.saturating_add(days),
+            };
+            day.saturating_add(time)
+        });
         let end = match self.end {
             Some(end) => Some(end.when.local(offset_at)),
-            // So long after the start: by the clock for a time as written, in seconds for an instant.
-            None => self.duration.filter(|seconds| *seconds >= 0).map(|seconds| match first.when {
-                When::Utc(_) => wall_at(first.when.timestamp(offset_at).saturating_add(seconds), offset_at),
-                _ => DateTime::from_civil_seconds(start.civil_seconds().saturating_add(seconds)),
+            // By the clock for a time as written.
+            None => duration.zip(until).map(|((days, time), until)| match first.when {
+                When::Utc(_) => wall_at(until, offset_at),
+                _ => DateTime::from_civil_seconds(start.civil_seconds().saturating_add(days).saturating_add(time)),
             }),
         };
         let midnight = |t: DateTime| t.seconds_of_day() == 0;
@@ -661,14 +693,13 @@ impl EventBuilder {
             None => uid,
         };
         let series = changed.is_none();
-        let repeats = series && self.rule.is_some();
         // When it is, for a start that is an instant; and the zone it keeps as its own: one
         // whose clock is another than the one it is read by.
         let instants = (!all_day && is_instant(&first)).then(|| {
             let begins = first.when.timestamp(offset_at);
-            let ends = match (self.end, self.duration) {
+            let ends = match (self.end, until) {
                 (Some(end), _) if is_instant(&end) => end.when.timestamp(offset_at),
-                (None, Some(seconds)) if seconds >= 0 => begins.saturating_add(seconds),
+                (None, Some(until)) => until,
                 _ => instant_at(end, offset_at),
             };
             (begins, ends.max(begins))
@@ -721,7 +752,19 @@ impl EventBuilder {
             // The rule counts its days where the series repeats: an `UNTIL` in UTC is a day there.
             let there = event.zone();
             let in_zone = |instant: Timestamp| there.map_or_else(|| offset_at(instant), |zone| zone.offset_at(instant));
-            event.recurrence = self.rule.as_deref().and_then(|rule| rrule::parse_with(rule, Some(&in_zone)));
+            let first = there.map_or(event.start, |zone| zone.wall(event.instants(offset_at).0));
+            event.recurrence = self.rule.as_deref().and_then(|rule| rrule::parse_with(rule, Some((first, all_day)), Some(&in_zone)));
+            // (On the day it starts, which is surely one of its days, and on none that may not be.)
+            event.first_only = event.recurrence.is_none();
+            let days = match &event.recurrence {
+                None => Some("on the day it starts"),
+                Some(rule) if rule.partly => Some("on some of its days"),
+                Some(_) => None,
+            };
+            if let Some(days) = days {
+                let title: String = event.title.trim().chars().filter(|c| !c.is_control()).take(MAX_KEYWORD).collect();
+                notes.push(format!("\"{title}\" repeats in a way that can't be kept: it is only {days}."));
+            }
         }
         if series {
             let mut days: Vec<Date> = Vec::with_capacity(self.exceptions.len());
