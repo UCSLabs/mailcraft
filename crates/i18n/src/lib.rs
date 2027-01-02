@@ -35,6 +35,8 @@ macro_rules! said {
 }
 
 #[cfg(test)]
+mod catalan_tests;
+#[cfg(test)]
 mod chinese_tests;
 #[cfg(test)]
 mod czech_tests;
@@ -98,6 +100,7 @@ pub enum Lang {
     Korean,
     Turkish,
     Finnish,
+    Catalan,
     /// Accented look-alikes of the English text, for finding text that skips translation. Set by
     /// command only; never offered.
     Pseudo,
@@ -105,7 +108,7 @@ pub enum Lang {
 
 impl Lang {
     /// Every language there is a name for (whether or not it has a catalogue yet).
-    pub const ALL: [Lang; 21] = [
+    pub const ALL: [Lang; 22] = [
         Lang::English,
         Lang::French,
         Lang::German,
@@ -126,6 +129,7 @@ impl Lang {
         Lang::Korean,
         Lang::Turkish,
         Lang::Finnish,
+        Lang::Catalan,
         Lang::Pseudo,
     ];
 
@@ -157,6 +161,7 @@ impl Lang {
             Lang::Korean => "ko",
             Lang::Turkish => "tr",
             Lang::Finnish => "fi",
+            Lang::Catalan => "ca",
             Lang::Pseudo => "pseudo",
         }
     }
@@ -211,6 +216,7 @@ impl Lang {
             }),
             "tr" => Some(Lang::Turkish),
             "fi" => Some(Lang::Finnish),
+            "ca" => Some(Lang::Catalan),
             _ => None,
         }
     }
@@ -238,6 +244,7 @@ impl Lang {
             Lang::Korean => "한국어",
             Lang::Turkish => "Türkçe",
             Lang::Finnish => "Suomi",
+            Lang::Catalan => "Català",
             Lang::Pseudo => "Pseudo",
         }
     }
@@ -265,6 +272,7 @@ impl Lang {
                 | Lang::Korean
                 | Lang::Turkish
                 | Lang::Finnish
+                | Lang::Catalan
         )
     }
 
@@ -578,6 +586,7 @@ mod tests {
         }
         expected.push("Türkçe (önizleme)");
         expected.push("Suomi (esikatselu)");
+        expected.push("Català (versió preliminar)");
         assert_eq!(names, expected);
         assert_eq!(Lang::from_pref("auto", Some("de_AT.UTF-8")), Lang::German);
         assert_eq!(Lang::from_pref("auto", Some("es-MX")), Lang::Spanish);
@@ -614,6 +623,8 @@ mod tests {
         assert_eq!(Lang::from_pref("tr", None), Lang::Turkish);
         assert_eq!(Lang::from_pref("auto", Some("fi_FI.UTF-8")), Lang::Finnish);
         assert_eq!(Lang::from_pref("fi", None), Lang::Finnish);
+        assert_eq!(Lang::from_pref("auto", Some("ca_ES.UTF-8")), Lang::Catalan);
+        assert_eq!(Lang::from_pref("ca", None), Lang::Catalan);
     }
 
     #[test]

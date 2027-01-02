@@ -103,9 +103,15 @@ impl Lang {
                 };
                 Conventions { twelve_hour, week_start, pad_numeric: true, day_first: true }
             }
-            Lang::French | Lang::German | Lang::Spanish | Lang::Italian | Lang::Dutch | Lang::Romanian | Lang::Georgian | Lang::Turkish => {
-                Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true }
-            }
+            Lang::French
+            | Lang::German
+            | Lang::Spanish
+            | Lang::Italian
+            | Lang::Dutch
+            | Lang::Romanian
+            | Lang::Georgian
+            | Lang::Turkish
+            | Lang::Catalan => Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true },
             Lang::Hebrew => Conventions { twelve_hour: false, week_start: 6, pad_numeric: true, day_first: true },
             // Finland: day first, a 24-hour clock, weeks from Monday, numbers not padded (3.10.2025).
             Lang::Finnish => Conventions { twelve_hour: false, week_start: 0, pad_numeric: false, day_first: true },
@@ -467,7 +473,7 @@ mod tests {
     fn each_language_has_its_own_clock_and_week() {
         assert_eq!(Lang::English.conventions(), Conventions { twelve_hour: true, week_start: 6, pad_numeric: false, day_first: false });
         assert_eq!(Lang::Pseudo.conventions(), Lang::English.conventions());
-        for lang in [Lang::French, Lang::German, Lang::Spanish, Lang::Italian, Lang::Dutch, Lang::Romanian, Lang::Georgian] {
+        for lang in [Lang::French, Lang::German, Lang::Spanish, Lang::Italian, Lang::Dutch, Lang::Romanian, Lang::Georgian, Lang::Catalan] {
             let c = lang.conventions();
             assert_eq!((c.twelve_hour, c.week_start, c.pad_numeric), (false, 0, true), "{lang:?}");
         }
@@ -534,5 +540,7 @@ mod tests {
         assert_eq!(said(Lang::Korean), ("2026년 10월 11일 일요일".into(), "2025. 10. 3.".into(), "21:05".into()));
         assert_eq!(said(Lang::Turkish), ("11 Ekim 2026 Pazar".into(), "03.10.2025".into(), "21:05".into()));
         assert_eq!(said(Lang::Finnish), ("sunnuntai 11. lokakuuta 2026".into(), "3.10.2025".into(), "21:05".into()));
+        assert_eq!(said(Lang::Catalan).1, "03/10/2025");
+        assert!(long(&Lang::Catalan, SUN).contains("diumenge") && long(&Lang::Catalan, SUN).contains("octubre"));
     }
 }

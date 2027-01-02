@@ -32,6 +32,7 @@ fn simplified_chinese_is_available_and_selected_for_matching_locales() {
         Lang::PortuguesePortugal,
         Lang::Turkish,
         Lang::Finnish,
+        Lang::Catalan,
         Lang::Pseudo,
     ] {
         assert_eq!(lang.supported_on(true), lang.supported_on(false), "{lang:?}");
