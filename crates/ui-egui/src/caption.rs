@@ -8,8 +8,8 @@
 //! on a right click there or Alt+Space, and the window resized from a thin band inside each of its
 //! edges and corners. The host makes the window without the system's caption and sets
 //! [`MailApp::drawn_caption`]; it also shows the window's menu where [`MailApp::take_window_menu`]
-//! says. Everywhere else (macOS, Linux, the BSDs, the browser) the system draws the caption and
-//! none of this runs.
+//! says. Everywhere else (macOS, Linux, the BSDs, the browser) the system draws the caption, and
+//! all that runs of this is the drag and the double click on the row's empty parts ([`drag_area`]).
 //!
 //! A dialog's shade covers the whole window, the row too, but the row is still the caption: over the
 //! shade it is dragged and its three buttons work ([`over_shade`]), as with a caption of the system's.

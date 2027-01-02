@@ -410,10 +410,12 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
         .frame(egui::Frame::NONE.fill(t.title_bar).inner_margin(egui::Margin { left, right: if caption { 0 } else { 10 }, top: 0, bottom: 0 }))
         .show(ui, |ui| {
             let full = ui.max_rect();
-            // Drag the window by the title bar (integrated title bar on macOS, the whole caption on
-            // Windows); the window's buttons keep their own end of it.
+            // Drag the window by this row, on every system. Where it is the caption (Windows), from the
+            // window's left edge, and the window's buttons keep their own end of it.
+            let row = Rect::from_min_max(pos2(full.min.x - f32::from(left), full.min.y), full.max);
             let buttons_w = if caption { 3.0 * crate::caption::BUTTON_W } else { 0.0 };
-            crate::caption::drag_area(app, ui, Rect::from_min_max(full.min, pos2(full.max.x - buttons_w, full.max.y)));
+            let drag = if caption { Rect::from_min_max(row.min, pos2(row.max.x - buttons_w, row.max.y)) } else { full };
+            crate::caption::drag_area(app, ui, drag);
             let mut qat_end = full.min.x;
             let mut right_start = full.max.x;
             let mut qat = full;
@@ -499,8 +501,7 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
             }
             if caption {
                 crate::caption::show_buttons(app, ui, full, Sense::click());
-                // The row from the window's left edge, for the pointer (`caption::part_at`).
-                let row = Rect::from_min_max(pos2(full.min.x - f32::from(left), full.min.y), full.max);
+                // For the pointer (`caption::part_at`).
                 app.caption.row = crate::caption::Row { rect: row, controls };
             }
         });

@@ -341,6 +341,11 @@ fn a_right_click_on_the_row_and_alt_space_open_the_window_menu() {
     testing::click(&mut h, at, PointerButton::Secondary, 1);
     let menu = h.state_mut().take_window_menu().expect("the window menu");
     assert!((menu - at).length() < 1.0, "{menu:?}");
+    // The row is that from the window's left edge, before the program's mark.
+    let left = pos2(h.state().caption.row.rect.min.x + 2.0, 18.0);
+    assert_eq!(part_at(h.ctx.content_rect(), &h.state().caption.row, left, false), Part::Drag);
+    testing::click(&mut h, left, PointerButton::Secondary, 1);
+    assert!(h.state_mut().take_window_menu().is_some(), "the left end of the row");
     let search = h.state().hit.rect("searchBox", 0).expect("the search box").center();
     testing::click(&mut h, search, PointerButton::Secondary, 1);
     assert_eq!(h.state_mut().take_window_menu(), None);
