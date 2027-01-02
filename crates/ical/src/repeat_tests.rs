@@ -359,6 +359,30 @@ fn a_rule_that_can_be_kept_in_part_has_the_days_that_are_surely_its_own() {
     assert_eq!((days(&file, 0), file.events[0].first_only), (vec!["2027-01-01".to_string()], true));
 }
 
+/// Of a series that is here on its first day only, the file says when its rule ends.
+#[test]
+fn a_series_that_cannot_be_kept_still_says_when_it_ends() {
+    let ends = |rule: &str| read(&format!("DTSTART;VALUE=DATE:19700301\nRRULE:{rule}"), 0).ends.into_values().next().map(|day| day.iso());
+    assert_eq!(ends("FREQ=YEARLY;WKST=SU;UNTIL=20130301;BYMONTH=3;BYMONTHDAY=2").as_deref(), Some("2013-03-01"));
+    assert_eq!(ends("FREQ=HOURLY;UNTIL=20130301T215959Z").as_deref(), Some("2013-03-01"));
+    for rule in ["FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=2", "FREQ=HOURLY;UNTIL=soon", "FREQ=YEARLY;COUNT=5;BYMONTH=3;BYMONTHDAY=2"] {
+        assert_eq!(ends(rule).as_deref(), Some("9999-12-31"), "{rule}");
+    }
+    assert_eq!(ends("FREQ=YEARLY;UNTIL=20130301"), None, "one that is kept says so itself");
+    // Two events of one uid (or of none): the one that goes on isn't taken for over.
+    let two = |a: &str, b: &str| {
+        let one = |rule: &str| format!("BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:19700301\r\nRRULE:FREQ=HOURLY{rule}\r\nEND:VEVENT\r\n");
+        parse(&format!("BEGIN:VCALENDAR\r\n{}{}END:VCALENDAR\r\n", one(a), one(b)), &|_| 0)
+            .ends
+            .into_values()
+            .map(|day| day.iso())
+            .collect::<Vec<_>>()
+    };
+    for (a, b) in [(";UNTIL=20130301", ""), ("", ";UNTIL=20130301")] {
+        assert_eq!(two(a, b), ["9999-12-31"], "{a} {b}");
+    }
+}
+
 /// The parts of a rule, as the property below puts them together.
 #[derive(Clone, Debug)]
 struct Parts {

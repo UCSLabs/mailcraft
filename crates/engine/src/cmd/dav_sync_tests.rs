@@ -260,6 +260,40 @@ fn a_series_that_repeats_in_a_way_that_cannot_be_kept_is_said_to() {
     assert_eq!(said["messages"], json!(["Call: shown on the first day only. How it repeats can't be kept."]));
 }
 
+/// A birthday whose rule names the day after its start, and ended years ago, is no problem to tell of;
+/// one that goes on is, and so is one that ended only yesterday (its `UNTIL` may be in another zone).
+#[test]
+fn a_series_that_is_over_is_not_said_to() {
+    let (mut s, id) = session();
+    let today = s.local_now().date;
+    let until = |days: i64| today.add_days(days).iso().replace('-', "");
+    let of = |name: &str, rule: String| {
+        let ics = format!(
+            "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:{name}\r\nDTSTART;VALUE=DATE:19700301\r\nRRULE:{rule}\r\nSUMMARY:{name}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        );
+        change(&format!("{name}.ics"), "\"1\"", &ics)
+    };
+    let first = |until: String| format!("FREQ=YEARLY;WKST=SU{until};BYMONTH=3;BYMONTHDAY=2");
+    let some = |until: String| format!("FREQ=MONTHLY{until};BYMONTHDAY=1,15");
+    let changes = vec![
+        of("Old", first(";UNTIL=20130301".into())),
+        of("Before", first(format!(";UNTIL={}", until(-2)))),
+        of("Yesterday", first(format!(";UNTIL={}", until(-1)))),
+        of("Endless", first(String::new())),
+        of("Club-then", some(";UNTIL=20130301".into())),
+        of("Club", some(String::new())),
+    ];
+    let said = apply(&mut s, id, Some(listing()), vec![read(changes, true, true, "")]);
+    assert_eq!(said["added"], 6);
+    assert_eq!(
+        said["messages"],
+        json!([
+            "Yesterday, Endless: shown on the first day only. How it repeats can't be kept.",
+            "Club: shown on some of its days only. How it repeats can't be kept."
+        ])
+    );
+}
+
 /// A changed title that waits for a series an earlier version read as being on other days goes up all
 /// the same: the server changed nothing. When the server has another title by then, it is as on any
 /// other event: the change is given up, and said.
