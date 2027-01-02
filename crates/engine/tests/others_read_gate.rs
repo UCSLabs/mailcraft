@@ -1060,6 +1060,7 @@ const NOT_RUN: &[(&str, &[&str])] = &[
         ],
     ),
     ("puts mail, contacts and events on this computer only, and needs a real .pst file", &["file.importPst"]),
+    ("needs two contacts that say exactly the same: what goes is on a server already, or stays on this computer", &["people.mergeExact"]),
     ("needs a file on this computer, which an agent never names", &["file.saveAs", "mail.saveAllAttachments"]),
     ("moves between the tabs of a Gmail account's own Inbox", &["mail.setGmailCategory"]),
     (

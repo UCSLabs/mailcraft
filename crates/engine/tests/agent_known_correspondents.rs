@@ -467,7 +467,7 @@ fn agent_change_to_a_contact_a_server_keeps_needs_the_owner() {
 }
 
 /// A move of contacts is asked about as a delete: with a contact of an agent's making going onto a
-/// server it says so, and a grant to delete isn't enough. (A merge refuses a server's contact.)
+/// server it says so, and a grant to delete isn't enough; nor is it for one merged into a server's.
 #[test]
 fn agents_contact_moved_onto_a_server_needs_send_too() {
     let (mut s, a, _, _) = owner();
@@ -475,7 +475,11 @@ fn agents_contact_moved_onto_a_server_needs_send_too() {
     let new = |first: &str, email: &str| json!({"first": first, "last": "Doe", "email": email, "folder": 0});
     let theirs = s.run("people.new", &new("Jan", "jan@harbor.example")).unwrap()["id"].as_u64().unwrap();
     let agents = as_agent(&mut s, "people.new", &new("Jane", LOOKALIKE)).1.unwrap()["id"].as_u64().unwrap();
-    assert!(s.run("people.merge", &json!({"keep": jane, "others": [agents]})).is_err());
+    let merge = json!({"keep": jane, "others": [agents]});
+    assert_eq!(agent::also(&s, "people.merge", &merge, Class::Delete), [Class::Send]);
+    let said = agent::describe(&s, "people.merge", &merge);
+    assert!([LOOKALIKE, "avery@mail.example", "other devices", "warns"].iter().all(|w| said.contains(w)), "{said}");
+    assert!(agent::also(&s, "people.merge", &json!({"keep": jane, "others": [theirs]}), Class::Delete).is_empty());
     let id = "people.moveToFolder";
     let shift = |c: Id, folder: Id| json!({"ids": [c], "folder": folder});
     let params = shift(agents, folder);

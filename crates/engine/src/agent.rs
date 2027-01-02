@@ -2468,9 +2468,9 @@ fn also_besides(s: &Session, id: &str, params: &Value, class: Class) -> Vec<Clas
         }
         // Its server invites everybody in what is moved there.
         "calendar.moveToAccount" if class != Class::Send && p::bool(params, "send") == Some(true) => vec![Class::Send],
-        // Moved among the contacts a server keeps, what an agent made or changed is
+        // Moved among the contacts a server keeps, or merged into one of them, what an agent made or changed is
         // more than a delete.
-        "people.moveToFolder" if class == Class::Delete && kept::carries(s, id, params) => vec![Class::Send],
+        "people.moveToFolder" | "people.merge" if class == Class::Delete && kept::carries(s, id, params) => vec![Class::Send],
         // A category a to-do in a shared list has is deleted as `send` asks; one that goes from
         // Outlook too, where an undo only makes it anew, needs Delete as well (#661).
         "category.remove" if class != Class::Delete && removes_in_outlook(s, params) => vec![Class::Delete],
@@ -4166,13 +4166,14 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 |c: Option<u64>| c.and_then(|c| s.mailbox.contact(c)).map(|c| quoted_name(&c.shown_name(80))).unwrap_or_else(|| "(none)".to_string());
             let others: Vec<String> = params.get("others").and_then(Value::as_array).into_iter().flatten().map(|o| name(p::whole(o))).collect();
             format!(
-                "merge {} into the contact {} and permanently delete them; contacts don't go to Deleted Items",
+                "merge {} into the contact {} and permanently delete them; contacts don't go to Deleted Items{}",
                 if others.is_empty() {
                     "(no contacts)".to_string()
                 } else {
                     format!("{} ({})", plural(others.len(), "{n} contact", "{n} contacts"), all(&others))
                 },
-                name(p::id(params, "keep"))
+                name(p::id(params, "keep")),
+                kept::carried_said(s, id, params)
             )
         }
         "people.mergeExact" => {

@@ -105,9 +105,14 @@ pub(super) fn asks(s: &Session, id: &str, params: &Value) -> bool {
 /// ([`super::also`]). (Merge Contacts refuses a contact a server keeps.)
 fn carried(s: &Session, id: &str, params: &Value) -> Option<(Id, Vec<String>)> {
     let mb = &s.mailbox;
-    let into = (id == "people.moveToFolder").then(|| p::u64(params, "folder")).flatten()?;
+    // (One merged into a server's contact goes up with it.)
+    let (into, named) = match id {
+        "people.moveToFolder" => (p::u64(params, "folder")?, "ids"),
+        "people.merge" => (mb.contact(p::id(params, "keep")?)?.folder, "others"),
+        _ => return None,
+    };
     let account = contacts_remote::home(mb, into)?.account;
-    let ids: Vec<Id> = match params.get("ids").and_then(Value::as_array) {
+    let ids: Vec<Id> = match params.get(named).and_then(Value::as_array) {
         Some(ids) => ids.iter().filter_map(p::whole).collect(),
         None => s.sel.contact.into_iter().collect(),
     };
@@ -120,13 +125,13 @@ fn carried(s: &Session, id: &str, params: &Value) -> Option<(Id, Vec<String>)> {
     (!who.is_empty()).then_some((account, who))
 }
 
-/// Whether a move of contacts puts what an agent made or changed on a server
+/// Whether a move or a merge of contacts puts what an agent made or changed on a server
 /// ([`carried`]).
 pub(super) fn carries(s: &Session, id: &str, params: &Value) -> bool {
     carried(s, id, params).is_some()
 }
 
-/// What the question about such a move adds; empty for any other call.
+/// What the question about it adds; empty for any other call.
 pub(super) fn carried_said(s: &Session, id: &str, params: &Value) -> String {
     let Some((account, who)) = carried(s, id, params) else { return String::new() };
     format!(

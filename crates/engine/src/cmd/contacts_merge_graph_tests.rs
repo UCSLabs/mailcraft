@@ -186,7 +186,7 @@ fn a_contact_a_file_brings_back_from_a_merge_waits_for_the_owner() {
         crate::cmd::contacts_merge::settle(&mut r.s.mailbox);
         assert!(r.s.mailbox.contact(cy).is_some(), "it is back");
         assert!(r.s.mailbox.contact_changes.iter().any(|c| c.contact == cy && c.kind == ContactChangeKind::Create));
-        assert_eq!(contacts_due(&r.s.mailbox, r.ada, i64::MAX), !held);
+        assert_eq!(crate::cmd::contacts_remote::contacts_due(&r.s.mailbox, r.ada, i64::MAX), !held);
         assert_eq!(r.s.mailbox.held_count(), usize::from(held), "the owner is asked about it");
     }
 }

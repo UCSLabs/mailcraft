@@ -277,7 +277,7 @@ const TOLD: &str = "Account.archive_of Account.shared_of Account.snoozed_folder 
 /// what there is; what is kept for an account's categories, junk and Favorites; and what isn't saved.
 const HARMLESS: &str = "Change.Change Chunk.Chunk Id.Id ClearMarker.account ContactFolder.account ContactFolder.parent Folder.account Folder.parent
     FromFile.before Mailbox.account_categories Mailbox.account_order Mailbox.categories_found Mailbox.category_renames
-    Mailbox.category_sweeps Mailbox.category_writes Mailbox.contacts Mailbox.default_account_id Mailbox.events
+    Mailbox.category_sweeps Mailbox.category_writes Mailbox.contacts Mailbox.contacts_merged Mailbox.default_account_id Mailbox.events
     Mailbox.gone_with_folders Mailbox.journal Mailbox.junk_accounts Mailbox.local_categories Mailbox.mail_from_file
     Mailbox.moved_across Mailbox.next_id Mailbox.notes Mailbox.own_lists_began Mailbox.server_categories Mailbox.synced_categories
     Mailbox.tasks Mailbox.tasks_awaiting_message Message.account Message.folder Messages.chunks
