@@ -963,6 +963,37 @@ fn one_occurrence_shows_on_its_own_day_and_is_saved_as_that_one() {
     }
 }
 
+/// The series is moved while the form is open for one of its days: the days the command is told go
+/// along, and nothing that wasn't changed reads as changed (#3657).
+#[test]
+fn one_occurrence_stays_on_its_day_when_the_series_is_moved_meanwhile() {
+    let mut s = session();
+    let v = json!({"title": "Kurs", "start": "2026-11-02T09:00", "end": "2026-11-02T10:00", "recurrence": {"freq": "monthly", "nth": 1}});
+    let id = s.run("calendar.new", &v).unwrap()["id"].as_u64().unwrap();
+    let day = |s: &Session, day: &str| EventForm::edit(s, &json!({"id": id, "scope": "occurrence", "occurrence": day})).unwrap();
+    let (mut same, mut typed) = (day(&s, "2026-12-07"), day(&s, "2026-12-07"));
+    let mut whole = EventForm::edit(&s, &json!({"id": id, "scope": "series"})).unwrap();
+    typed.start_time = "11am".into();
+    typed.start_moved(true);
+    // It begins a month earlier now.
+    s.run("calendar.edit", &json!({"id": id, "scope": "series", "start": "2026-10-05T09:00", "end": "2026-10-05T10:00"})).unwrap();
+    let (before, apart) = (whole.baseline.clone(), same.apart);
+    for form in [&mut same, &mut typed, &mut whole] {
+        form.follow_series(&s);
+    }
+    assert_eq!((same.apart, whole.baseline == before, whole.apart), (apart + 28, true, 0));
+    assert!(!same.dirty() && same.start_date == "2026-12-07");
+    assert_eq!(same.command().1, json!({"id": id, "scope": "occurrence", "occurrence": "2026-12-07"}));
+    let (command, params) = typed.command();
+    assert_eq!((&params["start"], &params["end"], params.get("recurrence")), (&json!("2026-10-05T11:00"), &json!("2026-10-05T12:00"), None));
+    let made = s.run(command, &params).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.event(made).unwrap().start.iso(), "2026-12-07T11:00:00");
+    // The day is one of its own now, no longer the series': the other form stays as it was.
+    let before = same.apart;
+    same.follow_series(&s);
+    assert_eq!(same.apart, before);
+}
+
 /// A series moved to another day in its window: the end it shows goes along, so that the last
 /// occurrence stays the last. That of a new one is as it was typed.
 #[test]
