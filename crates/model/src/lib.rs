@@ -68,6 +68,7 @@ mod report_tests;
 pub mod rich;
 mod rule;
 pub mod search;
+mod second_copies;
 pub mod secret;
 pub mod send_warnings;
 pub mod sender_warnings;
@@ -118,13 +119,15 @@ pub use jmap_server::{JmapServer, MAX_JMAP_ID, is_jmap_id};
 pub use junk::{Added, JunkList, JunkLists, MAX_JUNK_ENTRIES, junk_entry, junk_key};
 pub use load_limit::{MIN_ITEM_BYTES, from_json};
 pub use mailbox::{
-    Account, AccountKind, AsWritten, BETWEEN_MAILBOXES, COPY_INTO_ARCHIVE, COPY_INTO_OUTBOX, COPY_OUT_OF_ARCHIVE, Category, DRAFT_MOVED_INTO_OUTBOX,
-    Directory, DownloadInFull, FOLDERS_NOT_DELETED_YET, FOLDERS_STAY_YET, Folder, FolderCounts, FolderKind, FollowUp, FollowUpsSettled,
-    GREY_CATEGORY, GoaAccount, GraphSwitch, HOLDS_ONLY, IMPORTED, INTO_ARCHIVE, INTO_OUTBOX, ImapStatus, KeptSnooze, MAX_CATEGORIES,
+    Account, AccountKind, AsWritten, BETWEEN_MAILBOXES, CAME_WITH_FILE, COPY_INTO_ARCHIVE, COPY_INTO_OUTBOX, COPY_OUT_OF_ARCHIVE, CameFrom, Category,
+    DRAFT_CAME_WITH_FILE, DRAFT_MOVED_INTO_OUTBOX, DRAFT_WAITED, Directory, DownloadInFull, FOLDERS_NOT_DELETED_YET, FOLDERS_STAY_YET, Folder,
+    FolderCounts, FolderKind, FollowUp, FollowUpsSettled, FromFile, GREY_CATEGORY, GoaAccount, GraphSwitch, HELD_BEFORE, HELD_SHOWN, HOLDS_ONLY,
+    HeldAct, HeldChange, HeldEvent, HeldGroup, HeldKind, IMPORTED, INTO_ARCHIVE, INTO_OUTBOX, ImapStatus, KeptSnooze, MAX_CATEGORIES,
     MAX_FOLDER_DEPTH, MAX_FOLDERS, MAX_FOLLOW_UP_AHEAD, MAX_MADE_CATEGORIES, MAX_RULES, MAX_SEARCH_FAVORITES, MAX_SEARCH_QUERY,
     MAX_SENT_COPIES_UNWANTED, MAX_SHARED, MAX_SNOOZE_AHEAD, MAX_SNOOZE_REFUSALS, MOVED_INTO_OUTBOX, MailIdentity, Mailbox, OAuth, OAuthProvider,
     ONLY_SERVER_FOLDERS, PALETTE, Pending, PendingFollowUp, Queued, Quota, SENT_COPY_UNWANTED_KEPT, SearchFavorite, Security, Server,
-    ServerFavorites, ServerFolder, Settled, Snooze, categories_read_only_text, category_key, held_for_moving_in, lead_rank, leads, sort_as_listed,
+    ServerFavorites, ServerFolder, Settled, Snooze, UNREADABLE_HELD, WAITED, came_by, came_said, categories_read_only_text, category_key,
+    held_for_moving_in, lead_rank, leads, sort_as_listed,
 };
 pub use mailcraft_time as time;
 pub use message::{
@@ -144,6 +147,7 @@ pub use rule::{
     RuleClock, RuleGone, RulePart, RuleParts, RuleWaiting, RuleWork, RulesWaiting, ServerRule, Words, fold_exceptions, said, same_conditions,
     same_word,
 };
+pub use second_copies::{CopyPart, bare_words, second_copies};
 pub use senders::{MAX_SENDER_ADDRESSES, SenderAddress, SenderKind, SenderProblem, clean_sender_addresses, sender_state};
 pub use sign_in_wait::{MOST_WAIT, SignInWait, wait_after as sign_in_wait_after};
 pub use signature::Signature;

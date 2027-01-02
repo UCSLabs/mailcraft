@@ -183,7 +183,7 @@ impl Hasher for Changed {
 fn grouping_hash(m: &Message) -> u64 {
     let mut h = Changed::default();
     let server = m.server.as_ref().map(|s| (s.thread.as_str(), s.thread_asked));
-    (m.account, &m.subject, &m.message_id, &m.in_reply_to, &m.references, server).hash(&mut h);
+    (m.account, &m.subject, (&m.message_id, &m.sent_id), &m.in_reply_to, &m.references, server).hash(&mut h);
     m.answers.as_ref().map(|a| (a.forward, &a.message_id)).hash(&mut h);
     h.finish()
 }
@@ -196,6 +196,7 @@ pub(crate) fn same_grouping(a: &Message, b: &Message) -> bool {
     a.account == b.account
         && a.subject == b.subject
         && a.message_id == b.message_id
+        && a.sent_id == b.sent_id
         && a.in_reply_to == b.in_reply_to
         && a.references == b.references
         && a.answers.as_ref().map(|x| (x.forward, &x.message_id)) == b.answers.as_ref().map(|x| (x.forward, &x.message_id))

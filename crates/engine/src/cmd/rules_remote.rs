@@ -130,14 +130,16 @@ fn upload_of(mailbox: &Mailbox, account: Id) -> Result<Vec<RuleOp>, CmdError> {
         return Err(bad("that account doesn't keep its rules on its server"));
     }
     let mut ops: Vec<RuleOp> = Vec::new();
-    for gone in mailbox.rule_gone.iter().filter(|gone| gone.account == account && !gone.id.is_empty()) {
+    for gone in mailbox.rule_gone.iter().filter(|gone| gone.account == account && !gone.id.is_empty() && !gone.held) {
         ops.push(RuleOp { kind: RuleOpKind::Delete, id: gone.id.clone(), ..Default::default() });
     }
     let mine = || mailbox.rules.iter().filter(move |r| r.account == account);
+    // (What came with a mailbox file waits for the owner's say-so.)
+    let held = |r: &Rule| mailbox.from_file.rules.contains(&r.id);
     // A rule the server doesn't let be changed, moved here, is told its place first, and alone
     // (it is never switched here): the server may not have it, and then the places of the others
     // aren't sent, and go back with it (#566).
-    let (locked, free): (Vec<&Rule>, Vec<&Rule>) = mine().filter(|r| r.changed_here()).partition(|r| r.read_only());
+    let (locked, free): (Vec<&Rule>, Vec<&Rule>) = mine().filter(|r| r.changed_here() && !held(r)).partition(|r| r.read_only());
     for rule in locked.into_iter().chain(free) {
         let Some(server) = rule.server.as_ref() else { continue };
         let locked = rule.read_only();
@@ -162,7 +164,7 @@ fn upload_of(mailbox: &Mailbox, account: Id) -> Result<Vec<RuleOp>, CmdError> {
     // After every rule the server has.
     let last = mine().filter_map(|r| r.server.as_ref()).filter(|s| !s.id.is_empty()).map(|s| s.sequence.max(s.synced_sequence)).max().unwrap_or(0);
     let mut next = last.saturating_add(1);
-    for rule in mine().filter(|r| r.waiting() && !r.unanswered && server_cannot(mailbox, r, account).is_none()) {
+    for rule in mine().filter(|r| r.waiting() && !r.unanswered && !held(r) && server_cannot(mailbox, r, account).is_none()) {
         let (remote, whole) = remote_of(mailbox, account, rule, next);
         if !whole {
             continue;
@@ -331,8 +333,10 @@ pub fn merge_rules(mailbox: &mut Mailbox, download: &RulesDownload) -> Result<Me
             let mut rule = old.clone();
             let had = old.server.clone().unwrap_or_default();
             // What was changed here and not sent yet stays; the rest is the server's.
-            let enabled = if old.enabled != had.synced_enabled { old.enabled } else { remote.enabled };
-            let sequence = if had.sequence != had.synced_sequence { had.sequence } else { remote.sequence };
+            // (A rule of a mailbox file that says nothing of what the server last had is the server's.)
+            let unknown_base = mailbox.came_with_file(old.id) && old.synced_empty();
+            let enabled = if old.enabled != had.synced_enabled && !unknown_base { old.enabled } else { remote.enabled };
+            let sequence = if had.sequence != had.synced_sequence && !unknown_base { had.sequence } else { remote.sequence };
             rule.enabled = enabled;
             rule.server = Some(fresh(sequence));
             // What was changed here and not sent yet (against what the server last had, `had.synced_*`)
@@ -585,7 +589,7 @@ pub fn apply_rule_outcomes(mailbox: &mut Mailbox, uploaded: &RulesUploaded) -> R
                     // Deleted here while it was being made: the server is told to delete it.
                     forget_made(mailbox, account, outcome.rule);
                     if mailbox.rule_gone.len() < MAX_RULE_GONE {
-                        mailbox.rule_gone.push(RuleGone { account, id: outcome.id.clone(), made: None });
+                        mailbox.rule_gone.push(RuleGone { account, id: outcome.id.clone(), ..Default::default() });
                     }
                 }
             }

@@ -109,7 +109,7 @@ fn agent_list_bench() {
     assert!(copy == s.mailbox);
     println!("compared with it: {:.3} ms", start.elapsed().as_secs_f64() * 1000.0);
     let start = Instant::now();
-    assert!(crate::agent::overstep(&copy, &s.mailbox, &[]).is_none());
+    assert!(crate::agent::overstep("mail.move", &copy, &s.mailbox, None, &[]).is_none());
     println!("looked at for what an agent may not do: {:.3} ms", start.elapsed().as_secs_f64() * 1000.0);
     drop(copy);
     measure(&mut s, &folders, "no index");

@@ -241,6 +241,10 @@ pub struct TaskGone {
     pub id: String,
     /// And the list it is in.
     pub list: String,
+    /// It came with a mailbox file: its server is told once the owner says so
+    /// ([`crate::Mailbox::send_changes_from_file`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
 }
 
 /// The lists of each account's to-dos that its server shares with other people (To Do's

@@ -56,6 +56,7 @@ struct Private {
     picture_domains: Vec<String>,
     recent: Vec<String>,
     remembered_keys: Vec<String>,
+    old_names_ended: Vec<String>,
     confirmed_mailboxes: Vec<ConfirmedMailbox>,
     imported_keys: Vec<own_keys::ImportedKey>,
     custom_dictionary: Vec<String>,
@@ -77,6 +78,7 @@ impl Private {
             picture_domains: take(&mut ui.picture_domains),
             recent: take(&mut ui.recent),
             remembered_keys: take(&mut ui.remembered_keys),
+            old_names_ended: take(&mut ui.old_names_ended),
             confirmed_mailboxes: take(&mut ui.confirmed_mailboxes),
             imported_keys: take(&mut ui.imported_keys),
             custom_dictionary: take(&mut ui.custom_dictionary),
@@ -115,6 +117,7 @@ impl Private {
         join(&mut ui.picture_senders, self.picture_senders, |a, b| a.eq_ignore_ascii_case(b));
         join(&mut ui.picture_domains, self.picture_domains, |a, b| a.eq_ignore_ascii_case(b));
         join(&mut ui.remembered_keys, self.remembered_keys, |a, b| a == b);
+        join(&mut ui.old_names_ended, self.old_names_ended, |a, b| a == b);
         join(&mut ui.confirmed_mailboxes, self.confirmed_mailboxes, |a, b| a.path == b.path);
         join(&mut ui.imported_keys, self.imported_keys, |a, b| a.store_key == b.store_key);
         join(&mut ui.custom_dictionary, self.custom_dictionary, |a, b| a == b);
@@ -365,7 +368,7 @@ impl MailApp {
             self.settings_seal = Seal::Without;
             return;
         };
-        let sealed = !self.ui.sealed.is_empty() || !self.ui.sealed_aside.is_empty();
+        let sealed = self.has_sealed_settings();
         let may_ask = sealed || self.ui.remember_sign_in || !self.ui.settings_key_declined;
         let (send, answer) = mpsc::channel();
         let wake = self.ctx.clone();
@@ -442,6 +445,16 @@ impl MailApp {
         self.status(tl!(
             "Part of the settings can't be read yet, so sign-ins remembered for other mailboxes may still be in the credential store. MailCraft removes them once it can read which they are."
         ));
+    }
+
+    /// Whether a part of the settings is sealed and not open.
+    pub(crate) fn has_sealed_settings(&self) -> bool {
+        !self.ui.sealed.is_empty() || !self.ui.sealed_aside.is_empty()
+    }
+
+    /// Whether it may still be opened by the key that was asked for.
+    pub(crate) fn settings_awaited(&self) -> bool {
+        self.has_sealed_settings() && matches!(self.settings_seal, Seal::Asked(_))
     }
 
     /// Every sealed part that isn't open, the latest first, taken out of the settings.

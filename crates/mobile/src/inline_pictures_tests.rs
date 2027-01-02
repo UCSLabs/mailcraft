@@ -60,7 +60,10 @@ fn a_picture_the_html_does_not_show_is_listed() {
     let html = "<p>Regards</p><img src=\"cid:image001.png@01DB0000.0000AAAA\">";
     let (core, id) = core(html, vec![picture("image001.png", "image001.png@01DB0000.0000AAAA"), picture("photo.png", "photo.png@01DB0000.0000AAAA")]);
     let view = block_on(core.message(id, 400.0, false)).unwrap();
-    assert_eq!(view.attachments.iter().map(|a| (a.name.as_str(), a.inline)).collect::<Vec<_>>(), [("image001.png", true), ("photo.png", false)]);
+    assert_eq!(
+        view.attachments.iter().map(|a| (a.check.name.as_str(), a.inline)).collect::<Vec<_>>(),
+        [("image001.png", true), ("photo.png", false)]
+    );
     assert!(row_has_attachments(&core));
 }
 

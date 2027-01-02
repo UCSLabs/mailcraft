@@ -36,13 +36,15 @@ pub fn no_wait(value: Option<&str>) -> bool {
 #[derive(Debug)]
 pub struct Held {
     note: PathBuf,
-    _lock: File,
+    lock: File,
 }
 
 impl Drop for Held {
-    /// The note goes before the lock does (a field, let go of after this).
+    /// The note goes before the lock does. The lock is let go of by name: closing the file isn't
+    /// enough while a program that another thread is starting still has it open.
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.note);
+        let _ = self.lock.unlock();
     }
 }
 
@@ -74,7 +76,7 @@ pub fn hold(path: &Path, wait: bool, mut waiting: impl FnMut(Option<u32>)) -> Re
         std::thread::sleep(LOOK);
     }
     write_note(&note);
-    Ok(Some(Held { note, _lock: lock }))
+    Ok(Some(Held { note, lock }))
 }
 
 /// Where whoever holds the lock at `path` notes its process id.

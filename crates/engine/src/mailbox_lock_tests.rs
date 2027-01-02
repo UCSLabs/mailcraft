@@ -52,3 +52,52 @@ fn work_beside_a_mailbox_shares_the_lock_this_program_has_and_no_others() {
     assert!(share(&mailbox).unwrap().is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// In a folder somebody else can write, a link left at the lock's name: no
+/// file is made where it leads, and none there is locked. The link goes, and a lock file of its own takes
+/// its place, so that the mailbox is guarded.
+#[cfg(unix)]
+#[test]
+fn a_link_at_the_locks_name_is_not_followed() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-lock-link-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mailbox = dir.join("m.mailcraft");
+    let (missing, theirs) = (dir.join("not-there"), dir.join("notes.txt"));
+    std::fs::write(&theirs, b"the owner's own notes").unwrap();
+    for target in [&missing, &theirs] {
+        std::os::unix::fs::symlink(target, lock_path(&mailbox)).unwrap();
+        let held = lock(&mailbox).unwrap();
+        assert!(held.is_some() && share(&mailbox).unwrap().is_some());
+        assert!(std::fs::symlink_metadata(lock_path(&mailbox)).unwrap().is_file());
+        assert!(!missing.exists(), "nothing is made where the link leads");
+        assert!(std::fs::File::open(&theirs).unwrap().try_lock().is_ok(), "nor locked");
+        assert_eq!(std::fs::read(&theirs).unwrap(), b"the owner's own notes");
+        drop(held);
+        std::fs::remove_file(lock_path(&mailbox)).unwrap();
+    }
+    assert!(lock(&mailbox).unwrap().is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Whoever takes the lock, a window or not, clears away the address a window that ended without
+/// closing left: no start may follow it to whatever listens there by now.
+#[test]
+fn whoever_takes_the_lock_clears_the_address_of_a_window_that_is_gone() {
+    let dir = std::env::temp_dir().join(format!("mailcraft-lock-stale-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mailbox = dir.join("m.mailcraft");
+    let address = beside(&mailbox, "instance");
+    std::fs::write(&address, "old").unwrap();
+    let held = lock(&mailbox).unwrap();
+    assert!(held.is_some() && !address.exists());
+    // The one who has the lock listens there: nobody who is refused the lock touches it.
+    std::fs::write(&address, "live").unwrap();
+    assert_eq!(lock(&mailbox).unwrap_err(), Taken);
+    assert!(share(&mailbox).unwrap().is_some());
+    assert!(address.exists());
+    drop(held);
+    assert!(share(&mailbox).unwrap().is_some());
+    assert!(!address.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

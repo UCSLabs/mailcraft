@@ -2238,3 +2238,18 @@ fn the_files_list_keeps_a_name_in_other_letters_once() {
     let names: Vec<String> = categories(xml).into_iter().map(|(n, _)| n).collect();
     assert_eq!(names, ["Ärger", "Red"]);
 }
+
+#[test]
+fn objects_that_say_they_are_empty_are_charged_what_they_hold() {
+    // Two objects that say 0 bytes, each with a stream of about 138 MB (written in a few bytes: one
+    // block named over and over, which the reader then refuses to read): the second is past what
+    // one item may bring, so it is left out by its size and not read at all.
+    let stream = || w::Data::Repeated { piece: vec![7; 8176], times: 130, levels: 2 };
+    let mut m = note("Objects");
+    m.attachments = vec![AttachSpec::OleSaying(stream(), 0), AttachSpec::OleSaying(stream(), 0)];
+    let mut s = session();
+    let answer = import(&mut s, &w::build(&folder_list(vec![folder("Inbox", "IPF.Note", vec![m], vec![])])), json!({})).unwrap();
+    let notes: Vec<&str> = answer["notes"].as_array().unwrap().iter().map(|n| n["why"].as_str().unwrap()).collect();
+    assert_eq!(notes.iter().filter(|n| n.contains("larger than what one item may bring")).count(), 1, "{notes:?}");
+    assert!(messages_in(&s, &["old-mail", "Inbox"])[0].attachments.is_empty());
+}

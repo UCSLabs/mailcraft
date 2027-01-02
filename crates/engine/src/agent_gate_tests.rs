@@ -90,13 +90,13 @@ fn mail_sent_or_gone_oversteps() {
         after.message_mut(id).unwrap().read = true;
         after.message_mut(waiting).unwrap().read = true;
         after.messages.remove(&draft);
-        assert_eq!(overstep(&before, &after, &[]), None);
+        assert_eq!(overstep("mail.move", &before, &after, None, &[]), None);
         after.message_mut(id).unwrap().folder = outbox;
-        assert_eq!(overstep(&before, &after, &[]), Some(Class::Send));
-        assert_eq!(overstep(&before, &after, &[Class::Send]), None);
+        assert_eq!(overstep("mail.move", &before, &after, None, &[]), Some(Class::Send));
+        assert_eq!(overstep("mail.move", &before, &after, None, &[Class::Send]), None);
         after.messages.remove(&id);
-        assert_eq!(overstep(&before, &after, &[]), Some(Class::Delete));
-        assert_eq!(overstep(&before, &after, &[Class::Delete]), None);
+        assert_eq!(overstep("mail.move", &before, &after, None, &[]), Some(Class::Delete));
+        assert_eq!(overstep("mail.move", &before, &after, None, &[Class::Delete]), None);
     }
 }
 
@@ -104,15 +104,15 @@ fn mail_sent_or_gone_oversteps() {
 fn a_command_that_adds_a_send_oversteps() {
     let before = sample().mailbox;
     let mut after = before.clone();
-    assert_eq!(overstep(&before, &after, &[]), None);
+    assert_eq!(overstep("mail.move", &before, &after, None, &[]), None);
     after.event_changes.push(a_change(true));
-    assert_eq!(overstep(&before, &after, &[]), Some(Class::Send));
-    assert_eq!(overstep(&before, &after, &[Class::Send]), None);
+    assert_eq!(overstep("mail.move", &before, &after, None, &[]), Some(Class::Send));
+    assert_eq!(overstep("mail.move", &before, &after, None, &[Class::Send]), None);
     // One that was there already is not new.
-    assert_eq!(overstep(&after, &after, &[]), None);
+    assert_eq!(overstep("mail.move", &after, &after, None, &[]), None);
     let mut quiet = before.clone();
     quiet.event_changes.push(a_change(false));
-    assert_eq!(overstep(&before, &quiet, &[]), None);
+    assert_eq!(overstep("mail.move", &before, &quiet, None, &[]), None);
 }
 
 #[test]

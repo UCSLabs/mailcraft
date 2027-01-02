@@ -798,7 +798,7 @@ impl AccountSetup {
     /// shared mailbox's settings are only its name and colour: its owner's sign-in reads it (#70,
     /// #1385).
     pub fn open(app: &MailApp, p: &Value) -> Option<AccountSetup> {
-        match p.get("id").and_then(Value::as_u64).filter(|id| *id != 0) {
+        match mailcraft_engine::p::id(p, "id") {
             // What to do when its organisation has to approve MailCraft first, for an account
             // that exists and signs in with Microsoft (`ui.approvalHelp`).
             Some(id) if p.get("page").and_then(Value::as_str) == Some("approval") => AccountSetup::approval_for(app, id),

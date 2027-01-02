@@ -52,6 +52,9 @@ pub mod import_mbox;
 pub mod import_pst;
 pub mod import_tree;
 pub mod io;
+#[cfg(test)]
+#[cfg(unix)]
+mod io_itself_tests;
 pub mod keys;
 #[cfg(test)]
 mod keys_tests;
@@ -122,6 +125,10 @@ mod unified_tests;
 mod unpushed_cache;
 #[cfg(test)]
 mod unpushed_cache_tests;
+pub mod within;
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
+mod within_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod words;
 

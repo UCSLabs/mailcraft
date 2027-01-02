@@ -15,6 +15,7 @@ mailcraft-time = { workspace = true }
 mailcraft-i18n = { workspace = true }
 mailcraft-model = { workspace = true }
 mailcraft-engine = { workspace = true }
+mailcraft-print = { workspace = true }
 mailcraft-mime-model = { workspace = true }
 mailcraft-link = { workspace = true }
 # A name from a certificate or a token is cleaned as every incoming name is (`key_holders`, #30).
@@ -49,6 +50,7 @@ egui = { workspace = true }
 # tree: eframe runs on it; the same version, nothing added to it here (Linux and FreeBSD add their
 # features below).
 winit = { version = "0.30", default-features = false }
+serde = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
 
@@ -56,6 +58,8 @@ log = { workspace = true }
 # wgpu's stand-in for a graphics card (`noop`), whose device reports errors like a real one: the
 # start's error handling is tested on it. eframe's own version; in a test's build only.
 wgpu = { version = "30", default-features = false, features = ["noop"] }
+# The word index held as it opens, for the lock's test.
+mailcraft-engine = { workspace = true, features = ["test-support"] }
 # The Graph run's seams, which the flow tests go through with a renewal of their own.
 mailcraft-host = { workspace = true, features = ["test-support"] }
 # The tests run the whole way of a calendar change, and of reading Outlook's Favorites, against
@@ -70,8 +74,8 @@ mailcraft-jmap = { workspace = true, features = ["stand-in"] }
 mailcraft-ews = { workspace = true, features = ["stand-in"] }
 # A sign-in the provider refuses, as `mailcraft-net` says it.
 mailcraft-proto = { workspace = true }
-# An agent's bridge to the control port, to test what it does with the window's own answers, and
-# that a file an agent names goes all the way (#2862).
+# An agent's bridge to the control port, to test what it does with the window's own answers, that a
+# file an agent names goes all the way (#2862), and that a relay without the key is sent none.
 mailcraft-mcp = { workspace = true }
 mailcraft-charset = { workspace = true }
 # Digital signatures made at Send checked by verifiers that aren't MailCraft's (#30 part 5):
