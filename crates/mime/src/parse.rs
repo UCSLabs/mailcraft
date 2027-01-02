@@ -7,6 +7,7 @@ use std::sync::Arc;
 use crate::{AUTH_AS, DIRECTIONALITY, MAX_AUTH_AS, is_results_aside};
 use crate::{Attachment, FlagStatus, Importance, Message};
 
+use crate::body_parts::{Pieces, Version, is_exchange_name};
 use crate::header::{self, Headers, Params, parse_params};
 use crate::words::{decode_words, has_words};
 use crate::{address, charset, media, transfer};
@@ -61,14 +62,18 @@ const MAX_IDS: usize = 1000;
 /// the unstructured ones, whose encoded-words are decoded).
 /// Leaves `id`, `account`, `folder` and `uid` at 0 and `draft`, `pinned`, `forwarded` false.
 ///
-/// The body: the first `text/plain` part that isn't an attachment is `body.text`, the first
-/// `text/html` part is `body.html`. Further text parts outside a `multipart/alternative` (a
-/// mailing list's footer) are added to the end. When there is HTML and no plain text, `body.text`
-/// is made from the HTML, so it is always the readable text. Line ends are `\n`.
+/// The body: every `text/plain` and `text/html` part that isn't an attachment, in order (a
+/// mailing list's footer, or what Apple Mail writes after a file); of a `multipart/alternative`,
+/// the first `text/plain` is `body.text` and the first `text/html` is `body.html`. When any part
+/// is HTML, `body.html` has them all, the plain ones written as HTML. When there is HTML and no
+/// plain text, `body.text` is made from the HTML, so it is always the readable text. A part that
+/// the body can't show whole is an attachment besides. Line ends are `\n`.
 ///
 /// Attachments: every part with `Content-Disposition: attachment`, every part with a file name,
-/// and every part that is neither text nor multipart. A `message/rfc822` part is one attachment;
-/// it is not opened. `inline` is set for `Content-Disposition: inline`, and for a part with a
+/// and every part that is neither text nor multipart. A text part under a name that Exchange made
+/// up (`ATT00001.htm`) is not one when it is a part of the `multipart/mixed` or
+/// `multipart/related` that the text before it is in: it goes on with that text. A
+/// `message/rfc822` part is one attachment; it is not opened. `inline` is set for `Content-Disposition: inline`, and for a part with a
 /// `Content-ID` inside `multipart/related`. An S/MIME opaque signed part (`application/pkcs7-mime`
 /// signed data, #30) is an attachment, and what it holds is read as if it stood in its place:
 /// its text joins the body and its files the attachments. A TNEF stream (`winmail.dat`,
@@ -97,10 +102,17 @@ pub(crate) fn parse_opening(bytes: &[u8], opaque_limit: usize) -> Message {
 /// The message `bytes` are, its parts read by `walk`; `None` when it has more text than that reads.
 fn read(bytes: &[u8], mut walk: Walk) -> Option<Message> {
     let (headers, body) = header::split(bytes, true);
+    let most_text = walk.text_room;
     let mut message = Message::default();
     read_headers(&headers, &mut message);
     walk.part(&headers, body, 0, Parent::None);
     if walk.too_long {
+        return None;
+    }
+    (walk.text, walk.html) = walk.pieces.join();
+    // (What stands between the parts, and what a text written as HTML became, count too.)
+    let length = |t: &Option<String>| t.as_deref().map_or(0, str::len);
+    if length(&walk.text).saturating_add(length(&walk.html)) > most_text {
         return None;
     }
     // The HTML is read once: its text (when there is no plain part to use) and the words it hides.
@@ -123,7 +135,7 @@ fn read(bytes: &[u8], mut walk: Walk) -> Option<Message> {
         (None, None) => String::new(),
     };
     message.body.html = walk.html;
-    message.attachments = walk.attachments;
+    message.attachments = walk.pieces.with_listed(walk.attachments);
     message.parts_cut = walk.cut;
     Some(message)
 }
@@ -331,12 +343,15 @@ enum Parent {
     None,
     Alternative,
     Related,
+    Mixed,
     Other,
 }
 
 /// What a walk over the MIME tree has found.
 #[derive(Default)]
 struct Walk {
+    /// The text parts, and the body put together of them once the walk is over.
+    pieces: Pieces,
     text: Option<String>,
     html: Option<String>,
     attachments: Vec<Attachment>,
@@ -355,6 +370,10 @@ struct Walk {
     /// How many bytes of text and HTML may still be read, and whether there were more.
     text_room: usize,
     too_long: bool,
+    /// Whether the `multipart/alternative` whose version is read next has one with HTML already, and
+    /// one without.
+    has_rich: bool,
+    has_plain: bool,
 }
 
 impl Walk {
@@ -400,34 +419,59 @@ impl Walk {
                 if !self.take_room(text.len()) {
                     return;
                 }
-                self.add_text(text, parent);
+                let file = Attachment {
+                    name: media::default_name(UNDECLARED),
+                    mime: UNDECLARED.to_string(),
+                    data: Arc::new(body.to_vec()),
+                    ..Attachment::default()
+                };
+                self.pieces.add(text, false, false, (self.attachments.len(), file));
                 return;
             };
             let kind = match subtype {
                 "alternative" => Parent::Alternative,
                 "related" => Parent::Related,
+                "mixed" => Parent::Mixed,
                 _ => Parent::Other,
             };
             // One piece more than there is room for says whether any were left out.
             let room = MAX_PARTS.saturating_sub(self.parts);
             let pieces = split_multipart(body, boundary, room.saturating_add(1));
             self.cut |= pieces.len() > room;
+            let start = self.pieces.enter();
+            let mut versions: Vec<Version> = Vec::new();
             for piece in pieces.into_iter().take(room) {
+                self.has_rich = versions.iter().any(|v| v.is_rich() == Some(true));
+                self.has_plain = versions.iter().any(|v| v.is_rich() == Some(false));
                 let (part_headers, part_body) = header::split(piece, false);
                 self.part(&part_headers, part_body, depth + 1, kind);
+                if kind == Parent::Alternative {
+                    versions.push(self.pieces.take_version());
+                }
             }
+            self.pieces.leave(start);
+            self.pieces.choose(versions);
             return;
         }
 
         let disposition = headers.get("content-disposition").map(parse_params).unwrap_or_default();
         let file_name = file_name(&content_type, &disposition);
         let attached = disposition.value == "attachment" || file_name.is_some();
+        // A text Exchange named is the body's, marked `attachment` or not, only as a direct part of
+        // the multipart whose text it goes on with.
+        let goes_on = matches!(disposition.value.as_str(), "" | "inline" | "attachment")
+            && matches!(parent, Parent::Mixed | Parent::Related)
+            && self.pieces.has_text_here()
+            && file_name.as_deref().is_some_and(|name| is_exchange_name(name, media_type));
+        let content_id =
+            headers.get("content-id").map(|v| v.trim().trim_start_matches('<').trim_end_matches('>').trim().to_string()).unwrap_or_default();
+        let inline = disposition.value == "inline" || (!content_id.is_empty() && parent == Parent::Related);
         let encoding = headers.get("content-transfer-encoding").map(|e| e.trim().to_ascii_lowercase()).unwrap_or_default();
 
-        if !attached && (media_type == "text/plain" || media_type == "text/html") {
+        if (!attached || goes_on) && (media_type == "text/plain" || media_type == "text/html") {
+            let is_html = media_type == "text/html";
             // Another rendering of what is read already isn't kept, whatever its size.
-            let read_already = if media_type == "text/html" { self.html.is_some() } else { self.text.is_some() };
-            if parent == Parent::Alternative && read_already {
+            if parent == Parent::Alternative && if is_html { self.has_rich } else { self.has_plain } {
                 return;
             }
             // The line end that closes a message is not part of its text.
@@ -439,19 +483,17 @@ impl Walk {
             if !encoded && !self.has_room(least_text(raw, label)) {
                 return;
             }
-            let decoded = decode(raw, &encoding);
-            if encoded && !self.has_room(least_text(&decoded, label)) {
+            let data = decode(raw, &encoding);
+            if encoded && !self.has_room(least_text(&data, label)) {
                 return;
             }
-            let text = shown_text(&decoded, &content_type);
+            let text = shown_text(&data, &content_type);
             if !self.take_room(text.len()) {
                 return;
             }
-            if media_type == "text/html" {
-                self.add_html(text, parent)
-            } else {
-                self.add_text(text, parent)
-            }
+            let name = file_name.unwrap_or_else(|| media::default_name(media_type));
+            let file = Attachment { name, mime: media_type.to_string(), content_id, inline, data: Arc::new(data) };
+            self.pieces.add(text, is_html, goes_on, (self.attachments.len(), file));
             return;
         }
         // Other text alternatives (AMP, enriched, watch) are more renderings of the body, not files.
@@ -459,8 +501,6 @@ impl Walk {
             return;
         }
 
-        let content_id =
-            headers.get("content-id").map(|v| v.trim().trim_start_matches('<').trim_end_matches('>').trim().to_string()).unwrap_or_default();
         let mime = match declared {
             Some(t) => t.to_string(),
             None => media::media_type_for(file_name.as_deref().unwrap_or("")).to_string(),
@@ -473,7 +513,6 @@ impl Walk {
             None if media::is_message_type(&mime) => message_file_name(&data).unwrap_or_else(|| media::default_name(&mime)),
             None => media::default_name(&mime),
         };
-        let inline = disposition.value == "inline" || (!content_id.is_empty() && parent == Parent::Related);
         // A TNEF stream (`winmail.dat`): the files Outlook wrapped in it come first, then the
         // stream itself, which keeps what of it isn't read here.
         // (Never a signature's part, whatever it is called: files taken out of it would be shown as
@@ -535,53 +574,6 @@ impl Walk {
             self.tnef_text = found.body.map(|t| charset::unix_lines(&t));
         }
         true
-    }
-
-    fn add_text(&mut self, text: String, parent: Parent) {
-        match &mut self.text {
-            None => self.text = Some(text),
-            // Another rendering of the same body.
-            Some(_) if parent == Parent::Alternative => {}
-            Some(_) if text.trim().is_empty() => {}
-            Some(_) => {
-                if self.html.is_some() {
-                    // (Written into the HTML as well, where a character may take several.)
-                    let added = mailcraft_html::from_text(&text);
-                    if !self.take_room(added.len()) {
-                        return;
-                    }
-                    if let Some(html) = &mut self.html {
-                        html.push_str(&added);
-                    }
-                }
-                let between = match &self.text {
-                    Some(body) if body.is_empty() => "",
-                    Some(body) if body.ends_with('\n') => "\n",
-                    _ => "\n\n",
-                };
-                if self.take_room(between.len())
-                    && let Some(body) = &mut self.text
-                {
-                    body.push_str(between);
-                    body.push_str(&text);
-                }
-            }
-        }
-    }
-
-    fn add_html(&mut self, html: String, parent: Parent) {
-        match &mut self.html {
-            None => self.html = Some(html),
-            Some(_) if parent == Parent::Alternative => {}
-            Some(_) => {
-                if self.take_room(1)
-                    && let Some(body) = &mut self.html
-                {
-                    body.push('\n');
-                    body.push_str(&html);
-                }
-            }
-        }
     }
 }
 

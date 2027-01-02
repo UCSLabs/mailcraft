@@ -657,12 +657,12 @@ fn a_message_with_more_text_than_asked_for_is_not_read_and_a_file_does_not_count
     let euros = |n: usize| [b"Content-Type: multipart/mixed\r\n\r\n".as_slice(), &vec![0x80; n]].concat();
     assert!(fits(&euros(300)));
     assert!(!fits(&euros(400)));
-    // Text after HTML is written into the HTML too, with `&` as `&amp;`.
+    // Text after HTML is written into the HTML too, with `&` as `&amp;`, and the text has the words of both.
     let after = |text: &str| of(&[part("text/plain", "7bit", "x"), part("text/html", "7bit", &"h".repeat(400)), part("text/plain", "7bit", text)]);
-    assert!(fits(&after(&"a".repeat(150))));
-    assert!(!fits(&after(&"&".repeat(150))));
+    assert!(fits(&after(&"a".repeat(60))));
+    assert!(!fits(&after(&"&".repeat(60))));
     // What stands between two parts counts with them.
-    for (kind, read) in [("text/plain", "a\n\nb"), ("text/html", "a\nb")] {
+    for (kind, read) in [("text/plain", "a\n\nb"), ("text/html", "a<div></div>\nb")] {
         let two = of(&[part(kind, "7bit", "a"), part(kind, "7bit", "b")]);
         let whole = parse_within(&two, read.len()).unwrap();
         assert_eq!(whole.body.html.as_deref().unwrap_or(&whole.body.text), read);

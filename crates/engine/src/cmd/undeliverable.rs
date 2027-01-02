@@ -83,10 +83,13 @@ impl<'a> Reports<'a> {
         let sent: HashSet<Id> = s.mailbox.folders.iter().filter(|f| f.kind == FolderKind::Sent).map(|f| f.id).collect();
         let mut by_address: HashMap<String, Reported> = HashMap::new();
         for m in s.mailbox.messages.values().filter(|m| !m.draft && sent.contains(&m.folder)) {
-            let Some((about, reports)) = self.about.remove_entry(m.message_id.as_str()) else { continue };
-            for (at, part) in reports {
-                for address in unknown_recipients(part) {
-                    by_address.entry(address).or_default().about.entry(about).or_default().came.insert(at);
+            // (A report names the id it was sent with, or the one its server filed it under.)
+            for id in [&m.message_id, &m.sent_id] {
+                let Some((about, reports)) = self.about.remove_entry(id.as_str()) else { continue };
+                for (at, part) in reports {
+                    for address in unknown_recipients(part) {
+                        by_address.entry(address).or_default().about.entry(about).or_default().came.insert(at);
+                    }
                 }
             }
         }
@@ -100,9 +103,15 @@ impl<'a> Reports<'a> {
             if sent.contains(&m.folder) {
                 for_each_sent_address(m, |lower| {
                     let Some(reported) = by_address.get_mut(lower) else { return };
-                    match reported.about.get_mut(m.message_id.as_str()) {
-                        Some(about) => about.sent(m.date),
-                        None => reported.works = reported.works.max(Some(m.date)),
+                    let mut told = false;
+                    for id in [&m.message_id, &m.sent_id] {
+                        if let Some(about) = reported.about.get_mut(id.as_str()) {
+                            about.sent(m.date);
+                            told = true;
+                        }
+                    }
+                    if !told {
+                        reported.works = reported.works.max(Some(m.date));
                     }
                 });
             } else if !outgoing.contains(&m.folder)
