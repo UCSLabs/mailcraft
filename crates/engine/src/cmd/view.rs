@@ -560,7 +560,13 @@ fn collapsed_now(s: &Session) -> CmdResult {
     let here = s.view.sort.group_kind();
     // A sender's group is kept in lower case (#3539), and answered as the list heads it.
     let rows = s.rows_in_view().unwrap_or_default();
-    let headings: std::collections::HashMap<&str, &str> = rows.iter().filter_map(|r| r.group_key.as_deref().zip(r.group.as_deref())).collect();
+    let mut headings: std::collections::HashMap<String, &str> = std::collections::HashMap::new();
+    for (key, heading) in rows.iter().filter_map(|r| r.group_key.as_deref().zip(r.group.as_deref())) {
+        headings.insert(key.to_string(), heading);
+        for before in crate::Prefs::kept_before(key) {
+            headings.entry(before).or_insert(heading);
+        }
+    }
     let collapsed: Vec<&str> = s
         .prefs
         .collapsed_in(folder)

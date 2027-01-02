@@ -1322,6 +1322,20 @@ fn a_sender_longer_in_lower_case_stays_collapsed() {
         read.cap_collapsed();
         assert!(read.is_collapsed(1, &key), "{:?}", read.collapsed_groups);
     }
+    let long = "\u{130}".repeat(199);
+    assert_ne!(Prefs::group_key("from", &format!("{long}a")), Prefs::group_key("from", &format!("{long}b")), "two senders, two groups");
+}
+
+/// A group kept from before kinds is answered as the list heads it too (#3539).
+#[test]
+fn a_group_kept_before_kinds_is_answered_as_headed() {
+    let (mut s, group) = inbox();
+    let folder = s.view.folder;
+    s.prefs.collapsed_groups.insert(folder, BTreeSet::from([Prefs::group_key(Prefs::ANY_KIND, &group)]));
+    let other = groups(&s.rows()).into_iter().map(|(g, _)| g).find(|g| *g != group).expect("a second group");
+    let answer = run(&mut s, "view.collapseGroup", json!({"group": other}));
+    let collapsed: BTreeSet<&str> = answer["collapsed"].as_array().unwrap().iter().filter_map(|g| g.as_str()).collect();
+    assert_eq!(collapsed, BTreeSet::from([group.as_str(), other.as_str()]));
 }
 
 /// A named heading that isn't one of the list's is refused (#1318 review): kept, it would be

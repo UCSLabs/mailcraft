@@ -1502,11 +1502,8 @@ impl Prefs {
     /// which may be a sender's.
     pub fn group_key(kind: &str, heading: &str) -> String {
         match kind {
-            // Lower case can be longer ("İ" becomes two characters), and a heading that can be kept
-            // must still fit.
-            "from" | Self::ANY_KIND if heading.chars().count() <= Self::GROUP_CHARS => {
-                format!("{kind}:{}", crate::list::fold(heading).chars().take(Self::GROUP_CHARS).collect::<String>())
-            }
+            // "İ" alone gets longer in lower case: kept as one character, a heading that fits still fits.
+            "from" | Self::ANY_KIND => format!("{kind}:{}", crate::list::fold(heading).replace("i\u{307}", "\u{130}")),
             _ => format!("{kind}:{heading}"),
         }
     }
@@ -1555,7 +1552,7 @@ impl Prefs {
     /// How the group of `key` can be kept from before kinds (#2289): as `any:` and its heading,
     /// as a settings file of a MailCraft from before kinds is read; and as its heading alone,
     /// where that can't be read as another kind and heading.
-    fn kept_before(key: &str) -> Vec<String> {
+    pub(crate) fn kept_before(key: &str) -> Vec<String> {
         let (kind, heading) = Self::split_group_key(key);
         if kind.is_none() || kind == Some(Self::ANY_KIND) {
             return Vec::new();
