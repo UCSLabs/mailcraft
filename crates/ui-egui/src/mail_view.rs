@@ -346,8 +346,33 @@ fn capitalised(text: &str) -> Cow<'_, str> {
     }
 }
 
-/// A group's heading on the list (#929): a chevron that shows whether the group is open, its
-/// name, and for a collapsed group how many messages it has. The heading is the switch for its
+/// The band a group's heading stands on, the whole width of the list, so that the groups are
+/// told apart at a glance, with a line under it that keeps the headings of collapsed groups, one
+/// right below the other, apart. A collapsed group's row that is selected (`selected`: whether the list
+/// has the focus) wears a selected row's fill and edge instead. Returns the fill it painted.
+fn heading_band(ui: &Ui, gr: Rect, hovered: bool, selected: Option<bool>, t: &Tokens) -> Color32 {
+    let band = Rect::from_min_max(pos2(gr.min.x - ROW_INSET, gr.min.y), gr.max);
+    let fill = match selected {
+        Some(true) => t.selection,
+        Some(false) => t.selection_unfocused,
+        None => t.group_band(hovered),
+    };
+    ui.painter().rect_filled(band, 0.0, fill);
+    ui.painter().hline(band.x_range(), band.max.y - 0.5, Stroke::new(1.0, t.border));
+    if let Some(focus) = selected {
+        let edge = if focus { t.selection_edge } else { t.selection_edge_unfocused };
+        ui.painter().rect_stroke(band, 0.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+    }
+    fill
+}
+
+/// The words of a group's heading, on its band.
+fn heading_text(ui: &Ui, gr: Rect, words: &str, t: &Tokens) {
+    paint_clipped(ui.painter(), pos2(gr.min.x + 16.0, gr.center().y), gr.width() - 22.0, words, semibold(GROUP_TEXT), t.text);
+}
+
+/// A group's heading on the list (#929): on its band, a chevron that shows whether the group is
+/// open, its name, and for a collapsed group how many messages it has. The heading is the switch for its
 /// group and nothing else: a click anywhere on it turns it over, by the pointer or from the
 /// keyboard, and it selects no message. A collapsed group's row is drawn selected while the
 /// keyboard is on it, which is what Right expands.
@@ -359,7 +384,8 @@ fn group_heading(app: &mut MailApp, ui: &mut Ui, row: &Row, group: &str, gr: Rec
     // send a command the engine refuses, so the heading is drawn and left alone. Pinned and
     // "No category" carry no category of their own and would otherwise look clickable there.
     if row.category || !app.session.groups_collapse() {
-        paint_clipped(ui.painter(), pos2(gr.min.x + 16.0, gr.center().y + 3.0), gr.width() - 22.0, name, semibold(GROUP_TEXT), t.group_label);
+        heading_band(ui, gr, false, None, t);
+        heading_text(ui, gr, name, t);
         return;
     }
     // (Collapsed, it says how many messages it has: `folded` counts the list's rows.)
@@ -369,20 +395,16 @@ fn group_heading(app: &mut MailApp, ui: &mut Ui, row: &Row, group: &str, gr: Rec
     };
     let resp = ui.interact(gr, ui.scope_id().with(("group_heading", row.id, row.copy)), Sense::click());
     let folded = row.folded.is_some();
-    if folded && drawn.shows(row) {
-        ui.painter().rect_filled(gr, 4.0, if focus == Some((row.id, row.copy)) { t.selection } else { t.selection_unfocused });
-    } else if resp.hovered() {
-        // A heading is the switch for its group whether the group is open or collapsed (#929),
-        // so it lights under the pointer either way.
-        ui.painter().rect_filled(gr, 4.0, t.hover);
-    }
+    // A heading is the switch for its group whether the group is open or collapsed (#929), so its
+    // band is a shade stronger under the pointer either way.
+    let selected = (folded && drawn.shows(row)).then(|| focus == Some((row.id, row.copy)));
+    let fill = heading_band(ui, gr, resp.hovered(), selected, t);
     // Reached with Tab or the arrow keys (Enter or Space turns it over): where the keyboard is.
     if resp.has_focus() {
-        ui.painter().rect_stroke(gr, 4.0, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(gr, 0.0, Stroke::new(1.5, t.group_focus(fill)), egui::StrokeKind::Inside);
     }
-    let c = pos2(gr.min.x + 8.0, gr.center().y + 2.0);
-    crate::nav::chevron(ui.painter(), c, 3.5, !folded, t.group_label);
-    paint_clipped(ui.painter(), pos2(gr.min.x + 16.0, gr.center().y + 3.0), gr.width() - 22.0, &label, semibold(GROUP_TEXT), t.group_label);
+    crate::nav::chevron(ui.painter(), pos2(gr.min.x + 8.0, gr.center().y), 3.5, !folded, t.text);
+    heading_text(ui, gr, &label, t);
     app.hit.add("groupHeading", row.id, gr);
     // For a screen reader: the group, and whether it is open.
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
@@ -1036,7 +1058,6 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
                 break;
             }
             if let Some(group) = &row.group {
-                // Text on the list itself: no bar, no box.
                 let gr = Rect::from_min_max(pos2(origin.x + ROW_INSET, origin.y + top - GROUP_H), pos2(origin.x + width, origin.y + top));
                 group_heading(app, ui, row, group, gr, &drawn, focus, &t);
             }

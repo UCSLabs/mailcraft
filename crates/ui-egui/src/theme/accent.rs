@@ -369,6 +369,13 @@ impl Tokens {
         fg_for(fg, &[bg], if self.high_contrast { 7.0 } else { 4.5 })
     }
 
+    /// The line around the message list's group heading that has the keyboard, on `fill`, what
+    /// the heading stands on: the accent, which is only promised to show on the list itself,
+    /// fitted to the band where it falls short there (3:1, or 7:1 in high contrast).
+    pub fn group_focus(&self, fill: Color32) -> Color32 {
+        fg_for(self.accent, &[fill], if self.high_contrast { 7.0 } else { 3.0 })
+    }
+
     /// This palette with `ink` as its accent.
     pub fn with_accent(mut self, ink: AccentInk) -> Tokens {
         let (select, focus, band_a, band_b) = if self.dark { (0.45, 0.5, 0.35, 0.28) } else { (0.30, 0.5, 0.16, 0.16) };

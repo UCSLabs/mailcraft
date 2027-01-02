@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_model::{FlagStatus, Id, Importance};
 
-use super::{GROUP_H, GROUP_TEXT, LIST_TEXT, PREVIEW_TOP, ROW_INSET, SENDER_TEXT, SENDER_Y, SUBJECT_Y, TEXT_LEFT, TIME_GAP};
+use super::{GROUP_H, LIST_TEXT, PREVIEW_TOP, ROW_INSET, SENDER_TEXT, SENDER_Y, SUBJECT_Y, TEXT_LEFT, TIME_GAP, heading_band, heading_text};
 use crate::server_search::Link;
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
 use crate::{MailApp, icons};
@@ -113,7 +113,8 @@ pub(super) fn show(
             Line::Heading => {
                 let gr = Rect::from_min_max(pos2(rect.min.x + ROW_INSET, rect.min.y), rect.max);
                 let said = if app.server_link() == Link::Searching { tl!("On the server · Searching…") } else { tl!("On the server") };
-                paint_clipped(ui.painter(), pos2(gr.min.x + 16.0, gr.center().y + 3.0), gr.width() - 22.0, said, semibold(GROUP_TEXT), t.group_label);
+                heading_band(ui, gr, false, None, &t);
+                heading_text(ui, gr, said, &t);
                 app.hit.add("onTheServer", 0, gr);
             }
             Line::Note(text) => {

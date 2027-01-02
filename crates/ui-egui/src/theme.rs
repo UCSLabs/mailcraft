@@ -225,8 +225,6 @@ pub struct Tokens {
     pub text_selection: Color32,
     /// A selected row in a list that does not have the keyboard's focus.
     pub selection_unfocused: Color32,
-    /// The fill of a group heading in the message list (none: the heading is text on the list).
-    pub group_header: Color32,
     /// The accent edge of a selected row, and its quieter form when the list has no focus.
     pub selection_edge: Color32,
     pub selection_edge_unfocused: Color32,
@@ -372,7 +370,6 @@ impl Tokens {
             selection_unfocused: c(0xF1, 0xF3, 0xF7),
             selection_edge: accent,
             selection_edge_unfocused: c(0xA9, 0xB6, 0xCC),
-            group_header: Color32::TRANSPARENT,
             selection_pill: soft,
             accent_soft: soft,
             accent_soft_text: c(0x06, 0x34, 0xC4),
@@ -482,7 +479,6 @@ impl Tokens {
             selection_unfocused: c(0x2A, 0x2A, 0x2E),
             selection_edge: accent,
             selection_edge_unfocused: c(0x60, 0x60, 0x68),
-            group_header: Color32::TRANSPARENT,
             selection_pill: soft,
             accent_soft: soft,
             accent_soft_text: c(0xCF, 0xE0, 0xFF),
@@ -607,6 +603,14 @@ impl Tokens {
     /// A custom accent is fitted against it ([`accent::custom_ink`]).
     pub fn row_shade(&self) -> Color32 {
         self.surface.lerp_to_gamma(self.text, if self.high_contrast { 0.07 } else { 0.04 })
+    }
+
+    /// The band behind a group heading of the message list (Today, Yesterday), and the same band
+    /// under the pointer: the list's own colour a clear step towards its text, further than
+    /// [`Tokens::row_shade`], so a heading stands out from the rows whether they are shaded or not.
+    pub fn group_band(&self, hovered: bool) -> Color32 {
+        let step = if self.high_contrast { 0.14 } else { 0.09 };
+        self.surface.lerp_to_gamma(self.text, if hovered { step + 0.06 } else { step })
     }
 
     /// How a message-list row is laid, from the bottom up (#1657): its shaded band, a flag's tint,
