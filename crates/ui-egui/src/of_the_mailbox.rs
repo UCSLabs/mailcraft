@@ -410,6 +410,7 @@ impl MailApp {
             graph_problems: _,
             token_retried: _,
             // About the run under way, which was called off: set anew when the next one starts.
+            run_told: _,
             sync_password_kept: _,
             sync_outbox_left: _,
             ews_run_trouble: _,

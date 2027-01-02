@@ -6,12 +6,14 @@
 use std::sync::{Arc, Mutex};
 
 use mailcraft_engine::Session;
+use mailcraft_i18n::Lang;
 use mailcraft_model::remote::{EventChangeKind, EventResult};
 use serde_json::json;
 
 use super::testing::{Job, Server, event, microsoft_account, serve};
 use super::*;
 use crate::Services;
+use crate::i18n::{RestoreLanguage, set_current};
 
 /// Wednesday 2026-10-14 16:00 UTC.
 const NOW: i64 = 1_791_993_600;
@@ -584,6 +586,38 @@ fn a_change_that_cannot_be_sent_is_given_up_out_loud() {
     let line = "The change to \"Sync\" was not sent: it would have made the server write to the people invited, and nobody said to send that. It was put back to what the server has.";
     assert_eq!(app.status_msg.as_ref().map(|(text, _)| text.as_str()), Some(line));
     assert!(app.has_sync_problems() && app.sync_problem_lines().iter().any(|said| said.trim() == line));
+}
+
+/// Two meetings of the same title are told in the same words: each change given up is a line of its
+/// own, in one go or later (#3546).
+#[test]
+fn each_change_given_up_is_a_line_of_its_own() {
+    let (mut app, _, account, _) = calendar(Vec::new());
+    let message = "A change to \"Sync\" was not sent: it is no longer in the calendar.".to_string();
+    let one = remote::Dropped { account, kind: EventChangeKind::Update, reason: "the event is gone", message };
+    app.tell_dropped(&[one.clone(), one.clone()]);
+    app.tell_dropped(std::slice::from_ref(&one));
+    assert_eq!(app.account_problem_lines(account), vec![one.message; 3]);
+}
+
+/// What the engine says of a calendar run is known again once the interface is in another language
+/// (#3546).
+#[test]
+fn a_calendar_problem_said_again_in_another_language_is_there_once() {
+    let _language = RestoreLanguage::hold();
+    let (mut app, _, account, _) = calendar(Vec::new());
+    let held = mailcraft_i18n::said!(
+        "{n} changes to the calendar \"{name}\" are held here, not sent: this account may no longer change it. They are sent if it may again.",
+        n = 2,
+        name = "Rota"
+    );
+    assert_ne!(held.in_lang(Lang::German), held.to_string());
+    for lang in [Lang::German, Lang::English] {
+        set_current(lang);
+        let taken = CalendarTaken { problems: vec![held.clone()], ..Default::default() };
+        app.say_calendar_taken(account, taken, &mut Vec::new());
+        assert_eq!(app.account_problem_lines(account), [held.in_lang(lang)]);
+    }
 }
 
 #[test]

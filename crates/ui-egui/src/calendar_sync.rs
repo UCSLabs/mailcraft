@@ -357,8 +357,7 @@ impl MailApp {
         for said in &taken.status {
             self.status(said.in_lang(lang));
         }
-        let problems: Vec<String> = taken.problems.iter().map(|p| p.in_lang(lang)).collect();
-        self.keep_sync_problems(account, &problems);
+        self.keep_said_problems(account, taken.problems);
         errors.extend(taken.errors.iter().map(|e| e.in_lang(lang)));
     }
 
@@ -400,7 +399,7 @@ impl MailApp {
             }
             named += 1;
             self.status(one.message.clone());
-            self.keep_sync_problems(one.account, std::slice::from_ref(&one.message));
+            self.keep_each_problem(one.account, std::slice::from_ref(&one.message));
         }
         for (account, n) in others {
             let said = tln!(

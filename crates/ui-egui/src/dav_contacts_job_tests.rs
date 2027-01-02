@@ -174,6 +174,9 @@ fn what_became_of_a_change_is_said() {
     let (mut a, id, _) = app(CONTACTS, DavProblem::None);
     a.say_dav(id, crate::dav_contacts_job::messages(&json!({"messages": ["The contact is back.", 7]})));
     assert_eq!(a.status_msg.as_ref().map(|(s, _)| s.as_str()), Some("The contact is back."));
+    // Another contact is back later: that is another line (#3546).
+    a.say_dav(id, vec!["The contact is back.".into()]);
+    assert_eq!(a.sync_problem_lines().iter().filter(|line| line.trim() == "The contact is back.").count(), 2);
 }
 
 /// A run that ended for want of a password, or of a server, says nothing of when the contacts

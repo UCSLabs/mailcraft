@@ -110,9 +110,10 @@ fn imap_run() -> (MailApp, u64, Pipe) {
     (a, id, pipe)
 }
 
-/// The run's answer, handed to the window as its last piece.
+/// The run's answer, handed to the window as its last piece. (It names no address and no server:
+/// those of the run that made it aren't the account's here.)
 fn finish(a: &mut MailApp, id: u64, pipe: &Pipe, result: SyncResult) {
-    let last = SyncResult { account: id, email: String::new(), partial: false, ..result };
+    let last = SyncResult { account: id, email: String::new(), server: String::new(), partial: false, ..result };
     pipe.lock().unwrap().as_ref().unwrap().send(last).unwrap();
     a.poll_sync();
 }
@@ -135,6 +136,29 @@ fn send_receive_problems_are_shown_in_german_for_a_german_interface() {
     // And in English, as before, once the interface is English again.
     set_current(Lang::English);
     assert!(a.sync_problem_lines().iter().any(|l| l.trim() == NO_PASSWORD_LINE), "{:?}", a.sync_problem_lines());
+}
+
+/// Said by run after run, a problem told as a text is there once too, in the interface's language
+/// (#3546).
+#[test]
+fn a_problem_said_again_in_german_is_there_once() {
+    let _language = RestoreLanguage::hold();
+    let result = synced(imap_server("IMAP4rev1 LOGINDISABLED", "never asked"));
+    set_current(Lang::German);
+    let (mut a, id, pipe) = imap_run();
+    finish(&mut a, id, &pipe, result.clone());
+    assert_eq!(a.account_problem_lines(id), [NO_PASSWORD_DE]);
+    assert_eq!(a.execute("ui.sync", json!({"account": id, "password": "invented-password"})).unwrap()["started"], true);
+    finish(&mut a, id, &pipe, result.clone());
+    assert_eq!(a.account_problem_lines(id), [NO_PASSWORD_DE]);
+    // One that came as words, in the interface's language or in English, is the same.
+    for words in [NO_PASSWORD_DE, NO_PASSWORD_LINE] {
+        a.sync_problems.clear();
+        a.keep_sync_problems(id, &[words.to_string()]);
+        a.execute("ui.sync", json!({"account": id, "password": "invented-password"})).unwrap();
+        finish(&mut a, id, &pipe, result.clone());
+        assert_eq!(a.account_problem_lines(id), [NO_PASSWORD_DE]);
+    }
 }
 
 #[test]

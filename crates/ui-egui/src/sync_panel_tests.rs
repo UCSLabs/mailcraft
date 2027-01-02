@@ -347,6 +347,85 @@ fn a_round_fills_one_bar_and_long_words_keep_to_their_room() {
     assert!(said.min.x >= 0.0 && said.max.x <= 1100.0);
 }
 
+/// A server out of reach for hours is one problem, whatever else a run said meanwhile (#3546).
+#[test]
+fn a_problem_every_run_says_again_is_there_once() {
+    let (mut a, ids, pipe) = app();
+    let away = "Couldn't reach the server".to_string();
+    let long = format!("Couldn't check for new mail: {}", "x".repeat(5_000));
+    let mut run = |errors: &[&String]| {
+        a.execute("ui.sync", json!({"account": ids[0], "quiet": true})).unwrap();
+        send(&pipe, SyncResult { account: ids[0], errors: errors.iter().map(|e| (*e).clone()).collect(), ..Default::default() });
+        a.poll_sync();
+        assert!(!a.syncing());
+        (rows(&a)[0].line(), a.account_problem_lines(ids[0]))
+    };
+    for _ in 0..4 {
+        assert_eq!(run(&[&away]), ("1 problem".to_string(), vec![away.clone()]));
+    }
+    // (The newest is the last, and one cut short is known by what is shown of it.)
+    for _ in 0..2 {
+        let (line, problems) = run(&[&long]);
+        assert_eq!((line.as_str(), problems.len(), problems[0] == away), ("2 problems", 2, true));
+    }
+    let (line, problems) = run(&[&away]);
+    assert_eq!((line.as_str(), problems.len(), problems[1] == away), ("2 problems", 2, true));
+    // Two lines of one run are of two things (two messages of the same subject, say).
+    for _ in 0..2 {
+        assert_eq!(run(&[&away, &away]).1, [long[..600].to_string(), away.clone(), away.clone()]);
+    }
+}
+
+/// Nor is one that a later piece of the same run tells the one of the piece before it: two messages
+/// of the same subject, sent one after the other (#3546).
+#[test]
+fn a_problem_two_pieces_of_a_run_tell_is_there_twice() {
+    let (mut a, ids, pipe) = app();
+    let [receipt, away] = ["Sent \"Rota\" without a delivery receipt", "Couldn't reach the server"].map(str::to_string);
+    let piece = |errors: &[&String], partial| SyncResult {
+        account: ids[0],
+        partial,
+        errors: errors.iter().map(|e| (*e).clone()).collect(),
+        ..Default::default()
+    };
+    for polled in [true, false, true] {
+        a.execute("ui.sync", json!({"account": ids[0], "quiet": true})).unwrap();
+        for errors in [&[&receipt][..], &[], &[&away], &[&receipt]] {
+            send(&pipe, piece(errors, true));
+            // (Taken in one by one, or all together.)
+            if polled {
+                a.poll_sync();
+            }
+        }
+        send(&pipe, piece(&[], false));
+        a.poll_sync();
+        assert!(!a.syncing());
+        assert_eq!(a.account_problem_lines(ids[0]), [receipt.clone(), away.clone(), receipt.clone()]);
+    }
+    // (A run that tells it once has it once.)
+    a.execute("ui.sync", json!({"account": ids[0], "quiet": true})).unwrap();
+    send(&pipe, piece(&[&receipt], false));
+    a.poll_sync();
+    assert_eq!(a.account_problem_lines(ids[0]), [away, receipt]);
+}
+
+/// A run called off to let a change out goes on as a run of its own, which tries again what didn't
+/// go: still one problem, however often that happens (#3546).
+#[test]
+fn a_problem_told_again_after_a_run_was_called_off_is_there_once() {
+    let (mut a, ids, pipe) = app();
+    let waits = "Couldn't send \"Rota\": try again later".to_string();
+    a.execute("ui.sync", json!({"account": ids[0], "quiet": true})).unwrap();
+    for called_off in [true, true, false] {
+        a.sync_run.as_mut().unwrap().2 = called_off;
+        send(&pipe, SyncResult { account: ids[0], stopped: called_off, errors: vec![waits.clone()], ..Default::default() });
+        a.poll_sync();
+        a.auto_sync();
+        assert_eq!(a.syncing(), called_off, "it goes on by itself");
+        assert_eq!(a.account_problem_lines(ids[0]), std::slice::from_ref(&waits));
+    }
+}
+
 /// `syncProblems` opens the panel at the first problem, however far down its account is.
 #[test]
 fn sync_problems_opens_the_panel_at_the_first_problem() {

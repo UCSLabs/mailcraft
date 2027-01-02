@@ -2844,6 +2844,9 @@ pub struct MailApp {
     sync_rx: Option<MailRun>,
     /// What the run in flight has come to so far, piece by piece.
     sync_totals: mailcraft_engine::cmd::account::SyncTotals,
+    /// The problems the run in flight has told so far ([`problem_words`]). None of those of the run it
+    /// goes on after, when that was called off: what didn't go is tried again, and told again.
+    run_told: Vec<[String; 2]>,
     /// The run in flight: whose it is, how much was still waiting to go out when it turned to
     /// bringing mail down (unknown until then), whether it was called off to let more out, and
     /// whether nobody asked for it (it comes back as it was).
@@ -3349,6 +3352,7 @@ impl MailApp {
             approvals: Default::default(),
             sync_rx: None,
             sync_totals: Default::default(),
+            run_told: Vec::new(),
             sync_run: None,
             ews_extra: Vec::new(),
             ews_frame_budget: SYNC_FRAME_BUDGET,
@@ -6256,6 +6260,7 @@ impl MailApp {
         };
         // A run that died without its last piece left its sums: this one starts from none (#2208).
         self.sync_totals = Default::default();
+        self.run_told.clear();
         self.sync_rx = Some(MailRun::Imap { account, opening, rx });
         self.session.sync_status = tl!("Sending and receiving…").to_string();
         Ok(json!({"started": true, "account": account}))
@@ -7243,6 +7248,12 @@ impl MailApp {
     /// their values put aside); a free text names subjects and folders in quotes that nothing
     /// here can be sure of, so of those the log has the count alone.
     fn note_problems_from(&mut self, source: &'static str, account: Id, errors: &[String], logged: Option<&[String]>, finished: bool) {
+        self.log_problems_from(source, account, errors, logged, finished);
+        self.keep_sync_problems(account, errors);
+    }
+
+    /// [`MailApp::note_problems_from`] but for keeping them, whatever they were told as.
+    fn log_problems_from<T>(&mut self, source: &'static str, account: Id, errors: &[T], logged: Option<&[String]>, finished: bool) {
         // Mail's answers come piece by piece and its run ends with `finished`; another job's
         // answer is its whole run.
         let ends = finished || source != "mail";
@@ -7265,24 +7276,14 @@ impl MailApp {
         if ends {
             self.logged_problems.end_run(account, source);
         }
-        self.keep_sync_problems(account, errors);
     }
 
     /// [`MailApp::note_sync_problems`] for problems a host told as texts, to be said in the
-    /// interface's language (#872). It goes through that, which logs and keeps them in English,
-    /// and then puts the texts in place of the lines it kept. What is logged has every value of
-    /// the texts put aside.
+    /// interface's language (#872). What is logged has every value of the texts put aside.
     fn note_said_problems(&mut self, account: Id, errors: Vec<mailcraft_i18n::Text>, finished: bool) {
-        let english: Vec<String> = errors.iter().map(ToString::to_string).collect();
         let logged: Vec<String> = errors.iter().map(problem_log::masked).collect();
-        self.note_problems_from("mail", account, &english, Some(&logged), finished);
-        let Some((.., lines)) = self.sync_problems.iter_mut().find(|(a, ..)| *a == account) else { return };
-        // (The newest lines are the last; of a very long run only the last ones were kept.)
-        let kept = errors.len().min(lines.len());
-        let from = lines.len() - kept;
-        for (slot, said) in lines[from..].iter_mut().zip(errors.into_iter().skip(english.len() - kept)) {
-            *slot = bounded_problem(said);
-        }
+        self.log_problems_from("mail", account, &errors, Some(&logged), finished);
+        self.keep_said_problems(account, errors);
     }
 
     /// Keep lines for the Send/Receive problems report without putting them in the log: what
@@ -7292,22 +7293,69 @@ impl MailApp {
         self.keep_said_problems(account, errors.iter().map(|e| mailcraft_i18n::Text::verbatim(e.clone())).collect());
     }
 
-    /// [`MailApp::keep_sync_problems`] for problems a host told as texts.
+    /// [`MailApp::keep_sync_problems`] for problems a host told as texts. One that an earlier run (or
+    /// another part of this one) said too is there once, as the newest (#3546).
     fn keep_said_problems(&mut self, account: Id, problems: Vec<mailcraft_i18n::Text>) {
+        self.keep_problems_beside(account, problems, Vec::new());
+    }
+
+    /// [`MailApp::keep_sync_problems`] for a piece of the run in flight. A line that an earlier piece
+    /// of it told stays beside an equal one: they are of two things (two messages of the same
+    /// subject, say), as two lines of one piece are.
+    pub(crate) fn keep_piece_problems(&mut self, account: Id, problems: Vec<mailcraft_i18n::Text>) {
+        let told = self.run_told.clone();
+        self.run_told.extend(problems.iter().map(|said| problem_words(&bounded_problem(said.clone()))));
+        self.run_told.drain(..self.run_told.len().saturating_sub(MAX_PROBLEMS));
+        self.keep_problems_beside(account, problems, told);
+    }
+
+    /// Keep `problems` instead of the lines kept that say the same, but for those in `told`. However
+    /// many there were: of two messages that couldn't be sent, one may have gone since.
+    fn keep_problems_beside(&mut self, account: Id, problems: Vec<mailcraft_i18n::Text>, mut told: Vec<[String; 2]>) {
+        // (As most pieces of a run have it: nothing to look for among the lines.)
+        if problems.is_empty() {
+            return;
+        }
+        let problems: Vec<mailcraft_i18n::Text> = problems.into_iter().map(bounded_problem).collect();
+        if let Some((.., lines)) = self.sync_problems.iter_mut().find(|(a, ..)| *a == account) {
+            let again: Vec<[String; 2]> = problems.iter().map(problem_words).collect();
+            let place = |all: &[[String; 2]], [shown, english]: &[String; 2]| all.iter().position(|[s, e]| s == shown || e == english);
+            // (From the newest back: those of the run in flight are the last.)
+            let mut kept: Vec<_> = std::mem::take(lines).into_iter().rev().collect();
+            kept.retain(|line| {
+                let words = problem_words(line);
+                let told_now = place(&told, &words).map(|at| told.swap_remove(at)).is_some();
+                told_now || place(&again, &words).is_none()
+            });
+            kept.reverse();
+            *lines = kept;
+        }
+        self.add_problems(account, problems);
+    }
+
+    /// [`MailApp::keep_sync_problems`] for what became of the owner's own changes: each line is of
+    /// another one, though it may read as one before it (#209, #3546).
+    pub(crate) fn keep_each_problem(&mut self, account: Id, lines: &[String]) {
+        self.add_problems(account, lines.iter().map(|line| bounded_problem(mailcraft_i18n::Text::verbatim(line.clone()))).collect());
+    }
+
+    fn add_problems(&mut self, account: Id, problems: Vec<mailcraft_i18n::Text>) {
         if problems.is_empty() {
             return;
         }
         let name = self.session.mailbox.account(account).map(crate::nav::account_title).unwrap_or_default();
         let at = crate::dates::clock(self.session.local_now(), self.session.prefs.twelve_hour);
-        let problems: Vec<mailcraft_i18n::Text> = problems.into_iter().map(bounded_problem).collect();
         match self.sync_problems.iter_mut().find(|(a, ..)| *a == account) {
             Some((_, _, when, lines)) => {
                 *when = at;
                 lines.extend(problems);
-                let extra = lines.len().saturating_sub(60);
+                let extra = lines.len().saturating_sub(MAX_PROBLEMS);
                 lines.drain(..extra);
             }
-            None => self.sync_problems.push((account, name, at, problems.into_iter().take(60).collect())),
+            None => {
+                let extra = problems.len().saturating_sub(MAX_PROBLEMS);
+                self.sync_problems.push((account, name, at, problems.into_iter().skip(extra).collect()));
+            }
         }
     }
 
@@ -7544,7 +7592,10 @@ impl MailApp {
                 self.note_sign_in_needed(account, false);
             }
             for piece in &pieces {
-                self.note_said_problems(account, piece.problems(), false);
+                let problems = piece.problems();
+                let logged: Vec<String> = problems.iter().map(problem_log::masked).collect();
+                self.log_problems_from("mail", account, &problems, Some(&logged), false);
+                self.keep_piece_problems(account, problems);
             }
             match mailcraft_engine::cmd::account::apply_sync_parts(&mut self.session, &mut self.sync_totals, pieces) {
                 // New mail doesn't ask the taskbar for attention: KDE and Windows keep the button lit
@@ -7558,7 +7609,8 @@ impl MailApp {
                     let said: Vec<String> =
                         answer["said"].as_array().map(|all| all.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
                     if !said.is_empty() {
-                        self.note_sync_problems(account, &said, false);
+                        self.log_problems_from("mail", account, &said, None, false);
+                        self.keep_each_problem(account, &said);
                     }
                 }
                 Err(e) => {
@@ -9097,6 +9149,12 @@ fn problem_line(said: &mailcraft_i18n::Text) -> String {
     said.in_lang(i18n::current()).chars().take(MAX_PROBLEM).collect()
 }
 
+/// What tells that two problems are the same: how each is shown, and its English. One may have come
+/// as a text and the other as words put together in either language (which are all there is of it).
+fn problem_words(said: &mailcraft_i18n::Text) -> [String; 2] {
+    [problem_line(said), said.to_string().chars().take(MAX_PROBLEM).collect()]
+}
+
 /// A problem not too long to keep: each value said as it is (a server's reason, a folder's name)
 /// is cut to what is ever shown, and the line is still said in the interface's language
 /// ([`problem_line`] cuts the whole of it).
@@ -9145,6 +9203,9 @@ pub(crate) struct Noted {
 
 /// The most characters of a Send/Receive problem that are kept and shown.
 const MAX_PROBLEM: usize = 600;
+
+/// The most problems kept for an account.
+const MAX_PROBLEMS: usize = 60;
 
 /// The title of a window that shows `name`.
 pub(crate) fn window_title(name: &str) -> String {
