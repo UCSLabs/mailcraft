@@ -589,3 +589,32 @@ fn a_part_that_looks_otherwise_in_a_narrow_pane_is_listed_beside_another_style_s
     assert_eq!((shown(&m).as_str(), names(&m)), ("First Second", vec!["ATT00001.htm"]));
     assert!(names(&read(&multi("mixed", "b", &[&html("First"), &narrow]))).is_empty());
 }
+
+/// A footer whose lines end elsewhere in the plain version is the same footer.
+#[test]
+fn a_footer_wrapped_otherwise_is_said_once() {
+    let rich = multi("mixed", "m", &[&html("First"), &plain("A footer of\nsome words"), &plain("More")]);
+    let m = read(&multi("alternative", "a", &[&plain("First\n\nA footer\nof some  words"), &rich]));
+    assert_eq!(m.body.text.split_whitespace().collect::<Vec<_>>().join(" "), "First A footer of some words More");
+    assert!(m.body.text.starts_with("First\n\nA footer\nof some  words"), "as it was written");
+}
+
+/// A part of a line across the pane, or of a coloured bar, shows something.
+#[test]
+fn a_part_of_a_bar_or_a_rule_alone_is_not_empty() {
+    for bar in ["<div style=\"background-color:#ff0000;height:32px\"></div>", "<hr>"] {
+        let m = read(&multi("mixed", "b", &[&html("First"), &named("text/html", "ATT00001.htm", "attachment", bar)]));
+        assert!(m.body.html.as_deref().is_some_and(|h| h.contains(bar)) || !m.attachments.is_empty(), "{bar}");
+    }
+}
+
+/// Words that another part's style sheet shows are in the text where they are shown: the plain version
+/// without them, which has the same words elsewhere, is not what the message says.
+#[test]
+fn words_shown_by_another_part_are_in_the_text_in_their_place() {
+    let hides = html("<style>.x{display:none}</style><p><span class=x>Do not </span>Approve it.</p><p>Do not archive.</p>");
+    let first = multi("alternative", "a", &[&plain("Approve it.\nDo not archive."), &hides]);
+    let m = read(&multi("mixed", "b", &[&first, &html("<style>.x{display:inline!important}</style><p>End</p>")]));
+    let all = "Do not Approve it. Do not archive. End";
+    assert_eq!((shown(&m).as_str(), m.body.text.split_whitespace().collect::<Vec<_>>().join(" ").as_str()), (all, all));
+}

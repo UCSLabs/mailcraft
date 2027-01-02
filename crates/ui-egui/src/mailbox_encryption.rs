@@ -242,6 +242,10 @@ pub(crate) fn asked(app: &mut MailApp, id: &str) -> Result<Value, String> {
     if app.session.importing() {
         return Err(tl!("Wait for the import to finish first").to_string());
     }
+    // (The copy is in the form the mailbox has now, and would stay in it.)
+    if app.graph_switch_copy.is_some() {
+        return Err(tl!(crate::graph_switch::BEING_SAVED).to_string());
+    }
     let Some(path) = app.session.path.clone() else { return Err(String::new()) };
     app.mailbox_encryption.of = Some((path.clone(), app.session.openings()));
     match id {

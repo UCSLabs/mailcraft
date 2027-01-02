@@ -129,6 +129,36 @@ fn the_owner_turns_it_on_with_the_recovery_key_in_hand_and_off_again() {
     assert_eq!(store::open(&file).unwrap().mailbox.messages.len(), 1);
 }
 
+/// The copy saved before a switch to Graph is in the form the mailbox has then, and would stay in the
+/// clear beside one encrypted meanwhile: the one waits for the other.
+#[test]
+fn encryption_waits_for_the_copy_before_a_switch_to_graph() {
+    let (_t, _file, _keys, mut w) = window("graph-copy");
+    let app = w.state_mut();
+    let added = app.execute(
+        "account.add",
+        json!({"email": "owner@contoso.example", "auth": "oauth2", "provider": "microsoft", "incoming": {"host": "outlook.office365.com"}, "outgoing": {"host": "smtp.office365.com", "port": 587, "security": "starttls"}}),
+    );
+    let account = added.unwrap()["id"].as_u64().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let rx = Mutex::new(Some(rx));
+    app.services.write_copy = Some(Box::new(move |_, _, _| rx.lock().unwrap().take().unwrap_or_else(|| std::sync::mpsc::channel().1)));
+    app.switch_to_graph(account, "switch").unwrap();
+    app.by_hand = true;
+    for id in ["ui.encryptMailbox", "ui.decryptMailbox"] {
+        assert!(asked(app, id).unwrap_err().contains("is being saved for a switch"), "{id}");
+    }
+    assert!(app.mailbox_encryption.step.is_none());
+    // The copy given up, the page comes; and while it is up no copy is begun.
+    drop(tx);
+    app.poll_graph_switch_copy();
+    asked(app, "ui.encryptMailbox").unwrap();
+    assert!(app.mailbox_encryption.step.is_some());
+    assert!(app.switch_to_graph(account, "switchWithout").is_err());
+    app.switch_to_graph(account, "switch").unwrap();
+    assert!(app.graph_switch_copy.is_none());
+}
+
 /// A mailbox that takes the open one's place while a page is up (one still being read in the
 /// background, a file the system hands over) is not the one the owner was asked about.
 #[test]

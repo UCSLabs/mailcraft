@@ -758,6 +758,8 @@ struct ListCache {
     rows: Arc<Vec<Row>>,
     /// How many messages it looked at are not fetched whole ([`Session::unfetched_in_view`]).
     unfetched: usize,
+    /// It had more texts to compare than are read in a go: how many digests there were by then.
+    short: Option<usize>,
 }
 
 impl Selection {
@@ -1776,7 +1778,7 @@ pub struct Session {
     told_held: std::sync::Mutex<HashSet<(Id, Held)>>,
     /// The digests of the texts on disk that were compared ([`Session::words_digest`]). In memory only.
     text_digests: std::sync::Mutex<HashMap<ContentRef, [u8; 32]>>,
-    /// There were more of them than are read in a go.
+    /// The list being built had more of them to compare than are read in a go.
     digests_short: std::sync::atomic::AtomicBool,
     /// Those of files in memory ([`Session::file_digest`]).
     file_digests: std::sync::Mutex<Vec<(std::sync::Weak<Vec<u8>>, [u8; 32])>>,
@@ -1990,7 +1992,7 @@ pub struct Session {
     pub(crate) counts_seen: Option<crate::counts::Seen>,
     /// The conversation last asked for ([`Session::conversation`]), as of the revision, message
     /// count and message it was worked out for.
-    conversation_cache: Option<((u64, usize, Id, u64), Arc<Vec<Id>>)>,
+    conversation_cache: Option<((u64, usize, Id, u64, usize), Arc<Vec<Id>>)>,
     /// The conversations of the mailbox ([`Session::threads`]), as of the revision and message
     /// count they were worked out at.
     pub(crate) threads_cache: crate::conversations::ThreadsCache,
@@ -3032,6 +3034,7 @@ impl Session {
         // (So that the list is built from the folder's own messages: `list::listing`.)
         let _ = self.folder_counts();
         let _ = self.threads();
+        self.digests_short.store(false, std::sync::atomic::Ordering::Relaxed);
         let (rows, kept, unfetched, unread) = crate::list::listing(self, &decided, &searched, &mut budget);
         // (What the list spent isn't there for a body let go of later in the same search.)
         self.search_work_left = self.search_work_left.min(budget.work);
@@ -3043,7 +3046,8 @@ impl Session {
         let list = self.list_of();
         Stays::listed(&mut self.sel.stays, &self.sel.messages, &rows, &list);
         let rows = Arc::new(rows);
-        self.list_cache = Some(ListCache { key, kept, stays: self.sel.stays.clone(), rows: rows.clone(), unfetched });
+        let short = self.digests_short.load(std::sync::atomic::Ordering::Relaxed).then(|| self.digests_known());
+        self.list_cache = Some(ListCache { key, kept, stays: self.sel.stays.clone(), rows: rows.clone(), unfetched, short });
         rows
     }
 
@@ -3179,6 +3183,11 @@ impl Session {
         }
     }
 
+    /// How many digests of texts on disk there are ([`Session::words_digest`]).
+    fn digests_known(&self) -> usize {
+        self.text_digests.lock().map_or(0, |known| known.len())
+    }
+
     /// The SHA-256 of a file in memory, worked out once while it is there: the list may be built
     /// often with a large one open.
     fn file_digest(&self, bytes: &Arc<Vec<u8>>) -> Option<[u8; 32]> {
@@ -3200,23 +3209,22 @@ impl Session {
     /// account, same topic, one thread, oldest first), kept while the mailbox doesn't change:
     /// the reading pane asks at every frame.
     pub fn conversation(&mut self, id: Id) -> Arc<Vec<Id>> {
-        // (Texts brought into memory can be compared, which too long ones on disk aren't.)
-        let key = (self.rev, self.mailbox.messages.len(), id, self.loads);
+        // (Texts brought into memory can be compared, which too long ones on disk aren't; and so can
+        // those the list read since.)
+        let mut key = (self.rev, self.mailbox.messages.len(), id, self.loads, self.digests_known());
         if let Some((at, thread)) = &self.conversation_cache
             && *at == key
         {
             return thread.clone();
         }
         let threads = self.threads();
-        let read = |s: &Self| s.text_digests.lock().map_or(0, |known| known.len());
-        let before = read(self);
         let thread = self.mailbox.conversation_in(&threads, id, &self.words_digest());
-        // The list, built when no more were to be read, counts as this does now that they were.
-        // (Its rows stand until then, as they do when texts were brought in: [`Session::rows_in_view`].)
-        if read(self) != before
-            && self.digests_short.swap(false, std::sync::atomic::Ordering::Relaxed)
-            && let Some(list) = &mut self.list_cache
-        {
+        key.4 = self.digests_known();
+        // A list built when no more were to be read counts as this does once they were, here or by
+        // `mail.get`. (Its rows stand until then, as they do when texts were brought in:
+        // [`Session::rows_in_view`].)
+        if let Some(list) = self.list_cache.as_mut().filter(|list| list.short.is_some_and(|then| then != key.4)) {
+            list.short = None;
             list.key.insert(0, '*');
         }
         let thread = Arc::new(thread);

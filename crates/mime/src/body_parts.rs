@@ -127,8 +127,10 @@ impl Pieces {
             self.list_named(plain);
             if !said.trim().is_empty() {
                 // (The parts stand in the order of the plain version, as a rule: each is looked for
-                // after the one before, then in all of it.)
-                let mut rest = said.as_str();
+                // after the one before, then in all of it. By its words: its lines may end elsewhere.)
+                let flat = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+                let words = flat(&said);
+                let mut rest = words.as_str();
                 for piece in &mut rich {
                     let text = piece.text.take().unwrap_or_default();
                     let is_plain = piece.html.is_none() || piece.plain.is_some();
@@ -137,7 +139,8 @@ impl Pieces {
                     // said after it.
                     let mut more = false;
                     if is_plain {
-                        match self.after(rest, own.trim(), true).or_else(|| self.after(&said, own.trim(), true)) {
+                        let own = flat(&own);
+                        match self.after(rest, &own, true).or_else(|| self.after(&words, &own, true)) {
                             Some(after) => rest = after,
                             None => more = true,
                         }
@@ -281,8 +284,9 @@ impl Pieces {
             // (Another part's style sheet may show what a part hides: its words are there then too.)
             let (words, hidden) = html::text_and_hidden(&all);
             if shown.words.len() > seen.iter().map(|(part, _)| part.words.len()).sum() {
-                let said: HashSet<&str> = text.split_whitespace().collect();
-                more = words.split_whitespace().any(|word| !said.contains(word));
+                // (In their order: a word said elsewhere doesn't stand for one that the HTML has here.)
+                let mut said = text.split_whitespace();
+                more = !words.split_whitespace().all(|word| said.any(|other| other == word));
             }
             shown.hidden = format!("{words} {hidden}");
         }
@@ -469,6 +473,10 @@ fn shows_nothing(text: &str) -> bool {
         return false;
     }
     let blocks = html::parse_text(text);
+    // (A line across the pane, and a box with a background or a border, are shown without any words.)
+    if blocks.iter().any(|b| matches!(b.kind, html::BlockKind::Rule | html::BlockKind::Table(_))) {
+        return false;
+    }
     // (A picture behind a box too, also one written into the message, which `parse_text` leaves out,
     // and one that only a narrow pane or a dark one shows.)
     let lower = text.to_ascii_lowercase();
