@@ -361,7 +361,8 @@ not in a release yet are marked "when the app is released".
   take the sign-in off the phone but do not end it at Google. To end it there, remove the Google
   account in the app first, or take the access back at <https://myaccount.google.com/permissions>.
   A sign-in you finished on Google's page that the app then didn't keep stays at Google too, until
-  you take it back there; the app tells you so. The phone
+  you take it back there; the app tells you so, unless the account here goes on with the sign-in it
+  had, which that would end too. The phone
   apps do not use your phone's own calendar or contacts and ask for no permission to them.
 - **An account with a password.** For any other mail account (IMAP) you type your address, and the
   password on the app's own page. When you press Continue on the address, the app looks up where
@@ -393,7 +394,9 @@ not in a release yet are marked "when the app is released".
   senders and domains you allow pictures from, downloaded pictures, copies of attachments you
   opened, and the app's windows with their place in the recent apps. A removal that is cut short
   is finished the next time the app starts, unless you chose to keep what was left. Your choices of how the app looks and behaves stay,
-  and so do a number from which new items are counted and how often the data was removed. What is
+  and so do a number from which new items are counted, how often the data was removed and, until you
+  tap OK on the message about it, a note that Google may still give MailCraft access, which names no
+  account. What is
   not the app's to remove stays as well: Android's own notification history, text you copied, and
   files you saved elsewhere.
 - **A calendar file another app opens with MailCraft** is read on the phone and nothing of it is
