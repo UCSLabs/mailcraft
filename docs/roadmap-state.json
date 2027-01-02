@@ -1,0 +1,368 @@
+{
+  "schema_version": 1,
+  "revision": 2,
+  "updated_at": "2027-01-02T11:30:00+00:00",
+  "next_step": {
+    "capability": "BETA-02",
+    "title": "Finish the beta run",
+    "why": "ROADMAP.md names leaving beta as next, when every item of the beta checklist passes",
+    "checks": [
+      "At least 5 testers who are not authors use MailCraft on 14 working days, on at least 2 devices each (B1, B2)",
+      "No data loss, and no crash that loses work, in those days (B4)",
+      "Every other item of the beta checklist, B3 and B5 to B11, passes"
+    ]
+  },
+  "capabilities": {
+    "BETA-01": {
+      "title": "Run the public beta",
+      "status": "done",
+      "note": "In public beta since 0.8.0",
+      "evidence": [
+        "ROADMAP.md, \"The beta checklist\": in public beta from 0.8.0 (2026-10-24)",
+        "https://github.com/UCSLabs/mailcraft/releases/tag/v0.8.0"
+      ],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "BETA-02": {
+      "title": "Leave beta",
+      "status": "in_progress",
+      "note": "The beta run is under way; the roadmap last counted one tester short",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "BETA-03": {
+      "title": "Stay quick with 200,000 messages",
+      "status": "done",
+      "note": "Met on the reference machine; testers' reports are part of BETA-02",
+      "evidence": [
+        "ROADMAP.md, step R6: Done, open 1.5 s, under 1 GB, a search in 0.16 s",
+        "ROADMAP.md, headline numbers: mailbox_bench, 2026-10-18"
+      ],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "MS-01": {
+      "title": "Keep Microsoft accounts in step",
+      "status": "in_progress",
+      "note": "Done but for R3.8, issue #19",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "MS-02": {
+      "title": "Shared and delegated calendars",
+      "status": "in_progress",
+      "note": "Shared calendars work; delegated calendars with their permissions are still to come",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "EXCH-01": {
+      "title": "Exchange server accounts",
+      "status": "in_progress",
+      "note": "Mail works; calendars and contacts are a preview; issue #2110 is open",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "IMAP-01": {
+      "title": "Two-way mail for IMAP accounts",
+      "status": "in_progress",
+      "note": "Everyday changes go up; folder changes and drafts do not yet",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "IMAP-02": {
+      "title": "New mail at once on IMAP",
+      "status": "done",
+      "note": "Done for the Inbox of accounts whose server offers IDLE",
+      "evidence": [
+        "ROADMAP.md, \"After beta\" item 8: done (#276)",
+        "https://github.com/UCSLabs/mailcraft/issues/276 closed as completed"
+      ],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "GOOG-01": {
+      "title": "Sign in with Google on the desktop",
+      "status": "done",
+      "note": "Google verified the access in December 2026",
+      "evidence": [
+        "ROADMAP.md, progress log, 2026-12-19: Google sign-in open to every Google address (#984)",
+        "https://github.com/UCSLabs/mailcraft/issues/232 closed as completed"
+      ],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "DAV-01": {
+      "title": "Calendars and contacts beyond Microsoft",
+      "status": "in_progress",
+      "note": "Two-way as a preview; issue #209 is open",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "JMAP-01": {
+      "title": "JMAP accounts",
+      "status": "done",
+      "note": "Reading, changes, sending and push are recorded as done",
+      "evidence": [
+        "ROADMAP.md, \"The browser build\" item 2: #226, #1074 and #1522 done",
+        "https://github.com/UCSLabs/mailcraft/issues/1014 closed as completed"
+      ],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "READ-01": {
+      "title": "Show designed mail faithfully",
+      "status": "in_progress",
+      "note": "The gap list calls it close, not exact",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "READ-02": {
+      "title": "Message list in columns",
+      "status": "in_progress",
+      "note": "Columns shipped in v0.17.0; issue #344 is open",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "READ-03": {
+      "title": "All accounts in one list",
+      "status": "done",
+      "note": "All Accounts is in the folder pane",
+      "evidence": [
+        "https://github.com/UCSLabs/mailcraft/issues/625 closed as completed",
+        "ROADMAP.md, \"After beta\" item 16: All Accounts in the folder pane (#625)"
+      ],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "READ-04": {
+      "title": "Snooze a message",
+      "status": "in_progress",
+      "note": "Shipped on desktop and in the browser in v0.20.0; JMAP server mail is left",
+      "evidence": [
+        "https://github.com/UCSLabs/mailcraft/releases/tag/v0.20.0"
+      ],
+      "updated_at": "2027-01-02T11:30:00+00:00"
+    },
+    "READ-05": {
+      "title": "Clean up and find mail in bulk",
+      "status": "planned",
+      "note": "Listed as missing in gap 17",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "READ-06": {
+      "title": "Focused Inbox",
+      "status": "planned",
+      "note": "Listed as missing in gap 17",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "READ-07": {
+      "title": "Take attachments out quickly",
+      "status": "in_progress",
+      "note": "Dragging works on Windows only; Quick Look is not started in the record",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "RULE-01": {
+      "title": "Rules and automatic replies on the server",
+      "status": "in_progress",
+      "note": "Microsoft accounts have both; more conditions and other servers are left",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "WRITE-01": {
+      "title": "Write and answer in rich text",
+      "status": "done",
+      "note": "Step R4 is recorded as done; testers' proof is part of BETA-02",
+      "evidence": [
+        "ROADMAP.md, step R4: Rich-text replies, signatures with a logo, Done"
+      ],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "WRITE-02": {
+      "title": "Send later and undo a send",
+      "status": "done",
+      "note": "Both are recorded as there",
+      "evidence": [
+        "https://github.com/UCSLabs/mailcraft/issues/950 closed as completed",
+        "ROADMAP.md, \"Features\", Writing mail: Delay Delivery and Undo Send are there (#950)"
+      ],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "WRITE-03": {
+      "title": "Spelling and grammar",
+      "status": "in_progress",
+      "note": "Spelling is done; grammar is open",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "WRITE-04": {
+      "title": "Warn before a risky send and report phishing",
+      "status": "in_progress",
+      "note": "Warnings are done; Report Phishing is missing",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "WRITE-05": {
+      "title": "Answer receipts",
+      "status": "planned",
+      "note": "Asking for receipts works; answering is missing",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "SAFE-01": {
+      "title": "Signed and encrypted mail",
+      "status": "in_progress",
+      "note": "Issue #30 is closed; the rest is in gap 16",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "SAFE-02": {
+      "title": "Keep the local mailbox encrypted",
+      "status": "done",
+      "note": "Shipped in v0.19.0, off unless turned on",
+      "evidence": [
+        "https://github.com/UCSLabs/mailcraft/pull/3159 merged 2026-12-23",
+        "https://github.com/UCSLabs/mailcraft/releases/tag/v0.19.0"
+      ],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "SEC-02": {
+      "title": "Meet the CASA and DASA security floor",
+      "status": "in_progress",
+      "note": "CASA assessment passed at AL1; the project's own table still has open rows",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "CAL-01": {
+      "title": "Calendar and meetings",
+      "status": "in_progress",
+      "note": "Done for Microsoft 365; thinner elsewhere",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "CAL-02": {
+      "title": "Find rooms and times over several days",
+      "status": "planned",
+      "note": "Find a Time covers one day today",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "CAL-03": {
+      "title": "Schedule view",
+      "status": "planned",
+      "note": "docs/calendar-parity.md marks it Later",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "ALERT-01": {
+      "title": "Reminders and new mail alerts",
+      "status": "in_progress",
+      "note": "Built and seen on Linux and macOS; the roadmap has no Windows report",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "PEOPLE-01": {
+      "title": "Contact groups and the directory",
+      "status": "in_progress",
+      "note": "An Exchange server's address list is searched; contact groups are missing",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "TASK-01": {
+      "title": "Tasks in step with Microsoft To Do",
+      "status": "in_progress",
+      "note": "Tasks are in step; My Day, repeats with To Do and the To-Do Bar are left",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "FILE-01": {
+      "title": "Import an Outlook .pst file",
+      "status": "done",
+      "note": "Import works, with a report",
+      "evidence": [
+        "https://github.com/UCSLabs/mailcraft/issues/815 closed as completed",
+        "docs/gaps.md, gap 12: .pst import (#815)"
+      ],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "FILE-02": {
+      "title": "Open .msg, .ost and .olm files",
+      "status": "planned",
+      "note": "Listed as missing in gap 12",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "PRINT-01": {
+      "title": "Print mail, calendars and contacts",
+      "status": "in_progress",
+      "note": "Printing shipped; preview and other calendar styles are left",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "LANG-01": {
+      "title": "MailCraft in more languages",
+      "status": "in_progress",
+      "note": "English is complete; the others are previews",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "LOOK-01": {
+      "title": "Colour schemes of your own",
+      "status": "planned",
+      "note": "Only accents and high contrast today",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "SIGN-01": {
+      "title": "Remember sign-ins on every system",
+      "status": "in_progress",
+      "note": "Seen on Windows; other systems still to be seen",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "PLAT-01": {
+      "title": "Signed builds that update themselves",
+      "status": "in_progress",
+      "note": "Windows is signed since v0.17.0; macOS is not",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "AGENT-01": {
+      "title": "Control by scripts and AI agents",
+      "status": "done",
+      "note": "The roadmap gives it 100% and no hours left",
+      "evidence": [
+        "ROADMAP.md, \"Features\", Agents: 100%, 0 hours left",
+        "docs/mcp.md and docs/control-protocol.md"
+      ],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "AND-01": {
+      "title": "Android app",
+      "status": "in_progress",
+      "note": "Reading, writing, notifications and both kinds of account are built, and v0.20.0 has an Android file to install",
+      "evidence": [
+        "https://github.com/UCSLabs/mailcraft/releases/tag/v0.20.0"
+      ],
+      "updated_at": "2027-01-02T11:30:00+00:00"
+    },
+    "WEB-01": {
+      "title": "Review the browser build",
+      "status": "planned",
+      "note": "The roadmap says it has not yet been reviewed in use",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "WEB-02": {
+      "title": "Microsoft accounts in the browser",
+      "status": "planned",
+      "note": "Not started in the record",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    },
+    "WEB-03": {
+      "title": "Gmail accounts in the browser",
+      "status": "planned",
+      "note": "Issue #233 is open",
+      "evidence": [],
+      "updated_at": "2026-12-31T09:59:10+00:00"
+    }
+  }
+}
