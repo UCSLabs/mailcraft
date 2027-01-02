@@ -1898,7 +1898,7 @@ pub(crate) fn left_sheet(app: &mut MailApp, ui: &mut Ui, t: &Tokens, fill: Color
 /// the list leaves free after its last row, which then ends inside the curve.
 pub(crate) fn rows_to_foot(app: &MailApp, ui: &Ui) -> (Rect, f32) {
     let mut rows = ui.available_rect_before_wrap();
-    let room = if foot_in_use(&app.session) { 0.0 } else { f32::from(SHEET_CORNER) - 1.0 };
+    let room = if foot_in_use(&app.session) || Tokens::get(ui.ctx()).cards { 0.0 } else { f32::from(SHEET_CORNER) - 1.0 };
     rows.max.y += room;
     (rows, room)
 }
