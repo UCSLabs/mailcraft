@@ -229,6 +229,7 @@ const LEFT_OUT: &[&str] = &[
     "listWidth",
     "microsoftClientId",
     "oldNamesEnded",
+    "optionsPage",
     "peopleAccountAddress",
     "peopleListWidth",
     "pictureDomains",

@@ -1256,8 +1256,8 @@ msgstr "Boven de statusbalk"
 msgid "Accent"
 msgstr "Accent"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 msgid "Accent Colour"
 msgstr "Accentkleur"
 
@@ -1344,9 +1344,15 @@ msgid "Account Problems"
 msgstr "Accountproblemen"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
 msgid "Account Settings"
 msgstr "Accountinstellingen"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Account information"
+msgstr "Accountgegevens"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1547,8 +1553,8 @@ msgstr "Een taak aan {address} toevoegen (deze wacht hier tot To Do is toegestaa
 msgid "Add a title"
 msgstr "Een titel toevoegen"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Add account"
 msgstr "Account toevoegen"
@@ -1775,6 +1781,12 @@ msgstr "Adressen waarnamens u mag verzenden"
 #, fuzzy
 msgid "Addresses, separated by semicolons"
 msgstr "Adressen, gescheiden door puntkomma's"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Advanced"
+msgstr "Geavanceerd"
 
 #. command label, interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
@@ -2482,8 +2494,8 @@ msgstr "Elke provider die IMAP aanbiedt. U meldt zich aan met een wachtwoord, of
 msgid "Anything still waiting to go to the server goes first: mail in the Outbox, and flags and moves made while you were offline. If MailCraft can't reach the server, the switch waits until it can."
 msgstr "Alles wat nog naar de server moet, gaat eerst: e-mail in Postvak UIT, en markeringen en verplaatsingen die u hebt gemaakt terwijl u offline was. Als MailCraft de server niet kan bereiken, wacht de overstap tot dat wel kan."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Appearance"
 msgstr "Weergave"
@@ -3341,6 +3353,12 @@ msgid "Back online"
 msgstr "Weer online"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Back to File"
+msgstr "Terug naar Bestand"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Back to Message"
@@ -3486,7 +3504,7 @@ msgid "Bookmark"
 msgstr "Bladwijzer"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bottom"
 msgstr "Onder"
@@ -4229,6 +4247,12 @@ msgstr "Gewijzigd op de server"
 msgid "Changed: saved when you choose another signature or leave this page."
 msgstr "Gewijzigd: wordt opgeslagen wanneer u een andere handtekening kiest of deze pagina verlaat."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Changes apply right away."
+msgstr "Wijzigingen worden direct toegepast."
+
 #. what a command says
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
@@ -4552,6 +4576,12 @@ msgstr "Kies eerst een account."
 #, fuzzy
 msgid "Choose default signatures"
 msgstr "Standaardhandtekeningen kiezen"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Choose the account this page is about"
+msgstr "Het account kiezen waarover deze pagina gaat"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -5178,7 +5208,7 @@ msgstr ""
 "kopiëren"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
 msgid "Copy Diagnostics"
 msgstr "Diagnose kopiëren"
 
@@ -5739,6 +5769,12 @@ msgstr "Donkere pagina in het donkere thema"
 #, fuzzy
 msgid "Dark theme"
 msgstr "Donker thema"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Dark theme greys"
+msgstr "Grijstinten van het donkere thema"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
@@ -7593,7 +7629,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Er zijn nog minder dan twee van deze contactpersonen, dus er is niets om samen te voegen."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 msgid "File"
 msgstr "Bestand"
 
@@ -9193,6 +9229,12 @@ msgid "How many messages each folder holds and the space they take"
 msgstr "Hoeveel berichten elke map bevat en hoeveel ruimte ze innemen"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "How the dark theme is drawn."
+msgstr "Hoe het donkere thema wordt getekend."
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "How this account signs was saved, but whether it encrypts couldn't be changed."
@@ -10298,10 +10340,28 @@ msgid "Its messages, attachments, settings and remembered sign-in go with it, an
 msgstr "De berichten, bijlagen, instellingen en de onthouden aanmelding gaan mee, en ook de agenda, contactpersonen, taken en werktijden die van de server kwamen."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Its name and address. Removing it takes its mail off this computer."
+msgstr "De naam en het adres. Als u het verwijdert, verdwijnt de e-mail ervan van deze computer."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Its name is a link to {place}, and nothing is there. If your mailbox was there, put the folder or file back. To begin a new mailbox, remove the link."
 msgstr "De naam is een koppeling naar {place}, en daar is niets. Als uw postvak daar was, zet de map of het bestand dan terug. Verwijder de koppeling om een nieuw postvak te beginnen."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Its name, its servers and its sign-in. Removing it takes its mail off this computer; nothing on the server changes."
+msgstr "De naam, de servers en de aanmelding. Als u het verwijdert, verdwijnt de e-mail ervan van deze computer; op de server verandert niets."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Its name, its sign-in and the mail it keeps offline. Removing it takes its mail off this computer; nothing on the server changes."
+msgstr "De naam, de aanmelding en de e-mail die het offline bewaart. Als u het verwijdert, verdwijnt de e-mail ervan van deze computer; op de server verandert niets."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -11369,6 +11429,12 @@ msgid "Mail moves and copies between a shared mailbox and its own account's mail
 msgstr "E-mail kan alleen worden verplaatst en gekopieerd tussen een gedeeld postvak en de postvakken van het eigen account: verplaats die daarnaartoe, of naar een map op deze computer"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mail on This Computer"
+msgstr "E-mail op deze computer"
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "Mail on the servers is not touched."
@@ -11936,6 +12002,12 @@ msgid "Make an Item from a Message"
 msgstr "Een item maken van een bericht"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Make and change your signatures"
+msgstr "Uw handtekeningen maken en wijzigen"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Make it repeat…"
@@ -12269,6 +12341,12 @@ msgstr "Uit \"{name}\" verwijderde berichten staan nog in \"{trash}\""
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 msgid "Messages from Sender"
 msgstr "Berichten van de afzender"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Messages in the dark theme"
+msgstr "Berichten in het donkere thema"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -14868,6 +14946,12 @@ msgid "Older Mail by Month and Year"
 msgstr "Oudere e-mail per maand en jaar"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Older mail keeps its headers and a preview, and downloads when you open it. It stays on the server."
+msgstr "Oudere e-mail behoudt de kopregels en een voorbeeld, en wordt gedownload wanneer u deze opent. Deze blijft op de server staan."
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Oldest on top"
@@ -15485,6 +15569,12 @@ msgid "Open a message you sent as a new one"
 msgstr "Een bericht dat u hebt verzonden, openen als een nieuw bericht"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Open a shared mailbox under this account"
+msgstr "Een gedeeld postvak openen onder dit account"
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Open an Encrypted Mailbox"
@@ -15752,6 +15842,12 @@ msgstr "Opent in je pdf-viewer, om daar af te drukken"
 #, fuzzy
 msgid "Opens it by their address, on this computer only: it won't appear in Outlook or on your other devices"
 msgstr "Opent die op diens adres, alleen op deze computer: die verschijnt niet in Outlook of op uw andere apparaten"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Opens the pages of Options"
+msgstr "Opent de pagina's van Opties"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/scheduling.rs
@@ -16650,8 +16746,8 @@ msgstr[1] "{n} pagina's afdrukken op {printer}"
 msgid "Print…"
 msgstr "Afdrukken…"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Privacy"
 msgstr "Privacy"
@@ -16937,6 +17033,12 @@ msgstr "Accounts lezen van GNOME…"
 #, fuzzy
 msgid "Reading from the server"
 msgstr "Wordt van de server gelezen"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Reading pane"
+msgstr "Leesvenster"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -17776,7 +17878,7 @@ msgstr ""
 "melden"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 msgid "Report a Problem"
 msgstr "Een probleem melden"
 
@@ -18031,7 +18133,7 @@ msgid "Rich text"
 msgstr "Tekst met opmaak"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Right"
 msgstr "Rechts"
@@ -18054,7 +18156,7 @@ msgid "Rule Changes to Send"
 msgstr "Regelwijzigingen om te verzenden"
 
 #. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/unconfirmed.rs
 msgid "Rules"
 msgstr "Regels"
 
@@ -18646,6 +18748,12 @@ msgstr "Zeg alleen ja als u de agent hierom hebt gevraagd. Tekst in een bericht 
 #, fuzzy
 msgid "Says what you and your organisation's administrator can do, and lets an administrator approve MailCraft on Microsoft's page from here."
 msgstr "Geeft aan wat u en de beheerder van uw organisatie kunnen doen, en laat een beheerder MailCraft vanaf hier goedkeuren op de pagina van Microsoft."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Scales the ribbon, panes and dialogs."
+msgstr "Schaalt het lint, de vensters en de dialoogvensters."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -19764,6 +19872,12 @@ msgid "Shared Calendars"
 msgstr "Gedeelde agenda's"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Shared Mailboxes"
+msgstr "Gedeelde postvakken"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Shared Mailboxes and Calendars"
@@ -20541,7 +20655,7 @@ msgid "Signature from File"
 msgstr "Handtekening uit bestand"
 
 #. android, command label, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
 msgid "Signatures"
 msgstr "Handtekeningen"
 
@@ -20938,6 +21052,12 @@ msgstr "Ordenen"
 #, fuzzy
 msgid "Sort by"
 msgstr "Sorteren op"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Sort, flag or move mail as it arrives, or answer it"
+msgstr "E-mail bij binnenkomst sorteren, markeren of verplaatsen, of beantwoorden"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -21503,6 +21623,12 @@ msgstr "System"
 #, fuzzy
 msgid "System default"
 msgstr "Systeemstandaard"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "System follows your computer's light or dark setting."
+msgstr "De systeeminstelling volgt de lichte of donkere instelling van uw computer."
 
 #. interface, ribbon
 #: crates/ui-egui/src/credits.rs crates/ui-egui/src/ribbon.rs
@@ -23590,6 +23716,12 @@ msgid "The name the calendar gives itself"
 msgstr "De naam die de agenda zichzelf geeft"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The name the folder pane shows for this shared mailbox, and its colour. Removing it closes it and the mail kept for it here."
+msgstr "De naam die het mappenvenster voor dit gedeelde postvak toont, en de kleur ervan. Als u het verwijdert, wordt het gesloten en verdwijnt de e-mail die er hier voor bewaard wordt."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The name the outgoing server knows you by"
@@ -24853,8 +24985,8 @@ msgstr "De {n} gedeelde postvakken die hiermee zijn geopend, worden ook van dit 
 msgid "Their details are the same; the kept contact loses nothing."
 msgstr "De gegevens zijn hetzelfde; de behouden contactpersoon verliest niets."
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 msgid "Theme"
 msgstr "Thema"
 
@@ -28280,6 +28412,12 @@ msgid "Write your signature"
 msgstr "Schrijf uw handtekening"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Writing in the dark theme"
+msgstr "Schrijven in het donkere thema"
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Writing the mailbox in the clear…"
@@ -28725,6 +28863,12 @@ msgstr "Uw postvak is hersteld"
 #, fuzzy
 msgid "Your name"
 msgstr "Uw naam"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Your name and details under the mail you write: one for new mail and one for replies and forwards"
+msgstr "Uw naam en gegevens onder de e-mail die u schrijft: één voor nieuwe e-mail en één voor antwoorden en doorgestuurde berichten"
 
 #. interface
 #: crates/ui-egui/src/organisation.rs

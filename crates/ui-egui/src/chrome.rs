@@ -523,7 +523,12 @@ fn account_button(app: &mut MailApp, ui: &mut Ui, side: f32) {
     let tip = if address.email.is_empty() { tl!("No account yet: File › Add Account").to_string() } else { address.full() };
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &tip));
     if resp.on_hover_text(tip).clicked() {
-        let _ = app.run("ui.backstage", json!({"value": true, "page": "info"}));
+        // File › Info on the account it shows, when there is one.
+        let params = match me.map(|a| a.id) {
+            Some(id) => json!({"value": true, "page": "info", "account": id}),
+            None => json!({"value": true, "page": "info"}),
+        };
+        let _ = app.run("ui.backstage", params);
     }
 }
 
@@ -568,7 +573,7 @@ fn card_button(ui: &mut Ui, app: &mut MailApp, icon: &str, tip: &str, id: &str) 
 
 /// The card look's title bar ([`Tokens::cards`]): the tabs at its left, the search box in its
 /// middle, and at its right Send/Receive, Undo, Redo, Search commands, Report a Problem and the
-/// account. Copy Diagnostics is on the Help tab.
+/// account. Copy Diagnostics is on File's column and the Help tab.
 fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     egui::Panel::top("title_bar")
         .exact_size(CARD_TITLE_BAR)
