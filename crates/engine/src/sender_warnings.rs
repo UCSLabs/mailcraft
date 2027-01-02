@@ -273,9 +273,14 @@ pub(crate) fn newly_in(before: &Mailbox, after: &Mailbox, into: &HashSet<Id>, wa
     found
 }
 
-/// How much of an `Authentication-Results` header a fingerprint reads: the rules read
-/// no more than this of it (`auth_results`, 4,000 characters), and it is hashed for every row.
-const MAX_RESULTS_HASHED: usize = 4_096;
+/// How many bytes of each `Authentication-Results` header a fingerprint reads: enough to span the
+/// 4,000 characters the rules read of one (`auth_results`) even when every one is four bytes of
+/// UTF-8, so the hashed range always covers the parser-visible range; an ordinary header, whose
+/// characters are one byte, is far shorter and costs no more. Hashed for every row: `header_entries`
+/// stops at `auth_results::MAX_HEADERS_READ` in every case (a mailbox file or a `sync.apply` result
+/// included, not only mail read from a message, which has far fewer — the mime reader keeps at most
+/// 200 header fields and 64 KiB), so the number of rows, and the work, is bounded.
+const MAX_RESULTS_HASHED: usize = 16_000;
 
 /// What a message's warnings were worked out from: who sent it, where it is and the server of
 /// its account, what that server said, and whether its body is here. The body's links are
@@ -286,11 +291,33 @@ const MAX_RESULTS_HASHED: usize = 4_096;
 fn fingerprint(m: &Message, account: Option<&Account>, vouched: Option<bool>, rev: u64) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (m.id, m.account, m.folder, &m.from.name, &m.from.email, m.uid == 0 && m.server.is_none()).hash(&mut hasher);
-    account.map(|a| (a.kind, a.incoming.as_ref().map(|server| &server.host))).hash(&mut hasher);
-    // (Every one of them: a provider's verdict may be in a lower one than the topmost.)
-    for v in m.header_values("Authentication-Results") {
-        v.as_bytes().get(..MAX_RESULTS_HASHED).unwrap_or(v.as_bytes()).hash(&mut hasher);
+    account.map(|a| (a.kind, a.incoming.as_ref().map(|server| &server.host), a.trusted_servers())).hash(&mut hasher);
+    // Whether a server's verdict and its hop can be read turns on how the message was split
+    // ([`auth_results::named_run`], [`above_named_hop`], [`provider_block`]) and on the stamp flags
+    // that gate the own-server and Exchange Online vouch ([`above_intake`] reads `headers_cut`,
+    // [`internal`] reads `fresh_stamps`): a message re-synced with any of these changed must refresh
+    // its warnings, or a stale vouch could outlast the reason for it.
+    (m.hops_kept, m.results_hop_kept, m.results_ends_kept, m.results_asides_kept, m.fresh_stamps, m.headers_cut).hash(&mut hasher);
+    // Every Authentication-Results header — its text (bounded), its length and its place among the
+    // headers — in order, not only the first and not only the first 64: the rules read past the
+    // first (a named run and `dmarc_failed`) up to `auth_results::MAX_HEADERS_READ`, so a later
+    // one's text or place changing must refresh the row too, or a stale verdict could outlast its
+    // reason. A value longer than the bound changes where the parser stops reading it (`whole`)
+    // with the same leading bytes; and a line taken out between two results (a meeting answer,
+    // #2198) joins their run without touching any value: both caught here. `header_entries` stops
+    // at `auth_results::MAX_HEADERS_READ` in every case, so every one is hashed, not a capped
+    // prefix; mail read from a message has far fewer.
+    let mut count = 0usize;
+    for (at, v) in m.header_entries("Authentication-Results") {
+        count = count.saturating_add(1);
+        (at, v.len(), v.as_bytes().get(..MAX_RESULTS_HASHED).unwrap_or(v.as_bytes())).hash(&mut hasher);
     }
+    // The number of results, so adding or removing one refreshes the row even when the others are
+    // unchanged.
+    count.hash(&mut hasher);
+    // Whether the owner's server vouches ([`auth_results::vouched`], worked out each time as it
+    // reads more of the header than is hashed above), and when it doesn't the mailbox revision,
+    // since a copy in Sent Items that makes it vouch may come or go (#2198 keeps ours and main's).
     (vouched, if vouched == Some(false) { rev } else { 0 }).hash(&mut hasher);
     (m.body.html.as_ref().map(String::len), m.body_is_kept()).hash(&mut hasher);
     hasher.finish()

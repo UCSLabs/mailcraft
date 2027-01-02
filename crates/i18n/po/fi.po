@@ -109,6 +109,12 @@ msgstr "”{name}” kuuluu sarjaan. Tarkoitatko vain päivän {day} tapahtumaa 
 msgid "\"{name}\" isn't a category kept on this computer only"
 msgstr "”{name}” ei ole vain tällä tietokoneella säilytettävä luokka"
 
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "\"{name}\" isn't a server's name"
+msgstr "”{name}” ei ole palvelimen nimi"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -1360,7 +1366,7 @@ msgid "Account Problems"
 msgstr "Tilien ongelmat"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "Tilin asetukset"
@@ -3478,6 +3484,12 @@ msgstr "Piilokopio: {names}"
 #, fuzzy
 msgid "Be careful with this message."
 msgstr "Ole varovainen tämän viestin kanssa."
+
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "Because your incoming server changed, saving will remove these names: they are trusted only for the server your mail already passed through. If your mail still passes another server first, add the names again after you have set the new incoming server."
+msgstr "Koska saapuvan postin palvelin vaihtui, tallentaminen poistaa nämä nimet: niihin luotetaan vain sen palvelimen osalta, jonka kautta postisi on jo kulkenut. Jos postisi kulkee edelleen ensin toisen palvelimen kautta, lisää nimet uudelleen, kun olet määrittänyt uuden saapuvan postin palvelimen."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -7792,7 +7804,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Näistä yhteystiedoista on jäljellä alle kaksi, joten yhdistettävää ei ole."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/trusted_servers.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "Tiedosto"
@@ -9526,6 +9538,12 @@ msgstr "Jos Googlen sivulla lukee, ettei asetus ole käytettävissä, joko kaksi
 #, fuzzy
 msgid "If another computer shares this folder, let it finish and let the folder be brought up to date first. If you put a file back from a backup, or aren't sure, move them aside: they are renamed where they are, and nothing is lost."
 msgstr "Jos toinen tietokone jakaa tämän kansion, anna sen ensin valmistua ja anna kansion päivittyä. Jos palautat tiedoston varmuuskopiosta tai et ole varma, siirrä ne syrjään: ne nimetään uudelleen paikoillaan, eikä mitään menetetä."
+
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "If another server, such as a mail filter, receives your mail before yours does, enter the name its Authentication-Results header starts with. What it says of a sender is then believed when its header is the topmost one, so add only a server that all your mail passes through."
+msgstr "Jos jokin toinen palvelin, kuten postisuodatin, vastaanottaa postisi ennen omaa palvelintasi, kirjoita nimi, jolla sen Authentication-Results-otsake alkaa. Sen tietoihin lähettäjästä luotetaan silloin, kun sen otsake on ylimpänä, joten lisää vain palvelin, jonka kautta kaikki postisi kulkee."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -16169,6 +16187,12 @@ msgstr "Muu sähköpostitili (IMAP)"
 msgid "Other people's calendars can be opened under a Microsoft work or school account"
 msgstr "Muiden kalentereita voi avata Microsoftin työ- tai koulutilillä"
 
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "Other servers that receive your mail"
+msgstr "Muut postisi vastaanottavat palvelimet"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 #, fuzzy
@@ -20000,6 +20024,12 @@ msgid "Server checks"
 msgstr "Palvelintarkistukset"
 
 #. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "Server names, separated by commas"
+msgstr "Palvelinten nimet pilkuilla eroteltuina"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Server settings"
@@ -20022,6 +20052,12 @@ msgstr "Määritä organisaation toimialueet"
 #, fuzzy
 msgid "Set Sender Addresses"
 msgstr "Määritä lähettäjäosoitteet"
+
+#. command label
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "Set Trusted Servers"
+msgstr "Määritä luotetut palvelimet"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23496,6 +23532,12 @@ msgid "The incoming mail server isn't a host name (letters, digits, dots and das
 msgstr "Saapuvan postin palvelin ei ole palvelinnimi (kirjaimia, numeroita, pisteitä ja yhdysmerkkejä)"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The incoming server was changed elsewhere while these settings were open. Reopen the account settings before choosing servers to trust for it."
+msgstr "Saapuvan postin palvelin vaihdettiin muualla, kun nämä asetukset olivat auki. Avaa tilin asetukset uudelleen, ennen kuin valitset sille luotettavat palvelimet."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
@@ -26831,6 +26873,12 @@ msgstr "Tämä kopioitiin toisesta postilaatikosta kuin nyt avoinna olevasta"
 msgid "This weekend"
 msgstr "Tänä viikonloppuna"
 
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "This works only if that server also adds a Received header under the same name. Don't enter a name your own mail server uses. Mail already on this computer may stay unconfirmed until it is downloaded again. If new mail stays unconfirmed too, remove the name."
+msgstr "Tämä toimii vain, jos kyseinen palvelin lisää myös Received-otsakkeen samalla nimellä. Älä kirjoita nimeä, jota oma postipalvelimesi käyttää. Tällä tietokoneella jo oleva posti voi pysyä vahvistamattomana, kunnes se ladataan uudelleen. Jos myös uusi posti jää vahvistamatta, poista nimi."
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -27246,6 +27294,12 @@ msgstr "Luota tähän varmenteeseen tällä tilillä"
 #, fuzzy
 msgid "Trust this server's certificate?"
 msgstr "Luotetaanko tämän palvelimen varmenteeseen?"
+
+#. command label
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "Trusted Servers"
+msgstr "Luotetut palvelimet"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -30025,6 +30079,12 @@ msgstr "tiliä ei voi sijoittaa itsensä edelle"
 msgid "an account has {max} sender addresses at most"
 msgstr "tilillä on enintään {max} lähettäjän osoitetta"
 
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "an account names {max} servers at most"
+msgstr "tilille voi nimetä enintään {max} palvelinta"
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -31337,7 +31397,7 @@ msgid "no account with id {account}"
 msgstr "ei tiliä tunnuksella {account}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/trusted_servers.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "ei tiliä tunnuksella {id}"
@@ -31773,6 +31833,12 @@ msgstr "täällä vain Exchange-palvelintilillä on online-arkisto"
 #, fuzzy
 msgid "only an IMAP account sends from other addresses"
 msgstr "vain IMAP-tili lähettää muista osoitteista"
+
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "only an IMAP account whose incoming server isn't at Microsoft names servers"
+msgstr "vain IMAP-tilille, jonka saapuvan postin palvelin ei ole Microsoftilla, voi nimetä palvelimia"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs

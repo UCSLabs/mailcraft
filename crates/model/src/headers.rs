@@ -13,8 +13,9 @@
 //! ([`HeaderBlock::kept`]).
 //!
 //! What is read by name is [`WORKING`] (and MailCraft's own `X-MailCraft-…` notes, the hop at
-//! which Exchange Online took the mail in, and the topmost hops down to the one at which the
-//! receiving server took it in, which a sender check places its verdict by): a name read anywhere
+//! which Exchange Online took the mail in, the topmost hops down to the one at which the
+//! receiving server took it in, which a sender check places its verdict by, the hops above the
+//! topmost result and one below it by the server that wrote it): a name read anywhere
 //! that isn't in it would never be found, which a test holds to.
 
 use std::sync::Arc;
@@ -304,9 +305,10 @@ pub fn split(all: Vec<(String, String)>) -> (Vec<(String, String)>, HeaderBlock)
     // The topmost `Received` hops stay, down to the one at which the receiving server took the
     // mail in (the first that is no hop to the mailbox store): the server's own verdict is read by
     // where it stands among them (`auth_results`). The ones below are anybody's to write.
-    // lean: kept for every account (one or two lines, ~250 B each, per message in memory), though
-    // only one at a server of its own reads them; keep them only for such an account's mail if a
-    // large mailbox's memory (mailbox_bench) says it matters.
+    // lean: the kept hops are few (the intake rule keeps the store hops and the first hop after
+    // them, and the other hops above a result are capped below), ~250 B each, per message in
+    // memory, though only one at a server of its own reads them; keep them only for such an
+    // account's mail if a large mailbox's memory (mailbox_bench) says it matters.
     let mut intake = false;
     // The line that ends a run of `Authentication-Results` stays too, whatever it is: a provider
     // that writes one per check is read by its run of them (`auth_results`), and with the line
@@ -314,17 +316,51 @@ pub fn split(all: Vec<(String, String)>) -> (Vec<(String, String)>, HeaderBlock)
     // writes among its results ([`RESULTS_ASIDE`]), which the run is read past, and the line after
     // them (#2706).
     let mut after_results = false;
+    // The topmost hops above the topmost result stay too, and below it the first that may be a hop
+    // of the server that wrote it: a server the owner names is placed by them
+    // (`auth_results::named_run`). The ones above are capped at `MAX_DELIVERY_HOPS + 2`: the
+    // placement reads at most that many (delivery hops plus one own hop), so a message with more
+    // above the result already isn't believed, and a sender who writes a long run of `Received`
+    // lines above a result can't grow the working headers (held in memory for the whole mailbox and
+    // written to the mailbox file) past the cap. The rest go to the block and come back through
+    // `merge`.
+    let results_at = all.iter().position(|(name, _)| name.eq_ignore_ascii_case("Authentication-Results"));
+    let results_by = results_at.and_then(|at| all.get(at)).and_then(|(_, value)| crate::auth_results::authserv_id(value));
+    let mut own_hop_kept = false;
+    let mut hops_above = 0usize;
     for (at, (name, value)) in all.into_iter().enumerate() {
         let one = serde_json::to_vec(&(at, &name, &value)).map_or(usize::MAX, |b| b.len()).saturating_add(1);
         let hop = !intake && name.eq_ignore_ascii_case("Received");
         if hop {
             intake = !crate::auth_results::is_delivery_hop(&value);
         }
+        let mut results_hop = false;
+        if let Some(results_at) = results_at.filter(|_| name.eq_ignore_ascii_case("Received")) {
+            // Count every hop above the result, kept or not, so the cap stays stable across the
+            // message; keep only the first `MAX_DELIVERY_HOPS + 2` of them.
+            let above = at < results_at;
+            let kept_above = above && hops_above < crate::auth_results::MAX_DELIVERY_HOPS + 2;
+            if above {
+                hops_above = hops_above.saturating_add(1);
+            }
+            let below = at > results_at
+                && !own_hop_kept
+                && results_by.is_some()
+                && crate::auth_results::received_by(&value).as_deref() == results_by.as_deref();
+            own_hop_kept |= below;
+            results_hop = kept_above || below;
+        }
         let results = name.eq_ignore_ascii_case("Authentication-Results");
         let follows = std::mem::replace(&mut after_results, false);
         after_results = in_results_run(follows, results, &name);
         let ends_results = follows && !results;
-        if hop || ends_results || is_working(&name, &value) || block.len() >= MAX_BLOCK_LINES || size.saturating_add(one) > MAX_HEADER_BLOCK {
+        if hop
+            || results_hop
+            || ends_results
+            || is_working(&name, &value)
+            || block.len() >= MAX_BLOCK_LINES
+            || size.saturating_add(one) > MAX_HEADER_BLOCK
+        {
             working.push((name, value));
         } else {
             size = size.saturating_add(one);
@@ -371,6 +407,19 @@ impl Message {
             .take(crate::auth_results::MAX_HEADERS_READ)
             .filter(move |(have, _)| have.eq_ignore_ascii_case(name))
             .map(|(_, value)| value.as_str())
+    }
+
+    /// Each header line named `name` that stays on the message, with its place among the message's
+    /// headers, within the bound the verdict rules read ([`auth_results::MAX_HEADERS_READ`]). The
+    /// place tells a result whose run-separator was taken out in a session (a line removed between
+    /// two of them joins their run) from one whose run is unchanged (`engine::sender_warnings`).
+    pub fn header_entries<'a>(&'a self, name: &'a str) -> impl Iterator<Item = (usize, &'a str)> + 'a {
+        self.headers
+            .iter()
+            .take(crate::auth_results::MAX_HEADERS_READ)
+            .enumerate()
+            .filter(move |(_, (have, _))| have.eq_ignore_ascii_case(name))
+            .map(|(at, (_, value))| (at, value.as_str()))
     }
 
     /// Whether a header line named `name` stays on the message.

@@ -4390,7 +4390,11 @@ impl Session {
     /// on a server). Mail not split with its hops kept ([`Message::hops_kept`], #2059) leaves its
     /// verdicts and Exchange's stamps behind, as a copy put on another server does: its block may
     /// be one lost (unreadable, read as none, or split again without it) with the server's hop
-    /// in it, and read back as fresh mail its verdicts would stand above a sender's hop.
+    /// in it, and read back as fresh mail its verdicts would stand above a sender's hop. So does mail
+    /// some of whose header was left out ([`Message::headers_cut`]), and mail split without the hop
+    /// of a server the owner named ([`Message::results_hop_kept`], #2198): that hop may be the lost
+    /// one, and the same trust check reads `Authentication-Results` only with it
+    /// ([`mailcraft_model::auth_results::above_named_hop`]), so what it will not trust is not kept.
     ///
     /// One that says what stands in place of its text ([`crate::says_unavailable`]) is an error: in
     /// a copy of a mailbox nothing else marks it.
@@ -4402,7 +4406,7 @@ impl Session {
                 subject = crate::cmd::compose::subject_of(&m)
             ));
         }
-        if m.hops_kept {
+        if m.hops_kept && m.results_hop_kept && !m.headers_cut {
             return Ok(m);
         }
         let mut copy = Message::clone(&m);

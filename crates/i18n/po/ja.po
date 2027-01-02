@@ -108,6 +108,12 @@ msgstr "「{name}」は定期的なアイテムの 1 件です。{day}のこの�
 msgid "\"{name}\" isn't a category kept on this computer only"
 msgstr "「{name}」はこのコンピューターだけに保存される分類項目ではありません"
 
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "\"{name}\" isn't a server's name"
+msgstr "「{name}」はサーバー名ではありません"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -1356,7 +1362,7 @@ msgid "Account Problems"
 msgstr "アカウントの問題"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "アカウント設定"
@@ -3468,6 +3474,12 @@ msgstr "BCC: {names}"
 #, fuzzy
 msgid "Be careful with this message."
 msgstr "このメッセージには注意してください。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "Because your incoming server changed, saving will remove these names: they are trusted only for the server your mail already passed through. If your mail still passes another server first, add the names again after you have set the new incoming server."
+msgstr "受信サーバーが変更されたため、保存するとこれらの名前は削除されます。これらは、メールがすでに経由していたサーバーに対してのみ信頼されるものです。メールが引き続き別のサーバーを先に経由する場合は、新しい受信サーバーを設定した後で、名前を追加し直してください。"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -7772,7 +7784,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "これらの連絡先のうち、残っているものが 2 件未満のため、統合するものがありません。"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/trusted_servers.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "ファイル"
@@ -9504,6 +9516,12 @@ msgstr "Google のページにこの設定は使用できないと表示され�
 #, fuzzy
 msgid "If another computer shares this folder, let it finish and let the folder be brought up to date first. If you put a file back from a backup, or aren't sure, move them aside: they are renamed where they are, and nothing is lost."
 msgstr "別のコンピューターがこのフォルダーを共有している場合は、先にその処理を終わらせ、フォルダーが最新になるのを待ってください。バックアップからファイルを戻した場合や、よくわからない場合は、別名で取り置いてください。その場で名前が変わるだけで、何も失われません。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "If another server, such as a mail filter, receives your mail before yours does, enter the name its Authentication-Results header starts with. What it says of a sender is then believed when its header is the topmost one, so add only a server that all your mail passes through."
+msgstr "メールフィルターなど、別のサーバーがあなたより先にメールを受信する場合は、そのサーバーの Authentication-Results ヘッダーの先頭にある名前を入力してください。そのヘッダーが一番上にある場合、送信者についての判定内容が信用されるようになります。そのため、すべてのメールが経由するサーバーだけを追加してください。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -16139,6 +16157,12 @@ msgstr "その他のメール アカウント (IMAP)"
 msgid "Other people's calendars can be opened under a Microsoft work or school account"
 msgstr "他の人の予定表は、Microsoft の職場または学校アカウントで開けます"
 
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "Other servers that receive your mail"
+msgstr "メールを受信するその他のサーバー"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 #, fuzzy
@@ -19966,6 +19990,12 @@ msgid "Server checks"
 msgstr "サーバーによる確認"
 
 #. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "Server names, separated by commas"
+msgstr "サーバー名（カンマ区切り）"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Server settings"
@@ -19988,6 +20018,12 @@ msgstr "組織のドメインを設定"
 #, fuzzy
 msgid "Set Sender Addresses"
 msgstr "差出人アドレスの設定"
+
+#. command label
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "Set Trusted Servers"
+msgstr "信頼するサーバーを設定"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23458,6 +23494,12 @@ msgid "The incoming mail server isn't a host name (letters, digits, dots and das
 msgstr "受信メール サーバーがホスト名ではありません (英字、数字、ドット、ハイフンのみ)"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The incoming server was changed elsewhere while these settings were open. Reopen the account settings before choosing servers to trust for it."
+msgstr "この設定を開いている間に、受信サーバーが別の場所で変更されました。信頼するサーバーを選ぶ前に、アカウント設定を開き直してください。"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
@@ -26772,6 +26814,12 @@ msgstr "現在開いているメールボックスとは別のメールボック
 msgid "This weekend"
 msgstr "今週末"
 
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "This works only if that server also adds a Received header under the same name. Don't enter a name your own mail server uses. Mail already on this computer may stay unconfirmed until it is downloaded again. If new mail stays unconfirmed too, remove the name."
+msgstr "これは、そのサーバーが同じ名前で Received ヘッダーも追加する場合にのみ機能します。ご自身のメールサーバーが使用している名前は入力しないでください。このコンピューターにすでにあるメールは、再ダウンロードされるまで未確認のままになることがあります。新着メールも未確認のままになる場合は、その名前を削除してください。"
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -27187,6 +27235,12 @@ msgstr "このアカウントでこの証明書を信頼する"
 #, fuzzy
 msgid "Trust this server's certificate?"
 msgstr "このサーバーの証明書を信頼しますか?"
+
+#. command label
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "Trusted Servers"
+msgstr "信頼するサーバー"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -29956,6 +30010,12 @@ msgstr "アカウントを自分自身の前に置くことはできません"
 msgid "an account has {max} sender addresses at most"
 msgstr "1 つのアカウントに設定できる差出人アドレスは最大 {max} 件です"
 
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "an account names {max} servers at most"
+msgstr "1 つのアカウントに指定できるサーバー名は最大 {max} 件です"
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -31262,7 +31322,7 @@ msgid "no account with id {account}"
 msgstr "ID {account}のアカウントはありません"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/trusted_servers.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "ID {id}のアカウントはありません"
@@ -31698,6 +31758,12 @@ msgstr "ここでオンライン アーカイブがあるのは Exchange サー�
 #, fuzzy
 msgid "only an IMAP account sends from other addresses"
 msgstr "他のアドレスから送信できるのは IMAP アカウントのみです"
+
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "only an IMAP account whose incoming server isn't at Microsoft names servers"
+msgstr "サーバー名を指定できるのは、受信サーバーが Microsoft 以外の IMAP アカウントのみです"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs

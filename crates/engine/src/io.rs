@@ -519,6 +519,7 @@ pub fn parse_unfiled(name: &str, bytes: &[u8]) -> Result<mailcraft_model::Messag
     m.hops_kept = false;
     m.results_ends_kept = false;
     m.results_asides_kept = false;
+    m.results_hop_kept = false;
     (m.id, m.uid, m.folder, m.draft, m.read) = (0, 0, 0, false, true);
     (m.server, m.synced) = (None, None);
     if m.received == 0 {
@@ -897,6 +898,7 @@ fn from_a_file(m: &mut mailcraft_model::Message) {
     m.hops_kept = false;
     m.results_ends_kept = false;
     m.results_asides_kept = false;
+    m.results_hop_kept = false;
     // Only a message opened from a file keeps that file's SHA-256 (`import_opened`).
     m.remove_header(OPENED_FROM);
 }

@@ -9,7 +9,7 @@
 //!
 //! The people, hosts and addresses are invented.
 
-use mailcraft_model::auth_results::{failed_check, vouched};
+use mailcraft_model::auth_results::{Failed, failed_check, vouched};
 use mailcraft_model::sync::{FolderDelta, FolderListing, GraphFolder, GraphMailResult, MessageOutcome, PlaceDone, Placed, RemoteFlags, SyncResult};
 use mailcraft_model::{Address, FolderKind, Id, JunkList, Message};
 use mailcraft_pst::test_writer::{self as w, FileSpec, FolderSpec, Layout, MessageSpec};
@@ -246,9 +246,10 @@ fn mail_from_a_file_is_never_taken_for_mail_whose_hops_its_server_kept() {
     for id in ids {
         let m = w.s.mailbox.message(id).unwrap();
         assert!(m.headers.iter().any(|(name, _)| name == "Received"), "{}: {:?}", m.subject, m.headers);
-        assert!(!m.hops_kept, "{}", m.subject);
+        assert!(!m.hops_kept && !m.results_hop_kept, "{}", m.subject);
     }
-    assert!(!crate::io::parse_unfiled("d.eml", eml("looked at").as_bytes()).unwrap().hops_kept);
+    let looked = crate::io::parse_unfiled("d.eml", eml("looked at").as_bytes()).unwrap();
+    assert!(!looked.hops_kept && !looked.results_hop_kept);
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -283,4 +284,83 @@ fn mail_from_a_file_put_on_a_server_by_mailcraft_is_not_vouched_for_by_what_it_s
 fn mail_its_server_delivered_stays_vouched_for() {
     let w = world(vec![delivered(1, "delivered", &[("Authentication-Results", OWN_PASS)])], Vec::new());
     assert!(trusted(&w.s, titled(&w.s, "delivered")));
+}
+
+/// A sender can pad a message with long folded lines so the reader cannot keep the header whole
+/// ([`Message::headers_cut`]): the genuine intake hop is dropped from what is kept and a forged
+/// `Authentication-Results` is left on top, where its place would otherwise read as the server's
+/// own word. A cut message is never vouched for — its place can no longer tell the server's word
+/// from a sender's, so trust is only ever lost by a cut, never gained.
+#[test]
+fn a_cut_message_is_never_vouched_for() {
+    let mut s = Session::empty();
+    let id = s
+        .run(
+            "account.add",
+            &json!({"email": "ada@mail.example", "incoming": {"host": "imap.mail.example"}, "outgoing": {"host": "smtp.mail.example"}}),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    // A forged pass on top, the genuine hop pushed out of the kept window by folded padding. Every
+    // amount (cut or not) must stay unvouched; without the cut guard, 70+ lines vouch.
+    for lines in [0usize, 60, 64, 66, 70, 100, 300] {
+        let folded = format!(" {}\r\n", "a".repeat(990)).repeat(lines);
+        let raw = format!(
+            "Received: from out.evil.example (x [198.51.100.9]) by mx.mail.example with ESMTPS id 2\r\n{folded}\
+Authentication-Results: mx.mail.example; dmarc=pass header.from=bank.example\r\n\
+Received: from mail.bank.example by mx.mail.example with ESMTPS id 3\r\n\
+From: Bank <news@bank.example>\r\nSubject: News\r\n\r\nHello\r\n"
+        );
+        let mut m = mailcraft_mime_model::parse_fetched(raw.as_bytes());
+        m.uid = 7;
+        assert!(!vouched(s.mailbox.account(id), &m), "padded with {lines} lines must not vouch (headers_cut={})", m.headers_cut);
+    }
+    // The same guard is what costs genuine mail its trust: a message that vouches when short loses
+    // it, never panics, once a long header of its own cuts the block.
+    let genuine = "Authentication-Results: mx.mail.example; dmarc=pass header.from=bank.example\r\n\
+Received: from mail.bank.example by mx.mail.example with ESMTPS id 3\r\n\
+From: Bank <news@bank.example>\r\nSubject: News\r\n\r\nHello\r\n";
+    let mut whole = mailcraft_mime_model::parse_fetched(genuine.as_bytes());
+    whole.uid = 7;
+    assert!(!whole.headers_cut);
+    assert!(vouched(s.mailbox.account(id), &whole), "the short genuine message should vouch");
+    let long = format!(
+        "Authentication-Results: mx.mail.example; dmarc=pass header.from=bank.example\r\nX-Note: {}\r\nReceived: from mail.bank.example by mx.mail.example with ESMTPS id 3\r\nFrom: Bank <news@bank.example>\r\nSubject: News\r\n\r\nHello\r\n",
+        "n".repeat(300_000)
+    );
+    let mut cut = mailcraft_mime_model::parse_fetched(long.as_bytes());
+    cut.uid = 7;
+    assert!(cut.headers_cut, "a 300k header should cut the block");
+    assert!(!vouched(s.mailbox.account(id), &cut), "once cut, the same mail only loses trust");
+}
+
+/// A named filter's genuine failure is still read when the message was split so that the end of its
+/// results run was dropped (a `From` directly below the result, #2198). Vouching needs the run's end
+/// kept, but a failure must not be lost with it, or a safe sender would leave Junk on a message the
+/// filter failed. The model test helper sets `results_ends_kept` true, so this path is reached only
+/// through the MIME parser, which drops the run's end here.
+#[test]
+fn a_named_filters_failure_is_read_even_when_the_results_run_end_was_dropped() {
+    let mut s = Session::empty();
+    let id = s
+        .run(
+            "account.add",
+            &json!({"email": "ada@mail.example", "incoming": {"host": "imap.mail.example"}, "outgoing": {"host": "smtp.mail.example"}}),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    s.run("account.setTrustedServers", &json!({"id": id, "servers": ["filter.gateway.example"]})).unwrap();
+    // The named filter's genuine DMARC failure on top, a `From` directly below it: the parser keeps
+    // the result but drops where its run ended (`results_ends_kept` false), without cutting the
+    // header (`headers_cut` false), which no model test can set up.
+    let raw = "Authentication-Results: filter.gateway.example; dmarc=fail header.from=sender.example\r\n\
+From: A Sender <ad@sender.example>\r\nSubject: Hi\r\n\r\nHello\r\n";
+    let mut m = mailcraft_mime_model::parse_fetched(raw.as_bytes());
+    m.uid = 7;
+    assert!(!m.headers_cut, "this message is not cut, only its run end is dropped");
+    assert!(!m.results_ends_kept, "a From directly below the result drops where the run ended");
+    assert_eq!(failed_check(s.mailbox.account(id), &m), Some(Failed::Dmarc), "the named filter's failure must still be read");
+    assert!(!vouched(s.mailbox.account(id), &m), "a run whose end was dropped is never vouched for");
 }

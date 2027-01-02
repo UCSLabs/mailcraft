@@ -30,6 +30,9 @@ pub(super) fn with_exchange_headers(messages: usize) -> Mailbox {
         let mut m = Message::clone(mb.message(id).unwrap());
         (m.headers, m.header_block) = mailcraft_model::headers::split(exchange_headers(n));
         m.hops_kept = true;
+        // Split as a message read whole is (#2198): with its header block unread, so not cut, the
+        // hop of any server the owner named is among the lines kept on the message.
+        m.results_hop_kept = true;
         mb.messages.insert(id, Arc::new(m));
     }
     mb
@@ -407,20 +410,42 @@ fn what_writes_a_message_whole_writes_every_header_line_kept_beside_the_mailbox_
 /// (`what_writes_a_message_whole_writes_every_header_line_kept_beside_the_mailbox_file`).
 #[test]
 fn a_message_split_before_is_written_out_without_its_verdicts() {
+    written_out_without_its_verdicts("headers-split-before", |m| m.hops_kept = false, false);
+}
+
+/// So is one some of whose header was left out as it was read, which may have been that hop.
+#[test]
+fn a_message_with_its_header_cut_is_written_out_without_its_verdicts() {
+    written_out_without_its_verdicts("headers-cut", |m| m.headers_cut = true, true);
+}
+
+/// So is one split without the hop of a server the owner named ([`Message::results_hop_kept`],
+/// #2198): that hop may be the lost one, and the named-server trust check (`above_named_hop`) reads
+/// its `Authentication-Results` only with it, so a copy that keeps the stamps but not the hop could
+/// be read back and vouched for. The export gate matches that trust gate.
+#[test]
+fn a_message_without_its_named_server_hop_is_written_out_without_its_verdicts() {
+    written_out_without_its_verdicts("results-hop-dropped", |m| m.results_hop_kept = false, true);
+}
+
+fn written_out_without_its_verdicts(name: &str, alter: fn(&mut Message), keeps_hops: bool) {
     let mut mb = with_exchange_headers(2);
     let ids: Vec<Id> = mb.messages.keys().copied().collect();
     for id in &ids {
         let mut m = Message::clone(mb.message(*id).unwrap());
-        m.hops_kept = false;
+        alter(&mut m);
         mb.messages.insert(*id, Arc::new(m));
     }
-    let tmp = Temp::new("headers-split-before");
+    let tmp = Temp::new(name);
     let path = tmp.file();
     save(&path, &mb).unwrap();
     clear_cache();
     let (mut s, _) = session_on(&path, &mb, 2);
     let id = ids[0];
-    assert!(!s.mailbox.message(id).unwrap().header_block.is_loaded() && !s.mailbox.message(id).unwrap().hops_kept);
+    assert!(!s.mailbox.message(id).unwrap().header_block.is_loaded());
+    // The flag survives save and load per case: a message written out without its hops must not be
+    // read back with `hops_kept` restored, or its Authentication-Results would be trusted again.
+    assert_eq!(s.mailbox.message(id).unwrap().hops_kept, keeps_hops, "hops_kept round-trips through save and load");
     let trust = |m: &Message| {
         m.all_headers()
             .into_iter()

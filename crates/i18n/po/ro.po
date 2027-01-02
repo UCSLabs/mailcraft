@@ -106,6 +106,12 @@ msgstr "„{name}” face parte dintr-o serie. Vă referiți doar la cea din {da
 msgid "\"{name}\" isn't a category kept on this computer only"
 msgstr "„{name}” nu este o categorie păstrată doar pe acest computer"
 
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "\"{name}\" isn't a server's name"
+msgstr "„{name}” nu este numele unui server"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -1360,7 +1366,7 @@ msgid "Account Problems"
 msgstr "Probleme cu conturile"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "Setări cont"
@@ -3480,6 +3486,12 @@ msgstr "Cci: {names}"
 #, fuzzy
 msgid "Be careful with this message."
 msgstr "Fiți atent cu acest mesaj."
+
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "Because your incoming server changed, saving will remove these names: they are trusted only for the server your mail already passed through. If your mail still passes another server first, add the names again after you have set the new incoming server."
+msgstr "Deoarece serverul de primire s-a schimbat, salvarea va elimina aceste nume: ele sunt de încredere numai pentru serverul prin care corespondența dvs. trecea deja. Dacă corespondența dvs. trece în continuare mai întâi printr-un alt server, adăugați din nou numele după ce ați setat noul server de primire."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -7804,7 +7816,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Mai puțin de două dintre aceste contacte mai sunt aici, deci nu e nimic de îmbinat."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/trusted_servers.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "Fișier"
@@ -9542,6 +9554,12 @@ msgstr "Dacă pagina Google spune că setarea nu este disponibilă, fie verifica
 #, fuzzy
 msgid "If another computer shares this folder, let it finish and let the folder be brought up to date first. If you put a file back from a backup, or aren't sure, move them aside: they are renamed where they are, and nothing is lost."
 msgstr "Dacă alt computer partajează acest folder, lăsați-l mai întâi să termine și lăsați folderul să se actualizeze. Dacă ați pus la loc un fișier dintr-o copie de rezervă sau nu sunteți sigur, puneți-le deoparte: sunt redenumite pe loc și nu se pierde nimic."
+
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "If another server, such as a mail filter, receives your mail before yours does, enter the name its Authentication-Results header starts with. What it says of a sender is then believed when its header is the topmost one, so add only a server that all your mail passes through."
+msgstr "Dacă un alt server, de exemplu un filtru de e-mail, vă primește corespondența înaintea serverului dvs., introduceți numele cu care începe antetul său Authentication-Results. Ceea ce afirmă despre un expeditor este apoi considerat adevărat atunci când antetul său este cel mai de sus, așa că adăugați numai un server prin care trece toată corespondența dvs."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -16191,6 +16209,12 @@ msgstr "Alt cont de e-mail (IMAP)"
 msgid "Other people's calendars can be opened under a Microsoft work or school account"
 msgstr "Calendarele altor persoane pot fi deschise sub un cont Microsoft de serviciu sau de școală"
 
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "Other servers that receive your mail"
+msgstr "Alte servere care vă primesc corespondența"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 #, fuzzy
@@ -20030,6 +20054,12 @@ msgid "Server checks"
 msgstr "Verificările serverului"
 
 #. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "Server names, separated by commas"
+msgstr "Nume de servere, separate prin virgule"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Server settings"
@@ -20052,6 +20082,12 @@ msgstr "Setează domeniile organizației"
 #, fuzzy
 msgid "Set Sender Addresses"
 msgstr "Setare adrese expeditor"
+
+#. command label
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "Set Trusted Servers"
+msgstr "Stabilire servere de încredere"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23534,6 +23570,12 @@ msgid "The incoming mail server isn't a host name (letters, digits, dots and das
 msgstr "Serverul de e-mail de intrare nu este un nume de gazdă (litere, cifre, puncte și cratime)"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The incoming server was changed elsewhere while these settings were open. Reopen the account settings before choosing servers to trust for it."
+msgstr "Serverul de primire a fost modificat în altă parte cât timp aceste setări erau deschise. Redeschideți setările contului înainte de a alege serverele de încredere pentru el."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
@@ -26890,6 +26932,12 @@ msgstr "Aceasta a fost copiată din altă cutie poștală decât cea deschisă a
 msgid "This weekend"
 msgstr "În acest weekend"
 
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "This works only if that server also adds a Received header under the same name. Don't enter a name your own mail server uses. Mail already on this computer may stay unconfirmed until it is downloaded again. If new mail stays unconfirmed too, remove the name."
+msgstr "Aceasta funcționează numai dacă serverul respectiv adaugă și un antet Received sub același nume. Nu introduceți un nume folosit de propriul dvs. server de e-mail. Mesajele aflate deja pe acest computer pot rămâne neconfirmate până când sunt descărcate din nou. Dacă și mesajele noi rămân neconfirmate, eliminați numele."
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -27305,6 +27353,12 @@ msgstr "Am încredere în acest certificat pentru acest cont"
 #, fuzzy
 msgid "Trust this server's certificate?"
 msgstr "Aveți încredere în certificatul acestui server?"
+
+#. command label
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "Trusted Servers"
+msgstr "Servere de încredere"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -30088,6 +30142,12 @@ msgstr "un cont nu poate fi pus înaintea lui însuși"
 msgid "an account has {max} sender addresses at most"
 msgstr "un cont are cel mult {max} adrese de expeditor"
 
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "an account names {max} servers at most"
+msgstr "un cont poate numi cel mult {max} servere"
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -31405,7 +31465,7 @@ msgid "no account with id {account}"
 msgstr "nu există cont cu ID-ul {account}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/trusted_servers.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "nu există cont cu ID-ul {id}"
@@ -31841,6 +31901,12 @@ msgstr "aici doar un cont de server Exchange are arhivă online"
 #, fuzzy
 msgid "only an IMAP account sends from other addresses"
 msgstr "doar un cont IMAP trimite de la alte adrese"
+
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "only an IMAP account whose incoming server isn't at Microsoft names servers"
+msgstr "numai un cont IMAP al cărui server de primire nu este la Microsoft poate numi servere"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs

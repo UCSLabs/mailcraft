@@ -420,3 +420,64 @@ fn what_waits_for_the_owner_is_saved_as_that() {
         assert_eq!(held_mail(&back).into_iter().map(|id| back.message(id).unwrap().held_from).collect::<Vec<_>>(), [Some(CameFrom::Elsewhere)]);
     }
 }
+
+/// A trusted-servers list is the owner's to name (#2198): the owner's own mailbox keeps it over a
+/// save and reopen, while a file opened by another installation does not bring it — whose verdict on
+/// a sender is believed is taken back, as the other owner-only answers are.
+#[test]
+fn a_trusted_servers_list_is_not_brought_from_a_file_from_elsewhere() {
+    let tmp = Temp::new("trusted-from-file");
+    let path = tmp.file();
+    let (here, away) = (Computer::new(&tmp, "here"), Computer::new(&tmp, "away"));
+    let names = |mb: &Mailbox| mb.each_account().flat_map(|a| a.trusted_servers.clone()).collect::<Vec<String>>();
+
+    let mut s = Session::empty();
+    let id = s.run("account.add", &json!({"email": "ada@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
+    s.mailbox.account_mut(id).unwrap().trusted_servers = vec!["filter.gateway.example".into()];
+
+    here.here();
+    save(&path, &s.mailbox).unwrap();
+    // The owner's own mailbox, reopened where it was saved: nothing is held and the list stays.
+    let own = started(&path);
+    assert!(own.from_file.is_empty(), "the owner's own mailbox is not held");
+    assert_eq!(names(&own), ["filter.gateway.example"], "the owner's own mailbox keeps its list");
+
+    // Another installation opens the file: from elsewhere, the list is taken back.
+    away.here();
+    let elsewhere = opened(&path);
+    assert_eq!(why(&elsewhere), CameFrom::Elsewhere);
+    assert!(names(&elsewhere).is_empty(), "a file from elsewhere does not bring the list");
+}
+
+/// A trusted-servers list is folded into the owner's answers word only when one is named (#2198),
+/// so a mailbox that never used the feature keeps the exact word 0.20.0 wrote and its owner is not
+/// re-asked their other answers over an upgrade; a list that is added, changed or cleared still
+/// changes the word, so a file whose list differs is not counted as the owner's own.
+#[test]
+fn a_trusted_servers_list_changes_the_answers_word_but_none_keeps_the_0_20_0_word() {
+    let mk = |servers: &[&str]| {
+        let mut s = Session::empty();
+        let id =
+            s.run("account.add", &json!({"email": "ada@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
+        s.mailbox.account_mut(id).unwrap().trusted_servers = servers.iter().map(|x| (*x).to_string()).collect();
+        s.mailbox
+    };
+    // The word 0.20.0 wrote: the five fields, with no trusted servers folded in. Built here so a
+    // change to the wire shape for a mailbox with no list is caught.
+    let old_word = |mb: &Mailbox| {
+        let all: Vec<_> = mb
+            .each_account()
+            .map(|a| {
+                let dav = a.dav.as_ref().map(|d| (d.asked_about(&a.email), d.send_calendars, d.send_contacts));
+                (a.id, a.sign_in_server(false), a.graph_switch, a.keep_categories.clone(), dav)
+            })
+            .collect();
+        Some(Digest::of(&serde_json::to_vec(&all).unwrap()).hex())
+    };
+    let none = mk(&[]);
+    assert_eq!(own::answers(&none), old_word(&none), "no list: the word is exactly 0.20.0's");
+    let one = mk(&["filter.gateway.example"]);
+    assert_ne!(own::answers(&one), old_word(&one), "a named list folds into the word");
+    assert_ne!(own::answers(&one), own::answers(&none), "adding or removing a list changes the word");
+    assert_ne!(own::answers(&one), own::answers(&mk(&["other.gateway.example"])), "a changed list changes the word");
+}

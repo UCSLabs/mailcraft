@@ -289,19 +289,39 @@ proptest! {
         let enders = (0..all.len()).filter(|at| ends(&all, *at)).count();
         prop_assert_eq!(enders, (0..working.len()).filter(|at| ends(&working, *at)).count());
         // Of the trace, only the topmost hops stay, down to the first that is no hop to the
-        // mailbox store (a hop at Exchange Online's edge aside), and one that ends a run.
+        // mailbox store (a hop at Exchange Online's edge aside), those above the topmost result
+        // (#2198), and one that ends a run.
+        let result = all.iter().position(|(n, _)| n == "Authentication-Results").unwrap_or(0);
         let hops: Vec<(usize, &String)> = all.iter().enumerate().filter(|(_, (n, _))| n == "Received").map(|(at, (_, v))| (at, v)).collect();
         let down_to = hops.iter().position(|(_, v)| !crate::auth_results::is_delivery_hop(v)).map_or(hops.len(), |at| at + 1);
         let kept: Vec<&String> = working.iter().filter(|(n, _)| n == "Received").map(|(_, v)| v).collect();
+        // The first hop below the topmost result whose id is the one that result names stays too,
+        // even with other lines between them: it places a named server's run
+        // (`auth_results::named_run`, `headers::split` #2198).
+        let results_by = all.iter().position(|(n, _)| n == "Authentication-Results").and_then(|at| all.get(at)).and_then(|(_, v)| crate::auth_results::authserv_id(v));
+        let own_hop = results_by.as_deref().and_then(|id| {
+            all.iter().enumerate().find(|(at, (n, v))| *at > result && n == "Received" && crate::auth_results::received_by(v).as_deref() == Some(id)).map(|(at, _)| at)
+        });
         let expected: Vec<&String> = hops
             .iter()
             .enumerate()
-            .filter(|(i, (at, v))| *i < down_to || crate::auth_results::is_exchange_online_edge(v) || ends(&all, *at))
+            .filter(|(i, (at, v))| *i < down_to || crate::auth_results::is_exchange_online_edge(v) || *at < result || ends(&all, *at) || Some(*at) == own_hop)
             .map(|(_, (_, v))| *v)
             .collect();
         prop_assert_eq!(kept, expected);
         prop_assert_eq!(merge(&working, &block.lines()), all);
     }
+}
+
+#[test]
+fn a_named_servers_hop_below_its_result_stays_even_with_a_line_between() {
+    // The named filter writes its result; the sender's own header then sits between that result
+    // and the filter's `Received` hop. `split` keeps that hop (the first below the result whose id
+    // is the one the result names) so the run can still be placed (#2198 review).
+    let all = pairs(&[("Received", "by a"), ("Authentication-Results", "b"), ("X-A", "x"), ("Received", "by b")]);
+    let (working, _block) = split(all);
+    let kept: Vec<&str> = working.iter().filter(|(n, _)| n == "Received").map(|(_, v)| v.as_str()).collect();
+    assert_eq!(kept, vec!["by a", "by b"]);
 }
 
 // ---- every name read is one that stays on the message ----

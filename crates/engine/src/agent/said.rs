@@ -44,6 +44,7 @@ pub(super) const WORDS: &[(&str, &[&str])] = &[
     ("account.archive.hide", &["account"]),
     ("account.archive.show", &["account"]),
     ("account.setSenderAddresses", &["addresses"]),
+    ("account.setTrustedServers", &["servers"]),
     ("account.graphSwitch", &["account", "answer"]),
     ("ui.switchToGraph", &["account", "answer"]),
     ("ui.allowSync", &["account"]),

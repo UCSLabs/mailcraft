@@ -70,6 +70,8 @@ fn what_the_format_carries_goes_both_ways() {
         hops_kept: true,
         results_ends_kept: true,
         results_asides_kept: true,
+        // (A header cut short says nothing of its hops, #2198.)
+        results_hop_kept: false,
         original: Original::new(b"Content-Type: multipart/signed\r\n\r\n".to_vec()),
         ..Message::default()
     };

@@ -880,6 +880,11 @@ pub struct Account {
     /// ([`Account::sender_addresses_from_server`]). Empty in a file from before there were any.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub sender_addresses: Vec<crate::SenderAddress>,
+    /// The names (authserv-ids) of other servers that receive this account's mail, a mail filter
+    /// in front of its own server say, whose `Authentication-Results` the owner said to believe
+    /// (#2198; [`crate::trusted_servers`]). Empty in a file from before there were any.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub trusted_servers: Vec<String>,
     /// What its server last said its mailbox takes mail at besides its own address ([`crate::organisation`]):
     /// for an Exchange server account, the SMTP proxy addresses of its own entry in the
     /// organisation's Offline Address Book. The owner's own addresses, and their domains the
@@ -7327,6 +7332,7 @@ impl Mailbox {
         for a in &mut self.accounts {
             a.clamp_opened_calendars();
             a.clamp_sender_addresses();
+            a.clamp_trusted_servers();
             a.clamp_server_addresses();
             if a.id == 0 || !sane(&a.id) || !seen.insert(a.id) {
                 let old = a.id;

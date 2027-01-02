@@ -526,6 +526,7 @@ const SAFE: &[&str] = &[
     "category.list",
     "account.list",
     "account.senderAddresses",
+    "account.trustedServers",
     // What counts as the owner's organisation: read, never changed; and its Exchange server asked
     // again what else the mailbox takes mail at (a read of its own server's address book).
     "mail.organisation",
@@ -656,6 +657,8 @@ const ACCOUNTS: &[&str] = &[
     "account.oauthRestoreDefaults",
     // Who the owner's mail can say it is from (#797).
     "account.setSenderAddresses",
+    // Whose verdict on who mail is from is believed (#2198).
+    "account.setTrustedServers",
     // Calendar and contacts servers (#209): choosing where an account's calendars and contacts
     // are, and so where its password may be sent, is the owner's. (The question about a host
     // outside the owner's domain and trusting a certificate join them when their commands exist.)
@@ -4764,6 +4767,78 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 )
             } else {
                 format!("replace the account {a}'s whole list of sender addresses with: {}", listed.join(", "))
+            }
+        }
+        "account.setTrustedServers" => {
+            let account = p::id(params, "id").and_then(|a| s.mailbox.account(a));
+            // Nothing is cut on the way: the address in full, as the sibling questions show it.
+            let a = account.map_or_else(|| "an account that isn't there".to_string(), |a| address(&a.email));
+            // Every one, in full and as it would be kept.
+            match crate::cmd::trusted_servers::given(params) {
+                Err(_) => {
+                    // The names are said here (the sentence lists them, so `servers` is in
+                    // [`said::WORDS`] and `rest` does not add them): the owner sees what was
+                    // proposed even though it is refused, never a question with the list gone, and
+                    // never a value silently dropped. Each is the agent's own text (this branch is
+                    // where a name isn't a server's), so it is `quoted`, never put in the sentence
+                    // raw; an entry that isn't a string, and a `servers` that isn't a list, are
+                    // shown as they came (their JSON), quoted the same way; an empty or blank name
+                    // is said as "an empty name", since `quoted("")` would read "(no subject)"
+                    // (#3289 review).
+                    let render = |v: &Value| match v {
+                        Value::String(name) if name.trim().is_empty() => "an empty name".to_string(),
+                        Value::String(name) => quoted(name),
+                        other => quoted(&other.to_string()),
+                    };
+                    let proposed: Vec<String> = match params.get("servers") {
+                        Some(Value::Array(names)) => names.iter().map(render).collect(),
+                        None | Some(Value::Null) => Vec::new(),
+                        Some(other) => vec![render(other)],
+                    };
+                    if proposed.is_empty() {
+                        format!("change the account {a}'s list of trusted servers to one that can't be kept, which the command will refuse")
+                    } else {
+                        format!(
+                            "change the account {a}'s list of trusted servers to: {}, which can't be kept, so the command will refuse it",
+                            proposed.join(", ")
+                        )
+                    }
+                }
+                // Clearing only ever withdraws trust, so it is safe on any route and needs no
+                // incoming host in the question to bind the yes to: a host changed while this one is
+                // up still leaves the list empty.
+                Ok(named) if named.is_empty() => format!(
+                    "replace the account {a}'s list of trusted servers with none, so that only its own server's verdict on a sender is believed"
+                ),
+                // An account that can't take a non-empty list (not IMAP, or shared, an archive, or
+                // at Microsoft): the command refuses it (`trusted_servers::set`), so the question
+                // says so and promises no effect, rather than describing a vouch that cannot happen
+                // (and, for an account with no incoming server, a host it does not have) (#3289
+                // review). Clearing is still allowed for any account, so it is handled above.
+                Ok(named) if account.is_some_and(|a| !a.takes_trusted_servers()) => format!(
+                    "change the account {a}'s list of trusted servers to: {}, which the command will refuse (only an IMAP account whose incoming server isn't at Microsoft names servers), so nothing changes",
+                    named.join(", ")
+                ),
+                // The trust is for the server the account's mail comes in through: a list named for
+                // one incoming host must not be installed on another (`account.edit` clears it on a
+                // host change, #2198). Naming that host here binds the yes to it (`bind` cancels the
+                // yes when this text differs from what was shown) and tells the owner which server
+                // the trust is for. In full and normalized as `account.edit` compares it; `clip`
+                // could make two long hosts look the same and defeat the binding.
+                Ok(named) => {
+                    let through = account
+                        .and_then(|a| a.incoming.as_ref())
+                        .map(|server| server.host.trim().trim_end_matches('.').to_ascii_lowercase())
+                        .filter(|host| !host.is_empty())
+                        .map_or_else(
+                            || "The account has no incoming server set. ".to_string(),
+                            |host| format!("The account's mail comes in through {host}. "),
+                        );
+                    format!(
+                        "replace the account {a}'s list of trusted servers with: {}. {through}What their Authentication-Results say of a sender is then believed, for pictures and warnings. Only a server that receives all the account's mail belongs there, as a sender who gets past it can write the same headers, and never the name its own server uses",
+                        named.join(", ")
+                    )
+                }
             }
         }
         "calendar.openShared" => {

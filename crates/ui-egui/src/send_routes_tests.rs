@@ -95,7 +95,7 @@ fn no_code_of_the_window_mails_by_itself() {
 }
 
 const KNOWN: &[(&str, usize)] = &[
-    ("account_setup.rs", 10),
+    ("account_setup.rs", 11),
     ("agent_gate.rs", 2),
     ("calendar_view.rs", 1),
     ("compose/editor.rs", 4),
