@@ -15,6 +15,7 @@ use mailcraft_host::sync::Adopted;
 use mailcraft_i18n::Lang;
 use mailcraft_model::{AccountKind, OAuthProvider};
 
+use crate::accounts::Signed;
 use crate::core::CancelOnDrop;
 use crate::not_sent::{NotSent, not_sent};
 use crate::queue::Queue;
@@ -278,8 +279,8 @@ impl Core {
                 Ok((a.email.clone(), OAuthProvider::Microsoft))
             })
             .await?;
-        let tokens = match self.provider_sign_in(provider, mailcraft_host::signin::hint_of(&address)).await? {
-            Ok((_, tokens)) => tokens,
+        let Signed { tokens, place, given, .. } = match self.provider_sign_in(provider, mailcraft_host::signin::hint_of(&address)).await? {
+            Ok(signed) => signed,
             Err(SignInOutcome::Cancelled) => return Err(CoreError::Cancelled),
             Err(SignInOutcome::NoBrowser) => return Err(fail(lang, words("The sign-in page couldn't be opened."))),
             Err(SignInOutcome::NeedsApproval) => {
@@ -297,18 +298,22 @@ impl Core {
                 return Err(fail(lang, words("The sign-in didn't work. Try again.")));
             }
         };
-        let given = (provider == OAuthProvider::Google).then(|| self.given());
-        self.adopt_tokens(account, tokens).await?;
-        if let Some(given) = given {
-            given.kept();
-        }
-        Ok(())
+        let sync = self.sync.clone();
+        self.call_for(place, move |session| {
+            if let Some(reason) = adopt_refusal(lang, sync.adopt(session, account, tokens)) {
+                return Err(CoreError::Failed { reason });
+            }
+            given.settled();
+            Ok(())
+        })
+        .await
     }
 }
 
 impl Core {
-    /// Hand the tokens of a sign-in to Send/Receive: refused when they are somebody else's, kept
+    /// What [`Core::sign_in`] does with the tokens it got: refused when they are somebody else's, kept
     /// for the session otherwise, and remembered in the credential store when the owner lets it be.
+    #[cfg(test)]
     pub(crate) async fn adopt_tokens(&self, account: u64, tokens: mailcraft_model::sync::Tokens) -> Result<(), CoreError> {
         let lang = self.lang();
         let sync = self.sync.clone();

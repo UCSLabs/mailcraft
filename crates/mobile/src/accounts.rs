@@ -31,6 +31,7 @@ use mailcraft_model::sync::Tokens;
 use mailcraft_model::{AccountKind, Directory, OAuth, OAuthProvider};
 use serde_json::{Value, json};
 
+use crate::google::Given;
 use crate::queue::{Queue, Shed, Weight};
 use crate::{Core, CoreError};
 
@@ -140,6 +141,9 @@ pub(crate) struct SignIns {
     pub(crate) revoked: Mutex<Vec<String>>,
     #[cfg(test)]
     pub(crate) revoking_fails: AtomicBool,
+    /// Held by a test, Google hasn't answered a revocation yet.
+    #[cfg(test)]
+    pub(crate) revoke_gate: Mutex<()>,
 }
 
 impl SignIns {
@@ -162,8 +166,19 @@ impl SignIns {
     }
 }
 
+/// What a sign-in on a provider's page brought.
+pub(crate) struct Signed<'a> {
+    /// Who signed in, as the provider names them.
+    pub(crate) address: String,
+    pub(crate) tokens: Tokens,
+    /// Still the sign-in that is open, for [`Core::call_for`].
+    pub(crate) place: signin::Place<'a>,
+    /// Google's word that it stands there, until an account here has it.
+    pub(crate) given: Given,
+}
+
 /// A reply to one call: the queue holds one, never reaches its bound.
-impl Shed for Page {
+impl Shed for (Page, Given) {
     fn weight(&self) -> Weight {
         Weight::Actionable
     }
@@ -213,29 +228,57 @@ impl Core {
     /// (five minutes at most), and give what it came to. The page and the waiting are the host's
     /// (`mailcraft_host::signin`); this only lends it a thread and an answer to wait for.
     /// `google` is the client of a Google sign-in; without one the page is Microsoft's.
-    async fn page(&self, google: Option<OAuth>, endpoints: Endpoints, hint: String, why: Why, cancel: Arc<AtomicBool>) -> Page {
+    async fn page(&self, google: Option<OAuth>, endpoints: Endpoints, hint: String, why: Why, cancel: Arc<AtomicBool>) -> (Page, Given) {
         let armer = self.signins.host.armer();
         let landed = armer.arm();
-        let reply = Queue::<Page>::new();
+        let reply = Queue::<(Page, Given)>::new();
         let platform = self.native.clone();
-        let (job_reply, sink) = (reply.clone(), self.sink());
+        let (job_reply, access, from_google) = (reply.clone(), self.access.clone(), google.is_some());
+        let settled = access.clone();
         let job = move || match google {
-            Some(oauth) => signin::google_page(platform.as_ref(), &oauth, landed, &armer, &endpoints, &hint, &cancel),
+            Some(oauth) => {
+                // (A removed account's revocation ends every sign-in of its Google user: this one comes after it.)
+                settled.wait(&cancel);
+                signin::google_page(platform.as_ref(), &oauth, landed, &armer, &endpoints, &hint, &cancel)
+            }
             None => signin::page(platform.as_ref(), landed, &armer, &endpoints, &hint, why, &cancel),
         };
         // (A panic in the job is an answer, not a wait that never ends.)
         let spawned = std::thread::Builder::new().name("mailcraft-sign-in".to_string()).spawn(move || {
             let page = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).unwrap_or(Page::Unable("the sign-in stopped unexpectedly"));
-            // (Google gave a sign-in that is of no use here: said from this thread, as nobody may wait any more.)
-            if matches!(page, Page::TooLate | Page::Ended(Ending::MailNotAllowed | Ending::Unusable(_))) {
-                sink.push(crate::Event::GoogleAccessRemains);
-            }
-            job_reply.push(page);
+            // (From here on a sign-in Google gave is said to stand there, unless an account gets it: also
+            // one of no use here, and when nobody waits for it any more.)
+            let gave = from_google && matches!(page, Page::Tokens(_) | Page::TooLate | Page::Ended(Ending::MailNotAllowed | Ending::Unusable(_)));
+            job_reply.push((page, if gave { access.given() } else { Given::none() }));
         });
         if spawned.is_err() {
-            return Page::Unable("a thread for the sign-in could not be started");
+            return (Page::Unable("a thread for the sign-in could not be started"), Given::none());
         }
-        reply.next().await.unwrap_or(Page::Ended(Ending::Cancelled))
+        reply.next().await.unwrap_or((Page::Ended(Ending::Cancelled), Given::none()))
+    }
+
+    /// [`Core::call`] with the job that keeps what a sign-in on the page brought. Its place is held until the
+    /// job is over, so that the owner's Cancel finds it, and nothing of a job that was called off is run.
+    pub(crate) async fn call_for<T: Send + 'static>(
+        &self,
+        place: signin::Place<'_>,
+        f: impl FnOnce(&mut Session) -> Result<T, CoreError> + Send + 'static,
+    ) -> Result<T, CoreError> {
+        let called_off = place.cancel_flag();
+        self.call(move |s| if called_off.load(Ordering::Acquire) { Err(CoreError::Cancelled) } else { f(s) }).await
+    }
+
+    /// What adding the account of a sign-in came to ([`Core::call_for`]), for the app.
+    pub(crate) fn added(&self, added: Result<Result<u64, String>, CoreError>, email: String, name: String) -> Result<SignInOutcome, CoreError> {
+        match added {
+            Ok(Ok(account)) => Ok(SignInOutcome::SignedIn { account, email, name }),
+            Ok(Err(reason)) => Ok(SignInOutcome::Failed { reason }),
+            // (By the owner; else the core is shutting down.)
+            Err(CoreError::Cancelled) if !self.closing.load(Ordering::Acquire) => Ok(SignInOutcome::Cancelled),
+            Err(CoreError::Cancelled) => Err(CoreError::Cancelled),
+            Err(CoreError::Failed { reason } | CoreError::BadRequest { reason }) => Ok(SignInOutcome::Failed { reason }),
+            Err(_) => Ok(failed("the account could not be added")),
+        }
     }
 
     /// The address and kind of an account of the mailbox.
@@ -296,7 +339,7 @@ impl Core {
     /// of a new account's mail (its window, and the phone's storage cap); an account the owner
     /// had already keeps its own.
     pub async fn sign_in_microsoft(&self, email: String, settings: crate::limits::DownloadSettings) -> Result<SignInOutcome, CoreError> {
-        let (address, tokens) = match self.provider_sign_in(OAuthProvider::Microsoft, signin::hint_of(&email)).await? {
+        let Signed { address, tokens, place, .. } = match self.provider_sign_in(OAuthProvider::Microsoft, signin::hint_of(&email)).await? {
             Ok(signed) => signed,
             Err(outcome) => return Ok(outcome),
         };
@@ -315,7 +358,7 @@ impl Core {
         // the job runs keeps nothing, and a job that runs needs nobody waiting for it to finish.
         let (platform, sync, for_call, lang) = (self.native.clone(), self.sync.clone(), address.clone(), self.lang());
         let added = self
-            .call(move |s| {
+            .call_for(place, move |s| {
                 // (An account the owner has signs in again: its settings stay as they are. A shared
                 // mailbox is read with another account's sign-in and never signs in itself.)
                 let known = s
@@ -363,13 +406,7 @@ impl Core {
                 Ok(Ok(account))
             })
             .await;
-        match added {
-            Ok(Ok(account)) => Ok(SignInOutcome::SignedIn { account, email: address, name }),
-            Ok(Err(reason)) => Ok(SignInOutcome::Failed { reason }),
-            Err(CoreError::Cancelled) => Err(CoreError::Cancelled),
-            Err(CoreError::Failed { reason } | CoreError::BadRequest { reason }) => Ok(SignInOutcome::Failed { reason }),
-            Err(_) => Ok(failed("the account could not be added")),
-        }
+        self.added(added, address, name)
     }
 
     /// Ask the owner, on Microsoft's page, for `permission` for `account`, by itself and never
@@ -386,7 +423,7 @@ impl Core {
             Some(o) => self.signins.at(permission_endpoints(&o, permission.into())),
             None => return Ok(not_granted("this build of MailCraft has no Microsoft sign-in set up")),
         };
-        let page = self.page(None, endpoints, email.clone(), Why::Permission, place.cancel_flag()).await;
+        let (page, _) = self.page(None, endpoints, email.clone(), Why::Permission, place.cancel_flag()).await;
         let tokens = match page {
             Page::Tokens(tokens) => tokens,
             Page::Refused(refusal) => return Ok(refusal_outcome(refusal)),
@@ -570,9 +607,10 @@ fn kept_still() -> CoreError {
 impl Core {
     /// The one sign-in on the page of a phone, for Add Account and for an account signing in
     /// again ([`Core::sign_in`]): one at a time, its redirect handed over by
-    /// [`Core::hand_back_redirect`] and called off by [`Core::cancel_sign_in`]. Gives who signed in
-    /// (as `provider` names them, never the hint) and the tokens, or how it ended.
-    pub(crate) async fn provider_sign_in(&self, provider: OAuthProvider, hint: String) -> Result<Result<(String, Tokens), SignInOutcome>, CoreError> {
+    /// [`Core::hand_back_redirect`] and called off by [`Core::cancel_sign_in`], until what it gives is
+    /// kept ([`Core::call_for`]). Gives who signed in (as `provider` names them, never the hint) and
+    /// the tokens, or how it ended.
+    pub(crate) async fn provider_sign_in(&self, provider: OAuthProvider, hint: String) -> Result<Result<Signed<'_>, SignInOutcome>, CoreError> {
         if self.closing.load(Ordering::Acquire) {
             return Err(CoreError::Cancelled);
         }
@@ -594,17 +632,7 @@ impl Core {
             _ if provider == OAuthProvider::Microsoft => return Ok(Err(failed("this build of MailCraft has no Microsoft sign-in set up"))),
             _ => return Ok(Err(failed("this build of MailCraft has no Google sign-in set up"))),
         };
-        let page = self.page(google, endpoints, hint, Why::Account, place.cancel_flag()).await;
-        // (Called off since the page's own thread last looked: its answer is dropped, as on that thread.)
-        let called_off = place.cancel_flag().load(Ordering::Acquire);
-        // (The place is given up here, before the account is dealt with: the page is over.)
-        drop(place);
-        if called_off && matches!(page, Page::Tokens(_)) {
-            if provider == OAuthProvider::Google {
-                self.sink().push(crate::Event::GoogleAccessRemains);
-            }
-            return Ok(Err(SignInOutcome::Cancelled));
-        }
+        let (page, given) = self.page(google, endpoints, hint, Why::Account, place.cancel_flag()).await;
         let tokens = match page {
             Page::Tokens(tokens) => tokens,
             Page::Ended(end) => return Ok(Err(ending_outcome(end))),
@@ -616,7 +644,7 @@ impl Core {
         // Who signed in is who the provider says (the owner picks the account on its page), never
         // what was typed: the typed address is only a hint for the page.
         match signin::signed_in_address(&tokens) {
-            Some(address) => Ok(Ok((address, tokens))),
+            Some(address) => Ok(Ok(Signed { address, tokens, place, given })),
             None if provider == OAuthProvider::Google => Ok(Err(failed("Google didn't say which account signed in"))),
             None => Ok(Err(failed("Microsoft didn't say which account signed in"))),
         }

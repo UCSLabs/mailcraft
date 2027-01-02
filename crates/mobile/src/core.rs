@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use crate::accounts::SignIns;
 use crate::events::{Event, EventSink};
+use crate::google::Access;
 use crate::keep::Keep;
 use crate::platform::{Native, NetworkKind, Platform};
 use crate::queue::Queue;
@@ -132,6 +133,8 @@ pub struct Core {
     /// The sign-in that is open, and where its redirect lands (`accounts.rs`): the one sign-in of
     /// the phone, Add Account's and an account's signing in again alike.
     pub(crate) signins: Arc<SignIns>,
+    /// What is still to be said of access that may stand at Google.
+    pub(crate) access: Arc<Access>,
     memory_budget: u64,
     language: AtomicU8,
     /// The latest language asked for, until the session thread has applied it (before its next job):
@@ -256,6 +259,7 @@ impl Core {
         let sync = Arc::new(SyncHost::new(host, platform.clone(), sink.clone(), send_receive, keep.clone()));
         // The session is built before `start` returns, so a `make` that panics is an error here and
         // not a core whose every call would wait for a reply that never comes.
+        let access = Access::open(sink.clone(), keep.clone());
         let (ready_tx, ready) = mpsc::sync_channel::<bool>(1);
         let (done_tx, finished) = mpsc::sync_channel::<()>(1);
         let thread_keep = keep.clone();
@@ -281,6 +285,7 @@ impl Core {
             platform,
             native,
             signins: Arc::default(),
+            access,
             memory_budget,
             language: AtomicU8::new(0),
             pending_language: Arc::default(),
@@ -506,11 +511,14 @@ impl Core {
         // (A page that comes back after this adds no account to the phone just emptied.)
         self.signins.cancel();
         let keep = self.keep.clone();
-        let (sync, sink) = (self.sync.clone(), self.sink());
+        let (sync, access) = (self.sync.clone(), self.access.clone());
         let events = self.events.clone();
         self.call(move |session| {
-            // (Not given back at Google, which would end the owner's sign-ins on other devices: told.)
-            let google = session.mailbox.accounts.iter().any(crate::google::is_google);
+            // (Not given back at Google, which would end the owner's sign-ins on other devices: told, whatever
+            // comes of the removal, as a second try finds no account any more.)
+            if session.mailbox.accounts.iter().any(crate::google::is_google) {
+                drop(access.given());
+            }
             // Both are tried, so that one failing doesn't leave the other undone.
             let first = session.mailbox.last_id_handed_out().saturating_add(1);
             let signed_in = sync.forget_sign_ins(session);
@@ -542,12 +550,7 @@ impl Core {
                 keep.reset(session);
             }
             let forgotten = match (signed_in, removed) {
-                (Ok(forgotten), Ok(())) => {
-                    if google {
-                        sink.push(Event::GoogleAccessRemains);
-                    }
-                    forgotten
-                }
+                (Ok(forgotten), Ok(())) => forgotten,
                 (Err(reason), _) | (_, Err(reason)) => return Err(CoreError::Failed { reason }),
             };
             Ok(if forgotten.some_may_remain {

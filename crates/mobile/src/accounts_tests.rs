@@ -196,6 +196,11 @@ pub(crate) struct Rig {
 
 impl Rig {
     pub(crate) fn new(server: &TokenServer) -> Rig {
+        Rig::kept_in(server, None)
+    }
+
+    /// A phone whose mailbox is kept in `dir`.
+    pub(crate) fn kept_in(server: &TokenServer, dir: Option<&str>) -> Rig {
         let phone = Arc::new(Phone {
             secrets: Arc::new(FakeSecrets::default()),
             has_store: AtomicBool::new(true),
@@ -206,7 +211,8 @@ impl Rig {
         });
         // (A round over IMAP asks no server: a Google account's are at Gmail.)
         let quiet = SendReceive::new().with_imap_runner(|job| ImapAnswer { account: job.request.account.id, ..Default::default() });
-        let core = Core::start_with(phone.clone(), Session::empty, quiet).unwrap();
+        let open = |keep: Option<&crate::keep::Keep>| keep.map_or_else(Session::empty, |k| Session::new(k.open()));
+        let core = Core::start_stored(phone.clone(), open, quiet, dir.map(str::to_string), &[]).unwrap();
         *phone.core.lock().unwrap() = Arc::downgrade(&core);
         *core.signins.server.lock().unwrap() =
             Some((format!("http://127.0.0.1:{0}/authorize", server.port), format!("http://127.0.0.1:{0}/token", server.port)));
@@ -1059,4 +1065,51 @@ fn an_account_added_on_the_phone_keeps_a_month_and_fetches_whole_only_up_to_a_me
     .unwrap();
     assert_eq!((keep, size), (mailcraft_model::KeepOffline::Month1, mailcraft_model::DownloadInFull::UpTo1Mb));
     assert_eq!(limits.map(|l| l.storage), Some(mailcraft_model::PHONE_STORAGE));
+}
+
+/// Cancel while the account waits to be added behind something the session is busy with.
+#[test]
+fn a_sign_in_called_off_while_its_account_waits_to_be_added_adds_nothing() {
+    let server = good_server();
+    let rig = Rig::new(&server);
+    rig.page_comes_back_with(CODE_BACK);
+    let outcome = called_off_while_waiting(&rig, &server, || rig.sign_in(""));
+    assert_eq!(outcome, SignInOutcome::Cancelled);
+    assert_eq!((rig.accounts().len(), rig.secrets_kept()), (0, 0));
+}
+
+/// What `sign_in` comes to when it is called off with its tokens here and the session's thread held
+/// (from when its page opens).
+pub(crate) fn called_off_while_waiting<T: Send>(rig: &Rig, server: &TokenServer, sign_in: impl FnOnce() -> T + Send) -> T {
+    let (let_go, go) = std::sync::mpsc::channel::<()>();
+    let (asked, go) = (server.asked(), Arc::new(Mutex::new(go)));
+    let page = Arc::new(std::mem::replace(&mut *rig.phone.on_page.lock().unwrap(), Box::new(|_, _| {})));
+    let (opens, held) = (page.clone(), Arc::downgrade(&rig.core));
+    *rig.phone.on_page.lock().unwrap() = Box::new(move |core, url| {
+        let (holds, is_held) = std::sync::mpsc::channel::<()>();
+        let (go, held) = (go.clone(), held.clone());
+        std::thread::spawn(move || {
+            let core = held.upgrade().unwrap();
+            block_on(core.call(move |_| {
+                let _ = holds.send(());
+                let _ = go.lock().unwrap().recv();
+                Ok(())
+            }))
+        });
+        is_held.recv().unwrap();
+        opens(core, url);
+    });
+    std::thread::scope(|scope| {
+        let signing_in = scope.spawn(sign_in);
+        while server.asked() == asked {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        // (The answer is read and the account's turn asked for.)
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        rig.core.cancel_sign_in();
+        let_go.send(()).unwrap();
+        let outcome = signing_in.join().unwrap();
+        *rig.phone.on_page.lock().unwrap() = Box::new(move |core, url| page(core, url));
+        outcome
+    })
 }

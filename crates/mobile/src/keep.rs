@@ -14,7 +14,8 @@
 //!   per streak) and tried again ([`RETRY`]); the engine leaves the last good file as it was.
 //! - Removing the data deletes everything in the directory but one number ([`NUMBERS`]): from
 //!   where on a mailbox that begins anew gives its ids, so that a notification, a button or a
-//!   reminder from before never names something that came after.
+//!   reminder from before never names something that came after; and, until the owner has read it,
+//!   the note that access may stand at Google ([`ACCESS`]), which says nothing of whose.
 
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -37,6 +38,9 @@ pub(crate) const RETRY: Duration = if cfg!(test) { Duration::from_millis(150) } 
 /// The file that says from where on a fresh mailbox numbers what it holds: a number and nothing
 /// else. It is above every id in the mailbox's file (written before it), and it is never removed.
 pub(crate) const NUMBERS: &str = "numbers";
+/// The file that is there while the owner has still to be told that Google may give MailCraft access
+/// nothing here uses ([`crate::google::Access`]): one digit, and nothing of an account.
+const ACCESS: &str = "google-access";
 /// How far above the ids given out that number is put, so that it is seldom written.
 const NUMBERS_AHEAD: Id = 65_536;
 /// The longest a directory name may be.
@@ -104,6 +108,21 @@ impl Keep {
         match mailcraft_engine::store::write_atomic(&self.dir.join(NUMBERS), ahead.to_string().as_bytes()) {
             Ok(()) => self.lock().numbers = ahead,
             Err(e) => log::error!("the number ids go on from couldn't be kept: {e}"),
+        }
+    }
+
+    /// Whether the owner has still to be told of access at Google ([`ACCESS`]).
+    pub(crate) fn access_noted(&self) -> bool {
+        fs::symlink_metadata(self.dir.join(ACCESS)).is_ok()
+    }
+
+    /// Write that note, or take it away. (A disk that won't have it stops nothing: this run tells the
+    /// owner all the same, and a note that stays is told once more.)
+    pub(crate) fn note_access(&self, stands: bool) {
+        let note = self.dir.join(ACCESS);
+        let done = if stands { mailcraft_engine::store::write_atomic(&note, b"1").is_ok() } else { fs::remove_file(&note).is_ok() };
+        if !done {
+            log::error!("the note that access may stand at Google couldn't be {}", if stands { "kept" } else { "removed" });
         }
     }
 
@@ -238,7 +257,7 @@ impl Keep {
     }
 
     /// Delete everything the directory holds (the mailbox, its content, what was kept aside) but
-    /// [`NUMBERS`], then
+    /// [`NUMBERS`] and [`ACCESS`], then
     /// forget what the engine knows of it. Entries that are links are removed, never followed.
     pub(crate) fn delete_all(&self) -> Result<(), String> {
         let mut failed = 0usize;
@@ -249,7 +268,7 @@ impl Keep {
                         failed += 1;
                         continue;
                     };
-                    if entry.file_name() == NUMBERS {
+                    if entry.file_name() == NUMBERS || entry.file_name() == ACCESS {
                         continue;
                     }
                     let p = entry.path();

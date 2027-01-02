@@ -14,10 +14,11 @@ use mailcraft_host::sync::SendReceive;
 use mailcraft_model::{AccountKind, FolderKind, Mailbox, OAuth, OAuthProvider, Security, Server};
 use mailcraft_net::graph::standin::allow_loopback_tokens;
 
-use crate::accounts_tests::{Rig, SCHEME, TokenServer, query_of};
+use crate::accounts_tests::{Rig, SCHEME, TokenServer, called_off_while_waiting, query_of};
 use crate::fake_tests::{FakePlatform, block_on, now};
 use crate::fetch::{Answer, FetchDone, Work};
 use crate::fetch_tests::until;
+use crate::keep_tests::Dir;
 use crate::mail_accounts_tests::{DAY, id_of, long, run, servers};
 use crate::sync_tests::drain;
 use crate::{Core, CoreError, Event, FetchFailure, SignInOutcome};
@@ -45,7 +46,11 @@ fn server_for(email: &'static str) -> TokenServer {
 }
 
 fn rig(server: &TokenServer) -> Rig {
-    let rig = Rig::new(server);
+    rig_in(server, None)
+}
+
+fn rig_in(server: &TokenServer, dir: Option<&str>) -> Rig {
+    let rig = Rig::kept_in(server, dir);
     *rig.core.signins.google_id.lock().unwrap() = Some(CLIENT.to_string());
     comes_back_with(&rig, BACK);
     rig
@@ -660,6 +665,132 @@ fn a_sign_in_called_off_with_the_answer_waiting_adds_nothing() {
     assert_eq!(block_on(signing_in).unwrap(), SignInOutcome::Cancelled);
     assert!(remains(&rig));
     assert_eq!((rig.secrets_kept(), accounts(&rig).len()), (0, 0));
+}
+
+/// Cancel while the account (or the one signing in again) waits behind something the session is busy with:
+/// nothing is added, nothing is kept, and the owner is told that the access stands at Google.
+#[test]
+fn a_sign_in_called_off_while_it_waits_to_be_kept_keeps_nothing() {
+    let server = server_for(ADA);
+    let rig = rig(&server);
+    assert_eq!(called_off_while_waiting(&rig, &server, || sign_in(&rig, "")), SignInOutcome::Cancelled);
+    assert_eq!((rig.secrets_kept(), accounts(&rig).len()), (0, 0));
+    assert!(remains(&rig));
+
+    let account = signed_in(&rig);
+    *rig.phone.secrets.kept.lock().unwrap() = vec![(KEY.into(), "kept".into())];
+    let again = called_off_while_waiting(&rig, &server, || block_on(rig.core.sign_in(account)));
+    assert!(matches!(again, Err(CoreError::Cancelled)), "{again:?}");
+    assert_eq!(rig.secret(KEY).as_deref(), Some("kept"));
+    assert!(remains(&rig));
+}
+
+#[test]
+fn removing_the_phones_data_says_the_access_remains_though_it_has_to_be_tried_again() {
+    let server = server_for(ADA);
+    let rig = rig(&server);
+    signed_in(&rig);
+    rig.phone.secrets.stuck.store(true, Ordering::Relaxed);
+    assert!(block_on(rig.core.delete_local_data()).is_err());
+    assert!(remains(&rig));
+}
+
+/// The phone's mailbox folder holds the note that access may stand, and the note says nothing else.
+fn noted(dir: &Dir) -> bool {
+    match std::fs::read(std::path::Path::new(dir.path()).join("google-access")) {
+        Ok(note) => {
+            assert_eq!(note, b"1");
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+#[test]
+fn a_removal_the_app_was_closed_on_is_told_at_the_next_starts_until_it_is_read() {
+    let server = server_for(ADA);
+    let dir = Dir::new();
+    let first = rig_in(&server, Some(dir.path()));
+    let account = signed_in(&first);
+    assert!(!noted(&dir), "a sign-in that is kept leaves no note");
+    // Google hasn't answered yet when the app goes.
+    let unanswered = first.core.signins.revoke_gate.lock().unwrap();
+    block_on(first.core.remove_account(account)).unwrap();
+    assert!(noted(&dir) && !remains(&first));
+    block_on(first.core.save_now()).unwrap();
+    for _ in 0..2 {
+        let later = rig_in(&server, Some(dir.path()));
+        assert!(remains(&later) && accounts(&later).is_empty());
+    }
+    // Read once, it isn't said again.
+    let read = rig_in(&server, Some(dir.path()));
+    read.core.google_access_notice_shown();
+    assert!(!noted(&dir));
+    assert!(!remains(&rig_in(&server, Some(dir.path()))));
+    drop(unanswered);
+}
+
+#[test]
+fn a_confirmed_removal_leaves_no_note_unless_another_stands() {
+    let server = server_for(ADA);
+    let dir = Dir::new();
+    let rig = rig_in(&server, Some(dir.path()));
+    let account = signed_in(&rig);
+    block_on(rig.core.remove_account(account)).unwrap();
+    wait_for(|| !noted(&dir));
+    assert!(!remains(&rig));
+    // One Google didn't confirm is still to be told when a later one is confirmed.
+    rig.core.signins.revoking_fails.store(true, Ordering::Relaxed);
+    let account = signed_in(&rig);
+    block_on(rig.core.remove_account(account)).unwrap();
+    assert!(told_access_remains(&rig));
+    rig.core.signins.revoking_fails.store(false, Ordering::Relaxed);
+    let account = signed_in(&rig);
+    block_on(rig.core.remove_account(account)).unwrap();
+    wait_for(|| rig.core.signins.revoked.lock().unwrap().len() == 3);
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(noted(&dir));
+}
+
+/// Everything is removed but the note, which names nobody: also when the next start finishes the removal.
+#[test]
+fn the_note_outlives_the_removal_of_the_phones_data() {
+    let server = server_for(ADA);
+    let dir = Dir::new();
+    let first = rig_in(&server, Some(dir.path()));
+    signed_in(&first);
+    block_on(first.core.delete_local_data()).unwrap();
+    assert!(noted(&dir));
+    drop(first);
+    crate::keep::remove_mailbox(dir.path().to_string()).unwrap();
+    assert!(remains(&rig_in(&server, Some(dir.path()))));
+}
+
+/// Giving a sign-in back ends every one of that Google user's: a new one waits until Google has answered,
+/// and can be called off meanwhile.
+#[test]
+fn a_new_sign_in_waits_for_a_revocation_under_way() {
+    let server = server_for(ADA);
+    let rig = rig(&server);
+    let account = signed_in(&rig);
+    let pages = || rig.phone.pages.lock().unwrap().len();
+    let unanswered = rig.core.signins.revoke_gate.lock().unwrap();
+    block_on(rig.core.remove_account(account)).unwrap();
+    let outcome = std::thread::scope(|scope| {
+        let signing_in = scope.spawn(|| sign_in(&rig, ""));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert_eq!(pages(), 1, "no page while Google is asked");
+        rig.core.cancel_sign_in();
+        signing_in.join().unwrap()
+    });
+    assert_eq!((outcome, pages()), (SignInOutcome::Cancelled, 1));
+    std::thread::scope(|scope| {
+        let signing_in = scope.spawn(|| sign_in(&rig, ""));
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        drop(unanswered);
+        assert!(matches!(signing_in.join().unwrap(), SignInOutcome::SignedIn { .. }));
+    });
+    assert_eq!((pages(), rig.core.signins.revoked.lock().unwrap().len()), (2, 1));
 }
 
 /// Google won't hand out what was asked for, on its page or at its token address: it gave nothing, and

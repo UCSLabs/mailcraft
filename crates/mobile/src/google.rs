@@ -7,12 +7,17 @@
 //! The account is an IMAP one at Gmail's servers, as the desktop makes it. Only mail is asked for:
 //! the phone keeps no Google calendar or contacts in step yet.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::Duration;
+
 use mailcraft_host::signin::{self, Endpoints};
 use mailcraft_model::{Account, OAuth, OAuthProvider, Server};
 use serde_json::json;
 
-use crate::accounts::{SignInOutcome, SignIns, add_new, failed, let_go, take_back};
+use crate::accounts::{SignInOutcome, SignIns, Signed, add_new, let_go, take_back};
 use crate::events::EventSink;
+use crate::keep::Keep;
 use crate::limits::DownloadSettings;
 use crate::{Core, CoreError, Event};
 
@@ -41,22 +46,99 @@ fn new_account(address: &str, name: &str) -> serde_json::Value {
     })
 }
 
-/// A sign-in Google has given that no account here has yet. Dropped before one has it (refused, called
-/// off, somebody else's), the app is told that it stands at Google: it isn't given back there, as that
-/// would end the owner's sign-ins on other devices too.
-pub(crate) struct Given(Option<EventSink>);
+/// What is still to be said of access that may stand at Google with nothing here using it. It is noted in
+/// the mailbox's folder too ([`Keep::note_access`]: that it may, never whose), from before a sign-in is let
+/// go of until the owner has read it: the app may be closed before Google answers, or before it is read.
+pub(crate) struct Access {
+    sink: EventSink,
+    keep: Option<Arc<Keep>>,
+    open: Mutex<Open>,
+    /// Told when a [`Given`] is settled.
+    settled: Condvar,
+}
+
+#[derive(Default)]
+struct Open {
+    /// The sign-ins Google gave of which it isn't known yet what becomes of them ([`Given`]).
+    given: usize,
+    /// The owner has still to read that access may stand.
+    stands: bool,
+}
+
+impl Open {
+    fn noted(&self) -> bool {
+        self.stands || self.given > 0
+    }
+}
+
+impl Access {
+    /// As `keep` has it from an earlier run of the app, which is then told again.
+    pub(crate) fn open(sink: EventSink, keep: Option<Arc<Keep>>) -> Arc<Access> {
+        let stands = keep.as_ref().is_some_and(|k| k.access_noted());
+        if stands {
+            sink.push(Event::GoogleAccessRemains);
+        }
+        Arc::new(Access { sink, keep, open: Mutex::new(Open { given: 0, stands }), settled: Condvar::new() })
+    }
+
+    fn change(&self, f: impl FnOnce(&mut Open)) {
+        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = open.noted();
+        f(&mut open);
+        if open.noted() != before
+            && let Some(keep) = &self.keep
+        {
+            keep.note_access(!before);
+        }
+    }
+
+    /// Google has given a sign-in, or one is about to be let go of here.
+    pub(crate) fn given(self: &Arc<Access>) -> Given {
+        self.change(|open| open.given = open.given.saturating_add(1));
+        Given(Some(self.clone()))
+    }
+
+    /// Wait until no sign-in is being given back, or until `cancel`.
+    pub(crate) fn wait(&self, cancel: &AtomicBool) {
+        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        while open.given > 0 && !cancel.load(Ordering::Acquire) {
+            open = self.settled.wait_timeout(open, Duration::from_millis(100)).unwrap_or_else(PoisonError::into_inner).0;
+        }
+    }
+}
+
+/// A sign-in that stands at Google, of which it isn't settled yet that an account here has it or that
+/// Google ended it. Dropped before (refused, called off, somebody else's, not confirmed), the app is told
+/// that it stands there: one that was never an account's isn't given back, as that would end the owner's
+/// sign-ins on other devices too.
+pub(crate) struct Given(Option<Arc<Access>>);
 
 impl Given {
-    pub(crate) fn kept(mut self) {
-        self.0 = None;
+    /// Nothing of Google's.
+    pub(crate) fn none() -> Given {
+        Given(None)
+    }
+
+    pub(crate) fn settled(mut self) {
+        self.end(false);
+    }
+
+    fn end(&mut self, stands: bool) {
+        let Some(access) = self.0.take() else { return };
+        access.change(|open| {
+            open.given = open.given.saturating_sub(1);
+            open.stands |= stands;
+        });
+        access.settled.notify_all();
+        if stands {
+            access.sink.push(Event::GoogleAccessRemains);
+        }
     }
 }
 
 impl Drop for Given {
     fn drop(&mut self) {
-        if let Some(sink) = self.0.take() {
-            sink.push(Event::GoogleAccessRemains);
-        }
+        self.end(true);
     }
 }
 
@@ -91,6 +173,7 @@ impl SignIns {
     fn revoke(&self, refresh: &str) -> bool {
         #[cfg(test)]
         {
+            drop(self.revoke_gate.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
             let mut asked = self.revoked.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             asked.push(refresh.to_string());
             !self.revoking_fails.load(std::sync::atomic::Ordering::Relaxed)
@@ -111,17 +194,16 @@ impl Core {
     /// Add a Google account: as [`Core::sign_in_microsoft`], on Google's page. The account is for the
     /// address Google names, whatever was typed; an account the owner had signs in again.
     pub async fn sign_in_google(&self, email: String, settings: DownloadSettings) -> Result<SignInOutcome, CoreError> {
-        let (address, tokens) = match self.provider_sign_in(OAuthProvider::Google, signin::hint_of(&email)).await? {
+        let Signed { address, tokens, place, given } = match self.provider_sign_in(OAuthProvider::Google, signin::hint_of(&email)).await? {
             Ok(signed) => signed,
             Err(outcome) => return Ok(outcome),
         };
-        let given = self.given();
         let name = tokens.name.clone();
         let (for_call, called) = (address.clone(), name.clone());
         let (platform, sync, lang) = (self.native.clone(), self.sync.clone(), self.lang());
         // One job on the session's thread: the account and its sign-in, or neither.
         let added = self
-            .call(move |s| {
+            .call_for(place, move |s| {
                 let known = s.mailbox.accounts.iter().find(|a| is_google(a) && a.email.trim().eq_ignore_ascii_case(&for_call)).map(|a| a.id);
                 let limits_before = s.mailbox.device_limits;
                 let account = match known {
@@ -135,7 +217,7 @@ impl Core {
                     _ => crate::sync_api::adopt_refusal(lang, sync.adopt(s, account, tokens)),
                 };
                 let Some(why) = refused else {
-                    given.kept();
+                    given.settled();
                     return Ok(Ok(account));
                 };
                 // Nothing of a refused sign-in stays: what was kept before is put back.
@@ -148,22 +230,17 @@ impl Core {
                 Ok(Err(why))
             })
             .await;
-        match added {
-            Ok(Ok(account)) => Ok(SignInOutcome::SignedIn { account, email: address, name }),
-            Ok(Err(reason)) => Ok(SignInOutcome::Failed { reason }),
-            Err(CoreError::Cancelled) => Err(CoreError::Cancelled),
-            Err(CoreError::Failed { reason } | CoreError::BadRequest { reason }) => Ok(SignInOutcome::Failed { reason }),
-            Err(_) => Ok(failed("the account could not be added")),
-        }
+        self.added(added, address, name)
+    }
+
+    /// The owner has read that Google may still give MailCraft access ([`Event::GoogleAccessRemains`]).
+    /// Until this is called every start of the app says it again.
+    pub fn google_access_notice_shown(&self) {
+        self.access.change(|open| open.stands = false);
     }
 }
 
 impl Core {
-    /// Google has given a sign-in ([`Given`]).
-    pub(crate) fn given(&self) -> Given {
-        Given(Some(self.sink()))
-    }
-
     /// The endpoints of Google's sign-in: mail, and who signs in.
     pub(crate) fn google_endpoints(&self, oauth: &OAuth) -> Endpoints {
         self.signins.at(Endpoints::of(oauth))
@@ -171,28 +248,30 @@ impl Core {
 
     /// [`Core::remove_account`] for a Google account: its sign-in and the account go from the phone
     /// first (the account stays while the store won't let go of the sign-in), then the sign-in is
-    /// given back at Google.
+    /// given back at Google. That it may stand there is on disk before it goes ([`Access`]).
     pub(crate) async fn remove_google(&self, account: u64) -> Result<(), CoreError> {
-        let (platform, sync) = (self.native.clone(), self.sync.clone());
-        let (grant, others) = self
+        let (platform, sync, access) = (self.native.clone(), self.sync.clone(), self.access.clone());
+        let (grant, others, given) = self
             .call(move |s| {
                 let gone = s.mailbox.account(account).cloned().ok_or(CoreError::Internal)?;
                 let grant = sync.grant_of(s, &gone);
+                let given = access.given();
                 if !let_go(s, platform.as_ref(), &gone) {
+                    given.settled();
                     return Err(CoreError::Failed { reason: SIGN_IN_STAYS.to_string() });
                 }
                 s.run("account.remove", &json!({"id": account})).map_err(CoreError::from)?;
                 sync.cancel_fetches(Some(account));
                 sync.forget_account(s, account);
                 let others = s.mailbox.accounts.iter().filter(|a| is_google(a)).map(|a| a.email.trim().to_string()).collect();
-                Ok((grant, others))
+                Ok((grant, others, given))
             })
             .await?;
         match grant {
-            Ok(Some(grant)) => self.give_back(grant, others),
-            Ok(None) => {}
+            Ok(Some(grant)) => self.give_back(grant, others, given),
+            Ok(None) => given.settled(),
             // (It couldn't be read, so it can't be given back: the owner is told instead.)
-            Err(()) => self.sink().push(Event::GoogleAccessRemains),
+            Err(()) => drop(given),
         }
         Ok(())
     }
@@ -203,9 +282,8 @@ impl Core {
     /// back ends every sign-in of that Google user with MailCraft, so it isn't done while one of the
     /// Google accounts still here (`others`) is the same user's, its address changed at Google
     /// ([`SignIns::shared_with`]).
-    fn give_back(&self, refresh: String, others: Vec<String>) {
-        let (signins, sink) = (self.signins.clone(), self.sink());
-        let refused = sink.clone();
+    fn give_back(&self, refresh: String, others: Vec<String>, given: Given) {
+        let signins = self.signins.clone();
         let job = move || {
             let give = || match signins.shared_with(&refresh, &others) {
                 Some(true) => true,
@@ -213,12 +291,11 @@ impl Core {
                 None => false,
             };
             let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(give)).unwrap_or(false);
-            if !done {
-                sink.push(Event::GoogleAccessRemains);
+            if done {
+                given.settled();
             }
         };
-        if std::thread::Builder::new().name("mailcraft-revoke".to_string()).spawn(job).is_err() {
-            refused.push(Event::GoogleAccessRemains);
-        }
+        // (One that can't be started drops `given`, which tells the owner.)
+        let _ = std::thread::Builder::new().name("mailcraft-revoke".to_string()).spawn(job);
     }
 }
