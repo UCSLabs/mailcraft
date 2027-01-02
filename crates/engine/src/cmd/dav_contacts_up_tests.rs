@@ -2167,6 +2167,42 @@ fn a_server_put_away_tells_of_contacts_and_events_that_waited() {
     assert_eq!(answer["messages"].as_array().map(Vec::len), Some(1), "{answer}");
 }
 
+/// A contact made here with first and last names has a full name once its server has it (every
+/// vCard must have one); correcting one of the names corrects it, here and there (#3645).
+#[test]
+fn a_corrected_name_corrects_the_full_name_the_server_gave() {
+    let mut d = desk("parts");
+    let folder = d.book();
+    let made = d.s.run("people.new", &json!({"first": "Cleo", "last": "Hoper", "folder": folder})).unwrap();
+    let id = made["id"].as_u64().unwrap();
+    assert_eq!(d.send(Wire::Fine), [DavWriteKind::Create]);
+    assert_eq!(d.s.mailbox.contact(id).unwrap().name(), "Cleo Hoper");
+    d.s.run("people.edit", &json!({"id": id, "last": "Hopper"})).unwrap();
+    assert_eq!(d.s.mailbox.contact(id).unwrap().name(), "Cleo Hopper");
+    d.s.clock.now = Some(d.s.now() + 3_600);
+    let ask = d.ask();
+    assert_eq!(ask.writes.len(), 1);
+    assert!(ask.writes[0].raw.contains("FN:Cleo Hopper\r\n"), "{}", ask.writes[0].raw);
+}
+
+/// Names that together are longer than a server's contact is kept with still go there: the full
+/// name stays as it was (#3645, CodeRabbit).
+#[test]
+fn names_too_long_for_one_full_name_are_still_sent() {
+    let mut d = desk("long-parts");
+    let folder = d.book();
+    let (first, last) = (format!("Cleo{}", "a".repeat(246)), "b".repeat(300));
+    let id = d.s.run("people.new", &json!({"first": first, "last": "Hoper", "folder": folder})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(d.send(Wire::Fine), [DavWriteKind::Create]);
+    d.s.run("people.edit", &json!({"id": id, "last": last})).unwrap();
+    let c = d.s.mailbox.contact(id).unwrap();
+    assert_eq!((c.last.as_str(), c.display_name.as_str()), (last.as_str(), format!("{first} Hoper").as_str()));
+    // One that just fits follows.
+    d.s.run("people.edit", &json!({"id": id, "last": "Hoper"})).unwrap();
+    d.s.run("people.edit", &json!({"id": id, "last": "b".repeat(249)})).unwrap();
+    assert_eq!(d.s.mailbox.contact(id).unwrap().display_name.chars().count(), 500);
+}
+
 #[cfg(unix)]
 #[path = "dav_linked_cards_tests.rs"]
 mod linked;

@@ -25,7 +25,7 @@ pub const MAX_CONTACTS: usize = 20_000;
 /// two items could end up with the same.
 pub const MAX_KEY: usize = 1_024;
 /// Longest title, place or name, and longest description or note.
-const MAX_LINE: usize = 500;
+pub const MAX_LINE: usize = 500;
 const MAX_TEXT: usize = 100_000;
 /// Most people in one event, and most addresses, numbers and the like of one contact.
 const MAX_ATTENDEES: usize = 500;
