@@ -200,6 +200,7 @@ impl SignIns {
 
     /// The server, showing `certificate` (none: unknown), refused the sign-in of `asked`, sent with
     /// Basic or not. `at` is the time.
+    #[cfg(test)]
     pub(crate) fn refused(self: &Arc<Self>, asked: &Asked, certificate: Option<&[u8]>, basic: bool, at: Instant) -> Refusal {
         self.refused_within(asked, certificate, basic, at, || true)
     }
