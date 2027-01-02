@@ -12,7 +12,7 @@
 //! left. With Shift, Ctrl or Alt held, the keys are not the list's; Shift+Tab leaves the box, as
 //! without it.
 
-use egui::{Context, Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Color32, Context, Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_model::search::Suggestion;
 
 use crate::theme::{Tokens, c32, paint_clipped, regular};
@@ -136,12 +136,23 @@ impl Suggesting {
             .open_memory(open)
             .show(|ui| {
                 ui.set_width((under.width() - 8.0).max(160.0));
+                // The one the arrow keys chose is lit from under the rows: the light glides from
+                // one to the next, comes in on the first chosen and goes when the list changes;
+                // under the pointer a row's shade fades in and out (#1183).
+                let light = ui.painter().add(egui::Shape::Noop);
+                let origin = ui.cursor().min;
+                let mut chosen = None;
+                let mut rows = Rect::NOTHING;
                 for (i, s) in self.items.iter().enumerate() {
                     let (r, row) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
+                    rows = rows.union(r);
                     let named = shows_address(s).map_or_else(|| s.label.clone(), |address| format!("{}, {address}", s.label));
                     row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &named));
-                    if self.selected == Some(i) || row.hovered() {
-                        ui.painter().rect_filled(r, 4.0, if self.selected == Some(i) { t.selection } else { t.hover });
+                    let lit = crate::motion::hovered(ui, &row);
+                    if self.selected == Some(i) {
+                        chosen = Some(r);
+                    } else if lit > 0.0 {
+                        ui.painter().rect_filled(r, 4.0, crate::motion::mix(Color32::TRANSPARENT, t.hover, lit));
                     }
                     let mut x = r.min.x + 8.0;
                     if let Some(color) = s.color {
@@ -164,6 +175,15 @@ impl Suggesting {
                     if row.clicked() {
                         take = Some(i);
                     }
+                }
+                // (Within the rows there are now: one that goes where a row was before the list
+                // got shorter is cut to them, or not painted, never over what is under the list.)
+                if let Some((r, strength)) = crate::mail_view::marker(ui, Self::list_id().with("light"), self.selected, origin, chosen)
+                    && let r = r.intersect(rows)
+                    && r.is_positive()
+                {
+                    let fill = crate::motion::mix(Color32::TRANSPARENT, t.selection, strength);
+                    ui.painter().set(light, egui::epaint::RectShape::filled(r, 4.0, fill));
                 }
             });
         take

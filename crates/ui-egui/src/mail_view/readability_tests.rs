@@ -162,6 +162,8 @@ fn sender_as_body_arrives(preview_lines: u8, motion: crate::motion::Motion) -> (
     // The test harness has egui's animations off; the window's own setting stops them or not.
     if motion != crate::motion::Motion::Off {
         harness.ctx.all_styles_mut(|s| s.animation_time = egui::Style::default().animation_time);
+        // Draw the empty row with animations enabled before its body arrives.
+        harness.run_steps(1);
     }
     let sender_at = |harness: &Window| {
         let hit = &harness.state().hit;

@@ -25,7 +25,11 @@ pub enum SettingsUnread {
 /// The line, for as long as the owner hasn't put it away. Worded when drawn, so it is in the
 /// interface language even though the file was read before the language was known.
 pub(crate) fn bar(app: &mut MailApp, ui: &mut Ui) {
-    let Some(unread) = app.settings_unread.clone() else { return };
+    // (Followed while it is away too: put up later, it fades in.)
+    let Some(unread) = app.settings_unread.clone() else {
+        crate::updates::bar_shown(ui, "settings_unread", false);
+        return;
+    };
     let said = match unread {
         SettingsUnread::SetAside(name) => crate::i18n::fmt(
             tl!("The settings file (ui.json) couldn't be read, so the default settings were restored. The old file was renamed {file}."),

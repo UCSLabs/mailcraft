@@ -62,7 +62,7 @@ impl Tally {
 
 /// A tab of the dialog, in classic Outlook's order. Only General has anything in it yet; a tab
 /// gets its content with the feature behind it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tab {
     General,
     AutoArchive,
@@ -240,6 +240,8 @@ impl FolderProperties {
         ui.separator();
         ui.allocate_ui_with_layout(vec2(ui.available_width(), TAB_H), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.set_min_height(TAB_H);
+            // The tab picked comes in.
+            crate::motion::fade_in(ui, egui::Id::unique("folder_properties_tab"), self.tab);
             match self.tab {
                 Tab::General => self.general_ui(ui, &t),
                 _ => {

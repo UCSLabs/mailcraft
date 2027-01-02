@@ -923,6 +923,8 @@ impl MailApp {
 /// connect to, with the button that confirms.
 pub(crate) fn bar(app: &mut MailApp, ui: &mut Ui) {
     if !app.unconfirmed {
+        // (Followed while it is away too: put up later, it fades in.)
+        crate::updates::bar_shown(ui, "unconfirmed_servers", false);
         changes_bar(app, ui);
         return;
     }
@@ -960,12 +962,16 @@ fn changes_bar(app: &mut MailApp, ui: &mut Ui) {
         crate::updates::bar(app, ui, "held_changes", &said, &[("sendHeldChanges", tl!("Look at it…"), false)], |app, _| {
             let _ = app.run("sync.sendHeldChanges", json!({}));
         });
+    } else {
+        crate::updates::bar_shown(ui, "held_changes", false);
     }
     if app.session.mailbox.from_file.rules_off && app.reaches_servers() {
         let said = tl!("The rules and the Safe and Blocked Senders that came with this mailbox file are off.");
         crate::updates::bar(app, ui, "file_rules", said, &[("useFileRules", tl!("Look at the rules…"), false)], |app, _| {
             let _ = app.run("sync.useFileRules", json!({}));
         });
+    } else {
+        crate::updates::bar_shown(ui, "file_rules", false);
     }
 }
 

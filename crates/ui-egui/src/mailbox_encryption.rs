@@ -198,6 +198,12 @@ impl State {
         matches!(self.step, Some(Step::Converting { .. } | Step::Clearing))
     }
 
+    /// Puts up the page that says `line`, or takes the one that is up away.
+    #[cfg(test)]
+    pub(crate) fn say(&mut self, line: Option<&str>) {
+        self.step = line.map(|l| Step::Said(vec![l.to_string()]));
+    }
+
     /// Whether a page of it is up: each asks the owner something, or says what is going on.
     pub(crate) fn open(&self) -> bool {
         self.step.is_some()
@@ -544,11 +550,12 @@ fn call_off_if_moved(app: &mut MailApp) {
 /// The question, over everything while the mailbox is being converted.
 pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context) {
     call_off_if_moved(app);
+    let shown = crate::dialogs::scrim_shown(app, ctx);
     let Some(mut step) = app.mailbox_encryption.step.take() else { return };
     let t = Tokens::get(ctx);
     let watch = app.secret_watch();
     let id = egui::Id::unique("mailbox_encryption");
-    crate::dialogs::scrim(ctx, &t, egui::LayerId::new(egui::Order::Middle, egui::Id::unique("mailbox_encryption_scrim")));
+    crate::dialogs::scrim(ctx, &t, egui::LayerId::new(egui::Order::Middle, egui::Id::unique("mailbox_encryption_scrim")), shown);
     let title = match &step {
         Step::Unlock { .. } => tl!("Open an Encrypted Mailbox"),
         Step::Show(_) | Step::TypeBack { .. } | Step::ShowAgain(_) => tl!("Recovery Key"),

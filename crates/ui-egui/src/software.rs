@@ -84,6 +84,8 @@ pub(crate) fn notice_due(software: bool, told: bool) -> bool {
 /// The line, until the owner puts it away (kept in the settings, so it is said once).
 pub(crate) fn bar(app: &mut MailApp, ui: &mut Ui) {
     if !notice_due(app.software_drawing, app.ui.software_told) {
+        // (Followed while it is away too: put up later, it fades in.)
+        crate::updates::bar_shown(ui, "software_drawing", false);
         return;
     }
     let said = tl!(

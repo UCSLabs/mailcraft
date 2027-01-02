@@ -218,6 +218,17 @@ pub(crate) struct Removal {
     recovering: bool,
 }
 
+#[cfg(test)]
+impl Removal {
+    /// One whose thread hasn't answered yet.
+    pub(crate) fn waiting() -> Removal {
+        let (tx, done) = std::sync::mpsc::channel();
+        std::mem::forget(tx);
+        let progress = std::sync::Arc::new(WipeProgress::default());
+        Removal { progress, done, imported: Vec::new(), keys: Vec::new(), sealed: Vec::new(), recovering: false }
+    }
+}
+
 /// What the thread of a removal hands back.
 pub(crate) struct Finished {
     report: WipeReport,
@@ -704,11 +715,12 @@ impl MailApp {
     /// While the files are being removed: what is going and how many are gone, over everything,
     /// with no way to stop it (it is past asking once files go).
     pub(crate) fn show_data_removal(&self, ctx: &egui::Context) {
+        let shown = crate::dialogs::scrim_shown(self, ctx);
         let Some(removal) = &self.data_removal else { return };
         crate::software::repaint_after(ctx, std::time::Duration::from_millis(100));
         let t = Tokens::get(ctx);
         let id = egui::Id::unique("data_removal");
-        crate::dialogs::scrim(ctx, &t, egui::LayerId::new(egui::Order::Middle, egui::Id::unique("data_removal_scrim")));
+        crate::dialogs::scrim(ctx, &t, egui::LayerId::new(egui::Order::Middle, egui::Id::unique("data_removal_scrim")), shown);
         crate::dialogs::window_in(ctx, id, false, tl!("Remove MailCraft's Data"), 420.0, |ui| {
             ui.horizontal(|ui| {
                 crate::software::spinner(ui, ui.spacing().interact_size.y, None);
