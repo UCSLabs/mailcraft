@@ -25,11 +25,10 @@ fn mbox(messages: &[&[u8]]) -> Vec<u8> {
     messages.iter().flat_map(|m| [b"From a@example.org Mon Oct 12 10:00:00 2026\n", *m, b"\n"].concat()).collect()
 }
 
-/// A mailbox kept in a file in `dir`, whose originals leave room for `room` bytes more, and the
+/// A mailbox not kept in a file yet, whose originals leave room for `room` bytes more, and the
 /// message that takes the rest (its bytes are only named, not there).
-fn nearly_full(dir: &Temp, room: usize) -> (Session, Id) {
+fn nearly_full(room: usize) -> (Session, Id) {
     let mut s = Session::at(mailcraft_model::Mailbox::with_local_account("", ""), now(), 0);
-    s.run("file.save", &json!({"path": dir.mailbox()})).unwrap();
     let folder = s.mailbox.inbox().unwrap();
     let kept = Some(ContentRef { sha256: [7; 32], len: MAX_ORIGINALS - room as u64 });
     let original = Some(Original { data: Default::default(), kept });
@@ -48,7 +47,7 @@ fn reopened(dir: &Temp, s: &mut Session, filler: Id) -> Session {
 #[test]
 fn an_encrypted_message_without_the_bytes_it_came_as_never_opens_again() {
     let dir = Temp::new("originals-shell");
-    let (mut s, filler) = nearly_full(&dir, 0);
+    let (mut s, filler) = nearly_full(0);
     let folder = s.mailbox.inbox().unwrap();
     for bytes in encrypted() {
         let m = Message { folder, ..mailcraft_mime_model::parse_fetched(&bytes) };
@@ -75,7 +74,7 @@ fn an_mbox_file_leaves_out_and_counts_what_could_not_be_opened_again() {
     let file = mbox(&[PLAIN.as_bytes(), &smime, DETACHED, &pgp, &inline]);
     for by_path in [true, false] {
         let dir = Temp::new("originals-mbox");
-        let (mut s, filler) = nearly_full(&dir, 0);
+        let (mut s, filler) = nearly_full(0);
         let path = dir.0.join("old.mbox");
         std::fs::write(&path, &file).unwrap();
         let from = if by_path { json!({"path": path}) } else { json!({"name": "old.mbox", "data": crate::cmd::base64_encode(&file)}) };
@@ -96,17 +95,15 @@ fn an_mbox_file_leaves_out_and_counts_what_could_not_be_opened_again() {
 
 #[test]
 fn a_message_that_still_fits_comes_in_with_the_bytes_it_came_as() {
-    let dir = Temp::new("originals-fits");
     let [smime, pgp, _] = encrypted();
-    let (mut s, _) = nearly_full(&dir, smime.len());
+    let (mut s, _) = nearly_full(smime.len());
     let r = s.run("file.import", &json!({"name": "a.mbox", "data": crate::cmd::base64_encode(&mbox(&[&smime, &pgp]))})).unwrap();
     assert_eq!(counts(&r), (1, 1, 0), "{r}");
 }
 
 #[test]
 fn a_message_file_is_left_out_and_counted_the_same() {
-    let dir = Temp::new("originals-eml");
-    let (mut s, _) = nearly_full(&dir, 0);
+    let (mut s, _) = nearly_full(0);
     let eml = |bytes: &[u8]| json!({"name": "a.eml", "data": crate::cmd::base64_encode(bytes)});
     for bytes in encrypted() {
         assert_eq!(counts(&s.run("file.import", &eml(&bytes)).unwrap()), (0, 1, 0));
@@ -121,6 +118,17 @@ fn a_message_file_is_left_out_and_counted_the_same() {
     }
     assert_eq!(s.mailbox.messages.len(), before);
     assert_eq!(s.run("file.import", &opened(DETACHED)).unwrap()["unchecked"], 1);
+}
+
+/// Kept in a file, a mailbox stores them beside it, as it does attachments, and has room for them all.
+#[test]
+fn a_mailbox_kept_in_a_file_has_room_for_them_all() {
+    let dir = Temp::new("originals-in-a-file");
+    let (mut s, _) = nearly_full(0);
+    s.path = Some(dir.mailbox());
+    let [smime, pgp, _] = encrypted();
+    let r = s.run("file.import", &json!({"name": "a.mbox", "data": crate::cmd::base64_encode(&mbox(&[&smime, DETACHED, &pgp]))})).unwrap();
+    assert_eq!(counts(&r), (3, 0, 0), "{r}");
 }
 
 /// A message whose own bytes are more than are kept of any (`MAX_ORIGINAL`) is no different.
@@ -139,7 +147,7 @@ fn an_encrypted_message_too_large_to_keep_as_it_came_is_left_out_too() {
 #[test]
 fn a_folder_leaves_out_and_counts_what_could_not_be_opened_again() {
     let dir = Temp::new("originals-tree");
-    let (mut s, filler) = nearly_full(&dir, 0);
+    let (mut s, filler) = nearly_full(0);
     let root = dir.0.join("Mail");
     std::fs::create_dir_all(&root).unwrap();
     let [smime, pgp, inline] = encrypted();
@@ -159,7 +167,7 @@ fn a_folder_leaves_out_and_counts_what_could_not_be_opened_again() {
 #[test]
 fn a_folder_whose_signatures_cannot_be_checked_is_not_said_to_be_incomplete() {
     let dir = Temp::new("originals-signed");
-    let (mut s, _) = nearly_full(&dir, 0);
+    let (mut s, _) = nearly_full(0);
     let root = dir.0.join("Mail");
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("A"), mbox(&[DETACHED])).unwrap();
@@ -176,41 +184,10 @@ fn a_copy_with_no_room_does_not_keep_out_a_later_one() {
     let plain = dated(b"From: alice@smime.example\r\nTo: bob@smime.example\r\nSubject: Vault\r\n\r\nIn the clear.\r\n".to_vec());
     for (room, came) in [(0, (1, 1, 0)), (1 << 20, (1, 0, 0))] {
         let dir = Temp::new("originals-copies");
-        let (mut s, _) = nearly_full(&dir, room);
+        let (mut s, _) = nearly_full(room);
         let path = dir.0.join("old.mbox");
         std::fs::write(&path, mbox(&[&sealed, &plain])).unwrap();
         let r = s.run("file.import", &json!({"path": path})).unwrap();
         assert_eq!((counts(&r), r["already"].as_u64()), (came, Some(u64::from(room > 0))), "{r}");
-    }
-}
-
-/// What was written of a signed message's bytes goes from disk again when they aren't kept.
-#[test]
-fn bytes_there_is_no_room_for_do_not_stay_on_disk() {
-    let signed: Vec<Vec<u8>> = (0..6)
-        .map(|i| {
-            let signature = crate::cmd::base64_encode(&crate::import_pst_memory_tests::noise(i, 3_000));
-            format!("From: a@example.org\r\nSubject: Signed {i}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\"q\"\r\n\r\n--q\r\nContent-Type: text/plain\r\n\r\nHi {i}.\r\n--q\r\nContent-Type: application/pkcs7-signature; name=\"smime.p7s\"\r\nContent-Transfer-Encoding: base64\r\n\r\n{signature}\r\n--q--\r\n").into_bytes()
-        })
-        .collect();
-    let file = mbox(&signed.iter().map(Vec::as_slice).collect::<Vec<_>>());
-    for folder in [false, true] {
-        let dir = Temp::new("originals-disk");
-        let (mut s, _) = nearly_full(&dir, 0);
-        let root = dir.0.join("Mail");
-        std::fs::create_dir_all(&root).unwrap();
-        let path = root.join("A");
-        std::fs::write(&path, &file).unwrap();
-        let r = if folder {
-            s.run("file.importFolderTree", &json!({"path": root})).unwrap()
-        } else {
-            let path = path.to_string_lossy();
-            let job = crate::import_mbox::job(&s, &path, "A.mbox", None).unwrap().with_caps(|c| c.held = 10_000);
-            s.staged_mbox = Some(crate::import_mbox::read(job, &Default::default()).unwrap());
-            s.run("file.import", &json!({"staged": true})).unwrap()
-        };
-        assert_eq!((r["messages"].as_u64(), r["unchecked"].as_u64()), (Some(6), Some(6)), "{r}");
-        let named: usize = s.mailbox.messages.values().map(|m| m.attachments.iter().filter(|a| a.kept.is_some()).count()).sum();
-        assert_eq!((named, dir.blobs()), (6, 6), "folder: {folder}");
     }
 }

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::{AUTH_AS, DIRECTIONALITY, MAX_AUTH_AS, is_results_aside};
 use crate::{Attachment, FlagStatus, Importance, Message};
 
-use crate::body_parts::{Pieces, is_exchange_name};
+use crate::body_parts::{Pieces, Version, is_exchange_name};
 use crate::header::{self, Headers, Params, parse_params};
 use crate::words::{decode_words, has_words};
 use crate::{address, charset, media, transfer};
@@ -22,8 +22,9 @@ const MAX_PARTS: usize = 1000;
 /// signed data is a file, so that nesting can't make a message many times its size (each level
 /// would be kept as a file and opened again).
 const MAX_OPAQUE: usize = 1;
-/// The most bytes opened from opaque signed parts in one message: past it they stay files.
-const MAX_OPAQUE_BYTES: usize = 64 * 1024 * 1024;
+/// The most bytes opened from opaque signed parts in one message: past it they stay files. As many
+/// as are kept of a signed message, so that the text of one is read whatever its size.
+const MAX_OPAQUE_BYTES: usize = crate::MAX_ORIGINAL;
 
 /// How many TNEF streams (`winmail.dat`) of one message are opened: one. One inside another
 /// (an attached message) is never opened, and nor is a second beside the first.
@@ -84,25 +85,44 @@ pub fn parse(bytes: &[u8]) -> Message {
     parse_opening(bytes, MAX_OPAQUE_BYTES)
 }
 
+/// [`parse`] for a message that may be many times smaller where it came from than it is here (what
+/// an Encrypted message opened to, compressed): `None` when its text and HTML come to more than
+/// `most_text` bytes. That is found out before copies of such a text are made: a file is copied
+/// once, a text several times over. Files don't count.
+pub fn parse_within(bytes: &[u8], most_text: usize) -> Option<Message> {
+    read(bytes, Walk { opaque_limit: MAX_OPAQUE_BYTES, text_room: most_text, ..Walk::default() })
+}
+
 /// [`parse`] without opening a TNEF stream (`winmail.dat`): the files as they were attached, one for
 /// one, for a message to be compared with the one it was written from. One that came without a name
 /// has none here ([`unnamed_file`] says what it is called).
 pub fn parse_attached(bytes: &[u8]) -> Message {
-    parse_walking(bytes, Walk { opaque_limit: MAX_OPAQUE_BYTES, tnef: MAX_TNEF, nameless: true, ..Walk::default() })
+    let walk = Walk { opaque_limit: MAX_OPAQUE_BYTES, text_room: usize::MAX, tnef: MAX_TNEF, nameless: true, ..Walk::default() };
+    read(bytes, walk).unwrap_or_default()
 }
 
 /// [`parse`], opening at most `opaque_limit` bytes of opaque signed parts (for the tests, which
-/// have no 64 MB to spare).
+/// have no 160 MB to spare).
 pub(crate) fn parse_opening(bytes: &[u8], opaque_limit: usize) -> Message {
-    parse_walking(bytes, Walk { opaque_limit, ..Walk::default() })
+    read(bytes, Walk { opaque_limit, text_room: usize::MAX, ..Walk::default() }).unwrap_or_default()
 }
 
-fn parse_walking(bytes: &[u8], mut walk: Walk) -> Message {
+/// The message `bytes` are, its parts read by `walk`; `None` when it has more text than that reads.
+fn read(bytes: &[u8], mut walk: Walk) -> Option<Message> {
     let (headers, body) = header::split(bytes, true);
+    let most_text = walk.text_room;
     let mut message = Message::default();
     read_headers(&headers, &mut message);
     walk.part(&headers, body, 0, Parent::None);
+    if walk.too_long {
+        return None;
+    }
     (walk.text, walk.html) = walk.pieces.join();
+    // (What stands between the parts, and what a text written as HTML became, count too.)
+    let length = |t: &Option<String>| t.as_deref().map_or(0, str::len);
+    if length(&walk.text).saturating_add(length(&walk.html)) > most_text {
+        return None;
+    }
     // The HTML is read once: its text (when there is no plain part to use) and the words it hides.
     let (html_text, hidden) = walk.html.as_deref().map(mailcraft_html::text_and_hidden).unzip();
     message.hidden_text = hidden.unwrap_or_default();
@@ -111,6 +131,9 @@ fn parse_walking(bytes: &[u8], mut walk: Walk) -> Message {
         && walk.text.as_deref().is_none_or(|t| t.trim().is_empty())
         && let Some(text) = walk.tnef_text.take()
     {
+        if text.len() > walk.text_room {
+            return None;
+        }
         walk.text = Some(text);
     }
     message.body.text = match (walk.text, html_text) {
@@ -122,7 +145,7 @@ fn parse_walking(bytes: &[u8], mut walk: Walk) -> Message {
     message.body.html = walk.html;
     message.attachments = walk.pieces.with_listed(walk.attachments);
     message.parts_cut = walk.cut;
-    message
+    Some(message)
 }
 
 fn read_headers(headers: &Headers, m: &mut Message) {
@@ -352,12 +375,37 @@ struct Walk {
     /// TNEF streams opened so far ([`MAX_TNEF`]), and the text of the first that had one.
     tnef: usize,
     tnef_text: Option<String>,
+    /// How many bytes of text and HTML may still be read, and whether there were more.
+    text_room: usize,
+    too_long: bool,
+    /// Whether the `multipart/alternative` whose version is read next has one with HTML already, and
+    /// one without.
+    has_rich: bool,
+    has_plain: bool,
     /// A file without a name is given none ([`parse_attached`]).
     nameless: bool,
 }
 
 impl Walk {
+    /// Whether `size` bytes of text may still be read.
+    fn has_room(&mut self, size: usize) -> bool {
+        self.too_long |= size > self.text_room;
+        !self.too_long
+    }
+
+    /// Take the room of `size` bytes of text, when there is that much.
+    fn take_room(&mut self, size: usize) -> bool {
+        let room = self.has_room(size);
+        if room {
+            self.text_room = self.text_room.saturating_sub(size);
+        }
+        room
+    }
+
     fn part(&mut self, headers: &Headers, body: &[u8], depth: usize, parent: Parent) {
+        if self.too_long {
+            return;
+        }
         if self.parts >= MAX_PARTS {
             self.cut = true;
             return;
@@ -374,13 +422,20 @@ impl Walk {
             }
             let Some(boundary) = content_type.get("boundary").filter(|b| !b.is_empty()) else {
                 // Nothing to split on: show what is there rather than nothing.
+                if !self.has_room(least_text(body, "")) {
+                    return;
+                }
+                let text = charset::unix_lines(&charset::guess(body));
+                if !self.take_room(text.len()) {
+                    return;
+                }
                 let file = Attachment {
                     name: media::default_name(UNDECLARED),
                     mime: UNDECLARED.to_string(),
                     data: Arc::new(body.to_vec()),
                     ..Attachment::default()
                 };
-                self.pieces.add(charset::unix_lines(&charset::guess(body)), false, false, (self.attachments.len(), file));
+                self.pieces.add(text, false, false, (self.attachments.len(), file));
                 return;
             };
             let kind = match subtype {
@@ -394,8 +449,10 @@ impl Walk {
             let pieces = split_multipart(body, boundary, room.saturating_add(1));
             self.cut |= pieces.len() > room;
             let start = self.pieces.enter();
-            let mut versions = Vec::new();
+            let mut versions: Vec<Version> = Vec::new();
             for piece in pieces.into_iter().take(room) {
+                self.has_rich = versions.iter().any(|v| v.is_rich() == Some(true));
+                self.has_plain = versions.iter().any(|v| v.is_rich() == Some(false));
                 let (part_headers, part_body) = header::split(piece, false);
                 self.part(&part_headers, part_body, depth + 1, kind);
                 if kind == Parent::Alternative {
@@ -422,13 +479,31 @@ impl Walk {
         let encoding = headers.get("content-transfer-encoding").map(|e| e.trim().to_ascii_lowercase()).unwrap_or_default();
 
         if (!attached || goes_on) && (media_type == "text/plain" || media_type == "text/html") {
+            let is_html = media_type == "text/html";
+            // Another rendering of what is read already isn't kept, whatever its size.
+            if parent == Parent::Alternative && if is_html { self.has_rich } else { self.has_plain } {
+                return;
+            }
             // The line end that closes a message is not part of its text.
             let raw = if depth == 0 { body.strip_suffix(b"\r\n").or_else(|| body.strip_suffix(b"\n")).unwrap_or(body) } else { body };
+            // (Asked before each copy is made, but for what is encoded: that is shorter decoded. The
+            // character set may make a text shorter or longer: it counts as it is read.)
+            let label = content_type.get("charset").map_or("", |c| c);
+            let encoded = matches!(encoding.as_str(), "base64" | "quoted-printable");
+            if !encoded && !self.has_room(least_text(raw, label)) {
+                return;
+            }
             let data = decode(raw, &encoding);
+            if encoded && !self.has_room(least_text(&data, label)) {
+                return;
+            }
             let text = shown_text(&data, &content_type);
+            if !self.take_room(text.len()) {
+                return;
+            }
             let name = file_name.unwrap_or_else(|| if self.nameless { String::new() } else { media::default_name(media_type) });
             let file = Attachment { name, mime: media_type.to_string(), content_id, inline, data: Arc::new(data) };
-            self.pieces.add(text, media_type == "text/html", goes_on, (self.attachments.len(), file));
+            self.pieces.add(text, is_html, goes_on, (self.attachments.len(), file));
             return;
         }
         // Other text alternatives (AMP, enriched, watch) are more renderings of the body, not files.
@@ -531,6 +606,16 @@ fn file_name(content_type: &Params, disposition: &Params) -> Option<String> {
 fn shown_text(bytes: &[u8], content_type: &Params) -> String {
     let text = charset::decode(bytes, content_type.get("charset").unwrap_or(""));
     charset::unix_lines(text.trim_start_matches('\u{feff}'))
+}
+
+/// How long `bytes` in the character set named `label` are at the least once they are read
+/// ([`shown_text`]): a line end of two bytes is one there, and in UTF-16, ISO-2022-JP and GB18030 a
+/// character may take up to four times the bytes it has in UTF-8.
+fn least_text(bytes: &[u8], label: &str) -> usize {
+    if !charset::keeps_ascii(label) || label.trim().trim_matches(['"', '\'']).to_ascii_lowercase().starts_with("gb") {
+        return bytes.len() / 4;
+    }
+    bytes.len().saturating_sub(bytes.windows(2).filter(|two| *two == b"\r\n").count())
 }
 
 /// `type/subtype`, both there.

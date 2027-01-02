@@ -91,12 +91,10 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place) {
             extra.extend(outside_said(app.session.decrypted_outside(m.id)));
             (tl!("Opened with your key. What it says is held in memory only and never saved.").to_string(), t.green, false, false)
         }
-        Decryption::NoOriginal => (
-            tl!("It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them.").to_string(),
-            t.text_dim,
-            false,
-            app.session.enabled("mail.checkAgain"),
-        ),
+        Decryption::NoOriginal if app.session.can_check_again(m.id) => {
+            (tl!("It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them.").to_string(), t.text_dim, false, true)
+        }
+        Decryption::NoOriginal => (tl!("MailCraft doesn't have the bytes this message came as.").to_string(), t.text_dim, false, false),
         Decryption::Failed(_, failure) => (why(failure).to_string(), t.orange, true, false),
     };
     let mut again = false;

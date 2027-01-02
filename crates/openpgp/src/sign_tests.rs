@@ -445,3 +445,20 @@ fn no_signature_at_or_after_the_keys_expiry() {
         sign_detached(SIGNED_PART.as_bytes(), key, end - 1, HashAlgorithm::Sha256, |d| Ok::<_, ()>(holder(&alice, HashAlgorithm::Sha256, d)));
     assert!(made_then.is_ok(), "{made_then:?}");
 }
+
+/// A signature over more than the 64 MB that were once the most kept of a message (#3172) checks,
+/// and a change at the far end of it is found.
+#[test]
+fn a_signature_over_more_than_64_mb_checks() {
+    let key = only_key(&ED);
+    let line = format!("{}\r\n", "Q".repeat(76));
+    let mut part = format!(
+        "Content-Type: application/octet-stream; name=survey.bin\r\nContent-Transfer-Encoding: base64\r\n\r\n{}",
+        line.repeat((65 << 20) / line.len())
+    );
+    let armour = sign(&ED, &key, part.as_bytes(), HashAlgorithm::Sha256);
+    assert!(matches!(checked(&ED, &part, &armour), Outcome::Verified(_)));
+    part.truncate(part.len() - 3);
+    part.push_str("R\r\n");
+    assert!(matches!(checked(&ED, &part, &armour), Outcome::Changed(_)));
+}

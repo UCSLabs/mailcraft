@@ -501,7 +501,8 @@ fn inbox_delta(d: FolderDelta) -> FolderDelta {
 /// The first download of an IMAP account's message `first` as UID 1, Check again, and the
 /// server's answer `again` for UID 1: the message's id.
 fn check_again(s: &mut Session, account: Id, first: &str, again: &str) -> Id {
-    let first = Message { uid: 1, ..mailcraft_mime_model::parse_fetched_unmarked(&crlf(first)) };
+    // (As a build read it that didn't note yet that the server's bytes weren't Digitally signed.)
+    let first = Message { uid: 1, original_asked: false, ..mailcraft_mime_model::parse_fetched_unmarked(&crlf(first)) };
     let new = SyncResult { account, folders: vec![inbox_delta(FolderDelta { new: vec![first], ..Default::default() })], ..Default::default() };
     s.run("sync.apply", &json!({"result": new})).unwrap();
     let id = s.mailbox.messages.values().find(|m| m.account == account).unwrap().id;

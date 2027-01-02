@@ -3462,7 +3462,9 @@ impl Mailbox {
         // Within what the mailbox keeps of originals in all (#30). Not of a message kept
         // Encrypted, whose bytes are all it holds: refused, never kept as only its note (CodeRabbit
         // on #1116).
-        if m.original.as_ref().is_some_and(|o| !self.room_for_original(o.size())) {
+        if let Some(takes) = m.original.as_ref().map(|o| self.messages.original_takes(o))
+            && !self.room_for_original(takes)
+        {
             if m.sealed_draft {
                 return Err(ModelError::Invalid("this mailbox has no room left for another Encrypted message".into()));
             }
@@ -3485,10 +3487,9 @@ impl Mailbox {
         Ok(id)
     }
 
-    /// Whether an original of `size` more bytes fits within [`crate::MAX_ORIGINALS`] (#30), by the
-    /// running total the messages keep ([`Messages::originals_size`]).
+    /// Whether an original of `size` more bytes can be kept (#30, [`Messages::room_for_original`]).
     pub fn room_for_original(&mut self, size: u64) -> bool {
-        self.messages.originals_size().saturating_add(size) <= crate::MAX_ORIGINALS
+        self.messages.room_for_original(size)
     }
 
     pub fn message(&self, id: Id) -> Option<&Message> {

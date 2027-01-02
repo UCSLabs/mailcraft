@@ -147,8 +147,8 @@ pub use encrypting::{NOT_ENCRYPTED, entity_to_encrypt, is_encrypted, multipart_e
 pub use mbox::{MboxItem, MboxMessages, MboxReader, count_mbox, mbox_messages, parse_mbox, write_mbox};
 pub use media::{is_message_type, media_type_for, safe_media_type};
 pub use message::{Address, Attachment, Body, FlagStatus, Importance, Message, Timestamp};
-pub use parse::{MAX_CATEGORIES, MAX_READ_HEADER, MAX_RECIPIENTS, message_file_name, parse, parse_attached, unnamed_file};
-pub use protected::{MAX_ARMOUR_SCAN, MAX_ORIGINAL, Protection, crlf, has_binary, is_protected, parse_fetched, protection};
+pub use parse::{MAX_CATEGORIES, MAX_READ_HEADER, MAX_RECIPIENTS, message_file_name, parse, parse_attached, parse_within, unnamed_file};
+pub use protected::{MAX_ARMOUR_SCAN, MAX_ORIGINAL, Protection, crlf, fits_original, has_binary, is_protected, parse_fetched, protection};
 pub use signed::{Sender, SignedKind, SignedParts, SignedText, sender, signed_parts, signed_text};
 pub use signing::{LayoutError, NOT_SIGNED, SignatureKind, multipart_signed, signed_kind};
 pub use words::{decode_words, encode_words};

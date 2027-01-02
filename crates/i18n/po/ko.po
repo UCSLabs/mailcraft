@@ -11832,6 +11832,12 @@ msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks
 msgstr "MailCraft에 아직 계정의 메일 비밀번호가 없습니다. 보내기/받기를 하면 요청합니다. 또는 위의 확인란을 선택하고 여기에 입력하세요."
 
 #. interface
+#: crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as."
+msgstr "이 메시지가 도착했을 때의 원본 바이트가 MailCraft에 없습니다."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "MailCraft doesn't know the settings for this address. The servers below are only a guess made from its domain: check them with your provider or administrator before you connect."
@@ -28286,6 +28292,12 @@ msgstr "여기에 보관된 이 메시지의 내용은 도착했거나 보냈을
 #, fuzzy
 msgid "What's new and how to get it:"
 msgstr "새로운 기능과 획득 방법:"
+
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "What's shown here may not be what was signed."
+msgstr "여기에 표시된 내용은 서명된 내용이 아닐 수 있습니다."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

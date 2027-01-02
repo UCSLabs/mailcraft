@@ -18,6 +18,8 @@ use mailcraft_model::sync::FolderDelta;
 use mailcraft_model::{AccountKind, Address, Id, Mailbox, Message, ORIGINAL_PATIENCE, ORIGINAL_TRIES};
 use mailcraft_time::Timestamp;
 
+use super::mail::check_again::another_copy;
+
 /// Most messages one synchronisation request asks to have downloaded again, over all folders.
 pub const MAX_AGAIN: usize = 200;
 
@@ -67,9 +69,11 @@ pub fn wanted(mb: &Mailbox, account: Id, now: Timestamp) -> HashMap<Id, Vec<u32>
     // (Not one whose server refused the bytes it came as a while ago, #30: asked again later. A
     // time further off than the longest wait was set by a clock that was ahead: due now.)
     let due = |m: &Message| m.original_retry <= now || m.original_retry > now.saturating_add(LONGEST_WAIT);
+    // (Nor one that waits for them from the copy it is being moved out of: that one is asked.)
+    let here = |m: &Message| !(m.original_wanted && another_copy(mb, m.id, account));
     // In folder and UID order, so that which are asked for first doesn't change from run to run.
     let mut marked: Vec<(Id, u32)> =
-        mb.messages.values().filter(|m| m.refetch && m.uid != 0 && m.account == account && due(m)).map(|m| (m.folder, m.uid)).collect();
+        mb.messages.values().filter(|m| m.refetch && m.uid != 0 && m.account == account && due(m) && here(m)).map(|m| (m.folder, m.uid)).collect();
     // And the bytes a message being moved into another account came as (#30), from the copy it
     // came from, which waits here to go ([`crate::cmd::mail::check_again::ask_source`]).
     marked.extend(moved_out(mb, account).into_iter().filter(|(_, id)| mb.message(*id).is_some_and(due)).map(|(at, _)| at));
@@ -89,7 +93,7 @@ pub fn take_again(mb: &mut Mailbox, id: Id, mut read: Message) {
     // What came brought no original (#30): its server's copy isn't protected either.
     let brought = read.original.is_some();
     // Within what the mailbox keeps of originals in all (#30), counting the one it replaces.
-    let replaced = mb.message(id).and_then(|m| m.original.as_ref()).map_or(0, mailcraft_model::Original::size);
+    let replaced = mb.message(id).and_then(|m| m.original.as_ref()).map_or(0, |o| mb.messages.original_takes(o));
     // (No room for it: how much room it needs, which there must be before it is asked again.)
     let mut no_room = 0;
     let needs = read.original.as_ref().map_or(0, |o| o.size().saturating_sub(replaced));
@@ -101,7 +105,9 @@ pub fn take_again(mb: &mut Mailbox, id: Id, mut read: Message) {
     let Ok(m) = mb.message_mut(id) else { return };
     (m.refetch, m.refetched) = (false, true);
     let wanted = std::mem::take(&mut m.original_wanted);
-    m.original_asked |= wanted && !brought;
+    // (Of one whose bytes are still named here, only an ask for them says that its server has none:
+    // the copy it is being moved out of may be the last that has them, and goes by this.)
+    m.original_asked = !brought && (m.original_asked || wanted || (read.original_asked && m.original.is_none()));
     if wanted && no_room > 0 {
         m.original_no_room = no_room;
     }
@@ -199,12 +205,15 @@ pub(crate) fn refused(m: &mut Message, too_large: bool, now: Timestamp) {
 /// The longest wait before the bytes a message came as are asked for again after a refusal (#30).
 const LONGEST_WAIT: Timestamp = 4 * 60 * 60;
 
-/// Take in what a folder's delta says of messages downloaded again. `by_uid` finds a message of
-/// the folder by its UID. Answers the messages taken in again whole.
-pub fn take_in(mb: &mut Mailbox, delta: &mut FolderDelta, now: Timestamp, by_uid: impl Fn(u32) -> Option<Id>) -> Vec<Id> {
+/// Take in what a folder of `account`'s delta says of messages downloaded again. `by_uid` finds a
+/// message of the folder by its UID. Answers the messages taken in again whole.
+pub fn take_in(mb: &mut Mailbox, account: Id, delta: &mut FolderDelta, now: Timestamp, by_uid: impl Fn(u32) -> Option<Id>) -> Vec<Id> {
+    // The bytes a message came as are asked of the copy it is being moved out of (#30): that the one
+    // here didn't bring them is no answer, and the ask stands.
+    let asks_another = |mb: &Mailbox, id: Id| mb.message(id).is_some_and(|m| m.original_wanted) && another_copy(mb, id, account);
     let mut took = Vec::new();
     for read in std::mem::take(&mut delta.refetched) {
-        if let Some(id) = by_uid(read.uid) {
+        if let Some(id) = by_uid(read.uid).filter(|id| read.original.is_some() || !asks_another(mb, *id)) {
             take_again(mb, id, read);
             took.push(id);
         }
@@ -212,7 +221,7 @@ pub fn take_in(mb: &mut Mailbox, delta: &mut FolderDelta, now: Timestamp, by_uid
     let too_large = std::mem::take(&mut delta.refetch_too_large);
     delta.refetch_refused.clear();
     for uid in std::mem::take(&mut delta.refetch_done) {
-        if let Some(id) = by_uid(uid)
+        if let Some(id) = by_uid(uid).filter(|id| !asks_another(mb, *id))
             && let Ok(m) = mb.message_mut(id)
         {
             // The bytes it came as asked for (#30), and nothing came: never taken for a copy

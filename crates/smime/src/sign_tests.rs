@@ -371,6 +371,30 @@ fn a_scheme_that_doesnt_fit_the_key_and_a_short_rsa_key_are_refused_before_signi
     assert!(matches!(refused(&late), SignError::Certificate(_) | SignError::Unsupported(_)));
 }
 
+/// A signature over more than the 64 MB that were once the most kept of a message (#3172) checks,
+/// and a change at the far end of it is found.
+#[test]
+fn a_signature_over_more_than_64_mb_checks() {
+    let ca = root("Example Root");
+    let anchors = Anchors::new([ca.der.as_slice()]);
+    let p256 = p256_key();
+    let public = Public { der: p256.verifying_key().to_sec1_bytes().to_vec(), alg: &rcgen::PKCS_ECDSA_P256_SHA256 };
+    let cert = signer_cert("ada@example.org", &public, &ca);
+    let mut large = vec![b'Q'; 65 << 20];
+    let mut req = request(&cert, &[], DigestAlgorithm::Sha256, SignatureScheme::Ecdsa);
+    req.content = &large;
+    let cms = sign(&req, |hashed| {
+        let sig: p256::ecdsa::Signature = p256.sign_prehash(hashed).unwrap();
+        Ok::<_, &str>(sig.to_der().as_bytes().to_vec())
+    })
+    .unwrap();
+    assert_eq!(verdict(&cms, &large, &anchors, "ada@example.org"), (Verdict::Verified, None));
+    if let Some(last) = large.last_mut() {
+        *last = b'R';
+    }
+    assert_eq!(verdict(&cms, &large, &anchors, "ada@example.org"), (Verdict::Changed, Some(Why::Altered)));
+}
+
 #[test]
 fn too_much_content_is_refused() {
     let ca = root("Example Root");

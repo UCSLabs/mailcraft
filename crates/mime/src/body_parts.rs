@@ -363,6 +363,13 @@ impl Pieces {
 /// One version of a `multipart/alternative`.
 pub(crate) struct Version(Vec<Piece>);
 
+impl Version {
+    /// Whether it has HTML; `None` when it has no text at all.
+    pub fn is_rich(&self) -> Option<bool> {
+        (!self.0.is_empty()).then(|| self.0.iter().any(|p| p.html.is_some()))
+    }
+}
+
 /// What the reading pane shows of a part or a body.
 #[derive(Default)]
 struct Shown {

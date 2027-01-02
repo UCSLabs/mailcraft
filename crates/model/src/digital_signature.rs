@@ -184,7 +184,7 @@ impl Why {
             Why::NotASigningKey => "the key that made it isn't one that may sign",
             Why::SignatureExpired => "the Digital signature has expired",
             Why::Unreadable => "the Digital signature can't be read",
-            Why::NoOriginal => "the bytes the message came as aren't on this computer; Check again downloads them",
+            Why::NoOriginal => "the bytes the message came as aren't on this computer",
             Why::PartRemoved => "a file was removed from the message here, and the bytes it came as with it",
             Why::NotAsItCame => "what is kept of the message isn't what the bytes it came as hold, so their Digital signature says nothing of it",
             Why::TooMuch => "there is too much to check in this Digital signature",

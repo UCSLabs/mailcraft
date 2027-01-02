@@ -88,7 +88,7 @@ pub use keys::{Fingerprint, KeyId, KeyRing, PublicKey};
 pub use sign::{AgentKey, HashAlgorithm, SignError, SignatureValue, SigningKey, sign_detached, signing_keys};
 
 /// The largest message looked at, as large as the largest any server is fetched for.
-pub const MAX_MESSAGE: usize = 150 << 20;
+pub const MAX_MESSAGE: usize = 160 << 20;
 /// How deep into wrapping `multipart/mixed` parts the signed part is looked for, and how deep
 /// into multiparts an attached key.
 const MAX_DEPTH: usize = 8;

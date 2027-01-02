@@ -247,6 +247,27 @@ fn a_move_out_of_microsoft_waits_for_the_original_from_its_copy() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// One of only its headers and preview (thinned to save room) is never asked for its bytes alone,
+/// which would leave the preview as its text: it comes whole, and its original with it.
+#[test]
+fn a_message_thinned_while_it_moves_comes_whole() {
+    use crate::cmd::mail::check_again;
+    let (mut s, to, ms, id, dir) = moved_out_of_microsoft("thinned");
+    assert!(sync_request(&s, to).unwrap().places.is_empty());
+    s.ask_for_lost_originals();
+    assert!(s.mailbox.message(id).unwrap().original_wanted);
+    crate::cmd::graph_down::thin_message(s.mailbox.message_mut(id).unwrap(), "preview".into());
+    let source = check_again::source_copy(&s.mailbox, id);
+    let m = s.mailbox.message_mut(id).unwrap();
+    assert!(!m.original_wanted && !m.refetch);
+    assert!(source.is_some() && !check_again::ask_source(source, m));
+    let mut index = Default::default();
+    assert!(crate::cmd::graph_down::take_fetched_as(&mut s.mailbox, &mut index, ms, "AAkA2", &long_signed()).is_some());
+    let m = s.mailbox.message(id).unwrap();
+    assert!(!m.unfetched && m.body.text != "preview" && m.original_bytes().is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The Microsoft copy gone meanwhile (deleted there by the owner): the ask is let go of, and the
 /// move goes made of its parts, there being nothing left to hold the bytes.
 #[test]
@@ -359,11 +380,12 @@ fn a_copy_too_large_to_take_holds_the_move() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// No room here for the bytes when they came: not asked for again until there is room for as
-/// much as they need, and said; asked again then.
+/// No room here for the bytes when they came (in a mailbox kept in memory alone): not asked for
+/// again until there is room for as much as they need, and said; asked again then.
 #[test]
 fn no_room_for_the_original_holds_the_move_until_there_is() {
     let (mut s, from, id, dir) = moved_here_asking("no-room");
+    s.mailbox.messages.limit_originals(true);
     let free = mailcraft_model::MAX_ORIGINALS.saturating_sub(s.mailbox.messages.originals_size());
     // As if they had come with no room: a byte more than there is room for now.
     let m = s.mailbox.message_mut(id).unwrap();
@@ -594,6 +616,87 @@ fn a_copy_placed_wrongly_never_releases_the_original() {
     s.mailbox.message_mut(id).unwrap().original_placed = to;
     assert!(deletes(&s, from));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// [`long_signed`] as a copy made of its parts on a server: the signature a file beside the text.
+fn long_apart() -> Vec<u8> {
+    String::from_utf8(long_signed())
+        .unwrap()
+        .replace("multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256;", "multipart/mixed;")
+        .into_bytes()
+}
+
+/// What the new account's server gives of `id`, asked for whole (`AAkB3` in a Microsoft account) or
+/// by its UID there (an IMAP one's): [`long_apart`].
+fn downloaded_from_the_new_account(s: &mut Session, id: Id) {
+    let account = s.mailbox.message(id).unwrap().account;
+    if s.mailbox.is_graph(account) {
+        assert!(crate::cmd::graph_down::take_fetched_as(&mut s.mailbox, &mut Default::default(), account, "AAkB3", &long_apart()).is_some());
+    } else {
+        refetched(s, account, 5, &long_apart());
+    }
+    s.note_saved();
+}
+
+/// The bytes a moved message came as are lost here, and it is downloaded whole from the account it
+/// is in now, whose copy was made of its parts, before the one it came from ran again: that one may
+/// have the only copy of the bytes, and deletes nothing until it was asked for them (#3180 review).
+#[test]
+fn a_download_from_the_new_account_never_releases_the_original() {
+    for microsoft_too in [true, false] {
+        let (mut s, from, id, dir) = placed_wrongly(if microsoft_too { "down-ms" } else { "down-imap" }, microsoft_too);
+        let m = s.mailbox.message_mut(id).unwrap();
+        if microsoft_too {
+            // Older than the mail kept offline, and opened.
+            crate::cmd::graph_down::thin_message(m, "Pay".into());
+        } else {
+            // Its text read wrongly once (#650).
+            m.refetch = true;
+        }
+        downloaded_from_the_new_account(&mut s, id);
+        let m = s.mailbox.message(id).unwrap();
+        assert!(m.has_original() && !m.original_asked && !m.unfetched && m.body.text.contains("Pay the invoice."), "{microsoft_too}");
+        assert!(!deletes(&s, from), "{microsoft_too}");
+        // Asked in turn, it brings them: kept, and once they are saved it may go.
+        s.ask_for_lost_originals();
+        refetched(&mut s, from, 1, &long_signed());
+        assert_eq!(s.mailbox.message(id).unwrap().original_bytes(), Some(long_signed().as_slice()));
+        assert!(!deletes(&s, from), "{microsoft_too}");
+        s.run("file.save", &json!({})).unwrap();
+        assert!(deletes(&s, from), "{microsoft_too}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// Found lost as the mailbox is opened, while the move still waits: whatever the server of the
+/// account it is in now answers (its copy has none), the one it came from is asked, and deletes
+/// nothing until it answered.
+#[test]
+fn only_the_copy_it_came_from_says_that_there_is_no_original() {
+    for microsoft_too in [true, false] {
+        let (mut s, from, id, dir) = placed_wrongly(if microsoft_too { "opened-ms" } else { "opened-imap" }, microsoft_too);
+        s.run("file.save", &json!({})).unwrap();
+        crate::store::clear_cache();
+        let path = dir.join("mailbox.mailcraft");
+        let mut s = Session::new(crate::store::open(&path).unwrap().mailbox);
+        s.path = Some(path);
+        let m = s.mailbox.message(id).unwrap();
+        assert!(m.has_original() && m.original_wanted && m.unfetched == microsoft_too && m.refetch != microsoft_too, "{microsoft_too}");
+        let to = m.account;
+        let asked = |s: &Session, account: Id| {
+            let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+            crate::cmd::imap_again::wanted(&s.mailbox, account, s.now()).get(&inbox).cloned().unwrap_or_default()
+        };
+        assert!(asked(&s, to).is_empty(), "never asked in place of the copy it came from");
+        downloaded_from_the_new_account(&mut s, id);
+        assert!(!s.mailbox.message(id).unwrap().original_asked, "{microsoft_too}");
+        assert!(!deletes(&s, from), "{microsoft_too}");
+        s.ask_for_lost_originals();
+        assert_eq!(asked(&s, from), [1], "{microsoft_too}");
+        refetched(&mut s, from, 1, &long_unprotected());
+        assert!(s.mailbox.message(id).unwrap().original_asked && deletes(&s, from), "{microsoft_too}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 /// Out of a Microsoft account, placed wrongly alike: no moved-out change goes to the Microsoft

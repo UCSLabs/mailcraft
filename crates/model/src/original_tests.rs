@@ -163,6 +163,7 @@ fn the_running_total_of_originals_follows_every_change() {
 fn a_mailbox_keeps_originals_within_its_cap() {
     let mut mb = crate::Mailbox::with_local_account("Avery", "avery@example.org");
     let inbox = mb.inbox().unwrap();
+    mb.messages.limit_originals(true);
     assert!(mb.room_for_original(crate::MAX_ORIGINALS));
     assert!(!mb.room_for_original(crate::MAX_ORIGINALS + 1));
     // Originals named on disk count with their length, without their bytes in memory.
@@ -178,4 +179,50 @@ fn a_mailbox_keeps_originals_within_its_cap() {
     assert!(mb.add_message(sealed).is_err());
     let fits = mb.add_message(Message { folder: inbox, original: Original::new(vec![b'x'; 10]), ..Default::default() }).unwrap();
     assert!(mb.message(fits).unwrap().has_original());
+}
+
+/// A mailbox kept in a file stores them beside it, and those take no room; the ones still in memory
+/// do, so that one that can't be saved never holds more than its cap (#3180 review).
+#[test]
+fn a_mailbox_kept_in_a_file_holds_originals_in_memory_within_its_cap() {
+    let mut mb = crate::Mailbox::with_local_account("Avery", "avery@example.org");
+    let folder = mb.inbox().unwrap();
+    let add = |mb: &mut crate::Mailbox, original: Original| {
+        let id = mb.add_message(Message { folder, original: Some(original), ..Default::default() }).unwrap();
+        (id, mb.message(id).unwrap().has_original())
+    };
+    let stored = ContentRef { sha256: [1; 32], len: crate::MAX_ORIGINALS - 1 };
+    for _ in 0..3 {
+        let id = add(&mut mb, Original { data: Arc::default(), kept: Some(ContentRef { len: 100, ..stored }) }).0;
+        Arc::make_mut(mb.messages.get_mut(&id).unwrap()).original = Some(Original { data: Arc::default(), kept: Some(stored) });
+    }
+    assert!(mb.room_for_original(crate::MAX_ORIGINALS));
+    // (The same few megabytes in each message.)
+    let data = Arc::new(vec![b'x'; 4 << 20]);
+    let mut last = 0;
+    for _ in 0..crate::MAX_ORIGINALS / (4 << 20) {
+        let (id, kept) = add(&mut mb, Original { data: data.clone(), kept: None });
+        assert!(kept);
+        last = id;
+    }
+    assert!(!add(&mut mb, Original::new(vec![b'x'; 1]).unwrap()).1);
+    // A copy of a message whose original is stored holds no more of it in memory: it keeps it.
+    let first = *mb.messages.keys().next().unwrap();
+    let copy = Message { id: 0, ..mb.message(first).unwrap().clone() };
+    assert!(copy.has_original());
+    let copy = mb.add_message(copy).unwrap();
+    assert!(mb.message(copy).unwrap().has_original());
+    // Saved, one goes from memory: room for another.
+    Arc::make_mut(mb.messages.get_mut(&last).unwrap()).original = Some(Original { data: Arc::default(), kept: Some(stored) });
+    assert!(add(&mut mb, Original::new(vec![b'x'; 1]).unwrap()).1);
+}
+
+/// A build that kept no original over 64 MB wrote `originalAsked` of a message whose bytes had come
+/// and were too many: that isn't taken for "its server has none", so it can be asked for once more.
+#[test]
+fn what_an_older_build_said_a_server_has_no_original_of_is_asked_once_more() {
+    let read = |json: &str| serde_json::from_str::<Message>(json).unwrap().original_asked;
+    let written = serde_json::to_string(&Message { original_asked: true, ..Default::default() }).unwrap();
+    assert!(read(&written), "{written}");
+    assert!(!read(r#"{"id": 1, "originalAsked": true}"#));
 }

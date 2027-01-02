@@ -41,7 +41,7 @@ use zeroize::Zeroizing;
 use crate::cert::Cert;
 
 /// The most bytes of CMS read: as large as the largest message any server is fetched for.
-pub const MAX_CMS: usize = 150 << 20;
+pub const MAX_CMS: usize = mailcraft_model::MAX_ORIGINAL;
 /// The most recipients looked at.
 pub const MAX_RECIPIENTS: usize = 256;
 /// The most certificates the owner can have among them.

@@ -4,6 +4,7 @@
 //! marked to have them downloaded again, by its UID (IMAP) or fetched whole again (Microsoft
 //! Graph, Exchange servers, JMAP), and keeps them once they come. Synthetic messages only.
 
+use mailcraft_model::digital_signature::Why;
 use mailcraft_model::sync::ServerMessage;
 use mailcraft_model::{AccountKind, Id, Mailbox};
 use serde_json::json;
@@ -311,6 +312,26 @@ fn an_original_taken_again_counts_only_what_it_adds() {
     assert_eq!(s.mailbox.message(id).unwrap().original_bytes(), Some(SIGNED));
 }
 
+/// In a mailbox kept in a file, one stored beside it took no room in memory, so the copy that comes
+/// for it takes all of its own.
+#[test]
+fn an_original_taken_again_for_one_on_disk_counts_whole() {
+    let (mut s, id) = read_before(AccountKind::Imap, SIGNED);
+    s.mailbox.messages.limit_originals(false);
+    let on_disk = mailcraft_model::ContentRef { sha256: [7; 32], len: SIGNED.len() as u64 };
+    s.mailbox.message_mut(id).unwrap().original = Some(mailcraft_model::Original { data: std::sync::Arc::default(), kept: Some(on_disk) });
+    let folder = s.mailbox.message(id).unwrap().folder;
+    let data = std::sync::Arc::new(vec![b'x'; 4 << 20]);
+    for _ in 0..mailcraft_model::MAX_ORIGINALS / (4 << 20) {
+        let original = Some(mailcraft_model::Original { data: data.clone(), kept: None });
+        s.mailbox.add_message(mailcraft_model::Message { folder, original, ..Default::default() }).unwrap();
+    }
+    s.mailbox.message_mut(id).unwrap().refetch = true;
+    imap_again::take_again(&mut s.mailbox, id, mailcraft_mime_model::parse_fetched(SIGNED));
+    let kept = s.mailbox.message(id).unwrap().original.clone().unwrap();
+    assert!(kept.data.is_empty() && kept.kept == Some(on_disk), "the one on disk stays named");
+}
+
 /// After Remove Attachment, a download again by UID (#650) takes the text alone, not the files,
 /// so not the original either; a fetch whole (Microsoft Graph) takes the files and the original
 /// from the same download, and the message is that download again.
@@ -460,4 +481,60 @@ fn a_message_read_again_says_its_parts_were_cut() {
         let m = s.mailbox.message(id).unwrap();
         assert_eq!((m.parts_cut, m.body.text.trim(), m.attachments.len()), (!draft, "Hello.", 0), "draft {draft}, graph {graph}");
     }
+}
+
+/// A message its server has only taken apart (a mailing list's copy, say), with the signature left
+/// as a file beside HTML.
+const APART: &[u8] = b"From: Ada <ada@example.org>\r\nTo: avery@example.org\r\nSubject: Signed\r\nMessage-ID: <ca-1@example.org>\r\n\
+MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/html\r\n\r\n<p>Signed text.</p>\r\n\
+--b\r\nContent-Type: application/octet-stream; name=\"signature.asc\"\r\nContent-Disposition: attachment; filename=\"signature.asc\"\r\n\r\nZHVtbXk=\r\n--b--\r\n";
+
+#[test]
+fn a_server_without_the_bytes_is_asked_once_and_not_offered_again() {
+    for kind in [AccountKind::Imap, AccountKind::Microsoft, AccountKind::Exchange, AccountKind::Jmap] {
+        // Read by an older build: it can't tell, and asks once.
+        let (mut s, id) = read_before(kind, APART);
+        assert!(s.can_check_again(id), "{kind:?}");
+        assert_eq!(s.digital_signature(id).and_then(|d| d.why), Some(Why::NoOriginal), "{kind:?}");
+        let said = s.run("mail.digitalSignature", &json!({"id": id})).unwrap()["digitalSignature"]["whyText"].to_string();
+        assert!(said.contains("aren't on this computer; Check again downloads them"), "{kind:?}: {said}");
+        s.run("mail.checkAgain", &json!({"id": id})).unwrap();
+        let account = s.mailbox.message(id).unwrap().account;
+        if kind == AccountKind::Imap {
+            imap_again::take_again(&mut s.mailbox, id, mailcraft_mime_model::parse_fetched(APART));
+        } else {
+            assert!(graph_down::take_fetched_as(&mut s.mailbox, &mut Default::default(), account, "AAkA1", APART).is_some());
+        }
+        assert!(!s.can_check_again(id), "{kind:?}");
+        let e = s.run("mail.checkAgain", &json!({"id": id})).unwrap_err().to_string();
+        assert!(e.contains("doesn't have it as a complete"), "{kind:?}: {e}");
+        // It was no signed message: nothing is said of a signature any more.
+        assert!(s.digital_signature(id).is_none(), "{kind:?}");
+        // Downloaded by this build it is known at once.
+        let m = mailcraft_model::Message { folder: s.mailbox.message(id).unwrap().folder, ..mailcraft_mime_model::parse_fetched(APART) };
+        let mut fresh = mailcraft_model::Message { uid: 8, server: s.mailbox.message(id).unwrap().server.clone(), ..m };
+        if let Some(server) = &mut fresh.server {
+            server.id = "AAkA2".into();
+        }
+        let fresh = s.mailbox.add_message(fresh).unwrap();
+        assert!(!s.can_check_again(fresh) && s.digital_signature(fresh).is_none(), "{kind:?}");
+        // Another version, signed after all, brings them.
+        if kind == AccountKind::Imap {
+            s.mailbox.message_mut(id).unwrap().refetch = true;
+            imap_again::take_again(&mut s.mailbox, id, mailcraft_mime_model::parse_fetched(SIGNED));
+        } else {
+            s.mailbox.message_mut(id).unwrap().unfetched = true;
+            assert!(graph_down::take_fetched_as(&mut s.mailbox, &mut Default::default(), account, "AAkA1", SIGNED).is_some());
+        }
+        let m = s.mailbox.message(id).unwrap();
+        assert!(m.has_original() && !m.original_asked, "{kind:?}");
+    }
+}
+
+/// Whether it can be checked again is asked of the message, whichever is selected.
+#[test]
+fn a_message_that_isnt_selected_can_be_checked_again() {
+    let (mut s, id) = read_before(AccountKind::Imap, SIGNED);
+    s.sel.messages = Vec::new();
+    assert!(!s.enabled("mail.checkAgain") && s.can_check_again(id) && !s.can_check_again(id + 100));
 }

@@ -623,3 +623,62 @@ fn an_attached_message_with_utf8_headers_goes_by_its_subject_too() {
         assert_eq!(crate::is_message_type(kind), message, "{kind}");
     }
 }
+
+#[test]
+fn a_message_with_more_text_than_asked_for_is_not_read_and_a_file_does_not_count() {
+    let part = |kind: &str, encoding: &str, body: &str| {
+        format!("--b\r\nContent-Type: {kind}; charset=utf-8\r\nContent-Transfer-Encoding: {encoding}\r\n\r\n{body}\r\n")
+    };
+    let of = |parts: &[String]| format!("Content-Type: multipart/mixed; boundary=b\r\n\r\n{}--b--\r\n", parts.concat()).into_bytes();
+    let fits = |bytes: &[u8]| parse_within(bytes, 1_000).is_some();
+    let words = "word ".repeat(100);
+    // Text, HTML, and the two together; in base64 and quoted-printable what it decodes to counts.
+    assert!(fits(&of(&[part("text/plain", "7bit", &words)])));
+    assert!(!fits(&of(&[part("text/plain", "7bit", &words.repeat(3))])));
+    assert!(!fits(&of(&[part("text/html", "7bit", &words.repeat(3))])));
+    assert!(!fits(&of(&[part("text/plain", "7bit", &words), part("text/html", "7bit", &words), part("text/plain", "7bit", &words)])));
+    assert!(fits(&of(&[part("text/plain", "quoted-printable", &"=41".repeat(900))])));
+    assert!(!fits(&of(&[part("text/plain", "quoted-printable", &"=41".repeat(1_100))])));
+    assert!(fits(&of(&[part("text/plain", "base64", &"QUFB".repeat(300))])));
+    assert!(!fits(&of(&[part("text/plain", "base64", &"QUFB".repeat(340))])));
+    // A message that is text alone, and one whose parts have no boundary.
+    assert!(!fits(format!("Subject: x\r\n\r\n{}", words.repeat(3)).as_bytes()));
+    assert!(!fits(format!("Content-Type: multipart/mixed\r\n\r\n{}", words.repeat(3)).as_bytes()));
+    // It counts as it is read: UTF-16 and lines that end in CR LF get shorter, Windows-1252 longer.
+    let wide = |n: usize| {
+        let bytes: Vec<u8> = "a".repeat(n).encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let head = "Content-Type: text/plain; charset=utf-16le\r\nContent-Transfer-Encoding: base64\r\n\r\n";
+        format!("{head}{}", crate::transfer::base64(&bytes)).into_bytes()
+    };
+    assert!(fits(&wide(900)));
+    assert!(!fits(&wide(1_100)));
+    assert!(fits(format!("Subject: x\r\n\r\n{}", "x\r\n".repeat(450)).as_bytes()));
+    assert!(!fits(format!("Subject: x\r\n\r\n{}", "x\r\n".repeat(550)).as_bytes()));
+    let euros = |n: usize| [b"Content-Type: multipart/mixed\r\n\r\n".as_slice(), &vec![0x80; n]].concat();
+    assert!(fits(&euros(300)));
+    assert!(!fits(&euros(400)));
+    // Text after HTML is written into the HTML too, with `&` as `&amp;`, and the text has the words of both.
+    let after = |text: &str| of(&[part("text/plain", "7bit", "x"), part("text/html", "7bit", &"h".repeat(400)), part("text/plain", "7bit", text)]);
+    assert!(fits(&after(&"a".repeat(60))));
+    assert!(!fits(&after(&"&".repeat(60))));
+    // What stands between two parts counts with them.
+    for (kind, read) in [("text/plain", "a\n\nb"), ("text/html", "a<div></div>\nb")] {
+        let two = of(&[part(kind, "7bit", "a"), part(kind, "7bit", "b")]);
+        let whole = parse_within(&two, read.len()).unwrap();
+        assert_eq!(whole.body.html.as_deref().unwrap_or(&whole.body.text), read);
+        assert!(parse_within(&two, read.len() - 1).is_none(), "{kind}");
+    }
+    // Another rendering of what is read already isn't kept, so it doesn't count.
+    for (kind, first) in [("text/plain", "7bit"), ("text/html", "7bit"), ("text/plain", "base64")] {
+        let coded = |text: &str| if first == "base64" { crate::transfer::base64(text.as_bytes()) } else { text.to_string() };
+        let twice = of(&[part(kind, first, &coded(&"a".repeat(600))), part(kind, first, &coded(&"b".repeat(600)))]);
+        assert!(!fits(&twice), "{kind}: two parts shown one after the other");
+        let either = String::from_utf8(twice).unwrap().replace("multipart/mixed", "multipart/alternative").into_bytes();
+        assert_eq!(parse_within(&either, 1_000).unwrap(), parse(&either), "{kind} {first}");
+    }
+    // A file of any size is no text.
+    let file = of(&[part("text/plain", "7bit", &words), part("application/octet-stream", "7bit", &words.repeat(50))]);
+    assert_eq!(parse_within(&file, 1_000).unwrap().attachments.len(), 1);
+    // Read, it is as `parse` reads it.
+    assert_eq!(parse_within(&file, 1_000).unwrap(), parse(&file));
+}
