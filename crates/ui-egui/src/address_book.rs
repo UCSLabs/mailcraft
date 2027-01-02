@@ -177,6 +177,11 @@ impl Drop for Pending {
 }
 
 impl AddressBook {
+    /// The account whose address list it shows.
+    pub(crate) fn account(&self) -> Id {
+        self.account
+    }
+
     fn new(account: Id, opening: u64) -> Self {
         Self {
             account,
@@ -446,7 +451,7 @@ impl MailApp {
         let held = self.address_lists.iter().find(|h| h.account == account).and_then(|h| h.list.as_ref());
         let (have, own_not_held) = (held.map(|list| list.sequence), held.is_some_and(|list| list.own_addresses.is_none()));
         let started = ews_address_list_request(&self.session, account)
-            .map(|request| EwsResolveRequest { address_list_held: have, own_not_held, ..request })
+            .map(|request| EwsResolveRequest { address_list_held: have, own_not_held, quiet, ..request })
             .map_err(|e| tl!(&e.to_string()).to_string())
             .map_err(|error| (error, None))
             .and_then(|r| self.start_job(r, ""))
@@ -843,7 +848,10 @@ fn list(app: &mut MailApp, ui: &mut Ui) {
     let mut clicked = None;
     let mut write = None;
     // Only the rows on screen are drawn: a whole address list may hold many thousands.
-    egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("address_list").show_rows(ui, ROW_H, count, |ui, rows| {
+    let (area, room) = crate::nav::rows_to_foot(app, ui);
+    let mut pane = ui.new_child(egui::UiBuilder::new().max_rect(area));
+    pane.spacing_mut().scroll.fade.strength = 0.0;
+    egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("address_list").show_rows(&mut pane, ROW_H, count, |ui, rows| {
         let shown: Vec<(usize, Arc<DirectoryPerson>)> =
             app.address_book.as_ref().map(|b| rows.clone().filter_map(|i| b.people.get(i).cloned().map(|p| (i, p))).collect()).unwrap_or_default();
         for (index, person) in &shown {
@@ -882,7 +890,11 @@ fn list(app: &mut MailApp, ui: &mut Ui) {
                 );
             });
         }
+        if rows.end >= count {
+            ui.add_space(room);
+        }
     });
+    crate::nav::round_foot(ui.painter(), area, room, &t);
     if let (Some(index), Some(book)) = (clicked, &mut app.address_book) {
         book.selected = Some(index);
     }

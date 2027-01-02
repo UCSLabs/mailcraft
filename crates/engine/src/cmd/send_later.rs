@@ -107,6 +107,10 @@ fn delay(s: &mut Session, v: &Value) -> CmdResult {
 fn send_later(s: &mut Session, v: &Value) -> CmdResult {
     p::only(v, &["at"])?;
     let at = time_of(s, v, false)?;
+    // (Send asks the owner first; this has no question.)
+    if super::from_file::may_go_twice(s, "compose.sendLater", &json!({})) {
+        return Err(fail("this message may have been sent already: choose Send, which asks you first"));
+    }
     let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
     c.send_at = at;
     super::compose::send_now(s)
@@ -117,7 +121,7 @@ fn send_later(s: &mut Session, v: &Value) -> CmdResult {
 /// moved in and held, is not), and not handed to a server.
 pub fn waits_in_outbox(s: &Session, m: &Message) -> bool {
     let mb = &s.mailbox;
-    mb.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox) && !m.sending && m.held.is_empty() && !super::graph_send::from_server(m)
+    mb.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox) && !m.sending && mb.may_go(m) && !super::graph_send::from_server(m)
 }
 
 /// Whether `m` is held in its account's Outbox because it couldn't go as it was, found before
@@ -130,7 +134,8 @@ pub fn held_recoverable(s: &Session, m: &Message) -> bool {
     mb.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox)
         && !m.sending
         && m.held_unsent
-        && !m.held.is_empty()
+        && m.on_hold()
+        && m.waits_for_yes().is_none()
         && m.blind_sent.is_empty()
         && !super::graph_send::from_server(m)
 }
@@ -188,16 +193,24 @@ fn set_time(s: &mut Session, v: &Value) -> CmdResult {
 /// Take the message `id` out of its Outbox into its account's Drafts, to be written again or left
 /// there: without its time, and never sent unless Send is pressed again. Public for Open Draft.
 pub fn cancel_send(s: &mut Session, id: Id) -> Result<(), CmdError> {
-    let m = takeable(s, id)?;
+    takeable(s, id)?;
+    to_drafts(s, id)
+}
+
+fn to_drafts(s: &mut Session, id: Id) -> Result<(), CmdError> {
+    let m = s.mailbox.message(id).cloned().ok_or_else(|| failed!("no message with id {id}", id))?;
     // Some Bcc recipients have their copy already (a run that stopped half way): written again and
     // sent, it would go to them a second time. It stays to go to the rest (CodeRabbit on #1116).
     if !m.blind_sent.is_empty() {
         return Err(failed!("some Bcc recipients have their copy of this message already, so it can't be written again"));
     }
     let drafts = s.mailbox.folder_of_kind(m.account, FolderKind::Drafts).ok_or_else(|| fail("this account has no Drafts folder"))?;
+    // (Kept through the move: only what leaves the Outbox some other way has no more use for it.)
+    let signature = m.signature;
     s.mailbox.move_message(id, drafts)?;
     let now = s.now();
     let m = s.mailbox.message_mut(id)?;
+    m.signature = signature;
     // No time stays on the draft (it can be given one again), and it is dated now.
     m.draft = true;
     // Written again it is an ordinary message, whose text is the emoji (#1544).
@@ -218,6 +231,20 @@ pub fn cancel_send(s: &mut Session, id: Id) -> Result<(), CmdError> {
         s.undo_send = None;
     }
     s.mailbox_changed();
+    Ok(())
+}
+
+/// The message `id`, held because it came with a mailbox file, becomes a draft of this computer's alone
+/// (no server has it, whatever its file said), and is held as that.
+pub(super) fn held_to_draft(s: &mut Session, id: Id) -> Result<(), CmdError> {
+    let m = s.mailbox.message_mut(id)?;
+    (m.server, m.server_draft, m.uid, m.synced) = (None, None, 0, None);
+    to_drafts(s, id)?;
+    let m = s.mailbox.message_mut(id)?;
+    // (It waits as it did; in words of a draft's, unless there is more to know of it.)
+    if let Some(why) = m.waits_for_yes().filter(|_| super::from_file::held_besides(m).is_none()) {
+        m.held = mailcraft_model::came_said(why, true).to_string();
+    }
     Ok(())
 }
 

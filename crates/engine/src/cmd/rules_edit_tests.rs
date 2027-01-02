@@ -305,7 +305,7 @@ fn taking_a_rule_off_its_server_is_refused_whole_when_its_deletion_cant_be_remem
     let (mut s, account) = session_with_microsoft_account();
     let id = server_rule(&mut s, account);
     for i in 0..mailcraft_model::MAX_RULE_GONE {
-        s.mailbox.rule_gone.push(mailcraft_model::RuleGone { account, id: format!("g{i}"), made: None });
+        s.mailbox.rule_gone.push(mailcraft_model::RuleGone { account, id: format!("g{i}"), ..Default::default() });
     }
     let before = s.mailbox.clone();
     assert!(s.run("rules.edit", &json!({"id": id, "name": "Here", "server": false})).is_err());

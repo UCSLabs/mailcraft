@@ -467,7 +467,8 @@ fn went(app: &mut MailApp, to: Going) {
 fn ask(app: &mut MailApp, ctx: &egui::Context) {
     let Some(to) = app.accounts_page.going.clone() else { return };
     let name = app.accounts_page.account(app).and_then(|id| app.session.mailbox.account_row(id)).map(|row| title(&row)).unwrap_or_default();
-    let Some(answer) = crate::dialogs::unsaved_changes(ctx, &mut app.hit, HOST, &name) else { return };
+    let work = crate::agent_gate::work(app);
+    let Some(answer) = crate::dialogs::unsaved_changes(ctx, &mut app.hit, HOST, &name, work) else { return };
     app.accounts_page.going = None;
     match answer {
         Unsaved::Cancel => {}

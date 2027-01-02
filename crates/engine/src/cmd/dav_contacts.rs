@@ -40,7 +40,7 @@ use super::dav_sync::{Seen, Took, settings_of, within};
 use super::fail;
 use crate::dav_aside::LetGo;
 use crate::dav_cards::{Cards, sweep};
-use crate::{CmdError, CmdResult, Session};
+use crate::{CmdError, CmdResult, Session, p};
 
 /// An account's contacts are read this often (seconds).
 const EVERY: i64 = 900;
@@ -189,9 +189,9 @@ pub(crate) fn sweep_cards(s: &Session, account: Id) {
 // ---- asking ---------------------------------------------------------------------------------
 
 pub(super) fn request(s: &mut Session, v: &Value) -> CmdResult {
-    let wanted = v.get("account").and_then(Value::as_u64);
+    let wanted = p::u64(v, "account");
     let skip: HashSet<u64> =
-        v.get("skip").and_then(Value::as_array).map(|list| list.iter().take(1_000).filter_map(Value::as_u64).collect()).unwrap_or_default();
+        v.get("skip").and_then(Value::as_array).map(|list| list.iter().take(1_000).filter_map(p::whole).collect()).unwrap_or_default();
     let now = s.now();
     let last = |id: Id| s.dav_contacts.asked.get(&id).copied();
     let changed: HashSet<Id> = super::dav_contacts_up::waiting(s).collect();
@@ -402,8 +402,33 @@ pub(super) fn download_of(account: Id, state: &DavCollectionState, writes: bool)
     ContactsDownload { account, folder: Some(folder), ..Default::default() }
 }
 
-/// Whether contacts of the address book may be changed here: changes may go up at all
-/// ([`Session::dav_writes_on`]), and the server says the owner may (one that says nothing is taken
+/// The owner said whether changes to the account's contacts go to its server: its address books
+/// may be changed here, or not, from now on, not from the next read.
+pub fn rights_follow(s: &mut Session, account: Id) {
+    let on = s.sends_contact_changes(account);
+    let Some(dav) = s.mailbox.account(account).and_then(|a| a.dav.as_ref()) else { return };
+    let may: HashMap<String, bool> = dav.collections.iter().filter(|c| c.contacts).map(|c| (c.href.clone(), may_write(c, on))).collect();
+    for f in s.mailbox.contact_folders.iter_mut().filter(|f| f.account == account) {
+        if let Some(writable) = may.get(&f.remote) {
+            f.writable = *writable;
+        }
+    }
+}
+
+/// [`rights_follow`] in a mailbox whose answers were taken back: the address books of a contacts server
+/// can't be changed here until the owner says so again.
+pub(super) fn rights_without_answers(mailbox: &mut mailcraft_model::Mailbox) {
+    let books: std::collections::HashSet<(Id, String)> = mailbox
+        .each_account()
+        .flat_map(|a| a.dav.iter().flat_map(|d| &d.collections).filter(|c| c.contacts).map(|c| (a.id, c.href.clone())))
+        .collect();
+    for f in &mut mailbox.contact_folders {
+        f.writable &= !books.contains(&(f.account, f.remote.clone()));
+    }
+}
+
+/// Whether contacts of the address book may be changed here: the owner lets changes go up
+/// ([`Session::sends_contact_changes`]), and the server says the owner may (one that says nothing is taken
 /// to say no).
 fn may_write(state: &DavCollectionState, on: bool) -> bool {
     on && !state.read_only
@@ -437,6 +462,7 @@ fn take_listing(s: &mut Session, account: Id, listing: &DavListing, ok_book: &dy
                 href: book.href.clone(),
                 name: if name.trim().is_empty() { "Contacts".to_string() } else { name.trim().to_string() },
                 contacts: true,
+                theirs: book.theirs,
                 read_only: book.read_only,
                 components: book.components.iter().take(16).cloned().collect(),
                 ..Default::default()
@@ -466,8 +492,8 @@ fn take_listing(s: &mut Session, account: Id, listing: &DavListing, ok_book: &dy
         let fits = d.collections.len() < DavServer::MAX_COLLECTIONS;
         match d.collections.iter_mut().find(|c| c.contacts && c.href == book.href) {
             Some(c) => {
-                if (&c.name, c.read_only, &c.components) != (&book.name, book.read_only, &book.components) {
-                    (c.name, c.read_only, c.components) = (book.name.clone(), book.read_only, book.components.clone());
+                if (&c.name, c.read_only, c.theirs, &c.components) != (&book.name, book.read_only, book.theirs, &book.components) {
+                    (c.name, c.read_only, c.theirs, c.components) = (book.name.clone(), book.read_only, book.theirs, book.components.clone());
                     changed = true;
                 }
                 // (Its folder went, and its contacts with it: what was read of it is read again.)
@@ -485,7 +511,7 @@ fn take_listing(s: &mut Session, account: Id, listing: &DavListing, ok_book: &dy
                 continue;
             }
         }
-        let download = download_of(account, &book, s.dav_writes_on());
+        let download = download_of(account, &book, s.sends_contact_changes(account));
         match merge_contacts(&mut s.mailbox, &download) {
             Ok(merged) if merged.checked => (took.calendars, changed) = (took.calendars.saturating_add(1), true),
             Ok(_) => {}
@@ -548,7 +574,7 @@ fn take_read(s: &mut Session, book: Book<'_>, read: &DavRead, cards: &mut Option
     let Book { account, folder, state, now } = book;
     let mut all = read.changes.len() <= MAX_CHANGES;
     let mut passed = false;
-    let mut download = ContactsDownload { read_at: now, ..download_of(account, state, s.dav_writes_on()) };
+    let mut download = ContactsDownload { read_at: now, ..download_of(account, state, s.sends_contact_changes(account)) };
     // (A later page may name an address again, deleted and there again or the other way round: the
     // last word stands, so that what is there again is the contact it was, with the owner's change
     // that waits for it.)

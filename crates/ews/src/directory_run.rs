@@ -199,7 +199,7 @@ impl ContactsRoom {
 
     /// Take one contact's room: false when the run has read enough — then the room is spent
     /// whole, so that nothing more is read in this run — or when this one copy outgrows the
-    /// bytes left, which only stops this read from keeping more of them.
+    /// bytes left, which leaves the budget available to smaller copies.
     fn spend(&mut self, contact: &RemoteContact) -> bool {
         let bytes = kept_bytes(contact);
         if self.contacts == 0 {
@@ -664,6 +664,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     to,
                     complete: true,
                     unchanged: true,
+                    read_at: request.read_at,
                     ..Default::default()
                 });
                 // (Read for the stretch it was read for: a day on, it is read again. With where it
@@ -677,6 +678,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 Ok(mut download) => {
                     download.account = request.account;
                     download.email = request.email.clone();
+                    download.read_at = request.read_at;
                     if let Some((state, _)) = synced.filter(|_| download.complete) {
                         out.calendar_states.push(mailcraft_model::sync::EwsCalendarState { calendar: remote_id.clone(), state, from, to });
                     }
@@ -1416,6 +1418,11 @@ impl<E: HttpExchange> Run<'_, E> {
                     // its one contact on its own already (#1270 review round 21).)
                     let mut unread: Vec<String> = Vec::new();
                     for (row, (id, item)) in get.ids().iter().zip(items).enumerate() {
+                        // After a capacity stop, an ordinary read only tries to keep fitting
+                        // copies from this decoded batch. Further lookups still wait.
+                        if out_of_room && !confirm && (room.spent() || !matches!(item, directory::GotContact::Item(_))) {
+                            continue;
+                        }
                         match item {
                             directory::GotContact::Item(contact) => {
                                 // (A batch row answered this position: the walked prefix may
@@ -1426,19 +1433,11 @@ impl<E: HttpExchange> Run<'_, E> {
                                     // keep costs no room (#1270 review round 34).)
                                     continue;
                                 }
-                                if !out_of_room && room.spend(&contact) {
+                                if (!confirm || !out_of_room) && room.spend(&contact) {
                                     out.push(*contact);
                                 } else {
                                     out_of_room = true;
                                     whole = false;
-                                    if !confirm {
-                                        break;
-                                    }
-                                    // (A confirmation read that can't keep this copy keeps
-                                    // asking the rows behind it: the refusal says the room is
-                                    // done with, not the server's word about the rest - their
-                                    // "not found"s are owed, and none of them is a copy to
-                                    // keep any more (#1270 review round 35).)
                                 }
                             }
                             // (Listed a moment ago and gone now: the server hasn't it — its own
@@ -2537,7 +2536,7 @@ fn event_from_fields(op: &EventOp) -> RemoteEvent {
         all_day,
         show_as: fields.show_as.unwrap_or_default(),
         private: fields.private.unwrap_or(false),
-        reminder_minutes: fields.reminder.as_ref().map(|reminder| reminder.minutes),
+        reminder_minutes: fields.reminder.as_ref().filter(|reminder| reminder.on).map(|reminder| reminder.minutes),
         recurrence,
         series_day: fields.repeat.as_ref().map(|repeat| repeat.first),
         attendees: fields.attendees.clone().unwrap_or_default(),

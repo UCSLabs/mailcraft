@@ -566,7 +566,9 @@ fn dav_card(app: &mut MailApp, ui: &mut Ui, t: &Tokens, account: &Account) {
     let id = account.id;
     // (Its window opens while the feature is on, for an account that may have one.)
     let settable = app.session.dav_enabled && mailcraft_engine::cmd::dav_account::may_have(account);
-    let preview = if app.session.dav_enabled { crate::dav_settings::preview(app.session.dav_writes_on()) } else { "" };
+    let may_send = app.session.dav_may_send();
+    // (Once set up, what is sent is said instead, while anything may be.)
+    let preview = if app.session.dav_enabled && (account.dav.is_none() || !may_send) { crate::dav_settings::preview(may_send) } else { "" };
     let Some(dav) = account.dav.as_ref() else {
         if settable {
             card(ui, t, tl!("Calendar and contacts server"), preview, |ui| {
@@ -586,6 +588,10 @@ fn dav_card(app: &mut MailApp, ui: &mut Ui, t: &Tokens, account: &Account) {
     hosts.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
     let host = hosts.join(", ");
     let status = crate::dav_settings::status(app, account);
+    // Whether what is changed here goes there, and what still waits (#209).
+    let sending = crate::dav_settings::sending(app, account);
+    let waits = crate::dav_settings::stop_question(app, account).is_some();
+    let mut stop_now = false;
     // A password one of its servers wants that nothing here has (one the store may still hold isn't
     // asked for yet).
     let wants_password = !app.dav_origins_wanting_password(id).iter().all(|origin| app.dav_secret_may_come(id, origin));
@@ -608,8 +614,9 @@ fn dav_card(app: &mut MailApp, ui: &mut Ui, t: &Tokens, account: &Account) {
             let same = !account.dav_own_password() && dav_user.eq_ignore_ascii_case(mail_user);
             let same = if same { tl!("The same user name and password as for mail.") } else { "" };
             // How its last read went, when that is worth saying.
-            let about = status.as_deref().unwrap_or(same);
-            row(ui, t, tl!("Server"), about, |ui, _| {
+            let about = [Some(status.as_deref().unwrap_or(same)), sending.as_deref()].into_iter().flatten().filter(|s| !s.is_empty());
+            let about = about.collect::<Vec<_>>().join(" ");
+            row(ui, t, tl!("Server"), &about, |ui, _| {
                 if settable {
                     dav_settings_button(app, ui, id, tl!("Change…"));
                 }
@@ -620,16 +627,14 @@ fn dav_card(app: &mut MailApp, ui: &mut Ui, t: &Tokens, account: &Account) {
         row(ui, t, tl!("Stop using this server"), tl!("Its calendar and contacts leave this computer; the server keeps them."), |ui, _| {
             let button = ui.button(tl!("Stop Using…")).on_hover_text(crate::dav_settings::stop_tip());
             app.hit.add("accountsDavOff", id, button.rect);
-            if button.clicked() {
+            if button.clicked() && waits {
+                // (What isn't sent yet has a question of its own, which `account.davOff` puts.)
+                stop_now = true;
+            } else if button.clicked() {
                 ui.data_mut(|d| d.insert_temp(stop, host.clone()));
             }
         });
     });
-    // (Changes wait to be sent while they are written there, or since they were.)
-    let mailbox = &app.session.mailbox;
-    let on = app.session.dav_writes_on();
-    let writes = on || mailbox.event_changes.iter().any(|c| c.account == id && mailcraft_model::remote::at_address(&c.remote));
-    let contacts = account.contacts_in_dav() && (on || mailbox.contact_changes.iter().any(|c| c.account == id));
     let asked = question(
         app,
         ui.ctx(),
@@ -647,26 +652,14 @@ fn dav_card(app: &mut MailApp, ui: &mut Ui, t: &Tokens, account: &Account) {
             ui.label(RichText::new(tl!("Leaves this computer")).font(semibold(12.5)).color(t.text));
             let gone = crate::i18n::fmt(tl!("The calendar and contacts from {host}, which keeps them."), &[("host", &host)]);
             ui.add(egui::Label::new(format!("•  {gone}")).wrap());
-            if writes {
-                // (`account.davOff` names them once it has run.)
-                ui.add(egui::Label::new(tl!("Changes to its events not sent to the server yet are lost.")).wrap());
-            }
-            ui.label(RichText::new(tl!("Stays on this computer")).font(semibold(12.5)).color(t.text));
-            ui.add(egui::Label::new(format!("•  {}", tl!("Events made here and not sent to the server yet."))).wrap());
-            if contacts {
-                // (What `account.davOff` keeps of them, and says once it has run.)
-                ui.add(egui::Label::new(format!("•  {}", tl!("Contacts changed here and not sent to the server yet."))).wrap());
-                ui.add(egui::Label::new(tl!("A contact deleted here and not sent yet may stay on the server.")).wrap());
-            }
             // (Nor can Undo take back what came before it, #209.)
             ui.add(egui::Label::new(RichText::new(tl!("This can't be undone, and nor can anything done before it.")).color(t.text_dim)).wrap());
         },
     );
-    if asked.is_some() {
-        match app.run("account.davOff", json!({"id": id})) {
-            Ok(said) => crate::dav_settings::say_lost(app, &said),
-            Err(e) => app.status(e),
-        }
+    if (asked.is_some() || stop_now)
+        && let Err(e) = app.run("account.davOff", json!({"id": id}))
+    {
+        app.status(e);
     }
 }
 

@@ -12,10 +12,12 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+pub mod decode;
 mod font;
 mod layout;
 mod pdf;
 mod picture;
+mod webp;
 
 use std::collections::HashMap;
 use std::sync::Arc;

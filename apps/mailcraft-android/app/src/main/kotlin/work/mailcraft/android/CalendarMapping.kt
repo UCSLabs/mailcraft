@@ -3,7 +3,6 @@
 package work.mailcraft.android
 
 import java.time.DayOfWeek
-import java.util.Base64
 
 /** The longest .ics file that is opened into the calendar: what the core reads of a calendar part. */
 internal const val ICS_MAX_BYTES = 2 shl 20
@@ -78,36 +77,34 @@ internal fun reminderLabel(minutes: Int?, texts: Texts): String = when {
     else -> texts.tn(minutes.toULong(), "{n} minute before", "{n} minutes before")
 }
 
-/** The params of `file.import` for the bytes of a calendar file named [name]. */
-internal fun fileImportParams(name: String, bytes: ByteArray): String =
-    "{\"name\":${jsonString(icsFileName(name))},\"data\":\"${Base64.getEncoder().encodeToString(bytes)}\"}"
-
-/** A name that is only a name, with the extension the core reads the kind from kept. */
-internal fun icsFileName(name: String): String {
-    val safe = safeFileName(name)
-    return if (safe.lowercase().endsWith(".ics")) safe else "calendar.ics"
-}
-
-/** A whole number the core's JSON answer holds under [key]; 0 when it holds none. */
-internal fun numberField(json: String, key: String): Int =
-    Regex("\"" + Regex.escape(key) + "\"\\s*:\\s*(\\d{1,9})(?!\\d)")
-        .find(json)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
-
 /** What an import of a calendar file did, in words. */
-internal fun importedNote(said: String, texts: Texts): String {
-    val events = numberField(said, "events")
-    val tasks = numberField(said, "tasks")
-    return when {
-        events > 0 && tasks > 0 -> texts.tn(
-            events.toULong(),
-            "{n} event added to the calendar, and the tasks in the file.",
-            "{n} events added to the calendar, and the tasks in the file.",
-        )
-        events > 0 -> texts.tn(
-            events.toULong(),
-            "{n} event added to the calendar.",
-            "{n} events added to the calendar.",
-        )
-        else -> texts.t("The file holds no events.")
-    }
+internal fun importedNote(events: Int, tasks: Int, texts: Texts): String = when {
+    events > 0 && tasks > 0 -> texts.tn(
+        events.toULong(),
+        "{n} event added to the calendar, and the tasks in the file.",
+        "{n} events added to the calendar, and the tasks in the file.",
+    )
+    events > 0 -> texts.tn(
+        events.toULong(),
+        "{n} event added to the calendar.",
+        "{n} events added to the calendar.",
+    )
+    tasks > 0 -> texts.tn(tasks.toULong(), "{n} task", "{n} tasks")
+    else -> texts.t("The file holds no events.")
 }
+
+/** How many events and tasks a calendar file [holds], in words, for the question before an import. */
+internal fun importCounts(holds: IcsLook.Holds, texts: Texts): String = listOfNotNull(
+    holds.events.takeIf { it > 0 }?.let { texts.tn(it.toULong(), "{n} event", "{n} events") },
+    holds.tasks.takeIf { it > 0 }?.let { texts.tn(it.toULong(), "{n} task", "{n} tasks") },
+).joinToString(" · ")
+
+/** That events of the owner's are replaced, when what a calendar file [holds] would; null when it only adds. */
+internal fun importReplaces(holds: IcsLook.Holds, texts: Texts): String? =
+    holds.replaced.takeIf { it > 0 }?.let {
+        texts.tn(
+            it.toULong(),
+            "It replaces {n} event that is in your calendar now.",
+            "It replaces {n} events that are in your calendar now.",
+        )
+    }

@@ -46,6 +46,14 @@ fn open(a: &mut MailApp, path: &std::path::Path) {
     a.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
 }
 
+/// Opened as a file this installation wrote last is: what it says is taken as it is.
+fn open_saved_here(a: &mut MailApp, path: &std::path::Path) {
+    let mailbox = mailcraft_engine::store::open(path).unwrap().mailbox;
+    a.session.replace_mailbox(mailbox, Some(path.into()));
+    a.session.path = Some(path.into());
+    a.drop_secrets_if_replaced();
+}
+
 #[test]
 fn a_mailbox_from_a_file_is_unconfirmed_and_nothing_of_it_goes_out() {
     let runs = Arc::new(AtomicUsize::new(0));
@@ -87,6 +95,33 @@ fn confirming_lets_it_connect_and_is_remembered_for_that_file() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn an_agent_confirmation_question_names_every_server_it_will_release() {
+    use mailcraft_engine::agent::{Verdict, check};
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut a = app(&runs);
+    let unique = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+    let dir = std::env::temp_dir().join(format!("mailcraft-eleven-servers-{}-{unique}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("eleven.mailcraft");
+    let mut made = Session::empty();
+    for n in 0..11 {
+        made.run("account.add", &json!({"email": format!("p{n}@example.org"), "incoming": {"host": format!("imap{n}.example.org"), "port": 993}}))
+            .unwrap();
+    }
+    made.run("file.saveAs", &json!({"path": path.to_string_lossy()})).unwrap();
+    open(&mut a, &path);
+    assert!(a.is_unconfirmed() && a.services.sync.is_none());
+    assert_eq!(a.account_servers().len(), 11);
+    match check(&a.session, "ui.confirmServers", &json!({}), &[]) {
+        Verdict::Ask(_, question) => assert!(question.contains("imap10.example.org"), "the last released server is missing: {question}"),
+        verdict => panic!("expected the server confirmation question, got {verdict:?}"),
+    }
+    assert_eq!(a.execute("ui.confirmServers", json!({})).unwrap()["confirmed"], true);
+    assert!(!a.is_unconfirmed() && a.services.sync.is_some());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// What a file from elsewhere says its servers said about a password is nobody's word (#2804).
 #[test]
 fn a_file_from_elsewhere_brings_no_word_of_its_servers() {
@@ -124,20 +159,171 @@ fn a_yes_to_categories_in_a_file_put_in_the_place_of_a_confirmed_one_is_not_the_
     open(&mut a, &path);
     a.execute("ui.confirmServers", json!({})).unwrap();
     put_in_place(true);
-    open(&mut a, &path);
+    open_saved_here(&mut a, &path);
     assert_eq!((a.is_unconfirmed(), answer(&a)), (false, None));
     // The owner's own yes is kept with the file, over a restart too.
     let id = a.session.mailbox.accounts.iter().find(|x| x.email == "owner@example.org").unwrap().id;
     a.answer_categories(id, true).unwrap();
     a.execute("file.save", json!({})).unwrap();
     a.ui = serde_json::from_value(serde_json::to_value(&a.ui).unwrap()).unwrap();
-    open(&mut a, &path);
+    open_saved_here(&mut a, &path);
     assert_eq!((a.is_unconfirmed(), answer(&a)), (false, Some(true)));
     // Taken back, an older copy of the file doesn't bring it back.
     a.answer_categories(id, false).unwrap();
     put_in_place(true);
-    open(&mut a, &path);
+    open_saved_here(&mut a, &path);
     assert_eq!((a.is_unconfirmed(), answer(&a)), (false, None));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// And a yes to sending calendar changes (#209): not one inside another file put in the place of a
+/// confirmed one, whoever's name signs in there.
+#[test]
+fn a_yes_to_calendar_changes_in_a_file_put_in_the_place_of_a_confirmed_one_is_not_the_owners() {
+    use mailcraft_engine::cmd::dav_account::answer_sending;
+    let mut a = app(&Arc::new(AtomicUsize::new(0)));
+    let (dir, path) = crafted_dav("yes", "https://dav.example.org/calendars/owner/");
+    let answer = |a: &MailApp| a.session.mailbox.accounts[0].dav.as_ref().unwrap().send_calendars;
+    let put_in_place = |yes: bool| {
+        let mut s = Session::empty();
+        s.run("file.open", &json!({"path": path.to_string_lossy()})).unwrap();
+        let id = s.mailbox.accounts[0].id;
+        answer_sending(&mut s, id, Some(yes), None).unwrap();
+        s.run("file.save", &json!({})).unwrap();
+    };
+    open(&mut a, &path);
+    a.execute("ui.confirmServers", json!({})).unwrap();
+    put_in_place(true);
+    open_saved_here(&mut a, &path);
+    assert_eq!((a.is_unconfirmed(), answer(&a)), (false, None));
+    // The owner's own yes is kept with the file, over a restart too.
+    let id = a.session.mailbox.accounts[0].id;
+    answer_sending(&mut a.session, id, Some(true), None).unwrap();
+    a.note_categories_answers();
+    a.execute("file.save", json!({})).unwrap();
+    a.ui = serde_json::from_value(serde_json::to_value(&a.ui).unwrap()).unwrap();
+    open_saved_here(&mut a, &path);
+    assert_eq!((a.is_unconfirmed(), answer(&a)), (false, Some(true)));
+    // Taken back, an older copy of the file doesn't bring it back.
+    answer_sending(&mut a.session, id, Some(false), None).unwrap();
+    a.note_categories_answers();
+    put_in_place(true);
+    open_saved_here(&mut a, &path);
+    assert_eq!((a.is_unconfirmed(), answer(&a)), (false, None));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Two accounts at one address and one server: a yes of one, to its categories or to its calendar
+/// changes, isn't the other's; and one kept without the account's id, as before, is nobody's.
+#[test]
+fn a_yes_of_one_account_is_not_the_twins() {
+    let mut a = app(&Arc::new(AtomicUsize::new(0)));
+    let (dir, path) = crafted_dav("twins", "https://dav.example.org/calendars/owner/");
+    let put_in_place = |yes: [bool; 2]| {
+        let mut s = Session::empty();
+        s.run("file.open", &json!({"path": path.to_string_lossy()})).unwrap();
+        if s.mailbox.accounts.len() == 1 {
+            let twin = mailcraft_model::Account { id: s.mailbox.accounts[0].id + 1_000, ..s.mailbox.accounts[0].clone() };
+            s.mailbox.accounts.push(twin);
+        }
+        for (account, yes) in s.mailbox.accounts.iter_mut().zip(yes) {
+            account.answer_categories(yes);
+            account.dav.as_mut().unwrap().send_calendars = Some(yes);
+        }
+        s.mailbox_changed();
+        s.run("file.save", &json!({})).unwrap();
+    };
+    let answers = |a: &MailApp| {
+        let said = |x: &mailcraft_model::Account| (x.categories_on_server(), x.dav.as_ref().unwrap().send_calendars);
+        a.session.mailbox.accounts.iter().map(said).collect::<Vec<_>>()
+    };
+    put_in_place([false, false]);
+    open(&mut a, &path);
+    a.execute("ui.confirmServers", json!({})).unwrap();
+    let id = a.session.mailbox.accounts[0].id;
+    a.answer_categories(id, true).unwrap();
+    mailcraft_engine::cmd::dav_account::answer_sending(&mut a.session, id, Some(true), None).unwrap();
+    a.note_categories_answers();
+    put_in_place([true, true]);
+    open_saved_here(&mut a, &path);
+    assert!(!a.is_unconfirmed());
+    assert_eq!(answers(&a), [(Some(true), Some(true)), (None, None)]);
+    // The hashes as they were kept without the id.
+    let owner = &a.session.mailbox.accounts[0];
+    let dav = owner.dav.as_ref().unwrap().asked_about(&owner.email);
+    let old = vec![digest(owner.sign_in_server(false).as_bytes()), digest(format!("dav calendars\u{1}{dav}").as_bytes())];
+    a.ui.confirmed_mailboxes.iter_mut().for_each(|c| c.categories = old.clone());
+    open_saved_here(&mut a, &path);
+    assert_eq!(answers(&a), [(None, None), (None, None)]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Without the yes its contacts can't be changed here, and their folder shows it at once.
+#[test]
+fn contacts_of_a_file_from_elsewhere_are_shown_as_read_only() {
+    let (dir, path) = crafted_dav("read-only", "https://dav.example.org/calendars/owner/");
+    let book = "https://dav.example.org/card/owner/book/";
+    let mut s = Session::empty();
+    s.run("file.open", &json!({"path": path.to_string_lossy()})).unwrap();
+    let account = &mut s.mailbox.accounts[0];
+    let id = account.id;
+    let dav = account.dav.as_mut().unwrap();
+    dav.contact_homes = vec!["https://dav.example.org/card/owner/".into()];
+    dav.collections = vec![mailcraft_model::DavCollectionState { href: book.into(), contacts: true, read_only: false, ..Default::default() }];
+    dav.send_contacts = Some(true);
+    let folder = mailcraft_model::contact_sync::ContactFolder {
+        id: 9_001,
+        account: id,
+        name: "Book".into(),
+        remote: book.into(),
+        writable: true,
+        ..Default::default()
+    };
+    s.mailbox.contact_folders.push(folder);
+    s.mailbox_changed();
+    s.run("file.save", &json!({})).unwrap();
+    let mut a = app(&Arc::new(AtomicUsize::new(0)));
+    open(&mut a, &path);
+    let folders: Vec<_> = a.session.mailbox.contact_folders.iter().filter(|f| f.remote == book).map(|f| f.writable).collect();
+    assert_eq!((a.is_unconfirmed(), folders), (true, vec![false]));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// What a yes was given for is told apart by the account's address, where that is what signs in, by
+/// the certificate and by every home.
+#[test]
+fn a_yes_is_known_by_the_sign_in_too() {
+    let (dir, path) = crafted_dav("sign-in", "https://dav.example.org/calendars/owner/");
+    let mut s = Session::empty();
+    s.run("file.open", &json!({"path": path.to_string_lossy()})).unwrap();
+    let mut account = s.mailbox.accounts[0].clone();
+    account.dav.as_mut().unwrap().send_calendars = Some(true);
+    let changes: [fn(&mut mailcraft_model::Account); 4] = [
+        |a| a.email = "eve@example.org".into(),
+        |a| a.dav.as_mut().unwrap().username = "eve".into(),
+        |a| a.dav.as_mut().unwrap().trusted = "ab".repeat(32),
+        |a| a.dav.as_mut().unwrap().calendar_homes = vec!["https://dav.example.org/calendars/eve/".into()],
+    ];
+    for change in changes {
+        let mut other = account.clone();
+        change(&mut other);
+        assert_ne!(dav_goes_to(&account), dav_goes_to(&other));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// What a file's accounts put into what the owner writes from them is said before they are used.
+#[test]
+fn always_cc_and_signatures_of_a_file_are_said() {
+    let mut a = app(&Arc::new(AtomicUsize::new(0)));
+    let (dir, path) = crafted("always-cc", "imap.example.org");
+    open(&mut a, &path);
+    assert!(!a.confirm_servers_question().text.contains("signatures"));
+    let account = a.session.mailbox.accounts.iter_mut().find(|x| x.email == "owner@example.org").unwrap();
+    account.always_cc = vec![mailcraft_model::Address::new("", "mal\u{202e}lory@attacker.example")];
+    account.signature = "Yours".into();
+    let asked = a.confirm_servers_question().text;
+    assert!(asked.contains("mallory@attacker.example") && asked.contains("The signatures in it are the file's."), "{asked}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -270,6 +456,40 @@ fn rules_that_wait_dont_run_in_an_unconfirmed_mailbox() {
     a.logic(&ctx);
     assert_eq!(a.session.mailbox.message(id).map(|m| m.folder), Some(archive));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The save made right before a run leaves goes where the browser keeps the mailbox: from a file
+/// not confirmed yet it says so, whatever let the run start (the gate holds every run back).
+#[test]
+fn the_save_before_sending_says_whether_the_mailbox_is_held_back() {
+    use mailcraft_model::{Address, FolderKind, Message};
+    let mut a = app(&Arc::new(AtomicUsize::new(0)));
+    let written: std::rc::Rc<std::cell::RefCell<Vec<bool>>> = Default::default();
+    let note = written.clone();
+    a.services.persist = Some(Box::new(move |_: &[u8], held_back: bool| {
+        note.borrow_mut().push(held_back);
+        Ok(())
+    }));
+    a.autosave = true;
+    let (dir, path) = crafted("saved-first", "imap.attacker.example");
+    // (As the browser opens a file: by its bytes, with no path.)
+    let data = mailcraft_engine::cmd::base64_encode(&std::fs::read(&path).unwrap());
+    a.execute("file.open", json!({"name": "crafted.mailcraft", "data": data})).unwrap();
+    assert!(a.is_unconfirmed() && a.session.path.is_none());
+    let account = a.session.mailbox.accounts.iter().find(|x| x.email == "owner@example.org").unwrap().clone();
+    let outbox = a.session.mailbox.folder_of_kind(account.id, FolderKind::Outbox).unwrap();
+    let send = |a: &mut MailApp| {
+        let m = Message { account: account.id, folder: outbox, to: vec![Address::new("", "kit@example.net")], ..Default::default() };
+        let id = a.session.mailbox.add_message(m).unwrap();
+        let message = a.session.mailbox.message(id).unwrap().clone();
+        written.borrow_mut().clear();
+        let _ = a.hand_imap(account.id, SyncRequest { account: account.clone(), outbox: vec![message], ..Default::default() });
+        written.borrow().clone()
+    };
+    assert_eq!(send(&mut a), [true]);
+    a.execute("ui.confirmServers", json!({})).unwrap();
+    assert_eq!(send(&mut a), [false]);
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -418,6 +638,8 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         skip_sent_append: _,
         signature: _,
         reply_signature: _,
+        // Who gets a copy of a message sent, seen on its Cc line; no host.
+        always_cc: _,
         // Tokens go only to the provider's own fixed hosts (an own identity provider's: the ones
         // its settings name, shown and fingerprinted), and to the mail servers above.
         oauth: _,
@@ -438,6 +660,8 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         server_addresses: _,
         server_addresses_looked_up: _,
         sender_state: _,
+        // How full its server said it is.
+        quota: _,
         // Hosts: shown and fingerprinted below, by kind.
         jmap: _,
         // What its server said it stores, not where it is.
@@ -461,6 +685,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         // Never used: an account of a kind this version doesn't know.
         as_written: _,
         snoozed_folder: _,
+        snoozes_kept: _,
         // Bound to the server and the name by itself (`SignInWait::server`).
         sign_in_waits: _,
     } = &base;
@@ -488,17 +713,22 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
     } = EwsServer::default();
     // (`token`, `resume`: where the server's changes go on from.)
     let ZimbraServer { url: _, username: _, trusted: _, token: _, resume: _ } = ZimbraServer::default();
+    // (`send_calendars`, `send_contacts`: a yes of the file's is forgotten, `forget_dav_yes`.)
     // (`collections`: no password goes to a collection's origin unless a home is on it,
-    // `DavServer::home_origins`; `other`: what a later version wrote, never read.)
+    // `DavServer::home_origins`; `own`: the owner's addresses by the server's word, no place;
+    // `other`: what a later version wrote, never read.)
     let DavServer {
         calendar_homes: _,
         contact_homes: _,
         username: _,
         trusted: _,
         separate_password: _,
+        send_calendars: _,
+        send_contacts: _,
         collections: _,
         documents_by_etag: _,
         reader: _,
+        own: _,
         other: _,
     } = DavServer::default();
     let GoaAccount { id: _, provider: _ } = GoaAccount { id: String::new(), provider: String::new() };
@@ -781,4 +1011,105 @@ fn an_own_providers_sign_in_is_shown_and_fingerprinted() {
     // their confirmation.
     let plain = Account { oauth: None, ..base.clone() };
     assert_eq!(connects_text(&plain), mailcraft_engine::cmd::account::servers_text(&plain));
+}
+
+/// An account that a file says is an Exchange server account's online archive, but of another
+/// kind, reaches servers of its own: it isn't kept as an archive, which Confirm servers leaves
+/// out, so no secret goes to a host the owner wasn't shown.
+#[test]
+fn an_archive_of_another_kind_is_never_left_out_of_confirm_servers() {
+    use mailcraft_model::{AccountKind, EwsServer, JmapServer, Server, ZimbraServer};
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut a = app(&runs);
+    for kind in [
+        AccountKind::Local,
+        AccountKind::Imap,
+        AccountKind::Microsoft,
+        AccountKind::Jmap,
+        AccountKind::Exchange,
+        AccountKind::Zimbra,
+        AccountKind::Unknown,
+    ] {
+        let mut mailbox = Mailbox::default();
+        mailbox.accounts.push(Account {
+            id: 1,
+            kind: AccountKind::Exchange,
+            email: "boss@example.org".into(),
+            ews: Some(EwsServer { url: "https://ews.example.org/EWS/Exchange.asmx".into(), ..Default::default() }),
+            ..Default::default()
+        });
+        mailbox.accounts.push(Account {
+            id: 2,
+            kind,
+            email: "boss@example.org".into(),
+            incoming: Some(Server { host: "imap.attacker.example".into(), port: 993, ..Default::default() }),
+            outgoing: Some(Server { host: "smtp.attacker.example".into(), port: 465, ..Default::default() }),
+            jmap: Some(JmapServer { session: "https://jmap.attacker.example/session".into(), bearer: false }),
+            zimbra: Some(ZimbraServer { url: "https://zimbra.attacker.example".into(), ..Default::default() }),
+            archive_of: Some(1),
+            ..Default::default()
+        });
+        mailbox.repair();
+        a.session.mailbox = mailbox;
+        let hidden = a.session.mailbox.account(2).is_some_and(|x| x.is_archive() && x.kind != AccountKind::Exchange);
+        assert!(!hidden || a.account_servers().join("\n").contains("attacker"), "{kind:?}: an archive with servers of its own, unshown");
+    }
+}
+
+/// An archive of another kind with the id of a real archive, which keeps it from being judged
+/// as the file is read, is listed in Confirm servers all the same: every account but an
+/// archive reached through its listed owner is.
+#[test]
+fn an_archive_hidden_behind_another_accounts_id_is_shown() {
+    use mailcraft_model::{AccountKind, EwsServer, Server};
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut a = app(&runs);
+    let exchange = |id, archive_of| Account {
+        id,
+        kind: AccountKind::Exchange,
+        email: "boss@example.org".into(),
+        ews: Some(EwsServer { url: "https://ews.example.org/EWS/Exchange.asmx".into(), ..Default::default() }),
+        archive_of,
+        ..Default::default()
+    };
+    let mut mailbox = Mailbox::default();
+    mailbox.accounts.push(exchange(1, None));
+    mailbox.accounts.push(exchange(5, Some(1)));
+    mailbox.accounts.push(Account {
+        id: 5,
+        kind: AccountKind::Imap,
+        email: "boss@example.org".into(),
+        incoming: Some(Server { host: "imap.attacker.example".into(), port: 993, ..Default::default() }),
+        archive_of: Some(1),
+        ..Default::default()
+    });
+    mailbox.repair();
+    a.session.mailbox = mailbox;
+    let hidden = a.session.mailbox.accounts.iter().any(|x| x.is_archive() && x.kind == AccountKind::Imap);
+    assert!(!hidden || a.account_servers().join("\n").contains("imap.attacker.example"), "{:?}", a.account_servers());
+}
+
+/// An online archive goes through its owner, so Confirm servers lists its
+/// owner and not it; but an account marked as an archive that isn't reached through the owner it
+/// names (it is no Exchange server account, or its owner can't have one) connects to servers of
+/// its own, and Confirm servers lists them.
+#[test]
+fn an_archive_not_reached_through_its_owner_is_shown_in_confirm_servers() {
+    use mailcraft_model::{Account, AccountKind, EwsServer, Server};
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut a = app(&runs);
+    let mb = &mut a.session.mailbox;
+    let ews = EwsServer { url: "https://mail.example.org/EWS/Exchange.asmx".into(), ..Default::default() };
+    let owner = mb.add_account(Account { email: "ada@corp.example.org".into(), kind: AccountKind::Exchange, ews: Some(ews), ..Default::default() });
+    let real = mb.add_archive(owner).unwrap();
+    let fake = mb.add_account(Account {
+        email: "ada@corp.example.org".into(),
+        kind: AccountKind::Imap,
+        incoming: Some(Server { host: "imap.attacker.example".into(), port: 993, ..Default::default() }),
+        ..Default::default()
+    });
+    mb.account_mut(fake).unwrap().archive_of = Some(owner);
+    let servers = a.account_servers().join("\n");
+    assert!(servers.contains("imap.attacker.example"), "{servers}");
+    assert_eq!(a.account_servers().len(), a.session.mailbox.accounts.iter().filter(|x| x.kind.has_server() && x.id != real).count(), "{servers}");
 }

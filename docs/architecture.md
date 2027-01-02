@@ -1,6 +1,6 @@
 # MailCraft architecture
 
-> **Last reviewed:** 2026-10-11 · **Last updated:** 2026-12-23 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365)
+> **Last reviewed:** 2026-10-11 · **Last updated:** 2026-12-29 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365)
 
 How MailCraft is built today. Rules for working in the code are in [`AGENTS.md`](../AGENTS.md). The
 shape — layers, "everything is a command", the swappable egui front end, the control channel, MCP,
@@ -73,7 +73,9 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
    shortcuts, command search, CLI, control channel and MCP all dispatch by id). `Session::run`
    snapshots the mailbox for undo — items are `Arc`-shared, so a snapshot copies pointers, not mail —
    restores it if the command fails, and catches an escaped panic the same way (never-crash
-   standard).
+   standard). A command's own shortcut is Outlook's; the keys it has now are those of the key set
+   in force (`engine::keys::KeySet`, a table of what the set changes; `Session::key_set`), and
+   everything that shows a key or acts on one asks the set.
 3. **Show:** the front end reads session state each frame. The message list is computed by
    `engine::list` (filter, search, sort, conversations, group headings) and cached on the mailbox
    revision and the view; only the rows on screen are laid out. A message's body is turned into
@@ -408,7 +410,7 @@ a made-up mailbox of 64,000 messages (ignored by `cargo test`).
 - Unit tests in every crate; property tests feeding arbitrary bytes to the readers (`mime`,
   `ical`, `vcard`, `pst`, `tnef`, `oab`, `openpgp`, `proto`) and round-tripping what the writers produce; in-process fake IMAP and
   SMTP servers on loopback for `net`; cargo-fuzz targets in `fuzz/` (its own workspace, nightly)
-  for each reader (`mime`, `html`, `ical`, `vcard`, `pst`, `tnef`, `oab`, `openpgp`, `keylock`, `charset`, `dav_xml`, `dav_answers`, `dav_discovery`, `dav_document`, mailbox files in every form (`mailbox_file`), IMAP and SMTP replies), run a minute
+  for each reader (`mime`, `html`, `ical`, `vcard`, `pst`, `tnef`, `oab`, `openpgp`, `keylock`, `charset`, `dav_xml`, `dav_answers`, `dav_discovery`, `dav_document`, mailbox files in every form (`mailbox_file`), what another program shared (`share`), IMAP and SMTP replies), run a minute
   each by `fuzz.yml` weekly and when a pull request changes a reader; `engine/src/tests.rs::hostile_params_never_panic` runs every
   command with junk params; an MCP acceptance test drives a realistic triage through the protocol.
 - `cargo xtask ci`: fmt, clippy `-D warnings`, tests, asset attribution, layering, wasm build,
@@ -426,15 +428,22 @@ a made-up mailbox of 64,000 messages (ignored by `cargo test`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | patch | #3374: the `share` fuzz target joins the list |
+| 2026-12-29 | minor | #2833: a command's keys come from the key set in force (`engine::keys`) |
+| 2026-12-28 | patch | #3264: the mailbox file is looked at right before each file of the old form goes; turning encryption on ends a yes to a file in the clear; a marker of this computer's that didn't fit once goes when nothing else is beside the mailbox |
+| 2026-12-26 | minor | #3355: how an IMAP message's categories are kept as its server's keywords, once its owner says yes |
+| 2026-12-24 | patch | #2804: `host` has the IMAP and SMTP run |
 | 2026-12-23 | minor | Dependabot opens one grouped pull request for actions and none for crates |
 | 2026-12-23 | patch | Encryption: only the run that has just written the new form removes the old one; what a later start finds is listed, and removed or moved aside when the owner says so |
 | 2026-12-23 | patch | Encryption: the note beside a mailbox also says that it is encrypted and which links it was opened through; reports of a mailbox renamed since are listed |
 | 2026-12-23 | patch | the mailbox file is looked at while the old form is removed; a marker that didn't fit once removes nothing; folders moved aside stay listed; a yes to a file in the clear counts while the program runs |
+| 2026-12-22 | minor | #775: new code asks `crates/model/src/accounts.rs` about accounts; `cargo xtask account-list` fails on a new read of `mailbox.accounts` outside `crates/model` |
 | 2026-12-22 | minor | A mailbox kept encrypted on disk when its owner turns it on: the sealed form, its keys, and how a mailbox is converted |
 | 2026-12-22 | patch | Turning encryption on or off: what is left is removed only when the marker, the file and its content agree; a file in the clear in an encrypted mailbox's place is asked about; what stays in the clear is listed |
 | 2026-12-22 | patch | Turning encryption on or off: only under the mailbox's lock, for the very parts and copies its owner was told of, and a failure that leaves files is told |
 | 2026-12-22 | patch | Turning encryption on or off never removes content that is away, missing, damaged or not MailCraft's |
 | 2026-12-10 | minor | #2336: `keylock`, a crate of its own (no workspace crate): the `p1` post-quantum key profile (SLH-DSA-SHAKE-256s and ML-KEM-1024+X448), its size limits, messages to it, both Key Lock formats and the SLH-DSA recovery verifier; a `keylock` fuzz target |
+| 2026-12-09 | minor | #454 part 5: the `names` row says that `shown` cuts where a letter ends and reads a name's first 65,536 characters, that the message list, the reading pane's From, To, Cc and Bcc lines, a quote's header, print, a meeting's people, the suggestions under To, Cc and Bcc and the other places it names show names through it, that what goes into a message being written keeps each name as it is kept, that an address in a sender warning or on the Digital signature bar keeps its end (#2842), and that `names` depends on `unicode-segmentation` |
 | 2026-12-09 | patch | #2405: the desktop app listens to a JMAP account's event source for push, as the browser build does |
 | 2026-12-07 | minor | #2424: the mailbox file in format 5, which only adds how a message is to be sent; a build that reads format 4 refuses it rather than send in the clear what was to go Encrypted |
 | 2026-12-01 | patch | #2223: an identity token that comes with a sign-in or renewal is checked for its issuer, audience and expiry, or the tokens are refused |
@@ -443,6 +452,7 @@ a made-up mailbox of 64,000 messages (ignored by `cargo test`).
 | 2026-11-23 | patch | `html` decides which of a message's bodies the reading pane shows (`shows_html`, `shown_text`), for the pane and every reader; `model` uses it (`Message::shown_text`), a fifth exception to the layers; one search or one step of the word index works out what bodies show within a budget |
 | 2026-11-23 | minor | #1797: the layer table lists `spell`, the built-in US English spelling checker (L0, no workspace crate) |
 | 2026-11-22 | patch | `proto` signs in with SASL OAUTHBEARER too; `net` signs in with an own identity provider and finds its addresses (`oauth::discovery`), and holds an identity token from it to the issuer and client id its settings name |
+| 2026-11-20 | patch | Zimbra Z3: clarify the host-owned switch, pure request/apply commands, result login binding, final-list reconciliation and the still-separate desktop/CLI Send/Receive runner wiring |
 | 2026-11-20 | patch | Zimbra credential keys use a versioned namespace; unversioned experimental and address-only legacy entries are not adopted or removed automatically |
 | 2026-11-20 | minor | M6 (#1014): the desktop app runs `jmap` over `mailcraft_net::https` |
 | 2026-11-17 | patch | MB3.18: `host` holds the calendar's and the to-dos' jobs in flight (`calendar_job`, `tasks_job`), driven by the desktop and the phone alike |

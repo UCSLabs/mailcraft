@@ -227,7 +227,7 @@ impl FindItems {
                 }
             }
         }
-        page.last = includes_last(root);
+        page.last = crate::reply::includes_last(root.attribute("IncludesLastItemInRange"));
         Ok(page)
     }
 }
@@ -529,17 +529,6 @@ impl std::fmt::Debug for FindContacts {
     }
 }
 
-/// Whether the page the server listed reaches the end: `IncludesLastItemInRange` is an
-/// `xs:boolean`, so only "true" and "1" say it does. Not said, or said otherwise, is not taken
-/// for the end: a listing that might go on is paged on or kept as not whole — never read as
-/// done, which would let a merge drop what the unread pages hold.
-fn includes_last(root: &Node) -> bool {
-    root.attribute("IncludesLastItemInRange").is_some_and(|last| {
-        let last = last.trim();
-        last.eq_ignore_ascii_case("true") || last == "1"
-    })
-}
-
 impl FindContacts {
     /// Reads `max` contacts of `folder` (its server id; empty: the account's default contacts
     /// folder) from `offset`.
@@ -597,7 +586,7 @@ impl FindContacts {
                 }
             }
         }
-        page.last = includes_last(root);
+        page.last = crate::reply::includes_last(root.attribute("IncludesLastItemInRange"));
         let said = root.attribute("TotalItemsInView");
         // (A page that left out its Items but counted the listing says the same thing an empty
         // Items would; only the answer that says neither lists nothing and counts nothing.
@@ -1320,10 +1309,10 @@ pub fn calendar_item(event: &RemoteEvent, zone: &str, sender: Option<&Address>) 
         item = item.child(categories_element(&event.categories));
     }
     item = item.child(Element::new("t:Importance").text(importance_name(event.importance)));
+    // (Without one that is said too, and not left to the server.)
+    item = item.child(Element::new("t:ReminderIsSet").text(if event.reminder_minutes.is_some() { "true" } else { "false" }));
     if let Some(minutes) = event.reminder_minutes {
-        item = item
-            .child(Element::new("t:ReminderIsSet").text("true"))
-            .child(Element::new("t:ReminderMinutesBeforeStart").text(&minutes.min(MAX_REMINDER).to_string()));
+        item = item.child(Element::new("t:ReminderMinutesBeforeStart").text(&minutes.min(MAX_REMINDER).to_string()));
     }
     // The extended properties belong to the item's own part, before the calendar's.
     if let Some(sender) = sender {

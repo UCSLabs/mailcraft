@@ -51,6 +51,10 @@ pub(super) fn counts(s: &Session, account: Id) -> (usize, usize) {
 /// the count is asked after every change to the mailbox, and walked every message each time).
 fn walk(s: &Session, account: Id, limit: usize) -> (Vec<MessageChange>, usize, usize) {
     let mb = &s.mailbox;
+    // (What came with a mailbox file waits for the owner, [`mailcraft_model::FromFile`].)
+    if mb.from_file.mail {
+        return (Vec::new(), 0, 0);
+    }
     let mut noted = Noted { changes: Vec::new(), count: 0, limit };
     let today = s.instant_of(DateTime::at_midnight(s.today()));
     let now = s.now();
@@ -117,6 +121,7 @@ fn walk(s: &Session, account: Id, limit: usize) -> (Vec<MessageChange>, usize, u
         found.push((*key, Arc::downgrade(chunk), here));
     }
     s.walk_memo.note(account, found);
+    let mut deletes: Vec<&str> = Vec::new();
     for queued in mb.queued.iter().filter(|q| q.account() == account) {
         match queued {
             Queued::CopyMessage { id, to, copy, marker, .. } => {
@@ -129,10 +134,21 @@ fn walk(s: &Session, account: Id, limit: usize) -> (Vec<MessageChange>, usize, u
                 };
                 noted.note(|| Some(MessageChange::Copy { copy: *copy, id: id.clone(), to: to.clone(), to_folder, marker: marker.clone() }));
             }
-            Queued::DeleteMessage { id, .. } => noted.note(|| Some(MessageChange::Delete { id: id.clone() })),
+            Queued::DeleteMessage { id, .. } => deletes.push(id),
             // (Made by the run with the whole message: `graph_place`.)
             Queued::DeleteFolder { .. } | Queued::PlaceMessage { .. } => {}
         }
+    }
+    // After every copy: a message deleted before it is copied leaves nothing to copy. When they
+    // don't all fit, begun at another one as time goes by: the first ones may wait for good (held
+    // in a shared mailbox), and those after them are to have their turn (#3700).
+    let room = limit.saturating_sub(noted.changes.len());
+    if room > 0 && deletes.len() > room {
+        let start = usize::try_from(now.unsigned_abs()).unwrap_or(0) % deletes.len();
+        deletes.rotate_left(start);
+    }
+    for id in deletes {
+        noted.note(|| Some(MessageChange::Delete { id: id.to_string() }));
     }
     // Moved out of the account, whole, and saved so: the server's copy goes. Moved into another
     // mailbox of the same owner's (#70): once the copy is on that mailbox's server. (Only the
@@ -447,6 +463,23 @@ pub(super) fn mine<'m>(mb: &'m mut Mailbox, account: Id, message: Id, id: &str) 
     (m.account == account && m.server.as_ref().is_some_and(|s| s.id == id)).then_some(m)
 }
 
+/// Whether `done` is a delete for good that the server has carried out, now or before.
+pub(super) fn delete_is_done(done: &MessageChangeDone) -> bool {
+    matches!((&done.change, &done.outcome), (MessageChange::Delete { .. }, MessageOutcome::Done { .. } | MessageOutcome::Gone))
+}
+
+/// Take in every delete for good of `done` that was carried out ([`delete_is_done`]), in one pass
+/// over what waits: Empty Folder leaves tens of thousands of them (#3700). How many there were.
+pub(super) fn deletes_done(mb: &mut Mailbox, account: Id, done: &[MessageChangeDone]) -> usize {
+    let ids: HashSet<&str> = done.iter().filter(|d| delete_is_done(d)).map(|d| d.change.id()).collect();
+    if !ids.is_empty() {
+        mb.queued.retain(|q| !matches!(q, Queued::DeleteMessage { account: a, id, .. } if *a == account && ids.contains(id.as_str())));
+        // (The draft of a message that went, which is gone now: nothing to know it by any more.)
+        mb.sent_drafts_left.retain(|(a, _, left)| !(*a == account && ids.contains(left.as_str())));
+    }
+    ids.len()
+}
+
 /// Take in what became of one change of a message. Whether anything changed here.
 pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, refusals: &mut Refusals) -> bool {
     let why = Why::of(&done.outcome);
@@ -697,14 +730,21 @@ pub(super) fn put_back(mb: &mut Mailbox, account: Id, id: &str, kept: Option<Box
             let size = if server.size > 0 { server.size } else { m.server.as_ref().map_or(0, |s| s.size) };
             let read = server.read.or_else(|| m.server.as_ref().and_then(|s| s.read));
             m.server = Some(ServerMessage { id: id.to_string(), gone: false, size, read, ..server });
-            let _ = mb.add_message(m);
+            if let Ok(id) = mb.add_message(m) {
+                mb.hold_if_in_outbox(id);
+            }
         }
         (None, Some(server), Some(folder)) => {
             if let Some(there) = there {
                 let _ = mb.add_message(super::graph_down::new_message(folder, &server.folder, there));
             }
         }
-        (Some(kept), None, _) if mb.folder(kept.folder).is_some() => {
+        // (What a server had never lay in an Outbox: one that says so goes where mail without a place does.)
+        (Some(mut kept), None, _) if mb.folder(kept.folder).is_some() => {
+            if mb.is_send_queue(kept.folder) {
+                let Ok(folder) = mb.imported_folder(false) else { return subject };
+                kept.folder = folder;
+            }
             let _ = mb.add_message(*kept);
         }
         _ => {}

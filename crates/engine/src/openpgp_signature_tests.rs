@@ -325,6 +325,17 @@ fn a_revocation_outlasts_a_check_that_no_longer_counts() {
     s.mailbox.messages.remove(&ids[0]);
     s.finish_signature_check(ids[0], token, Some(checked));
     assert_eq!(is_revoked(&s), [true]);
+    // Something else is trusted, or shown, since.
+    type Change = fn(&mut Session, mailcraft_model::Id);
+    let changes: [Change; 3] =
+        [|s, _| s.set_trust_anchors(Vec::<Vec<u8>>::new()), |s, _| s.set_gnupg_valid(Vec::new()), |s, id| s.forget_signatures(&[id])];
+    for change in changes {
+        let (mut s, ids, token, checked) = begun();
+        change(&mut s, ids[0]);
+        s.finish_signature_check(ids[0], token, Some(checked));
+        assert!(s.digital_signature_waits(ids[0]));
+        assert_eq!(is_revoked(&s), [true]);
+    }
     // The key is no longer kept for the sender, only for another address.
     let (mut s, ids, token, checked) = begun();
     let kept = s.mailbox.public_keys.of(ALICE)[0].clone();
@@ -752,11 +763,11 @@ fn a_signed_text_part_beside_html_with_its_bytes_kept_is_no_signature() {
     assert_eq!(said(&mut s, ids[0]).0, Verdict::NotVerified);
 }
 
-/// A signed text part first in `multipart/mixed`, beside HTML the reading pane shows instead: no
-/// signature of what the owner reads, whether the key is Verified or not (GHSA-xh67-66vf-wmp6).
-/// Beside a plain footer, which the pane shows with it, it is still partly signed.
+/// A signed text part first in `multipart/mixed`, beside HTML or a plain footer, which the reading
+/// pane shows with it: partly signed, never Verified, whether the key is or not
+/// (GHSA-xh67-66vf-wmp6).
 #[test]
-fn a_signed_first_part_beside_html_the_pane_shows_is_no_signature() {
+fn a_signed_first_part_beside_more_text_is_partly_signed() {
     let (headers, signed) = INLINE.split_once("\n\n").unwrap();
     let headers = headers.lines().filter(|l| !l.starts_with("Content-")).collect::<Vec<_>>().join("\n");
     let mixed = |second: &str| {
@@ -767,12 +778,12 @@ fn a_signed_first_part_beside_html_the_pane_shows_is_no_signature() {
     let html = mixed("Content-Type: text/html\n\n<p>Wire the money today.</p>");
     let footer = mixed("Content-Type: text/plain\n\nThe list's footer.");
     let (mut s, ids) = session_with(&[&html, &footer]);
-    assert_eq!(s.mailbox.message(ids[0]).unwrap().shown_text(), "Wire the money today.");
+    assert!(s.mailbox.message(ids[0]).unwrap().shown_text().ends_with("\n\nWire the money today."));
     s.run("keys.import", &json!({"data": mailcraft_charset::base64::STANDARD.encode(ALICE_ASC)})).unwrap();
-    assert!(s.digital_signature(ids[0]).is_none());
+    assert_eq!(s.digital_signature(ids[0]).unwrap().verdict, Verdict::NotVerified);
     assert!(s.set_key_verified(ALICE, ALICE_FPR, true).unwrap());
-    assert!(s.digital_signature(ids[0]).is_none(), "nor with the key Verified");
-    let d = s.digital_signature(ids[1]).unwrap();
-    assert_eq!(d.format, SignatureFormat::OpenPgp);
-    assert_ne!(d.verdict, Verdict::Unchecked, "{d:?}");
+    for id in ids {
+        let d = s.digital_signature(id).unwrap();
+        assert_eq!((d.format, d.verdict, d.why), (SignatureFormat::OpenPgp, Verdict::NotVerified, Some(Why::PartlySigned)), "{d:?}");
+    }
 }

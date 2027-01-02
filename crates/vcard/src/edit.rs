@@ -131,7 +131,8 @@ pub fn new_card(c: &Contact, uid: &str, v4: bool) -> Result<String, CannotEdit> 
     let all = ContactField::ALL.into_iter().collect();
     whole(c, &tidy(c), &all)?;
     as_written(c, &all)?;
-    let raw = one_card(&Contact { uid: uid.to_string(), keys: Vec::new(), favorite: false, ..c.clone() }, v4);
+    // A picture is this computer's: no server is sent one yet (#2996).
+    let raw = one_card(&Contact { uid: uid.to_string(), keys: Vec::new(), favorite: false, picture: None, ..c.clone() }, v4);
     if raw.len() <= MAX_CARD { Ok(raw) } else { Err(CannotEdit) }
 }
 
@@ -346,6 +347,13 @@ fn is_label_type(property: &str, kind: &str) -> bool {
 /// A site as a value: an address is not text, so its commas stay as they are.
 fn site(value: &str) -> String {
     if value.contains('\\') { escape(value) } else { single(value) }
+}
+
+/// Of each address of `now`, which of those there `were` it is when a card is changed from the one
+/// to the other ([`edit_card`]); `None` for a new one.
+pub fn kept_addresses(were: &[PostalAddress], now: &[PostalAddress]) -> Vec<Option<usize>> {
+    let items = |of: &[PostalAddress]| of.iter().cloned().map(Item::Address).collect::<Vec<_>>();
+    matched(&items(were).iter().collect::<Vec<_>>(), &items(now))
 }
 
 /// Of each entry wanted, which of the entries there `were` it was: the same one, else the same but

@@ -1,16 +1,16 @@
 # DAV model and documents
 
-> **Last reviewed:** 2026-10-24 · **Last updated:** 2026-11-15 · **Change:** minor
+> **Last reviewed:** 2026-10-24 · **Last updated:** 2026-12-28 · **Change:** patch
 
-**Status:** foundation only.
+**Status:** the document helpers under calendar and contacts servers. What the program does with them,
+and on which servers: [dav-servers.md](dav-servers.md).
 
 `mailcraft_model::dav` describes a discovered calendar or address book and a resource snapshot.
 Snapshots retain the original document, the parsed contacts or events and the opaque ETag.
-Unknown collection permissions default to read-only. These types are not yet added to the
-mailbox file, account settings, or a sync command, and contain no passwords or tokens.
+Unknown collection permissions default to read-only. They contain no passwords or tokens.
 
-`mailcraft_dav` currently contains pure document helpers only. Nothing calls a server,
-opens a socket, reads a file or schedules a job. There is no discovery or upload implementation.
+`mailcraft_dav` does no I/O: it builds requests, reads answers and edits documents.
+`mailcraft_net::dav` runs the requests, and the engine decides what is asked and what is sent.
 
 ## Editing a document
 
@@ -82,6 +82,7 @@ Protocol sources: [WebDAV, RFC 4918](https://www.rfc-editor.org/rfc/rfc4918),
 
 | Date | Change |
 |---|---|
+| 2026-12-28 | #209: says who uses it now, and links to the page about servers |
 | 2026-11-15 | #209 D3: the `dav_discovery` fuzz target for the discovery state machine |
 | 2026-11-15 | #209 D2: the `dav_answers` fuzz target for the typed answers, addresses and statuses |
 | 2026-11-02 | Validate changed recurrence UNTIL against the effective surviving DTSTART |

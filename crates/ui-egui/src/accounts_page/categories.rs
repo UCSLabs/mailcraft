@@ -452,7 +452,7 @@ fn name_field(ui: &mut Ui, key: &str, text: &mut String, hint: &str, label: &str
 fn act_on(form: &mut CategoriesForm, app: &mut MailApp, act: Act) {
     match act {
         Act::Run(run) => {
-            form.execute(app, run);
+            form.carry_out(app, run);
         }
         Act::Rename(name) => {
             form.adding = false;
@@ -470,13 +470,13 @@ fn act_on(form: &mut CategoriesForm, app: &mut MailApp, act: Act) {
                 let to = to.trim();
                 if keep && !to.is_empty() && to != from {
                     let run = form.rename_command(&from, to);
-                    form.execute(app, run);
+                    form.carry_out(app, run);
                 }
             } else if form.adding {
                 // A name refused stays in its field, with what was wrong under the list.
                 let named = keep && !form.new_name.trim().is_empty();
                 let run = form.add_command();
-                if !named || form.execute(app, run) {
+                if !named || form.carry_out(app, run) {
                     form.adding = false;
                     form.new_name.clear();
                 }

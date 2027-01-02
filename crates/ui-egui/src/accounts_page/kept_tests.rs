@@ -233,7 +233,7 @@ fn contacts_from_a_contacts_server_are_read_from_it() {
     app.session.mailbox.contact_folders.push(book);
     let contacts = line(&app, id, What::Contacts);
     assert_eq!((contacts.state, contacts.mark.as_str()), (State::ReadOnly, "cards.mail.example"));
-    app.session.switch_dav(Some("1"));
+    mailcraft_engine::cmd::dav_account::answer_sending(&mut app.session, id, None, Some(true)).unwrap();
     assert_eq!(line(&app, id, What::Contacts).state, State::WithServer, "changes go to it");
 }
 
@@ -256,7 +256,7 @@ fn calendars_and_contacts_on_two_servers_each_name_their_own() {
     let account = app.session.mailbox.account_mut(id).unwrap();
     account.kind = mailcraft_model::AccountKind::Jmap;
     account.jmap = Some(mailcraft_model::JmapServer { session: "https://jmap.c.example/.well-known/jmap".into(), ..Default::default() });
-    app.session.switch_dav(Some("1"));
+    mailcraft_engine::cmd::dav_account::answer_sending(&mut app.session, id, Some(true), None).unwrap();
     let calendar = line(&app, id, What::Calendar);
     assert_eq!((calendar.state, calendar.mark.as_str()), (State::WithServer, "cal.a.example"));
     let own = mailcraft_model::Calendar {
@@ -280,7 +280,7 @@ fn a_calendar_servers_calendar_is_read_only_unless_changes_go_to_it() {
     app.execute("account.davSet", json!({"id": id, "calendarHomes": ["https://cal.mail.example/noor/"]})).unwrap();
     let calendar = line(&app, id, What::Calendar);
     assert_eq!((calendar.state, calendar.mark.as_str()), (State::ReadOnly, "cal.mail.example"));
-    app.session.switch_dav(Some("1"));
+    mailcraft_engine::cmd::dav_account::answer_sending(&mut app.session, id, Some(true), None).unwrap();
     let calendar = line(&app, id, What::Calendar);
     assert_eq!((calendar.state, calendar.mark.as_str(), calendar.detail.as_str()), (State::WithServer, "cal.mail.example", ""));
 }

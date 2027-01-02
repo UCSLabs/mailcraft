@@ -32,7 +32,7 @@ pub struct ModDecl {
     pub name: String,
     /// `#[path = "…"]`, as written.
     pub path: Option<String>,
-    /// Compiled natively only.
+    /// Compiled natively only (for [`walk`]: left out).
     pub native: bool,
 }
 
@@ -47,8 +47,14 @@ pub struct Scan {
 /// `test` counts as native: the browser build is never a test build. A predicate that can't be
 /// read, or depends on something else (a feature), is not native.
 pub fn is_native_cfg(pred: &str) -> bool {
+    never(pred, &on_wasm)
+}
+
+/// Whether a `cfg(…)` predicate holds in no build where the names `known` answers for are as it
+/// says (`None`: it can't say). A predicate that can't be read may hold.
+pub fn never(pred: &str, known: &dyn Fn(&str, Option<&str>) -> Option<bool>) -> bool {
     let p: String = pred.chars().filter(|c| !c.is_whitespace()).collect();
-    parse_cfg(&p, 0).is_some_and(|(cfg, rest)| rest.is_empty() && on_wasm(&cfg) == Some(false))
+    parse_cfg(&p, 0).is_some_and(|(cfg, rest)| rest.is_empty() && holds(&cfg, known) == Some(false))
 }
 
 /// A `cfg` predicate.
@@ -98,22 +104,24 @@ fn parse_cfg(p: &str, depth: usize) -> Option<(Cfg, &str)> {
     Some((Cfg::Key(name.to_string(), None), rest))
 }
 
-/// What a predicate is on wasm32-unknown-unknown in the browser build: `None` when it depends
-/// on something else.
-fn on_wasm(cfg: &Cfg) -> Option<bool> {
+/// What a name in a predicate is on wasm32-unknown-unknown in the browser build: `None` when it
+/// depends on something else.
+fn on_wasm(name: &str, value: Option<&str>) -> Option<bool> {
+    match (name, value) {
+        ("test" | "windows" | "unix", None) => Some(false),
+        ("target_arch", Some(value)) => Some(value == "wasm32"),
+        ("target_os", Some(value)) => Some(value == "unknown"),
+        ("target_family", Some(value)) => Some(value == "wasm"),
+        _ => None,
+    }
+}
+
+/// What a predicate is, given what is `known` of its names: `None` when that doesn't settle it.
+fn holds(cfg: &Cfg, known: &dyn Fn(&str, Option<&str>) -> Option<bool>) -> Option<bool> {
     match cfg {
-        Cfg::Key(name, None) => match name.as_str() {
-            "test" | "windows" | "unix" => Some(false),
-            _ => None,
-        },
-        Cfg::Key(name, Some(value)) => match name.as_str() {
-            "target_arch" => Some(value == "wasm32"),
-            "target_os" => Some(value == "unknown"),
-            "target_family" => Some(value == "wasm"),
-            _ => None,
-        },
+        Cfg::Key(name, value) => known(name, value.as_deref()),
         Cfg::All(arms) => {
-            let said: Vec<Option<bool>> = arms.iter().map(on_wasm).collect();
+            let said: Vec<Option<bool>> = arms.iter().map(|arm| holds(arm, known)).collect();
             if said.contains(&Some(false)) {
                 Some(false)
             } else if said.iter().all(|s| *s == Some(true)) {
@@ -123,7 +131,7 @@ fn on_wasm(cfg: &Cfg) -> Option<bool> {
             }
         }
         Cfg::Any(arms) => {
-            let said: Vec<Option<bool>> = arms.iter().map(on_wasm).collect();
+            let said: Vec<Option<bool>> = arms.iter().map(|arm| holds(arm, known)).collect();
             if said.contains(&Some(true)) {
                 Some(true)
             } else if said.iter().all(|s| *s == Some(false)) {
@@ -132,7 +140,7 @@ fn on_wasm(cfg: &Cfg) -> Option<bool> {
                 None
             }
         }
-        Cfg::Not(inner) => on_wasm(inner).map(|b| !b),
+        Cfg::Not(inner) => holds(inner, known).map(|b| !b),
     }
 }
 
@@ -216,6 +224,29 @@ pub fn code_only(text: &str) -> String {
 
 /// Reads one file. `native`: the whole file is compiled natively only.
 pub fn scan(text: &str, native: bool) -> Scan {
+    let mut out = walk(text, native, &is_native_cfg, &|code, i, word_start| {
+        let rest = code.get(i..)?;
+        let after_path = i.checked_sub(1).and_then(|before| code.as_bytes().get(before)) == Some(&b':');
+        CALLS.iter().find(|call| rest.starts_with(**call) && (call.starts_with('.') || word_start || after_path)).copied()
+    });
+    // A call the browser build compiles but never reaches says why, on its line or the one above.
+    let lines: Vec<&str> = text.lines().collect();
+    let allowed = |n: usize| {
+        [n.checked_sub(1), n.checked_sub(2)]
+            .into_iter()
+            .flatten()
+            .filter_map(|k| lines.get(k))
+            .any(|l| l.split_once("// wasm-clock:").is_some_and(|(_, why)| !why.trim().is_empty()))
+    };
+    out.calls.retain(|(n, _)| !allowed(*n));
+    out
+}
+
+/// What `find` finds in the code ([`code_only`]) of one file: it is asked at each place, with
+/// whether a word starts there, and answers with what it found. Code whose `cfg(…)` `is_left_out`
+/// is passed over, and so is the whole file when `left_out`; a module says whether it is (`native`).
+pub fn walk(text: &str, left_out: bool, is_left_out: &dyn Fn(&str) -> bool, find: &dyn Fn(&str, usize, bool) -> Option<&'static str>) -> Scan {
+    let native = left_out;
     let code = code_only(text);
     let b = code.as_bytes();
     let mut out = Scan::default();
@@ -257,7 +288,7 @@ pub fn scan(text: &str, native: bool) -> Scan {
                 }
                 // The attribute as written (string literals and all), without `#[` and `]`.
                 let attr = text.get(open + 1..j.min(b.len())).unwrap_or("").trim();
-                let native_attr = attr.strip_prefix("cfg(").and_then(|r| r.strip_suffix(')')).is_some_and(is_native_cfg);
+                let native_attr = attr.strip_prefix("cfg(").and_then(|r| r.strip_suffix(')')).is_some_and(is_left_out);
                 if inner {
                     file_native |= native_attr;
                 } else {
@@ -302,33 +333,18 @@ pub fn scan(text: &str, native: bool) -> Scan {
                 out.mods.push(ModDecl { name, path, native: here_native });
             }
         }
-        if !here_native
-            && let Some(call) = CALLS.iter().find(|call| {
-                code.get(i..).is_some_and(|r| r.starts_with(**call))
-                    && (call.starts_with('.') || word_start || b.get(i.wrapping_sub(1)) == Some(&b':'))
-            })
-        {
+        if !here_native && let Some(call) = find(&code, i, word_start) {
             out.calls.push((line, call));
             i += call.len();
             continue;
         }
         i += 1;
     }
-    // A call the browser build compiles but never reaches says why, on its line or the one above.
-    let lines: Vec<&str> = text.lines().collect();
-    let allowed = |n: usize| {
-        [n.checked_sub(1), n.checked_sub(2)]
-            .into_iter()
-            .flatten()
-            .filter_map(|k| lines.get(k))
-            .any(|l| l.split_once("// wasm-clock:").is_some_and(|(_, why)| !why.trim().is_empty()))
-    };
-    out.calls.retain(|(n, _)| !allowed(*n));
     out
 }
 
 /// Where `mod name;` in `file` is, with `#[path]` if it has one.
-fn module_file(file: &Path, decl: &ModDecl) -> Option<PathBuf> {
+pub fn module_file(file: &Path, decl: &ModDecl) -> Option<PathBuf> {
     let dir = file.parent()?;
     if let Some(p) = &decl.path {
         return Some(dir.join(p));

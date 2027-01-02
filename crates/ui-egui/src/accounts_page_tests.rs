@@ -252,6 +252,8 @@ fn host_of(w: &Window, id: Id) -> String {
 
 /// The question's button `kind` (`unsavedSave`, `unsavedDiscard`, `unsavedCancel`).
 fn answer(w: &mut Window, kind: &str) {
+    // (Don't Save answers once the question could be read.)
+    w.run_steps(65);
     let at = w.state().hit.rect(kind, u64::MAX).unwrap_or_else(|| panic!("no question ({kind})")).center();
     testing::click(w, at, egui::PointerButton::Primary, 1);
     w.run_steps(3);
@@ -273,6 +275,7 @@ fn unsaved_settings_ask_before_another_account_is_shown() {
     testing::click(&mut w, at, egui::PointerButton::Primary, 1);
     w.run_steps(2);
     assert_eq!(in_view(&w).0, Some(work), "asked first");
+    w.run_steps(65);
     w.get_by_label("Don't Save").click();
     w.run_steps(3);
     assert_eq!(in_view(&w).0, Some(first));
@@ -1348,32 +1351,6 @@ fn the_calendar_server_card_says_what_is_read_there() {
     assert!(w.query_by_label("Calendar and contacts server").is_none());
 }
 
-/// Stopping a contacts server whose contacts are changed from here says that the changes not sent
-/// yet stay on this computer, and that a contact deleted here may stay on the server.
-#[test]
-fn stopping_a_contacts_server_says_what_becomes_of_unsent_changes() {
-    let mut w = window();
-    let work = work(&mut w);
-    let changed = "A contact deleted here and not sent yet may stay on the server.";
-    for (writes, homes, said) in [(Some("1"), true, true), (None, true, false), (Some("1"), false, false)] {
-        w.state_mut().session.switch_dav(writes);
-        let contacts: Vec<&str> = if homes { vec!["https://cards.work.example/ada/"] } else { vec![] };
-        let params = json!({"id": work, "calendarHomes": ["https://dav.work.example/ada/"], "contactHomes": contacts});
-        w.state_mut().execute("account.davSet", params).unwrap();
-        accounts(&mut w, json!({"account": work, "tab": "connection"})).unwrap();
-        w.run_steps(4);
-        w.get_by_label("Stop Using…").scroll_to_me();
-        w.run_steps(2);
-        w.get_by_label("Stop Using…").click();
-        w.run_steps(3);
-        assert_eq!(w.query_by_label(changed).is_some(), said, "writes {writes:?}, contacts {homes}");
-        let events = "Changes to its events not sent to the server yet are lost.";
-        assert_eq!(w.query_by_label(events).is_some(), writes.is_some(), "writes {writes:?}");
-        w.event(egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
-        w.run_steps(3);
-    }
-}
-
 /// The question names both servers when calendars and contacts are on two, and not a contacts server
 /// that is never read (a JMAP account's).
 #[test]
@@ -1401,38 +1378,31 @@ fn stopping_names_only_the_servers_that_are_read() {
     }
 }
 
-/// Once a calendar server is stopped, the status bar names the events whose change still waited for it.
+/// Whether changes go to an account's calendar server (#209) is what its General tab and its
+/// Connection tab say: only read until the owner says so.
 #[test]
-fn stopping_a_calendar_server_names_the_changes_lost() {
+fn what_is_sent_to_a_calendar_server_is_said_on_both_tabs() {
     let mut w = window();
     let work = work(&mut w);
-    let home = "https://dav.work.example/ada/";
-    w.state_mut().session.switch_dav(Some("1"));
-    w.state_mut().execute("account.davSet", json!({"id": work, "calendarHomes": [home]})).unwrap();
-    let mailbox = &mut w.state_mut().session.mailbox;
-    let state = mailcraft_model::DavCollectionState { href: format!("{home}work/"), ..Default::default() };
-    mailbox.account_mut(work).unwrap().dav.as_mut().unwrap().collections.push(state);
-    mailbox.event_changes.push(mailcraft_model::remote::EventChange {
-        account: work,
-        kind: mailcraft_model::remote::EventChangeKind::Delete,
-        remote: format!("{home}work/1.ics"),
-        base: Some(Box::new(mailcraft_model::Event { title: "Budget".into(), ..Default::default() })),
-        ..Default::default()
-    });
-    // (Waiting since changes were sent there: the question says so though they aren't now.)
     w.state_mut().session.switch_dav(None);
-    accounts(&mut w, json!({"account": work, "tab": "connection"})).unwrap();
-    w.run_steps(4);
-    w.get_by_label("Stop Using…").scroll_to_me();
-    w.run_steps(2);
-    w.get_by_label("Stop Using…").click();
-    w.run_steps(3);
-    assert!(w.query_by_label("Changes to its events not sent to the server yet are lost.").is_some());
-    let go = hit(&w, "accountsQuestionGo", 0).center();
-    testing::click(&mut w, go, egui::PointerButton::Primary, 1);
-    w.run_steps(3);
-    let said = w.state().status_msg.clone().map(|(text, _)| text).unwrap_or_default();
-    assert!(said.contains("lost") && said.contains("Budget"), "{said}");
+    w.state_mut().execute("account.davSet", json!({"id": work, "calendarHomes": ["https://dav.work.example/ada/"]})).unwrap();
+    for (yes, general, connection) in [
+        (false, "Only read here: whether your changes are sent is in Change… on the Connection tab", "Nothing is sent to the server"),
+        (true, "", "Your changes are sent to the server."),
+    ] {
+        mailcraft_engine::cmd::dav_account::answer_sending(&mut w.state_mut().session, work, Some(yes), None).unwrap();
+        let row = w.state().session.mailbox.account_row(work).unwrap();
+        let line = crate::accounts_page::kept::lines(w.state(), &row)
+            .into_iter()
+            .find(|line| line.what == crate::accounts_page::kept::What::Calendar)
+            .unwrap();
+        assert_eq!(line.detail, general, "{yes}");
+        accounts(&mut w, json!({"account": work, "tab": "connection"})).unwrap();
+        w.run_steps(4);
+        w.get_by_label("Stop Using…").scroll_to_me();
+        w.run_steps(2);
+        assert!(w.query_by_label_contains(connection).is_some(), "{connection}");
+    }
 }
 
 /// The calendar server's row says it signs in as mail does only when it is so: never for an account
@@ -1447,13 +1417,13 @@ fn a_calendar_server_signs_in_as_mail_only_with_the_mail_password() {
     let same = "The same user name and password as for mail.";
     w.get_by_label("Stop Using…").scroll_to_me();
     w.run_steps(2);
-    assert!(w.query_by_label(same).is_some(), "a password's account");
+    assert!(w.query_by_label_contains(same).is_some(), "a password's account");
     w.state_mut().session.mailbox.account_mut(work).unwrap().oauth =
         Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() });
     w.run_steps(4);
     w.get_by_label("Stop Using…").scroll_to_me();
     w.run_steps(2);
-    assert!(w.query_by_label(same).is_none(), "its Microsoft sign-in's token never goes there");
+    assert!(w.query_by_label_contains(same).is_none(), "its Microsoft sign-in's token never goes there");
 }
 
 /// Switched off, an account's calendar and contacts server stays on its Connection tab with the way

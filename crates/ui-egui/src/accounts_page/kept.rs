@@ -156,11 +156,25 @@ fn server_calendar(app: &MailApp, row: &AccountRow<'_>) -> Line {
     let its_own = row.jmap.is_some()
         && app.session.mailbox.calendars.iter().any(|c| c.origin.account == row.id && !mailcraft_model::remote::at_address(&c.origin.id));
     let calendars = calendars.filter(|_| !its_own);
-    if app.session.dav_writes_on() && calendars.is_some() {
-        return Line::new(What::Calendar, State::WithServer, "", None).with_mark(server_mark(calendars));
+    if calendars.is_some() {
+        if app.session.sends_calendar_changes(row.id) {
+            return Line::new(What::Calendar, State::WithServer, "", None).with_mark(server_mark(calendars));
+        }
+        return only_read(app, What::Calendar).with_mark(server_mark(calendars));
     }
-    let host = calendars.or_else(|| row.jmap.as_ref().and_then(|jmap| jmap.host()));
+    let host = row.jmap.as_ref().and_then(|jmap| jmap.host());
     Line::new(What::Calendar, State::ReadOnly, tl!("Read from the server; it can't be changed here yet"), None).with_mark(server_mark(host))
+}
+
+/// What is read from a calendar or contacts server whose owner hasn't said that changes go there
+/// (#209): where that is said, while this session may send any.
+fn only_read(app: &MailApp, what: What) -> Line {
+    let said = if app.session.dav_may_send() {
+        tl!("Only read here: whether your changes are sent is in Change… on the Connection tab")
+    } else {
+        tl!("Read from the server; it can't be changed here yet")
+    };
+    Line::new(what, State::ReadOnly, said, None)
 }
 
 /// The mark of what a server keeps: its name, or Server when it has none to show.
@@ -202,10 +216,10 @@ pub(crate) fn lines(app: &MailApp, row: &AccountRow<'_>) -> Vec<Line> {
     if row.can_sync_contacts() && row.contacts_in_dav() && row.jmap.is_none() {
         // (From its contacts server, CardDAV, #209: read-only unless changes are sent there.)
         let host = server_mark(row.dav.as_ref().and_then(|dav| dav.contact_host()));
-        out.push(if app.session.dav_writes_on() {
+        out.push(if app.session.sends_contact_changes(row.id) {
             Line::new(What::Contacts, State::WithServer, "", None).with_mark(host)
         } else {
-            Line::new(What::Contacts, State::ReadOnly, tl!("Read from the server; it can't be changed here yet"), None).with_mark(host)
+            only_read(app, What::Contacts).with_mark(host)
         });
     } else if row.can_sync_contacts() {
         // (From Microsoft, from its Exchange server or from its JMAP server.)

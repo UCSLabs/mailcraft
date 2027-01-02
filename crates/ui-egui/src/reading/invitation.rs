@@ -128,10 +128,18 @@ pub(crate) struct Info {
     reply: Option<Person>,
     conflicts: Vec<Slot>,
     adjacent: Vec<Slot>,
+    /// For a whole series: how many of its times in the next 12 months are taken.
+    series: Option<Series>,
     day: Vec<Slot>,
     /// Another time may be proposed with an answer: the organizer takes proposals, and the
     /// answer can be sent.
     can_propose: bool,
+    /// The calendar server the meeting is on tells the organizer, whatever is answered (#209).
+    server_tells: bool,
+    /// What it takes the answer to is a series there, also when it shows as one day here.
+    whole_series: bool,
+    /// Days of the series there were changed on their own, and keep the answer they have.
+    changed_days: bool,
     /// For a message that proposes another time: the time it proposes.
     proposed: Option<Proposed>,
     /// How many proposals of another time are known for the meeting, this message's among them.
@@ -140,6 +148,15 @@ pub(crate) struct Info {
     event: Option<Id>,
     /// The owner organizes the meeting.
     mine: bool,
+}
+
+/// How often a series takes place in the next 12 months, and at how many of those times something
+/// else is on the owner's calendar (#2088).
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default)]
+struct Series {
+    times: usize,
+    taken: usize,
 }
 
 /// The time a message proposes, as the engine writes it.
@@ -225,6 +242,9 @@ struct Store {
 struct Kept {
     message: Id,
     rev: u64,
+    /// How often a calendar was read ([`mailcraft_engine::Session::calendar_reads`]): one that brought
+    /// nothing can still say that an invitation is answered from here.
+    reads: u64,
     minute: i64,
     /// It took long to work out: it is kept until the mailbox changes, not asked again by the
     /// minute (a message built to be slow must not keep the window busy).
@@ -263,10 +283,12 @@ pub(super) fn info(app: &mut MailApp, ctx: &egui::Context, m: &Message) -> Optio
         return None;
     }
     let (rev, minute, frame) = (app.session.rev(), app.session.now().div_euclid(60), super::images::frame(ctx));
+    let reads = app.session.calendar_reads();
     let store = Store::of(ctx);
     {
         let mut store = store.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(kept) = store.infos.iter_mut().find(|kept| kept.message == m.id && kept.rev == rev && (kept.slow || kept.minute == minute)) {
+        let stands = |kept: &&mut Kept| kept.message == m.id && (kept.rev, kept.reads) == (rev, reads) && (kept.slow || kept.minute == minute);
+        if let Some(kept) = store.infos.iter_mut().find(stands) {
             kept.used = frame;
             return kept.info.clone();
         }
@@ -282,7 +304,7 @@ pub(super) fn info(app: &mut MailApp, ctx: &egui::Context, m: &Message) -> Optio
     {
         store.infos.swap_remove(oldest);
     }
-    store.infos.push(Kept { message: m.id, rev, minute, slow, info: info.clone(), used: frame });
+    store.infos.push(Kept { message: m.id, rev, reads, minute, slow, info: info.clone(), used: frame });
     info
 }
 
@@ -348,7 +370,10 @@ fn look_for(app: &mut MailApp, ctx: &egui::Context, message: Id, info: &Info, as
         }
     }
     // (A calendar job of its own, which only asks: [`MailApp::calendar_job_around`].)
-    if let Err(why) = app.calendar_job_around(info.account, when.start.date) {
+    let exchange = app.session.mailbox.account(info.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
+    let asked =
+        if exchange { app.ews_calendar_around(info.account, when.start.date) } else { app.calendar_job_around(info.account, when.start.date) };
+    if let Err(why) = asked {
         // Busy with something else: in a moment, then.
         ctx.request_repaint_after(std::time::Duration::from_secs(2));
         return Err(why);
@@ -375,7 +400,7 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
     }
     let message = match p.get("message") {
         None | Some(Value::Null) => app.session.reading(),
-        Some(id) => id.as_u64(),
+        Some(id) => mailcraft_engine::p::whole(id),
     };
     let Some(message) = message else { return Some(Err(tl!("Select a message first").to_string())) };
     let info = match engine_says(app, message) {
@@ -430,7 +455,7 @@ pub(crate) fn question(app: &mut MailApp, id: &str, params: &Value) -> Option<Op
     if said("send") {
         return Some(None);
     }
-    let Some(info) = message.as_u64().and_then(|message| engine_says(app, message).ok()) else { return Some(None) };
+    let Some(info) = mailcraft_engine::p::whole(message).and_then(|message| engine_says(app, message).ok()) else { return Some(None) };
     // What can't be answered is refused by the command, in words; what can't be sent isn't asked about.
     if !info.answerable || !info.can_send {
         return Some(None);
@@ -438,6 +463,14 @@ pub(crate) fn question(app: &mut MailApp, id: &str, params: &Value) -> Option<Op
     // Who the answer goes to, by name and by address: the name is anything the sender wrote.
     let organizer = info.people.organizer.as_ref().map(person_text).filter(|who| !who.is_empty());
     let who = organizer.unwrap_or_else(|| tl!("Somebody else").to_string());
+    if info.server_tells {
+        // (One that is on its way: the command says so, and nothing is asked.)
+        let there = info.event.and_then(|event| app.session.mailbox.event(event));
+        if there.is_some_and(|event| mailcraft_engine::cmd::dav_answers::is_out(&app.session, event)) {
+            return Some(None);
+        }
+        return Some(Some(crate::dialogs::server_tells_question(params, &who, info.whole_series, info.changed_days)));
+    }
     let lead = crate::i18n::fmt(tl!("{name} organizes this meeting; you are invited to it."), &[("name", &who)]);
     let mut text = format!("{lead} {}", tl!("Send your answer to the organizer? You can write a note to go with it."));
     if !info.from_organizer {
@@ -457,6 +490,7 @@ pub(crate) fn question(app: &mut MailApp, id: &str, params: &Value) -> Option<Op
         calendar: None,
         cut: None,
         listing: None,
+        message: None,
     }))
 }
 
@@ -720,7 +754,8 @@ fn run(app: &mut MailApp, ui: &Ui, command: &str, params: Value) {
     }
 }
 
-/// The ways to answer: Accept, Tentative, Decline, each with its menu.
+/// The ways to answer: Accept, Tentative, Decline, each with its menu. None where the calendar server
+/// tells the organizer: the question has the one way there is, and what goes with it is said after it.
 fn answers(app: &mut MailApp, ui: &mut Ui, t: &Tokens, message: Id, info: &Info, place: Place, native: bool) {
     let given = info.answered.as_ref().map(|answer| answer.response);
     for (said, icon, label, code) in [
@@ -728,8 +763,10 @@ fn answers(app: &mut MailApp, ui: &mut Ui, t: &Tokens, message: Id, info: &Info,
         (Said::Tentative, "tentative", "Tentative", "tentative"),
         (Said::Declined, "decline", "Decline", "decline"),
     ] {
-        let (main, more) = button(ui, t, icon, tl!(label), given == Some(said), true);
-        let tip = if info.can_send {
+        let (main, more) = button(ui, t, icon, tl!(label), given == Some(said), !info.server_tells);
+        let tip = if info.server_tells {
+            tl!("Answer the invitation. You are asked first: the calendar server tells the organizer.")
+        } else if info.can_send {
             tl!("Answer the invitation. You are asked whether to tell the organizer.")
         } else {
             tl!("Answer the invitation in your calendar. The organizer can't be written to from this account.")
@@ -940,7 +977,7 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place
                     ui.spacing_mut().item_spacing = vec2(6.0, 2.0);
                     let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
                     icons::paint(ui.painter(), r.shrink(1.0), "sync", t.text_dim, t.accent);
-                    let looking = app.calendar_syncing();
+                    let looking = app.calendar_syncing() || app.ews_calendar_reading();
                     let words = if looking {
                         tl!("Looking for this meeting on your calendar…")
                     } else if declined {
@@ -1073,7 +1110,8 @@ fn details(app: &MailApp, ui: &mut Ui, t: &Tokens, info: &Info, when: Option<&Wh
     let taking: Vec<&Slot> = info.conflicts.iter().filter(|slot| slot.show_as != ShowAs::Free).collect();
     let beside: Vec<&Slot> = info.adjacent.iter().filter(|slot| slot.show_as != ShowAs::Free).collect();
     ui.add_space(2.0);
-    if taking.is_empty() && beside.is_empty() {
+    let series = info.series.filter(|series| series.taken > 0);
+    if taking.is_empty() && beside.is_empty() && series.is_none() {
         row(ui, t, tl!("Calendar"), tl!("Nothing else is on your calendar at that time."), 1, width);
     }
     if !taking.is_empty() {
@@ -1084,6 +1122,15 @@ fn details(app: &MailApp, ui: &mut Ui, t: &Tokens, info: &Info, when: Option<&Wh
         let name = if taking.is_empty() { tl!("Calendar") } else { "" };
         let said = crate::i18n::fmt(tl!("Right before or after: {items}"), &[("items", &listed(&beside, twelve_hour))]);
         row(ui, t, name, &said, 2, width);
+    }
+    if let Some(series) = series {
+        let name = if taking.is_empty() && beside.is_empty() { tl!("Calendar") } else { "" };
+        let said = tln!(
+            series.taken,
+            "{n} of its {times} times in the next 12 months conflicts with something on your calendar",
+            "{n} of its {times} times in the next 12 months conflict with something on your calendar"
+        );
+        row(ui, t, name, &crate::i18n::fmt(&said, &[("times", &series.times.to_string())]), 2, width);
     }
 }
 
