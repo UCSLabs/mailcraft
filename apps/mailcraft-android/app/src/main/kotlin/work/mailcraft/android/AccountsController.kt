@@ -221,6 +221,18 @@ internal class AccountsController(
         ui.update { it.copy(add = AddAccountState.Choice) }
     }
 
+    /** A sign-in under way is called off, whichever kind: the data on the phone is being removed. */
+    fun callOff() {
+        api.cancel()
+        leaveAdd()
+    }
+
+    /** Every account was removed: a sign-in under way is called off, and only what is said of saving stays. */
+    fun forget() {
+        callOff()
+        ui.update { AccountsUi(savingOff = it.savingOff, saveFailed = it.saveFailed) }
+    }
+
     /** The form for an account the owner has, its address as the hint; a sign-in that waits is left as it is. */
     private fun signInAgain(account: AccountItem) = ui.update { state ->
         if (state.add is AddAccountState.Waiting) state else state.copy(add = AddAccountState.Form(account.email))

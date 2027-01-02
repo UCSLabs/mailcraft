@@ -406,7 +406,7 @@ fn many_links_are_bounded() {
 // ---- never checked ----
 
 #[test]
-fn own_mail_and_outgoing_folders_are_never_checked() {
+fn outgoing_folders_are_never_checked() {
     let facts = facts();
     let account = imap("avery@lumen.example", "Avery Quinn");
     let bad = with_results(from("maya@lumen.example", "x@lumem.example"), "mx.lumen.example; dmarc=fail");
@@ -415,8 +415,38 @@ fn own_mail_and_outgoing_folders_are_never_checked() {
     }
     // Junk E-mail is checked.
     assert!(!check(&bad, Some(&account), Some(FolderKind::Junk), &facts, None::<Vec<(&str, &str)>>).is_empty());
-    let own = from("Someone Else", "Avery@Lumen.example");
-    assert!(check(&own, Some(&account), Some(FolderKind::Inbox), &facts, Some([("lumen.example", "https://evil.example/")])).is_empty());
+}
+
+/// Mail that only says it is from one of the owner's own addresses (a shared mailbox's and an
+/// alias's too) has its links looked at as any other sender's; mail the account's own server vouches
+/// for doesn't. Nothing else of it is warned of.
+#[test]
+fn links_are_checked_in_mail_that_only_claims_to_be_the_owners() {
+    let facts =
+        FactsBuilder::default().accounts_by([("avery@lumen.example", "Avery Quinn", false), ("help@lumen.example", "Help Desk", true)]).build();
+    let account = imap("avery@lumen.example", "Avery Quinn");
+    let links = || Some([("https://bank.example", "https://evil.example/"), ("lumen.example", "https://www.lumen.example/")]);
+    let found = |m: &Message, account: Option<&Account>| check(m, account, Some(FolderKind::Inbox), &facts, links());
+    for address in ["Avery@Lumen.example", "help@lumen.example"] {
+        let own = || from("Someone Else", address);
+        let only_claims = [
+            // The server says nothing, or has no pass and no fail, or a pass of another domain's.
+            own(),
+            with_results(own(), "mx.lumen.example; dkim=none; spf=none"),
+            with_results(own(), "mx.lumen.example; dmarc=none header.from=lumen.example; spf=pass smtp.mailfrom=sender.example"),
+            with_results(own(), "mx.lumen.example; dkim=pass header.d=sender.example"),
+            // Another server's word, which the sender may have written.
+            with_results(own(), "mx.sender.example; dmarc=pass header.from=lumen.example"),
+        ];
+        for m in only_claims {
+            let warned = found(&m, Some(&account));
+            assert!(matches!(&warned[..], [Warning::LinkMismatch { host, .. }] if host == "evil.example"), "{address} {:?}: {warned:?}", m.headers);
+        }
+        assert_eq!(found(&own(), None).len(), 1, "{address}: a message from a file, which no server vouches for");
+        for vouched in ["mx.lumen.example; dmarc=pass header.from=lumen.example", "mx.lumen.example; dkim=pass header.d=lumen.example"] {
+            assert!(found(&with_results(own(), vouched), Some(&account)).is_empty(), "{address}: {vouched}");
+        }
+    }
 }
 
 #[test]
@@ -426,9 +456,9 @@ fn mail_in_the_owners_name_that_failed_its_check_is_still_warned_of() {
     let account = imap("avery@lumen.example", "Avery Quinn");
     for address in ["Avery@Lumen.example", "help@lumen.example"] {
         let forged = with_results(from("Someone Else", address), "mx.lumen.example; dmarc=fail header.from=lumen.example");
-        // Only the failed check: the other rules still leave the owner's own mail alone.
+        // The failed check, and the links: the other rules still leave the owner's own mail alone.
         let found = check(&forged, Some(&account), Some(FolderKind::Inbox), &facts, Some([("lumen.example", "https://evil.example/")]));
-        assert_eq!(found, [Warning::FailedCheck(Failed::Dmarc)], "{address}");
+        assert!(matches!(&found[..], [Warning::FailedCheck(Failed::Dmarc), Warning::LinkMismatch { .. }]), "{address}: {found:?}");
         let fine = with_results(from("Someone Else", address), "mx.lumen.example; dmarc=pass header.from=lumen.example");
         assert!(check(&fine, Some(&account), Some(FolderKind::Inbox), &facts, None::<Vec<(&str, &str)>>).is_empty());
     }

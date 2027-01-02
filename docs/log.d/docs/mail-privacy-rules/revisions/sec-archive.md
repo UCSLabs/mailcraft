@@ -1,0 +1,1 @@
+| 2026-12-15 | patch | an online archive is an Exchange server account's, reached at its owner's server, so Confirm servers leaves it out: an account of another kind that a file calls one is taken away as the file is read |

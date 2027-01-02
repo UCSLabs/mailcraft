@@ -1,0 +1,1 @@
+| 2026-12-23 | patch | Copy Event and Edit Event that put an appointment into a calendar a server keeps for another account than its own are `send`, as Paste of it there is, and so is an undo or redo that puts an appointment on its way to a server that doesn't have it |

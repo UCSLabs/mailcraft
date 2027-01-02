@@ -40,6 +40,8 @@ internal val RESCHEDULE_ACTIONS = setOf(
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
+        // (What an alarm of before says goes with the rest; the removal is finished as the app starts.)
+        if (action !in RESCHEDULE_ACTIONS && Removals(context).underWay) return
         when (action) {
             ACTION_FIRE -> readPayload(intent)?.let { fire(context, it) }
             ACTION_DISMISS -> readKey(intent)?.let { dismiss(context, it) }

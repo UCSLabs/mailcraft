@@ -82,7 +82,7 @@ impl MergeContacts {
     /// The groups for `params`: `ids`, the contacts picked together, else every group.
     pub fn open(app: &MailApp, params: &Value) -> Option<MergeContacts> {
         let mailbox = &app.session.mailbox;
-        let ids: Option<Vec<Id>> = params.get("ids").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).collect());
+        let ids: Option<Vec<Id>> = params.get("ids").and_then(Value::as_array).map(|a| a.iter().filter_map(mailcraft_engine::p::whole).collect());
         let mut note = String::new();
         let (groups, more, picked) = match ids {
             Some(ids) => {
