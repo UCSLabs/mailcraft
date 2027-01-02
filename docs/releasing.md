@@ -465,7 +465,8 @@ say no more about Google Play than is true that day.
 The same release run builds the Android app (`.github/workflows/android.yml`, called from
 `release.yml` beside `package.yml`). It has the desktop's shape:
 
-1. **Build, no secrets.** cargo-ndk builds the Rust library, Gradle makes the unsigned release APK
+1. **Build, no secrets** but the desktop's Google client id, for the check of the Android one alone
+   (an identifier; nothing that builds sees it). cargo-ndk builds the Rust library, Gradle makes the unsigned release APK
    and AAB (`versionName` is the release's version; `versionCode` comes from `cargo xtask version-code`:
    `major*1000000 + minor*10000 + patch*100 + N`, N being a release candidate's number, 1 to 98,
    and 99 for the release, so `1.2.3-rc.1` < `1.2.3-rc.2` < `1.2.3` each have their own code and

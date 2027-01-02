@@ -171,9 +171,10 @@ fn an_android_release_without_its_google_client_id_is_stopped() {
         script.env_remove("MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID").args(file.ends_with(".apk").then_some(file));
         script.envs(id.map(|id| ("MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID", id)));
         script.env("MAILCRAFT_GOOGLE_CLIENT_ID", if file == "no desktop" { "" } else { DESKTOP });
-        script.output().unwrap().status.success()
+        let out = script.output().unwrap();
+        (out.status.success(), String::from_utf8_lossy(&out.stdout).contains("::warning::"))
     };
-    assert!(run("true", Some(ID), "") && run("true", Some(ID), "good.apk"));
+    assert_eq!((run("true", Some(ID), ""), run("true", Some(ID), "good.apk")), ((true, false), (true, false)));
     for (id, file) in [
         (None, ""),
         (Some(""), ""),
@@ -185,8 +186,9 @@ fn an_android_release_without_its_google_client_id_is_stopped() {
         (Some(ID), "one.apk"),
         (Some(ID), "gone.apk"),
     ] {
-        assert!(!run("true", id, file), "{id:?} {file}");
-        assert!(run("false", id, file), "{id:?} {file}: a test build goes on");
+        assert!(!run("true", id, file).0, "{id:?} {file}");
+        // (A test build has no desktop id to compare with, which is no fault of its own.)
+        assert_eq!(run("false", id, file), (true, file != "no desktop"), "{id:?} {file}: a test build goes on");
     }
     // The workflow asks before it builds and again of what it built.
     let workflow = std::fs::read_to_string(crate::root().join(".github/workflows/android.yml")).unwrap();

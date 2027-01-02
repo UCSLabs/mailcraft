@@ -32,7 +32,8 @@ wrong() {
   wrong "the repository variable MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID is the made-up id of the tests"
 if [[ $# == 0 ]]; then
   desktop="${MAILCRAFT_GOOGLE_CLIENT_ID-}"
-  [[ -n "$desktop" ]] ||
+  # (A test build has no secrets, so nothing to compare with.)
+  [[ -n "$desktop" || "${SIGN-}" != true ]] ||
     wrong "the desktop's Google client id (the secret MAILCRAFT_GOOGLE_CLIENT_ID) is not here, so the Android one can't be told from it"
   [[ "$id" != "$desktop" ]] ||
     wrong "the repository variable MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID is the desktop's client: the Android app needs its own"
