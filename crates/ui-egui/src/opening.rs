@@ -313,6 +313,7 @@ pub(crate) fn after(app: &mut MailApp, ctx: &egui::Context) {
         if *frames == 0 {
             app.later.words_in = None;
             app.session.index_words = true;
+            app.session.loaded_budget = mailcraft_engine::LOADED_MAX;
         } else {
             *frames -= 1;
         }

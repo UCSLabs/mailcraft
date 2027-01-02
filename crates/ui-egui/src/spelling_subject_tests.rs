@@ -144,3 +144,40 @@ fn an_unavailable_subject_dictionary_is_tried_again_after_the_retry_interval() {
     assert_eq!(issues.len(), 1);
     assert_eq!(issues[0].span, 6..13);
 }
+
+struct BuiltInTag;
+
+impl HostChecker for BuiltInTag {
+    fn locales(&self) -> Vec<String> {
+        vec![mailcraft_spell::EN_US_TAG.to_string()]
+    }
+
+    fn check(&self, _locale: &str, _text: &str) -> Option<Vec<Range<usize>>> {
+        Some(Vec::new())
+    }
+
+    fn suggest(&self, _locale: &str, _word: &str) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// The word list is read ahead for a message being written with checking as you type, and not with
+/// that off (#3599 review), nor while mail is only read.
+#[test]
+fn the_word_list_is_read_ahead_only_for_checking_as_you_type() {
+    for on in [false, true] {
+        crate::spelling::READ_AHEAD.set(0);
+        let mut window = MailApp::new(
+            mailcraft_engine::Session::at(mailcraft_engine::sample::mailbox(0, 0), 0, 0),
+            crate::Services { spelling: Some(Box::new(BuiltInTag)), ..Default::default() },
+        );
+        window.autosave = false;
+        window.execute("ui.spelling", json!({"language": mailcraft_spell::EN_US_TAG, "asYouType": on})).unwrap();
+        let mut harness = crate::testing::TestWindow::new(1100.0, 700.0).show(window);
+        harness.run_steps(4);
+        assert_eq!(crate::spelling::READ_AHEAD.get(), 0, "nothing is written");
+        harness.state_mut().execute("mail.new", json!({})).unwrap();
+        harness.run_steps(4);
+        assert_eq!(crate::spelling::READ_AHEAD.get() > 0, on);
+    }
+}

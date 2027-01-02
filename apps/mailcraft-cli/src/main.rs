@@ -727,6 +727,8 @@ fn tree_left_out(r: &Value) -> Option<String> {
 }
 
 fn run(args: &[String]) -> Result<(), Failure> {
+    // (Before any command: `file.open` and the MCP server open mailboxes of their own.)
+    mailcraft_engine::store::searches_read_bodies();
     let cmd = args.first().map(String::as_str).unwrap_or("");
     let rest: Vec<String> = args.iter().skip(1).cloned().collect();
     let missing = || Failure::Error(format!("missing argument\n\n{USAGE}"));
@@ -1177,6 +1179,8 @@ fn main() -> ExitCode {
     }
 }
 
+#[cfg(test)]
+mod body_budget_tests;
 #[cfg(test)]
 mod client_secret_tests;
 #[cfg(test)]

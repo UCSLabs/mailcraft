@@ -112,6 +112,7 @@ fn kept(app: &MailApp) -> HashSet<Id> {
 /// let go of what is kept only to show things quickly again, a slice at a time. Coming back into
 /// sight starts the wait again.
 pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
+    app.session.shown_apart = kept(app);
     if !window_out_of_sight(ctx, app.window_hidden) {
         app.out_of_sight = OutOfSight::default();
         app.session.wake_words();
@@ -126,7 +127,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
 pub(crate) fn tick_at(app: &mut MailApp, ctx: &egui::Context, now: f64, wait: f64) {
     if app.out_of_sight.done {
         // What came back since is let go of again: an account removed has its words taken off
-        // the disk now, not once the window is back (#2883 review).
+        // the disk now, not once the window is back (#3547 review).
         if app.session.word_index() == mailcraft_engine::WordIndex::Off && app.session.let_go_of_words() {
             return;
         }

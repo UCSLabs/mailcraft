@@ -116,13 +116,14 @@ pub const INLINE_MAX: usize = 1024;
 /// Largest content file read.
 pub const MAX_BLOB: u64 = MAX_FILE;
 
-/// Most content one mailbox brings into memory when it opens (256 MB), whatever the machine has:
-/// a mailbox of 200,000 messages stays well under a gigabyte. The bodies beyond it stay on disk
-/// until they are wanted ([`body_budget`]).
-pub const MAX_CONTENT: u64 = 256 << 20;
+/// Most content one mailbox brings into memory when it opens (8 MB, the newest thousand or so
+/// messages), whatever the machine has: one body is read from disk in a moment when it is wanted,
+/// and a search is answered by the word index, not by the bodies (#3547). The bodies beyond it stay
+/// on disk until they are wanted ([`body_budget`]).
+pub const MAX_CONTENT: u64 = 8 << 20;
 
-/// What the bodies get when the machine's memory can't be read (128 MB).
-pub const FALLBACK_BUDGET: u64 = 128 << 20;
+/// What the bodies get when the machine's memory can't be read (8 MB).
+pub const FALLBACK_BUDGET: u64 = 8 << 20;
 
 /// Most bytes of fetched content kept in memory for the next time they are wanted (64 MB).
 pub const CACHE_MAX: u64 = 64 << 20;
@@ -2874,11 +2875,23 @@ pub fn set_device_budget(bytes: Option<u64>) {
 /// How many bytes of bodies a mailbox brings into memory when it opens: the engine's own budget
 /// ([`engine_body_budget`]), or what the device allows ([`set_device_budget`]) when that is lower.
 pub fn body_budget() -> u64 {
-    let engine = engine_body_budget();
+    within_device(engine_body_budget())
+}
+
+/// `bytes`, or what the device allows ([`set_device_budget`]) when that is lower.
+fn within_device(bytes: u64) -> u64 {
     match DEVICE_BUDGET.load(std::sync::atomic::Ordering::Relaxed) {
-        0 => engine,
-        device => device.min(engine),
+        0 => bytes,
+        device => device.min(bytes),
     }
+}
+
+static UNINDEXED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// This program keeps no word index (the command line, a phone): its searches read the bodies, so
+/// more of them are kept in memory, [`content_ceiling`] at the most instead of [`MAX_CONTENT`].
+pub fn searches_read_bodies() {
+    UNINDEXED.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// The engine's own budget, whatever the device says: a sixteenth of the machine's memory,
@@ -2892,7 +2905,17 @@ pub fn engine_body_budget() -> u64 {
             return set;
         }
     }
+    if UNINDEXED.load(std::sync::atomic::Ordering::Relaxed) {
+        return content_ceiling();
+    }
     physical_memory().map_or(FALLBACK_BUDGET, |m| m / 16).min(MAX_CONTENT)
+}
+
+/// The most of a machine's memory a host lets mail content take at once (one attachment opened, a
+/// batch fetched), whatever the device says: a sixteenth of it, 128 MB when that can't be read, and
+/// never more than 256 MB. Not what is kept in memory ([`engine_body_budget`]): that is far less.
+pub fn content_ceiling() -> u64 {
+    physical_memory().map_or(128 << 20, |m| m / 16).min(256 << 20)
 }
 
 /// Whether reading and parsing a JSON file of `len` bytes would want more than `available` bytes
@@ -2945,7 +2968,7 @@ thread_local! {
 const MIN_JSON_ITEMS: usize = 250_000;
 
 /// Most items (messages, contacts, events, tasks, accounts, folders and categories) a mailbox is
-/// read with from JSON: what [`body_budget`] allows four times over at the least a kilobyte an item,
+/// read with from JSON: what [`content_ceiling`] allows four times over at the least a kilobyte an item,
 /// and never fewer than [`MIN_JSON_ITEMS`],
 /// which a one-line `{}` message already costs. A file with more is refused while it is read, not
 /// after it has used the memory.
@@ -2954,7 +2977,10 @@ pub(crate) fn max_json_items() -> usize {
     if TEST_ITEMS.get() > 0 {
         return TEST_ITEMS.get();
     }
-    usize::try_from(body_budget().saturating_mul(4) / mailcraft_model::MIN_ITEM_BYTES).unwrap_or(usize::MAX).max(MIN_JSON_ITEMS)
+    let most = within_device(content_ceiling());
+    #[cfg(test)]
+    let most = if TEST_BUDGET.get() > 0 { TEST_BUDGET.get() } else { most };
+    usize::try_from(most.saturating_mul(4) / mailcraft_model::MIN_ITEM_BYTES).unwrap_or(usize::MAX).max(MIN_JSON_ITEMS)
 }
 
 /// How many of [`max_json_items`] the file of `mb` takes: all that is counted as it is read.

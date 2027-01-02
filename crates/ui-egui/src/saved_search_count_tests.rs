@@ -131,3 +131,48 @@ fn a_count_left_undecided_by_a_body_on_disk_shows_no_number() {
     assert!(w.state().hit.rect("searchFavoriteCount", id).is_none(), "no 1 while the list may show 2");
     w.get_by_label("Saved");
 }
+
+/// A count that was given up on is taken up again once the body it couldn't read came in, though
+/// that changes nothing of the mailbox (#3599 review).
+#[test]
+fn a_count_given_up_on_goes_on_when_the_body_can_be_read() {
+    #[derive(Default)]
+    struct Later(std::sync::atomic::AtomicBool);
+    impl mailcraft_engine::io::ContentSource for Later {
+        fn fetch(&self, _: &std::path::Path, _: &mailcraft_model::ContentRef) -> Result<std::sync::Arc<Vec<u8>>, String> {
+            if self.0.load(std::sync::atomic::Ordering::Relaxed) {
+                Ok(std::sync::Arc::new(b"Only the body says quillwort.".to_vec()))
+            } else {
+                Err("locked".into())
+            }
+        }
+    }
+    let mut w = window();
+    let source = std::sync::Arc::new(Later::default());
+    let s = &mut w.state_mut().session;
+    s.content_source = Some(source.clone());
+    s.path = Some("nowhere.mailcraft".into());
+    let folder = s.view.folder;
+    let r = mailcraft_model::ContentRef { sha256: [7; 32], len: 29 };
+    let kept = Some(Box::new(mailcraft_model::KeptBody { text: Some(r), ..Default::default() }));
+    let msg = s.mailbox.add_message(mailcraft_model::Message { folder, subject: "Plain subject".into(), kept, ..Default::default() }).unwrap();
+    let id = save(&mut w, "quillwort");
+    let fav = w.state().session.mailbox.search_favorites[0].clone();
+    // (Past every try, a second apart.)
+    for _ in 0..700 {
+        w.step();
+    }
+    let count = |w: &Window| w.state().hit.rect("searchFavoriteCount", id).is_some();
+    assert!(!count(&w));
+    source.0.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(mailcraft_engine::list::saved_search_unread(&w.state().session, &fav).unwrap().found(), Some(1));
+    for _ in 0..200 {
+        w.step();
+    }
+    assert!(!count(&w), "given up on: nothing says that it can be read now");
+    let rev = w.state().session.rev();
+    assert!(w.state_mut().session.load_where(msg, |_| false).unwrap());
+    assert_eq!(w.state().session.rev(), rev);
+    w.run_steps(4);
+    assert!(count(&w));
+}

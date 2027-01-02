@@ -744,8 +744,8 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   mailbox has a file, 1 GB where it has none, 500,000 messages in all, and what is left out is
   said (`stopped`) and fails a script (#3368).
   A `.mailcraft` file is counted while it is read (`crates/model/src/load_limit.rs`): one that holds
-  more items (messages, contacts, events, tasks, accounts, folders, categories) than four times the
-  body budget allows at a kilobyte each is refused before it uses the memory. Loading keeps at most
+  more items (messages, contacts, events, tasks, accounts, folders, categories) than a kilobyte each
+  allows in four times a sixteenth of the machine's memory (256 MB of it at the most) is refused before it uses the memory. Loading keeps at most
   1,000 accounts, 50,000 folders and 1,000 categories, cleans their names, and repairs in time
   linear in the file (`Mailbox::repair`).
 - A `.pst` file's distribution list that keeps its members in a stream of their own

@@ -1897,6 +1897,9 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     let mut checks = 0;
     let mut marks = 0;
     let as_you_type = app.ui.check_spelling_as_you_type;
+    if as_you_type && let Some(locale) = spelling_locale.as_deref() {
+        spelling::read_ahead(locale);
+    }
     let spelling_rev = app.spelling_rev;
     for p in layout.paras.iter_mut().skip(first) {
         if origin.y + p.top > clip.max.y {

@@ -358,3 +358,28 @@ fn a_change_not_yet_told_is_counted_after_content_is_let_go_of() {
     s.mailbox_changed();
     assert_eq!(*s.folder_counts(), crate::counts::FolderCounts::of(&s.mailbox), "after letting go of content");
 }
+
+/// Two messages in windows of their own hold more than the budget together: neither puts the other
+/// out, whichever is drawn (#3548 review). Closed, they go as any other.
+#[test]
+fn messages_shown_in_windows_do_not_put_each_other_out() {
+    let tmp = Temp::new("shown-apart");
+    let path = tmp.file();
+    let mb = mailbox(40);
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    let kept: Vec<Id> = newest_first(&mb).into_iter().filter(|id| s.mailbox.message(*id).unwrap().body_is_kept()).collect();
+    s.loaded_budget = 1;
+    s.sel.messages = vec![kept[2]];
+    s.shown_apart = kept[..2].iter().copied().collect();
+    for _ in 0..3 {
+        for id in &kept[..3] {
+            s.load_where(*id, |_| true).unwrap();
+        }
+        assert!(kept[..3].iter().all(|id| !s.mailbox.message(*id).unwrap().body_is_kept()));
+    }
+    s.shown_apart.clear();
+    s.load_where(kept[3], |_| true).unwrap();
+    assert!(kept[..2].iter().all(|id| s.mailbox.message(*id).unwrap().body_is_kept()));
+}

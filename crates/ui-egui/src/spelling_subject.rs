@@ -109,6 +109,7 @@ pub(crate) fn decorate(app: &mut MailApp, ui: &mut egui::Ui, out: &TextEditOutpu
         && app.services.spelling.is_some()
         && let Some(locale) = locale.as_deref()
     {
+        spelling::read_ahead(locale);
         let issues = cached_issues(&ctx, app, out.response.id, locale, shown, now);
         let origin = galley_origin(out);
         let painter = ui.painter().with_clip_rect(out.text_clip_rect);

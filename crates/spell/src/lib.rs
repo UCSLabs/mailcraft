@@ -53,12 +53,19 @@ pub trait HostChecker {
     fn suggest(&self, locale: &str, word: &str) -> Vec<String>;
 }
 
+static EN_US: OnceLock<Option<Dictionary>> = OnceLock::new();
+
+/// Whether [`en_us`] has been built, without building it.
+pub fn en_us_is_read() -> bool {
+    EN_US.get().is_some()
+}
+
 /// The US English dictionary embedded in this crate.
 ///
-/// Built on the first call. `None` if those files do not parse, which does not panic.
+/// Built on the first call, and kept from then on: about 10 MB. `None` if those files do not parse,
+/// which does not panic.
 pub fn en_us() -> Option<&'static Dictionary> {
-    static CELL: OnceLock<Option<Dictionary>> = OnceLock::new();
-    CELL.get_or_init(|| Dictionary::parse(EN_US_AFF, EN_US_DIC).ok()).as_ref()
+    EN_US.get_or_init(|| Dictionary::parse(EN_US_AFF, EN_US_DIC).ok()).as_ref()
 }
 
 /// [`HostChecker`] for the bundled US English list and no other locale.
@@ -72,6 +79,10 @@ impl HostChecker for BuiltIn {
     fn check(&self, locale: &str, text: &str) -> Option<Vec<Range<usize>>> {
         if locale != EN_US_TAG {
             return None;
+        }
+        // Nothing to look up, as in a message just begun: the list isn't read for it.
+        if !text.chars().any(char::is_alphanumeric) {
+            return Some(Vec::new());
         }
         Some(en_us()?.check_text(text, MAX_ISSUES.saturating_add(1)))
     }

@@ -1,0 +1,1 @@
+- MailCraft uses less memory while it is open: fonts for other scripts, colour emoji and the English spelling list are loaded only when they are needed, the window sets less memory aside for drawing, and fewer message texts are kept in memory ([#3547](https://github.com/UCSLabs/mailcraft/issues/3547)).
