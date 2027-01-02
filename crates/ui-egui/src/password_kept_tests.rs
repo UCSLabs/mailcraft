@@ -1059,16 +1059,21 @@ fn another_user_of_the_same_server_gets_nothing_of_the_one_before() {
     a.adopt_password(id, TYPED.into());
     let key = MailApp::secret_key("password", a.session.mailbox.account(id).unwrap());
     a.remember("password", id, TYPED);
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.get(&key).as_deref(), Some(TYPED));
     a.execute("account.edit", json!({"id": id, "name": "Avery"})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     assert!(a.passwords.contains_key(&id) && store.get(&key).is_some(), "a name changes nothing");
     a.execute("account.edit", json!({"id": id, "username": "grace"})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     let of_grace = MailApp::secret_key("password", a.session.mailbox.account(id).unwrap());
     assert_ne!(of_grace, key, "the store has a name for each");
     assert!(!a.passwords.contains_key(&id) && !a.secret_cache.contains_key(&key) && store.get(&key).is_none());
     a.adopt_password(id, "of-grace".into());
     a.remember("password", id, "of-grace");
+    crate::secret_write::tests::settle(&mut a);
     a.execute("edit.undo", json!({})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     assert_ne!(a.session.mailbox.account(id).unwrap().login(), "grace");
     assert!(!a.passwords.contains_key(&id) && !a.secret_cache.contains_key(&key) && store.get(&key).is_none());
 }

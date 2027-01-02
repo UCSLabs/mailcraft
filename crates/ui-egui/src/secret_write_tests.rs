@@ -682,7 +682,18 @@ fn removals_and_writes_keep_their_order() {
     a.remember("password", imap, "two");
     store.answer(true);
     settle(&mut a);
-    assert_eq!(store.asked(), [format!("set {password} one"), format!("remove {password}"), format!("set {password} two")]);
+    // (The name an earlier version gave it, without the user, ends once one is written.)
+    let old = password.rsplit_once("|user=").map_or_else(|| password.clone(), |(old, _)| old.to_owned());
+    assert_eq!(
+        store.asked(),
+        [
+            format!("set {password} one"),
+            format!("remove {old}"),
+            format!("remove {password}"),
+            format!("set {password} two"),
+            format!("remove {old}")
+        ]
+    );
     assert_eq!(a.remembered("password", imap).as_deref(), Some("two"));
 }
 
