@@ -230,6 +230,8 @@ pub struct CommandSpec {
     /// What an agent may do with it ([`CommandSpec::safe`], [`CommandSpec::asks`],
     /// [`CommandSpec::never`]). `None`: not decided, and so refused (a test fails).
     pub agent: Option<agent_rules::Access>,
+    /// What an agent may do with it was said more than once (a merge gone wrong): a test fails.
+    pub agent_twice: bool,
     /// Whether an agent names the messages it acts on ([`CommandSpec::names_messages`]).
     pub names: agent_rules::Names,
     /// Its param that names a file on disk, and what for ([`CommandSpec::file`]).
@@ -257,27 +259,30 @@ impl CommandSpec {
             selection: false,
             writing: false,
             agent: None,
+            agent_twice: false,
             names: agent_rules::Names::Any,
             file: None,
             says: &[],
             run,
         }
     }
+    const fn allows(mut self, access: agent_rules::Access) -> Self {
+        self.agent_twice = self.agent.is_some();
+        self.agent = Some(access);
+        self
+    }
     /// An agent runs it unasked: reading, searching, flagging, filing, local edits, ordinary
     /// synchronisation. What only the params and the mailbox can tell is [`agent::classify`]'s.
-    pub const fn safe(mut self) -> Self {
-        self.agent = Some(agent_rules::Access::Safe);
-        self
+    pub const fn safe(self) -> Self {
+        self.allows(agent_rules::Access::Safe)
     }
     /// An agent runs it only with the owner's yes, asked for as `class`.
-    pub const fn asks(mut self, class: agent_rules::Class) -> Self {
-        self.agent = Some(agent_rules::Access::Owner(class));
-        self
+    pub const fn asks(self, class: agent_rules::Class) -> Self {
+        self.allows(agent_rules::Access::Owner(class))
     }
     /// Not for agents at all, asked or not.
-    pub const fn never(mut self) -> Self {
-        self.agent = Some(agent_rules::Access::Never);
-        self
+    pub const fn never(self) -> Self {
+        self.allows(agent_rules::Access::Never)
     }
     /// It destroys, moves, sends from or opens messages, or is costly: an agent names the
     /// messages (`ids`, or `id`), never leaving them to the window's selection, which the owner may

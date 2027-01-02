@@ -15,6 +15,11 @@ fn every_command_states_its_rules_once() {
         assert!(seen.insert(id), "{id} is stated twice: which of its classes counts isn't said");
     }
     assert_eq!(seen.len(), rules::all().count());
+    // Nor may one command say two: the last would count, whichever it is.
+    let twice = |c: &crate::CommandSpec| c.agent_twice;
+    assert!(!registry.all().iter().any(twice));
+    let said = crate::CommandSpec::new("test.twice", "Twice", "", |_, _| Ok(Value::Null)).asks(Class::Send);
+    assert!(!twice(&said) && twice(&said.safe()));
     // The window's are the window's, and the engine has none of them.
     assert!(registry.all().iter().all(|c| !c.id.starts_with("ui.")));
     assert!(WINDOW_COMMANDS.iter().all(|c| c.id.starts_with("ui.")));
