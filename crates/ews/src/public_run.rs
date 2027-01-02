@@ -375,6 +375,11 @@ impl<E: HttpExchange> Run<'_, E> {
             // one row and says it isn't the whole tree (#1270 review).)
             let mut named: std::collections::HashSet<String> = std::collections::HashSet::new();
             let mut reported: Option<u32> = None;
+            // (Each later page is asked for from the last entry of the one before, so it leads
+            // with exactly that one. Leading with another, or with none, means the listing shifted
+            // between the two requests: with a folder gone and another made the counts still agree
+            // and no id repeats, and whoever moved up would be stepped over (#3287 review).)
+            let mut back_to: Option<String> = None;
             loop {
                 // (Before every one request, the paging of one folder included: a server of pages
                 // that list nothing to look at spends neither budget and would ask without end.)
@@ -447,7 +452,17 @@ impl<E: HttpExchange> Run<'_, E> {
                         Some(_) => {}
                     }
                 }
-                for folder in page.folders {
+                // (Only a page read in full says which entry it ends with.)
+                let ends_with = page.folders.last().filter(|_| page.folders.len() == moved).map(|folder| folder.id.as_str().to_owned());
+                let mut folders = page.folders;
+                if let Some(anchor) = back_to.take() {
+                    if folders.first().is_some_and(|first| first.id.as_str() == anchor) {
+                        folders.remove(0);
+                    } else {
+                        cut = true;
+                    }
+                }
+                for folder in folders {
                     if !named.insert(folder.id.as_str().to_owned()) {
                         cut = true;
                         continue;
@@ -523,7 +538,20 @@ impl<E: HttpExchange> Run<'_, E> {
                     cut = true;
                     break;
                 }
-                offset = offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX));
+                // (One entry back. A page of one can't step back without standing still, and a
+                // page with entries nobody could read has no end to hold the next one to: those
+                // step whole, and what follows them is unchecked.)
+                let step = match ends_with.filter(|_| moved > 1) {
+                    Some(anchor) => {
+                        back_to = Some(anchor);
+                        moved.saturating_sub(1)
+                    }
+                    None => {
+                        cut = true;
+                        moved
+                    }
+                };
+                offset = offset.saturating_add(u32::try_from(step).unwrap_or(u32::MAX));
             }
         }
         distinct_labels(&mut found, &paths);
