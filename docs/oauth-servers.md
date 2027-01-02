@@ -1,6 +1,6 @@
 # Signing in with your own identity provider
 
-> **Last reviewed:** 2026-11-22 · **Last updated:** 2026-12-06 · **Change:** major
+> **Last reviewed:** 2026-11-22 · **Last updated:** 2026-12-27 · **Change:** minor
 
 An IMAP account on a mail server of your own (Dovecot for IMAP, Postfix for sending, say) can
 sign in on your own identity provider's page instead of with a password, the way Microsoft and
@@ -197,6 +197,8 @@ them on the submission port too: nothing else to set.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-27 | patch | #3231: the button on the page with the servers is Sign in with OAuth 2.0 instead |
+| 2026-12-23 | minor | #3074: the addresses Microsoft, Google, Yahoo and AOL are known to sign people in at are refused for your own identity provider; in the window, turning a Microsoft or Google account into an own provider's one starts with none of their addresses or scopes |
 | 2026-12-06 | patch | Use it is offered for the provider a domain's autoconfig document names when its SRV records name the servers too; the issuer may be longer than the host; the issuer-mismatch message names the issuer the description gives; what a refused sign-in may mean |
 | 2026-12-04 | patch | Confirm Servers names an own provider's sign-in; Discover refuses addresses on this computer or a private network from a provider that isn't there; a provider that names itself needs its address; `MAILCRAFT_CLIENT_SECRET` only for an account whose client has a secret; the Extra scopes hint names the scopes asked for |
 | 2026-12-02 | patch | The redirect port is an own provider's setting alone; a mail server that says the token doesn't cover mail (`insufficient_scope`) isn't asked again with a renewed one, and what MailCraft says then |
