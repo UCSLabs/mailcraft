@@ -1336,7 +1336,7 @@ msgid "Account Problems"
 msgstr "Tilien ongelmat"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "Tilin asetukset"
@@ -3144,6 +3144,12 @@ msgid "August"
 msgstr "elokuu"
 
 #. interface, name
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Auto"
+msgstr "Automaattinen"
+
+#. interface, name
 #: crates/ui-egui/src/folder_properties.rs
 #, fuzzy
 msgid "AutoArchive"
@@ -4889,8 +4895,8 @@ msgstr "Kutista keskustelu"
 msgid "Collapse This Group"
 msgstr "Kutista tämä ryhmä"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Collapse the Ribbon"
 msgstr "Pienennä valintanauha"
@@ -4919,8 +4925,8 @@ msgstr "Muutokset (commitit)"
 msgid "Communicate"
 msgstr "Viestintä"
 
-#. name
-#: crates/engine/src/cmd/view/display.rs
+#. interface, name
+#: crates/engine/src/cmd/view/display.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Compact"
 msgstr "Tiivis"
@@ -5202,7 +5208,7 @@ msgstr ""
 "diagnostiikka"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Copy Diagnostics"
 msgstr "Kopioi diagnostiikka"
@@ -9366,6 +9372,12 @@ msgid "Icons"
 msgstr "Kuvakkeet"
 
 #. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Icons only"
+msgstr "Vain kuvakkeet"
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "Identity provider"
@@ -12199,8 +12211,8 @@ msgstr "Mekanismi"
 msgid "Meeting"
 msgstr "Kokous"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Menu"
 msgstr "Valikko"
@@ -15784,7 +15796,7 @@ msgid "Optional"
 msgstr "Valinnainen"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/organisation.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Options"
 msgstr "Asetukset"
@@ -17173,8 +17185,8 @@ msgstr "Punainen luokka"
 msgid "Redirect port"
 msgstr "Uudelleenohjausportti"
 
-#. command label, name
-#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
+#. command label, interface, name
+#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Redo"
 msgstr "Tee uudelleen"
@@ -17285,8 +17297,8 @@ msgstr ""
 "Muistutus-\n"
 "ikkuna"
 
-#. command label
-#: crates/engine/src/cmd/view.rs
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Reminders Window"
 msgstr "Muistutusikkuna"
@@ -17844,7 +17856,7 @@ msgstr ""
 "ongelmasta"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Report a Problem"
 msgstr "Ilmoita ongelmasta"
@@ -18090,7 +18102,7 @@ msgstr ""
 "asettelu"
 
 #. command label, interface, ribbon
-#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Ribbon Layout"
 msgstr "Valintanauhan asettelu"
@@ -18798,7 +18810,7 @@ msgid "Search by subject or sender"
 msgstr "Hae aiheen tai lähettäjän mukaan"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Search commands"
 msgstr "Hae komentoja"
@@ -19330,7 +19342,7 @@ msgstr ""
 "kaikki kansiot"
 
 #. command label, interface
-#: crates/engine/src/cmd/account.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/account.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Send/Receive All Folders"
 msgstr "Lähetä/vastaanota kaikki kansiot"
@@ -21436,6 +21448,12 @@ msgstr "su"
 #, fuzzy
 msgid "Sunday"
 msgstr "sunnuntai"
+
+#. interface
+#: crates/ui-egui/src/ribbon/adaptive.rs
+#, fuzzy
+msgid "Support"
+msgstr "Tuki"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -27005,6 +27023,12 @@ msgstr "Kirjoita koko sähköpostiosoitteesi."
 msgid "Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back."
 msgstr "Kun kirjoitat rivin alkuun * tai - ja välilyönnin, alkaa luettelomerkitty luettelo; 1. tai 1) aloittaa numeroidun. Kumoa palauttaa kirjoittamasi."
 
+#. interface, name
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ultra Compact"
+msgstr "Erittäin tiivis"
+
 #. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
@@ -27018,7 +27042,7 @@ msgid "Underline"
 msgstr "Alleviivaus"
 
 #. android, command label, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/send_later.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Undo"
 msgstr "Kumoa"

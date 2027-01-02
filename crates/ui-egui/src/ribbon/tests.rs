@@ -48,8 +48,16 @@ fn the_ribbon_opens_on_home_and_file_on_info() {
 }
 
 fn window(app: MailApp, width: f32) -> Window {
-    let mut harness =
-        egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(vec2(width, 700.0)).build_ui_state(
+    scaled_window(app, width, 1.0)
+}
+
+fn scaled_window(app: MailApp, width: f32, scale: f32) -> Window {
+    let mut harness = egui_kittest::Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size(vec2(width, 700.0))
+        .with_pixels_per_point(scale)
+        .build_ui_state(
             |ui, app: &mut MailApp| {
                 let ctx = ui.ctx().clone();
                 app.logic(&ctx);
@@ -377,13 +385,143 @@ fn check_row(harness: &Window, name: &str) -> Vec<&'static str> {
             None => assert!(!b.is_split(), "{name}: {key} has no ▾"),
         }
     }
-    let mode = app.hit.rect("ribbonMode", 0).unwrap_or_else(|| panic!("{name}: no layout button"));
-    assert!(inside(mode) && mode.min.x >= end - 0.5, "{name}: the layout button at {mode:?}");
+    let limit = if app.ui.ribbon_mode.adaptive() {
+        let header = app.hit.rect("ribbonHeader", 0).unwrap();
+        let menu = app.hit.rect("ribbonMenuButton", 0).unwrap();
+        let search = app.hit.rect("searchBox", 0).unwrap();
+        assert!(header.contains_rect(menu) && !menu.intersects(band));
+        let mut edge = menu.right();
+        for tab in tabs(app) {
+            if let Some(rect) = app.hit.rect("ribbonTab", hit_id(tab)) {
+                assert!(header.contains_rect(rect) && rect.left() >= edge - 0.5 && rect.right() <= search.left() + 0.5, "{name}: {tab}");
+                edge = rect.right();
+            }
+        }
+        band.right()
+    } else {
+        let mode = app.hit.rect("ribbonMode", 0).unwrap_or_else(|| panic!("{name}: no layout button"));
+        assert!(inside(mode) && mode.min.x >= end - 0.5, "{name}: the layout button at {mode:?}");
+        mode.min.x
+    };
     match app.hit.rect("ribbonMore", 0) {
-        Some(r) => assert!(!more.is_empty() && inside(r) && r.min.x >= end - 0.5 && r.max.x <= mode.min.x + 0.5, "{name}: … at {r:?}"),
+        Some(r) => assert!(!more.is_empty() && inside(r) && r.min.x >= end - 0.5 && r.max.x <= limit + 0.5, "{name}: … at {r:?}"),
         None => assert!(more.is_empty(), "{name}: {more:?} are behind a … that isn't there"),
     }
     more
+}
+
+#[test]
+fn adaptive_settings_round_trip_and_preserve_legacy_values() {
+    for mode in Mode::ALL {
+        let mut a = app();
+        a.run("ui.ribbonMode", json!({"value":mode.code(),"icons":true})).unwrap();
+        let saved = serde_json::to_value(&a.ui).unwrap();
+        let restored: crate::UiState = serde_json::from_value(saved).unwrap();
+        assert_eq!(restored.ribbon_mode, mode);
+        assert!(restored.ribbon_icons);
+    }
+    let old: crate::UiState = serde_json::from_value(json!({"ribbonMode":"classic"})).unwrap();
+    assert_eq!(old.ribbon_mode, Mode::Classic);
+    assert!(!old.ribbon_icons);
+}
+
+#[test]
+fn adaptive_tabs_keep_each_action_in_the_row_or_its_menu() {
+    for mode in [Mode::Compact, Mode::UltraCompact] {
+        let mut h = window(app(), 1024.0);
+        h.state_mut().run("ui.ribbonMode", json!({"value":mode.code()})).unwrap();
+        for (name, commands) in every_tab() {
+            for (command, params) in commands {
+                h.state_mut().run(command, params).unwrap();
+            }
+            h.run_steps(3);
+            check_row(&h, &name);
+        }
+    }
+}
+
+#[test]
+fn adaptive_actions_and_search_fit_at_scaled_widths() {
+    for pixels in [800, 1024, 1280, 1366, 1440, 1920, 2560, 3840] {
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let width = pixels as f32 / scale;
+            let mut h = scaled_window(app(), width, scale);
+            for mode in [Mode::Compact, Mode::UltraCompact, Mode::Auto] {
+                h.state_mut().run("ui.ribbonMode", json!({"value":mode.code(),"icons":mode==Mode::UltraCompact})).unwrap();
+                h.run_steps(3);
+                check_row(&h, &format!("{mode:?} at {width}"));
+                let hit = &h.state().hit;
+                let band = hit.rect("ribbonBand", 0).unwrap();
+                let search = hit.rect("searchBox", 0).unwrap();
+                let commands = hit.rect("ribbonSearch", 0).unwrap();
+                let header_height = hit.rect("ribbonHeader", 0).unwrap().height();
+                assert!(band.right() <= width + 0.5 && header_height <= 76.0);
+                assert!(!band.intersects(search) && !band.intersects(commands));
+                assert!(search.right() <= commands.left() + 0.5);
+                if mode == Mode::Compact {
+                    assert!(band.height() >= 28.0);
+                    if let Some(tab) = hit.rect("ribbonTab", hit_id("Home")) {
+                        assert!(tab.height() >= 28.0);
+                    }
+                }
+                if mode == Mode::UltraCompact {
+                    assert!(header_height <= 42.0);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn adaptive_folded_menu_switches_tabs() {
+    let mut a = app();
+    a.run("ui.ribbonMode", json!({"value":"compact"})).unwrap();
+    let mut h = window(a, 400.0);
+    assert!(h.state().hit.rect("ribbonTab", hit_id("View")).is_none());
+    let menu = h.state().hit.rect("ribbonMenuButton", 0).unwrap();
+    click(&mut h, menu.center());
+    h.run_steps(3);
+    h.get_by_label_contains("View").click();
+    h.run_steps(3);
+    assert_eq!(h.state().ui.tab, "View");
+}
+
+#[test]
+fn adaptive_support_menu_offers_diagnostics() {
+    let mut a = app();
+    a.run("ui.ribbonMode", json!({"value":"compact"})).unwrap();
+    let mut h = window(a, 1200.0);
+    let support = h.get_by_label("Support").rect().center();
+    click(&mut h, support);
+    assert!(h.state().hit.rect("ribbonPopup", 0).is_some());
+    assert!(h.query_by_label_contains("Copy Diagnostics").is_some());
+    assert!(h.query_by_label_contains("Report a Problem").is_some());
+}
+
+#[test]
+fn adaptive_icons_shrink_the_first_labelled_action() {
+    let mut a = app();
+    a.run("ui.ribbonMode", json!({"value":"compact"})).unwrap();
+    let mut h = window(a, 1920.0);
+    let key = row(&describe(h.state())).iter().find(|b| !b.item.pending).unwrap().item.key;
+    let labelled = h.state().hit.rect("ribbon", hit_id(key)).unwrap();
+    h.state_mut().run("ui.ribbonMode", json!({"value":"compact","icons":true})).unwrap();
+    h.run_steps(3);
+    let icon = h.state().hit.rect("ribbon", hit_id(key)).unwrap();
+    assert!(icon.width() < labelled.width());
+}
+
+#[test]
+fn adaptive_command_search_opens_without_the_mail_query() {
+    let mut a = app();
+    a.run("ui.ribbonMode", json!({"value":"compact"})).unwrap();
+    a.run("view.search", json!({"query":"subject:atlas"})).unwrap();
+    let mut h = window(a, 1024.0);
+    assert_eq!(h.state().search_text, "subject:atlas");
+    let button = h.state().hit.rect("ribbonSearch", 0).unwrap();
+    click(&mut h, button.center());
+    assert!(matches!(&h.state().dialog, Some(crate::dialogs::Dialog::Commands { query, .. }) if query.is_empty()));
+    assert_eq!(h.state().session.view.search, "subject:atlas");
 }
 
 /// Every tab of every module in one row at 1200, 1000 and 800 wide: nothing is cut off and

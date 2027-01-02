@@ -1395,8 +1395,9 @@ pub struct UiState {
     pub backstage: bool,
     pub backstage_page: String,
     pub ribbon_collapsed: bool,
-    /// The ribbon's layout: one row of commands (simplified, the default), or three rows in groups.
+    /// The main window's ribbon layout. Existing installations default to Simplified.
     pub ribbon_mode: ribbon::Mode,
+    pub ribbon_icons: bool,
     /// Format Text › Show/Hide ¶ (#1278): paragraph marks, spaces, tabs and manual line breaks
     /// while a message or a signature is edited. Off until the owner turns it on, and kept with
     /// the other window settings. The marks are painted over the text; they are not part of the
@@ -1637,6 +1638,7 @@ impl Default for UiState {
             backstage_page: "info".into(),
             ribbon_collapsed: false,
             ribbon_mode: ribbon::Mode::default(),
+            ribbon_icons: false,
             show_formatting_marks: false,
             theme: theme::Appearance::default(),
             high_contrast: false,
@@ -1776,7 +1778,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("ui.tab", "Show Ribbon Tab", "Ribbon", r#"{"tab": "Home"|"Send / Receive"|"Folder"|"View"|"Help"}"#),
     ("ui.backstage", "File", "Ribbon", r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"about"}"#),
     ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
-    ("ui.ribbonMode", "Ribbon Layout", "View › Layout", r#"{"value": "simplified"|"classic"}"#),
+    ("ui.ribbonMode", "Ribbon Layout", "View › Layout", r#"{"value": "simplified"|"classic"|"compact"|"ultraCompact"|"auto", "icons"?: bool}"#),
     (
         "ui.showFormattingMarks",
         "Show/Hide formatting marks",
@@ -4523,9 +4525,12 @@ impl MailApp {
             "ui.ribbonMode" => match s("value").and_then(ribbon::Mode::from_code) {
                 Some(mode) => {
                     self.ui.ribbon_mode = mode;
+                    if let Some(icons) = b("icons") {
+                        self.ui.ribbon_icons = icons;
+                    }
                     Ok(json!({"value": mode.code()}))
                 }
-                None => Err("`value` is simplified or classic".into()),
+                None => Err("`value` is simplified, classic, compact, ultraCompact or auto".into()),
             },
             "ui.dialog" => {
                 let Some(name) = s("name") else { return Some(Err("missing `name`".into())) };
@@ -8653,7 +8658,12 @@ impl MailApp {
         } else {
             // The module bar stands beside the tabs and the ribbon, from under the title bar down
             // to the status bar across the window's foot: both are laid out before the ribbon.
-            chrome::title_bar(self, ui);
+            let adaptive = self.ui.ribbon_mode.adaptive();
+            if adaptive {
+                ribbon::header(self, ui);
+            } else {
+                chrome::title_bar(self, ui);
+            }
             chrome::sync_bar_rest(self, ui.ctx());
             chrome::status_bar(self, ui);
             // The question about checking for new versions, at the first starts: above the status bar.
@@ -8666,7 +8676,9 @@ impl MailApp {
             // Undo Send's wait is running: "Sending in 5 s · Undo".
             send_later::undo_bar(self, ui);
             nav::module_bar(self, ui);
-            ribbon::show(self, ui);
+            if !adaptive {
+                ribbon::show(self, ui);
+            }
             // The panes keep the ribbon's gap (8) from the window's left and right edges.
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas).inner_margin(egui::Margin::symmetric(8, 0))).show(
                 ui,
