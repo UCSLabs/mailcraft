@@ -749,7 +749,7 @@ fn what_the_list_keeps_of_the_rows_drawn_selected_follows_every_change_of_the_se
         let rows = w.state_mut().session.rows();
         let now = w.state().session.drawn(&rows);
         let kept = w.state().drawn.as_ref().map(|d| d.3.clone()).unwrap();
-        let drawn = |d: &mailcraft_engine::Drawn| rows.iter().map(|r| d.shows(r)).collect::<Vec<_>>();
+        let drawn = |d: &mailcraft_engine::Drawn| rows.iter().map(|r| (d.shows(r), d.reads(r), d.beside_read(r))).collect::<Vec<_>>();
         assert_eq!(drawn(&kept), drawn(&now), "{step}");
     };
     w.state_mut().execute("mail.select", json!({"id": newer})).unwrap();
@@ -764,6 +764,48 @@ fn what_the_list_keeps_of_the_rows_drawn_selected_follows_every_change_of_the_se
     check(&mut w, "and the older one");
     w.state_mut().execute("mail.select", json!({"id": newer})).unwrap();
     check(&mut w, "the conversation's row again");
+}
+
+#[test]
+fn the_message_being_read_stands_out_in_its_open_conversation() {
+    let (mut w, newer, older, _) = release_checklist();
+    // The rows drawn as the message being read, and those drawn selected beside it, as (message,
+    // whether it is under the conversation's row).
+    let look = |w: &mut testing::Window| {
+        w.run_steps(2);
+        let rows = w.state_mut().session.rows();
+        let drawn = w.state().session.drawn(&rows);
+        let of =
+            |f: &dyn Fn(&mailcraft_engine::list::Row) -> bool| rows.iter().filter(|r| f(r)).map(|r| (r.id, r.under.is_some())).collect::<Vec<_>>();
+        let read = of(&|r| drawn.reads(r));
+        // The window draws it so.
+        for r in rows.iter() {
+            assert_eq!(w.state().hit.rect("messageReading", r.id).is_some(), read.iter().any(|(id, _)| *id == r.id), "{}", r.id);
+        }
+        (read, of(&|r| drawn.beside_read(r)), of(&|r| drawn.shows(r)))
+    };
+    // Closed, the conversation's one row is selected as any is.
+    click(&mut w, "message", newer);
+    assert_eq!(look(&mut w), (vec![], vec![], vec![(newer, false)]));
+    // Open, all that Delete takes stays drawn selected, and the message being read stands out.
+    w.state_mut().execute("mail.expandConversation", json!({"id": newer})).unwrap();
+    let all = vec![(newer, false), (newer, true), (older, true)];
+    assert_eq!(look(&mut w), (vec![(newer, true)], vec![(newer, false), (older, true)], all));
+    // One message picked by its own row is the only one selected: nothing to stand out from.
+    w.state_mut().execute("mail.select", json!({"id": older})).unwrap();
+    assert_eq!(look(&mut w), (vec![], vec![], vec![(older, true)]));
+    // Several picked one by one are drawn alike, as before.
+    w.state_mut().execute("mail.select", json!({"id": newer, "copy": 1, "extend": true})).unwrap();
+    let (read, beside, _) = look(&mut w);
+    assert_eq!((read, beside), (vec![], vec![]));
+    // The whole conversation picked with a message outside it: the reading pane says how many are
+    // selected and shows none, so none stands out.
+    let other = w.state_mut().session.rows().iter().find(|r| r.under.is_none() && r.id != newer).map(|r| r.id).unwrap();
+    w.state_mut().execute("mail.select", json!({"id": other})).unwrap();
+    w.state_mut().execute("mail.select", json!({"id": newer, "extend": true})).unwrap();
+    let (read, beside, shown) = look(&mut w);
+    assert_eq!((read, beside), (vec![], vec![]));
+    assert!([(other, false), (newer, false), (newer, true), (older, true)].iter().all(|r| shown.contains(r)), "{shown:?}");
 }
 
 #[test]

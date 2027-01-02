@@ -1502,6 +1502,9 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // What Delete takes is what is drawn selected: an open conversation's row when it was picked
     // as the conversation, and under it the rows of what is taken (#503).
     let selected = drawn.shows(row);
+    // With a whole open conversation drawn selected, the message in the reading pane stands out
+    // from the rest of it: it alone wears the stronger fill and the accent edge.
+    let (reads, beside) = (drawn.reads(row), drawn.beside_read(row));
     // The focus is on one of a message's rows: the one clicked or stepped to.
     let focus = focus == Some((row.id, row.copy));
     let p = ui.painter();
@@ -1513,7 +1516,13 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // The row's layers, bottom up; its coloured text (an unread sender in the accent's colour, an
     // overdue one in red, "[Draft]") is fitted to what they make, which no one colour of the
     // palette is (#1657).
-    let layers = t.list_row_layers(shade, flag_tint, selected.then_some(focus), hovered);
+    let layers = if reads {
+        t.list_read_row_layers(shade, flag_tint)
+    } else if beside {
+        t.list_beside_row_layers(shade, flag_tint)
+    } else {
+        t.list_row_layers(shade, flag_tint, selected.then_some(focus), hovered)
+    };
     // A shaded row's band is laid under everything else, from the list's edge to the row's end.
     if let Some(band) = layers.band {
         p.rect_filled(Rect::from_min_max(rect.min, pos2(rect.max.x, rect.max.y - 1.0)), 0.0, band);
@@ -1534,14 +1543,23 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     }
     if let Some(fill) = layers.selection {
         p.rect_filled(card, corner, fill);
-        let edge = if focus { t.selection_edge } else { t.selection_edge_unfocused };
-        if t.row_bar {
+        // (The messages beside the one being read have the fill alone; in High Contrast, where it is
+        // faint, a quiet edge with it.)
+        let edge = match (reads, beside) {
+            (true, _) => Some(t.list_read_row_edge(layers.under())),
+            (_, true) => t.high_contrast.then_some(t.selection_edge_unfocused),
+            _ => Some(if focus { t.selection_edge } else { t.selection_edge_unfocused }),
+        };
+        if reads {
+            app.hit.add("messageReading", row.id, card);
+        }
+        if let Some(edge) = edge.filter(|_| t.row_bar) {
             // (Beside the account's stripe when there is one, never over it.)
             let left = if stripe_color.is_some() { (rect.min.x + 2.0 + ACCOUNT_STRIPE).max(card.min.x) } else { card.min.x };
             let bar = Rect::from_min_max(pos2(left, card.min.y), pos2(left + ROW_BAR_W, card.max.y));
             p.rect_filled(bar, corner.min(ROW_BAR_W / 2.0), edge);
             app.hit.add("messageSelectionBar", row.id, bar);
-        } else {
+        } else if let Some(edge) = edge {
             p.rect_stroke(card, corner, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
         }
     }

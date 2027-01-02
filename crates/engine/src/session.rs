@@ -550,6 +550,9 @@ pub struct Drawn {
     whole: HashSet<Id>,
     /// What Delete takes, while a conversation is open ([`Session::acting_on_in`]).
     taken: HashSet<Id>,
+    /// The message in the reading pane, while it is listed under a conversation that is open and
+    /// was picked as the conversation: the conversation's row, and the message.
+    reading: Option<(Id, Id)>,
 }
 
 impl Drawn {
@@ -564,6 +567,21 @@ impl Drawn {
             None => (!row.open && self.messages.contains(&row.id)) || self.whole.contains(&row.id),
             Some(_) => self.taken.contains(&row.id),
         }
+    }
+
+    /// Whether `row` is the message in the reading pane, listed under its conversation while all
+    /// of the conversation is drawn selected: the one row of it that stands out.
+    pub fn reads(&self, row: &Row) -> bool {
+        self.reading.is_some_and(|(head, id)| row.under == Some(head) && row.id == id)
+    }
+
+    /// Whether `row` is drawn selected with the message in the reading pane but isn't it: its
+    /// conversation's row, or another message under that.
+    pub fn beside_read(&self, row: &Row) -> bool {
+        self.reading.is_some_and(|(head, id)| match row.under {
+            None => row.id == head,
+            Some(under) => under == head && row.id != id,
+        }) && self.shows(row)
     }
 }
 
@@ -5379,11 +5397,19 @@ impl Session {
                 .collect(),
         };
         // Rows under a conversation are listed only while one is open.
-        let taken = match self.view.open.is_empty() {
+        let taken: HashSet<Id> = match self.view.open.is_empty() {
             true => HashSet::new(),
             false => self.acting_on_in(rows).into_iter().collect(),
         };
-        Drawn { messages, whole, taken }
+        // (With more than one picked the reading pane says how many, and shows none of them. Of a
+        // conversation's own rows only: with none open there is none to find.)
+        let reading = match self.sel.focus() {
+            Some(id) if self.sel.messages.len() == 1 && taken.contains(&id) => {
+                rows.iter().filter(|r| r.id == id).find_map(|r| r.under.filter(|head| whole.contains(head)).map(|head| (head, id)))
+            }
+            _ => None,
+        };
+        Drawn { messages, whole, taken, reading }
     }
 
     /// Whether the list's row `row` was picked as the conversation (#503): by one of its messages,
