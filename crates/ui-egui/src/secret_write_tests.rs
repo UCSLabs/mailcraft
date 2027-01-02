@@ -481,6 +481,31 @@ fn a_password_still_to_be_removed_is_not_read_back() {
     }
 }
 
+/// A password turned down before the store has written it: what the entry held before goes with
+/// both, and a read begun meanwhile brings none of it back (CodeRabbit on #3287).
+#[test]
+fn a_password_refused_before_it_is_written_does_not_bring_the_older_one_back() {
+    let store = Store::default();
+    let (mut a, microsoft, imap, _, password) = window(&store);
+    store.change(|i| {
+        i.prompt = true;
+        i.kept.insert(password.clone(), "older".into());
+    });
+    a.remember("refresh", microsoft, "renewed");
+    store.at_prompt();
+    a.remember("password", imap, "typed");
+    let refused = a.secret_writes.remove_if(Arc::new(store.clone()), password.clone(), "typed".into());
+    a.secret_cache.clear();
+    a.secret_writes.mailbox_replaced();
+    a.start_secret_read(false);
+    crate::secret_read_tests::settle(&mut a);
+    assert_eq!(a.remembered("password", imap), None);
+    store.answer(true);
+    settle(&mut a);
+    assert_eq!(store.kept(&password), None);
+    assert!(refused.recv().is_ok());
+}
+
 /// An entry is written, and before the window has heard of it a newer secret for it waits: taking
 /// that one back doesn't lose the name of what is there.
 #[test]

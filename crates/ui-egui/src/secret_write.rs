@@ -113,17 +113,29 @@ impl State {
     /// The entries still to be removed, and not written again after that.
     fn unremoved(&self) -> HashSet<String> {
         let mut unremoved: HashSet<String> = self.busy.iter().filter(|busy| busy.goes).map(|busy| busy.key.clone()).collect();
+        // (What an entry is to hold once the writes ahead are through.)
+        let writing = self.busy.iter().filter(|busy| !busy.goes);
+        let mut pending: HashMap<&str, &Secret> = writing.filter_map(|busy| Some((busy.key.as_str(), busy.secret.as_ref()?))).collect();
         for job in &self.waiting {
-            match job.what {
+            match &job.what {
                 What::Remove => {
+                    pending.remove(job.key.as_str());
                     unremoved.insert(job.key.clone());
                 }
-                What::Keep(_) => {
+                What::Keep(secret) => {
+                    pending.insert(&job.key, secret);
                     unremoved.remove(&job.key);
                 }
-                // (What it removes is a sign-in that was turned down, and only while the store still
-                // holds that one: where another came through meanwhile, a read is to bring it back.)
-                What::RemoveIf(..) => {}
+                // (What it removes is a sign-in that was turned down, and only while the store holds
+                // that one. Where that is what waits to be written, the entry goes, and what it held
+                // before with it (CodeRabbit on #3287). Else another may have come through meanwhile,
+                // which a read is to bring back.)
+                What::RemoveIf(secret, _) => {
+                    if pending.get(job.key.as_str()) == Some(&secret) {
+                        pending.remove(job.key.as_str());
+                        unremoved.insert(job.key.clone());
+                    }
+                }
             }
         }
         unremoved
