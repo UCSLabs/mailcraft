@@ -23241,6 +23241,12 @@ msgstr "草稿已不再打开"
 msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
 msgstr "要打开其日历的人员或 Microsoft 365 组的电子邮件地址"
 
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "The end time has passed: no replies would be sent"
+msgstr "结束时间已过：不会发送任何回复"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar_reminders.rs
 #, fuzzy
@@ -29258,6 +29264,18 @@ msgstr "您自己的密钥只能由您在窗口中移除"
 #, fuzzy
 msgid "Your own name."
 msgstr "您自己的姓名。"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply names {date}, which has passed"
+msgstr "你的回复中提到的日期 {date} 已经过去"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply to people outside your organization names {date}, which has passed"
+msgstr "你给组织外人员的回复中提到的日期 {date} 已经过去"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs

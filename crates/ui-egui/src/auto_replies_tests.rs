@@ -554,3 +554,27 @@ fn a_sign_in_as_somebody_else_drops_the_change_that_waited_and_a_later_yes_sends
     assert!(jobs.len() > before, "read again when due");
     assert!(jobs.iter().skip(before).all(|(_, change)| change.is_none()), "nothing of the old change goes");
 }
+
+#[test]
+fn replies_with_a_day_that_has_passed_say_so_before_they_are_set() {
+    let (mut app, owner, answers, ..) = window();
+    read(&mut app, owner, &answers);
+    let mut draft = Draft::open(&mut app, &json!({"account": owner})).unwrap();
+    // (Today is 14 October 2026.)
+    (draft.on, draft.ranged, draft.outside) = (true, false, true);
+    (draft.internal, draft.external) = ("Away until 20 October.".into(), "Away from 1 October to 20 October.".into());
+    assert_eq!(draft.passed(&app), None);
+    draft.external = "Back on 13 October.".into();
+    assert!(draft.passed(&app).unwrap().contains("outside"));
+    draft.outside = false;
+    assert_eq!(draft.passed(&app), None, "nobody outside gets it");
+    draft.internal = "Back on 13 October.".into();
+    assert!(draft.passed(&app).unwrap().starts_with("Your reply names"));
+    draft.internal = "Back on 14 October.".into();
+    assert_eq!(draft.passed(&app), None, "today");
+    draft.ranged = true;
+    (draft.start_date, draft.start_time, draft.end_date, draft.end_time) = ("2026-10-01".into(), "08:00".into(), "2026-10-13".into(), "18:00".into());
+    assert!(draft.passed(&app).unwrap().starts_with("The end time has passed"));
+    draft.on = false;
+    assert_eq!(draft.passed(&app), None, "none are sent");
+}

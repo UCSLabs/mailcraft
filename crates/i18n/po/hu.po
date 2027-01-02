@@ -23258,6 +23258,12 @@ msgstr "A piszkozat már nincs megnyitva"
 msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
 msgstr "Annak a személynek vagy Microsoft 365-csoportnak az e-mail-címe, amelynek a naptárát meg szeretné nyitni"
 
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "The end time has passed: no replies would be sent"
+msgstr "A befejezési időpont már elmúlt: nem menne ki válasz"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar_reminders.rs
 #, fuzzy
@@ -29294,6 +29300,18 @@ msgstr "A saját kulcsodat csak te távolítod el, az ablakban."
 #, fuzzy
 msgid "Your own name."
 msgstr "A saját neved."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply names {date}, which has passed"
+msgstr "A válasza ezt a már elmúlt dátumot említi: {date}"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply to people outside your organization names {date}, which has passed"
+msgstr "A szervezetén kívülieknek szóló válasza ezt a már elmúlt dátumot említi: {date}"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs

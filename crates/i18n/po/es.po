@@ -23265,6 +23265,12 @@ msgstr "El borrador ya no está abierto"
 msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
 msgstr "La dirección de correo electrónico de la persona o del grupo de Microsoft 365 cuyo calendario quiere abrir"
 
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "The end time has passed: no replies would be sent"
+msgstr "La hora de finalización ya ha pasado: no se enviaría ninguna respuesta"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar_reminders.rs
 #, fuzzy
@@ -29301,6 +29307,18 @@ msgstr "Su propia clave solo la quita usted, en la ventana"
 #, fuzzy
 msgid "Your own name."
 msgstr "Su propio nombre."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply names {date}, which has passed"
+msgstr "Su respuesta menciona el {date}, que ya ha pasado"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply to people outside your organization names {date}, which has passed"
+msgstr "Su respuesta a personas ajenas a su organización menciona el {date}, que ya ha pasado"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs

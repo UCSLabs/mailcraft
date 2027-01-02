@@ -23328,6 +23328,12 @@ msgstr "Koncept již není otevřený"
 msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
 msgstr "E-mailová adresa osoby nebo skupiny Microsoft 365, jejíž kalendář chcete otevřít"
 
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "The end time has passed: no replies would be sent"
+msgstr "Čas ukončení už uplynul: žádné odpovědi by se neodesílaly"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar_reminders.rs
 #, fuzzy
@@ -29399,6 +29405,18 @@ msgstr "Váš vlastní klíč odeberete jen vy, v okně"
 #, fuzzy
 msgid "Your own name."
 msgstr "Vaše vlastní jméno."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply names {date}, which has passed"
+msgstr "Vaše odpověď uvádí datum {date}, které už uplynulo"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply to people outside your organization names {date}, which has passed"
+msgstr "Vaše odpověď lidem mimo organizaci uvádí datum {date}, které už uplynulo"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs

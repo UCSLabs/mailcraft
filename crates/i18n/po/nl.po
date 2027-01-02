@@ -22695,6 +22695,12 @@ msgstr "Het concept is niet meer geopend"
 msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
 msgstr "Het e-mailadres van de persoon of Microsoft 365-groep van wie u de agenda wilt openen"
 
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "The end time has passed: no replies would be sent"
+msgstr "De eindtijd is al voorbij: er zouden geen antwoorden worden verzonden"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar_reminders.rs
 #, fuzzy
@@ -28684,6 +28690,18 @@ msgstr "Uw eigen sleutel wordt alleen door uzelf verwijderd, in het venster"
 #, fuzzy
 msgid "Your own name."
 msgstr "Uw eigen naam."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply names {date}, which has passed"
+msgstr "Uw antwoord noemt {date}, en die datum is al voorbij"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply to people outside your organization names {date}, which has passed"
+msgstr "Uw antwoord aan mensen buiten uw organisatie noemt {date}, en die datum is al voorbij"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs

@@ -23294,6 +23294,12 @@ msgstr "Taslak artık açık değil"
 msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
 msgstr "Takvimini açmak istediğiniz kişinin veya Microsoft 365 grubunun e-posta adresi"
 
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "The end time has passed: no replies would be sent"
+msgstr "Bitiş saati geçti: hiçbir yanıt gönderilmez"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar_reminders.rs
 #, fuzzy
@@ -29336,6 +29342,18 @@ msgstr "Kendi anahtarınız yalnızca sizin tarafınızdan, pencerede kaldırıl
 #, fuzzy
 msgid "Your own name."
 msgstr "Kendi adınız."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply names {date}, which has passed"
+msgstr "Yanıtınızda geçmiş bir tarih yazıyor: {date}"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply to people outside your organization names {date}, which has passed"
+msgstr "Kuruluşunuz dışındaki kişilere yanıtınızda geçmiş bir tarih yazıyor: {date}"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs

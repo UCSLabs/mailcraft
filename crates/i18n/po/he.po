@@ -23290,6 +23290,12 @@ msgstr "הטיוטה אינה פתוחה עוד"
 msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
 msgstr "כתובת הדואר האלקטרוני של האדם או של קבוצת Microsoft 365 שלוח השנה שלהם מבוקש לפתיחה"
 
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "The end time has passed: no replies would be sent"
+msgstr "מועד הסיום כבר עבר: לא יישלחו תשובות"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar_reminders.rs
 #, fuzzy
@@ -29334,6 +29340,18 @@ msgstr "המפתח מוסר רק ביוזמת המשתמש, בחלון"
 #, fuzzy
 msgid "Your own name."
 msgstr "השם האישי."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply names {date}, which has passed"
+msgstr "התשובה שלך מציינת את {date}, תאריך שכבר עבר"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply to people outside your organization names {date}, which has passed"
+msgstr "התשובה שלך לאנשים מחוץ לארגון מציינת את {date}, תאריך שכבר עבר"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs

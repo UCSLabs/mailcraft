@@ -23291,6 +23291,12 @@ msgstr "მონახაზი აღარ არის გახსნილ
 msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
 msgstr "იმ პირის ან Microsoft 365 ჯგუფის ელფოსტის მისამართი, რომლის კალენდრის გახსნაც გსურთ"
 
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "The end time has passed: no replies would be sent"
+msgstr "დასრულების დრო უკვე გავიდა: პასუხები არ გაიგზავნება"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar_reminders.rs
 #, fuzzy
@@ -29334,6 +29340,18 @@ msgstr "თქვენს საკუთარ გასაღებს მხ
 #, fuzzy
 msgid "Your own name."
 msgstr "თქვენი სახელი."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply names {date}, which has passed"
+msgstr "თქვენს პასუხში მითითებულია {date}, რომელიც უკვე გავიდა"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply to people outside your organization names {date}, which has passed"
+msgstr "ორგანიზაციის გარეთ მყოფთათვის განკუთვნილ პასუხში მითითებულია {date}, რომელიც უკვე გავიდა"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs

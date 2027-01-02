@@ -23289,6 +23289,12 @@ msgstr "O rascunho não está mais aberto"
 msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
 msgstr "O endereço de e-mail da pessoa ou do grupo do Microsoft 365 cujo calendário você quer abrir"
 
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "The end time has passed: no replies would be sent"
+msgstr "A hora de término já passou: nenhuma resposta seria enviada"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar_reminders.rs
 #, fuzzy
@@ -29331,6 +29337,18 @@ msgstr "Sua própria chave só é removida por você, na janela"
 #, fuzzy
 msgid "Your own name."
 msgstr "Seu próprio nome."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply names {date}, which has passed"
+msgstr "Sua resposta menciona {date}, data que já passou"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Your reply to people outside your organization names {date}, which has passed"
+msgstr "Sua resposta para pessoas de fora da organização menciona {date}, data que já passou"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
