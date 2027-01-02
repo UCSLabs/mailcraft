@@ -6397,7 +6397,7 @@ msgid "Export…"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/reading/warnings.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading/warnings.rs
 msgid "External"
 msgstr ""
 
@@ -9852,6 +9852,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+msgid "MailCraft downloads the list when it starts, offers the people in it and stops offering those who have left."
 msgstr ""
 
 #. android
@@ -13500,7 +13505,7 @@ msgid "Outside My Organization (On)"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/compose.rs
 msgid "Outside the organisation"
 msgstr ""
 
@@ -18032,6 +18037,11 @@ msgstr ""
 #. command label
 #: crates/engine/src/cmd/compose.rs
 msgid "Suggest Recipients"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+msgid "Suggest people from my organisation's address list"
 msgstr ""
 
 #. interface

@@ -69,6 +69,20 @@ fn the_whole_list_comes_from_the_accounts_own_server_in_three_reads() {
     assert!(standin.state().writes.is_empty());
 }
 
+/// The other addresses an entry receives mail at come with it (#3181): those mail can go to, once
+/// each, without the main one.
+#[test]
+fn a_persons_other_addresses_come_with_them() {
+    let standin = StandIn::new();
+    let other = ["a.byron@example.org", "ADA@example.org", "A.Byron@example.org", "not an address", "ada@old.example.org"];
+    standin.state().directory = vec![Person { aliases: other.map(str::to_owned).into(), ..Person::new("Ada Lovelace", "ada@example.org") }];
+    let list = block_on(fetch(&standin, URL, ME, &Secret::new(AUTHORIZATION), &AtomicBool::new(false), None)).unwrap().unwrap().unwrap();
+    assert_eq!(list.people[0].other_addresses, ["a.byron@example.org", "ada@old.example.org"]);
+    // Not in what is logged.
+
+    assert!(!format!("{:?}", list.people[0]).contains("byron"));
+}
+
 /// A file that says it unpacks to more than a full file of the address book can need is refused
 /// from its header, before anything is unpacked or held.
 #[test]
@@ -104,6 +118,26 @@ fn a_file_found_too_large_after_the_request_is_too_large() {
     assert!(matches!(file_failure(Error::Forbidden), OabError::Ews(Error::Forbidden)));
     let answer = HttpResponse::new(200, vec![b' '; MAX_FILE + 1]);
     assert!(matches!(judged(&answer, MAX_FILE).map_err(file_failure), Err(OabError::TooLarge)));
+}
+
+/// Noting which requests have as long to be answered as a message whole.
+struct Patient<'a>(&'a StandIn, std::cell::RefCell<Vec<bool>>);
+
+impl HttpExchange for Patient<'_> {
+    fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+        self.1.borrow_mut().push(request.carries_whole_message());
+        assert!(request.max_response_bytes() <= MAX_FILE);
+        self.0.exchange(request)
+    }
+}
+
+/// On a slow line 16 MB take minutes: the file has them, and what leads to it doesn't.
+#[test]
+fn only_the_file_itself_has_longer_to_come() {
+    let standin = organisation();
+    let patient = Patient(&standin, Default::default());
+    block_on(fetch(&patient, URL, ME, &Secret::new(AUTHORIZATION), &AtomicBool::new(false), None)).unwrap().unwrap().unwrap();
+    assert_eq!(*patient.1.borrow(), [false, false, true]);
 }
 
 /// The stand-in, which answers for any host, held to the account's own server.

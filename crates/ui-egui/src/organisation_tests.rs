@@ -472,6 +472,8 @@ fn read_from_server_without_a_password_goes_once_one_is_typed() {
 #[test]
 fn read_from_server_kept_for_later_is_not_another_mailboxs() {
     let (mut app, account, asked, _) = window_answering(|_, request| Some(list(request.account, Some(vec!["avery@corvid.example"]))));
+    // (Else the mailbox opened downloads its own list for the recipient suggestions, #3181.)
+    app.session.driver.set_auto_sync(false);
     poll(&mut app);
     assert_eq!(said(&app, account), Some(vec!["avery@corvid.example".to_string()]));
     app.execute("sync.offline", json!({"value": true})).unwrap();

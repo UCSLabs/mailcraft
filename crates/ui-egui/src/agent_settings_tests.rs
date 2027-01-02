@@ -286,6 +286,7 @@ const OPTIONS_LEFT_OUT: &[&str] = &[
     "readDelay",
     "recentSearches",
     "recentZones",
+    "suggestFromAddressList",
     "syncLimit",
     "syncMinutes",
     "twelveHour",

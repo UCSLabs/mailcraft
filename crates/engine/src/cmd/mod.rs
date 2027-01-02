@@ -52,6 +52,9 @@ mod category_sweep_tests;
 mod category_tests;
 #[cfg(test)]
 mod clock_choice_tests;
+pub mod colleagues;
+#[cfg(test)]
+mod colleagues_tests;
 pub mod compose;
 #[cfg(test)]
 mod compose_send_counts_tests;
@@ -59,6 +62,8 @@ mod compose_send_counts_tests;
 mod compose_sent_files_tests;
 #[cfg(test)]
 mod compose_subject_tests;
+#[cfg(test)]
+mod compose_suggest_external_tests;
 #[cfg(test)]
 mod compose_suggest_names_tests;
 #[cfg(test)]

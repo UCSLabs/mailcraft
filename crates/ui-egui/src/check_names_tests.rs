@@ -52,8 +52,7 @@ fn writing(to: &str) -> (MailApp, Id, Arc<Mutex<Vec<Vec<String>>>>) {
     let log = asked.clone();
     app.services.ews_resolve = Some(Box::new(move |job| {
         assert_eq!(job.secret, "an invented password");
-        // (The whole address list, which the window downloads for the account's organisation by
-        // itself, is no look-up.)
+        // (The whole address list, which the window downloads by itself, is no look-up.)
         if !job.request.address_list {
             log.lock().unwrap().push(job.request.texts.clone());
         }

@@ -7704,7 +7704,7 @@ msgid "Export…"
 msgstr "ייצוא…"
 
 #. interface
-#: crates/ui-egui/src/reading/warnings.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "External"
 msgstr "חיצוני"
@@ -11875,6 +11875,12 @@ msgstr "MailCraft עדיין אינו משנה שמות של תיקיות או �
 #, fuzzy
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
 msgstr "MailCraft עדיין אינו תומך ב־POP. יש להשתמש במקום זאת בשרת ה־IMAP של הספק (לרוב imap.<דומיין>, יציאה 993)."
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+#, fuzzy
+msgid "MailCraft downloads the list when it starts, offers the people in it and stops offering those who have left."
+msgstr "MailCraft מוריד את הרשימה בעת ההפעלה, מציע את האנשים שבה ומפסיק להציע את מי שעזבו."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
@@ -16275,7 +16281,7 @@ msgid "Outside My Organization (On)"
 msgstr "מחוץ לארגון שלי (פעיל)"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Outside the organisation"
 msgstr "מחוץ לארגון"
@@ -21757,6 +21763,12 @@ msgstr "הצע הגדרות חשבון"
 #, fuzzy
 msgid "Suggest Recipients"
 msgstr "הצע נמענים"
+
+#. interface
+#: crates/ui-egui/src/organisation.rs
+#, fuzzy
+msgid "Suggest people from my organisation's address list"
+msgstr "להציע אנשים מרשימת הכתובות של הארגון שלי"
 
 #. interface
 #: crates/ui-egui/src/spelling_dialog.rs
