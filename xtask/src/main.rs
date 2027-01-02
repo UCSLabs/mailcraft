@@ -58,7 +58,7 @@ commands:
                   `mailbox.accounts` are listed in xtask/account-list-readers.txt, to be brought down (#775)
   layers          enforce the crate dependency layering (docs/architecture.md)
   engine-parts    a part of the engine names only what is in the parts it stands on (docs/architecture.md); the older
-                  ties are listed in xtask/engine-ties.txt, which only gets shorter (#2688)
+                  ties are listed in xtask/engine-ties.txt, to be undone (#2688)
   workflows       no job of .github/workflows that holds signing material builds or runs what was built;
                   no `permissions: read-all`; curl only with `--proto =https` (docs/releasing.md)
   mobile          build, lint and test the Android app (needs the Android SDK, NDK, cargo-ndk); not part of `ci`

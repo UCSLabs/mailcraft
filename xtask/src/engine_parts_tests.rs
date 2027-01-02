@@ -104,6 +104,18 @@ fn what_only_tests_have_is_known_by_its_whole_condition_and_to_its_end() {
 }
 
 #[test]
+fn a_statement_only_tests_have_is_left_out_whole_and_nothing_after_it() {
+    for statement in [
+        "if on { a() } else if off { b() } else { crate::cmd::graph_up::walk() }",
+        "{ let x = 1; crate::cmd::graph_up::walk(x) }",
+        "for x in y { crate::cmd::graph_up::walk(x) }",
+    ] {
+        let text = format!("fn f() {{\n    #[cfg(test)]\n    {statement}\n    crate::session::end();\n}}");
+        assert_eq!(taken("cmd/mail.rs", &text), ["session::end"], "{statement}");
+    }
+}
+
+#[test]
 fn comments_strings_and_tests_take_nothing() {
     for text in [
         "/// As [`crate::cmd::graph_up::walk`].",

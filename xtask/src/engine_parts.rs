@@ -140,7 +140,7 @@ fn after_attributes(code: &str, mut from: usize) -> usize {
     }
 }
 
-/// Where what begins at `from` ends: after its `;` or its `{ … }`, or, for a field or an argument,
+/// Where what begins at `from` ends: after its `;` or its `{ … }` (an `if`'s last `else` included), or, for a field or an argument,
 /// at the `,` or the closing bracket after it. (A `let`, a `static` or a constant ends only at its
 /// `;`: what it is set to may have several `{ … }`.)
 fn item_end(code: &str, from: usize) -> usize {
@@ -149,6 +149,8 @@ fn item_end(code: &str, from: usize) -> usize {
     let after_pub = code.get(from..).unwrap_or_default().trim_start();
     let after_pub = after_pub.strip_prefix("pub").filter(|rest| rest.starts_with([' ', '(', '\n'])).map_or(after_pub, str::trim_start);
     let after_pub = after_pub.strip_prefix('(').and_then(|rest| rest.split_once(')')).map_or(after_pub, |(_, rest)| rest);
+    // (A `{ … }` by itself is no item: its first word is of something inside it.)
+    let after_pub = if after_pub.starts_with('{') { "" } else { after_pub };
     let mut words = after_pub.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|w| !w.is_empty());
     let word = words.next().unwrap_or_default();
     let is_item = matches!(
@@ -169,7 +171,14 @@ fn item_end(code: &str, from: usize) -> usize {
                 depth += 1;
             }
             '}' | ')' | ']' if depth == 0 => return at,
-            '}' if depth == 1 && !to_semicolon && !of_a_type => return at + 1,
+            '}' if depth == 1 && !to_semicolon && !of_a_type => {
+                let rest = code.get(at + 1..).unwrap_or_default().trim_start();
+                let goes_on = word == "if" && rest.strip_prefix("else").is_some_and(|rest| rest.starts_with(|c: char| c.is_whitespace() || c == '{'));
+                if !goes_on {
+                    return at + 1;
+                }
+                depth = 0;
+            }
             '}' | ')' | ']' => depth -= 1,
             ';' if depth == 0 => return at + 1,
             // (`HashMap<String, u8>`: a `<` right after a name or a `::` opens what a type is given.)
@@ -471,7 +480,7 @@ pub fn run(root: &Path) -> Result<(), String> {
         errors.push(format!("say why after the `#` in {LIST}:\n  {}", unsaid.join("\n  ")));
     }
     if !new.is_empty() {
-        let first = new.first().map_or(String::new(), |t| t.listed());
+        let lines: Vec<String> = new.iter().map(|t| t.listed()).collect();
         let new: Vec<String> = new
             .iter()
             .map(|t| {
@@ -486,10 +495,10 @@ pub fn run(root: &Path) -> Result<(), String> {
              - move the function or type to the file of what it is about, in the lower part (a small helper most often)\n  \
              - move your code up, to the part that knows both\n  \
              - hand the value in from above, instead of fetching it from there\n\
-             Code that moved to another file takes its line in {LIST} along. Where none of these fits, add a line with\n\
-             the reason, and say so in the pull request, whose review decides on it: `{}  # why`",
+             Code that moved to another file takes its line in {LIST} along. Where none of these fits, add its line with\n\
+             the reason after a `#`, and say so in the pull request, whose review decides on it:\n  {}",
             new.join("\n  "),
-            first
+            lines.join("\n  ")
         ));
     }
     if !gone.is_empty() {
