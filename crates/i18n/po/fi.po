@@ -15191,8 +15191,8 @@ msgstr "Vanhempi sähköposti kuukausittain ja vuosittain"
 msgid "Oldest on top"
 msgstr "Vanhimmat ylimpänä"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
 msgstr "Päällä"
@@ -30140,6 +30140,13 @@ msgstr "enintään 200 viestiä voidaan välittää yhdessä"
 #, fuzzy
 msgid "attachment {index} isn't an attached message"
 msgstr "liite {index} ei ole viesti"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "before a month and a day"
+msgid "On"
+msgstr "Päivänä"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

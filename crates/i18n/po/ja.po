@@ -15162,11 +15162,11 @@ msgstr "古いメールを月と年でまとめる"
 msgid "Oldest on top"
 msgstr "古い順"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
-msgstr "日付:"
+msgstr "オン"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -30067,6 +30067,13 @@ msgstr "一緒に転送できるメッセージは最大 200 通です"
 #, fuzzy
 msgid "attachment {index} isn't an attached message"
 msgstr "{index} 番目の添付ファイルは添付メッセージではありません"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "before a month and a day"
+msgid "On"
+msgstr "日付:"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

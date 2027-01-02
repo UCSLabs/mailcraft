@@ -14685,11 +14685,11 @@ msgstr "Courrier plus ancien par mois et année"
 msgid "Oldest on top"
 msgstr "Plus anciens en haut"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
-msgstr "Le jour"
+msgstr "Activé"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -29490,6 +29490,13 @@ msgstr "200 messages au plus peuvent être transférés ensemble"
 #, fuzzy
 msgid "attachment {index} isn't an attached message"
 msgstr "la pièce jointe {index} n'est pas un message joint"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "before a month and a day"
+msgid "On"
+msgstr "Le jour"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

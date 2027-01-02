@@ -15214,8 +15214,8 @@ msgstr "Starší pošta podle měsíce a roku"
 msgid "Oldest on top"
 msgstr "Nejstarší nahoře"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
 msgstr "Zapnuto"
@@ -30211,6 +30211,13 @@ msgstr "najednou lze přeposlat nejvýše 200 zpráv"
 #, fuzzy
 msgid "attachment {index} isn't an attached message"
 msgstr "příloha {index} není přiložená zpráva"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "before a month and a day"
+msgid "On"
+msgstr "Dne"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

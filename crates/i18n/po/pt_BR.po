@@ -15187,8 +15187,8 @@ msgstr "E-mails mais antigos por mês e ano"
 msgid "Oldest on top"
 msgstr "Mais antigas no topo"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
 msgstr "Ativado"
@@ -30139,6 +30139,13 @@ msgstr "no máximo 200 mensagens podem ser encaminhadas juntas"
 #, fuzzy
 msgid "attachment {index} isn't an attached message"
 msgstr "o anexo {index} não é uma mensagem anexada"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "before a month and a day"
+msgid "On"
+msgstr "No dia"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

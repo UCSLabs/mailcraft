@@ -15166,8 +15166,8 @@ msgstr "Régebbi levelek hónap és év szerint"
 msgid "Oldest on top"
 msgstr "A legrégebbi a tetején"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
 msgstr "Be"
@@ -30102,6 +30102,13 @@ msgstr "legfeljebb 200 üzenet küldhető együtt"
 #, fuzzy
 msgid "attachment {index} isn't an attached message"
 msgstr "a(z) {index}. melléklet nem csatolt üzenet"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "before a month and a day"
+msgid "On"
+msgstr "Ekkor:"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

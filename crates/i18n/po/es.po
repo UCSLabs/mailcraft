@@ -15174,11 +15174,11 @@ msgstr "Correo más antiguo por mes y año"
 msgid "Oldest on top"
 msgstr "Más antiguos arriba"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
-msgstr "El día"
+msgstr "Activado"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -30108,6 +30108,13 @@ msgstr "se pueden reenviar como máximo 200 mensajes juntos"
 #, fuzzy
 msgid "attachment {index} isn't an attached message"
 msgstr "el dato adjunto {index} no es un mensaje adjunto"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "before a month and a day"
+msgid "On"
+msgstr "El día"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

@@ -12595,8 +12595,8 @@ msgstr ""
 msgid "Oldest on top"
 msgstr ""
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 msgid "On"
 msgstr ""
 
@@ -25005,6 +25005,12 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/attached.rs
 msgid "attachment {index} isn't an attached message"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgctxt "before a month and a day"
+msgid "On"
 msgstr ""
 
 #. interface
