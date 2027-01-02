@@ -296,7 +296,14 @@ fn a_called_off_run_goes_back_as_the_turn_already_queued() {
             run.called_off = true;
             a.ews_extra.push(run);
         } else {
-            a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+            a.sync_rx = Some(crate::MailRun::Ews {
+                account,
+                opening: a.session.openings(),
+                browse: Some(4),
+                picks: Vec::new(),
+                caches: Vec::new(),
+                pieces: rx,
+            });
             a.sync_run = Some((account, None, true, false));
         }
         if completes {
