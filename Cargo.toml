@@ -46,6 +46,7 @@ mailcraft-engine = { path = "crates/engine" }
 mailcraft-mcp = { path = "crates/mcp" }
 mailcraft-control-key = { path = "crates/control-key" }
 mailcraft-host = { path = "crates/host" }
+mailcraft-host-run = { path = "crates/host-run" }
 mailcraft-ui-egui = { path = "crates/ui-egui" }
 
 # foundation

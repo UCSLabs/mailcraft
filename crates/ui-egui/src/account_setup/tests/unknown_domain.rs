@@ -31,7 +31,7 @@ fn a_legacy_outlook_custom_domain_discovers_outlook_and_starts_microsoft_sign_in
 
 /// What the host says when a server announces `LOGINDISABLED`, as it says it (#872).
 fn no_password() -> mailcraft_i18n::Text {
-    crate::host_said_tests::no_password_here()
+    mailcraft_host::answers::takes_no_password()
 }
 
 /// The password page for an address at a domain nobody knows.
@@ -164,7 +164,7 @@ fn a_server_s_own_reason_is_said_as_it_said_it_in_german_too() {
     let _language = crate::i18n::RestoreLanguage::hold();
     let mut a = app(false);
     a.execute("ui.language", json!({"language": "de"})).unwrap();
-    checks_said(&mut a, Some(Err(crate::host_said_tests::refused_with("Basic authentication is disabled."))));
+    checks_said(&mut a, Some(Err(mailcraft_host::answers::refused("Basic authentication is disabled."))));
     let mut h = unknown_domain(a);
     type_password(&mut h);
     press(&mut h, Key::Enter);

@@ -1,23 +1,11 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The Microsoft Graph run for one account: what the host is asked ([`GraphRequest`]) and what it
-//! brings back ([`GraphResult`]), both plain data that build for the browser, and the run itself
-//! (`graph`, native only: it needs sockets): send the Outbox, tell the server what changed in the
-//! calendar, read the mail (folders, delta, pages) as the request says, bring the calendar, the
-//! contacts, the categories, the working hours and the Favorites down. What to ask for and when is
+//! brings back ([`GraphResult`]), both plain data that build for the browser. The run itself
+//! (`mailcraft_host_run::graph`: it needs sockets) sends the Outbox, tells the server what changed
+//! in the calendar, reads the mail (folders, delta, pages) as the request says, and brings the
+//! calendar, the contacts, the categories, the working hours and the Favorites down. What to ask for and when is
 //! the engine's and the front end's; nothing of a message, an event or a contact is logged.
-
-#[cfg(not(target_arch = "wasm32"))]
-mod run;
-/// The seams the flow tests run the whole way through with a renewal of their own (a test's
-/// build only: `test-support`).
-#[cfg(all(not(target_arch = "wasm32"), any(test, feature = "test-support")))]
-pub use run::{
-    Renew, RenewContacts, RenewGroups, RenewSend, RenewSmtp, graph_in, graph_in_contacts, graph_in_with, graph_sending_smtp_with, graph_sending_with,
-    graph_with,
-};
-#[cfg(not(target_arch = "wasm32"))]
-pub use run::{graph, local_zone, open_by_address};
 
 use mailcraft_model::Id;
 

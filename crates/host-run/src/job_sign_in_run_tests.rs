@@ -19,9 +19,12 @@ use mailcraft_net::graph::standin::{StandIn, TOKEN};
 use mailcraft_net::oauth::GraphTokens;
 use serde_json::json;
 
-use crate::calendar_job::{CalendarAuth, CalendarJobs, CalendarPolled, calendar_request};
-use crate::graph::{GraphRequest, GraphResult, graph_in_with, graph_sending_with};
-use crate::tasks::{TasksJob, run_with};
+use mailcraft_host::calendar_job::{CalendarAuth, CalendarJobs, CalendarPolled, calendar_request};
+use mailcraft_host::graph::{GraphRequest, GraphResult};
+use mailcraft_host::tasks::TasksJob;
+
+use crate::graph::{graph_in_with, graph_sending_with};
+use crate::tasks::run_with;
 
 /// Wednesday 2026-10-14 16:00 UTC.
 const NOW: i64 = 1_791_993_600;
@@ -121,7 +124,7 @@ fn plan_with_meeting(s: &mut Session, account: Id) -> CalendarPlan {
 
 /// Run the calendar job `plan` says through the Graph run against the stand-in, every renewal
 /// naming `who`, and poll its answer.
-fn run_calendar(s: &mut Session, plan: &CalendarPlan, who: &'static str) -> Box<crate::calendar_job::CalendarAnswer> {
+fn run_calendar(s: &mut Session, plan: &CalendarPlan, who: &'static str) -> Box<mailcraft_host::calendar_job::CalendarAnswer> {
     let mut jobs = CalendarJobs::default();
     let started = jobs.start(s, plan, auth(), 1_000.0, |req: GraphRequest| {
         let (tx, rx) = channel();

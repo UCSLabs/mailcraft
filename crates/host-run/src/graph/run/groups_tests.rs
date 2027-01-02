@@ -25,8 +25,8 @@ use mailcraft_net::oauth::{Endpoints, GraphTokens};
 use serde_json::json;
 
 use super::groups::RenewGroups;
-use crate::calendar_job::{CalendarAuth, CalendarJobs, CalendarPolled, take_answer};
 use crate::graph::{GraphRequest, GraphResult, graph_in_with};
+use mailcraft_host::calendar_job::{CalendarAuth, CalendarJobs, CalendarPolled, take_answer};
 
 const OWNER: &str = "ada@example.org";
 const TEAM: &str = "team@example.org";

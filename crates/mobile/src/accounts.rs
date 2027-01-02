@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(test)]
 use std::sync::{Mutex, PoisonError};
 
-use mailcraft_host::signin::{
+use mailcraft_host_run::signin::{
     self, Checked, Ending, Endpoints, FavoritesRefusal, NetError, Page, Permission as NetPermission, Resource, Standing, Why, admin_consent_url,
     permission_endpoints,
 };
@@ -174,7 +174,7 @@ fn not_granted(reason: &str) -> PermissionOutcome {
 impl Core {
     /// Run a sign-in on the page on a thread of its own, which waits as long as the owner takes
     /// (five minutes at most), and give what it came to. The page and the waiting are the host's
-    /// (`mailcraft_host::signin`); this only lends it a thread and an answer to wait for.
+    /// (`mailcraft_host_run::signin`); this only lends it a thread and an answer to wait for.
     async fn page(&self, endpoints: Endpoints, hint: String, why: Why, cancel: Arc<AtomicBool>) -> Page {
         let armer = self.signins.host.armer();
         let landed = armer.arm();

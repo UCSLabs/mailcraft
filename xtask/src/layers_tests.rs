@@ -170,3 +170,18 @@ fn the_mailbox_adapter_uses_the_reader_and_not_the_other_way() {
     let v = check(&[c("mailcraft-ber", &[("mailcraft-time", Normal, true)])]);
     assert!(matches!(&v[..], [Violation::StandaloneHasWorkspaceDep { .. }]), "{v:?}");
 }
+
+#[test]
+fn the_window_and_its_host_do_without_the_network() {
+    let net = c("mailcraft-net", &[]);
+    for kind in [Normal, Dev] {
+        let v = check(&[net.clone(), c("mailcraft-host", &[("mailcraft-net", kind, true)])]);
+        assert!(matches!(&v[..], [Violation::ReachesNet { .. }]), "{v:?}");
+    }
+    // By way of another crate too; that one's tests are its own.
+    let window = c("mailcraft-ui-egui", &[("mailcraft-ews", Normal, true)]);
+    let v = check(&[net.clone(), window.clone(), c("mailcraft-ews", &[("mailcraft-net", Dev, true)])]);
+    assert!(!v.iter().any(|v| matches!(v, Violation::ReachesNet { .. })), "{v:?}");
+    let v = check(&[net, window, c("mailcraft-ews", &[("mailcraft-net", Normal, true)])]);
+    assert!(v.contains(&Violation::ReachesNet { krate: "mailcraft-ui-egui".into(), by: "mailcraft-ews".into() }), "{v:?}");
+}

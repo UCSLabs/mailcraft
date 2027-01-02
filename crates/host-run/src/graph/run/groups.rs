@@ -202,7 +202,7 @@ fn read(
     // A sign-in that names somebody else reads nothing: the job's, or the one renewed for groups
     // (logged without naming anybody).
     let foreign = |tokens: Option<&mailcraft_model::sync::Tokens>| {
-        ask.signer.as_ref().is_some_and(|s| crate::job_sign_in::foreign_sign_in(s, tokens).is_some())
+        ask.signer.as_ref().is_some_and(|s| mailcraft_host::job_sign_in::foreign_sign_in(s, tokens).is_some())
     };
     // (The newest refresh token there is: the job's own, when it got one.)
     let refresh = out.tokens.as_ref().map(|t| t.refresh.clone()).filter(|r| !r.is_empty()).unwrap_or_else(|| ask.refresh.clone().into());

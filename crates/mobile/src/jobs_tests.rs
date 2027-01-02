@@ -17,7 +17,7 @@ use serde_json::json;
 
 use mailcraft_engine::Session;
 use mailcraft_host::secrets::secret_key;
-use mailcraft_host::sync::SendReceive;
+use mailcraft_host_run::sync::send_receive_with;
 
 use crate::fake_tests::{FakePlatform, block_on};
 use crate::jobs::Runners;
@@ -293,8 +293,7 @@ fn an_account_held_when_the_core_opens_is_left_out_from_the_first_wake() {
     let platform = FakePlatform::new();
     platform.secrets.kept.lock().unwrap().push((key, "stored-refresh".to_string()));
     // The app's saved "Not now" (and an account that has gone since) given as the core opens.
-    let core =
-        Core::start_stored(platform, move |_| session, SendReceive::with_runner(move |req| runner(req)), None, &[account, account + 99]).unwrap();
+    let core = Core::start_stored(platform, move |_| session, send_receive_with(move |req| runner(req)), None, &[account, account + 99]).unwrap();
     // Held before the driver's first wake: nothing the app says later can be too late.
     assert!(core.sync.lock().sr.held(account));
     let seen = Arc::new(Seen::default());

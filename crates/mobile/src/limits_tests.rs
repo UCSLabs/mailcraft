@@ -88,7 +88,7 @@ fn with_mail(days_ago: &[i64]) -> Session {
 #[test]
 fn a_phone_opened_with_years_of_headers_is_thinned_to_its_window_between_runs() {
     let platform = crate::fake_tests::FakePlatform::new();
-    let core = crate::Core::start_with(platform, || with_mail(&[1, 10, 100, 1000]), mailcraft_host::sync::SendReceive::new()).unwrap();
+    let core = crate::Core::start_with(platform, || with_mail(&[1, 10, 100, 1000]), mailcraft_host_run::sync::send_receive()).unwrap();
     let sync = core.sync.clone();
     let subjects = crate::fake_tests::block_on(core.call(move |s| {
         sync.tick(s);

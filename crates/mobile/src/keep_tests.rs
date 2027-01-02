@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use mailcraft_engine::Session;
 use mailcraft_host::graph::{GraphRequest, GraphResult};
 use mailcraft_host::secrets::secret_key;
-use mailcraft_host::sync::SendReceive;
+use mailcraft_host_run::sync::{send_receive, send_receive_with};
 use mailcraft_model::{Address, FolderKind, Message};
 use serde_json::json;
 
@@ -81,7 +81,7 @@ fn open(dir: &Dir) -> Arc<Core> {
             s.prefs.sync_minutes = 0;
             s
         },
-        SendReceive::new(),
+        send_receive(),
         Some(dir.path().to_string()),
         &[],
     )
@@ -215,7 +215,7 @@ fn the_sending_mark_is_on_disk_before_the_send_job_starts() {
             s.prefs.sync_minutes = 0;
             s
         },
-        SendReceive::with_runner(move |req| runner(req)),
+        send_receive_with(move |req| runner(req)),
         Some(dir.path().to_string()),
         &[],
     )

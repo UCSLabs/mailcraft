@@ -22,6 +22,18 @@ use crate::secrets::{SecretError, SecretStore, secret_key};
 use crate::sync::{Adopted, Context, Left, SendReceive, Step, Taken};
 use crate::{Host, Platform, init};
 
+impl SendReceive {
+    /// A state whose Graph runs are done as `runner` says; no test here runs an account over IMAP.
+    pub(crate) fn with_runner(runner: impl Fn(GraphRequest) -> GraphResult + Send + Sync + 'static) -> Self {
+        SendReceive::new(runner, |_| panic!("a mail server was asked"))
+    }
+
+    /// A state no test here starts a run of.
+    pub(crate) fn asking_nobody() -> Self {
+        SendReceive::with_runner(|_| panic!("Microsoft was asked"))
+    }
+}
+
 struct Quiet;
 impl Platform for Quiet {}
 
@@ -174,7 +186,7 @@ fn a_refused_sign_in_asks_the_owner_again_and_an_account_of_another_kind_is_the_
     assert_eq!(until_over(&mut sr, &mut s, &c), Taken::SignInAgain { account: id, consent: false, errors: Vec::new() });
 
     let (mut imap, _) = session(AccountKind::Jmap);
-    let mut sr = SendReceive::new();
+    let mut sr = SendReceive::asking_nobody();
     assert!(matches!(sr.what_to_run(&h, &mut imap, &c), Step::Unsupported { kind: AccountKind::Jmap, .. }));
 }
 
@@ -183,7 +195,7 @@ fn without_auto_sync_nothing_starts_by_itself_and_a_new_mailbox_forgets_the_old_
     let (mut s, _) = session(AccountKind::Microsoft);
     let store = Store::default();
     s.driver.set_auto_sync(false);
-    let mut sr = SendReceive::new();
+    let mut sr = SendReceive::asking_nobody();
     let h = host();
     assert!(matches!(sr.what_to_run(&h, &mut s, &ctx(&store, 10_000.0)), Step::Idle));
     assert_eq!(format!("{sr:?}"), "SendReceive { running: None, .. }");
@@ -242,7 +254,7 @@ fn an_unconfirmed_mailbox_starts_nothing_reads_and_keeps_no_secret_and_refuses_a
 fn a_sign_in_handed_in_is_kept_reported_and_refused_for_another_person() {
     let (mut s, id) = session(AccountKind::Microsoft);
     let store = Store::default();
-    let mut sr = SendReceive::new();
+    let mut sr = SendReceive::asking_nobody();
     let c = ctx(&store, 10_000.0);
     let theirs = Tokens { refresh: "theirs".into(), email: "you@example.org".into(), ..Default::default() };
     assert_eq!(sr.adopt_tokens(&s, &c, id, theirs), Adopted::WrongPerson);
@@ -360,7 +372,7 @@ fn a_busy_calendar_job_makes_the_account_wait_and_another_kind_is_the_front_ends
 
     // An account of another kind is handed back and not left out: the front end runs it.
     let (mut imap, other) = session(AccountKind::Jmap);
-    let mut sr = SendReceive::new();
+    let mut sr = SendReceive::asking_nobody();
     let c = ctx(&store, 10_000.0);
     assert!(matches!(sr.what_to_run(&h, &mut imap, &c), Step::Unsupported { account, .. } if account == other));
     assert!(imap.sync_progress.accounts.iter().any(|r| r.account == other), "its row is the front end's to settle");
@@ -429,7 +441,7 @@ fn an_explicit_stop_after_a_call_off_never_puts_the_run_back() {
 #[test]
 fn a_sign_in_that_could_not_be_noted_for_removal_is_not_written() {
     let (mut s, id, store) = one_with_a_sign_in();
-    let mut sr = SendReceive::new();
+    let mut sr = SendReceive::asking_nobody();
     sr.fill_written(1000);
     let before = store.0.lock().unwrap().len();
     let c = ctx(&store, 1.0);
@@ -458,7 +470,7 @@ fn a_refresh_token_another_job_got_is_kept_and_leaves_the_mail_token_alone() {
     let store = Store::default();
     let key = secret_key("refresh", s.mailbox.account(id).unwrap());
     let c = ctx(&store, 10_000.0);
-    let mut sr = SendReceive::new();
+    let mut sr = SendReceive::asking_nobody();
     let mail = Tokens { access: "mail-access".into(), refresh: "first".into(), expires_at: 9_999, ..Default::default() };
     assert_eq!(sr.adopt_tokens(&s, &c, id, mail), Adopted::Kept);
     // The calendar's or the to-dos' job renewed the sign-in for itself.
@@ -472,7 +484,7 @@ fn a_refresh_token_another_job_got_is_kept_and_leaves_the_mail_token_alone() {
     assert_eq!(sr.adopt_refresh(&s, &c, id, &other), Adopted::WrongPerson);
     assert_eq!(sr.refresh_for(&s, &c, id).as_deref(), Some("second"));
     // With no session token yet, the next mail job renews one with it.
-    let mut fresh = SendReceive::new();
+    let mut fresh = SendReceive::asking_nobody();
     assert_eq!(fresh.adopt_refresh(&s, &c, id, &theirs), Adopted::Kept);
     assert!(matches!(fresh.mail_access(&s, &c, id), Some(crate::fetch::Access::Renew { refresh, .. }) if refresh == "second"));
 }
@@ -482,7 +494,7 @@ fn an_account_held_back_is_in_no_round_until_let_go() {
     let mut s = Session::at(mailcraft_model::Mailbox::with_local_account("", ""), 1_791_993_600, 0);
     let added = s.run("account.add", &serde_json::json!({"email": "ada@example.org", "kind": "microsoft"})).unwrap();
     let a = added["id"].as_u64().unwrap();
-    for mut sr in [SendReceive::default(), SendReceive::default().own_kinds_only()] {
+    for mut sr in [SendReceive::asking_nobody(), SendReceive::asking_nobody().own_kinds_only()] {
         assert!(sr.eligible(&s, a));
         sr.hold(a, true);
         assert!(sr.held(a) && !sr.eligible(&s, a));

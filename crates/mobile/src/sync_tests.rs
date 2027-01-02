@@ -12,7 +12,7 @@ use mailcraft_engine::Session;
 use mailcraft_engine::sync_driver::waiting_to_go;
 use mailcraft_host::graph::{GraphRequest, GraphResult};
 use mailcraft_host::secrets::secret_key;
-use mailcraft_host::sync::SendReceive;
+use mailcraft_host_run::sync::send_receive_with;
 use mailcraft_model::sync::{
     FolderListing, GraphFolder, GraphMailResult, GraphMessage, MessageChangeDone, MessageOutcome, MessagePage, ServerMessage, Tokens,
 };
@@ -39,7 +39,7 @@ fn session() -> Session {
 pub(crate) type Runner = dyn Fn(GraphRequest) -> GraphResult + Send + Sync;
 
 fn core_with(platform: Arc<FakePlatform>, make: impl FnOnce() -> Session + Send + 'static, runner: Arc<Runner>) -> Arc<Core> {
-    Core::start_with(platform, make, SendReceive::with_runner(move |req| runner(req))).unwrap()
+    Core::start_with(platform, make, send_receive_with(move |req| runner(req))).unwrap()
 }
 
 fn account_of(core: &Core) -> (u64, String) {
@@ -435,7 +435,7 @@ fn a_change_made_during_a_run_goes_within_seconds_of_its_end_however_the_looks_f
 fn a_wake_for_something_else_leaves_a_change_its_look() {
     let platform = FakePlatform::new();
     let host = mailcraft_host::init(Arc::new(Native { inner: platform.clone() })).unwrap();
-    let sync = SyncHost::new(host, platform, EventSink { queue: Queue::new() }, SendReceive::with_runner(|_| GraphResult::default()), None);
+    let sync = SyncHost::new(host, platform, EventSink { queue: Queue::new() }, send_receive_with(|_| GraphResult::default()), None);
     let began = Instant::now();
     let at = |ms: u64| sync.wait_after_wake_at(began + Duration::from_millis(ms));
     assert_eq!(at(0), IDLE_WAIT, "nothing changed");

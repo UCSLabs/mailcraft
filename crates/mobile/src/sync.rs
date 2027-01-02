@@ -216,9 +216,31 @@ impl Pacer {
     }
 }
 
+/// Send/Receive's state, whose runs go over the network unless it was made otherwise.
+pub(crate) struct Runs(SendReceive);
+
+impl Default for Runs {
+    fn default() -> Self {
+        Runs(mailcraft_host_run::sync::send_receive())
+    }
+}
+
+impl std::ops::Deref for Runs {
+    type Target = SendReceive;
+    fn deref(&self) -> &SendReceive {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Runs {
+    fn deref_mut(&mut self) -> &mut SendReceive {
+        &mut self.0
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Inner {
-    pub(crate) sr: SendReceive,
+    pub(crate) sr: Runs,
     /// The mailbox as it was while nothing ran, and as the run under way found it.
     idle_mark: Option<InboxMark>,
     run_mark: Option<InboxMark>,
@@ -404,7 +426,7 @@ impl SyncHost {
             platform,
             sink,
             started: Instant::now(),
-            inner: Mutex::new(Inner { sr, ..Default::default() }),
+            inner: Mutex::new(Inner { sr: Runs(sr), ..Default::default() }),
             busy: AtomicBool::new(false),
             rules_wait_ms: AtomicU64::new(0),
             remember: AtomicBool::new(true),

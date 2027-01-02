@@ -15,9 +15,12 @@ use mailcraft_model::{AccountKind, Mailbox, OAuth, OAuthProvider};
 use mailcraft_net::NetError;
 use mailcraft_net::oauth::GraphTokens;
 
-use crate::fetch::{Access, with_access_renewing};
-use crate::secrets::{SecretError, SecretStore, secret_key};
-use crate::sync::{Adopted, Context, SendReceive};
+use mailcraft_host::fetch::Access;
+use mailcraft_host::secrets::{SecretError, SecretStore, secret_key};
+use mailcraft_host::sync::{Adopted, Context};
+
+use crate::fetch::with_access_renewing;
+use crate::sync::send_receive;
 
 #[derive(Default)]
 struct Store(Mutex<HashMap<String, String>>);
@@ -61,7 +64,7 @@ fn ctx(store: &Store, now_s: i64) -> Context<'_> {
 fn a_job_uses_the_sessions_token_while_it_is_good_and_else_renews_from_the_refresh_token() {
     let (s, account) = session();
     let store = Store::default();
-    let mut sr = SendReceive::new().own_kinds_only();
+    let mut sr = send_receive().own_kinds_only();
     // Nothing to sign in with: no job.
     assert!(sr.mail_access(&s, &ctx(&store, 1_000), account).is_none());
 
@@ -90,7 +93,7 @@ fn no_job_gets_a_token_offline_unconfirmed_or_for_an_account_the_phone_doesnt_ru
     let (mut s, account) = session();
     let store = Store::default();
     store.set(&secret_key("refresh", s.mailbox.account(account).unwrap()), "stored-refresh").unwrap();
-    let mut sr = SendReceive::new().own_kinds_only();
+    let mut sr = send_receive().own_kinds_only();
     s.prefs.offline = true;
     assert!(sr.mail_access(&s, &ctx(&store, 1_000), account).is_none(), "Work Offline");
     s.prefs.offline = false;

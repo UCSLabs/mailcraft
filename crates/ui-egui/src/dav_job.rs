@@ -246,6 +246,42 @@ impl MailApp {
         true
     }
 
+    /// For a stand-in host (the desktop app's tests): one job for the calendar servers, as if it were due
+    /// now and nothing had failed before, with `password` as what `account`'s mail signs in with, and
+    /// its answer taken in. How long until the next is due (milliseconds).
+    #[doc(hidden)]
+    pub fn stand_in_dav_run(&mut self, account: Id, password: &str) -> f64 {
+        self.passwords.insert(account, password.into());
+        self.dav.next = 0.0;
+        self.dav.trouble.clear();
+        self.dav_tick();
+        self.dav_tick();
+        self.dav.next - now_ms()
+    }
+
+    /// For a stand-in host: a frame in which the next job is due, with what failed before still held to.
+    #[doc(hidden)]
+    pub fn stand_in_dav_frame(&mut self) {
+        self.dav.next = 0.0;
+        self.dav_tick();
+    }
+
+    /// For a stand-in host: a calendar server's own password given, or whether one is held still.
+    #[doc(hidden)]
+    pub fn stand_in_dav_password(&mut self, account: Id, origin: &str, given: Option<&str>) -> bool {
+        let of = (account, origin.to_string());
+        if let Some(password) = given {
+            self.dav_passwords.insert(of.clone(), password.into());
+        }
+        self.dav_passwords.contains_key(&of)
+    }
+
+    /// For a stand-in host: how long `account`'s servers are left alone yet (milliseconds).
+    #[doc(hidden)]
+    pub fn stand_in_dav_left_alone(&self, account: Id) -> f64 {
+        self.dav.trouble.get(&account).map_or(0.0, |(_, until)| *until - now_ms())
+    }
+
     /// Once a frame: take in a job that came back, and start the next when it is due.
     pub(crate) fn dav_tick(&mut self) {
         if !self.session.dav_enabled {

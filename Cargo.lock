@@ -3561,9 +3561,11 @@ dependencies = [
  "mailcraft-assuan",
  "mailcraft-charset",
  "mailcraft-control-key",
+ "mailcraft-dav",
  "mailcraft-engine",
  "mailcraft-ews",
  "mailcraft-host",
+ "mailcraft-host-run",
  "mailcraft-i18n",
  "mailcraft-jmap",
  "mailcraft-link",
@@ -3746,11 +3748,24 @@ dependencies = [
  "mailcraft-engine",
  "mailcraft-i18n",
  "mailcraft-model",
+ "mailcraft-time",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
+name = "mailcraft-host-run"
+version = "0.20.0"
+dependencies = [
+ "log",
+ "mailcraft-engine",
+ "mailcraft-host",
+ "mailcraft-i18n",
+ "mailcraft-model",
  "mailcraft-net",
  "mailcraft-proto",
  "mailcraft-time",
  "serde_json",
- "zeroize",
 ]
 
 [[package]]
@@ -3885,6 +3900,7 @@ dependencies = [
  "mailcraft-charset",
  "mailcraft-engine",
  "mailcraft-host",
+ "mailcraft-host-run",
  "mailcraft-html",
  "mailcraft-i18n",
  "mailcraft-link",
@@ -4084,7 +4100,6 @@ dependencies = [
  "image",
  "js-sys",
  "log",
- "mailcraft-dav",
  "mailcraft-engine",
  "mailcraft-host",
  "mailcraft-html",
@@ -4093,7 +4108,6 @@ dependencies = [
  "mailcraft-mime-model",
  "mailcraft-model",
  "mailcraft-names",
- "mailcraft-net",
  "mailcraft-print",
  "mailcraft-pst",
  "mailcraft-spell",
