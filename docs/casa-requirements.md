@@ -1,6 +1,6 @@
 # CASA and DASA: the security baseline
 
-> **Last reviewed:** 2026-12-22 · **Last updated:** 2026-12-23 · **Change:** minor · **Spec:** App Defense Alliance ASA-WG v2.2.0 (CASA, on OWASP ASVS 4.0.3, and DASA)
+> **Last reviewed:** 2026-12-22 · **Last updated:** 2027-01-02 · **Change:** minor · **Spec:** App Defense Alliance ASA-WG v2.2.0 (CASA, on OWASP ASVS 4.0.3, and DASA)
 
 This is MailCraft's security baseline: the 48 requirements of the App Defense Alliance's **Cloud
 Application Security Assessment (CASA)** and the 41 of its **Desktop Application Security
@@ -680,6 +680,32 @@ requirements by number.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2027-01-02 | patch | DASA-1.4.3 and DASA-1.7.1 evidence names a run of their Windows tests on a Windows 11 computer; no status changed |
+| 2027-01-01 | patch | CASA-5.1.5, DASA-1.4.3 and DASA-1.4.4 name the checks of NAT64 addresses, of the folder an agent may use and of what decoding a picture takes, with their tests; no status changed |
+| 2027-01-01 | patch | DASA-1.2.3 and DASA-1.3.2 name the exhaustive list of what goes with a mailbox or an account, the name a secret is kept under, now with the user's in it, and their tests; no status changed |
+| 2027-01-01 | patch | DASA-1.9.1: what goes in the shared temporary folder is in a private folder, with its tests and the check that keeps it so; no status changed |
+| 2027-01-01 | patch | CASA-5.2.1 and DASA-1.4.1 name the phones' tests for calendar files: read as calendars whatever their name, and added only after the owner's yes; DASA-1.4.1 names when that yes, and Send in a message another app started, count; no status changed |
+| 2027-01-01 | patch | CASA-2.4.1 evidence names what a mailbox file written elsewhere has waiting, and its rules, which need the owner's own yes; no status changed |
+| 2027-01-01 | patch | DASA-1.7.1: connections without the key are bounded and never keep the owner's out |
+| 2027-01-01 | patch | DASA-1.7.1, DASA-1.7.2 and M11: a later start has the window prove itself before it hands anything over |
+| 2027-01-01 | patch | CASA-4.1.4: nothing opened from an encryption that can't tell a change has a link that leads anywhere; no status changed |
+| 2027-01-01 | patch | DASA-1.7.1: what holds for the bridge and a later start among many connections, memory before the key, and whose the address file is |
+| 2027-01-01 | patch | CASA-2.4.1: an agent's question shows every param of its call whole, in words or as it came, or is refused, and names every server and rule destination; no status changed |
+| 2027-01-01 | patch | CASA-2.4.1, CASA-3.1.1, DASA-1.4.1: an agent's question names what it is about and what its command takes by itself, its yes holds to what the messages said, and where the data ends up decides what is asked; no status changed |
+| 2027-01-01 | patch | CASA-2.4.1 and CASA-3.1.1: the wait before an agent's question takes an answer, the reads an agent is let through to meanwhile, the time a no holds, and that each question of the window's own holds an agent and that its answer is for what it asked about, that by default an agent opens only dialogs that change nothing, that what it wrote or changed is asked about before the keyboard mails it and its own input mails nothing unasked, and the lists of settings and pages an agent is given, named as evidence |
+| 2027-01-01 | patch | DASA-1.2.2: the copy saved before a switch to Microsoft Graph and a change of the mailbox's form wait for each other, and an unfinished copy is removed later; no status changed (#3335) |
+| 2026-12-30 | patch | DASA-1.4.3: a link left beside a mailbox, or put in the place of an open one, is not followed |
+| 2026-12-30 | patch | CASA-2.4.1, DASA-1.4.1 and DASA-1.10.1: an agent's commands leave the fields for a secret, and their keyboard, as they are, and the group of the recovery key typed back is dots while a picture is taken |
+| 2026-12-29 | patch | #3374: DASA-1.4.1 counts the `share` fuzz target; no status changed |
+| 2026-12-28 | patch | #3337: DASA-1.5.2 says an MSI install is in Program Files unless an administrator chose another folder, which an update keeps |
+| 2026-12-28 | patch | #1875: DASA-1.6.3 evidence says the MSI's Start menu shortcut is not advertised and what `windows-smoke` checks of it; no status changed |
+| 2026-12-27 | minor | #2353: CASA-3.1.1 says what `Group.ReadWrite.All` (writing to the calendars of groups the owner opened and belongs to) and `User.Read` (checking that membership) are used for, that they are asked for only for a group's calendar and never on a sign-in's page, and that without them the calendar stays read-only, its changes waiting on this computer |
+| 2026-12-27 | patch | #3373: CASA-4.1.3 names Digest sign-in at a calendar or contacts server, whose MD5 the server asks for; no status changed |
+| 2026-12-26 | minor | CASA-4.1.1 and DASA-1.1.1 evidence: the signed revocation lists Android fetches over plain `http`; the owner's exception for them, until 2027-06-30; no status changed |
+| 2026-12-24 | patch | CASA-2.4.1 says that an agent's question names the clock its times are by when it isn't this computer's own, and that the yes holds only by the time zones it was asked by |
+| 2026-12-24 | patch | #2804: DASA-1.3.2 names where a refused mail password is dealt with, now shared with the phones; no status changed |
+| 2026-12-23 | patch | 6.6.1 names the key the browser build keeps beside a mailbox from a file whose servers aren't confirmed yet |
+| 2026-12-23 | patch | CASA-3.1.1 names the test that no command an agent runs puts anything where other people read it without the owner's yes |
 | 2026-12-23 | minor | CASA-6.1.1 evidence: Dependabot opens one grouped pull request for actions and none for crates: its alerts cover crates, not actions pinned by SHA |
 | 2026-12-23 | patch | V15: a contributor's runs of v0.18.0 on Windows with two accounts, with a mailbox and the program's named objects, in CASA-3.1.2, DASA-1.7.1, DASA-1.7.2, DASA-1.9.1 and DASA-2.3.1, with what each still waits for; no status changed |
 | 2026-12-23 | patch | DASA-1.2.1 and DASA-1.3.2: tests that a store which is shut keeps the settings' key, and that no sealing key is taken for a sign-in |
@@ -695,6 +721,8 @@ requirements by number.
 | 2026-12-22 | patch | DASA-1.2.1: a test that settings sealed with a key the store has not got are kept |
 | 2026-12-22 | patch | CASA-2.2.1, CASA-4.1.1, DASA-1.1.1, DASA-1.2.2 and DASA-1.6.3: evidence follows the review of #3159 (administrator approval, when plain `http` is offered, what stays after encrypting, the GPG rehearsal); no status changed |
 | 2026-12-20 | patch | Before you raise a pull request: an Owner row lowered to Gap counts as erosion too |
+| 2026-12-19 | patch | 6.3.1 and M11: the MCP bridge's challenge is bound to the connection it is asked on |
+| 2026-12-19 | patch | 3.1.1 says what an agent's Safe command puts among the contacts or the sent mail earns no trust, for pictures or for the sender and send warnings, takes none away, and that an agent asks before it changes the sent mail or contacts a server keeps |
 | 2026-12-19 | patch | GHSA-m8gv-9w82-whgj: DASA-1.3.2 says a token a background job renewed is kept only while the account's sign-in is still the one the job started with |
 | 2026-12-19 | minor | Before you raise a pull request: whoever raises it checks it against this list first and is responsible for it not eroding the floor; what counts as erosion |
 | 2026-12-19 | minor | #984: the CASA assessment passed at AL1 in December 2026, revalidation due December 2027; the gaps stay open |
