@@ -22536,7 +22536,7 @@ msgid "The GNOME account is unavailable."
 msgstr "GNOME アカウントは使用できません。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The Microsoft 365 group's calendar \"{name}\" can only be read for now, for one of these reasons: your organisation's administrator hasn't allowed MailCraft to change groups (Group.ReadWrite.All) or your organisation asks for a further step of signing in first, this account isn't a member of the group, or whether it is couldn't be checked just now. It is checked again with the next look at the calendars."
 msgstr "Microsoft 365 グループの予定表「{name}」は現在読み取り専用です。理由は次のいずれかです: 組織の管理者が MailCraft にグループの変更 (Group.ReadWrite.All) を許可していない、または組織が先に追加のサインイン手順を求めている、このアカウントがグループのメンバーではない、またはメンバーかどうかを今は確認できなかった。次に予定表を確認するときに再度確認されます。"
@@ -22758,42 +22758,42 @@ msgid "The calendar \"{name}\" can only be read: calendar servers are only used 
 msgstr "予定表「{name}」は読み取り専用です。予定表サーバーはデスクトップ アプリでのみ使用され、オフにして起動した場合は使用されません。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" can only be read: its owner hasn't let this account change it."
 msgstr "予定表「{name}」は読み取り専用です。所有者がこのアカウントに変更を許可していません。"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is a copy of one on the web: it can only be read here."
 msgstr "予定表「{name}」は Web 上の予定表のコピーなので、ここでは読み取り専用です。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 msgid "The calendar \"{name}\" is a public folder, which is only read: it can't be changed from here."
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
 msgstr "予定表「{name}」は JMAP サーバー上にあります。このバージョンでは読み取りはできますが、変更の送信にはまだ対応していません。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet."
 msgstr "予定表「{name}」は予定表サーバー上にあります。このバージョンではその変更をまだ送信できません。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
 msgstr "予定表サーバー上の予定表「{name}」は読み取り専用です。サーバーがこのアカウントに変更を許可していません。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" only shows when its owner is busy: this account can't change it."
 msgstr "予定表「{name}」は所有者の予定あり時間のみを表示するため、このアカウントでは変更できません。"
@@ -25016,7 +25016,7 @@ msgid "The shared mailbox opened through it is removed from this device too."
 msgstr "これを通じて開いた共有メールボックスも、このデバイスから削除されます。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The shared mailbox's calendar \"{name}\" only shows when its owner is busy: this account can't change it."
 msgstr "共有メールボックスの予定表「{name}」は所有者の予定あり時間のみを表示するため、このアカウントでは変更できません。"
@@ -25793,7 +25793,7 @@ msgid "This account may not use its to-dos through Microsoft Graph"
 msgstr "このアカウントは Microsoft Graph 経由で To Do を使用できません"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "このアカウントは、共有メールボックスの予定表「{name}」を読み取ることしかできません。メールボックスの所有者が編集権限を付与していないか、まだ読み取られていません。"

@@ -22604,7 +22604,7 @@ msgid "The GNOME account is unavailable."
 msgstr "Účet GNOME je nedostupný."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The Microsoft 365 group's calendar \"{name}\" can only be read for now, for one of these reasons: your organisation's administrator hasn't allowed MailCraft to change groups (Group.ReadWrite.All) or your organisation asks for a further step of signing in first, this account isn't a member of the group, or whether it is couldn't be checked just now. It is checked again with the next look at the calendars."
 msgstr "Kalendář skupiny Microsoft 365 „{name}“ lze zatím jen číst, z jednoho z těchto důvodů: správce vaší organizace nepovolil aplikaci MailCraft měnit skupiny (Group.ReadWrite.All) nebo vaše organizace nejprve vyžaduje další krok přihlášení, tento účet není členem skupiny, nebo se teď nepodařilo ověřit, zda jím je. Znovu se to ověří při příštím načtení kalendářů."
@@ -22826,42 +22826,42 @@ msgid "The calendar \"{name}\" can only be read: calendar servers are only used 
 msgstr "Kalendář \"{name}\" lze jen číst: kalendářové servery se používají jen v aplikaci pro počítač, a ne když je spuštěna bez nich."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" can only be read: its owner hasn't let this account change it."
 msgstr "Kalendář „{name}“ lze jen číst: vlastník tomuto účtu nedovolil ho měnit."
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is a copy of one on the web: it can only be read here."
 msgstr "Kalendář „{name}“ je kopie kalendáře na webu: zde ho lze jen číst."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 msgid "The calendar \"{name}\" is a public folder, which is only read: it can't be changed from here."
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
 msgstr "Kalendář \"{name}\" je na serveru JMAP: tato verze ho čte, ale zatím do něj nemůže odesílat změny."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet."
 msgstr "Kalendář \"{name}\" je na kalendářovém serveru: tato verze mu zatím nemůže tuto změnu odeslat."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
 msgstr "Kalendář \"{name}\" na kalendářovém serveru je jen pro čtení: server tomuto účtu změny nedovoluje."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" only shows when its owner is busy: this account can't change it."
 msgstr "Kalendář „{name}“ ukazuje jen, kdy je vlastník zaneprázdněn: tento účet ho nemůže měnit."
@@ -25108,7 +25108,7 @@ msgid "The shared mailbox opened through it is removed from this device too."
 msgstr "Z tohoto zařízení se odebere i sdílená poštovní schránka, která byla přes něj otevřena."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The shared mailbox's calendar \"{name}\" only shows when its owner is busy: this account can't change it."
 msgstr "Kalendář sdílené poštovní schránky „{name}“ ukazuje jen, kdy je vlastník zaneprázdněn: tento účet ho nemůže měnit."
@@ -25891,7 +25891,7 @@ msgid "This account may not use its to-dos through Microsoft Graph"
 msgstr "Tento účet nesmí používat své úkoly přes Microsoft Graph"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "Tento účet smí kalendář sdílené poštovní schránky „{name}“ jen číst: vlastník poštovní schránky mu nedal práva k úpravám (nebo se ještě nenačetla)."

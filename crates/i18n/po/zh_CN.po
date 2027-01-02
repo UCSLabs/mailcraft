@@ -22525,7 +22525,7 @@ msgid "The GNOME account is unavailable."
 msgstr "GNOME 帐户不可用。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The Microsoft 365 group's calendar \"{name}\" can only be read for now, for one of these reasons: your organisation's administrator hasn't allowed MailCraft to change groups (Group.ReadWrite.All) or your organisation asks for a further step of signing in first, this account isn't a member of the group, or whether it is couldn't be checked just now. It is checked again with the next look at the calendars."
 msgstr "Microsoft 365 组的日历“{name}”目前只能读取，原因是以下之一：你的组织管理员尚未允许 MailCraft 更改组（Group.ReadWrite.All），或者你的组织要求先完成额外的登录步骤、此账户不是该组的成员，或者暂时无法检查它是否为成员。下次查看日历时会再次检查。"
@@ -22747,42 +22747,42 @@ msgid "The calendar \"{name}\" can only be read: calendar servers are only used 
 msgstr "日历“{name}”只能读取：日历服务器仅在桌面应用中使用，并且在关闭它们启动时不使用。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" can only be read: its owner hasn't let this account change it."
 msgstr "日历“{name}”为只读：其所有者尚未允许此账户修改。"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is a copy of one on the web: it can only be read here."
 msgstr "日历“{name}”是网络上某个日历的副本：在此只能读取。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 msgid "The calendar \"{name}\" is a public folder, which is only read: it can't be changed from here."
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
 msgstr "日历\"{name}\"位于 JMAP 服务器上：此版本可以读取它，但还不能向其发送更改。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet."
 msgstr "日历“{name}”位于日历服务器上：此版本暂时无法向其发送该更改。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
 msgstr "日历服务器上的日历“{name}”为只读：服务器不允许此帐户更改它。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" only shows when its owner is busy: this account can't change it."
 msgstr "日历“{name}”仅显示所有者的忙闲状态；此账户无法更改该日历。"
@@ -25005,7 +25005,7 @@ msgid "The shared mailbox opened through it is removed from this device too."
 msgstr "通过此账户打开的共享邮箱也会从此设备中移除。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The shared mailbox's calendar \"{name}\" only shows when its owner is busy: this account can't change it."
 msgstr "共享邮箱的日历“{name}”仅显示所有者的忙闲状态；此账户无法更改该日历。"
@@ -25782,7 +25782,7 @@ msgid "This account may not use its to-dos through Microsoft Graph"
 msgstr "此账户无权通过 Microsoft Graph 使用待办事项"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "此账户只能查看共享邮箱的日历“{name}”：邮箱所有者尚未授予编辑权限，或权限信息尚未读取。"

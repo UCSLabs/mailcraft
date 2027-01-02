@@ -22538,7 +22538,7 @@ msgid "The GNOME account is unavailable."
 msgstr "A GNOME-fiók nem érhető el."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The Microsoft 365 group's calendar \"{name}\" can only be read for now, for one of these reasons: your organisation's administrator hasn't allowed MailCraft to change groups (Group.ReadWrite.All) or your organisation asks for a further step of signing in first, this account isn't a member of the group, or whether it is couldn't be checked just now. It is checked again with the next look at the calendars."
 msgstr "A(z) „{name}” Microsoft 365-csoportnaptár egyelőre csak olvasható, az alábbi okok egyike miatt: a szervezet rendszergazdája nem engedélyezte a MailCraftnak a csoportok módosítását (Group.ReadWrite.All), vagy a szervezet előbb egy további bejelentkezési lépést kér, a fiók nem tagja a csoportnak, vagy most nem sikerült ellenőrizni, hogy tagja-e. A naptárak következő lekérésekor ez újra ellenőrzésre kerül."
@@ -22760,42 +22760,42 @@ msgid "The calendar \"{name}\" can only be read: calendar servers are only used 
 msgstr "A(z) \"{name}\" naptár csak olvasható: a naptárkiszolgálókat csak az asztali alkalmazás használja, és az sem, ha nélkülük indították."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" can only be read: its owner hasn't let this account change it."
 msgstr "A(z) „{name}” naptár csak olvasható. A tulajdonosa nem adott szerkesztési engedélyt ehhez a fiókhoz."
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is a copy of one on the web: it can only be read here."
 msgstr "A(z) „{name}” naptár egy weben lévő naptár másolata: itt csak olvasható."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 msgid "The calendar \"{name}\" is a public folder, which is only read: it can't be changed from here."
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
 msgstr "A(z) \"{name}\" naptár egy JMAP-kiszolgálón van: ez a verzió olvassa, de még nem tud módosításokat küldeni rá."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet."
 msgstr "A(z) \"{name}\" naptár egy naptárkiszolgálón van: ez a verzió még nem tudja elküldeni neki ezt a módosítást."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
 msgstr "A naptárkiszolgálón lévő \"{name}\" naptár csak olvasható: a kiszolgáló nem engedi, hogy ez a fiók módosítsa."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" only shows when its owner is busy: this account can't change it."
 msgstr "A(z) „{name}” naptár csak a tulajdonos foglaltságát mutatja. Ebből a fiókból nem szerkeszthető."
@@ -25030,7 +25030,7 @@ msgid "The shared mailbox opened through it is removed from this device too."
 msgstr "A megosztott postafiókát is eltávolítják ebből az eszközből."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The shared mailbox's calendar \"{name}\" only shows when its owner is busy: this account can't change it."
 msgstr "A megosztott postafiók „{name}” naptára csak a tulajdonos foglaltságát mutatja. Ebből a fiókból nem szerkeszthető."
@@ -25810,7 +25810,7 @@ msgid "This account may not use its to-dos through Microsoft Graph"
 msgstr "Ez a fiók nem használhatja a Microsoft Graph-on keresztüli feladatait"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "Ez a fiók csak a megosztott postafiók \"{name}\" naptárát olvashatja: a postafiók tulajdonosa nem adta meg a szerkesztési jogokat (vagy még nem olvasták el)."

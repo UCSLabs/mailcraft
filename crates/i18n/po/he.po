@@ -22570,7 +22570,7 @@ msgid "The GNOME account is unavailable."
 msgstr "חשבון GNOME אינו זמין."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The Microsoft 365 group's calendar \"{name}\" can only be read for now, for one of these reasons: your organisation's administrator hasn't allowed MailCraft to change groups (Group.ReadWrite.All) or your organisation asks for a further step of signing in first, this account isn't a member of the group, or whether it is couldn't be checked just now. It is checked again with the next look at the calendars."
 msgstr "את לוח השנה \"{name}\" של קבוצת Microsoft 365 אפשר כרגע רק לקרוא, מאחת הסיבות הבאות: מנהל המערכת של הארגון שלך לא התיר ל-MailCraft לשנות קבוצות (Group.ReadWrite.All) או שהארגון שלך דורש קודם שלב התחברות נוסף, חשבון זה אינו חבר בקבוצה, או שלא ניתן היה לבדוק כרגע אם הוא חבר. הדבר ייבדק שוב בבדיקה הבאה של לוחות השנה."
@@ -22792,42 +22792,42 @@ msgid "The calendar \"{name}\" can only be read: calendar servers are only used 
 msgstr "את לוח השנה \"{name}\" אפשר רק לקרוא: שרתי לוחות שנה משמשים רק ביישום לשולחן העבודה, ולא כשהוא מופעל בלעדיהם."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" can only be read: its owner hasn't let this account change it."
 msgstr "לוח השנה \"{name}\" הוא לקריאה בלבד: הבעלים שלו לא התיר לחשבון זה לשנות אותו."
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is a copy of one on the web: it can only be read here."
 msgstr "לוח השנה \"{name}\" הוא עותק של לוח שנה באינטרנט: ניתן רק לקרוא אותו כאן."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 msgid "The calendar \"{name}\" is a public folder, which is only read: it can't be changed from here."
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet."
 msgstr "לוח השנה \"{name}\" נמצא בשרת JMAP: גרסה זו קוראת אותו אך עדיין אינה יכולה לשלוח אליו שינויים."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet."
 msgstr "לוח השנה \"{name}\" נמצא בשרת לוח שנה: גרסה זו עדיין לא יכולה לשלוח אליו את השינוי הזה."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
 msgstr "לוח השנה \"{name}\" בשרת לוח השנה הוא לקריאה בלבד: השרת אינו מתיר לחשבון זה לשנות אותו."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The calendar \"{name}\" only shows when its owner is busy: this account can't change it."
 msgstr "לוח השנה \"{name}\" מציג רק מתי הבעלים שלו עסוק: חשבון זה אינו יכול לשנות אותו."
@@ -25062,7 +25062,7 @@ msgid "The shared mailbox opened through it is removed from this device too."
 msgstr "תיבת הדואר המשותפת שנפתחה דרכו מוסרת גם היא ממכשיר זה."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "The shared mailbox's calendar \"{name}\" only shows when its owner is busy: this account can't change it."
 msgstr "לוח השנה \"{name}\" של תיבת הדואר המשותפת מציג רק מתי הבעלים שלו עסוק: חשבון זה אינו יכול לשנות אותו."
@@ -25842,7 +25842,7 @@ msgid "This account may not use its to-dos through Microsoft Graph"
 msgstr "חשבון זה אינו מורשה להשתמש במשימות שלו דרך Microsoft Graph"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/calendar_rows.rs
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "חשבון זה רשאי רק לקרוא את לוח השנה \"{name}\" של תיבת הדואר המשותפת: בעל תיבת הדואר לא נתן לו הרשאות עריכה (או שהן עדיין לא נקראו)."
