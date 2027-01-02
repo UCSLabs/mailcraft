@@ -37,6 +37,8 @@ pub(crate) struct DaysRead {
     version: (u64, u64),
     email: String,
     stretches: Vec<Stretch>,
+    /// What was found by reads cut short of days that no stretch is of.
+    elsewhere: Vec<PassedOver>,
     /// The copies on this computer that [`merge_copies`] found to stay, and what it found that by
     /// ([`noted_by`]): every answered invitation is read for it, which isn't done again for nothing.
     stay: Vec<(Id, u64)>,
@@ -98,8 +100,9 @@ fn note_read(s: &mut Session, download: &EventsDownload) {
     }
     if !whole {
         // (A read cut short says nothing of what isn't there, but what it has is there.)
-        let mut more = false;
+        let (mut more, mut noted) = (false, false);
         for stretch in read.stretches.iter_mut().filter(|read| read.from < download.to && download.from < read.to) {
+            noted = true;
             for over in &passed_over {
                 if let Some(had) = stretch.passed_over.iter_mut().find(|had| had.uid == over.uid) {
                     had.seen = had.seen.max(over.seen);
@@ -107,6 +110,13 @@ fn note_read(s: &mut Session, download: &EventsDownload) {
                     stretch.passed_over.push(over.clone());
                     more = true;
                 }
+            }
+        }
+        let room = MAX_EVENTS.saturating_sub(read.elsewhere.len());
+        for over in passed_over.into_iter().filter(|_| !noted).take(room) {
+            if !read.elsewhere.contains(&over) {
+                read.elsewhere.push(over);
+                more = true;
             }
         }
         if more {
@@ -128,6 +138,7 @@ fn note_read(s: &mut Session, download: &EventsDownload) {
         for stretch in &mut read.stretches {
             stretch.passed_over.retain(|over| !read_again(over));
         }
+        read.elsewhere.retain(|over| !read_again(over));
     }
     // (One asked for later stays, also when this one was longer on its way.)
     read.stretches.retain(|read| !(download.from <= read.from && read.to <= download.to && read.started <= started));
@@ -170,6 +181,7 @@ fn read_since(s: &Session, account: Id, uid: &str, at: Timestamp, came: Timestam
             .stretches
             .iter()
             .flat_map(|read| &read.passed_over)
+            .chain(&read.elsewhere)
             .any(|has| has.uid.is_empty() || has.uid.eq_ignore_ascii_case(uid) || exchange_uid_matches(&has.uid, uid))
 }
 

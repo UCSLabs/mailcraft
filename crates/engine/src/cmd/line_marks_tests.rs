@@ -381,6 +381,9 @@ fn a_mark_is_told_by_where_it_stands() {
         ("\\r  Head of stores", "Head of stores"),
         ("\\r \\r Head\\r \\r of stores", "Head  of stores"),
         ("a\\r\nb  \\r", "a\nb"),
+        // One of the card's own, at the end or the start of it, stays.
+        ("Use \\r\\r\n\\r", "Use \\r"),
+        ("\\r\n\\r b", "\\r b"),
     ];
     for (was, now) in ends {
         assert!(super::only_marks_in_card(was, now) && !super::only_marks(was, now), "{was:?} {now:?}");

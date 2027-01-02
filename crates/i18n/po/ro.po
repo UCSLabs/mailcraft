@@ -251,7 +251,7 @@ msgid "(no recipients)"
 msgstr "(fără destinatari)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(fără subiect)"
@@ -750,6 +750,12 @@ msgstr "Se descarcă o copie a ei. Cealaltă cutie poștală se deschide în ace
 #, fuzzy
 msgid "A copy of the mailbox is being saved for a switch already: wait for it to finish."
 msgstr "Se salvează deja o copie a cutiei poștale pentru o schimbare: așteptați să se termine."
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "A copy of your mailbox is being saved before the switch to Microsoft Graph. Send/Receive can start once it is saved."
+msgstr "Se salvează o copie a cutiei poștale înainte de trecerea la Microsoft Graph. Trimiterea/primirea poate începe după ce este salvată."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -19382,6 +19388,12 @@ msgid "Send/Receive is already running"
 msgstr "Trimitere/primire rulează deja"
 
 #. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "Send/Receive or a sign-in is under way: wait for it to end, or stop it, then switch to Microsoft Graph again."
+msgstr "O trimitere/primire sau o conectare este în curs: așteptați să se termine sau opriți-o, apoi treceți din nou la Microsoft Graph."
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Send/Receive problems"
@@ -30378,8 +30390,8 @@ msgstr "s-a oprit înainte de a termina"
 msgid "it stopped before it was done; the mailbox is whole, as it was or as it was to be"
 msgstr "s-a oprit înainte de a termina; cutia poștală este intactă, așa cum era sau așa cum urma să fie"
 
-#. interface
-#: crates/ui-egui/src/graph_switch.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_tree.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/graph_switch.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "it stopped unexpectedly"
 msgstr "s-a oprit neașteptat"
@@ -31215,6 +31227,18 @@ msgstr "restant"
 msgid "owner"
 msgstr "owner"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently"
+msgstr "o parte a mesajului \"{subject}\" din {folder} al contului {account} nu poate fi citită, așa că nu s-a schimbat nimic. Puteți trece după ce îl ștergeți definitiv"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it"
+msgstr "o parte a mesajului \"{subject}\" din {folder} al contului {account} nu poate fi citită, așa că nu s-a schimbat nimic. Puteți trece după ce îl ștergeți definitiv, dar astfel se șterge și de pe serverul său de e-mail, care poate îl mai are în întregime"
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -32039,6 +32063,12 @@ msgstr "conversația este închisă"
 msgid "the conversation is open"
 msgstr "conversația este deschisă"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "the copy of the mailbox couldn't be written, so nothing was changed ({why})"
+msgstr "copia cutiei poștale nu a putut fi scrisă, așa că nu s-a schimbat nimic ({why})"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/graph_drafts.rs crates/ui-egui/src/encryption.rs
 #, fuzzy
@@ -32463,6 +32493,12 @@ msgstr "cutia poștală a fost mutată în alt fișier în timpul citirii dosaru
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "căsuța poștală nu a fost deschisă"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "mesajul \"{subject}\" este prea mare pentru copia care se salvează întâi, așa că nu s-a schimbat nimic. Salvați-i atașările, dacă are, într-un folder și eliminați-le din mesaj sau ștergeți definitiv mesajul, apoi treceți din nou"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34070,6 +34106,18 @@ msgstr "furnizorul de identitate nu oferă ce s-a cerut: verificați domeniile s
 msgid "your identity provider's addresses must start with https://"
 msgstr "adresele furnizorului de identitate trebuie să înceapă cu https://"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "cutia poștală este prea mare pentru copia care se salvează întâi, așa că nu s-a schimbat nimic"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "cutia poștală s-a tot schimbat în timp ce se salva copia, așa că contul rămâne pe IMAP. Încercați din nou într-un moment mai liniștit"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
@@ -34108,6 +34156,18 @@ msgstr[2] "{account} folosește acum Microsoft Graph, iar e-mailurile lui se des
 #, fuzzy
 msgid "{account} stays on IMAP for now. To switch later, search the commands for \"Switch to Microsoft Graph\"."
 msgstr "{account} rămâne deocamdată pe IMAP. Ca să schimbați mai târziu, căutați în comenzi „Trecere la Microsoft Graph”."
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "{account} switches to Microsoft Graph as soon as the Send/Receive or sign-in under way has ended."
+msgstr "{account} trece la Microsoft Graph imediat ce se termină trimiterea/primirea sau conectarea în curs."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "{account} a fost modificat în timpul operației de trimitere/primire: ce mai aducea acea rulare a fost lăsat deoparte, iar următoarea va aduce ce se află pe serverul folosit acum."
 
 #. interface
 #: crates/ui-egui/src/nav.rs

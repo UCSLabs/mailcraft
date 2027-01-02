@@ -254,7 +254,7 @@ msgid "(no recipients)"
 msgstr "(ei vastaanottajia)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(ei aihetta)"
@@ -750,6 +750,12 @@ msgstr "Siitä ladataan kopio. Toinen postilaatikko avautuu tähän ikkunaan; ta
 #, fuzzy
 msgid "A copy of the mailbox is being saved for a switch already: wait for it to finish."
 msgstr "Postilaatikosta tallennetaan jo kopiota vaihtoa varten: odota, että se valmistuu."
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "A copy of your mailbox is being saved before the switch to Microsoft Graph. Send/Receive can start once it is saved."
+msgstr "Postilaatikostasi tallennetaan kopio ennen vaihtoa Microsoft Graphiin. Lähetys/vastaanotto voi alkaa, kun se on tallennettu."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -19354,6 +19360,12 @@ msgid "Send/Receive is already running"
 msgstr "Lähetys/vastaanotto on jo käynnissä"
 
 #. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "Send/Receive or a sign-in is under way: wait for it to end, or stop it, then switch to Microsoft Graph again."
+msgstr "Lähetys/vastaanotto tai kirjautuminen on käynnissä: odota, että se päättyy, tai pysäytä se, ja vaihda sitten uudelleen Microsoft Graphiin."
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Send/Receive problems"
@@ -30312,8 +30324,8 @@ msgstr "se pysähtyi ennen valmistumista"
 msgid "it stopped before it was done; the mailbox is whole, as it was or as it was to be"
 msgstr "se pysähtyi ennen valmistumista; postilaatikko on ehjä, joko ennallaan tai sellaisena kuin sen oli määrä tulla"
 
-#. interface
-#: crates/ui-egui/src/graph_switch.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_tree.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/graph_switch.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "it stopped unexpectedly"
 msgstr "se pysähtyi odottamatta"
@@ -31148,6 +31160,18 @@ msgstr "myöhässä"
 msgid "owner"
 msgstr "omistaja"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently"
+msgstr "osaa viestistä \"{subject}\" (kansio {folder}, tili {account}) ei voi lukea, joten mitään ei muutettu. Voit vaihtaa, kun olet poistanut viestin pysyvästi"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it"
+msgstr "osaa viestistä \"{subject}\" (kansio {folder}, tili {account}) ei voi lukea, joten mitään ei muutettu. Voit vaihtaa, kun olet poistanut viestin pysyvästi, mutta silloin se poistetaan myös sähköpostipalvelimeltaan, jolla se voi olla vielä kokonaan"
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -31971,6 +31995,12 @@ msgstr "keskustelu on suljettu"
 msgid "the conversation is open"
 msgstr "keskustelu on avoinna"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "the copy of the mailbox couldn't be written, so nothing was changed ({why})"
+msgstr "postilaatikon kopiota ei voitu kirjoittaa, joten mitään ei muutettu ({why})"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/graph_drafts.rs crates/ui-egui/src/encryption.rs
 #, fuzzy
@@ -32396,6 +32426,12 @@ msgstr "postilaatikko siirrettiin toiseen tiedostoon kansiota luettaessa, joten 
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "postilaatikkoa ei avattu"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "viesti \"{subject}\" on liian suuri ensin tallennettavaa kopiota varten, joten mitään ei muutettu. Tallenna sen mahdolliset liitteet kansioon ja poista ne viestistä, tai poista viesti pysyvästi, ja vaihda sitten uudelleen"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34001,6 +34037,18 @@ msgstr "identiteetintarjoajasi ei anna pyydettyä: tarkista OAuth-asetusten lis�
 msgid "your identity provider's addresses must start with https://"
 msgstr "identiteetintarjoajasi osoitteiden on alettava https://"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "postilaatikkosi on liian suuri ensin tallennettavaa kopiota varten, joten mitään ei muutettu"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "postilaatikkosi muuttui jatkuvasti kopiota tallennettaessa, joten tili käyttää edelleen IMAPia. Yritä uudelleen rauhallisempana hetkenä"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
@@ -34038,6 +34086,18 @@ msgstr[1] "{account} käyttää nyt Microsoft Graphia, ja sen sähköposti ladat
 #, fuzzy
 msgid "{account} stays on IMAP for now. To switch later, search the commands for \"Switch to Microsoft Graph\"."
 msgstr "{account} käyttää toistaiseksi IMAPia. Jos haluat siirtyä myöhemmin, hae komennoista ”Siirry Microsoft Graphiin”."
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "{account} switches to Microsoft Graph as soon as the Send/Receive or sign-in under way has ended."
+msgstr "{account} siirtyy käyttämään Microsoft Graphia heti, kun käynnissä oleva lähetys/vastaanotto tai kirjautuminen on päättynyt."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "Tiliä {account} muutettiin lähetyksen/vastaanoton aikana: se, mitä kyseinen ajo vielä toi, jätettiin pois, ja seuraava tuo sen, mitä tilin nyt käyttämällä palvelimella on."
 
 #. interface
 #: crates/ui-egui/src/nav.rs

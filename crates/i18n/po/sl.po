@@ -251,7 +251,7 @@ msgid "(no recipients)"
 msgstr "(brez prejemnikov)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(brez zadeve)"
@@ -753,6 +753,12 @@ msgstr "Prenese se njena kopija. Drugi nabiralnik se odpre v tem oknu; shranjeni
 #, fuzzy
 msgid "A copy of the mailbox is being saved for a switch already: wait for it to finish."
 msgstr "Kopija nabiralnika se že shranjuje za preklop: počakajte, da se konča."
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "A copy of your mailbox is being saved before the switch to Microsoft Graph. Send/Receive can start once it is saved."
+msgstr "Pred preklopom na Microsoft Graph se shranjuje kopija vašega poštnega predala. Pošlji/prejmi se lahko začne, ko bo shranjena."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -19418,6 +19424,12 @@ msgid "Send/Receive is already running"
 msgstr "Pošlji/prejmi že teče"
 
 #. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "Send/Receive or a sign-in is under way: wait for it to end, or stop it, then switch to Microsoft Graph again."
+msgstr "Poteka pošiljanje/prejemanje ali prijava: počakajte, da se konča, ali jo ustavite, nato znova preklopite na Microsoft Graph."
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Send/Receive problems"
@@ -30455,8 +30467,8 @@ msgstr "ustavilo se je, preden je bilo končano"
 msgid "it stopped before it was done; the mailbox is whole, as it was or as it was to be"
 msgstr "ustavilo se je, preden je bilo končano; poštni predal je cel, tak, kot je bil, ali tak, kot naj bi postal"
 
-#. interface
-#: crates/ui-egui/src/graph_switch.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_tree.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/graph_switch.rs crates/ui-egui/src/import_mbox.rs crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "it stopped unexpectedly"
 msgstr "nepričakovano se je ustavilo"
@@ -31293,6 +31305,18 @@ msgstr "zapadlo"
 msgid "owner"
 msgstr "lastnik"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently"
+msgstr "dela sporočila \"{subject}\" v mapi {folder} računa {account} ni mogoče prebrati, zato ni bilo nič spremenjeno. Preklopite lahko, ko ga trajno izbrišete"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "part of the message \"{subject}\" in {folder} of {account} can't be read, so nothing was changed. You can switch once you have deleted it permanently, but that deletes it on its mail server too, which may still have all of it"
+msgstr "dela sporočila \"{subject}\" v mapi {folder} računa {account} ni mogoče prebrati, zato ni bilo nič spremenjeno. Preklopite lahko, ko ga trajno izbrišete, vendar se s tem izbriše tudi v svojem poštnem strežniku, ki ga morda še ima v celoti"
+
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -32118,6 +32142,12 @@ msgstr "pogovor je strnjen"
 msgid "the conversation is open"
 msgstr "pogovor je razširjen"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "the copy of the mailbox couldn't be written, so nothing was changed ({why})"
+msgstr "kopije poštnega predala ni bilo mogoče zapisati, zato ni bilo nič spremenjeno ({why})"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/graph_drafts.rs crates/ui-egui/src/encryption.rs
 #, fuzzy
@@ -32543,6 +32573,12 @@ msgstr "nabiralnik je bil med branjem mape premaknjen v drugo datoteko, zato ni 
 #, fuzzy
 msgid "the mailbox wasn't opened"
 msgstr "poštni predal ni bil odprt"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "the message \"{subject}\" is too large for the copy that is saved first, so nothing was changed. Save its attachments, if it has any, to a folder and remove them from the message, or delete the message permanently, then switch again"
+msgstr "sporočilo \"{subject}\" je preveliko za kopijo, ki se shrani najprej, zato ni bilo nič spremenjeno. Shranite njegove morebitne priloge v mapo in jih odstranite iz sporočila ali pa sporočilo trajno izbrišite, nato znova preklopite"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
@@ -34152,6 +34188,18 @@ msgstr "vaš ponudnik identitete ne bo dal zahtevanega: preverite dodatne obsege
 msgid "your identity provider's addresses must start with https://"
 msgstr "naslovi vašega ponudnika identitete se morajo začeti z https://"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_switch.rs
+#, fuzzy
+msgid "your mailbox is too large for the copy that is saved first, so nothing was changed"
+msgstr "vaš poštni predal je prevelik za kopijo, ki se shrani najprej, zato ni bilo nič spremenjeno"
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "your mailbox kept changing while the copy was being saved, so the account stays on IMAP. Try again at a quieter time"
+msgstr "vaš poštni predal se je med shranjevanjem kopije ves čas spreminjal, zato račun ostaja pri IMAP. Poskusite znova ob mirnejšem času"
+
 #. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
@@ -34191,6 +34239,18 @@ msgstr[3] "{account} zdaj uporablja Microsoft Graph in njegova pošta se znova p
 #, fuzzy
 msgid "{account} stays on IMAP for now. To switch later, search the commands for \"Switch to Microsoft Graph\"."
 msgstr "{account} za zdaj ostaja pri IMAP. Za poznejši preklop poiščite med ukazi „Preklopi na Microsoft Graph“."
+
+#. interface
+#: crates/ui-egui/src/graph_switch.rs
+#, fuzzy
+msgid "{account} switches to Microsoft Graph as soon as the Send/Receive or sign-in under way has ended."
+msgstr "{account} preklopi na Microsoft Graph, takoj ko se konča tekoče pošiljanje/prejemanje ali prijava."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{account} was changed while its Send/Receive was under way: what that run still brought was left out, and the next one brings what is on the server it uses now."
+msgstr "Račun {account} je bil spremenjen med pošiljanjem/prejemanjem: kar je ta zagon še prinesel, je izpuščeno, naslednji pa bo prinesel, kar je na strežniku, ki ga račun uporablja zdaj."
 
 #. interface
 #: crates/ui-egui/src/nav.rs

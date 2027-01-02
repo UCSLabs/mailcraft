@@ -353,18 +353,102 @@ pub(crate) fn has_folder_beside(path: &Path) -> bool {
     [PLAIN, seal::FOLDER].iter().any(|end| fs::symlink_metadata(beside(path, end)).is_ok())
 }
 
-/// Write `mailbox`, kept at `from`, as a copy of its own at `to`, where nothing is: one
-/// self-contained file, or, of an encrypted mailbox, another encrypted with the same key (its
-/// content in a folder beside it), so that the copy gives nothing away.
+/// Write `mailbox`, kept at `from`, as a copy of its own at `to`, where nothing is or an earlier such
+/// copy, which it takes the place of: one self-contained file, or, of an encrypted mailbox, another
+/// encrypted with the same key (its content in a folder beside it), so that the copy gives nothing
+/// away. What `mailbox` keeps outside memory is read from beside `from` as it is written, and nothing
+/// is removed there meanwhile.
+///
+/// One that would lack any of it (a text, an attachment, the hidden text or the header lines of a
+/// message) is an error that names the message, and isn't written; a message that waits to be
+/// downloaded again ([`Message::unfetched`]) is in it as it is. More than one file holds is
+/// [`too_large`](crate::cmd::graph_switch::too_large), and isn't written either, nor is a message larger
+/// than one that is read back.
 pub fn save_copy(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<u64, String> {
-    if vault_of(&resolve(from))?.is_none() {
-        return save_single(to, mailbox);
+    save_copy_said(from, to, mailbox).map_err(|e| e.to_string())
+}
+
+/// [`save_copy`], with why it isn't written as a text to say in the interface's language.
+pub fn save_copy_said(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<u64, mailcraft_i18n::Text> {
+    let said = std::cell::Cell::new(None);
+    copy_whole(from, to, mailbox, &said).map_err(|e| said.take().unwrap_or_else(|| mailcraft_i18n::Text::verbatim(e)))
+}
+
+fn copy_whole(from: &Path, to: &Path, mailbox: &Mailbox, said: &std::cell::Cell<Option<mailcraft_i18n::Text>>) -> Result<u64, String> {
+    use crate::cmd::graph_switch::{message_too_large, too_large, unreadable};
+    let _reading = being_copied(from);
+    let sealed = vault_of(&resolve(from))?.is_some();
+    // (A session of its own reads it: the window's isn't on this thread.)
+    let mut s = crate::Session::new(mailbox.clone());
+    s.path = Some(from.to_path_buf());
+    if sealed {
+        s.content_source = Some(Arc::new(OnDisk));
+    }
+    let why = |text: mailcraft_i18n::Text| {
+        let english = text.to_string();
+        said.set(Some(text));
+        english
+    };
+    let being_written = std::cell::Cell::new(None);
+    let load = |id| {
+        being_written.set(Some(id));
+        let gaps = crate::session::CopyGaps::default();
+        let m = s.message_for_copy(id, &gaps).map_err(|e| e.to_string())?;
+        if gaps.files.get() == 0 || mailbox.message(id).is_some_and(|m| m.unfetched) {
+            return Ok(m);
+        }
+        Err(why(unreadable(mailbox, &m)))
+    };
+    if !sealed {
+        let over = format!("{}: {}", to.display(), export::over(MAX_MAILBOX_JSON));
+        let message_over = format!("{}: {}", to.display(), export::message_over());
+        return save_single_with(to, mailbox, load, |_| Ok(())).map_err(|e| {
+            if e == over {
+                why(too_large())
+            } else if e == message_over {
+                let m = being_written.get().and_then(|id| mailbox.message(id));
+                why(message_too_large(m.map_or("", |m| &m.subject)))
+            } else {
+                e
+            }
+        });
+    }
+    // (Its content is copied as files, and one that isn't there is passed over: all of it is read first.)
+    for id in mailbox.messages.keys() {
+        load(*id)?;
     }
     keep_sealed(from, to)?;
     copy_content(from, to, mailbox)?;
-    // (What is missing here is missing there: named, and unavailable. It is no reason to have no copy.)
+    // (What waits to be downloaded again is missing there as it is here: named, and unavailable.)
     lock(&shared(to).state).named_before.extend(kept_on_disk(mailbox).iter().map(|r| r.hash));
     save(to, mailbox).map(|saved| saved.bytes)
+}
+
+/// [`Content`], but never from memory: what a copy made of the content files themselves will hold.
+struct OnDisk;
+
+impl ContentSource for OnDisk {
+    fn fetch(&self, mailbox: &Path, r: &ContentRef) -> Result<Arc<Vec<u8>>, String> {
+        Content.fetch_fresh(mailbox, r)
+    }
+}
+
+/// The mailbox at a path is being copied, until this is dropped ([`being_copied`]).
+struct BeingCopied(Arc<Shared>);
+
+impl Drop for BeingCopied {
+    fn drop(&mut self) {
+        self.0.copying.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// While the answer is held, nothing the mailbox at `path` keeps on disk is removed: a copy of it is
+/// read from there, as it was when that began, and the mailbox may be changed and saved meanwhile.
+/// What was due to go does with the first save after it.
+fn being_copied(path: &Path) -> BeingCopied {
+    let shared = shared(path);
+    shared.copying.fetch_add(1, Ordering::Relaxed);
+    BeingCopied(shared)
 }
 
 /// Held to read by whatever writes a part of a mailbox outside a save (content written ahead, a
@@ -1261,6 +1345,8 @@ struct Shared {
     /// ([`keep_held`]): a sweep leaves the content they keep on disk alone, as it does for [`Pins`].
     /// Apart from `state`, so that holding one never waits for a save being written.
     held: Mutex<Pins>,
+    /// How many copies of the mailbox are being written from what is beside it ([`being_copied`]).
+    copying: AtomicUsize,
     /// How far the save holding `state` has got: read without that lock, which a save holds
     /// from start to end.
     progress: Progress,
@@ -1387,7 +1473,7 @@ fn temp_beside(path: &Path) -> PathBuf {
 }
 
 /// Whether `name` is a temporary file [`temp_beside`] made for `stem`.
-fn is_temp_of(name: &str, stem: &str) -> bool {
+pub(crate) fn is_temp_of(name: &str, stem: &str) -> bool {
     name.strip_prefix(stem).and_then(|rest| rest.strip_prefix('.')).and_then(|rest| rest.strip_suffix(".tmp")).is_some_and(|middle| {
         let mut parts = middle.split('-');
         let ok = |p: Option<&str>, hex: bool| p.is_some_and(|p| if hex { is_hex(p) } else { !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit()) });
@@ -5393,6 +5479,9 @@ fn named_now(st: &State, file: &Path) -> Option<(HashSet<Digest>, bool)> {
 /// ([`forget_when_saved`]) that nothing names any more is removed from disk now. What was removed.
 pub fn forget_due(path: &Path, rev: u64) -> Swept {
     let shared = shared(path);
+    if shared.copying.load(Ordering::Relaxed) > 0 {
+        return Swept::default();
+    }
     let due_refs: Vec<Ref> = {
         let mut forgetting = lock(&shared.forgetting);
         let due = forgetting.iter().filter(|(at, _)| *at <= rev).map(|(_, r)| *r).collect();
@@ -5462,6 +5551,9 @@ pub fn forget_due(path: &Path, rev: u64) -> Swept {
 /// file in this form nothing is removed, and nothing that isn't recognisably ours ever is.
 pub fn sweep(path: &Path, grace: Duration) -> Result<Swept, String> {
     let shared = shared(path);
+    if shared.copying.load(Ordering::Relaxed) > 0 {
+        return Ok(Swept::default());
+    }
     let mut st = lock(&shared.state);
     st.swept = Some(Instant::now());
     let file = resolve(path);
@@ -5558,6 +5650,13 @@ pub fn sweep(path: &Path, grace: Duration) -> Result<Swept, String> {
             if !meta.is_dir() && is_temp_of(name, stem) && old(&meta) {
                 remove(&entry.path(), &meta, &mut swept);
             }
+        }
+    }
+    // And of a copy of it that wasn't finished before a switch to Graph: a whole mailbox's size.
+    for stale in crate::cmd::graph_switch::unfinished_backups(&file) {
+        let Ok(meta) = fs::symlink_metadata(&stale) else { continue };
+        if meta.is_file() && old(&meta) {
+            remove(&stale, &meta, &mut swept);
         }
     }
     Ok(swept)

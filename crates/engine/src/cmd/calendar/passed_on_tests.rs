@@ -422,6 +422,29 @@ fn a_series_seen_by_a_read_cut_short_is_on_the_server() {
     assert!(said(&mut s, message)["blocked"].is_null());
 }
 
+/// Also one of days that no whole read was about, before it or after it.
+#[test]
+fn a_series_seen_by_a_read_of_other_days_is_on_the_server() {
+    for first in [true, false] {
+        let (mut s, account) = session(AccountKind::Exchange);
+        let message = arrived(&mut s, account, "cy@example.org", &meeting(&[ME], ""));
+        let days = || EventsDownload { to: at(16, 0), ..whole(account, Vec::new()) };
+        let other = |events| EventsDownload { from: at(16, 0), ..whole(account, events) };
+        let series = RemoteEvent { kind: RemoteEventKind::SeriesMaster, ..on_server(UID, at(1, 9)) };
+        let mut reads = vec![days(), EventsDownload { complete: false, ..other(vec![series]) }];
+        if !first {
+            reads.reverse();
+        }
+        for read in reads {
+            remote::apply_events(&mut s, &read).unwrap();
+        }
+        assert_eq!(said(&mut s, message)["blocked"], "calendar", "{first}");
+        // Until those days are read whole and it isn't there.
+        remote::apply_events(&mut s, &other(Vec::new())).unwrap();
+        assert!(said(&mut s, message)["blocked"].is_null(), "{first}");
+    }
+}
+
 /// What one stretch of days passed over stays that stretch's, and goes with its next read.
 #[test]
 fn a_series_that_went_from_the_server_holds_nothing_back() {

@@ -779,10 +779,12 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
             out.messages.remove(&id);
         }
     }
+    let given = |id: &Id| touched.marks.get(id).map(|(_, (after, ..))| after.as_slice());
     for mut m in stay {
         // (What the step did with it goes back all the same, a file it took out too.)
         if let (Some(changed), Some(before)) = (touched.changed_fields.get(&m.id), out.messages.get(&m.id)) {
-            outbox::put_back(Arc::make_mut(&mut m), before, *changed);
+            let given = given(&m.id);
+            outbox::put_back(Arc::make_mut(&mut m), before, given, *changed);
         }
         out.messages.insert(m.id, m);
     }
@@ -1588,25 +1590,15 @@ fn keywords_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeS
         }
         let (mut categories, mut forwarded, mut keywords) = (c.categories.clone(), c.forwarded, c.keywords.clone());
         if let Some(((before, was, unsent), (after, is, unsent_now))) = touched.marks.get(id) {
-            // (A sender can write hundreds into a message: each is looked up, not compared with each.)
-            let keys = |list: &[String]| list.iter().map(|c| mailcraft_model::category_key(c)).collect::<HashSet<_>>();
-            let has = |keys: &HashSet<String>, name: &String| keys.contains(&mailcraft_model::category_key(name));
+            outbox::categories_back(&mut categories, before, after);
+            let keys = |list: &[String]| list.iter().map(|c| outbox::server_key(c)).collect::<HashSet<_>>();
             let (had, given) = (keys(before), keys(after));
-            categories.retain(|c| has(&had, c) || !has(&given, c));
-            let mut here = keys(&categories);
-            for name in before.iter().filter(|c| !has(&given, c)) {
-                if here.insert(mailcraft_model::category_key(name)) {
-                    categories.push(name.clone());
+            for name in before.iter().chain(after) {
+                let key = outbox::server_key(name);
+                if had.contains(&key) != given.contains(&key) {
+                    keywords.ask_again(name);
                 }
             }
-            // One the change only wrote another way (`Work`, `WORK`) is written as it was.
-            let written: HashSet<&String> = after.iter().collect();
-            for name in before.iter().filter(|name| has(&given, name) && !written.contains(name)) {
-                if let Some(c) = categories.iter_mut().find(|c| written.contains(&&**c) && same_category(c, name)) {
-                    c.clone_from(name);
-                }
-            }
-            before.iter().chain(after).filter(|c| !has(&had, c) || !has(&given, c)).for_each(|name| keywords.ask_again(name));
             keywords.take_back(unsent, unsent_now);
             if was != is {
                 forwarded = *was;
@@ -2005,6 +1997,7 @@ fn went(t: &Message, a: &Message, c: &Message, now: &Mailbox) -> bool {
 
 /// The messages of the Microsoft accounts.
 fn messages(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<Id>, said: &mut Said) {
+    let given = |id: &Id| touched.marks.get(id).map(|(_, (after, ..))| after.as_slice());
     // Those the change touched, and those the two differ in: one the same in both and not the
     // change's is as now already.
     let mut ids: BTreeSet<Id> = touched.messages.keys().copied().collect();
@@ -2026,7 +2019,7 @@ fn messages(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<Id
                     || after.and_then(Option::as_deref).is_some_and(|a| [t, a].into_iter().any(|m| in_outbox(m, now, g)) && !went(t, a, c, now)) =>
             {
                 let mut m = Message::clone(c);
-                outbox::put_back(&mut m, t, *changed);
+                outbox::put_back(&mut m, t, given(&id), *changed);
                 // (Send Again is undone and redone while nothing came of it. A move into the Outbox
                 // isn't undone, so a message is never let go for having been elsewhere before.)
                 let may = t.folder == c.folder || !t.held.is_empty();
@@ -2044,7 +2037,7 @@ fn messages(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<Id
                     // says what it said there all the same.
                     (Some(m), Some(changed), Some(t), Some(a), Some(c)) if Arc::ptr_eq(&m, c) && t.account != c.account && !went(t, a, c, now) => {
                         let mut m = Message::clone(c);
-                        outbox::put_back(&mut m, t, *changed);
+                        outbox::put_back(&mut m, t, given(&id), *changed);
                         // (Left behind in an Outbox, it doesn't go by itself.)
                         let outbox = |id: Id| now.folder(id).is_some_and(|f| f.kind == FolderKind::Outbox);
                         if m.held.is_empty() && !m.sending && outbox(m.folder) && !outbox(t.folder) {
@@ -2246,17 +2239,7 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
     if t.follow_up != a.follow_up {
         m.follow_up = mailcraft_model::FollowUp::undone(t.follow_up, c.follow_up);
     }
-    // Categories as a list that others add to too (R3 spec S17): what the change added is taken
-    // off and what it took off is put back; one added in Outlook meanwhile stays.
-    if t.categories != a.categories {
-        let has = |list: &[String], name: &String| list.iter().any(|c| same_category(c, name));
-        m.categories.retain(|c| has(&t.categories, c) || !has(&a.categories, c));
-        for c in t.categories.iter().filter(|c| !has(&a.categories, c)) {
-            if !has(&m.categories, c) {
-                m.categories.push(c.clone());
-            }
-        }
-    }
+    outbox::categories_back(&mut m.categories, &t.categories, &a.categories);
     // (With its parts, whether they are its own, #1520.)
     back!(subject, from, reply_to, to, cc, bcc, date, attachments, parts_sealed, sealed_listing, in_reply_to, references);
     back!(signature, original, parts_removed, warnings_dismissed, send_at);
