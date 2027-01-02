@@ -254,10 +254,20 @@ internal class AccountsController(
         leaveAdd()
     }
 
-    /** Every account was removed: a sign-in under way is called off, and only what is said of saving stays. */
+    /**
+     * Every account was removed: a sign-in under way is called off, and only what is said of saving, of Google
+     * in this build and of its access that may remain (it names nobody) stays.
+     */
     fun forget() {
         callOff()
-        ui.update { AccountsUi(savingOff = it.savingOff, saveFailed = it.saveFailed) }
+        ui.update {
+            AccountsUi(
+                savingOff = it.savingOff,
+                saveFailed = it.saveFailed,
+                googleOffered = it.googleOffered,
+                googleAccessRemains = it.googleAccessRemains,
+            )
+        }
     }
 
     /** The form for an account the owner has, its address as the hint; a sign-in that waits is left as it is. */

@@ -198,6 +198,17 @@ class AccountsTest {
         assertFalse(rig.ui.googleAccessRemains)
     }
 
+    /** The app goes on after Remove local data: Google can still be added, and what stays at Google is still said. */
+    @Test
+    fun removingTheDataLeavesGoogleOfferedAndSaysWhatStaysThere() {
+        val rig = Rig(FakeApi().apply { googleOffered = true })
+        rig.controller.signInInterrupted(SignInProvider.Google.record("gina@example.org"))
+        rig.controller.googleAccessRemains()
+        rig.controller.forget()
+        assertTrue(rig.ui.googleOffered && rig.ui.googleAccessRemains)
+        assertNull(rig.ui.interrupted)
+    }
+
     @Test
     fun aSignInThatBringsAnAccountClosesTheScreenAndTellsTheAppTheAccountsChanged() {
         val rig = Rig()

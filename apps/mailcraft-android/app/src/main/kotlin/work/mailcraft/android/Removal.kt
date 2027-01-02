@@ -126,6 +126,12 @@ internal class AccountsAfterRemoval(
     override suspend fun signIn(email: String, keep: KeepChoice): SignInResult =
         if (gate.open) api.signIn(email, keep) else SignInResult.Failed(why)
 
+    override suspend fun signInGoogle(email: String, keep: KeepChoice): SignInResult =
+        if (gate.open) api.signInGoogle(email, keep) else SignInResult.Failed(why)
+
+    override suspend fun signInAgain(account: AccountItem): SignInResult =
+        if (gate.open) api.signInAgain(account) else SignInResult.Failed(why)
+
     override suspend fun addMail(form: AddAccountState.Mail): MailResult =
         if (gate.open) api.addMail(form) else MailResult.Failed(why)
 }

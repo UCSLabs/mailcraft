@@ -623,3 +623,41 @@ fn a_renamed_address_whose_sign_in_cannot_be_set_aside_stays_where_it_was() {
     assert!(block_on(later.background_sync(5_000)).unwrap().sign_in_needed);
     assert_eq!((google.asked(), block_on(later.sync_status()).unwrap().renamed), (2, vec![account]));
 }
+
+/// The owner removes everything on the phone while Google's page is open: the sign-in is called off, and its
+/// page coming back afterwards adds no account to the phone just emptied.
+#[test]
+fn removing_the_phones_data_calls_off_a_sign_in_under_way() {
+    let server = server_for(ADA);
+    let rig = rig(&server);
+    *rig.phone.on_page.lock().unwrap() = Box::new(|core, page| {
+        block_on(core.delete_local_data()).unwrap();
+        core.hand_back_redirect(format!("{SCHEME}:/oauth2redirect{}", BACK.replace("{state}", &page["state"])));
+    });
+    assert_eq!(sign_in(&rig, ""), SignInOutcome::Cancelled);
+    assert_eq!((server.asked(), rig.secrets_kept(), accounts(&rig).len()), (0, 0, 0));
+}
+
+/// Called off when Google's answer is here and nobody has looked at it yet: it is dropped, and the owner is
+/// told that the access stands at Google.
+#[test]
+fn a_sign_in_called_off_with_the_answer_waiting_adds_nothing() {
+    struct Woken(AtomicBool);
+    impl std::task::Wake for Woken {
+        fn wake(self: Arc<Self>) {
+            self.0.store(true, Ordering::Release);
+        }
+    }
+    let server = server_for(ADA);
+    let rig = rig(&server);
+    let mut signing_in = std::pin::pin!(rig.core.sign_in_google(String::new(), Default::default()));
+    let woken = Arc::new(Woken(AtomicBool::new(false)));
+    let waker = std::task::Waker::from(woken.clone());
+    assert!(signing_in.as_mut().poll(&mut std::task::Context::from_waker(&waker)).is_pending());
+    wait_for(|| woken.0.load(Ordering::Acquire));
+    assert_eq!(server.asked(), 1);
+    rig.core.cancel_sign_in();
+    assert_eq!(block_on(signing_in).unwrap(), SignInOutcome::Cancelled);
+    assert!(remains(&rig));
+    assert_eq!((rig.secrets_kept(), accounts(&rig).len()), (0, 0));
+}

@@ -503,6 +503,8 @@ impl Core {
     /// phone's credential store: the app shows its message and then calls
     /// [`Core::sign_ins_notice_shown`]; until it does, every removal says it again.
     pub async fn delete_local_data(&self) -> Result<DataRemoved, CoreError> {
+        // (A page that comes back after this adds no account to the phone just emptied.)
+        self.signins.cancel();
         let keep = self.keep.clone();
         let (sync, sink) = (self.sync.clone(), self.sink());
         let events = self.events.clone();

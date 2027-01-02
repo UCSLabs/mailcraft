@@ -43,7 +43,7 @@ internal typealias Started = Phase<Opened>
 /** Holds the one [Core] for the life of the process. */
 class MailCraftApplication : Application() {
     /** Where the sign-in's redirect lands ([RedirectActivity]). */
-    internal val handback by lazy { SignInHandback(pendingSignIn) }
+    internal val handback by lazy { SignInHandback(pendingSignIn.unlessRemoving(removals)) }
     private val pendingSignIn by lazy { PendingSignIn(File(noBackupFilesDir, "pending-signin")) }
     private val foreground = ForegroundActivity()
 

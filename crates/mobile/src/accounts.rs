@@ -595,8 +595,16 @@ impl Core {
             _ => return Ok(Err(failed("this build of MailCraft has no Google sign-in set up"))),
         };
         let page = self.page(google, endpoints, hint, Why::Account, place.cancel_flag()).await;
+        // (Called off since the page's own thread last looked: its answer is dropped, as on that thread.)
+        let called_off = place.cancel_flag().load(Ordering::Acquire);
         // (The place is given up here, before the account is dealt with: the page is over.)
         drop(place);
+        if called_off && matches!(page, Page::Tokens(_)) {
+            if provider == OAuthProvider::Google {
+                self.sink().push(crate::Event::GoogleAccessRemains);
+            }
+            return Ok(Err(SignInOutcome::Cancelled));
+        }
         let tokens = match page {
             Page::Tokens(tokens) => tokens,
             Page::Ended(end) => return Ok(Err(ending_outcome(end))),

@@ -237,6 +237,25 @@ class SignInHandbackTest {
         handback.end(ticket)
     }
 
+    /** Remove local data was cut short with a sign-in's record there: the next start says nothing of whose it was. */
+    @Test
+    fun aSignInFromBeforeARemovalThatIsNotOverIsNotTold() {
+        val record = java.io.File(tmp.newFolder("removing"), "pending")
+        PendingSignIn(record).save(SignInProvider.Google.record("gina@example.org"))
+        val mark = object : RemovalMark {
+            override val underWay = true
+            override fun begin() = true
+            override fun end() = true
+        }
+        val handback = SignInHandback(PendingSignIn(record).unlessRemoving(mark))
+        val told = mutableListOf<String>()
+        handback.interrupted = { told.add(it) }
+        handback.windowOpened()
+        assertFalse(handback.deliver("work.mailcraft.android:/oauth2redirect?state=s&code=c"))
+        assertEquals(emptyList<String>(), told)
+        assertFalse(record.exists())
+    }
+
     @Test
     fun aStrangersAddressWithNoSignInUnderWayTellsNothing() {
         val handback = SignInHandback(PendingSignIn(java.io.File(tmp.newFolder("q"), "pending")))

@@ -248,6 +248,8 @@ class RemovalTest {
         val api = object : NoMailApi() {
             override suspend fun addMail(form: AddAccountState.Mail): MailResult = MailResult.Ready(9uL)
             override suspend fun signIn(email: String, keep: KeepChoice): SignInResult = SignInResult.SignedIn(9uL, email, "")
+            override suspend fun signInGoogle(email: String, keep: KeepChoice): SignInResult = SignInResult.SignedIn(9uL, email, "")
+            override suspend fun signInAgain(account: AccountItem): SignInResult = SignInResult.SignedIn(account.id, account.email, "")
             override suspend fun grant(account: ULong, permission: PermissionKind): GrantResult = GrantResult.Granted
             override suspend fun status(account: ULong, permission: PermissionKind) = PermissionStatus.Unknown
             override suspend fun remove(account: ULong) = true
@@ -258,8 +260,10 @@ class RemovalTest {
         suspend fun adds() = listOf(
             accounts.signIn("ada@example.org", KeepChoice()) is SignInResult.SignedIn,
             accounts.addMail(AddAccountState.Mail("ada@example.org")) is MailResult.Ready,
+            accounts.signInGoogle("gina@example.org", KeepChoice()) is SignInResult.SignedIn,
+            accounts.signInAgain(AccountItem(9uL, "", "gina@example.org", emptyList())) is SignInResult.SignedIn,
         )
-        assertEquals(listOf(true, true), adds())
+        assertEquals(listOf(true, true, true, true), adds())
         val phone = Phone().apply { stuck = PhoneTrace.SignIns }
         val during = ArrayList<Boolean>()
         val run = RemovalRun(phone, gate, Dispatchers.Unconfined) {
@@ -267,14 +271,14 @@ class RemovalTest {
             false
         }
         assertFalse(run.run { true })
-        assertEquals(listOf(false, false), during)
-        assertEquals(listOf(false, false), adds())
+        assertEquals(listOf(false, false, false, false), during)
+        assertEquals(listOf(false, false, false, false), adds())
         phone.refuses = true
         assertFalse(run.keepTheRest())
-        assertEquals(listOf(false, false), adds())
+        assertEquals(listOf(false, false, false, false), adds())
         phone.refuses = false
         assertTrue(run.keepTheRest())
-        assertEquals(listOf(true, true), adds())
+        assertEquals(listOf(true, true, true, true), adds())
     }
 
     @Test

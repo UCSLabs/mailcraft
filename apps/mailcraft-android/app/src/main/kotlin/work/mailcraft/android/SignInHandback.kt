@@ -210,6 +210,9 @@ internal class PendingSignIn(private val file: File, private val now: () -> Long
             null
         }
 
+    /** This record, for a start of the app: one from before a removal that is not over ([mark]) goes, untold. */
+    fun unlessRemoving(mark: RemovalMark): PendingSignIn = also { if (mark.underWay) clear() }
+
     private companion object {
         const val MAX_EMAIL = 254
         const val MAX_AGE_MILLIS = 10 * 60 * 1000L
