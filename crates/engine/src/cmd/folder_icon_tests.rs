@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! `folder.setIcon`: a folder's icon in the folder pane and its colour, kept here alone.
 
-use mailcraft_model::{FolderIcon, FolderIconColor, FolderKind, Id, Rgb};
+use mailcraft_model::{AccountKind, FolderIcon, FolderIconColor, FolderKind, Id, Rgb};
 use serde_json::{Value, json};
 
 use super::folder::shown_icon;
@@ -55,6 +55,22 @@ fn what_makes_no_sense_is_refused_and_changes_nothing() {
         assert!(s.run("folder.setIcon", &params).is_err(), "{params}");
     }
     assert_eq!(s.mailbox.folder(id).cloned(), before);
+}
+
+/// An online archive's folders aren't written to the mailbox's file, so a choice for one would be
+/// gone at the next start: it is refused, not lost later.
+#[test]
+fn an_online_archives_folders_keep_none() {
+    let (mut s, account, _) = session("local");
+    s.mailbox.account_mut(account).unwrap().kind = AccountKind::Exchange;
+    let archive = s.mailbox.add_archive(account).unwrap();
+    let id = s.mailbox.add_folder(archive, None, "2019").unwrap();
+    let before = s.mailbox.folder(id).cloned().unwrap();
+    for params in [json!({"id": id, "icon": "star"}), json!({"id": id, "color": "text"}), json!({"id": id, "icon": null})] {
+        assert!(s.run("folder.setIcon", &params).is_err(), "{params}");
+    }
+    assert_eq!(s.mailbox.folder(id), Some(&before));
+    assert!(s.mailbox.for_disk().folder(id).is_none(), "why: it isn't kept");
 }
 
 /// For every kind of account, a Microsoft one's own way of undoing among them: Undo puts both

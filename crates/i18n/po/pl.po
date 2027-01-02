@@ -3143,8 +3143,9 @@ msgstr[2] "Dołączono {n} plików"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Attachment"
-msgstr ""
+msgstr "Załącznik"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -3496,8 +3497,9 @@ msgstr "Zanim cokolwiek się zmieni, obok zapisywana jest kopia całej skrzynki 
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Bell"
-msgstr ""
+msgstr "Dzwonek"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -3525,8 +3527,9 @@ msgstr "Czarny"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Black or white"
-msgstr ""
+msgstr "Czarny lub biały"
 
 #. command label, interface
 #: crates/engine/src/cmd/junk.rs crates/ui-egui/src/ribbon.rs
@@ -4675,8 +4678,9 @@ msgstr "Wybierz domyślne podpisy"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Choose it by the folder's name"
-msgstr ""
+msgstr "Wybierz według nazwy folderu"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -5832,8 +5836,9 @@ msgstr "Własny słownik"
 
 #. interface, name
 #: crates/ui-egui/src/folder_properties.rs
+#, fuzzy
 msgid "Customization"
-msgstr ""
+msgstr "Dostosowywanie"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -8173,8 +8178,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/folder.rs
+#, fuzzy
 msgid "Folder Icon"
-msgstr ""
+msgstr "Ikona folderu"
 
 #. command label, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs
@@ -9548,8 +9554,9 @@ msgstr "Żądanie pobrania IMAP"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Icon"
-msgstr ""
+msgstr "Ikona"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -11421,8 +11428,9 @@ msgstr "Lokalizacja"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Lock"
-msgstr ""
+msgstr "Kłódka"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -21486,8 +21494,9 @@ msgstr "Ustaw ten kalendarz obok pozostałych"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Star"
-msgstr ""
+msgstr "Gwiazda"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
@@ -22157,8 +22166,9 @@ msgstr "Powiedz twórcom MailCraft, co poszło nie tak, na GitHubie lub e-mailem
 
 #. interface, name
 #: crates/model/src/folder_icon.rs crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Templates"
-msgstr ""
+msgstr "Szablony"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22600,8 +22610,9 @@ msgstr "Konto, przez które otwarto {address}, już nie istnieje."
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The account's colour"
-msgstr ""
+msgstr "Kolor konta"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23181,8 +23192,9 @@ msgstr "Klucz tajny klienta jest zachowany dla poprzednich ustawień: wpisz go p
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The colour of the folder's name"
-msgstr ""
+msgstr "Kolor nazwy folderu"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -26225,8 +26237,9 @@ msgstr "Ten folder"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "This folder is no longer there."
-msgstr ""
+msgstr "Tego folderu już nie ma."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -28204,8 +28217,9 @@ msgstr "Chcesz nim być? Zgłoś się w #11"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Web"
-msgstr ""
+msgstr "Sieć Web"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -30181,6 +30195,12 @@ msgid "an online archive stays under its mailbox: move that account"
 msgstr "archiwum online pozostaje pod swoją skrzynką: przenieś to konto"
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "foldery archiwum online nie zachowują ikony ani koloru: są za każdym razem odczytywane z serwera i nie są przechowywane na tym komputerze"
+
+#. what a command says
 #: crates/engine/src/cmd/organisation.rs
 #, fuzzy
 msgid "an organisation has {max} domains added at most"
@@ -30692,9 +30712,10 @@ msgstr "Elementy wysłane"
 
 #. folder name
 #: crates/model/src/folder_icon.rs
+#, fuzzy
 msgctxt "folder"
 msgid "Templates"
-msgstr ""
+msgstr "Szablony"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs

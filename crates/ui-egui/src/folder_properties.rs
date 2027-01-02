@@ -4,7 +4,7 @@
 //! an account (Outlook's Data File Properties). General says what it is, where it is and how many
 //! messages it holds, and its Folder Size… button opens, over it, the table of what the folder and
 //! each folder under it (for an account, all of its folders) hold and the space they take: sorted
-//! by each column, a folder's name going to that folder. Customization, which a folder alone has,
+//! by each column, a folder's name going to that folder. Customization, which a folder alone has (and not an online archive's, which keeps none),
 //! chooses its icon in the folder pane and the icon's colour (`folder.setIcon`). The other tabs
 //! come with the features behind them; until then each says so. Everything else shown is what
 //! `folder.properties` answered when the dialog opened.
@@ -15,6 +15,7 @@
 use std::collections::HashMap;
 
 use egui::{RichText, Ui, vec2};
+use mailcraft_engine::cmd::folder::keeps_look;
 use mailcraft_model::{Folder, FolderKind, Id};
 use serde_json::Value;
 
@@ -218,7 +219,8 @@ impl FolderProperties {
                 unread: total.unread,
             },
         };
-        let look = answer["folder"].as_u64().and_then(|f| mb.folder(f)).map(crate::folder_look::FolderLook::new);
+        let look =
+            answer["folder"].as_u64().filter(|f| keeps_look(&app.session, *f)).and_then(|f| mb.folder(f)).map(crate::folder_look::FolderLook::new);
         let title = crate::i18n::fmt(tl!("{folder} Properties"), &[("folder", &general.name)]);
         let server = rows.iter().any(|r| r.server.is_some());
         let order = (0..rows.len()).collect();

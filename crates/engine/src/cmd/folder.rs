@@ -35,7 +35,7 @@ pub fn specs() -> Vec<CommandSpec> {
             r#"{"id": number, "before"?: number | null} — puts a favourite kept in MailCraft in another place under Favorites, as dragging it there does (#1514): right before the favourite `before` names, or last without one. Refused for the Favorites of an account whose Favorites come from its server (Outlook's list, in Outlook's order, changed in Outlook; `view.favorites` says which accounts those are), as `id` or as `before`. The order is kept in the mailbox, never sent to a server; a folder taken off Favorites and put back goes last. Answers {"moved": bool, "favorites": [id] (what the pane lists under Favorites, in its order)}"#,
         ),
         CommandSpec::new("folder.setIcon", "Folder Icon", "Folder › Properties", set_icon).params(
-            r##"{"id"?: number (default: the folder in view), "icon"?: "folder"|"inbox"|"drafts"|"templates"|"sent"|"outbox"|"archive"|"junk"|"deleted"|"snoozed"|"mail"|"star"|"flag"|"bell"|"people"|"calendar"|"tasks"|"notes"|"work"|"attachment"|"picture"|"web"|"lock" | null (null: automatic, the one that goes with the folder's kind or its name), "color"?: "account" (its account's colour, the default) | "text" (black in a light window, white in a dark one) | "#RRGGBB" | null (the default)} — the icon before the folder's name in the folder pane and its colour; what is left out stays as it is, and one of the two is needed. Kept in the mailbox, never sent to a server. Answers {"id", "icon" (the one shown), "automatic": bool, "color"}"##,
+            r##"{"id"?: number (default: the folder in view), "icon"?: "folder"|"inbox"|"drafts"|"templates"|"sent"|"outbox"|"archive"|"junk"|"deleted"|"snoozed"|"mail"|"star"|"flag"|"bell"|"people"|"calendar"|"tasks"|"notes"|"work"|"attachment"|"picture"|"web"|"lock" | null (null: automatic, the one that goes with the folder's kind or its name), "color"?: "account" (its account's colour, the default) | "text" (black in a light window, white in a dark one) | "#RRGGBB" | null (the default)} — the icon before the folder's name in the folder pane and its colour; what is left out stays as it is, and one of the two is needed. Kept in the mailbox, never sent to a server; refused for an online archive's folders, which are not kept there. Answers {"id", "icon" (the one shown), "automatic": bool, "color"}"##,
         ),
         CommandSpec::new("view.favorites", "Favorites from Outlook", "File › Options", favorites_command).pure().params(
             r#"{"own"?: bool} — "own": true shows the Favorites that are marked here even for an account whose server has a list of its own, false the server's list where there is one (default: as it is). Answers what the folder pane lists under Favorites, in its order: {"own": bool, "favorites": [{"id", "name", "account", "path"}], "accounts": [{"account": number, "from": "server" | "mailbox", "listed": number}]}"#,
@@ -493,6 +493,11 @@ fn rename(s: &mut Session, v: &Value) -> CmdResult {
 /// The folder's icon in the folder pane, and the icon's colour.
 fn set_icon(s: &mut Session, v: &Value) -> CmdResult {
     let id = target(s, v)?;
+    if !keeps_look(s, id) {
+        return Err(fail(
+            "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer",
+        ));
+    }
     let icon = match v.get("icon") {
         None => None,
         Some(Value::Null) => Some(None),
@@ -514,6 +519,12 @@ fn set_icon(s: &mut Session, v: &Value) -> CmdResult {
     f.icon_color = color.unwrap_or(f.icon_color);
     let f = s.mailbox.folder(id).ok_or_else(|| failed!("no folder with id {id}", id))?;
     Ok(json!({"id": id, "icon": shown_icon(s, f).code(), "automatic": f.icon.is_none(), "color": f.icon_color.code()}))
+}
+
+/// Whether an icon and a colour chosen for the folder are kept: not for an online archive's, whose
+/// folders are left out of the mailbox's file (`Mailbox::for_disk`).
+pub fn keeps_look(s: &Session, id: Id) -> bool {
+    s.mailbox.folder(id).and_then(|f| s.mailbox.account(f.account)).is_some_and(|a| !a.is_archive())
 }
 
 /// The icon the folder pane shows before a folder's name: the one its owner chose, or the one that

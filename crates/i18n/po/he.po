@@ -3135,8 +3135,9 @@ msgstr[1] "צורפו {n} קבצים"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Attachment"
-msgstr ""
+msgstr "קובץ מצורף"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -3488,8 +3489,9 @@ msgstr "לפני שמשתנה דבר, עותק של תיבת הדואר כולה
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Bell"
-msgstr ""
+msgstr "פעמון"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -3517,8 +3519,9 @@ msgstr "שחור"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Black or white"
-msgstr ""
+msgstr "שחור או לבן"
 
 #. command label, interface
 #: crates/engine/src/cmd/junk.rs crates/ui-egui/src/ribbon.rs
@@ -4668,8 +4671,9 @@ msgstr "בחירת חתימות ברירת מחדל"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Choose it by the folder's name"
-msgstr ""
+msgstr "בחירה לפי שם התיקייה"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -5825,8 +5829,9 @@ msgstr "מילון מותאם אישית"
 
 #. interface, name
 #: crates/ui-egui/src/folder_properties.rs
+#, fuzzy
 msgid "Customization"
-msgstr ""
+msgstr "התאמה אישית"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -8156,8 +8161,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/folder.rs
+#, fuzzy
 msgid "Folder Icon"
-msgstr ""
+msgstr "סמל התיקייה"
 
 #. command label, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs
@@ -9527,8 +9533,9 @@ msgstr "בקשת הורדת IMAP"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Icon"
-msgstr ""
+msgstr "סמל"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -11397,8 +11404,9 @@ msgstr "מיקום"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Lock"
-msgstr ""
+msgstr "מנעול"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -21452,8 +21460,9 @@ msgstr "הצגת לוח שנה זה לצד האחרים"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Star"
-msgstr ""
+msgstr "כוכב"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
@@ -22123,8 +22132,9 @@ msgstr "ניתן לדווח למפתחי MailCraft על התקלה ב־GitHub א
 
 #. interface, name
 #: crates/model/src/folder_icon.rs crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Templates"
-msgstr ""
+msgstr "תבניות"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22566,8 +22576,9 @@ msgstr "החשבון שדרכו נפתח {address} אינו קיים עוד."
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The account's colour"
-msgstr ""
+msgstr "צבע החשבון"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23145,8 +23156,9 @@ msgstr "סוד הלקוח נשמר עבור ההגדרות כפי שהיו: יש
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The colour of the folder's name"
-msgstr ""
+msgstr "צבע שם התיקייה"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -26168,8 +26180,9 @@ msgstr "תיקייה זו"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "This folder is no longer there."
-msgstr ""
+msgstr "תיקייה זו אינה קיימת עוד."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -28139,8 +28152,9 @@ msgstr "להצטרפות ניתן להירשם ב־#11"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Web"
-msgstr ""
+msgstr "אינטרנט"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -30116,6 +30130,12 @@ msgid "an online archive stays under its mailbox: move that account"
 msgstr "ארכיון מקוון נשאר תחת תיבת הדואר שלו: יש להעביר את החשבון הזה"
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "התיקיות של ארכיון מקוון אינן שומרות סמל או צבע: הן נקראות מהשרת בכל פעם ואינן נשמרות במחשב זה"
+
+#. what a command says
 #: crates/engine/src/cmd/organisation.rs
 #, fuzzy
 msgid "an organisation has {max} domains added at most"
@@ -30622,9 +30642,10 @@ msgstr "פריטים שנשלחו"
 
 #. folder name
 #: crates/model/src/folder_icon.rs
+#, fuzzy
 msgctxt "folder"
 msgid "Templates"
-msgstr ""
+msgstr "תבניות"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs

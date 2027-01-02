@@ -64,6 +64,44 @@ fn the_colour_is_the_accounts_the_texts_or_any() {
     assert_eq!(look(&w, inbox).1, FolderIconColor::Account);
 }
 
+/// Another colour given while the tab is open (an agent, Undo) is the one Custom stands for, in the
+/// swatch and in the field; what is being typed or dragged stays.
+#[test]
+fn a_colour_changed_elsewhere_is_taken_up() {
+    let (mut w, _, inbox) = window();
+    let give = |w: &mut Window, color: &str| {
+        w.state_mut().execute("folder.setIcon", json!({"id": inbox, "color": color})).unwrap();
+        w.run_steps(2);
+    };
+    give(&mut w, "#010203");
+    assert_eq!((custom(&mut w).custom, custom(&mut w).hex.as_str()), (egui::Color32::from_rgb(1, 2, 3), "#010203"));
+    give(&mut w, "text");
+    click(&mut w, "Custom");
+    assert_eq!(look(&w, inbox).1, FolderIconColor::Custom(Rgb(1, 2, 3)), "not the one it began with");
+    // Typing: the digits so far stay, and the field says the colour once it is left.
+    w.get_by_role_and_label(egui::accesskit::Role::TextInput, "Custom color").focus();
+    w.run_steps(2);
+    custom(&mut w).hex = "#0A".into();
+    give(&mut w, "#040506");
+    assert_eq!((custom(&mut w).custom, custom(&mut w).hex.as_str()), (egui::Color32::from_rgb(4, 5, 6), "#0A"));
+    click(&mut w, "Star");
+    assert_eq!(custom(&mut w).hex, "#040506");
+    assert_eq!(look(&w, inbox).1, FolderIconColor::Custom(Rgb(4, 5, 6)));
+}
+
+/// On a deeply nested row in a narrow pane the icon ends where the name would, before the count.
+#[test]
+fn the_icon_stays_off_the_count() {
+    for end in [200.0, 40.0, 30.0, 26.0, 5.0] {
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| crate::nav::row_icon(ui, 0.0, 10.0, end, "inbox", egui::Color32::RED));
+        out.textures_delta.clear();
+        let drawn: Vec<_> = out.shapes.iter().map(|s| s.clip_rect.intersect(s.shape.visual_bounding_rect())).filter(|r| r.is_positive()).collect();
+        assert!(drawn.iter().all(|r| r.max.x <= end), "{end}: {drawn:?}");
+        assert_eq!(drawn.is_empty(), end <= 26.0, "{end}");
+    }
+}
+
 /// The pane's ink for an icon: the account's colour, the name's, the owner's; the name's alone in
 /// High Contrast; and quiet text for an account without a colour.
 #[test]
@@ -91,6 +129,19 @@ fn every_icon_is_drawn() {
     for icon in FolderIcon::ALL {
         assert!(crate::icons::NAMES.contains(&crate::nav::icon_drawing(icon)), "{icon:?}");
     }
+}
+
+/// An online archive's folder keeps no icon (`folder.setIcon` refuses it): it has no such tab.
+#[test]
+fn an_online_archives_folder_has_none() {
+    let (mut w, account, inbox) = window();
+    w.state_mut().dialog = None;
+    // (Whose it is doesn't matter here.)
+    w.state_mut().session.mailbox.account_mut(account).unwrap().archive_of = Some(account);
+    w.state_mut().run("folder.properties", json!({"id": inbox})).unwrap();
+    w.run_steps(3);
+    assert!(w.query_by_label(Tab::General.label()).is_some());
+    assert!(w.query_by_label(Tab::Customization.label()).is_none());
 }
 
 /// An account's Properties have no Customization; a folder gone meanwhile is said, not crashed on.

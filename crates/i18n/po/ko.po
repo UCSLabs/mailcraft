@@ -3130,8 +3130,9 @@ msgstr[0] "{n} 파일 첨부"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Attachment"
-msgstr ""
+msgstr "첨부 파일"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -3483,8 +3484,9 @@ msgstr "변경되기 전에 이름에 오늘 날짜가 포함된 전체 사서�
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Bell"
-msgstr ""
+msgstr "종"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -3512,8 +3514,9 @@ msgstr "검정"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Black or white"
-msgstr ""
+msgstr "검정 또는 흰색"
 
 #. command label, interface
 #: crates/engine/src/cmd/junk.rs crates/ui-egui/src/ribbon.rs
@@ -4663,8 +4666,9 @@ msgstr "기본 서명 선택"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Choose it by the folder's name"
-msgstr ""
+msgstr "폴더 이름에 따라 선택"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -5820,8 +5824,9 @@ msgstr "사용자 사전"
 
 #. interface, name
 #: crates/ui-egui/src/folder_properties.rs
+#, fuzzy
 msgid "Customization"
-msgstr ""
+msgstr "사용자 지정"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -8141,8 +8146,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/folder.rs
+#, fuzzy
 msgid "Folder Icon"
-msgstr ""
+msgstr "폴더 아이콘"
 
 #. command label, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs
@@ -9508,8 +9514,9 @@ msgstr "IMAP 가져오기 요청"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Icon"
-msgstr ""
+msgstr "아이콘"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -11376,8 +11383,9 @@ msgstr "위치"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Lock"
-msgstr ""
+msgstr "자물쇠"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -21418,8 +21426,9 @@ msgstr "이 캘린더를 다른 캘린더 옆에 세워두세요"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Star"
-msgstr ""
+msgstr "별"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
@@ -22089,8 +22098,9 @@ msgstr "GitHub나 이메일을 통해 MailCraft 제작자에게 무엇이 잘못
 
 #. interface, name
 #: crates/model/src/folder_icon.rs crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Templates"
-msgstr ""
+msgstr "템플릿"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22532,8 +22542,9 @@ msgstr "{address}을(를) 통해 개설된 계좌가 사라졌습니다."
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The account's colour"
-msgstr ""
+msgstr "계정의 색"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23109,8 +23120,9 @@ msgstr "클라이언트 암호는 이전 설정에 맞춰 보관되어 있습니
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The colour of the folder's name"
-msgstr ""
+msgstr "폴더 이름의 색"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -26111,8 +26123,9 @@ msgstr "이 폴더"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "This folder is no longer there."
-msgstr ""
+msgstr "이 폴더는 더 이상 없습니다."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -28074,8 +28087,9 @@ msgstr "하나가 되고 싶나요? #11에 가입하세요"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Web"
-msgstr ""
+msgstr "웹"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -30052,6 +30066,12 @@ msgid "an online archive stays under its mailbox: move that account"
 msgstr "온라인 보관함은 해당 메일함 아래에 있어야 합니다. 그 계정을 옮기세요"
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "온라인 보관함의 폴더에는 아이콘이나 색이 유지되지 않습니다. 매번 서버에서 읽어 오며 이 컴퓨터에 보관되지 않습니다"
+
+#. what a command says
 #: crates/engine/src/cmd/organisation.rs
 #, fuzzy
 msgid "an organisation has {max} domains added at most"
@@ -30553,9 +30573,10 @@ msgstr "보낸 편지함"
 
 #. folder name
 #: crates/model/src/folder_icon.rs
+#, fuzzy
 msgctxt "folder"
 msgid "Templates"
-msgstr ""
+msgstr "템플릿"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs

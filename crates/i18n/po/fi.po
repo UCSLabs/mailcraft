@@ -3139,8 +3139,9 @@ msgstr[1] "Liitettiin {n} tiedostoa"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Attachment"
-msgstr ""
+msgstr "Liite"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -3492,8 +3493,9 @@ msgstr "Ennen kuin mitään muutetaan, koko postilaatikostasi tallennetaan kopio
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Bell"
-msgstr ""
+msgstr "Kello"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -3521,8 +3523,9 @@ msgstr "Musta"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Black or white"
-msgstr ""
+msgstr "Musta tai valkoinen"
 
 #. command label, interface
 #: crates/engine/src/cmd/junk.rs crates/ui-egui/src/ribbon.rs
@@ -4672,8 +4675,9 @@ msgstr "Valitse oletusallekirjoitukset"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Choose it by the folder's name"
-msgstr ""
+msgstr "Valitse kansion nimen mukaan"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -5829,8 +5833,9 @@ msgstr "Mukautettu sanasto"
 
 #. interface, name
 #: crates/ui-egui/src/folder_properties.rs
+#, fuzzy
 msgid "Customization"
-msgstr ""
+msgstr "Mukauttaminen"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -8160,8 +8165,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/folder.rs
+#, fuzzy
 msgid "Folder Icon"
-msgstr ""
+msgstr "Kansion kuvake"
 
 #. command label, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs
@@ -9529,8 +9535,9 @@ msgstr "IMAP-hakupyyntö"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Icon"
-msgstr ""
+msgstr "Kuvake"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -11400,8 +11407,9 @@ msgstr "Sijainti"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Lock"
-msgstr ""
+msgstr "Lukko"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -21451,8 +21459,9 @@ msgstr "Aseta tämä kalenteri muiden rinnalle"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Star"
-msgstr ""
+msgstr "Tähti"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
@@ -22122,8 +22131,9 @@ msgstr "Kerro MailCraftin tekijöille, mikä meni vikaan, GitHubissa tai sähkö
 
 #. interface, name
 #: crates/model/src/folder_icon.rs crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Templates"
-msgstr ""
+msgstr "Mallit"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22565,8 +22575,9 @@ msgstr "Tili, jonka kautta {address} avataan, on poistunut."
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The account's colour"
-msgstr ""
+msgstr "Tilin väri"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23144,8 +23155,9 @@ msgstr "Asiakassalaisuus on tallessa aiemmille asetuksille: anna se uudelleen, j
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The colour of the folder's name"
-msgstr ""
+msgstr "Kansion nimen väri"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -26167,8 +26179,9 @@ msgstr "Tämä kansio"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "This folder is no longer there."
-msgstr ""
+msgstr "Tätä kansiota ei enää ole."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -28138,8 +28151,9 @@ msgstr "Haluatko testaajaksi? Ilmoittaudu kohdassa #11"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Web"
-msgstr ""
+msgstr "Verkko"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -30114,6 +30128,12 @@ msgid "an online archive stays under its mailbox: move that account"
 msgstr "online-arkisto pysyy postilaatikkonsa alla: siirrä sitä tiliä"
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "online-arkiston kansiot eivät säilytä kuvaketta eivätkä väriä: ne luetaan joka kerta palvelimelta eikä niitä säilytetä tässä tietokoneessa"
+
+#. what a command says
 #: crates/engine/src/cmd/organisation.rs
 #, fuzzy
 msgid "an organisation has {max} domains added at most"
@@ -30620,9 +30640,10 @@ msgstr "Lähetetyt"
 
 #. folder name
 #: crates/model/src/folder_icon.rs
+#, fuzzy
 msgctxt "folder"
 msgid "Templates"
-msgstr ""
+msgstr "Mallit"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs

@@ -913,7 +913,7 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
     let font = name_font(count, selected);
     // What it is, before its name, in its account's colour or the one its owner chose.
     let icon = mailcraft_engine::cmd::folder::shown_icon(&app.session, f);
-    row_icon(ui, x, y, icon_drawing(icon), folder_ink(app, f, &t, selected));
+    row_icon(ui, x, y, name_end, icon_drawing(icon), folder_ink(app, f, &t, selected));
     let name_x = x + NAME_LEFT + ICON_ROOM;
     paint_clipped(ui.painter(), pos2(name_x, y), (name_end - name_x).max(0.0), &name, font, if selected { t.accent_soft_text } else { t.text });
     // Where the keyboard is, as [`row_backdrop`] shows it on the other rows.
@@ -1037,8 +1037,20 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
 }
 
 /// The icon of a row whose indent ends at `x`, all of it in one ink, level with the row's middle `y`.
-fn row_icon(ui: &Ui, x: f32, y: f32, icon: &str, ink: Color32) {
-    icons::paint(ui.painter(), Rect::from_center_size(pos2(x + NAME_LEFT + ICON_SIZE / 2.0, y), vec2(ICON_SIZE, ICON_SIZE)), icon, ink, ink);
+/// Cut at `end`, where the name would end too: a deep row in a narrow pane keeps its count readable.
+pub(crate) fn row_icon(ui: &Ui, x: f32, y: f32, end: f32, icon: &str, ink: Color32) {
+    let mut room = ui.clip_rect();
+    room.max.x = room.max.x.min(end);
+    if room.max.x <= x + NAME_LEFT {
+        return;
+    }
+    icons::paint(
+        &ui.painter().with_clip_rect(room),
+        Rect::from_center_size(pos2(x + NAME_LEFT + ICON_SIZE / 2.0, y), vec2(ICON_SIZE, ICON_SIZE)),
+        icon,
+        ink,
+        ink,
+    );
 }
 
 /// The drawing ([`icons::paint`]) of a folder's icon.
@@ -1213,10 +1225,10 @@ fn search_favorite_row(app: &mut MailApp, ui: &mut Ui, fav: &SearchFavorite, sel
         ui.painter().rect_filled(row, 6.0, t.hover_nav);
     }
     let ink = if selected { t.accent_soft_text } else { t.text };
-    row_icon(ui, r.min.x, r.center().y, "search", if selected { ink } else { t.text_dim });
     // Its unread mail, as a folder's row shows its own (#2626).
     let count = saved_search_count(app, ui.ctx(), fav);
     let name_end = count_pill(ui, &t, r, count, selected);
+    row_icon(ui, r.min.x, r.center().y, name_end, "search", if selected { ink } else { t.text_dim });
     if count != Count::Nothing {
         app.hit.add("searchFavoriteCount", fav.id, Rect::from_min_max(pos2(name_end, r.min.y), r.max));
     }
@@ -1355,7 +1367,7 @@ fn unified_row(app: &mut MailApp, ui: &mut Ui, kind: FolderKind, count: Count, s
     let font = name_font(count, selected);
     let ink = if selected { t.accent_soft_text } else { t.text };
     // (No one account's, so in no account's colour.)
-    row_icon(ui, x, r.center().y, icon_drawing(FolderIcon::of_kind(kind)), if selected { ink } else { t.text_dim });
+    row_icon(ui, x, r.center().y, name_end, icon_drawing(FolderIcon::of_kind(kind)), if selected { ink } else { t.text_dim });
     let name_x = x + NAME_LEFT + ICON_ROOM;
     paint_clipped(ui.painter(), pos2(name_x, r.center().y), (name_end - name_x).max(0.0), name, font, ink);
     let said = match count {

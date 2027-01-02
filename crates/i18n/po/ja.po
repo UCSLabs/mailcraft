@@ -3129,8 +3129,9 @@ msgstr[0] "{n} 個のファイルを添付しました"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Attachment"
-msgstr ""
+msgstr "添付ファイル"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -3482,8 +3483,9 @@ msgstr "何かを変更する前に、メールボックス全体のコピーが
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Bell"
-msgstr ""
+msgstr "ベル"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -3511,8 +3513,9 @@ msgstr "黒"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Black or white"
-msgstr ""
+msgstr "黒または白"
 
 #. command label, interface
 #: crates/engine/src/cmd/junk.rs crates/ui-egui/src/ribbon.rs
@@ -4662,8 +4665,9 @@ msgstr "既定の署名を選択"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Choose it by the folder's name"
-msgstr ""
+msgstr "フォルダー名に合わせて選ぶ"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -5819,8 +5823,9 @@ msgstr "ユーザー辞書"
 
 #. interface, name
 #: crates/ui-egui/src/folder_properties.rs
+#, fuzzy
 msgid "Customization"
-msgstr ""
+msgstr "カスタマイズ"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -8140,8 +8145,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/folder.rs
+#, fuzzy
 msgid "Folder Icon"
-msgstr ""
+msgstr "フォルダーのアイコン"
 
 #. command label, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs
@@ -9507,8 +9513,9 @@ msgstr "IMAP 取得要求"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Icon"
-msgstr ""
+msgstr "アイコン"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -11374,8 +11381,9 @@ msgstr "場所"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Lock"
-msgstr ""
+msgstr "錠"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -21418,8 +21426,9 @@ msgstr "この予定表を他の予定表と並べて表示します"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Star"
-msgstr ""
+msgstr "星"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
@@ -22089,8 +22098,9 @@ msgstr "MailCraft の開発者に、GitHub またはメールで問題を知ら�
 
 #. interface, name
 #: crates/model/src/folder_icon.rs crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Templates"
-msgstr ""
+msgstr "テンプレート"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22532,8 +22542,9 @@ msgstr "{address}を開くために使うアカウントは存在しません。
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The account's colour"
-msgstr ""
+msgstr "アカウントの色"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23109,8 +23120,9 @@ msgstr "クライアント シークレットは変更前の設定用に保存�
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The colour of the folder's name"
-msgstr ""
+msgstr "フォルダー名の色"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -26111,8 +26123,9 @@ msgstr "このフォルダー"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "This folder is no longer there."
-msgstr ""
+msgstr "このフォルダーはもうありません。"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -28074,8 +28087,9 @@ msgstr "参加するには、#11 で登録してください"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Web"
-msgstr ""
+msgstr "Web"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -30045,6 +30059,12 @@ msgid "an online archive stays under its mailbox: move that account"
 msgstr "オンライン アーカイブはそのメールボックスの下に置かれます。そのアカウントを移動してください"
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "オンライン アーカイブのフォルダーにはアイコンや色を保存できません。毎回サーバーから読み込まれ、このコンピューターには保存されません"
+
+#. what a command says
 #: crates/engine/src/cmd/organisation.rs
 #, fuzzy
 msgid "an organisation has {max} domains added at most"
@@ -30546,9 +30566,10 @@ msgstr "送信済みアイテム"
 
 #. folder name
 #: crates/model/src/folder_icon.rs
+#, fuzzy
 msgctxt "folder"
 msgid "Templates"
-msgstr ""
+msgstr "テンプレート"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs

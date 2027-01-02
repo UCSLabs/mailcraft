@@ -3150,8 +3150,9 @@ msgstr[3] "Priloženih {n} datotek"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Attachment"
-msgstr ""
+msgstr "Priloga"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -3503,8 +3504,9 @@ msgstr "Preden se karkoli spremeni, se zraven shrani kopija celotnega nabiralnik
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Bell"
-msgstr ""
+msgstr "Zvonec"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -3532,8 +3534,9 @@ msgstr "Črna"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Black or white"
-msgstr ""
+msgstr "Črna ali bela"
 
 #. command label, interface
 #: crates/engine/src/cmd/junk.rs crates/ui-egui/src/ribbon.rs
@@ -4683,8 +4686,9 @@ msgstr "Izberi privzete podpise"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Choose it by the folder's name"
-msgstr ""
+msgstr "Izberi po imenu mape"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -5840,8 +5844,9 @@ msgstr "Slovar po meri"
 
 #. interface, name
 #: crates/ui-egui/src/folder_properties.rs
+#, fuzzy
 msgid "Customization"
-msgstr ""
+msgstr "Prilagajanje"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -8191,8 +8196,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/folder.rs
+#, fuzzy
 msgid "Folder Icon"
-msgstr ""
+msgstr "Ikona mape"
 
 #. command label, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs
@@ -9570,8 +9576,9 @@ msgstr "Zahteva za prenos IMAP"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Icon"
-msgstr ""
+msgstr "Ikona"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -11446,8 +11453,9 @@ msgstr "Mesto"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Lock"
-msgstr ""
+msgstr "Ključavnica"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -21523,8 +21531,9 @@ msgstr "Postavi ta koledar poleg drugih"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Star"
-msgstr ""
+msgstr "Zvezda"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
@@ -22194,8 +22203,9 @@ msgstr "Sporočite ustvarjalcem MailCrafta, kaj je šlo narobe, na GitHubu ali p
 
 #. interface, name
 #: crates/model/src/folder_icon.rs crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Templates"
-msgstr ""
+msgstr "Predloge"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22637,8 +22647,9 @@ msgstr "Računa, prek katerega je odprt {address}, ni več."
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The account's colour"
-msgstr ""
+msgstr "Barva računa"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23220,8 +23231,9 @@ msgstr "Skrivnost odjemalca je shranjena za prejšnje nastavitve: znova jo vnesi
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The colour of the folder's name"
-msgstr ""
+msgstr "Barva imena mape"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -26285,8 +26297,9 @@ msgstr "Ta mapa"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "This folder is no longer there."
-msgstr ""
+msgstr "Te mape ni več."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -28272,8 +28285,9 @@ msgstr "Želite biti med njimi? Prijavite se v #11"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Web"
-msgstr ""
+msgstr "Splet"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -30249,6 +30263,12 @@ msgid "an online archive stays under its mailbox: move that account"
 msgstr "spletni arhiv ostane pod svojim nabiralnikom: premaknite tisti račun"
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "mape spletnega arhiva ne ohranijo ikone ali barve: vsakič se preberejo iz strežnika in se ne hranijo v tem računalniku"
+
+#. what a command says
 #: crates/engine/src/cmd/organisation.rs
 #, fuzzy
 msgid "an organisation has {max} domains added at most"
@@ -30765,9 +30785,10 @@ msgstr "Poslano"
 
 #. folder name
 #: crates/model/src/folder_icon.rs
+#, fuzzy
 msgctxt "folder"
 msgid "Templates"
-msgstr ""
+msgstr "Predloge"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs

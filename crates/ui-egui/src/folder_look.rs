@@ -25,6 +25,8 @@ pub struct FolderLook {
     custom: Color32,
     /// What the field of the colour's digits holds.
     hex: String,
+    /// That field has the keyboard: what is typed there stays until it is left.
+    typing: bool,
     /// `custom` is yet to be given to the folder.
     waiting: bool,
 }
@@ -35,7 +37,7 @@ impl FolderLook {
             FolderIconColor::Custom(color) => c32(color),
             _ => c32(mailcraft_model::PALETTE.first().copied().unwrap_or_default()),
         };
-        FolderLook { folder: f.id, custom, hex: hex_string(custom), waiting: false }
+        FolderLook { folder: f.id, custom, hex: hex_string(custom), typing: false, waiting: false }
     }
 
     fn set(&self, app: &mut MailApp, key: &str, value: Value) {
@@ -50,6 +52,16 @@ impl FolderLook {
             return;
         };
         let (chosen, color, shown) = (f.icon, f.icon_color, shown_icon(&app.session, f));
+        // Changed elsewhere meanwhile (Undo, an agent): Custom stands for the folder's colour still.
+        if let FolderIconColor::Custom(now) = color
+            && !self.waiting
+            && c32(now) != self.custom
+        {
+            self.custom = c32(now);
+            if !self.typing {
+                self.hex = hex_string(self.custom);
+            }
+        }
         ui.label(egui::RichText::new(tl!("Icon")).color(t.text_dim));
         let mut automatic = chosen.is_none();
         if ui.checkbox(&mut automatic, tl!("Choose it by the folder's name")).changed() {
@@ -106,6 +118,10 @@ impl FolderLook {
         {
             self.custom = color;
             self.waiting = true;
+        }
+        self.typing = field.has_focus();
+        if field.lost_focus() {
+            self.hex = hex_string(self.custom);
         }
     }
 }

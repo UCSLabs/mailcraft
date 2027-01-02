@@ -3141,8 +3141,9 @@ msgstr[2] "Připojeno {n} souborů"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Attachment"
-msgstr ""
+msgstr "Příloha"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -3494,8 +3495,9 @@ msgstr "Než se cokoli změní, uloží se vedle poštovní schránky kopie cel�
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Bell"
-msgstr ""
+msgstr "Zvonek"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -3523,8 +3525,9 @@ msgstr "Černá"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Black or white"
-msgstr ""
+msgstr "Černá nebo bílá"
 
 #. command label, interface
 #: crates/engine/src/cmd/junk.rs crates/ui-egui/src/ribbon.rs
@@ -4674,8 +4677,9 @@ msgstr "Zvolit výchozí podpisy"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Choose it by the folder's name"
-msgstr ""
+msgstr "Zvolit podle názvu složky"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -5831,8 +5835,9 @@ msgstr "Vlastní slovník"
 
 #. interface, name
 #: crates/ui-egui/src/folder_properties.rs
+#, fuzzy
 msgid "Customization"
-msgstr ""
+msgstr "Přizpůsobení"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -8172,8 +8177,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/folder.rs
+#, fuzzy
 msgid "Folder Icon"
-msgstr ""
+msgstr "Ikona složky"
 
 #. command label, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs
@@ -9547,8 +9553,9 @@ msgstr "Požadavek na stažení IMAP"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Icon"
-msgstr ""
+msgstr "Ikona"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -11420,8 +11427,9 @@ msgstr "Místo"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Lock"
-msgstr ""
+msgstr "Zámek"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -21486,8 +21494,9 @@ msgstr "Postavit tento kalendář vedle ostatních"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Star"
-msgstr ""
+msgstr "Hvězda"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
@@ -22157,8 +22166,9 @@ msgstr "Řekněte tvůrcům MailCraftu, co nefungovalo, na GitHubu nebo e-mailem
 
 #. interface, name
 #: crates/model/src/folder_icon.rs crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Templates"
-msgstr ""
+msgstr "Šablony"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22600,8 +22610,9 @@ msgstr "Účet, přes který je {address} otevřena, už neexistuje."
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The account's colour"
-msgstr ""
+msgstr "Barva účtu"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23181,8 +23192,9 @@ msgstr "Tajný klíč klienta je uložen pro původní nastavení: chcete-li ho 
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The colour of the folder's name"
-msgstr ""
+msgstr "Barva názvu složky"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -26225,8 +26237,9 @@ msgstr "Tato složka"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "This folder is no longer there."
-msgstr ""
+msgstr "Tato složka už neexistuje."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -28204,8 +28217,9 @@ msgstr "Chcete být mezi nimi? Přihlaste se v #11"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Web"
-msgstr ""
+msgstr "Web"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -30181,6 +30195,12 @@ msgid "an online archive stays under its mailbox: move that account"
 msgstr "online archiv zůstává pod svou poštovní schránkou: přesuňte tento účet"
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "složky online archivu si neuchovávají ikonu ani barvu: pokaždé se načítají ze serveru a v tomto počítači se neukládají"
+
+#. what a command says
 #: crates/engine/src/cmd/organisation.rs
 #, fuzzy
 msgid "an organisation has {max} domains added at most"
@@ -30692,9 +30712,10 @@ msgstr "Odeslaná pošta"
 
 #. folder name
 #: crates/model/src/folder_icon.rs
+#, fuzzy
 msgctxt "folder"
 msgid "Templates"
-msgstr ""
+msgstr "Šablony"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs

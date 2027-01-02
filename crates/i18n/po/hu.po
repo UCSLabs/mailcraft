@@ -3135,8 +3135,9 @@ msgstr[1] "{n} fájl csatolva"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Attachment"
-msgstr ""
+msgstr "Melléklet"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -3488,8 +3489,9 @@ msgstr "Mielőtt bármi megváltozna, az egész postafiókád egy példánya a k
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Bell"
-msgstr ""
+msgstr "Csengő"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -3517,8 +3519,9 @@ msgstr "Fekete"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Black or white"
-msgstr ""
+msgstr "Fekete vagy fehér"
 
 #. command label, interface
 #: crates/engine/src/cmd/junk.rs crates/ui-egui/src/ribbon.rs
@@ -4666,8 +4669,9 @@ msgstr "Az alapértelmezett aláírások kiválasztása"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Choose it by the folder's name"
-msgstr ""
+msgstr "Választás a mappa neve alapján"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -5821,8 +5825,9 @@ msgstr "Egyéni szótár"
 
 #. interface, name
 #: crates/ui-egui/src/folder_properties.rs
+#, fuzzy
 msgid "Customization"
-msgstr ""
+msgstr "Testreszabás"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -8142,8 +8147,9 @@ msgstr "Mappa tulajdonságai"
 
 #. command label
 #: crates/engine/src/cmd/folder.rs
+#, fuzzy
 msgid "Folder Icon"
-msgstr ""
+msgstr "Mappa ikonja"
 
 #. command label, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs
@@ -9509,8 +9515,9 @@ msgstr "IMAP-letöltési kérés"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Icon"
-msgstr ""
+msgstr "Ikon"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -11379,8 +11386,9 @@ msgstr "Hely"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Lock"
-msgstr ""
+msgstr "Lakat"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -21420,8 +21428,9 @@ msgstr "Naptár megjelenítése a többi mellett"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Star"
-msgstr ""
+msgstr "Csillag"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
@@ -22091,8 +22100,9 @@ msgstr "Mondd el MailCraft készítőinek, mi történt rosszul, GitHub-on vagy 
 
 #. interface, name
 #: crates/model/src/folder_icon.rs crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Templates"
-msgstr ""
+msgstr "Sablonok"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22534,8 +22544,9 @@ msgstr "A(z) {address} megnyitásához használt fiók már nincs meg."
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The account's colour"
-msgstr ""
+msgstr "A fiók színe"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23113,8 +23124,9 @@ msgstr "Az ügyféltitok a korábbi beállításokhoz van tárolva: írja be új
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The colour of the folder's name"
-msgstr ""
+msgstr "A mappa nevének színe"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -26136,8 +26148,9 @@ msgstr "Ez a mappa"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "This folder is no longer there."
-msgstr ""
+msgstr "Ez a mappa már nem létezik."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -28105,8 +28118,9 @@ msgstr "Akarsz egy lenni? Regisztrálj a 11-esben"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Web"
-msgstr ""
+msgstr "Web"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -30076,6 +30090,12 @@ msgid "an online archive stays under its mailbox: move that account"
 msgstr "az online archívum a postafiókja alatt marad: azt a fiókot helyezze át"
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "az online archívum mappái nem őriznek meg ikont vagy színt: minden alkalommal a kiszolgálóról töltődnek be, és nem tárolódnak ezen a számítógépen"
+
+#. what a command says
 #: crates/engine/src/cmd/organisation.rs
 #, fuzzy
 msgid "an organisation has {max} domains added at most"
@@ -30582,9 +30602,10 @@ msgstr "Elküldött elemek"
 
 #. folder name
 #: crates/model/src/folder_icon.rs
+#, fuzzy
 msgctxt "folder"
 msgid "Templates"
-msgstr ""
+msgstr "Sablonok"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs

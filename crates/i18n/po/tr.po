@@ -3139,8 +3139,9 @@ msgstr[1] "{n} dosya eklendi"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Attachment"
-msgstr ""
+msgstr "Ek"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -3492,8 +3493,9 @@ msgstr "Herhangi bir şey değişmeden önce, adında bugünün tarihiyle tüm p
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Bell"
-msgstr ""
+msgstr "Zil"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -3521,8 +3523,9 @@ msgstr "Siyah"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Black or white"
-msgstr ""
+msgstr "Siyah veya beyaz"
 
 #. command label, interface
 #: crates/engine/src/cmd/junk.rs crates/ui-egui/src/ribbon.rs
@@ -4672,8 +4675,9 @@ msgstr "Varsayılan imzaları seç"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Choose it by the folder's name"
-msgstr ""
+msgstr "Klasörün adına göre seç"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -5829,8 +5833,9 @@ msgstr "Özel sözlük"
 
 #. interface, name
 #: crates/ui-egui/src/folder_properties.rs
+#, fuzzy
 msgid "Customization"
-msgstr ""
+msgstr "Özelleştirme"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -8160,8 +8165,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/folder.rs
+#, fuzzy
 msgid "Folder Icon"
-msgstr ""
+msgstr "Klasör Simgesi"
 
 #. command label, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs
@@ -9531,8 +9537,9 @@ msgstr "IMAP Alım İsteği"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Icon"
-msgstr ""
+msgstr "Simge"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -11401,8 +11408,9 @@ msgstr "Konum"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Lock"
-msgstr ""
+msgstr "Kilit"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -21456,8 +21464,9 @@ msgstr "Bu takvimi diğerlerinin yanında göster"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Star"
-msgstr ""
+msgstr "Yıldız"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
@@ -22127,8 +22136,9 @@ msgstr "MailCraft geliştiricilerine neyin ters gittiğini GitHub üzerinden vey
 
 #. interface, name
 #: crates/model/src/folder_icon.rs crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Templates"
-msgstr ""
+msgstr "Şablonlar"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22570,8 +22580,9 @@ msgstr "{address} adresinin açıldığı hesap artık yok."
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The account's colour"
-msgstr ""
+msgstr "Hesabın rengi"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23149,8 +23160,9 @@ msgstr "İstemci gizli anahtarı ayarların önceki hâli için saklanıyor: bu 
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The colour of the folder's name"
-msgstr ""
+msgstr "Klasör adının rengi"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -26172,8 +26184,9 @@ msgstr "Bu klasör"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "This folder is no longer there."
-msgstr ""
+msgstr "Bu klasör artık yok."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -28143,8 +28156,9 @@ msgstr "Siz de katılmak ister misiniz? #11'de kaydolun"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Web"
-msgstr ""
+msgstr "Web"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -30118,6 +30132,12 @@ msgid "an online archive stays under its mailbox: move that account"
 msgstr "çevrimiçi arşiv kendi posta kutusunun altında kalır: o hesabı taşıyın"
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "çevrimiçi arşivin klasörleri simge veya renk saklamaz: her seferinde sunucudan okunur ve bu bilgisayarda tutulmaz"
+
+#. what a command says
 #: crates/engine/src/cmd/organisation.rs
 #, fuzzy
 msgid "an organisation has {max} domains added at most"
@@ -30624,9 +30644,10 @@ msgstr "Gönderilen Öğeler"
 
 #. folder name
 #: crates/model/src/folder_icon.rs
+#, fuzzy
 msgctxt "folder"
 msgid "Templates"
-msgstr ""
+msgstr "Şablonlar"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs

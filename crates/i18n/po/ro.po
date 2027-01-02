@@ -3141,8 +3141,9 @@ msgstr[2] "S-au atașat {n} de fișiere"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Attachment"
-msgstr ""
+msgstr "Atașare"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -3494,8 +3495,9 @@ msgstr "Înainte de orice modificare, se salvează lângă ea o copie a întregi
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Bell"
-msgstr ""
+msgstr "Clopoțel"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -3523,8 +3525,9 @@ msgstr "Negru"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Black or white"
-msgstr ""
+msgstr "Negru sau alb"
 
 #. command label, interface
 #: crates/engine/src/cmd/junk.rs crates/ui-egui/src/ribbon.rs
@@ -4674,8 +4677,9 @@ msgstr "Alegeți semnăturile implicite"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Choose it by the folder's name"
-msgstr ""
+msgstr "Alege după numele dosarului"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -5831,8 +5835,9 @@ msgstr "Dicționar personalizat"
 
 #. interface, name
 #: crates/ui-egui/src/folder_properties.rs
+#, fuzzy
 msgid "Customization"
-msgstr ""
+msgstr "Particularizare"
 
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
@@ -8172,8 +8177,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/folder.rs
+#, fuzzy
 msgid "Folder Icon"
-msgstr ""
+msgstr "Pictograma dosarului"
 
 #. command label, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs
@@ -9545,8 +9551,9 @@ msgstr "Cerere de preluare IMAP"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Icon"
-msgstr ""
+msgstr "Pictogramă"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -11418,8 +11425,9 @@ msgstr "Locație"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Lock"
-msgstr ""
+msgstr "Lacăt"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -21484,8 +21492,9 @@ msgstr "Așezați acest calendar lângă celelalte"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Star"
-msgstr ""
+msgstr "Stea"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/tasks_view.rs
@@ -22155,8 +22164,9 @@ msgstr "Spuneți-le autorilor MailCraft ce nu a mers, pe GitHub sau prin e-mail.
 
 #. interface, name
 #: crates/model/src/folder_icon.rs crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Templates"
-msgstr ""
+msgstr "Șabloane"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -22598,8 +22608,9 @@ msgstr "Contul prin care este deschis {address} nu mai există."
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The account's colour"
-msgstr ""
+msgstr "Culoarea contului"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23179,8 +23190,9 @@ msgstr "Secretul clientului este păstrat pentru setările de dinainte: introduc
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "The colour of the folder's name"
-msgstr ""
+msgstr "Culoarea numelui dosarului"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -26223,8 +26235,9 @@ msgstr "Acest folder"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "This folder is no longer there."
-msgstr ""
+msgstr "Acest dosar nu mai există."
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -28202,8 +28215,9 @@ msgstr "Vreți să deveniți unul? Înscrieți-vă în #11"
 
 #. interface
 #: crates/ui-egui/src/folder_look.rs
+#, fuzzy
 msgid "Web"
-msgstr ""
+msgstr "Web"
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -30177,6 +30191,12 @@ msgid "an online archive stays under its mailbox: move that account"
 msgstr "o arhivă online rămâne sub cutia sa poștală: mutați acel cont"
 
 #. what a command says
+#: crates/engine/src/cmd/folder.rs
+#, fuzzy
+msgid "an online archive's folders keep no icon or colour: they are read from the server each time and not kept on this computer"
+msgstr "dosarele unei arhive online nu păstrează pictograma sau culoarea: sunt citite de pe server de fiecare dată și nu sunt păstrate pe acest computer"
+
+#. what a command says
 #: crates/engine/src/cmd/organisation.rs
 #, fuzzy
 msgid "an organisation has {max} domains added at most"
@@ -30688,9 +30708,10 @@ msgstr "Elemente trimise"
 
 #. folder name
 #: crates/model/src/folder_icon.rs
+#, fuzzy
 msgctxt "folder"
 msgid "Templates"
-msgstr ""
+msgstr "Șabloane"
 
 #. what a command says
 #: crates/engine/src/cmd/folder.rs
