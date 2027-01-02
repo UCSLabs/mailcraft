@@ -12,8 +12,15 @@
 //!
 //! A search word matches the start of a word ([`starts_in`]): `meet` finds `Meeting`. Several
 //! search words must be found one after another (a phrase).
+//!
+//! The People list puts names in order by the same letters ([`name_order`]) and lists each under
+//! its first ([`first_letter`]), with what a word of search ([`fold`]) leaves out: spaces and
+//! punctuation, all of a long name, and the letters the window's language has of its own, each at
+//! its place in the alphabet (`Lang::own_letters`, #3702).
 
 use std::ops::Range;
+
+use mailcraft_i18n::Lang;
 
 use crate::Message;
 
@@ -142,6 +149,54 @@ fn push_folded(c: char, out: &mut String) -> usize {
         }
     }
     n
+}
+
+/// The letter of its own that `c` is in `lang` ([`Lang::own_letters`]): its place among those, it,
+/// and the plain letter it comes after.
+fn own_letter(c: char, lang: Lang) -> Option<(u32, char, char)> {
+    let lower = c.to_lowercase().next().filter(|_| !c.is_ascii())?;
+    (0u32..)
+        .zip(lang.own_letters())
+        .find(|(_, (written, _))| written.contains(lower))
+        .and_then(|(at, (written, after))| Some((at, written.chars().next()?, *after)))
+}
+
+/// `name` as names are put in order in `lang`: case and accents don't count, as in search, but a
+/// letter of the language's own comes after all that begins with the one before it (`Čapek` is
+/// beside `Capek` in English, after `Cyril` in Czech). Spaces and punctuation stay.
+pub fn name_order(name: &str, lang: Lang) -> String {
+    let mut out = String::with_capacity(name.len());
+    for c in name.chars() {
+        match own_letter(c, lang) {
+            Some((at, _, after)) => {
+                out.push(after);
+                // (After every letter there is: the end of what Unicode leaves for private use.)
+                out.extend(char::from_u32(0x10_FF00_u32.saturating_add(at)));
+            }
+            None => {
+                push_folded(c, &mut out);
+            }
+        }
+    }
+    out
+}
+
+/// The letter `name` is listed under in `lang`, where [`name_order`] puts it: its first, a capital
+/// without its accent unless it is a letter of the language's own; `None` for one that begins with
+/// no letter.
+pub fn first_letter(name: &str, lang: Lang) -> Option<char> {
+    let first = name.trim_start().chars().next().filter(|c| c.is_alphabetic())?;
+    let letter = match own_letter(first, lang) {
+        Some((_, own, _)) => own,
+        None => {
+            // (Nothing is left of a mark that has no letter before it.)
+            let mut plain = String::new();
+            push_folded(first, &mut plain);
+            plain.chars().next()?
+        }
+    };
+    // (Not the capital of another letter, or of the first of the two a ligature is made of.)
+    letter.to_uppercase().next().filter(|capital| capital.to_lowercase().next() == Some(letter)).or(Some(letter))
 }
 
 /// Call `f` with each word of `text`, folded ([`fold`]), in order, until it returns `true`;
@@ -285,6 +340,10 @@ pub fn starts_in(text: &str, wanted: &[String]) -> bool {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "words_order_tests.rs"]
+mod order_tests;
 
 #[cfg(test)]
 mod tests {

@@ -236,3 +236,24 @@ fn the_rows_run_to_the_foot_of_the_pane_and_the_last_ends_above_its_corner() {
     }
     assert_eq!(w.state().session.sel.contact, Some(there));
 }
+
+/// #3702: a name that begins with an accented letter is under the plain one, or where the window's
+/// language has that letter; the list is made again when the language changes.
+#[test]
+fn an_accented_name_is_under_its_letter_in_the_windows_language() {
+    let mut w = testing::window_on(mailcraft_model::Mailbox::default(), "view.people");
+    for first in ["Zoe", "Émile", "Ärla", "Ed", "Eve", "Ann"] {
+        w.state_mut().execute("people.new", json!({"first": first})).unwrap();
+    }
+    let ctx = w.ctx.clone();
+    w.state_mut().execute("people.arrange", json!({"by": "firstName"})).unwrap();
+    let mut rows = |lang: Lang| -> Vec<(String, String)> {
+        w.state_mut().session.interface_language = lang;
+        let list = list_layout(w.state(), &ctx);
+        let name = |id| w.state().session.mailbox.contact(id).unwrap().first.clone();
+        list.rows.iter().map(|r| (r.heading.map(|g| group_label(g, &list.names)).unwrap_or_default(), name(r.id))).collect()
+    };
+    let want = |rows: [(&str, &str); 6]| rows.map(|(h, n)| (h.to_string(), n.to_string())).to_vec();
+    assert_eq!(rows(Lang::English), want([("A", "Ann"), ("", "Ärla"), ("E", "Ed"), ("", "Émile"), ("", "Eve"), ("Z", "Zoe")]));
+    assert_eq!(rows(Lang::Finnish), want([("A", "Ann"), ("E", "Ed"), ("", "Émile"), ("", "Eve"), ("Z", "Zoe"), ("Ä", "Ärla")]));
+}

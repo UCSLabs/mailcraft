@@ -494,7 +494,7 @@ fn contacts_arrange_by_categories() {
     let mut alphabetical = order.clone();
     alphabetical.sort_by_key(|id| {
         let c = s.mailbox.contact(*id).unwrap();
-        (c.file_as().to_lowercase(), c.id)
+        (mailcraft_model::words::name_order(&c.file_as(), s.interface_language), c.id)
     });
     assert_eq!(order, alphabetical, "by name alone, each once");
     assert!(s.run("people.arrange", &json!({"by": "colour"})).is_err());
