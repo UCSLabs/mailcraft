@@ -1176,7 +1176,7 @@ fn changes_lost_with_the_server_before_are_named() {
     let (mut a, id) = waiting(1);
     a.run("account.davOff", json!({"id": id})).unwrap();
     assert!(
-        matches!(&a.dialog, Some(crate::dialogs::Dialog::Confirm { ask, .. }) if ask.text.contains("1 change") && ask.with == json!({"discard": true}))
+        matches!(&a.dialog, Some(crate::dialogs::Dialog::Confirm { ask, .. }) if ask.text.contains("1 change") && ask.with == json!({"discard": true, "confirmed": true}))
     );
     assert!(a.session.mailbox.account(id).unwrap().dav.is_some(), "asked first");
     a.execute("account.davOff", json!({"id": id, "discard": true})).unwrap();

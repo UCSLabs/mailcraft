@@ -596,7 +596,7 @@ pub(crate) fn stop_question(app: &MailApp, a: &Account) -> Option<Question> {
     let text: Vec<String> = (n > 0).then(|| waits_text(n)).into_iter().chain(crate::dav_answers::under_way(&app.session.mailbox, a.id)).collect();
     (!text.is_empty()).then(|| Question {
         cancel: Some(tl!("Keep Using Them").to_string()),
-        ..Question::new(tl!("Stop Using These Servers?"), text.join(" "), tl!("Stop Without Sending"), json!({"discard": true}))
+        ..Question::new(tl!("Stop Using These Servers?"), text.join(" "), tl!("Stop Without Sending"), json!({"discard": true, "confirmed": true}))
     })
 }
 

@@ -110,6 +110,12 @@ impl OwnFields {
         !self.typed_secret().is_empty() || self.forget_secret || port(&self.port).is_err()
     }
 
+    /// As if `secret` was typed in its field.
+    #[cfg(test)]
+    pub(super) fn type_secret(&mut self, secret: &str) {
+        self.secret.0.push_str(secret);
+    }
+
     /// Blank what was typed of the secret.
     pub(super) fn wipe(&mut self) {
         self.secret.wipe();
@@ -497,7 +503,7 @@ impl AccountSetup {
             tl!("Only if your provider gave one")
         };
         let resp = secret_field::field(ui, &mut self.own.secret.0, &mut self.own.reveal, app.secret_watch(), FIELD_MARGIN, |edit| {
-            edit.id(field_id(("account", "clientSecret"))).char_limit(1024).hint_text(hint.to_owned())
+            edit.id(super::client_secret_id()).char_limit(1024).hint_text(hint.to_owned())
         });
         pass.field(&resp);
         if kept_for_others && !self.own.forget_secret && self.own.typed_secret().is_empty() {

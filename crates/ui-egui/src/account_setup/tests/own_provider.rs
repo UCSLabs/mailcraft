@@ -525,3 +525,52 @@ fn an_own_provider_is_said_in_sentences_of_its_own() {
     assert!(says(&h, "Signs in on your identity provider's page in your browser"));
     assert!(!says(&h, "the your identity provider"));
 }
+
+/// A client secret typed and not saved goes with the form, and so does what its field kept of it
+/// (its undo history): File › Accounts gives its form up at each change of account or tab (#798).
+#[test]
+fn a_typed_client_secret_goes_with_the_form() {
+    let mut a = app(true);
+    let id = a.execute("account.add", json!({"email": "ada@lumen.example", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let ctx = egui::Context::default();
+    let secret = crate::account_setup::client_secret_id();
+    egui::text_edit::TextEditState::default().store(&ctx, secret);
+    let mut form = AccountSetup::on_page(&a, id).unwrap();
+    form.ctx = Some(ctx.clone());
+    form.own.type_secret("made-up");
+    form.give_up(&mut a);
+    assert!(form.own.typed_secret().is_empty());
+    assert!(egui::text_edit::TextEditState::load(&ctx, secret).is_none());
+}
+
+/// A form that goes on from File › Accounts in its window has the window's settings too, as they
+/// are now: what was changed on the General tab meanwhile isn't put back by Save, and what was
+/// typed on the Connection tab stays (#798).
+#[test]
+fn a_form_that_leaves_the_page_has_all_the_settings() {
+    let mut a = app(true);
+    let params = json!({"email": "ada@lumen.example", "incoming": {"host": "imap.lumen.example"}, "outgoing": {"host": "smtp.lumen.example"}});
+    let id = a.execute("account.add", params).unwrap()["id"].as_u64().unwrap();
+    let mut form = AccountSetup::on_page(&a, id).unwrap();
+    form.incoming.host = "imap2.lumen.example".into();
+    a.execute("account.edit", json!({"id": id, "name": "Work", "alwaysCc": "sales@lumen.example"})).unwrap();
+    form.leave_page(&a);
+    let whole = AccountSetup::open(&a, &json!({"id": id})).unwrap();
+    assert_eq!((form.account_name.as_str(), form.always_cc.as_str()), ("Work", "sales@lumen.example"));
+    assert!(form.color.is_some() && form.zone.is_some() && form.keep_offline.is_some() && form.desktop_mail_alerts.is_some());
+    assert!(form.ask_conversation.is_some() && form.categories.is_some());
+    assert_eq!((form.senders.is_some(), form.gmail.is_some()), (whole.senders.is_some(), whole.gmail.is_some()));
+    let (_, changes) = form.edit_command().unwrap();
+    assert_eq!(changes["incoming"]["host"], "imap2.lumen.example");
+    assert!(changes.get("name").is_none() && changes.get("alwaysCc").is_none(), "{changes}");
+}
+
+/// A shared mailbox and an account of a newer MailCraft have no Connection tab, and no form for it.
+#[test]
+fn a_shared_mailbox_has_no_form_on_the_page() {
+    let mut a = app(true);
+    let owner = a.execute("account.add", json!({"email": "ada@lumen.example", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let shared = a.execute("account.addSharedMailbox", json!({"account": owner, "address": "team@lumen.example"})).unwrap()["id"].as_u64().unwrap();
+    assert!(AccountSetup::on_page(&a, shared).is_none());
+    assert!(AccountSetup::open(&a, &json!({"id": shared})).is_some());
+}

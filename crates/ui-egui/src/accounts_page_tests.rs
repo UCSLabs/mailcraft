@@ -1378,6 +1378,42 @@ fn stopping_names_only_the_servers_that_are_read() {
     }
 }
 
+/// With changes still waiting for it, stopping a calendar server asks once, and about them: nothing
+/// is stopped until the owner says so.
+#[test]
+fn stopping_a_calendar_server_asks_about_what_still_waits() {
+    let mut w = window();
+    let work = work(&mut w);
+    let home = "https://dav.work.example/ada/";
+    w.state_mut().session.switch_dav(None);
+    w.state_mut().execute("account.davSet", json!({"id": work, "calendarHomes": [home]})).unwrap();
+    let mailbox = &mut w.state_mut().session.mailbox;
+    let state = mailcraft_model::DavCollectionState { href: format!("{home}work/"), ..Default::default() };
+    mailbox.account_mut(work).unwrap().dav.as_mut().unwrap().collections.push(state);
+    mailbox.event_changes.push(mailcraft_model::remote::EventChange {
+        account: work,
+        kind: mailcraft_model::remote::EventChangeKind::Delete,
+        remote: format!("{home}work/1.ics"),
+        base: Some(Box::new(mailcraft_model::Event { title: "Budget".into(), ..Default::default() })),
+        ..Default::default()
+    });
+    accounts(&mut w, json!({"account": work, "tab": "connection"})).unwrap();
+    w.run_steps(4);
+    w.get_by_label("Stop Using…").scroll_to_me();
+    w.run_steps(2);
+    w.get_by_label("Stop Using…").click();
+    w.run_steps(3);
+    assert!(w.state().hit.rect("accountsQuestionGo", 0).is_none(), "one question, not two");
+    let Some(crate::dialogs::Dialog::Confirm { command, .. }) = &w.state().dialog else { panic!("it asks") };
+    assert_eq!(command, "account.davOff");
+    assert!(w.state().session.mailbox.account(work).unwrap().dav.is_some(), "only asked");
+    // (It answers once the question could be read.)
+    w.run_steps(65);
+    w.get_by_label("Stop Without Sending").click();
+    w.run_steps(3);
+    assert!(w.state().session.mailbox.account(work).unwrap().dav.is_none());
+}
+
 /// Whether changes go to an account's calendar server (#209) is what its General tab and its
 /// Connection tab say: only read until the owner says so.
 #[test]
@@ -1833,4 +1869,50 @@ fn rules_open_for_the_account_on_the_page() {
     w.run_steps(3);
     let Some(crate::dialogs::Dialog::Form(crate::forms::Form::Rules(rules))) = &w.state().dialog else { panic!("the Rules window") };
     assert_eq!(rules.shown_account(), work);
+}
+
+/// Always Cc (#1996) is on the General tab of an account, set as the field is left; what isn't an
+/// address stays in the field with why, and changes nothing. Save on the Connection tab, made
+/// before, doesn't put the old one back.
+#[test]
+fn always_cc_is_on_the_general_tab() {
+    let mut w = window();
+    let work = work(&mut w);
+    let cc = |w: &Window| mailcraft_model::format_list(&w.state().session.mailbox.account(work).unwrap().always_cc);
+    let type_in = |w: &mut Window, text: &str| {
+        let field = hit(w, "accountsAlwaysCc", work).center();
+        testing::click(w, field, egui::PointerButton::Primary, 1);
+        w.run_steps(2);
+        w.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        w.event(egui::Event::Text(text.into()));
+        w.run_steps(2);
+        w.key_press(egui::Key::Enter);
+        w.run_steps(3);
+    };
+    accounts(&mut w, json!({"account": work, "tab": "general"})).unwrap();
+    w.run_steps(3);
+    type_in(&mut w, "sales@lumen.example, nobody");
+    assert_eq!(cc(&w), "");
+    assert!(w.query_all_by_label_contains("\"nobody\" isn't an e-mail address").count() > 0, "why is said under it");
+    type_in(&mut w, "sales@lumen.example");
+    assert_eq!(cc(&w), "sales@lumen.example");
+    assert_eq!(w.query_all_by_label_contains("isn't an e-mail address").count(), 0);
+}
+
+/// What is left of a mailbox's room on its server (#2089) is under Local / Server.
+#[test]
+fn what_is_left_of_the_room_on_the_server_is_on_the_general_tab() {
+    let mut w = window();
+    let work = work(&mut w);
+    accounts(&mut w, json!({"account": work, "tab": "general"})).unwrap();
+    w.run_steps(3);
+    assert!(w.state().hit.rect("accountQuota", work).is_none(), "its server hasn't said");
+    const GB: u64 = 1 << 30;
+    let words = "8.0 GB free of 10.0 GB on the server";
+    for (quota, shown) in [(Some(mailcraft_model::Quota { used: 2 * GB, limit: 10 * GB }), true), (None, false)] {
+        w.state_mut().session.mailbox.account_mut(work).unwrap().quota = quota;
+        w.run_steps(3);
+        assert_eq!(w.state().hit.rect("accountQuota", work).is_some(), shown);
+        assert_eq!(w.query_by_label(words).is_some(), shown);
+    }
 }

@@ -54,7 +54,7 @@ const HOST_W: f32 = 120.0;
 const LINE: usize = 254;
 /// Longest Always Cc line: the addresses it takes, each as long as it may be with a name as long as
 /// it is kept (escaped, a letter of it takes two), and `"" <>; ` round them.
-const ALWAYS_CC: usize = mailcraft_engine::cmd::account::MAX_ALWAYS_CC * (LINE + 2 * mailcraft_model::MAX_NAME + 7);
+pub(crate) const ALWAYS_CC: usize = mailcraft_engine::cmd::account::MAX_ALWAYS_CC * (LINE + 2 * mailcraft_model::MAX_NAME + 7);
 /// The most characters a host name takes.
 const HOST: usize = 253;
 /// The most characters a password takes.
@@ -677,16 +677,22 @@ fn outgoing_password_id() -> egui::Id {
     field_id(("account", "outgoingPassword"))
 }
 
+/// The field of a client secret of the owner's own identity provider.
+fn client_secret_id() -> egui::Id {
+    field_id(("account", "clientSecret"))
+}
+
 /// Where a wizard that went while its owner was in the browser says so.
 fn left_waiting() -> egui::Id {
     egui::Id::unique("account_setup_left_waiting")
 }
 
-/// Drop what the password field keeps between frames: its undo history holds what was typed.
+/// Drop what the secret fields keep between frames: their undo history holds what was typed.
 fn forget_field(ctx: &egui::Context) {
     ctx.data_mut(|d| {
         d.remove::<egui::text_edit::TextEditState>(password_id());
         d.remove::<egui::text_edit::TextEditState>(outgoing_password_id());
+        d.remove::<egui::text_edit::TextEditState>(client_secret_id());
     });
 }
 
@@ -842,7 +848,8 @@ impl AccountSetup {
     /// Outlook, whether its categories go to its mail server, how it signs its mail) is the page's, and changes there at once; Save and Cancel are
     /// the page's bar.
     pub(crate) fn on_page(app: &MailApp, id: Id) -> Option<AccountSetup> {
-        let mut w = AccountSetup::open(app, &json!({"id": id}))?;
+        // (A shared mailbox, and an account a newer MailCraft added, have no Connection tab.)
+        let mut w = AccountSetup::open(app, &json!({"id": id})).filter(|w| !w.newer && w.shared.is_none())?;
         w.embedded = true;
         w.focus = false;
         w.keep_offline = None;
@@ -868,9 +875,23 @@ impl AccountSetup {
     }
 
     /// The form goes on in the Account Settings window: with the window's own Save, Cancel and
-    /// Escape, should it come back to the settings there.
-    pub(crate) fn leave_page(&mut self) {
+    /// Escape, should it come back to the settings there, and with all the window's settings:
+    /// those the page has on its General tab are the account's as they are now.
+    pub(crate) fn leave_page(&mut self, app: &MailApp) {
         self.embedded = false;
+        let now = self.edit.as_ref().and_then(|edit| AccountSetup::open(app, &json!({"id": edit.id})));
+        let (Some(mut now), Some(edit)) = (now, self.edit.as_mut()) else { return };
+        for key in ["name", "displayName", "alwaysCc"] {
+            if let Some(value) = now.edit.as_ref().and_then(|now| now.baseline.get(key)) {
+                edit.baseline.insert(key.into(), value.clone());
+            }
+        }
+        self.account_name = std::mem::take(&mut now.account_name);
+        self.name = std::mem::take(&mut now.name);
+        self.always_cc = std::mem::take(&mut now.always_cc);
+        (self.keep_offline, self.desktop_mail_alerts, self.ask_conversation) = (now.keep_offline, now.desktop_mail_alerts, now.ask_conversation);
+        (self.color, self.zone, self.gmail, self.senders) = (now.color, now.zone.take(), now.gmail, now.senders.take());
+        (self.ask_sync, self.categories) = (now.ask_sync, now.categories);
     }
 
     /// Whether the page in view is the settings of an account: not a sign-in, a check of the
@@ -2324,6 +2345,7 @@ impl AccountSetup {
             app.cancel_admin_consent();
         }
         self.forget_password();
+        self.own.wipe();
         // (A client secret kept under 0 is the new account's: Account Settings on File › Accounts
         // gives up its form while Add Account may wait on the browser with one, #798.)
         if self.edit.is_none() {
@@ -3118,18 +3140,14 @@ impl AccountSetup {
     /// is opened through (`owner`).
     fn shared_page(&mut self, app: &MailApp, ui: &mut Ui, pass: &mut Pass, owner: &str) -> Option<Action> {
         let t = pass.t;
-        let embedded = self.embedded;
-        page_on(ui, &t, embedded, |ui| {
-            // (On File › Accounts the page says whose sign-in reads it, over it.)
-            if !embedded {
-                heading(ui, &shown(self.email.trim(), 120), &t);
-                let how = if owner.is_empty() {
-                    tl!("A shared mailbox, read with the sign-in of the account it is opened through").to_string()
-                } else {
-                    fmt(tl!("A shared mailbox, read with the sign-in of {account}"), &[("account", &shown(owner, 120))])
-                };
-                note(ui, &how, t.text_dim);
-            }
+        page(ui, &t, |ui| {
+            heading(ui, &shown(self.email.trim(), 120), &t);
+            let how = if owner.is_empty() {
+                tl!("A shared mailbox, read with the sign-in of the account it is opened through").to_string()
+            } else {
+                fmt(tl!("A shared mailbox, read with the sign-in of {account}"), &[("account", &shown(owner, 120))])
+            };
+            note(ui, &how, t.text_dim);
             let address = shown(self.email.trim(), 120);
             field(ui, pass, "accountName", tl!("Account name"), &mut self.account_name, &address, LINE);
             note(
@@ -3137,6 +3155,7 @@ impl AccountSetup {
                 tl!("Shown in the folder pane, such as Team or Support. Leave it empty to show the address. Kept on this computer only."),
                 t.text_dim,
             );
+            self.always_cc_field(ui, pass);
             if let Some((_, color)) = self.color.as_mut() {
                 caption(ui, tl!("Colour"), &t);
                 if let Some(picked) = crate::widgets::color_swatch(ui, 24.0, *color, Some(tl!("No colour"))) {
@@ -3159,11 +3178,8 @@ impl AccountSetup {
     /// settings go back into the mailbox file as that version wrote them).
     fn newer_page(&mut self, ui: &mut Ui, pass: &Pass) -> Option<Action> {
         let t = pass.t;
-        let embedded = self.embedded;
-        page_on(ui, &t, embedded, |ui| {
-            if !embedded {
-                heading(ui, &shown(self.email.trim(), 120), &t);
-            }
+        page(ui, &t, |ui| {
+            heading(ui, &shown(self.email.trim(), 120), &t);
             note(
                 ui,
                 tl!(
@@ -3177,10 +3193,6 @@ impl AccountSetup {
                 t.text_dim,
             );
         });
-        // (On File › Accounts there is nothing to close.)
-        if self.embedded {
-            return None;
-        }
         let mut close = false;
         strip(ui, self.page, |ui| close = button(ui, tl!("Close"), true, true).clicked());
         (close || pass.submit).then_some(Action::Back)

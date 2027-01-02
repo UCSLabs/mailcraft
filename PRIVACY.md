@@ -250,7 +250,7 @@ at once. A question you close is not put again by itself while MailCraft stays o
 when you change your automatic replies, press Allow in the Categories window, send from a shared
 mailbox or open a calendar by address, the next time MailCraft starts, or when you open another
 mailbox), and while something of a Microsoft account waits for it, its General tab on File › Accounts
-has a Sync with Outlook line (partly on or off) with Allow…. Until they are given, nothing of your tasks and rules is sent and they stay
+has a Sync with Outlook line (off, partly on, or asking while Microsoft's page is open) with Allow… unless it is asking. Until they are given, nothing of your tasks and rules is sent and they stay
 on this computer, a change of your automatic replies waits for your answer (a no, or the question
 closed, drops it and says so), the rules already on the server are read with your mailbox settings
 and shown, your categories are shown as Outlook has them and can't be changed here, nothing of a

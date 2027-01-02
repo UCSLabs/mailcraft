@@ -53,13 +53,7 @@ impl AccountSetup {
             return false;
         }
         let mut pass = Pass::new(ui, &app.session, &mut self.focus);
-        // An account a newer MailCraft added, or a shared mailbox, has nothing to change here:
-        // what the window says of it, it says here.
-        let asked = if self.newer || self.shared.is_some() {
-            self.settings_page(app, ui, &mut pass)
-        } else {
-            lay(self, app, ui, &mut pass).or_else(|| pass.submit.then_some(Action::Go))
-        };
+        let asked = lay(self, app, ui, &mut pass).or_else(|| pass.submit.then_some(Action::Go));
         asked.is_some_and(|action| self.act(app, action))
     }
 

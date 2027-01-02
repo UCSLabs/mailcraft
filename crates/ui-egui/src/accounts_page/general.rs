@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! File › Accounts › General (#798): what of an account is kept in step with its server, then its
 //! settings that take effect as soon as they are changed, each group in a card of its own: the
-//! account's names, colour and time zone; its default signatures; alerts and deleting; the shared
+//! account's names, Always Cc, colour and time zone; its default signatures; alerts and deleting; the shared
 //! mailboxes opened through it; the mail kept on this computer; Gmail's categories; and, folded
 //! away, how it signs its mail. Each change runs the command File › Info or Account Settings ran
 //! for it; a name is the account's once its field is left, or Enter is pressed.
@@ -164,7 +164,38 @@ fn kept_in_step(app: &mut MailApp, ui: &mut Ui, t: &Tokens, account: &Account, f
             divider(ui, t);
             kept_line(app, ui, t, id, line, tabs, (what_w, chip_w));
         }
+        // How much of its room on the server is left, where the server says it (#2089).
+        if let Some(quota) = account.quota.filter(|quota| quota.limit > 0) {
+            divider(ui, t);
+            room_left(app, ui, t, id, quota);
+        }
     });
+}
+
+/// How much of the account's room on its server is left, in words beside a bar; orange once it is
+/// nearly full.
+fn room_left(app: &mut MailApp, ui: &mut Ui, t: &Tokens, id: Id, quota: mailcraft_model::Quota) {
+    let size = |bytes| mailcraft_model::size_label_in(crate::i18n::current(), bytes);
+    let left = crate::i18n::fmt(
+        tl!("{free} free of {limit} on the server"),
+        &[("free", &size(quota.limit.saturating_sub(quota.used))), ("limit", &size(quota.limit))],
+    );
+    let share = (quota.used as f64 / quota.limit as f64).clamp(0.0, 1.0) as f32;
+    let full = quota.nearly_full();
+    let row = crate::rtl::line(ui, |ui| {
+        // (Drawn here: a `ProgressBar`'s empty part can't be told from the page.)
+        let (bar, _) = ui.allocate_exact_size(vec2(140.0, 6.0), Sense::hover());
+        let mut taken = bar;
+        if crate::rtl::is_rtl() {
+            taken.min.x = bar.max.x - bar.width() * share;
+        } else {
+            taken.max.x = bar.min.x + bar.width() * share;
+        }
+        ui.painter().rect_filled(bar, 3.0, t.border);
+        ui.painter().rect_filled(taken, 3.0, if full { t.orange } else { t.accent });
+        ui.label(RichText::new(left).font(regular(12.0)).color(if full { t.orange } else { t.text_dim }));
+    });
+    app.hit.add("accountQuota", id, row.response.rect);
 }
 
 /// Where Sync with Outlook stands while it isn't on, with the way to ask for it again.
@@ -459,11 +490,23 @@ fn account_card(app: &mut MailApp, ui: &mut Ui, t: &Tokens, account: &Account, f
         };
         let hint = if account.email.trim().is_empty() { title_of(app, id) } else { account.email.clone() };
         row(ui, t, tl!("Account name"), about, |ui, label| text_setting(app, ui, id, "name", &account.name, &hint, label));
+        refused_text(app, ui, id, "name");
         if facts.has_server && !facts.shared {
             divider(ui, t);
             row(ui, t, tl!("Your name"), tl!("What the people you write to see."), |ui, label| {
                 text_setting(app, ui, id, "displayName", &account.display_name, "", label);
             });
+            refused_text(app, ui, id, "displayName");
+        }
+        // Who is put on the Cc line of what is written from it (#1996), a shared mailbox too.
+        if !account.email.trim().is_empty() {
+            divider(ui, t);
+            let about = tl!("Put on the Cc line of each new message, reply and forward from this account. You can take them out before sending.");
+            row(ui, t, tl!("Always Cc"), about, |ui, label| {
+                let now = mailcraft_model::format_list(&account.always_cc);
+                text_setting(app, ui, id, "alwaysCc", &now, tl!("(none)"), label);
+            });
+            refused_text(app, ui, id, "alwaysCc");
         }
         divider(ui, t);
         row(
@@ -518,20 +561,30 @@ fn title_of(app: &MailApp, id: Id) -> String {
 }
 
 /// A name of the account `id` as a field: `key` of `account.edit`, `now` what it is. What is typed
-/// is the account's once the field is left, or Enter is pressed; Escape puts back what it was.
+/// is the account's once the field is left, or Enter is pressed; Escape puts back what it was. What
+/// the command refuses (an address that isn't one) stays in the field, with why under it.
 fn text_setting(app: &mut MailApp, ui: &mut Ui, id: Id, key: &'static str, now: &str, hint: &str, label: egui::Id) {
     let field = super::key(app, ("accounts_text", id, key));
-    let mut text = super::typed(ui, field, now);
+    let refused_key = refused_key(app, id, key);
+    let refused = ui.data(|d| d.get_temp::<(String, String)>(refused_key));
+    let mut text = super::typed(ui, field, refused.as_ref().map_or(now, |(text, _)| text));
+    let most = if key == "alwaysCc" { crate::account_setup::ALWAYS_CC } else { NAME_MAX };
     // (Escape stays with the field, as in a category's name: egui would let go of it first.)
     let keys = egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, tab: false, escape: true };
     let edit_box =
-        egui::TextEdit::singleline(&mut text).id(field).hint_text(hint).desired_width(CONTROL_W - 16.0).char_limit(NAME_MAX).event_filter(keys);
+        egui::TextEdit::singleline(&mut text).id(field).hint_text(hint).desired_width(CONTROL_W - 16.0).char_limit(most).event_filter(keys);
     let resp = crate::text_menu::field(ui.add(edit_box)).labelled_by(label);
-    app.hit.add(if key == "name" { "accountsName" } else { "accountsYourName" }, id, resp.rect);
+    let hit = match key {
+        "name" => "accountsName",
+        "alwaysCc" => "accountsAlwaysCc",
+        _ => "accountsYourName",
+    };
+    app.hit.add(hit, id, resp.rect);
     // Escape in the field gives up what was typed there, and is the field's: File stays open.
     if crate::keys::take_escape_in(ui.ctx(), ui.layer_id(), field) {
         ui.memory_mut(|m| m.surrender_focus(field));
         super::forget_typed(ui, field);
+        ui.data_mut(|d| d.remove::<(String, String)>(refused_key));
         return;
     }
     if resp.has_focus() {
@@ -539,9 +592,28 @@ fn text_setting(app: &mut MailApp, ui: &mut Ui, id: Id, key: &'static str, now: 
     }
     if resp.lost_focus() {
         super::forget_typed(ui, field);
-        if text.trim() != now.trim() {
-            edit(app, id, json!({key: text.trim()}));
+        ui.data_mut(|d| d.remove::<(String, String)>(refused_key));
+        if text.trim() != now.trim()
+            && let Err(e) = app.run("account.edit", json!({"id": id, key: text.trim()}))
+        {
+            // (Nothing was changed: no closing with what was typed refused. It is said under the
+            // field, so not in a box too.)
+            app.accounts_page.closing = false;
+            app.refused = None;
+            ui.data_mut(|d| d.insert_temp(refused_key, (text, e)));
         }
+    }
+}
+
+/// Where what was typed for `key` and refused is kept, with why ([`text_setting`]).
+fn refused_key(app: &MailApp, id: Id, key: &'static str) -> egui::Id {
+    super::key(app, ("accounts_text_refused", id, key))
+}
+
+/// Why what is typed for `key` was refused, under its row.
+fn refused_text(app: &MailApp, ui: &mut Ui, id: Id, key: &'static str) {
+    if let Some((_, why)) = ui.data(|d| d.get_temp::<(String, String)>(refused_key(app, id, key))) {
+        crate::forms::kit::error(ui, &why);
     }
 }
 

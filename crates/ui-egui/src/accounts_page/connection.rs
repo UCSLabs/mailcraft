@@ -126,7 +126,7 @@ pub(super) fn show(app: &mut MailApp, ui: &mut Ui, t: &Tokens, account: &Account
 /// Account Settings window, as from File › Info before; the page waits for it meanwhile.
 fn to_window(app: &mut MailApp, mut form: Box<AccountSetup>) {
     if app.dialog.is_none() {
-        form.leave_page();
+        form.leave_page(app);
         app.dialog = Some(Dialog::Form(crate::forms::Form::Account(form)));
     } else {
         form.give_up(app);
