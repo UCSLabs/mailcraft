@@ -348,22 +348,24 @@ pub fn renew_with(google_id: &str, endpoints: &Endpoints, oauth: &OAuth, refresh
     }
 }
 
-/// The refresh token kept for `account`, an account that isn't a Microsoft one ([`secret_key`]).
-pub fn kept_for(platform: &dyn Platform, account: &Account) -> Option<String> {
-    platform.secrets()?.get(&secret_key("refresh", account)).filter(|refresh| !refresh.is_empty())
+/// The refresh token kept for `account` ([`secret_key`]); an error when the store can't be read now.
+pub fn kept_for(platform: &dyn Platform, account: &Account) -> Result<Option<String>, SecretError> {
+    platform.secrets().map_or(Ok(None), |store| store.read(&secret_key("refresh", account)))
 }
 
-/// Keep `refresh` for `account`, or `None` to keep none: what a sign-in replaced, put back.
-pub fn keep_for(platform: &dyn Platform, account: &Account, refresh: Option<&str>) -> Result<(), &'static str> {
+/// Keep `refresh` for `account`.
+pub fn keep_for(platform: &dyn Platform, account: &Account, refresh: &str) -> Result<(), &'static str> {
     let Some(store) = platform.secrets() else { return Err("this phone has no secure store to keep your sign-in in") };
-    let key = secret_key("refresh", account);
-    match refresh {
-        Some("") => Err("the provider didn't let MailCraft stay signed in to this account"),
-        Some(refresh) => store.set(&key, refresh).map_err(|_| "MailCraft couldn't keep your sign-in in this phone's secure store"),
-        None => {
-            store.delete(&key);
-            Ok(())
-        }
+    if refresh.is_empty() {
+        return Err("the provider didn't let MailCraft stay signed in to this account");
+    }
+    store.set(&secret_key("refresh", account), refresh).map_err(|_| "MailCraft couldn't keep your sign-in in this phone's secure store")
+}
+
+/// The sign-in [`keep_for`] kept, or couldn't, came to nothing: what [`kept_for`] gave `before` it is put back.
+pub fn put_back_for(platform: &dyn Platform, account: &Account, before: Result<Option<String>, SecretError>) {
+    if let Some(store) = platform.secrets() {
+        crate::sync::put_back(&*store, &secret_key("refresh", account), before);
     }
 }
 

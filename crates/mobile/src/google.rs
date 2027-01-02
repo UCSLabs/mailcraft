@@ -11,7 +11,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
+use mailcraft_engine::Session;
+use mailcraft_engine::sync_driver::signed_in_as_other;
 use mailcraft_host::signin::{self, Endpoints};
+use mailcraft_i18n::Lang;
+use mailcraft_model::sync::Tokens;
 use mailcraft_model::{Account, OAuth, OAuthProvider, Server};
 use serde_json::json;
 
@@ -19,6 +23,9 @@ use crate::accounts::{SignInOutcome, SignIns, Signed, add_new, let_go, take_back
 use crate::events::EventSink;
 use crate::keep::Keep;
 use crate::limits::DownloadSettings;
+use crate::platform::Native;
+use crate::sync::SyncHost;
+use crate::sync_api::adopt_refusal;
 use crate::{Core, CoreError, Event};
 
 /// What is said when the phone's store won't let go of an account's sign-in: the account stays too.
@@ -183,6 +190,27 @@ impl SignIns {
     }
 }
 
+/// Keep `tokens` as the sign-in of `account`, in the phone's store (when the owner lets it be) and for the
+/// session, or in neither: why not, with what the store had before put back.
+pub(crate) fn keep_sign_in(s: &mut Session, platform: &Native, sync: &SyncHost, lang: Lang, account: u64, tokens: Tokens) -> Result<(), String> {
+    // (Somebody else's is never written, not even for a moment: `adopt` refuses it.)
+    let own = s.mailbox.account(account).filter(|a| sync.remembers() && !signed_in_as_other(a, &tokens)).cloned();
+    let Some(a) = own else {
+        return adopt_refusal(lang, sync.adopt(s, account, tokens)).map_or(Ok(()), Err);
+    };
+    let before = signin::kept_for(platform, &a);
+    let (before, why) = match signin::keep_for(platform, &a, &tokens.refresh) {
+        Err(why) => (before, why.to_string()),
+        Ok(()) => match adopt_refusal(lang, sync.adopt(s, account, tokens)) {
+            // (It was written over: one that couldn't be read is gone, and the refused one must go.)
+            Some(why) => (Ok(before.unwrap_or_default()), why),
+            None => return Ok(()),
+        },
+    };
+    signin::put_back_for(platform, &a, before);
+    Err(why)
+}
+
 #[uniffi::export]
 impl Core {
     /// Whether this build can sign in with Google: one without a client registered for the phone
@@ -210,24 +238,14 @@ impl Core {
                     Some(id) => id,
                     None => add_new(s, &new_account(&for_call, &called), settings)?,
                 };
-                let kept = s.mailbox.account(account).cloned().ok_or(CoreError::Internal)?;
-                let before = if sync.remembers() { signin::kept_for(platform.as_ref(), &kept) } else { None };
-                let refused = match sync.remembers().then(|| signin::keep_for(platform.as_ref(), &kept, Some(&tokens.refresh))) {
-                    Some(Err(why)) => Some(why.to_string()),
-                    _ => crate::sync_api::adopt_refusal(lang, sync.adopt(s, account, tokens)),
-                };
-                let Some(why) = refused else {
-                    given.settled();
-                    return Ok(Ok(account));
-                };
-                // Nothing of a refused sign-in stays: what was kept before is put back.
-                if sync.remembers() && signin::keep_for(platform.as_ref(), &kept, before.as_deref()).is_err() {
-                    let _ = signin::keep_for(platform.as_ref(), &kept, None);
+                if let Err(why) = keep_sign_in(s, platform.as_ref(), &sync, lang, account, tokens) {
+                    if known.is_none() {
+                        take_back(s, account, limits_before);
+                    }
+                    return Ok(Err(why));
                 }
-                if known.is_none() {
-                    take_back(s, account, limits_before);
-                }
-                Ok(Err(why))
+                given.settled();
+                Ok(Ok(account))
             })
             .await;
         self.added(added, address, name)

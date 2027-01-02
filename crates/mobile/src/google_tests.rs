@@ -806,3 +806,16 @@ fn a_scope_google_refuses_is_not_a_sign_in_without_mail() {
         assert!(!remains(&rig), "{tail}");
     }
 }
+/// The phone's store won't keep the new sign-in: that is said, and the one it had stays.
+#[test]
+fn signing_in_again_says_when_the_store_did_not_keep_it() {
+    let server = server_for(ADA);
+    let rig = rig(&server);
+    let account = signed_in(&rig);
+    *rig.phone.secrets.kept.lock().unwrap() = vec![(KEY.into(), "older".into())];
+    rig.phone.secrets.refuse.store(true, Ordering::Relaxed);
+    let Err(CoreError::Failed { reason }) = block_on(rig.core.sign_in(account)) else { panic!("taken") };
+    assert!(reason.contains("secure store"), "{reason}");
+    assert_eq!(rig.secret(KEY).as_deref(), Some("older"));
+    assert!(remains(&rig));
+}

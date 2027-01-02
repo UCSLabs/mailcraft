@@ -1374,9 +1374,9 @@ fn over_imap(a: &Account) -> bool {
     a.kind == AccountKind::Imap && a.goa.is_none()
 }
 
-/// The store wouldn't keep a new password under `key`: what it had there `before` stays, and nothing
+/// The store wouldn't keep a new password (or sign-in) under `key`: what it had there `before` stays, and nothing
 /// does where it had nothing. (One that couldn't be read is left as it is.)
-fn put_back(store: &dyn SecretStore, key: &str, before: Result<Option<String>, SecretError>) {
+pub(crate) fn put_back(store: &dyn SecretStore, key: &str, before: Result<Option<String>, SecretError>) {
     match (before, store.read(key)) {
         (Ok(Some(before)), Ok(now)) if now.as_ref() != Some(&before) => {
             if store.set(key, &before).is_err() && now.is_some() {

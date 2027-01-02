@@ -17,6 +17,7 @@ use mailcraft_model::{AccountKind, OAuthProvider};
 
 use crate::accounts::Signed;
 use crate::core::CancelOnDrop;
+use crate::google::keep_sign_in;
 use crate::not_sent::{NotSent, not_sent};
 use crate::queue::Queue;
 use crate::sync::{SyncAnswer, SyncHost, SyncStatus, SyncSummary, Wake};
@@ -262,7 +263,7 @@ impl Core {
     /// opened the app with handed over by [`Core::hand_back_redirect`], called off by
     /// [`Core::cancel_sign_in`], by dropping the call or by `shutdown`. On success the sign-in is
     /// kept for the session and, when the owner lets it be, in the credential store; refused when
-    /// it is somebody else's. Run `sync_now` after it.
+    /// it is somebody else's, or when that store doesn't keep it (what it had before stays). Run `sync_now` after it.
     pub async fn sign_in(&self, account: u64) -> Result<(), CoreError> {
         let lang = self.lang();
         let (address, provider) = self
@@ -298,11 +299,9 @@ impl Core {
                 return Err(fail(lang, words("The sign-in didn't work. Try again.")));
             }
         };
-        let sync = self.sync.clone();
+        let (platform, sync) = (self.native.clone(), self.sync.clone());
         self.call_for(place, move |session| {
-            if let Some(reason) = adopt_refusal(lang, sync.adopt(session, account, tokens)) {
-                return Err(CoreError::Failed { reason });
-            }
+            keep_sign_in(session, platform.as_ref(), &sync, lang, account, tokens).map_err(|reason| CoreError::Failed { reason })?;
             given.settled();
             Ok(())
         })
@@ -311,17 +310,16 @@ impl Core {
 }
 
 impl Core {
-    /// What [`Core::sign_in`] does with the tokens it got: refused when they are somebody else's, kept
+    /// What [`Core::sign_in`] does with the tokens it got ([`keep_sign_in`]): refused when they are somebody else's, kept
     /// for the session otherwise, and remembered in the credential store when the owner lets it be.
     #[cfg(test)]
     pub(crate) async fn adopt_tokens(&self, account: u64, tokens: mailcraft_model::sync::Tokens) -> Result<(), CoreError> {
         let lang = self.lang();
-        let sync = self.sync.clone();
-        let adopted = self.call(move |session| Ok(sync.adopt(session, account, tokens))).await?;
-        match adopt_refusal(lang, adopted) {
-            None => Ok(()),
-            Some(reason) => Err(CoreError::Failed { reason }),
-        }
+        let (platform, sync) = (self.native.clone(), self.sync.clone());
+        self.call(move |session| {
+            keep_sign_in(session, platform.as_ref(), &sync, lang, account, tokens).map_err(|reason| CoreError::Failed { reason })
+        })
+        .await
     }
 }
 
