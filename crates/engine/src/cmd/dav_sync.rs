@@ -1841,7 +1841,7 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
     let mut took = Took::default();
     let offset_at = super::remote::offset_of(s);
     let now = s.now();
-    let older = documents_by_etag(s, account, &mut took);
+    let older = !brought_nothing(download) && documents_by_etag(s, account, &mut took);
     let asked_from = s.dav_asked_from.remove(&account).unwrap_or_default();
     let file = s.path.clone();
     let mut docs = Docs { file: file.as_deref(), account, store: None };
@@ -1959,6 +1959,20 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
         log::info!("a calendar server's read ended early: {:?}", download.problem);
     }
     Ok(took)
+}
+
+/// Whether the run failed before the server said anything (out of reach, a sign-in it turned down). What is
+/// here isn't marked to be read again by it: nothing would read it now, and a change made until something
+/// does would be made on no version at all, and given up (#3725).
+fn brought_nothing(d: &DavDownload) -> bool {
+    d.problem != DavProblem::None
+        && d.listing.is_none()
+        && d.collections.is_empty()
+        && d.written.is_empty()
+        && d.created.is_empty()
+        && d.deleted.is_empty()
+        && d.updated.is_empty()
+        && d.answered.is_empty()
 }
 
 /// The documents an earlier version kept don't say which ETag they came with, so none is answered

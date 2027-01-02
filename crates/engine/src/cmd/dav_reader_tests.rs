@@ -192,6 +192,35 @@ fn an_event_moved_before_a_newer_reader_came_goes_up_as_it_was_moved() {
     assert_eq!(s.mailbox.events.values().filter(|e| e.title == "Review").count(), 1, "no copy of it");
 }
 
+/// The update came while the server was out of reach, and the change is made after the first run that failed:
+/// it goes up over the version it was made on all the same.
+#[test]
+fn a_change_made_after_a_run_that_failed_goes_up() {
+    for (command, params) in [("calendar.edit", json!({"start": "2026-11-23T14:00", "end": "2026-11-23T15:00"})), ("calendar.delete", json!({}))] {
+        let (mut s, id, e, _kept) = left_by_an_earlier_version(&event("a", "Review"), "calendar.edit", json!({"location": "Room 5"}));
+        does(&mut s, e, "calendar.edit", json!({"location": ""}));
+        assert!(s.mailbox.event_changes.is_empty());
+        for _ in 0..2 {
+            unreachable(&mut s, id);
+        }
+        does(&mut s, e, command, params);
+        nothing_given_up(&unreachable(&mut s, id), command);
+        let asked = ask(&mut s, id);
+        let there = if command == "calendar.edit" {
+            assert_eq!(asked.updates[0].etag, "\"7\"", "over the version it was made on");
+            server("\"8\"", &asked.updates[0].body)
+        } else {
+            assert_eq!(asked.deletes[0].etag, "\"7\"", "of the version it was made on");
+            vec![change("b.ics", "\"1\"", &event("b", "Other"))]
+        };
+        let outcome = if command == "calendar.edit" { updated(DavPutOver::Done) } else { deleted(DavGone::Deleted) };
+        nothing_given_up(&run(&mut s, id, &there, outcome).1, command);
+        let hours: &[(&str, u8)] = if command == "calendar.edit" { &[("Review", 14), ("Other", 10)] } else { &[("Other", 10)] };
+        read_by_this_version(&mut s, id, &there, hours);
+        assert_eq!(titled(&s, "Review").is_some(), command == "calendar.edit", "{command}");
+    }
+}
+
 /// What only its change held back is read again when the owner takes that back; and one made in its place
 /// before that goes too.
 #[test]
