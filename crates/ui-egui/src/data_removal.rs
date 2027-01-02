@@ -865,8 +865,9 @@ pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         return;
     }
     ui.add_space(10.0);
+    let (font, ink) = if t.cards { (crate::theme::semibold(15.0), t.text) } else { (crate::theme::semibold(14.0), t.accent_text) };
     if app.services.data_wipe.as_ref().is_some_and(|host| host.in_browser()) {
-        ui.label(egui::RichText::new(tl!("Data in this browser")).font(crate::theme::semibold(14.0)).color(t.accent_text));
+        ui.label(egui::RichText::new(tl!("Data in this browser")).font(font).color(ink));
         ui.label(
             egui::RichText::new(tl!("Take everything MailCraft keeps here with you when you are done with a shared computer.")).color(t.text_dim),
         );
@@ -875,7 +876,7 @@ pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         }
         return;
     }
-    ui.label(egui::RichText::new(tl!("Data on this computer")).font(crate::theme::semibold(14.0)).color(t.accent_text));
+    ui.label(egui::RichText::new(tl!("Data on this computer")).font(font).color(ink));
     ui.label(
         egui::RichText::new(tl!(
             "Take everything MailCraft keeps here with you when you are done: for a shared or work computer, or before deleting a portable copy."

@@ -2994,16 +2994,36 @@ pub(crate) fn scrim(ctx: &egui::Context, t: &Tokens, layer: egui::LayerId) {
     });
 }
 
+/// The button that closes the dialog in the card look, on its first line.
+fn close_id() -> egui::Id {
+    egui::Id::unique("dialog_close")
+}
+
+pub(crate) fn close_has_focus(ctx: &egui::Context) -> bool {
+    ctx.memory(|m| m.has_focus(close_id()))
+}
+
 /// The frame shared by the dialogs: a centred window with a title. Returns `false` when it was
 /// closed with its close button.
 pub(crate) fn window(ctx: &egui::Context, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
-    window_in(ctx, egui::Id::unique("dialog"), true, title, width, add)
+    window_with(ctx, title, true, width, add)
+}
+
+/// [`window`], with its title drawn in the card look only when `titled` (a dialog whose page
+/// heads itself has only the button that closes it on its first line).
+pub(crate) fn window_with(ctx: &egui::Context, title: &str, titled: bool, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
+    window_put(ctx, egui::Id::unique("dialog"), true, (title, titled), width, centred, add)
+}
+
+/// A dialog's place: the middle of the window, a little above it.
+fn centred(window: egui::Window<'_>) -> egui::Window<'_> {
+    window.anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0))
 }
 
 /// [`window`] under an id of its own, with or without the close button (without it the answer is
 /// always `true`).
 pub(crate) fn window_in(ctx: &egui::Context, id: egui::Id, closable: bool, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
-    window_put(ctx, id, closable, title, width, |window| window.anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0)), add)
+    window_put(ctx, id, closable, (title, true), width, centred, add)
 }
 
 /// [`window`] with its top left corner where `at` says, asked each frame with the window's size (no
@@ -3014,15 +3034,50 @@ pub(crate) fn window_at(ctx: &egui::Context, title: &str, width: f32, at: impl F
     let at = at(size);
     // (Not one to drag: egui 0.37 takes a place for a window dragged by its title bar in the first
     // frame only, and leaves it there. The centred ones aren't dragged either.)
-    window_put(ctx, id, true, title, width, |window| window.movable(false).current_pos(at), add)
+    window_put(ctx, id, true, (title, true), width, |window| window.movable(false).current_pos(at), add)
 }
 
-/// The frame of [`window_in`] and [`window_at`], put in its place by `put`.
-fn window_put(
+/// The frame of a dialog in the card look: one card, in the panes' colour to its edges.
+fn card_frame(ctx: &egui::Context, t: &Tokens) -> egui::Frame {
+    egui::Frame::window(&ctx.global_style()).fill(t.surface).inner_margin(egui::Margin { left: 16, right: 8, top: 8, bottom: 10 })
+}
+
+/// The first line of a dialog in the card look: its title (when it has one), as high as the button
+/// that closes it.
+fn card_head(ui: &mut Ui, t: &Tokens, title: Option<&str>) -> egui::Rect {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.allocate_exact_size(vec2(0.0, 24.0), egui::Sense::hover());
+        if let Some(title) = title {
+            ui.label(egui::RichText::new(title).font(semibold(16.0)).color(t.text));
+        }
+    })
+    .response
+    .rect
+}
+
+/// The button that closes a dialog in the card look, at the end (`right`) of its first line.
+/// Whether it was clicked.
+fn card_close(ui: &mut Ui, t: &Tokens, right: f32, middle: f32) -> bool {
+    let r = egui::Rect::from_center_size(egui::pos2(right - 12.0, middle), vec2(24.0, 24.0));
+    let resp = ui.interact(r, close_id(), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close window"));
+    if resp.hovered() {
+        ui.painter().rect_filled(r, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+    }
+    if resp.has_focus() {
+        ui.painter().rect_stroke(r, f32::from(t.control_radius), egui::Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+    }
+    crate::icons::paint(ui.painter(), egui::Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "close", t.icon, t.icon);
+    resp.on_hover_text(tl!("Close")).clicked()
+}
+
+/// The frame of [`window_with`], [`window_in`] and [`window_at`], put in its place by `put`.
+pub(crate) fn window_put(
     ctx: &egui::Context,
     id: egui::Id,
     closable: bool,
-    title: &str,
+    (title, titled): (&str, bool),
     width: f32,
     put: impl for<'w> FnOnce(egui::Window<'w>) -> egui::Window<'w>,
     add: impl FnOnce(&mut Ui),
@@ -3031,6 +3086,47 @@ fn window_put(
     // A click on the scrim lifts it to the top of its order, over the dialog, where it would take
     // every click after (Escape alone still answered): the dialog goes back above it each frame.
     ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, id));
+    let t = Tokens::get(ctx);
+    if t.cards {
+        // In the card look a dialog is one card: its title and the button that closes it on its
+        // first line, with no band of another colour behind them. Never wider than the window.
+        let width = width.min(ctx.content_rect().width() - 40.0).max(160.0);
+        let window = egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
+            .id(id)
+            .title_bar(false)
+            .collapsible(false)
+            .resizable(false)
+            .default_width(width)
+            .min_width(width)
+            .max_width(width)
+            .frame(card_frame(ctx, &t));
+        put(window).show(ctx, |ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            let head = card_head(ui, &t, titled.then_some(title));
+            if !closable {
+                ui.set_max_width(width);
+                add(ui);
+                return;
+            }
+            // The button that closes it, at the end of that line: as far right as what it holds
+            // reached the frame before (a form wider than it was asked to be moves it). Laid out
+            // first, so that the keyboard comes to it first.
+            let reach = ui.scope_id().with("dialog_reach");
+            let right = ui.data(|d| d.get_temp::<f32>(reach)).unwrap_or(head.max.x).max(head.max.x);
+            if card_close(ui, &t, right, head.center().y) {
+                open = false;
+                return;
+            }
+            ui.set_max_width(width);
+            add(ui);
+            let reached = ui.min_rect().max.x;
+            if (reached - right).abs() > 0.5 {
+                ui.data_mut(|d| d.insert_temp(reach, reached));
+                ui.ctx().request_repaint();
+            }
+        });
+        return open;
+    }
     let window = egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
         .id(id)
         .collapsible(false)
@@ -3064,8 +3160,9 @@ pub(crate) fn sized_layer(name: &str) -> egui::LayerId {
     egui::LayerId::new(egui::Order::Middle, egui::Id::unique(("sized_dialog", name)))
 }
 
-/// A dialog the owner moves by its title and makes larger or smaller by its edges and corners
-/// (Rules, as Outlook's Rules and Alerts is): it opens in the middle at `size` (0 for `own`, and
+/// A dialog the owner moves by its title (in the card look, which has no title band, by its
+/// background) and makes larger or smaller by its edges and corners (Rules, as Outlook's Rules
+/// and Alerts is): it opens in the middle at `size` (0 for `own`, and
 /// never larger than the window), and what it holds fills it ([`crate::forms::kit::Host`]).
 /// Returns whether it is still open, and the size to keep when the owner has just made it
 /// another by an edge or a corner: what is shown on a side they dragged, and `size` on a side they
@@ -3086,9 +3183,11 @@ pub(crate) fn sized_window(
     let min = vec2(SIZED_MIN[0], SIZED_MIN[1]).min(screen.size() - vec2(24.0, 24.0)).max(vec2(240.0, 160.0));
     let wanted = vec2(if size.x > 0.0 { size.x } else { own.x }, if size.y > 0.0 { size.y } else { own.y });
     let size = wanted.min(screen.size() - vec2(24.0, 48.0)).max(min);
-    let shown = egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
-        .id(id)
-        .open(&mut open)
+    let t = Tokens::get(ctx);
+    let mut closed = false;
+    let window = egui::Window::new(egui::RichText::new(title).font(semibold(14.0))).id(id);
+    let window = if t.cards { window.title_bar(false).frame(card_frame(ctx, &t)) } else { window.open(&mut open) };
+    let shown = window
         .collapsible(false)
         .resizable(true)
         .constrain(true)
@@ -3098,6 +3197,10 @@ pub(crate) fn sized_window(
         .min_size(min)
         .show(ctx, |ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            if t.cards {
+                let head = card_head(ui, &t, Some(title));
+                closed = card_close(ui, &t, ui.max_rect().max.x, head.center().y);
+            }
             crate::forms::kit::hosted(crate::forms::kit::Host { id: 0, fill: true }, || add(ui));
         });
     let outer = shown.map(|r| r.response.rect.size());
@@ -3139,7 +3242,7 @@ pub(crate) fn sized_window(
     if let Some(now) = outer.filter(|_| !sizing) {
         ctx.data_mut(|d| d.insert_temp(start_id, (now, kept, screen.size())));
     }
-    (open, resized)
+    (open && !closed, resized)
 }
 
 /// A row of buttons along the right edge, one button high and no more. (A right-to-left layout
@@ -3226,7 +3329,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     // (While another dialog waits to take its place, they are the question's about that.)
     let asking = app.dialog_next.is_some();
     let escape = !asking && crate::keys::escape(ctx, layer);
-    let enter = !asking && crate::keys::enter(ctx, layer);
+    let enter = !asking && !close_has_focus(ctx) && crate::keys::enter(ctx, layer);
     let t = Tokens::get(ctx);
     // A scrim: what is behind the dialog is out of reach until it is answered.
     scrim(ctx, &t, scrim_layer());
@@ -4138,7 +4241,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         Dialog::Form(form) => {
             let title = form.title();
             let mut done = false;
-            let open = window(ctx, &title, form.width(), |ui| done = form.show(app, ui));
+            let open = window_with(ctx, &title, !form.own_heading(), form.width(), |ui| done = form.show(app, ui));
             if !open {
                 form.closed(app);
             }
