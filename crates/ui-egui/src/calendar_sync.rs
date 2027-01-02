@@ -693,6 +693,8 @@ pub(crate) mod testing {
         /// series that were changed on their own.
         pub events: Vec<RemoteEvent>,
         pub jobs: Vec<Job>,
+        /// When it says its calendars were read (0: it doesn't say).
+        pub read_at: i64,
         /// It can't be reached.
         pub down: bool,
         /// The owner hasn't agreed to what is asked.
@@ -1016,6 +1018,7 @@ pub(crate) mod testing {
                     complete: true,
                     events: self.stretch(from, to),
                     gone,
+                    read_at: self.read_at,
                     has_categories: true,
                     has_options: true,
                     ..Default::default()

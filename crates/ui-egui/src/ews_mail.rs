@@ -170,8 +170,14 @@ impl MailApp {
     /// Not after a read that failed, until the owner asks ([`Self::archive_failed`]).
     pub(crate) fn read_archive(&mut self, archive: Id) {
         // (A run under way, a Graph job without a stream of pieces too, holds the run state this
-        // read would take: it waits, and a later frame tries again, #1834 review.)
-        if self.run_under_way() || self.offline() || self.archive_failed.contains(&archive) || self.ews_secret(archive).is_none() {
+        // read would take: it waits, and a later frame tries again, #1834 review. So does the copy
+        // written before a switch to Graph, #3335.)
+        if self.run_under_way()
+            || self.graph_switch_copy.is_some()
+            || self.offline()
+            || self.archive_failed.contains(&archive)
+            || self.ews_secret(archive).is_none()
+        {
             return;
         }
         let on_screen = self.archive_folder_on_screen().filter(|(_, account)| *account == archive).map_or(0, |(folder, _)| folder);

@@ -495,7 +495,7 @@ impl MailApp {
             self.status(summary);
         }
         self.note_pushed(account);
-        self.graph_switch_after_sync(account, !totals.failed() && !totals.stopped);
+        self.graph_switch_after_sync(account, totals.failed() && !totals.stopped && !called_off);
         // (Not after the owner stopped the run.)
         if refused && !retried && !called_off && !totals.stopped {
             if beside {

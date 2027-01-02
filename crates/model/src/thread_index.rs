@@ -138,11 +138,13 @@ pub fn unknown(m: &Message) -> bool {
     }
 }
 
-/// The message ids of `m` that link it: its own, what it answers, and its last references.
+/// The message ids of `m` that link it: its own (and the one it was sent with), what it answers,
+/// and its last references.
 fn links(m: &Message) -> impl Iterator<Item = &str> {
     let refs = m.references.len().saturating_sub(MAX_REFERENCES);
     let refs = m.references.get(refs..).unwrap_or(&[]);
-    std::iter::once(m.message_id.as_str())
+    [m.message_id.as_str(), m.sent_id.as_str()]
+        .into_iter()
         .chain(std::iter::once(m.in_reply_to.as_str()))
         .chain(refs.iter().map(String::as_str))
         // A reply not sent yet knows its original, though a server's copy of the draft may have lost

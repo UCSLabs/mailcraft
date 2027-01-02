@@ -678,6 +678,11 @@ fn a_rule_alert_comes_once_from_the_download_of_the_message_the_owner_opened() {
     let id = app.session.mailbox.messages.values().find(|m| m.server.as_ref().is_some_and(|s| s.id == "N1")).unwrap().id;
     app.session.sel.messages = vec![id];
     app.drive_fetch();
+    // (A frame that took long leaves the background's batch to a later one.)
+    let give_up = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !jobs.lock().unwrap().iter().any(|(job, _)| job.request.background) && std::time::Instant::now() < give_up {
+        app.drive_fetch();
+    }
     let mime = "From: Zoe Park <zoe@example.org>\r\nTo: ada@example.org\r\nSubject: May\r\nContent-Type: text/plain\r\n\r\nThe invoice for May.\r\n";
     let answer = |job: &crate::graph_fetch::GraphFetchJob| mailcraft_model::sync::GraphFetchResult {
         account: job.request.account,

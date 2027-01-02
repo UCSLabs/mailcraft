@@ -804,7 +804,8 @@ pub struct Services {
     /// place by `account.graphSwitch`.
     /// (The mailbox's own file, the copy's, and what goes in it.)
     #[allow(clippy::type_complexity)]
-    pub write_copy: Option<Box<dyn Fn(std::path::PathBuf, std::path::PathBuf, mailcraft_model::Mailbox) -> Receiver<Result<(), String>>>>,
+    pub write_copy:
+        Option<Box<dyn Fn(std::path::PathBuf, std::path::PathBuf, mailcraft_model::Mailbox) -> Receiver<Result<(), mailcraft_i18n::Text>>>>,
     /// Desktop: walk, read and parse a folder of mbox files on a background thread
     /// (`mailcraft_engine::import_tree::load_path`), so that neither the look at it nor the
     /// import holds the window up (#420). The job carries the folder and a shared progress the
@@ -2934,8 +2935,17 @@ pub struct MailApp {
     /// The copy of the mailbox being written before an account switches to Microsoft Graph
     /// ([`graph_switch`]): the window shows that it is working until it is done.
     pub(crate) graph_switch_copy: Option<graph_switch::Copying>,
+    /// Accounts for whose switch a copy was written that the mailbox changed under: where it is (the
+    /// next is written over it), and how many in a row were.
+    graph_switch_outdated: std::collections::HashMap<Id, (std::path::PathBuf, u8)>,
     /// Accounts whose waiting switch was offered "Switch without Them" in this run.
     graph_switch_waiting_shown: std::collections::HashSet<Id>,
+    /// Why switches failed, each for a message box that waits until nothing else asks the owner
+    /// anything ([`graph_switch`]).
+    graph_switch_failures: Vec<String>,
+    /// Accounts whose failed switch opens no message box: a command asked for it, or the owner had
+    /// the box and it was tried again by itself.
+    graph_switch_quiet: std::collections::HashSet<Id>,
     /// Scroll bars float over what they scroll, slim, and show only while it moves or the pointer
     /// is over it, as a Mac's do: the message list keeps no lane for its bar and has no arrows.
     /// On a Mac only; tests and screenshots turn it on anywhere.
@@ -3317,7 +3327,10 @@ impl MailApp {
             graph_switch_shown: Default::default(),
             graph_switch_tried: Default::default(),
             graph_switch_copy: None,
+            graph_switch_outdated: Default::default(),
             graph_switch_waiting_shown: Default::default(),
+            graph_switch_failures: Vec::new(),
+            graph_switch_quiet: Default::default(),
             overlay_scroll_bars: cfg!(target_os = "macos"),
             headless_shots: false,
             driven: false,
@@ -4036,6 +4049,12 @@ impl MailApp {
         // a synchronisation brings is still taken in, and saved after.)
         if self.mailbox_encryption.converting() && matches!(id, "file.open" | "file.new" | "file.save" | "file.saveAs" | "ui.removeAllData") {
             return Err(tl!("The mailbox's encryption is being changed").to_string());
+        }
+        // No account switches to Graph under a run ([`graph_switch`]).
+        if id == "account.graphSwitch"
+            && let Some(why) = graph_switch::refused(self, &params)
+        {
+            return Err(why);
         }
         // Another window's mailbox is neither opened nor written over, and what is under way here
         // stays as it is (#517).
@@ -5987,6 +6006,11 @@ impl MailApp {
         let p = typed.as_ref().unwrap_or(p);
         let flag = |key: &str| p.get(key).and_then(Value::as_bool) == Some(true);
         let waits = target.filter(|_| flag("orWait"));
+        // The copy saved before a switch to Graph is of the mailbox as it is, and what a run brings
+        // isn't in it ([`graph_switch`]).
+        if self.graph_switch_copy.is_some() {
+            return self.or_in_line(waits, p, tl!(graph_switch::COPY_FIRST).to_string());
+        }
         // A short Graph authorization may be in flight. Report the actual job,
         // rather than describing it as a calendar update. Unrelated mail runs
         // can still proceed; an all-account round waits for the sign-in.
@@ -6541,7 +6565,8 @@ impl MailApp {
         // What was done to another account goes up beside a long read, not after it, and the next
         // accounts of the round are read beside it.
         self.ews_extra_runs();
-        let busy = self.sync_rx.is_some() || self.graph_rx.is_some() || self.signing_in.is_some() || self.approving();
+        let busy =
+            self.sync_rx.is_some() || self.graph_rx.is_some() || self.signing_in.is_some() || self.approving() || self.graph_switch_copy.is_some();
         // (Working offline, nothing starts by itself either: mail waits in the Outbox.)
         if !self.services.can_sync() || busy || self.dialog.is_some() || self.offline() {
             return;
@@ -8064,7 +8089,8 @@ impl MailApp {
         self.draft_autosave_tick(ctx);
         self.collect_screenshots();
         self.issue_screenshots(ctx);
-        let waiting = self.sync_rx.is_some() || self.graph_rx.is_some() || self.signing_in.is_some() || self.approving();
+        let waiting =
+            self.sync_rx.is_some() || self.graph_rx.is_some() || self.signing_in.is_some() || self.approving() || self.graph_switch_copy.is_some();
         if !self.synthetic.is_empty() || waiting || !self.session.driver.round.queue.is_empty() {
             crate::software::repaint_after(ctx, std::time::Duration::from_millis(100));
         } else if self.session.driver.auto_sync()
@@ -8639,6 +8665,7 @@ impl MailApp {
         }
         self.refusal();
         self.google_not_revoked_box();
+        self.graph_switch_box(&ctx);
         let title = window_title(&self.title_stem());
         if title != self.sent_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));

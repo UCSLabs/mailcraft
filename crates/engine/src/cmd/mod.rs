@@ -151,7 +151,7 @@ mod full_count_tests;
 pub mod gmail_move;
 #[cfg(test)]
 mod gmail_move_tests;
-mod gone_folders;
+pub(crate) mod gone_folders;
 #[cfg(test)]
 mod gone_folders_tests;
 pub mod graph_down;
@@ -331,6 +331,8 @@ mod tasks_remote_tests;
 mod tasks_repeat_tests;
 #[cfg(test)]
 mod tasks_tests;
+#[cfg(test)]
+mod text_after_file_tests;
 mod thread_ids;
 pub mod todo;
 #[cfg(test)]
@@ -338,6 +340,8 @@ mod todo_tests;
 mod undeliverable;
 #[cfg(test)]
 mod undeliverable_tests;
+#[cfg(test)]
+mod undo_outbox_tests;
 mod unmarked_drafts;
 #[cfg(test)]
 mod unmarked_drafts_tests;
@@ -905,7 +909,9 @@ pub fn message_json(s: &Session, m: &Message) -> Value {
         if m.parts_cut {
             o.insert("partsCut".into(), json!(true));
         }
-        o.insert("conversation".into(), json!(s.mailbox.conversation(m.id)));
+        // (As the reading pane has it: one sent to oneself is there once.)
+        let threads = mailcraft_model::ThreadIndex::build(s.mailbox.messages.values().map(AsRef::as_ref).filter(|x| x.account == m.account));
+        o.insert("conversation".into(), json!(s.mailbox.conversation_in(&threads, m.id, &s.words_digest())));
     }
     v
 }

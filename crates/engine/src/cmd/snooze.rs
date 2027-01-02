@@ -180,8 +180,10 @@ pub(crate) fn tell(answer: &mut CmdResult, said: Vec<String>) {
     {
         errors.extend(said.iter().cloned().map(Value::String));
     }
-    if let Ok(Value::Object(answer)) = answer {
-        answer.insert("said".into(), json!(said));
+    if let Ok(Value::Object(answer)) = answer
+        && let Value::Array(all) = answer.entry("said").or_insert_with(|| json!([]))
+    {
+        all.extend(said.into_iter().map(Value::String));
     }
 }
 

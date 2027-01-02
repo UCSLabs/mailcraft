@@ -428,6 +428,29 @@ fn a_run_that_only_goes_up_and_ends_early_is_over_in_the_progress_too() {
     assert!(!under_way(&a) && a.syncing());
 }
 
+/// A run that only goes up counts once the first is over too: its account doesn't switch to
+/// Microsoft Graph under it.
+#[test]
+fn no_account_switches_to_graph_under_a_run_that_only_goes_up() {
+    let (mut a, host) = app();
+    let (first, second) = (account(&mut a, "ada", "imap.ada.example"), account(&mut a, "bo", "imap.bo.example"));
+    a.session.mailbox.account_mut(second).unwrap().oauth = Some(mailcraft_model::OAuth::default());
+    a.session.mailbox_changed();
+    a.tokens.insert(second, tokens("bo@example.org", "first", 3600));
+    round(&mut a);
+    a.ews_extra.iter_mut().for_each(|run| run.push_only = true);
+    host.say(over(first));
+    a.poll_sync();
+    assert_eq!((a.syncing(), beside(&a)), (false, vec![second]));
+    let switch = |a: &mut MailApp| a.execute("account.graphSwitch", json!({"account": second, "answer": "switchWithout"})).unwrap_err();
+    assert!(switch(&mut a).contains("is under way"));
+    host.say(over(second));
+    a.poll_sync();
+    assert!(beside(&a).is_empty());
+    let why = switch(&mut a);
+    assert!(why.contains("save the mailbox to a file first"), "{why}");
+}
+
 /// A message sent from an account that isn't being read goes at once, beside a long read.
 #[test]
 fn a_message_goes_beside_a_long_read_of_another_account() {
