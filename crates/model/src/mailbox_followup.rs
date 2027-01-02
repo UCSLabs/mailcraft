@@ -283,8 +283,8 @@ impl Mailbox {
                 continue;
             };
             people.push(m.recipients().map(|a| norm(&a.email)).filter(|e| !e.is_empty()).collect());
-            if !m.message_id.is_empty() {
-                by_id.entry(m.message_id.as_str()).or_default().push(i);
+            for own in [m.message_id.as_str(), m.sent_id.as_str()].into_iter().filter(|own| !own.is_empty()) {
+                by_id.entry(own).or_default().push(i);
             }
             if let Some(thread) = m.server.as_ref().map(|x| x.thread.as_str()).filter(|t| !t.is_empty()) {
                 by_thread.entry((m.account, thread)).or_default().push(i);

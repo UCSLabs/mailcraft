@@ -68,6 +68,7 @@ mod report_tests;
 pub mod rich;
 mod rule;
 pub mod search;
+mod second_copies;
 pub mod secret;
 pub mod send_warnings;
 pub mod sender_warnings;
@@ -146,6 +147,7 @@ pub use rule::{
     RuleClock, RuleGone, RulePart, RuleParts, RuleWaiting, RuleWork, RulesWaiting, ServerRule, Words, fold_exceptions, said, same_conditions,
     same_word,
 };
+pub use second_copies::{CopyPart, bare_words, second_copies};
 pub use senders::{MAX_SENDER_ADDRESSES, SenderAddress, SenderKind, SenderProblem, clean_sender_addresses, sender_state};
 pub use shared_folders::{NO_SHARED_DELETED_ITEMS, SharedPlace, WHOSE_FOLDER_UNKNOWN};
 pub use shared_trees::{SharedTree, SharedTrees, shared_name};

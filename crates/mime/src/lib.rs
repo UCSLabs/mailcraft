@@ -16,6 +16,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod address;
+mod body_parts;
 mod charset;
 mod encrypting;
 mod header;
@@ -31,6 +32,8 @@ mod transfer;
 mod words;
 mod write;
 
+#[cfg(test)]
+mod body_parts_tests;
 #[cfg(test)]
 mod fields_tests;
 #[cfg(test)]

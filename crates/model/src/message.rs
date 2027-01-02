@@ -344,6 +344,11 @@ pub struct Message {
     pub folder: Id,
     /// `Message-ID` without angle brackets.
     pub message_id: String,
+    /// The `Message-ID` it was sent with from here, when its account's server files its copy under
+    /// another (#2864): the one the people it went to have, which their replies and a delivery
+    /// report name. Empty otherwise.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub sent_id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub in_reply_to: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -969,6 +974,13 @@ impl Message {
     pub fn clear_held(&mut self) {
         self.held.clear();
         self.held_unsent = false;
+    }
+
+    /// Whether what is here of it is only its headers and its server's preview, or an older version:
+    /// not fetched whole yet. (One whose bytes as they came are asked for alone,
+    /// [`Message::original_wanted`], waits for those and has its text and files here.)
+    pub fn preview_only(&self) -> bool {
+        self.unfetched && (!self.original_wanted || self.stale)
     }
 
     /// Whether it isn't fetched and never will be: too large to take ([`Message::not_downloaded`]), of
