@@ -295,8 +295,10 @@ impl SignIns {
         known.trying = false;
         let refused_meanwhile = known.refused > known.began;
         if became == Became::Refused {
+            // (An answer to a request sent before this refusal says nothing of the password since.)
+            known.refused = now;
             if refused_meanwhile {
-                (known.refused, known.turned_down) = (now, now);
+                known.turned_down = now;
             }
             return;
         }
@@ -343,6 +345,11 @@ impl SignIns {
         }
         if known.turned_down > since {
             return Next::TurnedDown;
+        }
+        // (Never taken anywhere, only lent to a listing: there is nothing to settle it with, and the
+        // answer to this request counts as any other's.)
+        if known.addresses.is_empty() {
+            return Next::Send;
         }
         // (An address the sign-in was never taken at would settle nothing for the others.)
         let shown = known.addresses.iter().find(|(address, _)| *address == asked.address).filter(|_| settles);
