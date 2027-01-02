@@ -12,6 +12,7 @@
 use mailcraft_engine::ListDates;
 use mailcraft_engine::date_format::DateFormat;
 use mailcraft_i18n::date::{self, Day};
+use mailcraft_model::Contact;
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday};
 
 use crate::i18n::{Lang, current, dated};
@@ -207,15 +208,58 @@ pub fn editable(d: Date) -> String {
     if (1000..=9999).contains(&d.year) { numeric(d) } else { d.iso() }
 }
 
+/// A birthday as its field shows it to be edited: [`editable`], without the year when that isn't
+/// known (`4/12`, `12.04`).
+pub fn editable_birthday(d: Date) -> String {
+    if d.year != Contact::NO_BIRTH_YEAR {
+        return editable(d);
+    }
+    let whole = numeric(d).replace(&Contact::NO_BIRTH_YEAR.to_string(), "");
+    whole.trim_matches(|c: char| !c.is_ascii_digit()).to_string()
+}
+
 /// How a numeric date is written here, as a hint for a field: `MM/DD/YYYY`, `DD.MM.YYYY`.
 pub fn numeric_hint() -> String {
     numeric_hint_of(&date::numeric(&dated(), PROBE))
+}
+
+/// [`numeric_hint`] for a birthday's field, which takes a month and a day alone too
+/// ([`parse_birthday`]): the year, and what parts it from them, in brackets (`MM/DD(/YYYY)`,
+/// `(YYYY/)MM/DD`).
+pub fn birthday_hint() -> String {
+    let hint = numeric_hint();
+    let Some((before, after)) = hint.split_once("YYYY") else { return hint };
+    let named = |c: char| matches!(c, 'M' | 'D');
+    match after.find(named) {
+        Some(at) => format!("{before}(YYYY{}){}", &after[..at], &after[at..]),
+        None => {
+            let alone = before.trim_end_matches(|c| !named(c));
+            format!("{alone}({}YYYY{after})", &before[alone.len()..])
+        }
+    }
 }
 
 /// The day a field's text says: in the order of the window's numeric date, or as `YYYY-MM-DD`
 /// (which stays understood in every language, so that a habit or a pasted date still works).
 pub fn parse_numeric(text: &str) -> Option<Date> {
     parse_numeric_with(&date::numeric(&dated(), PROBE), text)
+}
+
+/// The birthday a field's text says: [`parse_numeric`], or a month and a day, in the same order,
+/// for one whose year isn't known.
+pub fn parse_birthday(text: &str) -> Option<Date> {
+    parse_numeric(text).or_else(|| parse_month_day_with(&date::numeric(&dated(), PROBE), text))
+}
+
+/// The month and day of `text`, in the order `probe` shows, as a birthday without a year.
+fn parse_month_day_with(probe: &str, text: &str) -> Option<Date> {
+    // (With no word and no other digits, which would be passed over: "3 May 12", "4/12/１９８５".)
+    let plain = |c: char| c.is_ascii_digit() || !c.is_alphanumeric();
+    let [a, b] = <[&str; 2]>::try_from(digit_runs(text)).ok().filter(|_| text.len() <= 32 && text.chars().all(plain))?;
+    let number = |run: &str| run.parse::<u8>().ok().filter(|_| run.len() <= 2);
+    let month_first = order_of(probe)?.into_iter().find(|c| *c != 'y') == Some('m');
+    let (month, day) = if month_first { (a, b) } else { (b, a) };
+    Date::new(Contact::NO_BIRTH_YEAR, number(month)?, number(day)?)
 }
 
 /// A numeric date's `probe` (the numeric text of [`PROBE`]) with its numbers named.
@@ -283,6 +327,9 @@ pub fn parse_numeric_with(probe: &str, text: &str) -> Option<Date> {
     }
     Date::new(i32::try_from(y?).ok()?, u8::try_from(m?).ok()?, u8::try_from(d?).ok()?)
 }
+
+#[cfg(test)]
+mod birthday_tests;
 
 #[cfg(test)]
 mod list_dates_tests;

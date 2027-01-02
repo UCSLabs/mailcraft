@@ -8,7 +8,7 @@ use mailcraft_engine::Session;
 use mailcraft_model::{Contact, Id, Labeled};
 use serde_json::json;
 
-use super::MergeContacts;
+use super::{MergeContacts, said};
 use crate::dialogs::Dialog;
 use crate::{MailApp, Services};
 
@@ -191,4 +191,17 @@ fn unticking_a_contact_drops_the_fields_chosen_from_it() {
     d.picks.insert("emails".into(), super::Pick::All);
     d.leave_out(out);
     assert_eq!(d.picks.keys().collect::<Vec<_>>(), ["emails"]);
+}
+
+/// #3703: a birthday to choose reads as in the contact's form: in the window's order, and with no
+/// 1604 for one whose year isn't known.
+#[test]
+fn a_birthday_to_choose_reads_as_in_the_form() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    crate::i18n::set_region(None);
+    for (lang, none, whole) in [(crate::i18n::Lang::English, "4/12", "4/12/1985"), (crate::i18n::Lang::German, "12.04", "12.04.1985")] {
+        crate::i18n::set_current(lang);
+        assert_eq!((said("birthday", "1604-04-12").as_str(), said("birthday", "1985-04-12").as_str()), (none, whole), "{lang:?}");
+        assert_eq!(said("nickname", "1604-04-12"), "1604-04-12");
+    }
 }

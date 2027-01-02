@@ -200,6 +200,10 @@ fn only_plain_web_addresses_open() {
 fn birthdays_read_well_and_survive_bad_dates() {
     assert_eq!(birthday_text(day(1988, 3, 14)), "March 14, 1988");
     assert_eq!(birthday_text(day(9999, 12, 31)), "December 31, 9999");
+    // The year a card gives for none (#3703), February 29th too; and no age.
+    assert_eq!(birthday_text(day(1604, 3, 14)), "March 14");
+    assert_eq!(birthday_text(day(1604, 2, 29)), "February 29");
+    assert_eq!(next_birthday(day(1604, 3, 14), day(2026, 3, 14)), None);
     // A date a damaged file could carry: the fields are public.
     assert_eq!(birthday_text(Date { year: -5, month: 0, day: 0 }), "-005-00-00");
     assert_eq!(birthday_text(Date { year: i32::MAX, month: 13, day: 255 }), format!("{}-13-255", i32::MAX));

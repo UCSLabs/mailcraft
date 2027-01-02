@@ -373,7 +373,13 @@ fn contact_blocks(s: &Session, c: &Contact, labels: &Labels, first: bool) -> Vec
         out.push(para(vec![text(capped(w, MAX_FIELD))]));
     }
     if let Some(b) = c.birthday {
-        out.push(line(&labels.birthday, &date::long_without_weekday(&s.dated(), day_of(b))));
+        let said = match b.year {
+            // (A damaged file's: as the contact's card shows it.)
+            _ if mailcraft_time::month_name(b.month).is_empty() => b.iso(),
+            Contact::NO_BIRTH_YEAR => date::month_day_long(&s.dated(), b.month, b.day),
+            _ => date::long_without_weekday(&s.dated(), day_of(b)),
+        };
+        out.push(line(&labels.birthday, &said));
     }
     let notes = c.notes.trim();
     if !notes.is_empty() {
