@@ -111,19 +111,25 @@ fn apply_recurrence(s: &Session, t: &mut Task, v: &Value) -> Result<(), CmdError
     match v.get("recurrence") {
         Some(Value::Null) => t.repeat = None,
         Some(rule) => {
-            let rule = super::calendar::parse_recurrence(rule, t.repeat.as_ref().map(|series| &series.rule))?;
+            let before = t.repeat.as_ref().map(|series| (&series.rule, series.first));
+            let of_series = |start: Date| super::calendar::parse_recurrence(s, rule, before, start);
+            let due = t.due.unwrap_or_else(|| s.today());
+            // (The series as it is, with another end: its days are counted from its first one.)
+            let first = t.repeat.as_ref().filter(|_| v.get("due").is_none()).map(|series| series.first);
+            let going_on = first.map(of_series).transpose()?;
+            let rule = of_series(due)?;
             if !t.origin.is_local() {
                 return Err(fail(ONLY_HERE));
             }
             if t.is_complete() {
                 return Err(fail(NOT_DONE));
             }
-            let going_on = t.repeat.as_ref().filter(|_| v.get("due").is_none()).and_then(|series| series.ending_as(&rule));
+            let going_on = t.repeat.as_ref().zip(going_on).and_then(|(series, rule)| series.ending_as(&rule));
             if going_on.is_some() {
                 t.repeat = going_on;
             } else {
                 // (Set, so that the start and the reminder go along from there.)
-                let due = *t.due.get_or_insert_with(|| s.today());
+                t.due = Some(due);
                 let repeat = TaskRepeat::starting(rule, due).ok_or_else(|| bad("`recurrence` gives no day"))?;
                 let days = t.move_due(repeat.day);
                 let remind_at = match &t.repeat {

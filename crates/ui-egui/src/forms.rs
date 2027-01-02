@@ -1385,6 +1385,24 @@ mod event {
         }
     }
 
+    /// What says the day the weeks of every other week are counted from, which the form doesn't show:
+    /// where a series that is moved ends hangs on it.
+    #[derive(Clone, Debug, Default, PartialEq)]
+    pub(super) struct Weeks {
+        /// The first day of the week, as the owner has it.
+        pub(super) owners: Weekday,
+        /// The rule of the event or the task as it is saved, and the day its series starts on.
+        pub(super) saved: Option<(Recurrence, Date)>,
+    }
+
+    impl Weeks {
+        /// `rule`, for a series from `start`, with its weeks as they are once it is saved.
+        pub(super) fn of(&self, rule: Recurrence, start: Date) -> Recurrence {
+            let saved = self.saved.as_ref().map(|(rule, first)| (rule, *first));
+            Recurrence { week_start: rule.weeks_unsaid(start, saved, self.owners), ..rule }
+        }
+    }
+
     /// Which of its weekday a date is in its month: `(2, Wed)` for a second Wednesday, `-1` for
     /// the last one of the month (also when it is the fourth).
     pub fn nth_weekday(date: Date) -> (i8, Weekday) {
@@ -1517,8 +1535,8 @@ mod event {
 
         /// The start moved from one day to another: a weekly rule on the old day alone, and a
         /// rule that counts weekdays of the month, follow it. So does the end of a series that is
-        /// there already (`ends`): its last occurrence stays the last.
-        pub(super) fn follow(&mut self, before: Option<Date>, now: Date, ends: bool) {
+        /// there already (`ends`, with its weeks): its last occurrence stays the last.
+        pub(super) fn follow(&mut self, before: Option<Date>, now: Date, ends: Option<&Weeks>) {
             let was = before.and_then(|b| Some((b, self.rule(b)?)));
             if self.freq == Some(Freq::Weekly)
                 && let Some(b) = before
@@ -1531,8 +1549,8 @@ mod event {
                 self.nth = self.nth.map(|n| fit_nth(now, n));
             }
             // (Another time on the same day ends it no sooner.)
-            if let (true, Some((b, was)), Some(is)) = (ends && before != Some(now), was, self.rule(now))
-                && let Some(until) = was.until_moved(b, &is, now)
+            if let (Some(weeks), Some((b, was)), Some(is)) = (ends.filter(|_| before != Some(now)), was, self.rule(now))
+                && let Some(until) = weeks.of(was, b).until_moved(b, &weeks.of(is, now), now)
             {
                 self.until = until.iso();
             }
@@ -2355,6 +2373,7 @@ mod event {
         required: String,
         optional: String,
         repeat: Repeat,
+        weeks: Weeks,
         reminder: Option<u32>,
         /// The reminder was chosen here, so ticking All day leaves it alone.
         reminder_set: bool,
@@ -2489,6 +2508,7 @@ mod event {
                 required: line(false),
                 optional: line(true),
                 repeat: Repeat::of(e.recurrence.as_ref(), e.start.date),
+                weeks: Weeks { owners: s.prefs.week_start, saved: e.recurrence.clone().map(|rule| (rule, e.start.date)) },
                 reminder: e.reminder_minutes,
                 reminder_set: true,
                 show_as: e.show_as,
@@ -2535,6 +2555,7 @@ mod event {
                 (start, end) = (first.add_days(f.apart), ends_in.wall(ends).add_days(f.apart));
                 (f.zones, f.had_zones, f.start_zone, f.end_zone) = (true, true, zone.id(), ends_in.id());
                 f.repeat = Repeat::of(e.recurrence.as_ref(), first.date);
+                f.weeks.saved = e.recurrence.clone().map(|rule| (rule, first.date));
             }
             let clock = DateTime { hour: s.prefs.work_start.min(23), ..DateTime::at_midnight(start.date) };
             f.set_span(start, end, e.all_day, clock, s.prefs.twelve_hour);
@@ -2693,7 +2714,7 @@ mod event {
             (self.end_date, self.end_time) = (end.date.iso(), end.time_short(twelve));
             self.minutes = minutes;
             if self.apart == 0 {
-                self.repeat.follow(self.last_start, start.date, self.repeated());
+                self.repeat.follow(self.last_start, start.date, self.repeated().then_some(&self.weeks));
             }
             self.last_start = Some(start.date);
         }
@@ -2788,7 +2809,7 @@ mod event {
             if let Some(start) = self.start()
                 && self.apart == 0
             {
-                rule.follow(self.last_start, start.date, self.repeated());
+                rule.follow(self.last_start, start.date, self.repeated().then_some(&self.weeks));
             }
             rule
         }
@@ -3599,6 +3620,8 @@ mod event {
             }
             let mut pass = Pass::new(ui, &app.session, &mut self.focus);
             let twelve = pass.twelve;
+            // (It can be set to another day while the form is open, and a save goes by it as it is.)
+            self.weeks.owners = pass.week_start;
             let mut act = ask.map(|ask| match ask {
                 Ask::Save => Act::Save { close: false },
                 Ask::SaveAndClose => Act::Save { close: true },
@@ -4572,7 +4595,7 @@ mod task {
     use mailcraft_time::{Date, time_short};
     use serde_json::{Map, Value, json};
 
-    use super::event::{Left, RecurrenceDialog, Repeat, rule_json};
+    use super::event::{Left, RecurrenceDialog, Repeat, Weeks, rule_json};
     use super::kit::{
         Pass, body, category_chips, changes, date_note, date_ok, date_typing, date_value, error, footer, multiline, object, row, segmented, shown,
         stamp, tall_row, time_ok,
@@ -4623,8 +4646,8 @@ mod task {
         /// The first day of the series it is one of, while that goes on; `None` when the rule
         /// starts on the due date.
         first: Option<Date>,
-        /// The rule the task has.
-        own: Option<Recurrence>,
+        /// The rule the task has, and how the weeks of another are counted.
+        weeks: Weeks,
         /// The due date the rule last went by.
         followed: Option<Date>,
         today: Date,
@@ -4644,7 +4667,8 @@ mod task {
     impl TaskForm {
         /// A new task, prefilled from `p` (`title`, `due`, `start`, `notes`, `importance`).
         pub fn new(s: &Session, p: &Value) -> TaskForm {
-            let mut f = TaskForm { day_start: s.prefs.work_start.min(23), today: s.today(), focus: true, ..Default::default() };
+            let weeks = Weeks { owners: s.prefs.week_start, saved: None };
+            let mut f = TaskForm { day_start: s.prefs.work_start.min(23), today: s.today(), focus: true, weeks, ..Default::default() };
             // What OK sends is what differs from an empty form.
             f.baseline = f.fields();
             let text = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
@@ -4678,7 +4702,7 @@ mod task {
                 was_completed: t.is_complete(),
                 repeat: t.repeat.as_ref().map(|r| Repeat::of(Some(&r.rule), r.first)).unwrap_or_default(),
                 first: t.repeat.as_ref().map(|r| r.first),
-                own: t.repeat.as_ref().map(|r| r.rule.clone()),
+                weeks: Weeks { owners: s.prefs.week_start, saved: t.repeat.as_ref().map(|r| (r.rule.clone(), r.first)) },
                 followed: t.due,
                 today: s.today(),
                 day_start: s.prefs.work_start.min(23),
@@ -4714,10 +4738,11 @@ mod task {
         /// The rule. While the series goes on it is the task's own with the end the fields say: they
         /// don't hold every pattern (a fifth Friday that is the last one, two days of a month).
         fn rule(&self) -> Option<Recurrence> {
-            let made = self.repeat.rule(self.rule_start())?;
-            Some(match (self.first, &self.own) {
-                (Some(_), Some(own)) => Recurrence { count: made.count, until: made.until, ..own.clone() },
-                _ => made,
+            let start = self.rule_start();
+            let made = self.repeat.rule(start)?;
+            Some(match (self.first, &self.weeks.saved) {
+                (Some(_), Some((own, _))) => Recurrence { count: made.count, until: made.until, ..own.clone() },
+                _ => self.weeks.of(made, start),
             })
         }
 
@@ -4736,7 +4761,7 @@ mod task {
         fn due_changed(&mut self) {
             let Some(due) = Date::parse_iso(&self.due).filter(|due| self.followed != Some(*due)) else { return };
             if self.rule_changed() {
-                self.repeat.follow(self.followed, due, false);
+                self.repeat.follow(self.followed, due, None);
                 self.first = None;
             }
             if self.repeat.freq.is_some() {
@@ -4775,7 +4800,7 @@ mod task {
             let start = goes_on.or(due).unwrap_or(self.today);
             let mut repeat = self.repeat.clone();
             if let (None, Some(due)) = (goes_on, due) {
-                repeat.follow(opened_due, due, false);
+                repeat.follow(opened_due, due, None);
             }
             self.recurrence = Some(RecurrenceDialog::for_task(&repeat, start, goes_on.and(due)));
         }
@@ -4855,7 +4880,7 @@ mod task {
                     m.insert("id".into(), json!(id));
                     // A due date takes the start and the reminder of a task that repeated along,
                     // unless they are said: they are what the form shows.
-                    if m.contains_key("due") && self.own.is_some() {
+                    if m.contains_key("due") && self.weeks.saved.is_some() {
                         m.extend(self.fields().into_iter().filter(|(k, v)| matches!(k.as_str(), "start" | "reminder") && !v.is_null()));
                     }
                     // The same rule with the due date starts the series again.
@@ -4908,6 +4933,7 @@ mod task {
         pub fn show(&mut self, app: &mut MailApp, ui: &mut Ui) -> bool {
             self.hold_place(&app.session);
             let mut pass = Pass::new(ui, &app.session, &mut self.focus);
+            self.weeks.owners = pass.week_start;
             let today = pass.today;
             let mailbox = &app.session.mailbox;
             let categories = mailbox.categories_of(self.category_account()).to_vec();
