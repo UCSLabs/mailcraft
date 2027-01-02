@@ -198,7 +198,7 @@ fn configure(app: &mut MailApp, id: &str, p: &Value) -> Result<Value, String> {
         .get("name")
         .and_then(Value::as_str)
         .map(str::to_string)
-        .or_else(|| p.get("account").and_then(Value::as_u64).and_then(|id| app.session.mailbox.account(id)).map(|a| a.signature.clone()))
+        .or_else(|| mailcraft_engine::p::u64(p, "account").and_then(|id| app.session.mailbox.account(id)).map(|a| a.signature.clone()))
         .ok_or_else(|| "missing `name`".to_string())?;
     let key = key_for_name(app, &name).ok_or_else(|| "no such signature".to_string())?;
     if id == "ui.chooseSignatureFile" {

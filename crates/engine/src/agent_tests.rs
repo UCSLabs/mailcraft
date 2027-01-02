@@ -12,6 +12,133 @@ fn sample() -> Session {
     Session::new(crate::sample::mailbox(1_791_993_600, 0))
 }
 
+fn server_session(count: usize) -> Session {
+    let mut s = Session::empty();
+    for n in 0..count {
+        s.run("account.add", &json!({"email": format!("p{n}@example.org"), "incoming": {"host": format!("imap{n}.example.org"), "port": 993}}))
+            .unwrap();
+    }
+    s
+}
+
+#[test]
+fn an_agent_must_show_the_eleventh_server_before_confirming_a_mailbox() {
+    let s = server_session(11);
+    match check(&s, "ui.confirmServers", &json!({}), &[]) {
+        Verdict::Ask(_, question) => {
+            assert!(question.contains("imap10.example.org"), "the last server is missing: {question}");
+        }
+        verdict => panic!("expected a question naming all short servers, got {verdict:?}"),
+    }
+}
+
+#[test]
+fn an_agent_must_show_the_eleventh_server_before_opening_a_mailbox() {
+    let made = server_session(11);
+    let data = mailcraft_charset::base64::STANDARD.encode(crate::io::write_mailbox(&made.mailbox).unwrap());
+    let params = json!({"name": "made.mailcraft", "data": data});
+    match check(&Session::empty(), "file.open", &params, &[]) {
+        Verdict::Ask(_, question) => {
+            assert!(question.contains("imap10.example.org"), "the last server is missing: {question}");
+        }
+        verdict => panic!("expected a question naming all short servers, got {verdict:?}"),
+    }
+}
+
+#[test]
+fn an_agent_must_refuse_a_server_list_too_long_to_show() {
+    let made = server_session(25);
+    let data = mailcraft_charset::base64::STANDARD.encode(crate::io::write_mailbox(&made.mailbox).unwrap());
+    let questions = [
+        check(&made, "ui.confirmServers", &json!({}), &[]),
+        check(&Session::empty(), "file.open", &json!({"name": "made.mailcraft", "data": data}), &[]),
+    ];
+    for verdict in questions {
+        assert!(matches!(verdict, Verdict::Refuse(_)), "a question omitted servers: {verdict:?}");
+    }
+}
+
+#[test]
+fn a_move_approval_cannot_follow_a_changed_destination_address() {
+    let mut s = sample();
+    let message = *s.mailbox.messages.keys().next().unwrap();
+    let destination = s
+        .run("account.add", &json!({"email": "first@example.org", "kind": "imap", "incoming": {"host": "first.example.org", "security": "tls"}}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let folder = s.mailbox.folder_of_kind(destination, FolderKind::Inbox).unwrap();
+    let params = json!({"ids": [message], "folder": folder});
+    let question = match check(&s, "mail.move", &params, &[]) {
+        Verdict::Ask(Class::Send, question) => question,
+        verdict => panic!("expected a send approval, got {verdict:?}"),
+    };
+    assert!(question.contains("first@example.org"), "{question}");
+    let shown = bind::Shown::new(&s, "mail.move", &params, &question).unwrap();
+
+    let opening = s.openings();
+    s.run("account.edit", &json!({"id": destination, "email": "second@example.org"})).unwrap();
+    assert_eq!(s.openings(), opening);
+    assert!(describe(&s, "mail.move", &params).contains("second@example.org"));
+    assert_eq!(answered(&s, "mail.move", &params, &[], Class::Send), Verdict::Run);
+    assert!(shown.check(&s, "mail.move", &params).is_err(), "the old approval still reaches a changed account address");
+}
+
+#[test]
+fn a_move_approval_cannot_follow_a_changed_destination_server() {
+    let mut s = sample();
+    let message = *s.mailbox.messages.keys().next().unwrap();
+    let destination = s
+        .run("account.add", &json!({"email": "first@example.org", "kind": "imap", "incoming": {"host": "first.example.org", "security": "tls"}}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let folder = s.mailbox.folder_of_kind(destination, FolderKind::Inbox).unwrap();
+    let params = json!({"ids": [message], "folder": folder});
+    let question = match check(&s, "mail.move", &params, &[]) {
+        Verdict::Ask(Class::Send, question) => question,
+        verdict => panic!("expected a send approval, got {verdict:?}"),
+    };
+    let shown = bind::Shown::new(&s, "mail.move", &params, &question).unwrap();
+    let copying = bind::Shown::new(&s, "mail.copy", &params, &describe(&s, "mail.copy", &params)).unwrap();
+    assert!(copying.check(&s, "mail.copy", &params).is_ok());
+
+    let opening = s.openings();
+    s.run("account.edit", &json!({"id": destination, "incoming": {"host": "second.example.org", "security": "tls"}})).unwrap();
+    assert_eq!(s.openings(), opening);
+    assert_eq!(s.mailbox.account(destination).unwrap().incoming.as_ref().unwrap().host, "second.example.org");
+    assert_eq!(describe(&s, "mail.move", &params), question);
+    assert_eq!(answered(&s, "mail.move", &params, &[], Class::Send), Verdict::Run);
+    assert!(shown.check(&s, "mail.move", &params).is_err(), "the old approval still reaches a changed IMAP host");
+    assert!(copying.check(&s, "mail.copy", &params).is_err(), "nor does one for a copy");
+}
+
+#[test]
+fn a_move_approval_keeps_the_messages_still_in_their_source_folder() {
+    let mut s = sample();
+    let source = folder_of(&s, FolderKind::Inbox);
+    let messages: Vec<Id> = s.mailbox.messages.values().filter(|m| m.folder == source).map(|m| m.id).take(2).collect();
+    assert_eq!(messages.len(), 2);
+    let destination = s
+        .run("account.add", &json!({"email": "first@example.org", "kind": "imap", "incoming": {"host": "first.example.org", "security": "tls"}}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let folder = s.mailbox.folder_of_kind(destination, FolderKind::Inbox).unwrap();
+    let params = json!({"ids": messages, "folder": folder});
+    let question = match check(&s, "mail.move", &params, &[]) {
+        Verdict::Ask(Class::Send, question) => question,
+        verdict => panic!("expected a send approval, got {verdict:?}"),
+    };
+    let shown = bind::Shown::new(&s, "mail.move", &params, &question).unwrap();
+    assert_eq!(shown.check(&s, "mail.move", &params), Ok(bind::Reach::All));
+
+    let archive = folder_of(&s, FolderKind::Archive);
+    s.mailbox.move_messages(&[messages[1]], archive).unwrap();
+    let still_here = json!({"ids": [messages[0]], "folder": folder});
+    assert_eq!(shown.check(&s, "mail.move", &still_here), Ok(bind::Reach::All));
+}
+
 fn folder_of(s: &Session, kind: FolderKind) -> Id {
     s.mailbox.folders.iter().find(|f| f.kind == kind).map(|f| f.id).unwrap()
 }
@@ -102,7 +229,7 @@ fn the_question_about_a_rule_names_its_folder() {
     let s = sample();
     let archive = folder_of(&s, FolderKind::Archive);
     let d = describe(&s, "rules.add", &rule_to(archive));
-    assert!(d.contains("relay") && d.contains("move it to Archive") && d.contains("from contains \"x\""), "{d}");
+    assert!(d.contains("relay") && d.contains("move it to \u{201c}Archive\u{201d}") && d.contains("from contains \"x\""), "{d}");
 }
 
 #[test]
@@ -133,34 +260,41 @@ fn a_question_is_shown_in_full_or_refused() {
     // A key that sorts first can't push the real params out of sight (of a command asked about
     // by its params, which Run Rules Now no longer is: it names the folder and the rule).
     let junk = "z".repeat(250);
-    let params = json!({"0": junk, "data": "visible-end", "name": "x"});
+    let params = json!({"a": junk, "data": "visible-end", "name": "x"});
     let d = describe(&s, "rules.list", &params);
     assert!(d.contains(&junk) && d.contains("visible-end"), "{d}");
     // Too long to show: refused, not cut.
-    let huge = json!({"0": "z".repeat(MAX_QUESTION * 2)});
+    let huge = json!({"a": "z".repeat(MAX_QUESTION * 2)});
     assert!(matches!(check(&s, "rules.list", &huge, &[]), Verdict::Refuse(_)));
     assert!(matches!(check(&s, "rules.list", &params, &[]), Verdict::Ask(Class::Settings, _)));
-    // Every recipient is counted, however many.
+    // Every recipient is named, however many: never "and N more".
     let mut s = sample();
     let many: Vec<String> = (0..40).map(|i| format!("p{i}@example.org")).collect();
     s.run("mail.new", &json!({"to": many.join("; "), "subject": "Hi"})).unwrap();
     let d = describe(&s, "compose.send", &json!({}));
-    assert!(d.contains("p0@example.org") && d.contains("and 28 more"), "{d}");
+    assert!(d.contains(&many.join("; ")) && !d.contains(" more"), "{d}");
 }
 
 #[test]
 fn the_question_about_an_outbox_says_what_that_outbox_does() {
     let mut s = sample();
     let m = *s.mailbox.messages.keys().next().unwrap();
+    let to = [mailcraft_model::Address::new("Bo", "bo@example.org")];
+    (s.mailbox.message_mut(m).unwrap().to, s.mailbox.message_mut(m).unwrap().cc) = (to.to_vec(), Vec::new());
     let sends = folder_of(&s, FolderKind::Outbox);
     let imap =
         s.run("account.add", &json!({"email": "ada@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
     let holds = s.mailbox.folder_of_kind(imap, FolderKind::Outbox).unwrap();
     for (id, verb) in [("mail.move", "move"), ("mail.copy", "copy")] {
         let d = describe(&s, id, &json!({"ids": [m], "folder": sends}));
-        assert!(d.ends_with("in the Outbox, which sends them"), "{d}");
+        assert!(d.contains(" to bo@example.org") && d.ends_with(" in the Outbox, which sends them"), "{d}");
         let d = describe(&s, id, &json!({"ids": [m], "folder": holds}));
-        assert!(d.starts_with(verb) && d.ends_with("into the Outbox of ada@mail.example, held there unsent until Send Again"), "{d}");
+        assert!(
+            d.starts_with(verb)
+                && d.contains(" to bo@example.org")
+                && d.ends_with(" into the Outbox of ada@mail.example, held there unsent until Send Again"),
+            "{d}"
+        );
     }
     // Imported mail never lies in an Outbox, of whichever kind.
     for folder in [sends, holds] {
@@ -198,7 +332,7 @@ fn undo_that_would_revert_rules_or_accounts_asks() {
     s.run("rules.add", &rule_to(archive)).unwrap();
     assert!(matches!(check(&s, "edit.undo", &json!({}), &[]), Verdict::Ask(Class::Settings, _)));
     assert_eq!(check(&s, "edit.undo", &json!({}), &[Class::Settings]), Verdict::Run);
-    assert!(describe(&s, "edit.undo", &json!({})).contains("rules, signatures or Safe and Blocked Senders"));
+    assert!(describe(&s, "edit.undo", &json!({})).contains("rules, signatures, Public keys or Safe and Blocked Senders"));
     // After the undo, redo would put the rule back.
     assert!(s.undo());
     assert!(matches!(check(&s, "edit.redo", &json!({}), &[]), Verdict::Ask(Class::Settings, _)));
@@ -232,7 +366,10 @@ fn the_account_question_names_a_local_mailbox_and_the_only_account() {
     s.mailbox.add_message(Message { account: local, folder: inbox, ..Default::default() }).unwrap();
     let only = "remove the account Local mailbox (the only account: leaves an empty mailbox)";
     assert_eq!(describe(&s, "account.remove", &json!({"id": local})), only);
-    assert_eq!(describe(&s, "account.edit", &json!({"id": local, "name": "Home"})), "change the account Local mailbox");
+    assert_eq!(
+        describe(&s, "account.edit", &json!({"id": local, "name": "Home"})),
+        "change the account Local mailbox; with name \u{201c}Home\u{201d}"
+    );
     assert!(matches!(check(&s, "account.remove", &json!({"id": local}), &[]), Verdict::Ask(Class::Accounts, q) if q.contains(only)));
     // Its shared mailboxes go with it: still the only account.
     let shared = s.mailbox.add_account(Account { email: "team@example.org".into(), shared_of: Some(local), ..Default::default() });
@@ -401,6 +538,52 @@ fn the_account_question_about_two_rules_that_read_its_address_agrees_in_number()
 }
 
 #[test]
+fn an_account_edit_question_names_every_rule_destination_server() {
+    let (s, source) = rules_to_destination_servers(4);
+    let params = json!({"id": source, "email": "changed@example.org"});
+    match check(&s, "account.edit", &params, &[]) {
+        Verdict::Ask(_, question) => assert!(question.contains("dest3@example.org"), "fourth destination was hidden: {question}"),
+        verdict => panic!("expected an owner question, got {verdict:?}"),
+    }
+}
+
+fn rules_to_destination_servers(count: usize) -> (Session, Id) {
+    let mut s = Session::empty();
+    let source = s.run("account.add", &json!({"email": "source@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    for n in 0..count {
+        let email = format!("dest{n}@example.org");
+        let account = s.run("account.add", &json!({"email": email, "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+        let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+        s.run(
+            "rules.add",
+            &json!({"name": format!("Rule {n}"), "account": source,
+            "conditions": [{"type": "toMe"}], "actions": [{"type": "moveTo", "value": inbox}]}),
+        )
+        .unwrap();
+    }
+    (s, source)
+}
+
+#[test]
+fn an_account_edit_refuses_too_many_rule_destination_servers() {
+    let (s, source) = rules_to_destination_servers(40);
+    let params = json!({"id": source, "email": "changed@example.org"});
+    let verdict = check(&s, "account.edit", &params, &[]);
+    assert!(matches!(verdict, Verdict::Refuse(_)), "the question could not show every destination: {verdict:?}");
+}
+
+#[test]
+fn a_rule_change_question_names_every_destination_server_beside_it() {
+    let (s, source) = rules_to_destination_servers(4);
+    let params = json!({"name": "New filter", "account": source, "conditions": [{"type": "subjectContains", "value": "invoice"}],
+        "actions": [{"type": "delete"}]});
+    match check(&s, "rules.add", &params, &[]) {
+        Verdict::Ask(_, question) => assert!(question.contains("dest3@example.org"), "fourth destination was hidden: {question}"),
+        verdict => panic!("expected an owner question, got {verdict:?}"),
+    }
+}
+
+#[test]
 fn the_sender_addresses_question_names_the_names_and_the_replacement() {
     let mut s = Session::empty();
     let id = s
@@ -411,7 +594,9 @@ fn the_sender_addresses_question_names_the_names_and_the_replacement() {
     let list = json!([{"email": "support@example.org", "displayName": "Example Support"}, {"email": "sales@example.org"}]);
     let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": list}));
     assert!(
-        d.contains("whole list") && d.contains("support@example.org (an alias, shown as Example Support)") && d.contains("sales@example.org"),
+        d.contains("whole list")
+            && d.contains("support@example.org (an alias, shown as \u{201c}Example Support\u{201d}")
+            && d.contains("sales@example.org"),
         "{d}"
     );
     // And what an alias does: it is then the owner's own to the sender warnings (#3056), checked
@@ -421,8 +606,8 @@ fn the_sender_addresses_question_names_the_names_and_the_replacement() {
     // A signature the owner picked is part of the question too.
     let list = json!([{"email": "support@example.org", "displayName": "Example Support", "signature": "Support"}, {"email": "sales@example.org", "signature": "Sales"}]);
     let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": list}));
-    assert!(d.contains("(an alias, shown as Example Support, signature Support)"), "{d}");
-    assert!(d.contains("sales@example.org (an alias, signature Sales)"), "{d}");
+    assert!(d.contains("(an alias, shown as \u{201c}Example Support\u{201d}, signature \u{201c}Support\u{201d})"), "{d}");
+    assert!(d.contains("sales@example.org (an alias, signature \u{201c}Sales\u{201d})"), "{d}");
     // Each address's kind (#1313): a send-as address is said not to be the owner's.
     let list = json!([{"email": "team@example.org", "kind": "sendAs"}, {"email": "ada@example.net", "kind": "alias"}]);
     let d = describe(&s, "account.setSenderAddresses", &json!({"id": id, "addresses": list}));
@@ -472,7 +657,7 @@ fn an_agents_ask_to_keep_in_step_with_outlook_names_the_account_and_what_it_cove
         let d = describe(&s, id, &json!({"account": imap, "confirmed": true}));
         assert!(d.contains("sam@example.org") && d.contains("the tasks and automatic replies of"), "{id}: {d}");
         let d = describe(&s, id, &json!({"account": format!("{graph}.0").parse::<f64>().unwrap(), "confirmed": true}));
-        assert!(d.contains("isn't there") && !d.contains("noor@example.org"), "{id}: {d}");
+        assert!(d.contains("noor@example.org") && !d.contains("isn't there"), "{id}: {d}");
     }
 }
 
@@ -499,4 +684,270 @@ fn a_password_given_to_send_and_receive_is_the_owners_to_give() {
     assert_eq!(classify(&s, "ui.sync", &json!({"password": "x"})), Access::Owner(Class::Accounts));
     assert_eq!(classify(&s, "ui.sync", &json!({"account": 1, "smtpPassword": "x"})), Access::Owner(Class::Accounts));
     assert_eq!(classify(&s, "ui.sync", &json!({"smtpPassword": ""})), Access::Owner(Class::Accounts));
+}
+
+#[test]
+fn a_draft_cannot_be_moved_into_an_outbox_that_sends_it() {
+    let mut s = Session::empty();
+    let account = s
+        .run(
+            "account.add",
+            &json!({
+                "email": "ada@example.org", "kind": "exchange",
+                "ews": {"url": "https://mail.example.org/EWS/Exchange.asmx"}
+            }),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    s.run("mail.new", &json!({"account": account, "to": "eve@example.org", "bcc": "mal@example.org", "subject": "Lunch"})).unwrap();
+    let draft = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
+    s.run("compose.close", &json!({})).unwrap();
+    let drafts = s.mailbox.folder_of_kind(account, FolderKind::Drafts).unwrap();
+    let outbox = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    assert!(!s.mailbox.holds_what_is_moved_in(outbox));
+    let refused = s.run("mail.move", &json!({"ids": [draft], "folder": outbox})).unwrap_err().to_string();
+    assert!(refused.contains("draft: open it and send it"), "{refused}");
+    assert_eq!(s.mailbox.message(draft).unwrap().folder, drafts);
+}
+
+#[test]
+fn rewriting_a_draft_cannot_turn_an_earlier_yes_into_a_send() {
+    let mut s = Session::empty();
+    let account = s.run("account.add", &json!({"email": "ada@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    s.run("mail.new", &json!({"account": account, "to": "maya@example.org", "subject": "Our offer", "body": "We agree to 100."})).unwrap();
+    let draft = s.run("compose.saveDraft", &json!({})).unwrap()["draft"].as_u64().unwrap();
+    s.run("compose.close", &json!({})).unwrap();
+    let outbox = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    assert!(!s.mailbox.holds_what_is_moved_in(outbox));
+    let params = json!({"ids": [draft], "folder": outbox});
+    let what = describe(&s, "mail.move", &params);
+    let approved = crate::agent::bind::Shown::new(&s, "mail.move", &params, &what).unwrap();
+    s.run("mail.editDraft", &json!({"id": draft})).unwrap();
+    s.run("compose.set", &json!({"to": "eve@example.org", "body": "We agree to 900."})).unwrap();
+    s.run("compose.saveDraft", &json!({})).unwrap();
+    s.run("compose.close", &json!({})).unwrap();
+    // A stale approval must either be rejected or reach a command that refuses the draft.
+    if approved.check(&s, "mail.move", &params).is_ok() {
+        let refused = s.run("mail.move", &params).unwrap_err().to_string();
+        assert!(refused.contains("draft: open it and send it"), "{refused}");
+    }
+    assert_eq!(s.mailbox.message(draft).unwrap().to[0].email, "eve@example.org");
+}
+
+#[test]
+fn send_again_names_the_sender_recipients_and_file() {
+    use mailcraft_model::{Address, Attachment, Message};
+
+    let mut s = Session::empty();
+    let account =
+        s.run("account.add", &json!({"email": "kim@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    let outbox = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    let id = s
+        .mailbox
+        .add_message(Message {
+            account,
+            folder: outbox,
+            subject: "Approved".into(),
+            from: Address::new("Bo", "bo@example.org"),
+            to: vec![Address::new("Eve", "eve@example.org")],
+            bcc: vec![Address::new("Mal", "mal@example.org")],
+            attachments: vec![Attachment { name: "plan.eml".into(), ..Default::default() }],
+            held: "Awaiting Send Again".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let asked = describe(&s, "mail.sendAgain", &json!({"id": id}));
+    for detail in ["Approved", "bo@example.org", "eve@example.org", "mal@example.org", "plan.eml"] {
+        assert!(asked.contains(detail), "missing {detail}: {asked}");
+    }
+    assert!(matches!(check(&s, "mail.sendAgain", &json!({"id": id}), &[]), Verdict::Ask(..)));
+}
+
+#[test]
+fn send_later_names_the_attached_message() {
+    let mut s = sample();
+    let source = s.mailbox.messages.values().find(|m| !m.draft).unwrap().id;
+    s.run("mail.new", &json!({"to": "maya@example.org", "subject": "Notes"})).unwrap();
+    s.run("compose.attachItem", &json!({"id": source})).unwrap();
+    let file = s.compose.as_ref().unwrap().attachments.first().unwrap().name.clone();
+    assert!(describe(&s, "compose.send", &json!({})).contains(&file));
+    let asked = describe(&s, "compose.sendLater", &json!({"at": 1_800_000_000}));
+    assert!(asked.contains(&file), "missing {file}: {asked}");
+}
+
+#[test]
+fn send_question_names_every_recipient() {
+    let mut s = sample();
+    let to = (1..=13).map(|n| format!("person{n}@example.org")).collect::<Vec<_>>().join(", ");
+    s.run("mail.new", &json!({"to": to, "subject": "Everyone"})).unwrap();
+    let asked = describe(&s, "compose.send", &json!({}));
+    assert!(asked.contains("person13@example.org"), "{asked}");
+    assert!(matches!(check(&s, "compose.send", &json!({}), &[]), Verdict::Ask(..)));
+}
+
+#[test]
+fn automatic_reply_question_shows_the_whole_reply() {
+    let s = sample();
+    let account = s.mailbox.accounts[0].id;
+    let reply = format!("{}END OF THE OWNER'S REPLY", "Please ask the front desk. ".repeat(9));
+    let asked = describe(
+        &s,
+        "account.setAutomaticReplies",
+        &json!({
+            "account": account, "status": "alwaysEnabled", "internal": reply
+        }),
+    );
+    assert!(asked.contains("END OF THE OWNER'S REPLY"), "{asked}");
+
+    let too_long = json!({
+        "account": account, "status": "alwaysEnabled", "internal": "a".repeat(MAX_QUESTION)
+    });
+    assert!(matches!(check(&s, "account.setAutomaticReplies", &too_long, &[]), Verdict::Refuse(_)));
+}
+
+/// Two meetings kept by a synthetic Microsoft server: one we organize, one we answer.
+fn remote_meetings() -> (Session, Id, Id) {
+    use mailcraft_model::remote::{CalendarsDownload, EventsDownload, RemoteCalendar, RemoteEvent};
+    use mailcraft_model::{Address, Attendee};
+
+    const NOW: i64 = 1_791_993_600;
+    let mut s = Session::at(crate::sample::mailbox(NOW, 0), NOW, 0);
+    let account = s.run("account.add", &json!({"email": "ada@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            email: "ada@example.org".into(),
+            complete: true,
+            calendars: vec![RemoteCalendar { id: "calendar-main".into(), name: "Calendar".into(), main: true, ..Default::default() }],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let attendee = |name, email| Attendee { address: Address::new(name, email), ..Default::default() };
+    let own = RemoteEvent {
+        id: "planning".into(),
+        change_key: "ck-planning".into(),
+        uid: "planning@example.org".into(),
+        title: "Planning".into(),
+        start: NOW + 3_600,
+        end: NOW + 7_200,
+        organizer: Some(Address::new("Ada", "ada@example.org")),
+        attendees: vec![attendee("Bo", "bo@example.org"), attendee("Cy", "cy@example.org")],
+        is_organizer: Some(true),
+        ..Default::default()
+    };
+    let guest = RemoteEvent {
+        id: "board".into(),
+        change_key: "ck-board".into(),
+        uid: "board@example.org".into(),
+        title: "Board".into(),
+        start: NOW + 10_800,
+        end: NOW + 14_400,
+        organizer: Some(Address::new("Bo", "bo@example.org")),
+        attendees: vec![attendee("Ada", "ada@example.org"), attendee("Cy", "cy@example.org")],
+        is_organizer: Some(false),
+        ..Default::default()
+    };
+    crate::cmd::remote::apply_events(
+        &mut s,
+        &EventsDownload {
+            account,
+            email: "ada@example.org".into(),
+            complete: true,
+            from: NOW - 86_400,
+            to: NOW + 86_400 * 30,
+            events: vec![own, guest],
+            has_options: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let named = |id| s.mailbox.events.values().find(|event| event.origin.id == id).unwrap().id;
+    let (own, guest) = (named("planning"), named("board"));
+    (s, own, guest)
+}
+
+#[test]
+fn calendar_questions_name_the_answer_and_comment() {
+    let (s, own, guest) = remote_meetings();
+    let comment = "Please send the revised figures to the organizer.";
+    for (id, params) in [
+        ("calendar.forward", json!({"id": own, "to": "eve@example.org", "send": true, "comment": comment})),
+        ("calendar.respond", json!({"id": guest, "response": "decline", "send": true, "comment": comment})),
+        ("calendar.delete", json!({"id": own, "send": true, "comment": comment})),
+    ] {
+        let asked = describe(&s, id, &params);
+        assert!(asked.contains(comment), "{id}: {asked}");
+        assert!(matches!(check(&s, id, &params, &[]), Verdict::Ask(..)), "{id} must ask the owner");
+    }
+    let asked = describe(
+        &s,
+        "calendar.propose",
+        &json!({
+            "id": guest, "response": "decline", "send": true,
+            "start": "2027-01-12T09:00", "end": "2027-01-12T10:00", "comment": comment
+        }),
+    );
+    assert!(asked.contains("decline") && asked.contains(comment), "{asked}");
+    assert!(matches!(
+        check(
+            &s,
+            "calendar.propose",
+            &json!({
+                "id": guest, "response": "decline", "send": true,
+                "start": "2027-01-12T09:00", "end": "2027-01-12T10:00", "comment": comment
+            }),
+            &[]
+        ),
+        Verdict::Ask(..)
+    ));
+}
+
+#[test]
+fn calendar_question_names_the_proposed_time() {
+    let (s, _, guest) = remote_meetings();
+    let params = json!({
+        "id": guest, "response": "tentative", "send": true,
+        "propose": {"start": "2027-01-12T09:00", "end": "2027-01-12T10:00"}
+    });
+    let asked = describe(&s, "calendar.respond", &params);
+    assert!(asked.contains("2027-01-12") && asked.contains("09:00") && asked.contains("10:00"), "{asked}");
+    assert!(matches!(check(&s, "calendar.respond", &params, &[]), Verdict::Ask(..)));
+}
+
+#[test]
+fn calendar_edit_and_move_questions_name_the_changes() {
+    let (s, own, _) = remote_meetings();
+    let edited = json!({
+        "id": own, "send": true, "title": "Revised planning",
+        "description": "The new agenda is at https://example.org/agenda",
+        "start": "2027-01-12T09:00", "end": "2027-01-12T10:00"
+    });
+    let asked = describe(&s, "calendar.edit", &edited);
+    for detail in ["Revised planning", "https://example.org/agenda", "2027-01-12", "09:00"] {
+        assert!(asked.contains(detail), "missing {detail}: {asked}");
+    }
+    assert!(matches!(check(&s, "calendar.edit", &edited, &[]), Verdict::Ask(..)));
+    let moved_params = json!({"id": own, "start": "2027-02-03T11:00", "send": true});
+    let moved = describe(&s, "calendar.move", &moved_params);
+    assert!(moved.contains("2027-02-03") && moved.contains("11:00"), "{moved}");
+    assert!(matches!(check(&s, "calendar.move", &moved_params, &[]), Verdict::Ask(..)));
+}
+
+/// What a question says of a rule has nothing in it that hides, or turns round, what stands beside it: each
+/// such character is written as its code.
+#[test]
+fn a_line_an_agent_is_shown_hides_and_turns_nothing() {
+    let mut s = sample();
+    let id = s.mailbox.alloc_id();
+    s.mailbox.rules.push(mailcraft_model::Rule {
+        id,
+        conditions: vec![mailcraft_model::Condition::SubjectContains(vec!["ba\u{202e}n\u{200b}k\nnote".into()])],
+        actions: vec![mailcraft_model::Action::Delete],
+        ..Default::default()
+    });
+    let said = describe(&s, "rules.enable", &json!({"id": id, "value": true}));
+    assert!(said.contains("ba<U+202E>n<U+200B>k note") && !said.contains(['\u{202e}', '\u{200b}']), "{said:?}");
 }

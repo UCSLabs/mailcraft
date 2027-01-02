@@ -11,6 +11,7 @@ use mailcraft_engine::store::seal::{MailboxId, MailboxKey};
 
 fn cli(args: &[&str], stdin: &str) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_mailcraft-cli"))
+        .env("MAILCRAFT_NO_PREFS", "1")
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

@@ -1004,7 +1004,7 @@ fn an_agent_asks_the_owner_before_it_deletes_a_rule_the_server_has_and_says_wher
     // The question says the server's rule is deleted or switched there too.
     for (command, rule) in [("rules.remove", there), ("rules.remove", sent), ("rules.enable", there)] {
         let asked = describe(&s, command, &json!({"id": rule}));
-        assert!(asked.contains(&format!("on the server of “{EMAIL}” too")), "{asked}");
+        assert!(asked.contains(&format!("on the server of {EMAIL} too")), "{asked}");
     }
     assert!(!describe(&s, "rules.remove", &json!({"id": here})).contains("server"));
     // A rule from a message goes to the account's server, and the question says so.
@@ -1706,7 +1706,7 @@ fn a_rule_filing_within_its_own_account_isnt_said_to_go_onto_another_server() {
     rule.as_object_mut().unwrap().remove("account");
     let asked = crate::agent::describe(&s, "rules.add", &rule);
     assert!(asked.contains("move it to ") && !asked.contains("onto the server"), "{asked}");
-    assert!(asked.contains(&format!("for the mail of \u{201c}{EMAIL}\u{201d}")), "{asked}");
+    assert!(asked.contains(&format!("for the mail of {EMAIL}")), "{asked}");
     let made = run(&mut s, "rules.add", rule)["id"].as_u64().unwrap();
     assert_eq!(s.mailbox.rules.iter().find(|r| r.id == made).map(|r| r.account), Some(account));
     // One for every account's mail, from before rules had accounts, does put the other's there:
@@ -2009,7 +2009,7 @@ fn the_question_about_a_rule_kept_here_names_its_account() {
     let (s, account, _, _) = session();
     let rule = |account: Id| json!({"name": "Here", "account": account, "server": false, "conditions": [{"type": "hasAttachment"}], "actions": [{"type": "flag"}]});
     let asked = describe(&s, "rules.add", &rule(account));
-    assert!(asked.contains(&format!("the rule “Here” for the mail of “{EMAIL}”:")), "{asked}");
+    assert!(asked.contains(&format!("the rule “Here” for the mail of {EMAIL}:")), "{asked}");
     let mut s = Session::empty();
     s.run("account.add", &json!({"email": EMAIL, "kind": "microsoft"})).unwrap();
     let local = s.mailbox.local_account();

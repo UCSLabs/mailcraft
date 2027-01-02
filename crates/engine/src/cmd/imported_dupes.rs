@@ -131,7 +131,7 @@ fn only_here(m: &Message) -> bool {
         && !m.draft
         && !m.sending
         && !m.sent_here
-        && m.held.is_empty()
+        && !m.on_hold()
         && m.returned == 0
         && m.original_placed == 0
 }
