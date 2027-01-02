@@ -31,8 +31,7 @@ fn check(account: &Account) -> NetError {
 
 #[test]
 fn a_server_that_is_not_there_is_told_from_a_name_that_is_not() {
-    // (A port of this machine that was free a moment ago.)
-    let closed = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let (closed, _held) = crate::fake::refusing_port();
     let refused = check(&incoming(at("127.0.0.1", closed, Security::None)));
     assert_eq!((refused.fault(), refused.reason().to_string().as_str()), (ServerFault::ConnectionRefused, "the server refused the connection"));
     // (A label no name may have, so nobody is asked for it.)

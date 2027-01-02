@@ -11426,7 +11426,7 @@ msgstr "서버의 메일은 건드리지 않습니다. 이 작업은 취소할 �
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/KeepOnPhone.kt
 #, fuzzy
 msgid "Mail on this phone"
-msgstr "이 휴대전화로 메일 보내기"
+msgstr "이 휴대전화의 메일"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs

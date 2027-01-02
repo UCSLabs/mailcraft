@@ -96,8 +96,9 @@ pub enum MailAccountOutcome {
     /// One of its two servers couldn't be reached or didn't take the sign-in: which one, the port it
     /// was asked at, what kind of trouble, and why, in the interface language or the server's words.
     ServerFailed { server: MailServerRole, port: u16, trouble: ServerTrouble, reason: String },
-    /// Anything else, which is about neither server (the address is on the phone already, the
-    /// secure store keeps nothing); `reason` is for the owner.
+    /// Anything else, where neither server said no and neither was out of reach: what was typed can't
+    /// be used, the address is on the phone already, the secure store keeps nothing, or the check
+    /// itself couldn't be made, which says nothing of the server. `reason` is for the owner.
     Failed { reason: String },
 }
 
