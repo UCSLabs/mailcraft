@@ -844,6 +844,12 @@ msgstr "Bir bağlantı yeni bir ileti istedi ancak yazmakta olduğunuz ileti ön
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
+msgid "A link far down wasn't checked."
+msgstr "Çok aşağıdaki bir bağlantı denetlenmedi."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "A link goes somewhere else."
 msgstr "Bir bağlantı başka bir yere gidiyor."
 
@@ -14557,10 +14563,22 @@ msgid "Not Started"
 msgstr "Başlanmadı"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not a Teams link."
+msgstr "Bu bir Teams bağlantısı değil."
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
 msgstr "Tarih değil"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not all of it was checked."
+msgstr "Tamamı denetlenmedi."
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -15397,7 +15415,7 @@ msgid "Online Archive – {address}"
 msgstr "Çevrimiçi Arşiv – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "Çevrimiçi toplantı"
@@ -25301,6 +25319,18 @@ msgid "Then run it over the mail already in {folder}"
 msgstr "Ardından {folder} içinde zaten bulunan postalarda çalıştır"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this meeting's description, past what MailCraft checked for a false Teams invitation."
+msgstr "Bu toplantının açıklamasının çok aşağısında, MailCraft'ın sahte bir Teams daveti için denetlediği bölümün ötesinde bir bağlantı var."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this message, past what MailCraft checked for a false Teams invitation."
+msgstr "Bu iletinin çok aşağısında, MailCraft'ın sahte bir Teams daveti için denetlediği bölümün ötesinde bir bağlantı var."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "There is no Inbox to run the rules over"
@@ -26422,6 +26452,36 @@ msgstr "Bu toplantı düzenleyicisi tarafından iptal edildi."
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "Bu toplantının takvimi diğer kişilerin ne zaman meşgul olduğunu bilemeyen bu bilgisayarda tutulur: yalnızca kendi takviminiz gösterilir."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
+msgstr "Bu toplantının açıklamasında birden fazla Teams toplantısının bağlantısı var, bu yüzden katılınacak tek bir toplantı yok. Doğru olanı açıklamadan seçin."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's description is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "Bu toplantının açıklaması, MailCraft'ın tamamını sahte bir Teams daveti için denetleyemeyeceği kadar uzun."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "Bu toplantının açıklaması tamamı okunamayacak kadar uzun veya çok fazla bağlantı içeriyor, bu yüzden ondan katılma bağlantısı alınmıyor."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr "Bu toplantıya katılma bağlantısı Teams'e değil, {host} adresine gidiyor."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
+msgstr "Bu toplantının katılma bağlantısı nereye gittiğini gizliyor, bu nedenle Teams olmayabilir. Güveniyorsanız toplantıdan açın."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -26543,6 +26603,12 @@ msgstr "Bu ileti Gereksiz E-posta'da: Abonelikten çıkmak yerine silin."
 #, fuzzy
 msgid "This message is too large to download. Read it in another mail program or on the web."
 msgstr "Bu ileti indirilemeyecek kadar büyük. Başka bir posta programında veya web'de okuyun."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This message is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "Bu ileti, MailCraft'ın tamamını sahte bir Teams daveti için denetleyemeyeceği kadar uzun."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -37558,6 +37624,10 @@ msgstr "−Satır"
 #~ msgid_plural "{n} Public keys were imported."
 #~ msgstr[0] "{n} ortak anahtar içe aktarıldı."
 #~ msgstr[1] "{n} ortak anahtar içe aktarıldı."
+
+#, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "Bu toplantının açıklaması tamamı okunamayacak kadar uzun, bu yüzden ondan katılma bağlantısı alınmıyor."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

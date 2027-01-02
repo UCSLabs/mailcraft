@@ -841,6 +841,12 @@ msgstr "ბმულმა ახალი წერილი მოითხო
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
+msgid "A link far down wasn't checked."
+msgstr "ძალიან ქვემოთ მდებარე ბმული არ შემოწმებულა."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "A link goes somewhere else."
 msgstr "ბმული სხვაგან მიდის."
 
@@ -14554,10 +14560,22 @@ msgid "Not Started"
 msgstr "არ დაწყებულა"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not a Teams link."
+msgstr "ეს Teams-ის ბმული არ არის."
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
 msgstr "თარიღი არ არის"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not all of it was checked."
+msgstr "ყველაფერი არ შემოწმებულა."
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -15394,7 +15412,7 @@ msgid "Online Archive – {address}"
 msgstr "ონლაინ არქივი – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "ონლაინ შეხვედრა"
@@ -25297,6 +25315,18 @@ msgid "Then run it over the mail already in {folder}"
 msgstr "შემდეგ გაშვება საქაღალდეში {folder} უკვე არსებულ ფოსტაზე"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this meeting's description, past what MailCraft checked for a false Teams invitation."
+msgstr "ამ შეხვედრის აღწერაში ძალიან ქვემოთ არის ბმული, იმ ნაწილის მიღმა, რომელიც MailCraft-მა Teams-ის ყალბ მოწვევაზე შეამოწმა."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this message, past what MailCraft checked for a false Teams invitation."
+msgstr "ამ წერილში ძალიან ქვემოთ არის ბმული, იმ ნაწილის მიღმა, რომელიც MailCraft-მა Teams-ის ყალბ მოწვევაზე შეამოწმა."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "There is no Inbox to run the rules over"
@@ -26418,6 +26448,36 @@ msgstr "ეს შეხვედრა მისმა ორგანიზა
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "ამ შეხვედრის კალენდარი ამ კომპიუტერზე ინახება, რომელმაც არ იცის, როდის არიან სხვები დაკავებული: ნაჩვენებია მხოლოდ თქვენი კალენდარი."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
+msgstr "ამ შეხვედრის აღწერაში ერთზე მეტი Teams-ის შეხვედრის ბმულია, ამიტომ არ ჩანს, რომელს უნდა შეუერთდეთ. აირჩიეთ სწორი აღწერიდან."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's description is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "ამ შეხვედრის აღწერა ზედმეტად გრძელია იმისთვის, რომ MailCraft-მა ის სრულად შეამოწმოს Teams-ის ყალბ მოწვევაზე."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "ამ შეხვედრის აღწერა ზედმეტად გრძელია ან ზედმეტად ბევრ ბმულს შეიცავს სრულად წასაკითხად, ამიტომ მისგან შეერთების ბმული არ აიღება."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr "ამ შეხვედრაზე შეერთების ბმული მიდის აქ: {host}, და არა Teams-ში."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
+msgstr "ამ შეხვედრაზე შეერთების ბმული მალავს, სად მიდის, ამიტომ შეიძლება Teams არ იყოს. თუ ენდობით, გახსენით შეხვედრიდან."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -26539,6 +26599,12 @@ msgstr "ეს წერილი „არასასურველ ფოს
 #, fuzzy
 msgid "This message is too large to download. Read it in another mail program or on the web."
 msgstr "ეს წერილი ჩამოსატვირთად ძალიან დიდია. წაიკითხეთ ის სხვა საფოსტო პროგრამაში ან ვებში."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This message is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "ეს წერილი ზედმეტად გრძელია იმისთვის, რომ MailCraft-მა ის სრულად შეამოწმოს Teams-ის ყალბ მოწვევაზე."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -37556,6 +37622,10 @@ msgstr "−სტრ."
 #~ msgid_plural "{n} Public keys were imported."
 #~ msgstr[0] "იმპორტირებულია საჯარო გასაღები: {n}."
 #~ msgstr[1] "იმპორტირებულია საჯარო გასაღები: {n}."
+
+#, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "ამ შეხვედრის აღწერა ზედმეტად გრძელია სრულად წასაკითხად, ამიტომ მისგან შეერთების ბმული არ აიღება."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

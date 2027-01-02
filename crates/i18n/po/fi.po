@@ -844,6 +844,12 @@ msgstr "Linkki pyysi uutta viestiä, mutta kirjoittamaasi viestiä ei voitu ensi
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
+msgid "A link far down wasn't checked."
+msgstr "Kaukana alempana olevaa linkkiä ei tarkistettu."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "A link goes somewhere else."
 msgstr "Linkki vie muualle."
 
@@ -14556,10 +14562,22 @@ msgid "Not Started"
 msgstr "Ei aloitettu"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not a Teams link."
+msgstr "Ei Teams-linkki."
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
 msgstr "Ei päivämäärä"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not all of it was checked."
+msgstr "Kaikkea ei tarkistettu."
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -15396,7 +15414,7 @@ msgid "Online Archive – {address}"
 msgstr "Verkkoarkisto – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "Verkkokokous"
@@ -25296,6 +25314,18 @@ msgid "Then run it over the mail already in {folder}"
 msgstr "Suorita se sitten myös kansiossa {folder} jo olevaan sähköpostiin"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this meeting's description, past what MailCraft checked for a false Teams invitation."
+msgstr "Tämän kokouksen kuvauksessa on kaukana alempana linkki, johon asti MailCraft ei tarkistanut väärän Teams-kutsun varalta."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this message, past what MailCraft checked for a false Teams invitation."
+msgstr "Tässä viestissä on kaukana alempana linkki, johon asti MailCraft ei tarkistanut väärän Teams-kutsun varalta."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "There is no Inbox to run the rules over"
@@ -26417,6 +26447,36 @@ msgstr "Järjestäjä on perunut tämän kokouksen."
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "Tämän kokouksen kalenteri on tallessa tässä tietokoneessa, joka ei tiedä, milloin muut ovat varattuja: vain oma kalenterisi näytetään."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
+msgstr "Tämän kokouksen kuvauksessa on linkkejä useampaan kuin yhteen Teams-kokoukseen, joten yhtä liityttävää kokousta ei ole. Valitse oikea kuvauksesta."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's description is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "Tämän kokouksen kuvaus on liian pitkä, jotta MailCraft voisi tarkistaa sen kokonaan väärän Teams-kutsun varalta."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "Tämän kokouksen kuvaus on liian pitkä tai siinä on liian monta linkkiä luettavaksi kokonaan, joten siitä ei oteta liittymislinkkiä."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr "Tämän kokouksen liittymislinkki vie osoitteeseen {host}, ei Teamsiin."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
+msgstr "Tämän kokouksen liittymislinkki piilottaa kohteensa, joten se ei välttämättä ole Teams. Avaa se kokouksesta, jos luotat siihen."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -26538,6 +26598,12 @@ msgstr "Tämä viesti on Roskaposti-kansiossa: poista se tilauksen perumisen sij
 #, fuzzy
 msgid "This message is too large to download. Read it in another mail program or on the web."
 msgstr "Tämä viesti on liian suuri ladattavaksi. Lue se toisessa sähköpostiohjelmassa tai verkossa."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This message is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "Tämä viesti on liian pitkä, jotta MailCraft voisi tarkistaa sen kokonaan väärän Teams-kutsun varalta."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -37554,6 +37620,10 @@ msgstr "−Rivit"
 #~ msgid_plural "{n} Public keys were imported."
 #~ msgstr[0] "{n} julkinen avain tuotiin."
 #~ msgstr[1] "{n} julkista avainta tuotiin."
+
+#, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "Tämän kokouksen kuvaus on liian pitkä luettavaksi kokonaan, joten siitä ei oteta liittymislinkkiä."
 
 #, fuzzy
 #~ msgid "Without a tick, these can only be read here. Meetings with other people can't be changed in MailCraft yet: change them in your provider's own calendar."

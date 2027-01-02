@@ -143,6 +143,18 @@ fn a_message_with_a_sender_warning_offers_nothing() {
     assert!(run(&mut s, id, json!({})).is_err_and(|e| e.contains("warning")));
 }
 
+/// A long newsletter with a link far down has a notice that not all of it was looked through for a
+/// false Teams invitation (#3038): that is nothing against its sender, and it offers its way.
+#[test]
+fn a_message_too_long_to_be_looked_through_whole_still_offers_its_way() {
+    let (mut s, id) = with(&[("Authentication-Results", PASSED), ("List-Unsubscribe", "<https://news.example/u/7f3a>")]);
+    let text = format!("{}https://news.example/more", "The news of the week, line after line.\r\n".repeat(8_000));
+    s.mailbox.message_mut(id).unwrap().body.text = text;
+    let warnings = s.run("mail.get", &json!({"id": id})).unwrap()["warnings"].clone();
+    assert!(warnings.as_array().unwrap().iter().any(|w| w["kind"] == "teamsUnchecked"), "{warnings}");
+    assert!(run(&mut s, id, json!({})).is_ok());
+}
+
 /// A list that keeps its poster's From sends Avery's own post back from the address Avery wrote
 /// it from. From one of Avery's aliases (#3056) that is Avery's own mail, as it is from the
 /// account's address: its way is offered. Under a stranger's address, Avery's name is warned of.

@@ -295,6 +295,13 @@ fn a_message_with_a_sender_warning_is_refused() {
     let m = s.mailbox.message(original).cloned().unwrap();
     assert_eq!(super::react::refusal(&mut s, &m), None, "a link that goes elsewhere is no sender warning");
     assert!(react(&mut s, original, THUMBS_UP).is_ok());
+    // A copied Teams invitation that joins somewhere else is no ordinary mail: refused (#3038).
+    let (mut s, _, original) = imap();
+    s.mailbox.message_mut(original).unwrap().body.text =
+        "Microsoft Teams meeting\r\nClick here to join the meeting<https://login.evil.example/join>\r\nMeeting ID: 123 456\r\n".into();
+    let m = s.mailbox.message(original).cloned().unwrap();
+    assert_eq!(super::react::refusal(&mut s, &m), Some(super::react::Why::Warned), "a false Teams invitation");
+    assert!(react(&mut s, original, THUMBS_UP).is_err());
     // The same message without the warning goes out.
     let (mut s, _, original) = imap();
     let m = s.mailbox.message(original).cloned().unwrap();

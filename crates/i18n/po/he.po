@@ -840,6 +840,12 @@ msgstr "קישור ביקש לפתוח הודעה חדשה, אך לא ניתן �
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
+msgid "A link far down wasn't checked."
+msgstr "קישור שנמצא הרחק למטה לא נבדק."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "A link goes somewhere else."
 msgstr "הקישור מוביל לכתובת אחרת."
 
@@ -14553,10 +14559,22 @@ msgid "Not Started"
 msgstr "לא התחילה"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not a Teams link."
+msgstr "זה לא קישור של Teams."
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
 msgstr "אינו תאריך תקין"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not all of it was checked."
+msgstr "לא הכול נבדק."
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -15393,7 +15411,7 @@ msgid "Online Archive – {address}"
 msgstr "ארכיון מקוון – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "פגישה מקוונת"
@@ -25297,6 +25315,18 @@ msgid "Then run it over the mail already in {folder}"
 msgstr "ולאחר מכן להפעיל אותו על הדואר שכבר נמצא ב־{folder}"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this meeting's description, past what MailCraft checked for a false Teams invitation."
+msgstr "יש קישור הרחק למטה בתיאור של פגישה זו, מעבר לחלק שנבדק ב־MailCraft לאיתור הזמנת Teams מזויפת."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this message, past what MailCraft checked for a false Teams invitation."
+msgstr "יש קישור הרחק למטה בהודעה זו, מעבר לחלק שנבדק ב־MailCraft לאיתור הזמנת Teams מזויפת."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "There is no Inbox to run the rules over"
@@ -26418,6 +26448,36 @@ msgstr "פגישה זו בוטלה על ידי המארגן שלה."
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "לוח השנה של פגישה זו שמור במחשב זה, שאינו יכול לדעת מתי אנשים אחרים עסוקים: רק לוח השנה המקומי מוצג."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
+msgstr "בתיאור של פגישה זו יש קישורים ליותר מפגישת Teams אחת, ולכן אין פגישה יחידה להצטרף אליה. יש לבחור את הנכונה מתוך התיאור."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's description is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "התיאור של פגישה זו ארוך מכדי ש־MailCraft יבדוק את כולו לאיתור הזמנת Teams מזויפת."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "התיאור של פגישה זו ארוך מדי או מכיל יותר מדי קישורים מכדי שייקרא במלואו, ולכן לא נלקח ממנו קישור להצטרפות."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr "קישור ההצטרפות של פגישה זו מוביל אל {host}, לא אל Teams."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
+msgstr "קישור ההצטרפות של פגישה זו מסתיר לאן הוא מוביל, ולכן ייתכן שאינו של Teams. פתחו אותו מהפגישה אם אתם סומכים עליו."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -26539,6 +26599,12 @@ msgstr "הודעה זו נמצאת בתיקיית ״דואר זבל״: יש למ
 #, fuzzy
 msgid "This message is too large to download. Read it in another mail program or on the web."
 msgstr "הודעה זו גדולה מכדי להוריד אותה. אפשר לקרוא אותה בתוכנת דואר אחרת או באינטרנט."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This message is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "הודעה זו ארוכה מכדי ש־MailCraft יבדוק את כולה לאיתור הזמנת Teams מזויפת."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -37556,6 +37622,10 @@ msgstr "−שורות"
 #~ msgid_plural "{n} Public keys were imported."
 #~ msgstr[0] "יובא {n} מפתח ציבורי."
 #~ msgstr[1] "יובאו {n} מפתחות ציבוריים."
+
+#, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "התיאור של פגישה זו ארוך מכדי שייקרא במלואו, ולכן לא נלקח ממנו קישור להצטרפות."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

@@ -10,7 +10,7 @@ use serde_json::json;
 
 use super::*;
 
-const JOIN: &str = "https://teams.example.org/l/meetup-join/19%3ameeting_abc%40thread.v2/0?context=%7b%22Tid%22%3a%221%22%7d";
+const JOIN: &str = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0?context=%7b%22Tid%22%3a%221%22%7d";
 
 #[test]
 fn importance_response_options_and_online_meetings_are_read() {

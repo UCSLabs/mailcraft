@@ -844,6 +844,12 @@ msgstr "Un link a cerut un mesaj nou, dar cel pe care îl scrieți nu a putut fi
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
+msgid "A link far down wasn't checked."
+msgstr "Un link aflat mult mai jos nu a fost verificat."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "A link goes somewhere else."
 msgstr "Un link duce în altă parte."
 
@@ -14577,10 +14583,22 @@ msgid "Not Started"
 msgstr "Neînceput"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not a Teams link."
+msgstr "Nu este un link Teams."
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
 msgstr "Nu este o dată"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not all of it was checked."
+msgstr "Nu a fost verificat tot."
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -15417,7 +15435,7 @@ msgid "Online Archive – {address}"
 msgstr "Arhivă online – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "Întâlnire online"
@@ -25343,6 +25361,18 @@ msgid "Then run it over the mail already in {folder}"
 msgstr "Apoi rulați-o asupra e-mailurilor aflate deja în {folder}"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this meeting's description, past what MailCraft checked for a false Teams invitation."
+msgstr "Există un link mult mai jos în descrierea acestei întâlniri, dincolo de partea pe care MailCraft a verificat-o pentru o invitație Teams falsă."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this message, past what MailCraft checked for a false Teams invitation."
+msgstr "Există un link mult mai jos în acest mesaj, dincolo de partea pe care MailCraft a verificat-o pentru o invitație Teams falsă."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "There is no Inbox to run the rules over"
@@ -26473,6 +26503,36 @@ msgstr "Această întâlnire a fost anulată de organizator."
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "Calendarul acestei întâlniri este păstrat pe acest computer, care nu poate ști când sunt ocupate alte persoane: se afișează doar calendarul dvs."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
+msgstr "Descrierea acestei întâlniri conține linkuri către mai multe întâlniri Teams, așa că nu există una singură la care să participați. Alegeți-o pe cea corectă din descriere."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's description is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "Descrierea acestei întâlniri este prea lungă pentru ca MailCraft să o verifice în întregime pentru o invitație Teams falsă."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "Descrierea acestei întâlniri este prea lungă sau are prea multe linkuri pentru a fi citită în întregime, așa că nu se ia din ea niciun link de participare."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr "Linkul de participare la această întâlnire duce la {host}, nu la Teams."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
+msgstr "Linkul de participare la această întâlnire ascunde unde duce, deci este posibil să nu fie Teams. Deschideți-l din întâlnire dacă aveți încredere în el."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -26595,6 +26655,12 @@ msgstr "Acest mesaj este în E-mail nedorit: ștergeți-l în loc să vă dezabo
 #, fuzzy
 msgid "This message is too large to download. Read it in another mail program or on the web."
 msgstr "Acest mesaj este prea mare pentru a fi descărcat. Citiți-l în alt program de e-mail sau pe web."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This message is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "Acest mesaj este prea lung pentru ca MailCraft să îl verifice în întregime pentru o invitație Teams falsă."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -37800,6 +37866,10 @@ msgstr "−Linii"
 #~ msgstr[0] "S-a importat {n} cheie publică."
 #~ msgstr[1] "S-au importat {n} chei publice."
 #~ msgstr[2] "S-au importat {n} de chei publice."
+
+#, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "Descrierea acestei întâlniri este prea lungă pentru a fi citită în întregime, așa că nu se ia din ea niciun link de participare."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

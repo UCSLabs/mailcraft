@@ -838,6 +838,12 @@ msgstr "链接请求创建新邮件，但无法先保存正在撰写的邮件：
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
+msgid "A link far down wasn't checked."
+msgstr "很靠下的一个链接未经检查。"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "A link goes somewhere else."
 msgstr "链接会转到其他地方。"
 
@@ -14522,10 +14528,22 @@ msgid "Not Started"
 msgstr "未开始"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not a Teams link."
+msgstr "不是 Teams 链接。"
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
 msgstr "日期无效"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not all of it was checked."
+msgstr "并非全部内容都经过检查。"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -15362,7 +15380,7 @@ msgid "Online Archive – {address}"
 msgstr "在线存档 – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "线上会议"
@@ -25238,6 +25256,18 @@ msgid "Then run it over the mail already in {folder}"
 msgstr "然后对 {folder} 中已有的邮件运行该规则"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this meeting's description, past what MailCraft checked for a false Teams invitation."
+msgstr "此会议的说明中很靠下的位置有一个链接，超出了 MailCraft 检查虚假 Teams 邀请的范围。"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this message, past what MailCraft checked for a false Teams invitation."
+msgstr "此邮件很靠下的位置有一个链接，超出了 MailCraft 检查虚假 Teams 邀请的范围。"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "There is no Inbox to run the rules over"
@@ -26350,6 +26380,36 @@ msgstr "此会议已被组织者取消。"
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "此会议的日历保存在本机，无法查询其他人的忙闲状态，因此只显示您自己的日历。"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
+msgstr "此会议的说明中有多个 Teams 会议的链接，因此无法确定要加入哪一个。请从说明中选择正确的会议。"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's description is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "此会议的说明过长，MailCraft 无法检查其全部内容是否含有虚假的 Teams 邀请。"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "此会议的说明过长或链接过多，无法完整读取，因此不会从中提取加入链接。"
+
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr "此会议的加入链接指向 {host}，而不是 Teams。"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
+msgstr "此会议的加入链接隐藏了去向，因此可能不是 Teams。如果信任它，请从会议中打开。"
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -26470,6 +26530,12 @@ msgstr "此邮件位于垃圾邮件中：请删除它，而不是退订。"
 #, fuzzy
 msgid "This message is too large to download. Read it in another mail program or on the web."
 msgstr "此邮件太大，无法下载。请在其他邮件程序或网页上阅读。"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This message is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "此邮件过长，MailCraft 无法检查其全部内容是否含有虚假的 Teams 邀请。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -37295,6 +37361,10 @@ msgstr "−行"
 #~ msgid "{n} Public key was imported."
 #~ msgid_plural "{n} Public keys were imported."
 #~ msgstr[0] "已导入 {n} 个公钥。"
+
+#, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "此会议的说明过长，无法完整读取，因此不会从中提取加入链接。"
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

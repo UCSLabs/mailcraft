@@ -838,6 +838,12 @@ msgstr "Een koppeling vroeg om een nieuw bericht, maar het bericht dat u schrijf
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
+msgid "A link far down wasn't checked."
+msgstr "Een koppeling ver naar beneden is niet gecontroleerd."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "A link goes somewhere else."
 msgstr "Een koppeling gaat ergens anders heen."
 
@@ -14155,10 +14161,22 @@ msgid "Not Started"
 msgstr "Niet gestart"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not a Teams link."
+msgstr "Geen Teams-koppeling."
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
 msgstr "Geen datum"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not all of it was checked."
+msgstr "Niet alles is gecontroleerd."
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -14989,7 +15007,7 @@ msgid "Online Archive – {address}"
 msgstr "Onlinearchief – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "Onlinevergadering"
@@ -24699,6 +24717,18 @@ msgid "Then run it over the mail already in {folder}"
 msgstr "Daarna uitvoeren op de e-mail die al in {folder} staat"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this meeting's description, past what MailCraft checked for a false Teams invitation."
+msgstr "Ver naar beneden in de beschrijving van deze vergadering staat een koppeling, voorbij het deel dat MailCraft op een valse Teams-uitnodiging heeft gecontroleerd."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this message, past what MailCraft checked for a false Teams invitation."
+msgstr "Ver naar beneden in dit bericht staat een koppeling, voorbij het deel dat MailCraft op een valse Teams-uitnodiging heeft gecontroleerd."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "There is no Inbox to run the rules over"
@@ -25816,6 +25846,36 @@ msgstr "Deze vergadering is afgezegd door de organisator."
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "De agenda van deze vergadering wordt op deze computer bewaard. Die kan niet aangeven wanneer andere personen bezet zijn: alleen uw eigen agenda wordt weergegeven."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
+msgstr "De beschrijving van deze vergadering bevat koppelingen naar meer dan één Teams-vergadering, dus er is niet één vergadering om aan deel te nemen. Kies de juiste in de beschrijving."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's description is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "De beschrijving van deze vergadering is te lang voor MailCraft om die helemaal op een valse Teams-uitnodiging te controleren."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "De beschrijving van deze vergadering is te lang of bevat te veel koppelingen om volledig te worden gelezen, dus er wordt geen koppeling om deel te nemen uit gehaald."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr "De koppeling om aan deze vergadering deel te nemen gaat naar {host}, niet naar Teams."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
+msgstr "De deelnamekoppeling van deze vergadering verbergt waar die naartoe gaat, dus het is mogelijk geen Teams. Open de koppeling vanuit de vergadering als u die vertrouwt."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -25937,6 +25997,12 @@ msgstr "Dit bericht staat in Ongewenste e-mail: verwijder het in plaats van u af
 #, fuzzy
 msgid "This message is too large to download. Read it in another mail program or on the web."
 msgstr "Dit bericht is te groot om te downloaden. Lees het in een ander e-mailprogramma of op het web."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This message is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "Dit bericht is te lang voor MailCraft om het helemaal op een valse Teams-uitnodiging te controleren."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -36888,6 +36954,10 @@ msgstr "−Regels"
 #~ msgid_plural "{n} Public keys were imported."
 #~ msgstr[0] "{n} openbare sleutel is geïmporteerd."
 #~ msgstr[1] "{n} openbare sleutels zijn geïmporteerd."
+
+#, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "De beschrijving van deze vergadering is te lang om volledig te worden gelezen, dus er wordt geen koppeling om deel te nemen uit gehaald."
 
 #, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."

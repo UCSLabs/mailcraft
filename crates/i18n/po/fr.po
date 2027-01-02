@@ -743,6 +743,12 @@ msgstr "Un lien vous a invité à rédiger un nouveau message, mais celui que vo
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "A link far down wasn't checked."
+msgstr "Un lien situé très bas n'a pas été vérifié."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
 msgid "A link goes somewhere else."
 msgstr "Un lien redirige vers une autre page."
 
@@ -14053,10 +14059,22 @@ msgid "Not Started"
 msgstr "Non commencée"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not a Teams link."
+msgstr "Ce n'est pas un lien Teams."
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
 msgstr "Pas une date"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not all of it was checked."
+msgstr "Tout n'a pas été vérifié."
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -14890,7 +14908,7 @@ msgid "Online Archive – {address}"
 msgstr "Archive en ligne – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "Réunion en ligne"
@@ -24695,6 +24713,18 @@ msgid "Then run it over the mail already in {folder}"
 msgstr "Ensuite, l'appliquer aux messages déjà dans {folder}"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this meeting's description, past what MailCraft checked for a false Teams invitation."
+msgstr "Il y a un lien très bas dans la description de cette réunion, au-delà de ce que MailCraft a vérifié pour repérer une fausse invitation Teams."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this message, past what MailCraft checked for a false Teams invitation."
+msgstr "Il y a un lien très bas dans ce message, au-delà de ce que MailCraft a vérifié pour repérer une fausse invitation Teams."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "There is no Inbox to run the rules over"
@@ -25814,6 +25844,36 @@ msgstr "Cette réunion a été annulée par son organisateur."
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "Le calendrier de cette réunion est conservé sur cet ordinateur, qui ne peut pas savoir quand les autres personnes sont occupées : seul votre propre calendrier est affiché."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
+msgstr "La description de cette réunion contient des liens vers plusieurs réunions Teams, il n'y en a donc pas une seule à rejoindre. Choisissez la bonne dans la description."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's description is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "La description de cette réunion est trop longue pour que MailCraft la vérifie en entier à la recherche d'une fausse invitation Teams."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description is too long or has too many links to be read in full, so no link to join by is taken from it."
+msgstr "La description de cette réunion est trop longue ou contient trop de liens pour être lue en entier, aucun lien pour la rejoindre n'en est donc tiré."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr "Le lien pour rejoindre cette réunion mène à {host}, pas à Teams."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's join link hides where it goes, so it may not be Teams. Open it from the meeting if you trust it."
+msgstr "Le lien pour rejoindre cette réunion cache sa destination : ce n'est peut-être pas Teams. Ouvrez-le depuis la réunion si vous lui faites confiance."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -25935,6 +25995,12 @@ msgstr "Ce message est dans Courrier indésirable : supprimez-le plutôt que de 
 #, fuzzy
 msgid "This message is too large to download. Read it in another mail program or on the web."
 msgstr "Ce message est trop volumineux pour être téléchargé. Lisez-le dans un autre logiciel de messagerie ou sur le web."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This message is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "Ce message est trop long pour que MailCraft le vérifie en entier à la recherche d'une fausse invitation Teams."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -36883,6 +36949,10 @@ msgstr "−Lignes"
 #~ msgstr[1] "{n} clés publiques ont été importées."
 
 #, fuzzy
+#~ msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+#~ msgstr "La description de cette réunion est trop longue pour être lue en entier, aucun lien pour la rejoindre n'en est donc tiré."
+
+#, fuzzy
 #~ msgid "Your earlier answer to \"{title}\" was still in the Outbox. It was taken out and won't go any more."
 #~ msgstr "Votre réponse précédente à « {title} » était encore dans la boîte d'envoi. Elle en a été retirée et ne partira plus."
 
@@ -37054,6 +37124,7 @@ msgstr "−Lignes"
 #~ msgid "Use YYYY-MM-DD"
 #~ msgstr "Utilisez AAAA-MM-JJ"
 
+#, fuzzy
 #~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
 #~ msgstr "{service} n'a pas accepté le mot de passe. {service} exige un mot de passe d'application : créez-en un sur sa page de sécurité (les étapes sont ci-dessous), puis collez-le ici à la place de votre mot de passe habituel."
 

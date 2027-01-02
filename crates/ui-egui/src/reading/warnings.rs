@@ -147,10 +147,36 @@ fn said(w: &Warning, m: &Message, links: usize) -> (String, String) {
                 &[("domain", &whole(domain))],
             ),
         ),
+        Warning::NotTeams { host } => not_teams(host),
+        Warning::TeamsUnchecked { link } => {
+            let (lead, rest) = teams_unchecked(*link, false);
+            (lead, if *link { format!("{rest} {}", tl!("Point at a link to see where it goes.")) } else { rest })
+        }
         Warning::External { domain } => {
             (tl!("From outside your organisation.").to_string(), fill(tl!("The sender's address is at {domain}."), &[("domain", &whole(domain))]))
         }
     }
+}
+
+/// What a warning says of a meeting whose link to join it by claims to be Teams and goes to
+/// `host` (#3038): in the reading pane and at the top of the event's window alike.
+pub(crate) fn not_teams(host: &str) -> (String, String) {
+    let rest = crate::i18n::fmt(tl!("This meeting's join link goes to {host}, not to Teams."), &[("host", &whole(host))]);
+    (tl!("Not a Teams link.").to_string(), rest)
+}
+
+/// What a notice says of a message, or of a meeting's description (`meeting`), that is longer than
+/// the look for a false Teams invitation reads: that a link sits in what wasn't looked at
+/// (`link`), or only that not all of it was.
+pub(crate) fn teams_unchecked(link: bool, meeting: bool) -> (String, String) {
+    let lead = if link { tl!("A link far down wasn't checked.") } else { tl!("Not all of it was checked.") };
+    let rest = match (link, meeting) {
+        (true, false) => tl!("There is a link far down in this message, past what MailCraft checked for a false Teams invitation."),
+        (true, true) => tl!("There is a link far down in this meeting's description, past what MailCraft checked for a false Teams invitation."),
+        (false, false) => tl!("This message is too long for MailCraft to check all of it for a false Teams invitation."),
+        (false, true) => tl!("This meeting's description is too long for MailCraft to check all of it for a false Teams invitation."),
+    };
+    (lead.to_string(), rest.to_string())
 }
 
 /// A small close button (a cross) at the right of the banner, in the banner's hue: a click is
@@ -295,7 +321,9 @@ pub(super) fn external_tag(ui: &mut Ui, t: &Tokens) -> egui::Response {
 
 /// Whether `m`'s row in the list wears the warning mark: a warning, not a caution (the server
 /// says its checks failed, its name hides another address, or it names a brand whose domains
-/// the sender's isn't one of). Worked out for the rows on screen, without reading bodies.
+/// the sender's isn't one of, or it is a copy of a Teams invitation that joins somewhere else).
+/// Worked out once for each row that comes on screen, without looking at the links of its HTML;
+/// its text is read again only when it changed.
 pub(crate) fn row_mark(app: &mut MailApp, m: &Message) -> bool {
     app.session.sender_warnings(m, false).iter().any(|w| w.level() == Level::Warning)
 }
