@@ -1080,6 +1080,7 @@ const NOT_RUN: &[(&str, &[&str])] = &[
             "account.remove",
             "account.removeSharedMailbox",
             "account.setSenderAddresses",
+            "account.setTrustedServers",
             "junk.remove",
             "keys.import",
             "keys.remove",

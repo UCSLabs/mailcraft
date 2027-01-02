@@ -420,3 +420,46 @@ fn what_waits_for_the_owner_is_saved_as_that() {
         assert_eq!(held_mail(&back).into_iter().map(|id| back.message(id).unwrap().held_from).collect::<Vec<_>>(), [Some(CameFrom::Elsewhere)]);
     }
 }
+
+/// A trusted-servers list is the owner's to name (#2198): the owner's own mailbox keeps it over a
+/// save and reopen, while a file opened by another installation does not bring it — whose verdict on
+/// a sender is believed is taken back, as the other owner-only answers are.
+#[test]
+fn a_trusted_servers_list_is_not_brought_from_a_file_from_elsewhere() {
+    let tmp = Temp::new("trusted-from-file");
+    let path = tmp.file();
+    let (here, away) = (Computer::new(&tmp, "here"), Computer::new(&tmp, "away"));
+    let names = |mb: &Mailbox| mb.each_account().flat_map(|a| a.trusted_servers.clone()).collect::<Vec<String>>();
+
+    let mut s = Session::empty();
+    let id = s.run("account.add", &json!({"email": "ada@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
+    s.mailbox.account_mut(id).unwrap().trusted_servers = vec!["filter.gateway.example".into()];
+
+    here.here();
+    save(&path, &s.mailbox).unwrap();
+    // The owner's own mailbox, reopened where it was saved: nothing is held and the list stays.
+    let own = started(&path);
+    assert!(own.from_file.is_empty(), "the owner's own mailbox is not held");
+    assert_eq!(names(&own), ["filter.gateway.example"], "the owner's own mailbox keeps its list");
+
+    // Another installation opens the file: from elsewhere, the list is taken back.
+    away.here();
+    let elsewhere = opened(&path);
+    assert_eq!(why(&elsewhere), CameFrom::Elsewhere);
+    assert!(names(&elsewhere).is_empty(), "a file from elsewhere does not bring the list");
+}
+
+/// The trusted-servers list is part of the owner's answers, so a file whose list differs is not
+/// counted as the owner's own and has the list taken back (#2198, [`answers`]).
+#[test]
+fn trusted_servers_are_part_of_the_owners_answers() {
+    let of = |servers: &[&str]| {
+        let mut s = Session::empty();
+        let id =
+            s.run("account.add", &json!({"email": "ada@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
+        s.mailbox.account_mut(id).unwrap().trusted_servers = servers.iter().map(|x| (*x).to_string()).collect();
+        s.mailbox
+    };
+    assert_ne!(own::answers(&of(&["filter.gateway.example"])), own::answers(&of(&[])), "a changed list changes the answers");
+    assert_eq!(own::answers(&of(&["filter.gateway.example"])), own::answers(&of(&["filter.gateway.example"])), "the same list is the same word");
+}

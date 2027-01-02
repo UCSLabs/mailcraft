@@ -4770,10 +4770,30 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         }
         "account.setTrustedServers" => {
             let account = p::id(params, "id").and_then(|a| s.mailbox.account(a));
-            let a = account.map_or_else(|| "an account that isn't there".to_string(), |a| clip(&a.email, 80));
+            // Nothing is cut on the way: the address in full, as the sibling questions show it.
+            let a = account.map_or_else(|| "an account that isn't there".to_string(), |a| address(&a.email));
             // Every one, in full and as it would be kept.
             match crate::cmd::trusted_servers::given(params) {
-                Err(_) => format!("change the account {a}'s list of trusted servers to one that can't be kept, which the command will refuse"),
+                Err(_) => {
+                    // The names are said here (the sentence lists them, so `servers` is in
+                    // [`said::WORDS`] and `rest` does not add them): the owner sees what was
+                    // proposed even though it is refused, never a question with the list gone. Each
+                    // is the agent's own text (this branch is where a name isn't a server's), so it
+                    // is `quoted`, never put in the sentence raw.
+                    let proposed: Vec<String> = params
+                        .get("servers")
+                        .and_then(Value::as_array)
+                        .map(|names| names.iter().filter_map(Value::as_str).map(quoted).collect())
+                        .unwrap_or_default();
+                    if proposed.is_empty() {
+                        format!("change the account {a}'s list of trusted servers to one that can't be kept, which the command will refuse")
+                    } else {
+                        format!(
+                            "change the account {a}'s list of trusted servers to: {}, which can't be kept, so the command will refuse it",
+                            proposed.join(", ")
+                        )
+                    }
+                }
                 // Clearing only ever withdraws trust, so it is safe on any route and needs no
                 // incoming host in the question to bind the yes to: a host changed while this one is
                 // up still leaves the list empty.

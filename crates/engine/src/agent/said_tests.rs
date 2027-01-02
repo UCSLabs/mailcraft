@@ -185,6 +185,7 @@ const ROWS: &[Row] = &[
         &["addresses"],
         Whole(|s, t| json!({"id": account(s), "addresses": [{"email": "b@example.org", "displayName": t}]})),
     ),
+    (&["account.setTrustedServers"], &["servers"], Whole(|s, t| json!({"id": account(s), "servers": [t]}))),
     (&["account.graphSwitch", "ui.switchToGraph"], &["account"], Whole(|s, t| json!({"account": called(s, t), "answer": "switch"}))),
     (&["account.graphSwitch", "ui.switchToGraph"], &["answer"], As(|s| json!({"account": account(s), "answer": "later"}), "on IMAP for now")),
     (OUTLOOK, &["account"], Whole(|s, t| json!({"account": called(s, t)}))),
@@ -637,6 +638,19 @@ fn a_sender_address_is_kept_as_it_was_shown_or_refused() {
     let long = json!({"id": id, "addresses": [{"email": format!("{}@example.com", "b".repeat(1_000))}]});
     assert!(s.run("account.setSenderAddresses", &long).is_err());
     assert!(s.run("account.edit", &json!({"id": id, "email": format!("{}@example.com", "b".repeat(250))})).is_err());
+}
+
+/// The trusted-servers question names each server once (#2198): the sentence lists it, and because
+/// `account.setTrustedServers` is in [`said::WORDS`], `rest` does not add it again. A name the
+/// command would refuse is still shown, so the owner never sees the list silently gone.
+#[test]
+fn the_trusted_servers_question_names_a_server_once_and_shows_a_refused_one() {
+    let mut s = Session::empty();
+    let id = s.run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    let kept = describe(&s, "account.setTrustedServers", &json!({"id": id, "servers": ["filter.gateway.example"]}));
+    assert_eq!(kept.matches("filter.gateway.example").count(), 1, "named once, not twice: {kept}");
+    let refused = describe(&s, "account.setTrustedServers", &json!({"id": id, "servers": ["not a server name"]}));
+    assert!(refused.contains("not a server name"), "a name that can't be kept is still shown: {refused}");
 }
 
 /// The replies that go out once they are turned on are said, and who gets one.

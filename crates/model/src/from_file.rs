@@ -429,6 +429,9 @@ fn take_back_answers(a: &mut Account) {
         graph_switch,
         keep_categories,
         dav,
+        // Whose verdict on a sender is believed (#2198): it grants trust, so a file from elsewhere
+        // cannot bring it; the owner names the servers again, as for the answers above.
+        trusted_servers,
         // (Said by its servers, or so the file says: asked again once the owner confirms them.)
         sign_in_waits: _,
         // (Held and shown with its mail.)
@@ -458,7 +461,6 @@ fn take_back_answers(a: &mut Account) {
         opened_calendars: _,
         listed_twice: _,
         sender_addresses: _,
-        trusted_servers: _,
         server_addresses: _,
         server_addresses_looked_up: _,
         sender_state: _,
@@ -481,6 +483,7 @@ fn take_back_answers(a: &mut Account) {
         sign_in_needed: _,
     } = a;
     (*graph_switch, *keep_categories) = (GraphSwitch::default(), None);
+    trusted_servers.clear();
     if let Some(d) = dav {
         (d.send_calendars, d.send_contacts) = (None, None);
     }

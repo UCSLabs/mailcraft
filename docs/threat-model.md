@@ -262,8 +262,14 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   its domain's), takes the vouching away, and the pass is then not told to an agent either; it is no
   warning by itself below the run. A failure the run reports is warned of without its place, since a
   forged one only adds a warning. A server of the account's that writes no verdict of its own (or
-  one that agrees) does not stop a named one's. The list stays when the account's incoming server is
-  changed. An agent changes it only on the owner's yes (class accounts), shown every name.
+  one that agrees) does not stop a named one's. The list is cleared when the account's incoming host
+  changes (the route it was named for moves, so its premise that all the account's mail passes those
+  servers no longer holds); an edit that leaves the host alone keeps it. An agent changes it only on
+  the owner's yes (class accounts), shown every name. A
+  mailbox file opened from elsewhere does not bring the list: whose verdict is believed is the
+  owner's to say, so it is taken back and the owner names the servers again
+  (`from_file::take_back_answers`), and a file whose list differs is not counted as the owner's own
+  (the list is part of `store_own::answers`).
 - **A GIF plays only when the owner clicks it** (#3227). It is shown as its first frame; whether it
   moves is told by walking its blocks by their lengths, without decoding a frame. A click plays it
   from the bytes that are already here (nothing is fetched), decoded by a thread of its own at most

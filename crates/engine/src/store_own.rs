@@ -127,11 +127,14 @@ fn sorting(mailbox: &Mailbox) -> Option<String> {
 }
 
 /// The owner's answers about each account's servers in `mailbox`, with the servers they are about, as
-/// one word: what may go to them, and whether the account switches to Microsoft Graph.
-fn answers(mailbox: &Mailbox) -> Option<String> {
+/// one word: what may go to them, whether the account switches to Microsoft Graph, and whose verdict
+/// on a sender it believes (the trusted servers, #2198).
+pub(crate) fn answers(mailbox: &Mailbox) -> Option<String> {
     let of = |a: &mailcraft_model::Account| {
         let dav = a.dav.as_ref().map(|d| (d.asked_about(&a.email), d.send_calendars, d.send_contacts));
-        (a.id, a.sign_in_server(false), a.graph_switch, a.keep_categories.clone(), dav)
+        // trusted_servers grants trust (#2198): part of the owner's answers, so a file that changed
+        // only the list is not counted as known and has it taken back ([`from_file::take_back_answers`]).
+        (a.id, a.sign_in_server(false), a.graph_switch, a.keep_categories.clone(), dav, a.trusted_servers.clone())
     };
     let all: Vec<_> = mailbox.each_account().map(of).collect();
     Some(Digest::of(&serde_json::to_vec(&all).ok()?).hex())
